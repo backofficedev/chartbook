@@ -434,6 +434,137 @@ def test_the_examples_dodo_builds_every_member_of_its_catalog():
     assert set(examples.PIPELINE_DIRS) == expected
 
 
+class TestTheExamplesKeepToTheirOwnStore:
+    """The maintainer, 2026-11-28, on finding the examples at every commit of this repository in his own
+    catalog: "Those are supposed to be test pipelines anyway and I don't want those ending up in my real
+    catalog." `uv run doit` had made their snapshots in the store his machine's catalog names."""
+
+    def test_every_command_is_given_the_examples_store(self, monkeypatch):
+        """Whatever store the machine names, even `CHARTBOOK_STORE` itself."""
+        from doit.action import CmdAction
+
+        monkeypatch.setenv("CHARTBOOK_STORE", "/somewhere/a/person/keeps/real/pipelines")
+        examples = _dodo("examples/dodo.py")
+        actions = [action for task in _tasks(examples) for action in task.get("actions") or []]
+        typed_bare = [action for action in actions if isinstance(action, str)]
+        assert not typed_bare, f"typed with whatever store the machine names: {typed_bare}"
+        commands = [action for action in actions if isinstance(action, CmdAction)]
+        assert len(commands) >= 9
+        for command in commands:
+            assert command.pkwargs["env"]["CHARTBOOK_STORE"] == str(examples.STORE_DIR), command._action
+
+    def test_no_command_makes_the_machines_catalog_over_the_examples_store(self, tmp_path, monkeypatch):
+        """A snapshot on a machine with no catalog makes `~/.chartbook/catalog.toml` over the store in use
+        (found by review, 2026-11-28): given only the examples' store, the first `uv run doit` of a new
+        contributor would have made their own catalog over `examples/_store`, for every later command of
+        theirs. Every command is given settings that name the examples' catalog, so none is made."""
+        from doit.action import CmdAction
+
+        from chartbook import config
+
+        examples = _dodo("examples/dodo.py")
+        commands = [a for task in _tasks(examples) for a in task.get("actions") or [] if isinstance(a, CmdAction)]
+        assert commands and all(c.pkwargs["env"]["CHARTBOOK_SYSTEM_SETTINGS"] == str(examples.SETTINGS_FILE) for c in commands)
+        assert subprocess.run(["git", "ls-files", "--error-unmatch", "settings.toml"], cwd=examples.BASE_DIR, capture_output=True).returncode == 0
+        # As such a command finds it, on a machine whose home has no catalog and no settings
+        monkeypatch.setenv("CHARTBOOK_STORE", str(examples.STORE_DIR))
+        monkeypatch.setenv("CHARTBOOK_SYSTEM_SETTINGS", str(examples.SETTINGS_FILE))
+        assert not config.get_global_catalog_path().exists()
+        assert config.get_default_catalog_path() == examples.CATALOG_DIR / "catalog.toml"
+        path, made = config.make_default_catalog()
+        assert (path, made) == (examples.CATALOG_DIR / "catalog.toml", False)
+        assert not config.get_global_catalog_path().exists()
+
+    def test_a_lockfile_that_is_not_as_chartbook_writes_one_is_left_to_the_run(self, tmp_path, monkeypatch):
+        import json
+
+        examples = _dodo("examples/dodo.py")
+        monkeypatch.setattr(examples, "STORE_DIR", tmp_path / "_store")
+        for pin in ({"id": "a/b", "snapshot": ["x"]}, {"id": "a/b", "snapshot": "2026-11-18T09:22:20Z", "location": {"commit": {}}}):
+            (tmp_path / "chartbook.lock").write_text(json.dumps({"records": [{"kind": "Pipeline", "dependencies": [pin]}]}), encoding="utf-8")
+            assert examples.pinned_elsewhere(tmp_path) is None
+
+    def test_the_store_is_in_the_examples_folder_and_git_ignores_it(self):
+        examples = _dodo("examples/dodo.py")
+        assert examples.STORE_DIR == examples.BASE_DIR / "_store"
+        ignored = subprocess.run(
+            ["git", "check-ignore", "-q", str(examples.STORE_DIR / "store.json")], cwd=examples.BASE_DIR
+        )
+        assert ignored.returncode == 0, "a snapshot of an example would be a source of the examples' build"
+
+    def test_loading_the_dodo_leaves_this_process_its_own_store(self, monkeypatch):
+        """The project's dodo and the tests load the file into their own process: nothing is set there."""
+        import os
+
+        monkeypatch.delenv("CHARTBOOK_STORE", raising=False)
+        _dodo("examples/dodo.py")
+        assert "CHARTBOOK_STORE" not in os.environ
+
+    def test_what_is_in_the_store_is_read_from_the_examples_store(self, tmp_path, monkeypatch):
+        """The check that brings a snapshot task back reads the examples' store, and no other."""
+        elsewhere = tmp_path / "real"
+        monkeypatch.setenv("CHARTBOOK_STORE", str(elsewhere))
+        examples = _dodo("examples/dodo.py")
+        assert examples.store_and_snapshots().splitlines()[0] == str(examples.STORE_DIR)
+        assert not elsewhere.exists()
+
+    def test_a_lockfile_that_pins_what_the_store_has_not_is_removed(self, tmp_path, monkeypatch, capsys):
+        """An example's lockfile is ignored by git and written by its build. One from when the examples'
+        snapshots were made in the machine's own store pins a snapshot the examples' store has not: the
+        run would build and the snapshot after it stop, on every machine that built the examples before."""
+        import json
+
+        examples = _dodo("examples/dodo.py")
+        monkeypatch.setattr(examples, "STORE_DIR", tmp_path / "_store")
+        folder = tmp_path / "rate_forecast"
+        folder.mkdir()
+        pin = {"id": "backofficedev/yield_curve", "location": {"kind": "path", "commit": "5" * 40},
+               "snapshot": "2026-11-18T09:22:20.469286Z", "pinned_from": "backofficedev/yield_curve"}
+        lockfile = folder / "chartbook.lock"
+        lockfile.write_text(json.dumps({"records": [{"kind": "Pipeline", "dependencies": [pin]}]}), encoding="utf-8")
+        # Its build is not up to date, whatever its files say: the run that removes the lockfile is typed
+        assert examples.pins_are_in_the_store(folder)(None, {}) is False
+        assert any(
+            getattr(check, "__qualname__", "").startswith("pins_are_in_the_store")
+            for check in examples.task_build_rate_forecast()["uptodate"]
+        )
+        examples.forget_a_pin_of_another_store(folder)
+        assert not lockfile.exists()
+        assert "does not hold" in capsys.readouterr().out
+        assert examples.pins_are_in_the_store(folder)(None, {}) is True  # none now: a first run pins
+
+    def test_a_lockfile_whose_pins_are_in_the_store_is_left(self, tmp_path, monkeypatch, capsys):
+        import json
+        from types import SimpleNamespace
+
+        from chartbook import snapshot
+
+        examples = _dodo("examples/dodo.py")
+        monkeypatch.setattr(examples, "STORE_DIR", tmp_path / "_store")
+        held = SimpleNamespace(pipeline="backofficedev/yield_curve", commit="5" * 40, made_at="2026-11-18T09:22:20.469286Z")
+        monkeypatch.setattr(snapshot, "readable_snapshots", lambda store: ([held], []))
+        folder = tmp_path / "rate_forecast"
+        folder.mkdir()
+        pin = {"id": "backofficedev/yield_curve", "location": {"kind": "path", "commit": "5" * 40},
+               "snapshot": "2026-11-18T09:22:20.469286Z", "pinned_from": "backofficedev/yield_curve"}
+        lockfile = folder / "chartbook.lock"
+        text = json.dumps({"records": [{"kind": "Pipeline", "dependencies": [pin]}]})
+        lockfile.write_text(text, encoding="utf-8")
+        assert examples.pins_are_in_the_store(folder)(None, {}) is True
+        examples.forget_a_pin_of_another_store(folder)
+        assert lockfile.read_text(encoding="utf-8") == text
+        assert capsys.readouterr().out == ""
+        (folder / "none").mkdir()
+        examples.forget_a_pin_of_another_store(folder / "none")  # no lockfile yet: a first build
+
+    def test_the_examples_catalog_names_the_same_store(self):
+        from chartbook.multi_store import Stores
+
+        examples = _dodo("examples/dodo.py")
+        stores = Stores.configured(examples.CATALOG_DIR / "catalog.toml", ignore_env=True)
+        assert [Path(entry.url) for entry in stores.entries] == [examples.STORE_DIR.resolve()]
+
+
 def test_unchanged_compares_with_what_the_task_left():
     """`unchanged` takes its fingerprint when the task is looked at and again after the task ran: a
     lockfile the build itself writes is up to date on the next run, and one moved by hand runs the

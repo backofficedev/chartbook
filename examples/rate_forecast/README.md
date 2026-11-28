@@ -64,7 +64,7 @@ doit               # train the model on the pinned copy, and build the site
 
 ## What a snapshot and a pin do here
 
-`chartbook snapshot`, run in `yield_curve`, copies what it has built into the store (`~/.chartbook/store/`) and labels it with the commit `yield_curve` is at. It needs everything in that folder to be committed.
+`chartbook snapshot`, run in `yield_curve`, copies what it has built into the store (`examples/_store/` when `examples/dodo.py` runs it; your machine's store, `~/.chartbook/store/` by default, when you type it yourself) and labels it with the commit `yield_curve` is at. It needs everything in that folder to be committed.
 
 `chartbook pin`, run here, writes the hash of each of those files to `chartbook.lock`, with the commit. From then on, `data.load("yield_curve:fed_yield_curve")` reads that copy, not `../yield_curve/_data/`.
 
