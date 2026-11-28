@@ -477,6 +477,47 @@ class TestTheExamplesKeepToTheirOwnStore:
         assert examples.store_and_snapshots().splitlines()[0] == str(examples.STORE_DIR)
         assert not elsewhere.exists()
 
+    def test_a_lockfile_that_pins_what_the_store_has_not_is_removed(self, tmp_path, monkeypatch, capsys):
+        """An example's lockfile is ignored by git and written by its build. One from when the examples'
+        snapshots were made in the machine's own store pins a snapshot the examples' store has not: the
+        run would build and the snapshot after it stop, on every machine that built the examples before."""
+        import json
+
+        examples = _dodo("examples/dodo.py")
+        monkeypatch.setattr(examples, "STORE_DIR", tmp_path / "_store")
+        folder = tmp_path / "rate_forecast"
+        folder.mkdir()
+        pin = {"id": "backofficedev/yield_curve", "location": {"kind": "path", "commit": "5" * 40},
+               "snapshot": "2026-11-18T09:22:20.469286Z", "pinned_from": "backofficedev/yield_curve"}
+        lockfile = folder / "chartbook.lock"
+        lockfile.write_text(json.dumps({"records": [{"kind": "Pipeline", "dependencies": [pin]}]}), encoding="utf-8")
+        examples.forget_a_pin_of_another_store(folder)
+        assert not lockfile.exists()
+        assert "does not hold" in capsys.readouterr().out
+
+    def test_a_lockfile_whose_pins_are_in_the_store_is_left(self, tmp_path, monkeypatch, capsys):
+        import json
+        from types import SimpleNamespace
+
+        from chartbook import snapshot
+
+        examples = _dodo("examples/dodo.py")
+        monkeypatch.setattr(examples, "STORE_DIR", tmp_path / "_store")
+        held = SimpleNamespace(pipeline="backofficedev/yield_curve", commit="5" * 40, made_at="2026-11-18T09:22:20.469286Z")
+        monkeypatch.setattr(snapshot, "readable_snapshots", lambda store: ([held], []))
+        folder = tmp_path / "rate_forecast"
+        folder.mkdir()
+        pin = {"id": "backofficedev/yield_curve", "location": {"kind": "path", "commit": "5" * 40},
+               "snapshot": "2026-11-18T09:22:20.469286Z", "pinned_from": "backofficedev/yield_curve"}
+        lockfile = folder / "chartbook.lock"
+        text = json.dumps({"records": [{"kind": "Pipeline", "dependencies": [pin]}]})
+        lockfile.write_text(text, encoding="utf-8")
+        examples.forget_a_pin_of_another_store(folder)
+        assert lockfile.read_text(encoding="utf-8") == text
+        assert capsys.readouterr().out == ""
+        (folder / "none").mkdir()
+        examples.forget_a_pin_of_another_store(folder / "none")  # no lockfile yet: a first build
+
     def test_the_examples_catalog_names_the_same_store(self):
         from chartbook.multi_store import Stores
 

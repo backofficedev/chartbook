@@ -70,7 +70,9 @@ class TestTheExamplesShowBothWays:
         examples = _examples()
         for name in self.BY_A_RUN:
             folder = examples.BASE_DIR / name
-            assert _typed(getattr(examples, f"task_build_{name}")()["actions"]) == [
+            # rate_forecast's lockfile is the build's own: one that pins what the examples' store has not is removed first
+            first = [(examples.forget_a_pin_of_another_store, [folder])] if name == "rate_forecast" else []
+            assert _typed(getattr(examples, f"task_build_{name}")()["actions"]) == first + [
                 (examples.say_what_is_taken_as_it_is, [folder]),
                 f"chartbook run --project-dir {folder}",
             ]
