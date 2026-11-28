@@ -491,9 +491,16 @@ class TestTheExamplesKeepToTheirOwnStore:
                "snapshot": "2026-11-18T09:22:20.469286Z", "pinned_from": "backofficedev/yield_curve"}
         lockfile = folder / "chartbook.lock"
         lockfile.write_text(json.dumps({"records": [{"kind": "Pipeline", "dependencies": [pin]}]}), encoding="utf-8")
+        # Its build is not up to date, whatever its files say: the run that removes the lockfile is typed
+        assert examples.pins_are_in_the_store(folder)(None, {}) is False
+        assert any(
+            getattr(check, "__qualname__", "").startswith("pins_are_in_the_store")
+            for check in examples.task_build_rate_forecast()["uptodate"]
+        )
         examples.forget_a_pin_of_another_store(folder)
         assert not lockfile.exists()
         assert "does not hold" in capsys.readouterr().out
+        assert examples.pins_are_in_the_store(folder)(None, {}) is True  # none now: a first run pins
 
     def test_a_lockfile_whose_pins_are_in_the_store_is_left(self, tmp_path, monkeypatch, capsys):
         import json
@@ -512,6 +519,7 @@ class TestTheExamplesKeepToTheirOwnStore:
         lockfile = folder / "chartbook.lock"
         text = json.dumps({"records": [{"kind": "Pipeline", "dependencies": [pin]}]})
         lockfile.write_text(text, encoding="utf-8")
+        assert examples.pins_are_in_the_store(folder)(None, {}) is True
         examples.forget_a_pin_of_another_store(folder)
         assert lockfile.read_text(encoding="utf-8") == text
         assert capsys.readouterr().out == ""

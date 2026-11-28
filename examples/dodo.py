@@ -222,31 +222,24 @@ def say_what_is_taken_as_it_is(pipeline_dir):
         pass
 
 
-def forget_a_pin_of_another_store(pipeline_dir):
-    """Before `chartbook run` is typed: remove a lockfile that pins a snapshot the examples' store does not hold (module-level for pickling).
+def pinned_elsewhere(pipeline_dir):
+    """The pipeline a lockfile pins a snapshot of that the examples' store does not hold; None where every pin is here, or there is no lockfile.
 
     Git ignores an example's lockfile: it is the build's own, written by
     the first run and left alone after that. One written while the
     examples' snapshots were made in another store (the machine's own,
     before the examples had theirs), or before `examples/_store/` was
-    removed, pins a snapshot that is not here. The run would still build,
-    where the rows it reads are the same, and the snapshot after it would
-    stop: nothing in this store says what the pinned snapshot was made
-    from. So the lockfile is removed, and the run pins the snapshot that
-    is here, as a first run does. A lockfile whose pins are all here is
-    left as it is.
+    removed, pins a snapshot that is not here.
     """
     import json
 
     from chartbook import snapshot
     from chartbook.store import FolderStore
 
-    lockfile = pipeline_dir / "chartbook.lock"
     try:
-        document = json.loads(lockfile.read_text(encoding="utf-8"))
-        records = document["records"]
+        records = json.loads((pipeline_dir / "chartbook.lock").read_text(encoding="utf-8"))["records"]
     except (OSError, ValueError, KeyError, TypeError):
-        return  # none yet, or one the run itself will speak of
+        return None  # none yet, or one the run itself will speak of
     held = {(taken.pipeline, taken.commit, taken.made_at) for taken in snapshot.readable_snapshots(FolderStore(STORE_DIR))[0]}
     for record in records if isinstance(records, list) else []:
         dependencies = record.get("dependencies") if isinstance(record, dict) and record.get("kind") == "Pipeline" else None
@@ -254,16 +247,44 @@ def forget_a_pin_of_another_store(pipeline_dir):
             if not isinstance(entry, dict) or not entry.get("snapshot"):
                 continue
             location = entry.get("location") if isinstance(entry.get("location"), dict) else {}
-            pinned = (entry.get("pinned_from") or entry.get("id"), location.get("commit"), entry["snapshot"])
-            if pinned not in held:
-                lockfile.unlink()
-                print(
-                    f"{pipeline_dir.name}: chartbook.lock pinned a snapshot of {pinned[0]} that the examples' store "
-                    f"({STORE_DIR}) does not hold, made in another store or since removed. The lockfile is the "
-                    f"build's own here, and is removed: this run pins the snapshot that is in the store.",
-                    flush=True,
-                )
-                return
+            pinned = entry.get("pinned_from") or entry.get("id")
+            if (pinned, location.get("commit"), entry["snapshot"]) not in held:
+                return pinned
+    return None
+
+
+def pins_are_in_the_store(pipeline_dir):
+    """An uptodate check: whether every snapshot the pipeline's lockfile pins is in the examples' store.
+
+    Where one is not, the build would still be called up to date, its
+    files being as the last run left them and the rows it read the same,
+    and the snapshot after it would stop on every run: nothing in this
+    store says what the pinned snapshot was made from. So the build is
+    run, and begins by removing that lockfile (`forget_a_pin_of_another_store`).
+    """
+
+    def check(task, values):
+        return pinned_elsewhere(pipeline_dir) is None
+
+    return check
+
+
+def forget_a_pin_of_another_store(pipeline_dir):
+    """Before `chartbook run` is typed: remove a lockfile that pins a snapshot the examples' store does not hold (module-level for pickling).
+
+    The run then pins the snapshot that is here, as a first run does. A
+    lockfile whose pins are all here is left as it is.
+    """
+    pinned = pinned_elsewhere(pipeline_dir)
+    if pinned is None:
+        return
+    (pipeline_dir / "chartbook.lock").unlink()
+    print(
+        f"{pipeline_dir.name}: chartbook.lock pinned a snapshot of {pinned} that the examples' store "
+        f"({STORE_DIR}) does not hold, made in another store or since removed. The lockfile is the "
+        f"build's own here, and is removed: this run pins the snapshot that is in the store.",
+        flush=True,
+    )
 
 
 def context():
@@ -367,7 +388,7 @@ def task_build_rate_forecast():
         ],
         "file_dep": [*git_files(RATE_FORECAST_DIR), YIELD_CURVE_DIR / "docs" / "index.html"],
         "targets": [*made_by(RATE_FORECAST_DIR), RATE_FORECAST_DIR / "chartbook.lock"],
-        "uptodate": [PINNED, built_by_a_run(RATE_FORECAST_DIR)],
+        "uptodate": [PINNED, pins_are_in_the_store(RATE_FORECAST_DIR), built_by_a_run(RATE_FORECAST_DIR)],
         "task_dep": ["snapshot_yield_curve"],
         "verbosity": 2,
     }
