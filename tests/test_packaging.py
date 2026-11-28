@@ -453,6 +453,37 @@ class TestTheExamplesKeepToTheirOwnStore:
         for command in commands:
             assert command.pkwargs["env"]["CHARTBOOK_STORE"] == str(examples.STORE_DIR), command._action
 
+    def test_no_command_makes_the_machines_catalog_over_the_examples_store(self, tmp_path, monkeypatch):
+        """A snapshot on a machine with no catalog makes `~/.chartbook/catalog.toml` over the store in use
+        (found by review, 2026-11-28): given only the examples' store, the first `uv run doit` of a new
+        contributor would have made their own catalog over `examples/_store`, for every later command of
+        theirs. Every command is given settings that name the examples' catalog, so none is made."""
+        from doit.action import CmdAction
+
+        from chartbook import config
+
+        examples = _dodo("examples/dodo.py")
+        commands = [a for task in _tasks(examples) for a in task.get("actions") or [] if isinstance(a, CmdAction)]
+        assert commands and all(c.pkwargs["env"]["CHARTBOOK_SYSTEM_SETTINGS"] == str(examples.SETTINGS_FILE) for c in commands)
+        assert subprocess.run(["git", "ls-files", "--error-unmatch", "settings.toml"], cwd=examples.BASE_DIR, capture_output=True).returncode == 0
+        # As such a command finds it, on a machine whose home has no catalog and no settings
+        monkeypatch.setenv("CHARTBOOK_STORE", str(examples.STORE_DIR))
+        monkeypatch.setenv("CHARTBOOK_SYSTEM_SETTINGS", str(examples.SETTINGS_FILE))
+        assert not config.get_global_catalog_path().exists()
+        assert config.get_default_catalog_path() == examples.CATALOG_DIR / "catalog.toml"
+        path, made = config.make_default_catalog()
+        assert (path, made) == (examples.CATALOG_DIR / "catalog.toml", False)
+        assert not config.get_global_catalog_path().exists()
+
+    def test_a_lockfile_that_is_not_as_chartbook_writes_one_is_left_to_the_run(self, tmp_path, monkeypatch):
+        import json
+
+        examples = _dodo("examples/dodo.py")
+        monkeypatch.setattr(examples, "STORE_DIR", tmp_path / "_store")
+        for pin in ({"id": "a/b", "snapshot": ["x"]}, {"id": "a/b", "snapshot": "2026-11-18T09:22:20Z", "location": {"commit": {}}}):
+            (tmp_path / "chartbook.lock").write_text(json.dumps({"records": [{"kind": "Pipeline", "dependencies": [pin]}]}), encoding="utf-8")
+            assert examples.pinned_elsewhere(tmp_path) is None
+
     def test_the_store_is_in_the_examples_folder_and_git_ignores_it(self):
         examples = _dodo("examples/dodo.py")
         assert examples.STORE_DIR == examples.BASE_DIR / "_store"

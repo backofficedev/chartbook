@@ -1,0 +1,11 @@
+# The settings examples/dodo.py gives every chartbook command it types, in the
+# place of an organization's file (CHARTBOOK_SYSTEM_SETTINGS).
+#
+# The catalog those commands know is the examples' own. Without this, the
+# first `chartbook snapshot` on a machine that has no catalog yet would make
+# ~/.chartbook/catalog.toml over the store in use, which here is the examples'
+# store: that person's own catalog would then list the examples, and their own
+# snapshots would go to examples/_store. Your own ~/.chartbook/settings.toml
+# is still read above this file.
+[catalog]
+path = "catalog/catalog.toml"

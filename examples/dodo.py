@@ -66,19 +66,32 @@ RATE_FORECAST_DIR = BASE_DIR / "rate_forecast"
 PIPELINE_DIRS = [YIELD_CURVE_DIR, FRED_CHARTS_DIR, RATE_FORECAST_DIR]
 #: The examples' own store, which git ignores: no snapshot of an example is made anywhere else
 STORE_DIR = BASE_DIR / "_store"
+#: Settings that name the examples' catalog as the catalog, for the commands typed here
+SETTINGS_FILE = BASE_DIR / "settings.toml"
 
 
 def typed(command):
-    """A command as a person types it, given the examples' own store.
+    """A command as a person types it, given the examples' own store and catalog.
 
     `CHARTBOOK_STORE` is the process's only store, above the stores of the
     machine's catalog and of its settings: without it a snapshot here
     would be made in the store a person keeps their real pipelines in,
     and their catalog would list the examples at every commit of this
-    repository. It is set for the command alone, and not in this process,
-    which the project's dodo and the tests load this file into.
+    repository.
+
+    `CHARTBOOK_SYSTEM_SETTINGS` names `examples/settings.toml`, which says
+    the catalog is the examples' own. A snapshot on a machine with no
+    catalog makes one in the person's home, over the store in use: here
+    that would be a catalog of their own over the examples' store, for
+    every later command of theirs. With a catalog named, none is made.
+
+    Both are set for the command alone, and not in this process, which
+    the project's dodo and the tests load this file into.
     """
-    return CmdAction(command, env={**os.environ, "CHARTBOOK_STORE": str(STORE_DIR)})
+    return CmdAction(
+        command,
+        env={**os.environ, "CHARTBOOK_STORE": str(STORE_DIR), "CHARTBOOK_SYSTEM_SETTINGS": str(SETTINGS_FILE)},
+    )
 
 
 def git_files(*folders):
@@ -247,9 +260,11 @@ def pinned_elsewhere(pipeline_dir):
             if not isinstance(entry, dict) or not entry.get("snapshot"):
                 continue
             location = entry.get("location") if isinstance(entry.get("location"), dict) else {}
-            pinned = entry.get("pinned_from") or entry.get("id")
-            if (pinned, location.get("commit"), entry["snapshot"]) not in held:
-                return pinned
+            pinned = (entry.get("pinned_from") or entry.get("id"), location.get("commit"), entry["snapshot"])
+            if not all(isinstance(part, str) for part in pinned):
+                continue  # not a pin as ChartBook writes one: the run itself will speak of it
+            if pinned not in held:
+                return pinned[0]
     return None
 
 
