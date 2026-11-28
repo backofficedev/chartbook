@@ -490,3 +490,12 @@ class TestWhatAReviewFound:
         assert said.index("</head>") < said.index(versions._LED_BACK) < said.index("as built")
         assert 'var t="<body class=x>";</script>' in said
         assert page.stat().st_mtime == 1_700_000_000
+
+
+def test_a_stored_record_whose_kind_is_no_text_is_passed_over(tmp_path, monkeypatch):
+    """Found by the same review, in code this change did not touch: a kind that cannot be looked up stopped the catalog's index."""
+    path, _, _ = _two_snapshots_of_the_same_data(tmp_path, monkeypatch)
+    real = snapshot._stored_records
+    monkeypatch.setattr(snapshot, "_stored_records", lambda taken, store: [*real(taken, store), {"kind": {}, "id": "x"}, {"kind": ["Dataframe"], "id": 3}])
+    built = index.build_index(load_manifest(path.parent))
+    assert any(r["kind"] == "Dataframe" for r in built["records"])

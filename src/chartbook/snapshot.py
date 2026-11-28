@@ -4572,8 +4572,8 @@ def stored_assets(taken: Snapshot, store: Store) -> list[dict]:
 
     listed: dict[str, dict] = {}
     for record in _stored_records(taken, store):
-        if not isinstance(record, dict) or record.get("kind") not in _ASSET_KINDS:
-            continue
+        if not isinstance(record, dict) or not isinstance(record.get("kind"), str) or record["kind"] not in _ASSET_KINDS:
+            continue  # a kind that is no text is no kind: one that cannot be looked up is not looked up
         text = record.get("id")
         if not isinstance(text, str) or len(text) > 500:
             continue
