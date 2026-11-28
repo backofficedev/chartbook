@@ -366,3 +366,127 @@ def test_every_version_is_asked_of_a_catalog_only(tmp_path, monkeypatch):
     result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f", "--all-versions"])
     assert result.exit_code == 1
     assert "--all-versions is for a catalog" in result.output and not (folder / "docs" / "index.html").exists()
+
+
+class TestWhatAReviewFound:
+    """A sub-agent asked to break this, 2026-11-28, did, where the two site tools read Markdown differently and
+    where a record's values were of a shape nobody thought of."""
+
+    HOSTILE_IN_A_LIST = "- x\n\n  ```\n  a\n\n  <script>alert(1)</script> [c](javascript:alert(2)) <img src=x onerror=alert(3)>\n  ```\n"
+
+    @pytest.mark.parametrize("text", [HOSTILE_IN_A_LIST, "> ```\n> <script>alert(1)</script>\n> ```\n", "1. a\n\n       indented <script>\n"])
+    def test_code_in_a_list_or_a_quotation_is_no_fence(self, text):
+        """Python-Markdown (MkDocs) reads a fence only at the left margin: one inside a list or a quotation was
+        read as the text it held, and a write-up's script ran in a catalog built with MkDocs."""
+        shown = inert_markdown(text)
+        assert not re.search(r"(?m)^[ >]+`{3}", shown), shown
+        assert "<code>" in shown and "<script" not in shown and "](" not in shown
+
+    def test_python_markdown_reads_no_markup_in_it(self):
+        markdown = pytest.importorskip("markdown")
+        for text in (self.HOSTILE_IN_A_LIST, "> ```\n> <script>alert(1)</script>\n> ```\n", "- a\n\n      <img src=x onerror=alert(3)>\n"):
+            rendered = markdown.markdown(inert_markdown(text), extensions=["fenced_code", "tables"])
+            assert "<script" not in rendered and "<img" not in rendered and 'href="javascript' not in rendered, rendered
+
+    def test_lists_keep_their_numbers_their_items_and_what_is_deep(self):
+        assert inert_markdown("7. seven\n8. eight\n") == "7. seven\n8. eight\n"
+        hundred = inert_markdown("\n".join(f"{n}. item\n\n     more" for n in range(99, 102)) + "\n")
+        assert "99. item\n\n    more\n100. item\n\n     more\n101. item\n\n     more\n" == hundred
+        # An item that begins with a list has a line of its own first, so that what follows is inside it
+        assert inert_markdown("- - a\n\n    b\n") == "- &nbsp;\n\n    - a\n\n        b\n"
+        assert "deep text" in inert_markdown(">" * 20 + " deep text\n")
+        assert "deep item" in inert_markdown("".join("  " * n + "- level\n" for n in range(14)) + "  " * 14 + "- deep item\n")
+
+    def test_what_is_past_the_limit_is_said_once(self):
+        from chartbook.writers import stored
+
+        shown = inert_markdown("- a\n" * (stored.BLOCKS_SHOWN + 500))
+        assert shown.count("The rest of this write-up") == 1 and len(shown) < 20 * stored.BLOCKS_SHOWN
+
+    @pytest.mark.parametrize("writer_class", [SphinxWriter, MkDocsWriter])
+    def test_a_record_of_another_shape_is_a_page_and_not_a_crash(self, tmp_path, monkeypatch, writer_class):
+        path, _, _ = _two_snapshots_of_the_same_data(tmp_path, monkeypatch)
+        from chartbook import hubs
+
+        real = snapshot._stored_records
+
+        def poisoned(taken, store):
+            records = real(taken, store)
+            for record in records:
+                if record.get("kind") == "Dataframe":
+                    record.update(size_bytes=10**400, row_count=10**400, files=[{"path": "a|b.parquet", "size_bytes": 10**400}, {"path": "c", "size_bytes": 1}], file_count=2)
+                if record.get("kind") == "Chart":
+                    record.update(kind="Model", id=record["id"].replace(":chart/", ":model/"),
+                                  versions=[{"version": "v", "made_at": "2026-01-01T00:00:00Z", "commit": 1234567, "content_hash": record.get("content_hash")}])
+                    record["ref"] = dict(record["ref"], kind="model")
+            return records
+
+        monkeypatch.setattr(snapshot, "_stored_records", poisoned)
+        built = index.build_index(load_manifest(path.parent))
+        writer = writer_class(built, theme="catalog")
+        for record in built["records"]:
+            if record["kind"] in ("Dataframe", "Model"):
+                page = writer.page(record)
+                assert "## History" in page and "could not be made" not in page
+        dataframe = next(r for r in built["records"] if r["kind"] == "Dataframe")
+        assert "size_bytes" not in dataframe and dataframe["stored"]["size_bytes"] is None
+        assert hubs.kept_for_a_page(2**63) is None and hubs.kept_for_a_page(2**63 - 1) == 2**63 - 1
+        # And whatever else a record may hold: one page says so, and the build goes on
+        monkeypatch.setattr(writer_class, "_page_from_the_store", lambda self, record: 1 / 0)
+        page = writer.page(dataframe)
+        assert page.startswith("# ") and "could not be made" in page and "ZeroDivisionError" in page
+
+    def test_a_pipe_in_a_path_is_shown_as_it_is_by_either_site_tool(self, tmp_path, monkeypatch):
+        path, _, _ = _two_snapshots_of_the_same_data(tmp_path, monkeypatch)
+        built = index.build_index(load_manifest(path.parent))
+        record = next(r for r in built["records"] if r["kind"] == "Dataframe")
+        record["stored"]["location"] = {"kind": "file", "path": "./a|b.parquet"}
+        assert "`./a\\|b.parquet`" in SphinxWriter(built, theme="catalog").page(record).split("## Provenance")[1].split("## Dataframe Manifest")[0]
+        assert "`./a|b.parquet`" in MkDocsWriter(built, theme="catalog").page(record).split("## Provenance")[1].split("## Dataframe Manifest")[0]
+
+    def test_an_index_that_cannot_be_read_is_not_one_that_changed_nothing(self, tmp_path, monkeypatch):
+        path, first, second = _two_snapshots_of_the_same_data(tmp_path, monkeypatch)
+        real = snapshot._stored_records
+        monkeypatch.setattr(snapshot, "_stored_records", lambda taken, store: [] if taken.commit == first.commit else real(taken, store))
+        built = index.build_index(load_manifest(path.parent))
+        own = next(r for r in built["records"] if r["kind"] == "Pipeline")
+        assert all("changes" not in entry for entry in own["snapshots"])
+        record = next(r for r in built["records"] if r["kind"] == "Dataframe")
+        assert "changed" not in record["snapshots"][0] and "words" not in record["snapshots"][0]
+        writer = SphinxWriter(built, theme="catalog")
+        assert "Nothing changed" not in writer.pipeline_page(own["id"]) and "the same in" not in writer.page(record)
+
+    def test_every_column_is_counted(self, tmp_path, monkeypatch):
+        path, _, _ = _two_snapshots_of_the_same_data(tmp_path, monkeypatch)
+        real = snapshot._stored_records
+
+        def wide(taken, store):
+            records = real(taken, store)
+            for record in records:
+                if record.get("kind") == "Dataframe":
+                    record["columns"] = [{"name": f"c{n}", "dtype": "float64"} for n in range(3000)]
+            return records
+
+        monkeypatch.setattr(snapshot, "_stored_records", wide)
+        built = index.build_index(load_manifest(path.parent))
+        record = next(r for r in built["records"] if r["kind"] == "Dataframe")
+        page = SphinxWriter(built, theme="catalog").page(record)
+        assert "And 2,500 more columns." in page and "3,000 columns" in html.unescape(page)
+
+    def test_the_line_back_is_in_the_body_and_keeps_the_pages_time(self, tmp_path):
+        import os
+        from types import SimpleNamespace
+
+        catalog = tmp_path / "site"
+        site = catalog / "versions" / "acme--rates" / "4f2a91c-20260101T000000Z"
+        page = site / "index.html"
+        page.parent.mkdir(parents=True)
+        (catalog / "cb" / "pipelines").mkdir(parents=True)
+        (catalog / "cb" / "pipelines" / "acme--rates.html").write_text("x", encoding="utf-8")
+        page.write_text('<html><head><script>var t="<body class=x>";</script></head><body><p>as built</p></body></html>', encoding="utf-8")
+        os.utime(page, (1_700_000_000, 1_700_000_000))
+        versions._lead_back(site, catalog, "acme/rates", SimpleNamespace(commit="4f2a91c" + "0" * 33, made_at="2026-01-01T00:00:00Z"), newest=True)
+        said = page.read_text(encoding="utf-8")
+        assert said.index("</head>") < said.index(versions._LED_BACK) < said.index("as built")
+        assert 'var t="<body class=x>";</script>' in said
+        assert page.stat().st_mtime == 1_700_000_000

@@ -763,7 +763,9 @@ def _lead_back(site: Path, catalog_site: Path, pipeline_id: str, taken, newest: 
             text = page.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             continue
-        opened = re.search(r"<body\b[^>]*>", text)
+        # The page's own body: past its head, where a script may hold the same letters
+        head = text.find("</head>")
+        opened = re.compile(r"<body\b[^>]*>").search(text, head if head > 0 else 0)
         if opened is None or _LED_BACK in text:
             continue
         up = "../" * (relative.count("/") + 3)  # out of versions/<pipeline>/<version>/
@@ -779,7 +781,11 @@ def _lead_back(site: Path, catalog_site: Path, pipeline_id: str, taken, newest: 
             f"{'' if newest else ', which shows its newest snapshot'}.</div>"
         )
         try:
+            written = page.stat()
             page.write_text(text[: opened.end()] + line + text[opened.end():], encoding="utf-8", newline="\n")
+            # As old as the page it was copied from: a build that changes nothing then writes none of them
+            # to the site again (the copy kept its time, and the output is compared by size and time)
+            os.utime(page, ns=(written.st_atime_ns, written.st_mtime_ns))
         except OSError:
             continue
 

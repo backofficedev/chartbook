@@ -301,6 +301,16 @@ _COMMIT = re.compile(r"[0-9a-f]{7,64}")
 _MADE_AT = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}")
 
 
+def _is_commit(value: object) -> bool:
+    """Whether a record's value is a commit as text: one that can be matched and cut."""
+    return isinstance(value, str) and _COMMIT.fullmatch(value) is not None
+
+
+def _is_moment(value: object) -> bool:
+    """Whether a record's value is a time a snapshot was made, as text."""
+    return isinstance(value, str) and _MADE_AT.match(value) is not None
+
+
 #: The longest value set into a page as code; a longer one is cut, with an ellipsis
 _LONGEST_CODE = 200
 
@@ -476,6 +486,8 @@ class SphinxWriter:
 
     #: Whether the theme's ``_templates`` folder belongs in the site tree: Sphinx reads its HTML templates there.
     THEME_TEMPLATES_IN_SITE = True
+    #: Whether a pipe in code in a table's cell is written ``\|`` (:func:`_literal`): markdown-it reads it back, Python-Markdown shows it.
+    ESCAPE_PIPES_IN_CODE = True
 
     index: dict
     theme: str = "pipeline"
@@ -1171,7 +1183,7 @@ class SphinxWriter:
         groups: list = []
         joins = False  # whether the entry before this one, a newer snapshot, changed nothing from this one
         for entry in pipeline.get("snapshots") or []:
-            if not isinstance(entry, dict) or not _COMMIT.fullmatch(str(entry.get("commit"))) or not _MADE_AT.match(str(entry.get("made_at"))):
+            if not isinstance(entry, dict) or not _is_commit(entry.get("commit")) or not _is_moment(entry.get("made_at")):
                 continue
             if joins and groups:
                 groups[-1].append(entry)
@@ -1814,6 +1826,34 @@ class SphinxWriter:
     # --- one entry point for the build ---------------------------------------
 
     def _asset_hub(self, record):
+        """The page of an asset a catalog shows from the store (:meth:`_page_from_the_store`), or a page that says it could not be made.
+
+        Whoever can write to a store wrote the record. Its values are read
+        with care, and still one of a shape nobody thought of must not stop
+        the catalog's build, which is of every pipeline of every store: the
+        page then says so, and links the newest snapshot's own site.
+        """
+        try:
+            return self._page_from_the_store(record)
+        except Exception as error:  # noqa: BLE001 - one record a page cannot be made from is one page, not the build
+            name = _local_name(record) if isinstance(record.get("ref"), dict) and isinstance(record["ref"].get("name"), str) else ""
+            lines = [f"# {_as_text(record.get('name')) or _as_text(name) or 'An asset'}", ""]
+            lines += [
+                f"This page could not be made from what the pipeline’s newest snapshot records of it "
+                f"({_as_text(type(error).__name__)}). The snapshot’s own site may show it.",
+                "",
+            ]
+            try:
+                prefix = "../" * self.page_path(record).count("/")
+                held = next((e for e in record.get("snapshots") or [] if isinstance(e, dict) and e.get("present")), None)
+                site = self._site_of(record["pipeline"], held, prefix) if held else ""
+            except Exception:  # noqa: BLE001 - as above
+                site = ""
+            if site:
+                lines += [f'<a href="{site}">The newest snapshot’s site</a>.', ""]
+            return "\n".join(lines) + "\n"
+
+    def _page_from_the_store(self, record):
         """The page of an asset a catalog shows from the store: all that its pipeline's newest snapshot says of it, then its history.
 
         The same sections a pipeline's own site gives the asset (its
@@ -1878,8 +1918,9 @@ class SphinxWriter:
             if columns:
                 lines += ["## Columns", "", "| Column | Type |", "|---|---|"]
                 lines += [f"| {_as_text(c.get('name'))} | {_as_text(c.get('dtype'))} |" for c in columns[:COLUMNS_SHOWN]]
-                if len(columns) > COLUMNS_SHOWN:
-                    lines += ["", f"And {len(columns) - COLUMNS_SHOWN:,} more columns."]
+                every = record.get("column_count") if isinstance(record.get("column_count"), int) else len(columns)
+                if every > COLUMNS_SHOWN:
+                    lines += ["", f"And {every - COLUMNS_SHOWN:,} more columns."]
                 lines += [""]
             if isinstance(stored.get("glimpse"), str) and stored["glimpse"].strip():
                 lines += ["## DataFrame Glimpse", "", *fenced(stored["glimpse"]), ""]
@@ -1937,6 +1978,10 @@ class SphinxWriter:
         lines += self._history(record, prefix, word)
         return "\n".join(lines) + "\n"
 
+    def _in_a_cell(self, value: object) -> str:
+        """A value that must stay as written, as code in a table's cell of this site tool (:func:`_literal`)."""
+        return _literal(value, escape_pipes=self.ESCAPE_PIPES_IN_CODE)
+
     def _catalog_environment(self) -> jinja2.Environment:
         """The catalog's templates, its own overrides first: what a page of the catalog's own is rendered with."""
         catalog = next((r for r in self.records.values() if r.get("kind") == "Catalog"), None) or {}
@@ -1969,14 +2014,14 @@ class SphinxWriter:
 
     def _snapshot_label(self, record: dict, entry: dict, prefix: str) -> str:
         """One snapshot as a line names it: the start of its commit, linked to the asset's page in its own site where it has one."""
-        short = f"`{entry['commit'][:7]}`" if _COMMIT.fullmatch(str(entry.get("commit"))) else "(a snapshot)"
+        short = f"`{entry['commit'][:7]}`" if _is_commit(entry.get("commit")) else "(a snapshot)"
         page = self.page_path(record).removesuffix(".md") + ".html"
         link = self._site_of(record["pipeline"], entry, prefix, page) if entry.get("present") else ""
         return f'<a href="{link}">{short}</a>' if link else short
 
     def _as_of(self, record: dict, prefix: str, word: str) -> list:
         """The line under an asset's title that says which snapshot the page shows, and since when it has been as it is."""
-        entries = [e for e in record.get("snapshots") or [] if isinstance(e, dict) and _MADE_AT.match(str(e.get("made_at")))]
+        entries = [e for e in record.get("snapshots") or [] if isinstance(e, dict) and _is_moment(e.get("made_at"))]
         held = next((e for e in entries if e.get("present")), None)
         if held is None:
             return []
@@ -1985,8 +2030,8 @@ class SphinxWriter:
             said = f"As its pipeline’s newest snapshot records it: {self._snapshot_label(record, held, prefix)}, made {made}."
         else:
             said = (
-                f"**This {word} is not in its pipeline’s newest snapshot.** It is shown as the last snapshot "
-                f"that had it records it: {self._snapshot_label(record, held, prefix)}, made {made}."
+                f"**This {word} is not in its pipeline’s newest snapshot.** It is shown as recorded by the last "
+                f"snapshot that had it: {self._snapshot_label(record, held, prefix)}, made {made}."
             )
         groups = self._history_groups(record)
         if groups and groups[0]["present"] and groups[0]["entries"][-1] is not held:
@@ -2002,7 +2047,7 @@ class SphinxWriter:
         (``changed`` is False) is counted with the one before it.
         """
         groups: list = []
-        for entry in reversed([e for e in record.get("snapshots") or [] if isinstance(e, dict) and _MADE_AT.match(str(e.get("made_at")))]):
+        for entry in reversed([e for e in record.get("snapshots") or [] if isinstance(e, dict) and _is_moment(e.get("made_at"))]):
             present = bool(entry.get("present"))
             same = bool(groups) and groups[-1]["present"] == present and (not present or entry.get("changed") is False)
             if same:
@@ -2060,11 +2105,11 @@ class SphinxWriter:
             facts = {}  # a record of some other shape: the panel says what this reads of it, and no inputs
         location = stored.get("location") if isinstance(stored.get("location"), dict) else {}
         if location.get("kind") == "table":
-            where = f"table {_literal(str(location.get('identifier')))} in source {_literal(str(location.get('source')))}"
+            where = f"table {self._in_a_cell(str(location.get('identifier')))} in source {self._in_a_cell(str(location.get('source')))}"
         elif location.get("kind") == "query":
-            where = f"a query in source {_literal(str(location.get('source')))}"
+            where = f"a query in source {self._in_a_cell(str(location.get('source')))}"
         elif isinstance(location.get("path"), str) and location["path"].strip():
-            where = _literal(location["path"])
+            where = self._in_a_cell(location["path"])
         else:
             where = "(no location recorded)"
         content = []
@@ -2079,13 +2124,14 @@ class SphinxWriter:
             if isinstance(value, int) and not isinstance(value, bool) and (key != "file_count" or record.get("kind") == "File"):
                 content.append(f"{value:,} {unit}")
         if isinstance(stored.get("columns"), list) and stored["columns"]:
-            content.append(f"{len(stored['columns'])} columns")
+            every = record.get("column_count") if isinstance(record.get("column_count"), int) else len(stored["columns"])
+            content.append(f"{every:,} columns")
         version = None
         if record.get("kind") == "Model" and isinstance(stored.get("content_hash"), str):
             for candidate in stored.get("versions") if isinstance(stored.get("versions"), list) else []:
                 if (
                     isinstance(candidate, dict) and candidate.get("content_hash") == stored["content_hash"]
-                    and _MADE_AT.match(str(candidate.get("made_at"))) and _COMMIT.fullmatch(str(candidate.get("commit")))
+                    and _is_moment(candidate.get("made_at")) and _is_commit(candidate.get("commit"))
                 ):
                     version = {
                         "name": _inside_code(candidate.get("version")),
@@ -2166,8 +2212,8 @@ class SphinxWriter:
         lines = ["## Parts", "", parts["summary"], ""]
         lines += ["| File | Size | Rows |" + "".join(f" {key} |" for key in keys), "|---|---|---|" + "---|" * len(keys)]
         for part in parts["rows"]:
-            values = "".join(f" {_literal(value)} |" for value in part["partition_values"])
-            lines.append(f"| {_literal(part['path'])} | {part['size']} | {part['rows']} |{values}")
+            values = "".join(f" {self._in_a_cell(value)} |" for value in part["partition_values"])
+            lines.append(f"| {self._in_a_cell(part['path'])} | {part['size']} | {part['rows']} |{values}")
         if parts["more"] > 0:
             lines += ["", f"And {parts['more']:,} more."]
         return lines + [""]
@@ -2202,7 +2248,7 @@ class SphinxWriter:
             lines += [""]
         kept = [
             v for v in (stored.get("versions") if isinstance(stored.get("versions"), list) else [])
-            if isinstance(v, dict) and _MADE_AT.match(str(v.get("made_at"))) and _COMMIT.fullmatch(str(v.get("commit")))
+            if isinstance(v, dict) and _is_moment(v.get("made_at")) and _is_commit(v.get("commit"))
         ]
         if kept:
             lines += [
@@ -2239,7 +2285,7 @@ class SphinxWriter:
         files = _listed(stored)
         if files:
             lines += ["## Files", "", "| File | Size |", "|---|---|"]
-            lines += [f"| {_literal(file['path'])} | {_format_size(file['size_bytes'])} |" for file in files[:FILES_SHOWN]]
+            lines += [f"| {self._in_a_cell(file['path'])} | {_format_size(file['size_bytes'])} |" for file in files[:FILES_SHOWN]]
             lines += [""]
         return lines
 
@@ -2254,7 +2300,7 @@ class SphinxWriter:
             listing = None
         if listing:
             lines += [listing["summary"], "", "| File | Size |", "|---|---|"]
-            lines += [f"| {_literal(file['path'])} | {file['size']} |" for file in listing["rows"]]
+            lines += [f"| {self._in_a_cell(file['path'])} | {file['size']} |" for file in listing["rows"]]
             if listing["more"] > 0:
                 lines += ["", f"And {listing['more']:,} more: `assets.index(\"file/{name}\")` lists every one."]
         else:

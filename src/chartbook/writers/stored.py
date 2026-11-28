@@ -17,6 +17,15 @@ a link that is not a plain web address (its text).
 The result is ordinary Markdown, the same for both site tools, and real
 text of the page: it is searched, and its headings are in the page's
 contents, as when the catalog rendered a pipeline's folder.
+
+What the two site tools read differently is kept out of it. A fence is
+written only at the left margin: Python-Markdown (MkDocs) takes no fence
+inside a list or a quotation, and would read the code there as text, so
+code in either is written line by line as inline code (:func:`_code_lines`),
+which no reader takes for anything else. A list's later blocks are indented
+by the width of its marker and never less than four spaces, which both
+read as the item's own. Nesting stops at :data:`DEPTH`, below which blocks
+are written one under the other.
 """
 
 from __future__ import annotations
@@ -27,6 +36,10 @@ import string
 
 #: The most blocks of a write-up a page carries; the rest is said to be in the snapshot's own site
 BLOCKS_SHOWN = 2_000
+#: How deep lists and quotations are nested; deeper ones are written flat
+DEPTH = 6
+#: What a line of a list item or a quotation begins with when it is itself a list, a quotation, a table, code or a heading
+_STRUCTURE = re.compile(r"(- |\d+\. |> |>$|\||`{3}|#{2,6} |\*{3}$)")
 _INFO = re.compile(r"[A-Za-z0-9_+-]{1,20}\Z")
 _INDENT = "    "
 
@@ -67,60 +80,75 @@ def inert_markdown(text: object) -> str:
     try:
         from markdown_it import MarkdownIt
 
-        tokens = MarkdownIt("commonmark", {"html": False}).enable("table").parse(text)
-        lines, _ = _blocks(tokens, 0, len(tokens), [BLOCKS_SHOWN])
+        # Deeper than the reader's own default limit, below which it drops what is nested: what is too deep is written flat here
+        tokens = MarkdownIt("commonmark", {"html": False, "maxNesting": 200}).enable("table").parse(text)
+        lines, _ = _blocks(tokens, 0, len(tokens), [BLOCKS_SHOWN], 0)
     except Exception:  # noqa: BLE001 - someone else's text: shown as text rather than not at all
         return "\n".join(fenced(text)) + "\n"
     return "\n".join(lines).strip("\n") + "\n"
 
 
-def _blocks(tokens, start: int, end: int, left: list) -> tuple:
-    """The lines of the blocks from *start* to *end*, a blank line between blocks; and where it stopped."""
+def _blocks(tokens, start: int, end: int, left: list, depth: int) -> tuple:
+    """The lines of the blocks from *start* to *end*, a blank line between blocks; and where it stopped.
+
+    *left* counts the blocks still to be written, for the whole write-up;
+    once none is left the rest is said, once, to be in the snapshot's own
+    site. *depth* is how many lists and quotations these blocks are in.
+    """
     lines: list = []
     i = start
     while i < end:
         token = tokens[i]
         kind = token.type
         if left[0] <= 0:
-            lines += ["", "*The rest of this write-up is in the snapshot’s own site.*"]
+            if left[0] == 0:
+                left[0] = -1  # said once, wherever the count ran out
+                lines += ["", "<em>The rest of this write-up is in the snapshot’s own site.</em>"]
             return lines, end
         block: list = []
         if kind == "heading_open":
             level = max(2, min(6, int(token.tag[1:]) if token.tag[1:].isdigit() else 2))
             said = _inline(tokens[i + 1]) if i + 1 < end else ""
             if said:
-                block = [f"{'#' * level} {said}"]
+                # A heading is a heading only at the margin: in a list or a quotation it is said in bold
+                block = [f"{'#' * level} {said}"] if depth == 0 else [f"<strong>{said}</strong>"]
             i = _close(tokens, i, end)
         elif kind == "paragraph_open":
             said = _inline(tokens[i + 1]) if i + 1 < end else ""
             if said:
                 block = [said]
             i = _close(tokens, i, end)
-        elif kind in ("bullet_list_open", "ordered_list_open"):
+        elif kind in ("bullet_list_open", "ordered_list_open") and depth < DEPTH:
             close = _close(tokens, i, end)
-            number = 0
+            first = token.attrGet("start") if kind == "ordered_list_open" else None
+            number = int(first) - 1 if isinstance(first, (int, str)) and str(first).isdigit() and int(first) < 10**9 else 0
             j = i + 1
             while j < close:
                 if tokens[j].type != "list_item_open":
                     j += 1
                     continue
                 item_close = _close(tokens, j, close)
-                inner, _ = _blocks(tokens, j + 1, item_close, left)
-                inner = _without_blank_ends(inner) or [""]
+                inner, _ = _blocks(tokens, j + 1, item_close, left, depth + 1)
+                inner = _without_blank_ends(inner)
                 number += 1
                 marker = "- " if kind == "bullet_list_open" else f"{number}. "
+                if not inner or _STRUCTURE.match(inner[0]):
+                    # An item that begins with a list, a quotation, a table or code: a line of its own first,
+                    # so that what follows is read as inside this item and not as the marker's own text
+                    inner = ["&nbsp;", "", *inner] if inner else ["&nbsp;"]
+                indent = " " * max(len(_INDENT), len(marker))
                 block.append(marker + inner[0])
-                block += [(_INDENT + line) if line else "" for line in inner[1:]]
+                block += [(indent + line) if line else "" for line in inner[1:]]
                 j = item_close + 1
             i = close
-        elif kind == "blockquote_open":
+        elif kind == "blockquote_open" and depth < DEPTH:
             close = _close(tokens, i, end)
-            inner, _ = _blocks(tokens, i + 1, close, left)
+            inner, _ = _blocks(tokens, i + 1, close, left, depth + 1)
             block = [("> " + line) if line else ">" for line in _without_blank_ends(inner)]
             i = close
         elif kind in ("fence", "code_block"):
             info = (token.info or "").strip().split(" ")[0] if kind == "fence" else ""
-            block = fenced(token.content, info if _INFO.match(info) else "text")
+            block = fenced(token.content, info if _INFO.match(info) else "text") if depth == 0 else _code_lines(token.content)
         elif kind == "hr":
             block = ["***"]
         elif kind == "table_open":
@@ -132,16 +160,35 @@ def _blocks(tokens, start: int, end: int, left: list) -> tuple:
             if said:
                 block = [said]
         elif token.nesting == 1:
-            # A block this does not know: what is inside it, as blocks
+            # A block this does not know, or a list or quotation past the depth kept: what is inside it, as blocks
             close = _close(tokens, i, end)
-            block, _ = _blocks(tokens, i + 1, close, left)
+            block, _ = _blocks(tokens, i + 1, close, left, depth)
             block = _without_blank_ends(block)
             i = close
+            if block:
+                lines += ["", *block]
+            i += 1
+            continue
         if block:
             left[0] -= 1
             lines += ["", *block]
         i += 1
     return lines, i
+
+
+def _code_lines(text: object) -> list:
+    """Code inside a list or a quotation, as one paragraph of lines of inline code, each followed by a line break.
+
+    Not a fence: Python-Markdown reads a fence only at the left margin, and
+    would take the code for the text it holds. Each line is its text, inert,
+    with its spaces kept, between ``<code>`` tags.
+    """
+    shown = []
+    for line in str(text).replace("\r\n", "\n").replace("\t", "    ").rstrip("\n").split("\n")[:BLOCKS_SHOWN]:
+        indent = len(line) - len(line.lstrip(" "))
+        said = "&nbsp;" * indent + inert(line).replace(" ", "&nbsp;")
+        shown.append(f"<code>{said or '&nbsp;'}</code><br>")
+    return shown
 
 
 def _close(tokens, opened: int, end: int) -> int:

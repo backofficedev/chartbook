@@ -18,6 +18,8 @@ from chartbook.refs import parse_asset_ref
 STORED_TEXT = 20_000
 STORED_ITEMS = 2_000
 STORED_DEPTH = 6
+#: Past this a number a record gives is no size, count or score: JSON allows any, and formatting one is not free
+BIGGEST = 2**63
 #: The longest write-up a catalog's page shows, in characters; a longer one is cut there
 WRITE_UP_LIMIT = 200_000
 
@@ -29,7 +31,7 @@ def kept_for_a_page(value, depth: int = 0):
     if value is None or isinstance(value, bool):
         return value
     if isinstance(value, int):
-        return value
+        return value if abs(value) < BIGGEST else None  # a size or a count: nothing a page can say is larger
     if isinstance(value, float):
         return value if math.isfinite(value) else None
     if isinstance(value, str):
@@ -63,7 +65,7 @@ def _facts(record: dict) -> dict:
         if isinstance(record.get(key), str):
             facts[key] = record[key][:200]
     for key in ("size_bytes", "row_count", "file_count"):
-        if isinstance(record.get(key), int) and not isinstance(record.get(key), bool):
+        if isinstance(record.get(key), int) and not isinstance(record.get(key), bool) and 0 <= record[key] < BIGGEST:
             facts[key] = record[key]
     span = record.get("date_range") if isinstance(record.get("date_range"), dict) else {}
     if isinstance(span.get("last"), str):
@@ -101,8 +103,8 @@ def enrich(records, stores, notes=None):
         by_moment = {(e.get("commit"), e.get("made_at")): e for e in pipeline.get("snapshots") or [] if isinstance(e, dict)}
         for i, (taken, listed) in enumerate(indexes[:-1]):
             listing = by_moment.get((taken.commit, taken.made_at))
-            if listing is None:
-                continue
+            if listing is None or not _records_of(listed) or not _records_of(indexes[i + 1][1]):
+                continue  # an index that is not there, or cannot be read, is not one that changed nothing
             try:
                 found_diff = indexdiff.diff({"records": _records_of(indexes[i + 1][1])}, {"records": _records_of(listed)})
                 listing["changes"] = len(found_diff.added) + len(found_diff.removed) + len(found_diff.changed)
@@ -127,7 +129,8 @@ def enrich(records, stores, notes=None):
                 entry["present"] = own is not None
                 if own is not None:
                     entry.update(_facts(own))
-                if own is not None and i + 1 < len(indexes):
+                if own is not None and i + 1 < len(indexes) and _records_of(indexes[i + 1][1]):
+                    # (An index before that is not there, or cannot be read, says nothing of whether this was added)
                     before = [r for r in indexes[i + 1][1] if isinstance(r, dict) and r.get("id") == asset_id]
                     try:
                         diff = indexdiff.diff({"records": before}, {"records": [own]})
@@ -144,6 +147,8 @@ def enrich(records, stores, notes=None):
                 hub["snapshots"].append(entry)
             # What the page is made of: the record as the newest snapshot that has the asset holds it, and its write-up
             hub["stored"] = kept_for_a_page(latest)
+            if isinstance(latest.get("columns"), list):
+                hub["column_count"] = len(latest["columns"])  # all of them: a page lists the first, and says how many more
             write_up = _write_up(latest, history[0][0], stores)
             if write_up:
                 hub["write_up"] = write_up
@@ -171,7 +176,7 @@ def enrich(records, stores, notes=None):
                     hub[key] = latest[key]
             # A page and a listing print these as numbers and as a hash: anything else a record says there is no fact
             for field in ("row_count", "size_bytes"):
-                if field in hub and (not isinstance(hub[field], int) or isinstance(hub[field], bool)):
+                if field in hub and (not isinstance(hub[field], int) or isinstance(hub[field], bool) or not 0 <= hub[field] < BIGGEST):
                     del hub[field]
             if "content_hash" in hub and not isinstance(hub["content_hash"], str):
                 del hub["content_hash"]
