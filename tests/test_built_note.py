@@ -53,6 +53,13 @@ def _examples():
     return module
 
 
+def _typed(actions):
+    """The actions of a task as a person would type them: a command given the examples' store is its text."""
+    from doit.action import CmdAction
+
+    return [action._action if isinstance(action, CmdAction) else action for action in actions]
+
+
 class TestTheExamplesShowBothWays:
     """The maintainer, 2026-11-20, on building the examples with `chartbook run`: "Yes, but also show an
     'as is' example as well." """
@@ -63,17 +70,17 @@ class TestTheExamplesShowBothWays:
         examples = _examples()
         for name in self.BY_A_RUN:
             folder = examples.BASE_DIR / name
-            assert getattr(examples, f"task_build_{name}")()["actions"] == [
+            assert _typed(getattr(examples, f"task_build_{name}")()["actions"]) == [
                 (examples.say_what_is_taken_as_it_is, [folder]),
                 f"chartbook run --project-dir {folder}",
             ]
-            assert getattr(examples, f"task_snapshot_{name}")()["actions"] == [f"chartbook snapshot --project-dir {folder}"]
+            assert _typed(getattr(examples, f"task_snapshot_{name}")()["actions"]) == [f"chartbook snapshot --project-dir {folder}"]
 
     def test_one_is_built_some_other_way_and_taken_as_it_is(self):
         examples = _examples()
         folder = examples.BASE_DIR / "fred_charts"
-        assert examples.task_build_fred_charts()["actions"] == [f"doit -f {folder / 'dodo.py'}"]
-        assert examples.task_snapshot_fred_charts()["actions"] == [f"chartbook snapshot --as-is --project-dir {folder}"]
+        assert _typed(examples.task_build_fred_charts()["actions"]) == [f"doit -f {folder / 'dodo.py'}"]
+        assert _typed(examples.task_snapshot_fred_charts()["actions"]) == [f"chartbook snapshot --as-is --project-dir {folder}"]
 
     def test_every_example_is_one_way_or_the_other(self):
         examples = _examples()

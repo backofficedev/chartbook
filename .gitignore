@@ -57,6 +57,9 @@ ENV/
 .doit-db.sqlite
 .doit.db.*
 
+# The examples' own store: their snapshots are test data
+examples/_store/
+
 # Generated documentation
 examples/*/docs/
 **/docs/_build/

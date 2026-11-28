@@ -29,16 +29,25 @@ reads and makes, and a second run with nothing changed runs nothing:
   the snapshot that follows is held against, is kept in ChartBook's cache
   and not in the folder.
 
+The examples are test pipelines, and their snapshots go to a store of their
+own: `examples/_store/`, which git ignores. Every chartbook command here is
+given that store (`typed`), whatever store the machine's own catalog or
+settings name, so that building the examples puts nothing in the store a
+person's real pipelines are kept in. The examples' catalog names the same
+folder.
+
 The project's own dodo.py runs this whole build as one task, and takes what
 it reads and makes from `sources`, `outputs` and `context` here.
 """
 
 import hashlib
+import os
 import shutil
 import subprocess
 from pathlib import Path
 
-from chartbook.config import get_store_url, shown_store_url
+from doit.action import CmdAction
+
 from chartbook.resolve import declared_files
 
 DOIT_CONFIG = {
@@ -55,6 +64,21 @@ YIELD_CURVE_DIR = BASE_DIR / "yield_curve"
 FRED_CHARTS_DIR = BASE_DIR / "fred_charts"
 RATE_FORECAST_DIR = BASE_DIR / "rate_forecast"
 PIPELINE_DIRS = [YIELD_CURVE_DIR, FRED_CHARTS_DIR, RATE_FORECAST_DIR]
+#: The examples' own store, which git ignores: no snapshot of an example is made anywhere else
+STORE_DIR = BASE_DIR / "_store"
+
+
+def typed(command):
+    """A command as a person types it, given the examples' own store.
+
+    `CHARTBOOK_STORE` is the process's only store, above the stores of the
+    machine's catalog and of its settings: without it a snapshot here
+    would be made in the store a person keeps their real pipelines in,
+    and their catalog would list the examples at every commit of this
+    repository. It is set for the command alone, and not in this process,
+    which the project's dodo and the tests load this file into.
+    """
+    return CmdAction(command, env={**os.environ, "CHARTBOOK_STORE": str(STORE_DIR)})
 
 
 def git_files(*folders):
@@ -112,10 +136,10 @@ def store_and_snapshots():
 
     Read from the store when a task is looked at, not when this file is loaded.
     """
-    from chartbook.store import default_store
+    from chartbook.store import FolderStore
 
-    listing = "\n".join(str(path) for path in default_store().all_snapshot_files())
-    return shown_store_url(get_store_url()) + "\n" + hashlib.sha256(listing.encode("utf-8")).hexdigest()
+    listing = "\n".join(str(path) for path in FolderStore(STORE_DIR).all_snapshot_files())
+    return str(STORE_DIR) + "\n" + hashlib.sha256(listing.encode("utf-8")).hexdigest()
 
 
 def lockfiles():
@@ -245,7 +269,7 @@ def task_build_yield_curve():
         # build for the snapshot below
         "actions": [
             (say_what_is_taken_as_it_is, [YIELD_CURVE_DIR]),
-            f"chartbook run --project-dir {YIELD_CURVE_DIR}",
+            typed(f"chartbook run --project-dir {YIELD_CURVE_DIR}"),
         ],
         "file_dep": git_files(YIELD_CURVE_DIR),
         "targets": made_by(YIELD_CURVE_DIR),
@@ -259,7 +283,7 @@ def task_build_fred_charts():
     return {
         # Built as a job elsewhere, a Makefile or a habit of years would
         # build it: no note of this build is left, and none is looked for
-        "actions": [f"doit -f {FRED_CHARTS_DIR / 'dodo.py'}"],
+        "actions": [typed(f"doit -f {FRED_CHARTS_DIR / 'dodo.py'}")],
         "file_dep": git_files(FRED_CHARTS_DIR),
         "targets": made_by(FRED_CHARTS_DIR),
         "verbosity": 2,
@@ -277,7 +301,7 @@ def task_snapshot_yield_curve():
         #
         # No option: `chartbook run` built these files, above, and the
         # snapshot is held against the note that run left.
-        "actions": [f"chartbook snapshot --project-dir {YIELD_CURVE_DIR}"],
+        "actions": [typed(f"chartbook snapshot --project-dir {YIELD_CURVE_DIR}")],
         "file_dep": [*git_files(YIELD_CURVE_DIR), *made_by(YIELD_CURVE_DIR)],
         "uptodate": [AT_COMMIT, IN_STORE],
         "task_dep": ["build_yield_curve"],
@@ -294,7 +318,7 @@ def task_build_rate_forecast():
         # moved is what its model is trained on next
         "actions": [
             (say_what_is_taken_as_it_is, [RATE_FORECAST_DIR]),
-            f"chartbook run --project-dir {RATE_FORECAST_DIR}",
+            typed(f"chartbook run --project-dir {RATE_FORECAST_DIR}"),
         ],
         "file_dep": [*git_files(RATE_FORECAST_DIR), YIELD_CURVE_DIR / "docs" / "index.html"],
         "targets": [*made_by(RATE_FORECAST_DIR), RATE_FORECAST_DIR / "chartbook.lock"],
@@ -311,7 +335,7 @@ def task_snapshot_fred_charts():
         # not `chartbook run`, so there is no note to hold them against.
         # Without the option this stops, and says to build with
         # `chartbook run` or to type `--as-is`.
-        "actions": [f"chartbook snapshot --as-is --project-dir {FRED_CHARTS_DIR}"],
+        "actions": [typed(f"chartbook snapshot --as-is --project-dir {FRED_CHARTS_DIR}")],
         "file_dep": [*git_files(FRED_CHARTS_DIR), *made_by(FRED_CHARTS_DIR)],
         "uptodate": [AT_COMMIT, IN_STORE],
         "task_dep": ["build_fred_charts"],
@@ -323,7 +347,7 @@ def task_snapshot_rate_forecast():
     """Publish the consumer after its upstream pin and model are built."""
     return {
         # No option, as for yield_curve: `chartbook run` built it
-        "actions": [f"chartbook snapshot --project-dir {RATE_FORECAST_DIR}"],
+        "actions": [typed(f"chartbook snapshot --project-dir {RATE_FORECAST_DIR}")],
         "file_dep": [*git_files(RATE_FORECAST_DIR), *made_by(RATE_FORECAST_DIR)],
         "uptodate": [AT_COMMIT, IN_STORE],
         "task_dep": ["build_rate_forecast"],
@@ -335,7 +359,7 @@ def task_generate_catalog():
     """Render the catalog's site"""
     return {
         # The catalog shows only published snapshots in its stores.
-        "actions": [f"cd {CATALOG_DIR} && chartbook docs build -f"],
+        "actions": [typed(f"cd {CATALOG_DIR} && chartbook docs build -f")],
         "file_dep": catalog_inputs(),
         "uptodate": context(),
         "targets": [CATALOG_DOCS / "index.html"],
@@ -361,7 +385,7 @@ def task_check():
         # Checking the catalog checks every member pipeline against its
         # policy. Like the tests, it is run again when what it checks has
         # changed, not on every build.
-        "actions": [f"chartbook run --check --project-dir {folder}" for folder in PIPELINE_DIRS],
+        "actions": [typed(f"chartbook run --check --project-dir {folder}") for folder in PIPELINE_DIRS],
         "file_dep": catalog_inputs(),
         "uptodate": context(),
         "task_dep": ["build_yield_curve", "build_fred_charts", "build_rate_forecast"],

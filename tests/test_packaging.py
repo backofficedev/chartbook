@@ -434,6 +434,57 @@ def test_the_examples_dodo_builds_every_member_of_its_catalog():
     assert set(examples.PIPELINE_DIRS) == expected
 
 
+class TestTheExamplesKeepToTheirOwnStore:
+    """The maintainer, 2026-11-28, on finding the examples at every commit of this repository in his own
+    catalog: "Those are supposed to be test pipelines anyway and I don't want those ending up in my real
+    catalog." `uv run doit` had made their snapshots in the store his machine's catalog names."""
+
+    def test_every_command_is_given_the_examples_store(self, monkeypatch):
+        """Whatever store the machine names, even `CHARTBOOK_STORE` itself."""
+        from doit.action import CmdAction
+
+        monkeypatch.setenv("CHARTBOOK_STORE", "/somewhere/a/person/keeps/real/pipelines")
+        examples = _dodo("examples/dodo.py")
+        actions = [action for task in _tasks(examples) for action in task.get("actions") or []]
+        typed_bare = [action for action in actions if isinstance(action, str)]
+        assert not typed_bare, f"typed with whatever store the machine names: {typed_bare}"
+        commands = [action for action in actions if isinstance(action, CmdAction)]
+        assert len(commands) >= 9
+        for command in commands:
+            assert command.pkwargs["env"]["CHARTBOOK_STORE"] == str(examples.STORE_DIR), command._action
+
+    def test_the_store_is_in_the_examples_folder_and_git_ignores_it(self):
+        examples = _dodo("examples/dodo.py")
+        assert examples.STORE_DIR == examples.BASE_DIR / "_store"
+        ignored = subprocess.run(
+            ["git", "check-ignore", "-q", str(examples.STORE_DIR / "store.json")], cwd=examples.BASE_DIR
+        )
+        assert ignored.returncode == 0, "a snapshot of an example would be a source of the examples' build"
+
+    def test_loading_the_dodo_leaves_this_process_its_own_store(self, monkeypatch):
+        """The project's dodo and the tests load the file into their own process: nothing is set there."""
+        import os
+
+        monkeypatch.delenv("CHARTBOOK_STORE", raising=False)
+        _dodo("examples/dodo.py")
+        assert "CHARTBOOK_STORE" not in os.environ
+
+    def test_what_is_in_the_store_is_read_from_the_examples_store(self, tmp_path, monkeypatch):
+        """The check that brings a snapshot task back reads the examples' store, and no other."""
+        elsewhere = tmp_path / "real"
+        monkeypatch.setenv("CHARTBOOK_STORE", str(elsewhere))
+        examples = _dodo("examples/dodo.py")
+        assert examples.store_and_snapshots().splitlines()[0] == str(examples.STORE_DIR)
+        assert not elsewhere.exists()
+
+    def test_the_examples_catalog_names_the_same_store(self):
+        from chartbook.multi_store import Stores
+
+        examples = _dodo("examples/dodo.py")
+        stores = Stores.configured(examples.CATALOG_DIR / "catalog.toml", ignore_env=True)
+        assert [Path(entry.url) for entry in stores.entries] == [examples.STORE_DIR.resolve()]
+
+
 def test_unchanged_compares_with_what_the_task_left():
     """`unchanged` takes its fingerprint when the task is looked at and again after the task ran: a
     lockfile the build itself writes is up to date on the next run, and one moved by hand runs the
