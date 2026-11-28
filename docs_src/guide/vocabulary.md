@@ -82,12 +82,14 @@ from the other.
 
 A snapshot *holds* the index of its version: the pipeline's own index at that commit, with the
 write-ups and the other files a writer needs, so that the description of the data is preserved
-with the data and a site can be built for any version from the store alone. A catalog shows every
-version of every pipeline this way: each snapshot's site is built from its documents, charts and
-index, with no data laid out or read, under `versions/`, and the catalog's Versions page lists
-them. The catalog's own index describes the
-working versions, each pipeline's record listing its snapshots, with the comparisons only a site
-can make ({doc}`catalogs-and-data`). The reasoning is in {design}`versioned-catalog`.
+with the data and a site can be built for any version from the store alone. A catalog reads
+stores, never a pipeline's folder: it shows each pipeline as its newest snapshot records it, each
+asset's page made from that snapshot's index and write-up, with no data laid out or read. It
+lists every snapshot on its Versions page, and builds a site of its own, under `versions/`, for
+each pipeline's newest and for any that is pinned or tagged (`chartbook catalog build
+--all-versions` builds one for every snapshot). The catalog's own index has each pipeline's
+record listing its snapshots, with the comparisons only a site can make
+({doc}`catalogs-and-data`). The reasoning is in {design}`versioned-catalog`.
 
 ## The rest of the words
 

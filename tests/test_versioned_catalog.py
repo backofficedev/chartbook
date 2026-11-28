@@ -137,7 +137,8 @@ class TestTheSite:
         assert readme.is_relative_to(Path(third.path).parent.parent)  # new in this snapshot, kept here
         os.chmod(readme, 0o600)
         readme.write_bytes(readme.read_bytes()[:-1])
-        result = _build(root, monkeypatch)
+        # Every version's site: the one before is not the newest any more, and nothing pins it
+        result = _build(root, monkeypatch, "--all-versions")
         assert f"warning: pipeline_a at {third.commit[:7]}: it is not all in the store yet" in result.output
         name = versions.version_name(third.commit, third.made_at)
         placeholder = (root / "docs" / versions.site_path("pipeline_a", name) / "index.html").read_text(encoding="utf-8")
@@ -703,12 +704,12 @@ class TestAPipelineFromTheStoreAlone:
         assert [s["commit"] for s in record["snapshots"]] == [taken.commit]
         page = site / "cb" / "pipelines" / "pipeline_c.html"
         text = page.read_text(encoding="utf-8")
-        assert "stored snapshots" in text
+        assert "as its newest snapshot in the store records it" in text
         assert "not on this machine" not in text.lower()
         links = _links(page)
         assert links and all(_resolves(page, h) for h in links)
         versions_page = (site / "cb" / "versions.html").read_text(encoding="utf-8")
-        assert "stored snapshots" in versions_page
+        assert "pipeline_c" in versions_page and "its page" in versions_page
         assert "not on this machine" not in versions_page
         assert "pipeline_c" in (site / "cb" / "pipelines.html").read_text(encoding="utf-8")
         assert "pipeline_c" in (site / "cb" / "diagnostics.html").read_text(encoding="utf-8")

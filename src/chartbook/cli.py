@@ -484,7 +484,13 @@ def docs():
 
 @docs.command("build")
 @_site_options
-def docs_generate(**site):
+@click.option(
+    "--all-versions",
+    is_flag=True,
+    default=False,
+    help="In a catalog: render a site of its own for every snapshot, not only each pipeline's newest and those pinned or tagged",
+)
+def docs_generate(all_versions, **site):
     """Render the documentation site, in OUTPUT_DIR (./docs by default).
 
     This renders the site and writes index.json beside it. It does not
@@ -506,7 +512,7 @@ def docs_generate(**site):
         chartbook docs build -f --incremental
         chartbook docs build -f --watch
     """
-    _render_site(**site)
+    _render_site(**site, all_versions=all_versions)
 
 
 @docs.command("open")
@@ -565,6 +571,7 @@ def _render_site(
     watch,
     watch_interval,
     after_build=False,
+    all_versions=False,
 ):
     """Render the documentation site: what `docs` does, and `build` does last.
 
@@ -685,6 +692,7 @@ def _render_site(
             strict=strict,
             strip_mathjax2=strip_mathjax2,
             after_build=after_build,
+            all_versions=all_versions,
         )
     if not watch:
         click.echo(f"Successfully generated documentation in {output_dir}")
@@ -2349,12 +2357,25 @@ def catalog_enable(pipeline_id, catalog_path):
 )
 @click.option("--gc", "run_gc", is_flag=True, help="After the build, run `chartbook store gc` (without asking)")
 @click.option("--no-gc-reminder", is_flag=True, help="Do not say what `chartbook store gc` would clear")
+@click.option(
+    "--all-versions",
+    is_flag=True,
+    default=False,
+    help="Render a site of its own for every snapshot, not only each pipeline's newest and those pinned or tagged",
+)
 @click.pass_context
-def catalog_generate(ctx, force_write, strict, clean, watch, watch_interval, run_gc, no_gc_reminder, to_open=False):
+def catalog_generate(ctx, force_write, strict, clean, watch, watch_interval, run_gc, no_gc_reminder, all_versions=False, to_open=False):
     """Render the global catalog's site, into docs/ beside its catalog.toml.
 
     The catalog is the one ~/.chartbook/settings.toml names, or else
     ~/.chartbook/catalog.toml. `chartbook catalog open` opens the site.
+
+    The site shows each pipeline as its newest snapshot records it, and
+    lists every snapshot. A snapshot has a site of its own, as it was
+    then, when it is its pipeline's newest, or pinned by a pipeline of the
+    catalog, or named by a git tag. --all-versions renders one for every
+    snapshot, in this build: the next build without it takes them out
+    again. Each is built once on this machine and kept.
 
     The build is incremental. Its working files are kept next to the catalog
     (in ``_docs/``), and the next build redoes only the pipelines whose files
@@ -2435,6 +2456,7 @@ def catalog_generate(ctx, force_write, strict, clean, watch, watch_interval, run
             temp_docs_src_dir=temp_docs_src_dir,
             should_remove_existing=force_write,
             strict=strict,
+            all_versions=all_versions,
         )
     if watch:
         return

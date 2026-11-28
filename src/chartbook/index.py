@@ -1271,6 +1271,19 @@ def _describe_from_the_store(records: list[dict], store=None) -> None:
         for key in ("repo_url", "site_url"):
             if web_link(own.get(key)):
                 record[key] = web_link(own[key])
+        # What an asset's page says of its pipeline besides: who else wrote it, where it runs, what builds it
+        for key in ("contributors", "os_compatibility"):
+            said = own.get(key)
+            said = [said] if isinstance(said, str) else said if isinstance(said, list) else []
+            said = [text for text in (plain_line(item, 200) for item in said[:50]) if text]
+            if said:
+                record[key] = said
+        build = plain_line((own.get("scripts") or {}).get("build") if isinstance(own.get("scripts"), dict) else None, 500)
+        if build:
+            record["scripts"] = {"build": build}
+        changed = own.get("code_changed_at")
+        if isinstance(changed, str) and re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)", changed):
+            record["code_changed_at"] = changed
 
 
 def _add_trained_from(records: list[dict], by_pipeline: dict) -> None:
@@ -1527,6 +1540,11 @@ def published(index: dict) -> dict:
     included, is unchanged.
     """
     public = copy.deepcopy(index)
+    for record in public.get("records", []):
+        # What a catalog's page of an asset is made of, the stored record and its write-up's text:
+        # the published index says of an asset what its own record says, and the snapshot's index has the rest
+        record.pop("stored", None)
+        record.pop("write_up", None)
     for entry in public.get("stores", []):
         from chartbook.config import store_kind
         if store_kind(entry.get("url", "")) == "folder":

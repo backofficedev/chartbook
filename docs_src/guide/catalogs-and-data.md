@@ -22,6 +22,14 @@ chartbook catalog open
 :align: center
 ```
 
+## What the catalog shows
+
+The catalog reads your stores, never a pipeline's folder, and shows each pipeline as its **newest snapshot** records it.
+
+- **A page for each dataframe, chart, model and files asset**, with everything its snapshot says of it: the description and write-up, the columns and first rows (or the chart itself, a model's scores, the files), where it came from, and its manifest. The catalog's search finds it.
+- **History**, at the foot of each page: one line for each snapshot in which that asset changed, with its rows and last date then. A snapshot that left it as it was (a new commit, the same data) is counted on that line.
+- **Versions**: every snapshot of every pipeline. The newest snapshot of a pipeline has a site of its own, as it was when it was made, with its notebooks; so has any snapshot that another pipeline pins or that a git tag names. The others are listed. `chartbook catalog build --all-versions` builds a site for every one.
+
 ## Sharing snapshots with your team
 
 Your personal store lives at `~/.chartbook/store`. To share snapshots with a team or research group, point everyone at a **synced or shared folder**—Google Drive, Dropbox, OneDrive, or a network drive:

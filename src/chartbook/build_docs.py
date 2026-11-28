@@ -427,6 +427,7 @@ def generate_docs(
     strip_mathjax2: bool = True,
     incremental: bool = False,
     after_build: bool = False,
+    all_versions: bool = False,
 ):
     """Generate documentation by running both pipeline publish and sphinx build.
 
@@ -466,6 +467,10 @@ def generate_docs(
         as in ``chartbook run``. An output still missing then is one the
         build did not make, and is an error even when it is all of them.
     :type after_build: bool
+    :param all_versions: In a catalog, render a site of its own for every
+        snapshot in its stores, and not only for those a reader is led to
+        (:func:`chartbook.versions.wanted`).
+    :type all_versions: bool
     :returns: For an incremental build, a summary of what was redone. None otherwise.
     :rtype: IncrementalBuildSummary or None
     """
@@ -478,6 +483,13 @@ def generate_docs(
     # Load configuration
     manifest = load_manifest(project_dir)
     pipeline_theme = manifest["project"]["type"]
+    if all_versions and pipeline_theme != "catalog":
+        raise ValueError(
+            "--all-versions is for a catalog, which lists every snapshot of its pipelines and renders a site for "
+            "some. A pipeline's own site is of its folder as it is: run it without the option."
+        )
+    # Read where a catalog's versions are rendered (_render_versions), whichever way the site is built
+    manifest["all_versions"] = bool(all_versions)
 
     # Validate that all source files exist
     from chartbook.config import untrusted_source
@@ -634,6 +646,7 @@ def _render_versions(manifest: dict, built: dict, into: tuple = ()) -> Optional[
         built,
         store=manifest.get("stores"),
         into=into,
+        all_versions=bool(manifest.get("all_versions")),
         echo=lambda line: click.echo(click.style("warning: ", fg="yellow") + line.removeprefix("warning: "), err=True),
         progress=lambda line: click.echo(line, err=True),
     )

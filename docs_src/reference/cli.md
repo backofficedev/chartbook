@@ -92,6 +92,8 @@ Render the HTML site into `OUTPUT_DIR` (default `./docs`; it cannot be the curre
 
 It renders the site from what is already built. {ref}`chartbook run <chartbook-run>` executes the build script. Its task runner should render documentation as the final task.
 
+In a catalog's folder, `--all-versions` renders a site of its own for every snapshot in the catalog's stores, as it does for [`chartbook catalog build`](#catalog-build), which says which snapshots have one without it. In a pipeline's folder the option is an error: a pipeline's own site is of its folder as it is.
+
 **In a folder you have not trusted**, you are asked first when you are at a terminal ({ref}`chartbook trust <chartbook-trust>`, "Asked at a terminal"); elsewhere, and after the answer `r`, the site is rendered as a version from a store is: no query is run (the dataframe's glimpse says why), no template or file from outside the folder is read (a manifest that names one stops the render, naming the entry), and every template runs in Jinja's sandbox. The command says so in a `Warning:` line, and the site is still built. {ref}`chartbook trust <chartbook-trust>` in the folder says the pipeline is yours to build (`--render` to render only); a project `chartbook init` made is trusted already. A catalog renders stored snapshots and needs no trust in working folders.
 
 **Before anything is built.** A lone pipeline that has built none of the data, charts, notebooks and models it declares, as a project just made by `chartbook init` or a fresh clone has not, is rendered all the same, with a warning that lists them:
@@ -364,14 +366,18 @@ chartbook catalog enable ftsfr/sovereign_bonds [OPTIONS] [--catalog PATH]
 Render the catalog's site into `~/.chartbook/docs/` (or the configured catalog's location). Unlike `chartbook docs build`, the default here is `--no-strict`: one member pipeline with missing files is skipped with a warning instead of sinking the whole site.
 
 ```console
-chartbook catalog build [-f] [--strict/--no-strict] [--clean] [--watch [OPTIONS] [--watch-interval SECONDS]] [--gc] [--no-gc-reminder]
+chartbook catalog build [-f] [--strict/--no-strict] [--clean] [--watch [OPTIONS] [--watch-interval SECONDS]] [--gc] [--no-gc-reminder] [--all-versions]
 ```
 
 A catalog build is **incremental by default**. Its working files are kept beside the catalog, in `_docs/`, and the next build reads them and redoes only the pipelines whose files have changed since — in a large catalog, usually a handful or none. Nothing runs between builds: there is no server or background process, only that directory. See [Incremental builds](#chartbook-docs).
 
 `--clean` throws the kept files away and rebuilds everything, which is also what happens automatically after ChartBook, Sphinx or a theme is upgraded. `--watch` rebuilds whenever a member pipeline's files change, until Ctrl-C.
 
-The catalog reads snapshots from its stores. It runs no member code and needs no member trust. It lays out no data: a version's site is built from its snapshot's documents, charts, notebooks, notes and index, which recorded each dataframe's columns, rows, dates and first rows when the snapshot was made ({design}`plan-data-reads`).
+The catalog reads snapshots from its stores. It runs no member code and needs no member trust. It lays out no data: a page is made from a snapshot's documents, charts, notebooks, notes and index, which recorded each dataframe's columns, rows, dates and first rows when the snapshot was made ({design}`plan-data-reads`).
+
+**What the site shows.** Each pipeline as its newest snapshot records it. The page of a dataframe, a chart, a model or a files asset is the whole page, in the catalog's own site and found by its search: the description, the write-up, the columns and first rows (or the chart, the scores, the files), the provenance panel, the asset's manifest and its pipeline's. A write-up is someone else's Markdown, from a store others may write to, so it is shown with its headings, lists, tables and code, and with nothing a site tool would act on: no raw HTML, no directive, no picture, and a link only to a plain web address. Under it, **History** lists the snapshots in which that asset changed, newest first, with its rows, its last date and its size then; a later snapshot that left it as it was is counted on that line and has no line of its own. The Versions page lists every snapshot the same way, with the ones that changed nothing on the line of the one they match.
+
+**Which snapshots have a site of their own.** A pipeline's newest snapshot; any that a pipeline of the catalog pins, or that a model of the catalog was trained from; and any that a git tag names. Each is the pipeline's own site as it was then, with its notebooks and its own pages, under `versions/`, and every page of it has a line at the top that leads back to the catalog's page of the same thing. Every other snapshot is listed with no link. `--all-versions` renders a site for every snapshot, in that build: the next build without it takes them out again. Each site is built once on a machine and kept, so the option costs a build per snapshot the first time and a copy after that.
 
 After the build, one line on stderr says what `chartbook store gc` would clear, if anything: snapshots older than seven days that are neither pinned nor the newest of their pipeline, and how much their removal would free. Nothing is removed unless you ask: `--gc` runs gc then, as `chartbook store gc --yes` would, and `--no-gc-reminder` silences the line. The line goes by the snapshots' records and looks at no file of theirs, so it may count a snapshot that `chartbook store gc` holds back because a snapshot of its pipeline that stays has lost a file; `chartbook store gc --dry-run` looks, and says exactly what would go. With `--gc`, something gc could not remove (another user's, in a store users share) exits `1` after the site was built, as `store gc` itself does.
 
