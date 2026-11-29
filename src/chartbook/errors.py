@@ -150,6 +150,34 @@ class ProjectRootNotFoundError(Exception):
         )
 
 
+class EnvFileError(ValueError):
+    """Raised when a value is asked of a ``.env`` file that could not be read.
+
+    ``chartbook.env`` reads the project's ``.env`` when it is imported, and
+    a file that is not UTF-8 text is no reason to stop a command that asks
+    it for nothing. So the failure is kept, and said here, where a value
+    is first asked for (``chartbook.env.get``).
+
+    Attributes:
+        path: The file, or None where python-decouple found it by itself
+            and did not say which it was.
+        reason: What reading it raised.
+    """
+
+    def __init__(self, path, reason: BaseException):
+        self.path = path
+        self.reason = reason
+        named = str(path) if path is not None else "A .env or settings.ini file above the working directory or the package"
+        if isinstance(reason, UnicodeError):
+            super().__init__(
+                f"{named} is not UTF-8 text ({reason}), so no value is read from it. Save it as UTF-8: in "
+                f"Windows PowerShell 5.1, `>` and `Out-File` write UTF-16, and `Set-Content -Encoding utf8` "
+                f"or an editor's \"Save with Encoding\" writes UTF-8."
+            )
+        else:
+            super().__init__(f"{named} cannot be read ({reason}), so no value is read from it.")
+
+
 class ManifestNotFoundError(FileNotFoundError):
     """Raised when no chartbook.toml encloses the place a lookup started from.
 
