@@ -1268,6 +1268,24 @@ def _moment_of(entry: dict) -> tuple[Optional[str], Optional[str]]:
     return (commit if isinstance(commit, str) and commit else None, made_at if isinstance(made_at, str) and made_at else None)
 
 
+def read_name(record: dict) -> Optional[str]:
+    """The name the one file of an asset is read by, given its record; None for an asset of several files.
+
+    The same bytes may be two assets', kept once, each under its own name:
+    a read asks the store for its asset by this name
+    (:meth:`chartbook.store.Store.files`).
+    """
+    from chartbook.snapshot import materialized_name
+    from chartbook.store import declared_name as _declared_name
+    from chartbook.utils import is_glob_pattern as _is_glob
+
+    if record["location"].get("kind") in ("table", "query"):
+        return materialized_name(record)
+    if isinstance(record.get("files"), list) or _is_glob(record["location"].get("path", "")):
+        return None
+    return _declared_name(record["location"].get("path", "")) or None
+
+
 def _held(
     store, record: dict, pipeline: Optional[str] = None, snapshot: Optional[tuple[Optional[str], Optional[str]]] = None
 ) -> Location:
@@ -1294,18 +1312,8 @@ def _held(
     if unsynced:
         raise AssetNotPinnedError(record.get("id", record["content_hash"]), "not_synced", f"{record.get('id')!r}: {unsynced}.")
     from chartbook.formats import kept as kept_reading
-    from chartbook.snapshot import materialized_name
-    from chartbook.store import declared_name as _declared_name
-    from chartbook.utils import is_glob_pattern as _is_glob
 
-    # The name a file is read by: the same bytes may be two assets', kept once
-    if record["location"].get("kind") in ("table", "query"):
-        one = materialized_name(record)
-    elif isinstance(record.get("files"), list) or _is_glob(record["location"].get("path", "")):
-        one = None
-    else:
-        one = _declared_name(record["location"].get("path", "")) or None
-    kept = store.files(record["content_hash"], pipeline, name=one, snapshot=snapshot)
+    kept = store.files(record["content_hash"], pipeline, name=read_name(record), snapshot=snapshot)
     content_hash = record["content_hash"]
     # How its owner said to read it: the format and options its entry gave, or its declared path's ending
     said = kept_reading(record["location"])
