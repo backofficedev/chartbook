@@ -70,7 +70,8 @@ def _consumer(folder: Path, dependencies: dict) -> Path:
     create_pipeline_project(folder, pipeline_id="cons", include_charts=False)
     raw = _manifest(folder)
     raw["project"]["id"] = "acme/cons"
-    raw["dependencies"] = {pipeline: {"path": path} for pipeline, path in dependencies.items()}
+    # A folder for a ``path`` dependency; an empty entry for one named by its ID, read from the stores alone
+    raw["dependencies"] = {pipeline: {"path": path} if path else {} for pipeline, path in dependencies.items()}
     _write_manifest(folder, raw)
     commit_pipeline(folder)
     return folder
@@ -198,3 +199,76 @@ class TestAudit19ANoteIsNotDroppedForAPinAStoreDoesNotShow:
         stores.add_root(lockfile, [h for h in hashes if h not in gone], kept, machine=machine)
         assert two_stores["team"].root_of(lockfile, machine) is None
         assert two_stores["local"].root_of(lockfile, machine) is not None
+
+
+@pytest.fixture(params=["by its folder", "by its ID"])
+def pinned_in_a_store_that_goes_away(request, tmp_path, monkeypatch):
+    """``acme/cons`` pins the newest snapshot of ``acme/prod``, which is in the team store; the local store has an older one. Then the team store's drive is not mounted."""
+    local, team = tmp_path / "local", tmp_path / "team"
+    team.mkdir()
+    _catalog(tmp_path, monkeypatch, {"default": {"url": str(local)}, "team": {"url": str(team)}})
+    prod = _pipeline(tmp_path / "prod", "acme/prod", rows=11)
+    older = snapshot.make(prod, store_names=["default"], made_at=LONG_AGO).snapshot
+    _built_again(prod, 21)
+    newest = snapshot.make(prod, store_names=["team"], made_at=LATER).snapshot
+    consumer = _consumer(tmp_path / "cons", {"acme/prod": "../prod" if request.param == "by its folder" else ""})
+    result = _run("pin", "--project-dir", str(consumer))
+    assert result.exit_code == 0, result.output
+    assert _pinned(consumer, "acme/prod") == (newest.commit, newest.made_at)
+    team.rename(tmp_path / "team.not-mounted")
+    return {"consumer": consumer, "prod": prod, "older": older, "newest": newest, "team": team, "away": tmp_path / "team.not-mounted"}
+
+
+@pytest.mark.filterwarnings("ignore:Store 'team' is unreachable")
+class TestAudit19AnUpdateDoesNotMoveAPinBackForAStoreThatIsAway:
+    """Finding 2: ``chartbook pin --update`` took the newest snapshot of the stores it could reach, which was older than the pin."""
+
+    def test_the_pin_is_left_and_the_store_is_named(self, pinned_in_a_store_that_goes_away):
+        consumer, newest, older = (pinned_in_a_store_that_goes_away[name] for name in ("consumer", "newest", "older"))
+        before = (consumer / "chartbook.lock").read_bytes()
+        result = _run("pin", "--update", "--project-dir", str(consumer))
+        assert _pinned(consumer, "acme/prod") == (newest.commit, newest.made_at), result.output
+        assert (consumer / "chartbook.lock").read_bytes() == before
+        said = " ".join(result.output.split())
+        assert "acme/prod: not moved: the store team could not be reached" in said
+        assert f"at {older.commit[:7]}, is older, so the pin was left where it is" in said
+        assert "`chartbook pin --update acme/prod` moves it" in said and "`chartbook store remove team`" in said
+        assert "1 already pinned" in said and "moved," not in said
+        # As for anything an update could not take: said, counted, and the command fails
+        assert result.exit_code == 1 and "1 thing(s) could not be pinned." in said
+
+    def test_a_snapshot_newer_than_the_pin_is_still_taken(self, pinned_in_a_store_that_goes_away):
+        consumer, prod = pinned_in_a_store_that_goes_away["consumer"], pinned_in_a_store_that_goes_away["prod"]
+        _built_again(prod, 31)
+        newer = snapshot.make(prod, store_names=["default"], made_at="2020-03-01T00:00:00Z").snapshot
+        result = _run("pin", "--update", "--project-dir", str(consumer))
+        assert result.exit_code == 0, result.output
+        assert _pinned(consumer, "acme/prod") == (newer.commit, newer.made_at)
+        assert "not moved" not in result.output
+
+    def test_the_update_moves_it_once_the_store_is_back(self, pinned_in_a_store_that_goes_away):
+        """And nothing is left behind by the update that was not taken: with the store back, the pin is where the newest is."""
+        there = pinned_in_a_store_that_goes_away
+        assert _run("pin", "--update", "--project-dir", str(there["consumer"])).exit_code == 1
+        there["away"].rename(there["team"])
+        result = _run("pin", "--update", "--project-dir", str(there["consumer"]))
+        assert result.exit_code == 0, result.output
+        assert _pinned(there["consumer"], "acme/prod") == (there["newest"].commit, there["newest"].made_at)
+
+    def test_a_pin_the_stores_reached_do_show_moves_as_before(self, tmp_path, monkeypatch):
+        """A store that is away holds nothing back where the pinned snapshot is in a store that can be read: the folder went back to an earlier commit, and the update follows it."""
+        local, team = tmp_path / "local", tmp_path / "team"
+        _catalog(tmp_path, monkeypatch, {"default": {"url": str(local)}, "team": {"url": str(team)}})
+        prod = _pipeline(tmp_path / "prod", "acme/prod", rows=11)
+        older = snapshot.make(prod, store_names=["default"], made_at=LONG_AGO).snapshot
+        _built_again(prod, 21)
+        newest = snapshot.make(prod, store_names=["default"], made_at=LATER).snapshot
+        consumer = _consumer(tmp_path / "cons", {"acme/prod": "../prod"})
+        assert _run("pin", "--project-dir", str(consumer)).exit_code == 0
+        assert _pinned(consumer, "acme/prod") == (newest.commit, newest.made_at)
+        from tests.fixtures import _git
+
+        _git(prod, "checkout", "--quiet", older.commit)  # the team store's folder was never there
+        result = _run("pin", "--update", "--project-dir", str(consumer))
+        assert result.exit_code == 0, result.output
+        assert _pinned(consumer, "acme/prod") == (older.commit, older.made_at)

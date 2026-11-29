@@ -1031,7 +1031,10 @@ class PinEvent:
             (it could not be), ``relocated`` (the manifest says it is
             somewhere other than where it was pinned from, which only an
             update follows), ``no_snapshot`` (a ``path`` dependency has no
-            snapshot to pin from).
+            snapshot to pin from), ``store_away`` (an update left its pin
+            where it is: a store of the catalog could not be reached, the
+            snapshot it is pinned to is in none of those that could, and
+            the newest they have is older; ``detail`` names the store).
         dependency: The dependency's key in ``[dependencies]``.
         asset: The asset's ID, or None when the event is about the whole
             dependency.
@@ -1050,7 +1053,7 @@ class PinEvent:
 
 #: The statuses that mean a project is not fully pinned, and should fail CI.
 PROBLEM_STATUSES = frozenset(
-    {"lost", "unsynced", "unreachable", "unfetched", "no_snapshot", "outside", "glob_name", "differs"}
+    {"lost", "unsynced", "unreachable", "unfetched", "no_snapshot", "store_away", "outside", "glob_name", "differs"}
 )
 
 #: What to do about an object a snapshot names that the store does not have.
@@ -3401,6 +3404,21 @@ def _under_another_id_note(key: str, declared: dict, taken: "snapshot.Snapshot")
     )
 
 
+def _when_said(made_at: str) -> str:
+    """A snapshot's time as a person reads it: 2026-10-13 18:22 UTC."""
+    return f"{made_at[:10]} {made_at[11:16]} UTC"
+
+
+def _made_before(taken: "snapshot.Snapshot", made_at: str) -> bool:
+    """Whether a snapshot was made before a time a lockfile records; False where either is no time."""
+    from datetime import datetime, timezone
+
+    try:
+        return snapshot._made_at(taken) < datetime.fromisoformat(made_at.rstrip("Z")).replace(tzinfo=timezone.utc)
+    except (ValueError, AttributeError, TypeError):
+        return False
+
+
 def _sync_from_snapshots(
     key: str,
     directory: Optional[Path],
@@ -3626,6 +3644,35 @@ def _sync_from_snapshots(
             )
         report.events.append(PinEvent("no_snapshot", key, detail=why))
         return dict(had), as_it_was()
+
+    # An update never moves a pin back because a store is away. Where a store of the catalog cannot be reached (a
+    # drive that is not mounted), the snapshot the pin names is in none of those that can, and the newest they
+    # have is older than it, the pinned one is most likely in the store that is away, with what is newer still:
+    # the pin stays, and the store is named. One that is newer than the pin is taken as any is
+    away = getattr(store, "not_reached", lambda: [])()
+    if (
+        away and locked_commit and locked_made and not newest.same_moment(locked_commit, locked_made)
+        and _made_before(newest, locked_made)
+        and not has_named(was, (found if found is not None else (lambda: snapshot.readable_snapshots(store)[0]))(), directory)
+    ):
+        for record in [*pinned, *(record for record in had_labels.values() if record.get("content_hash"))]:
+            # Pinned as it was. Whether its bytes can be read is for the store that is away to say
+            report.events.append(PinEvent("kept", key, record["id"], old=record["content_hash"], new=record["content_hash"]))
+        one = len(away) == 1
+        report.events.append(
+            PinEvent(
+                "store_away", key,
+                detail=(
+                    f"the store{'' if one else 's'} {', '.join(away)} could not be reached, and the snapshot this is "
+                    f"pinned to, made {_when_said(locked_made)} at {locked_commit[:7]}, is in none of the stores that "
+                    f"could. The newest they have, made {_when_said(newest.made_at)} at {newest.commit[:7]}, is older, "
+                    f"so the pin was left where it is. Once {'that store' if one else 'those stores'} can be reached "
+                    f"(a drive to mount, a sync to start), `chartbook pin --update {key}` moves it; `chartbook store "
+                    f"remove {away[0]}` takes a store that is gone for good out of the catalog"
+                ),
+            )
+        )
+        return {**had, **had_labels}, as_it_was()
 
     # A snapshot is taken whole or not at all. If the store has lost an
     # object the snapshot names, nothing moves: the lockfile would otherwise

@@ -2845,6 +2845,9 @@ def _echo_pin_report(report, listed=()):
             elif event.status in ("unreachable", "unfetched", "no_snapshot"):
                 note = f"cannot be pinned: {event.detail}"
                 summary = f"{note}; {summary}" if summary else note
+            elif event.status == "store_away":
+                note = f"not moved: {event.detail}"
+                summary = f"{note}; {summary}" if summary else note
         click.echo(f"{dependency}: {summary or 'declares nothing to pin'}")
         for event in whole:
             if event.status == "relocated":
@@ -3187,6 +3190,13 @@ def pin(names, project_dir, moving, check_only):
     off when only one has that name. Each pin that changes is printed with
     its old and new hash, and chartbook.lock is rewritten. Nothing is
     rebuilt: this pipeline's own outputs are as they were.
+
+    With several stores in the catalog, an update never moves a pin back
+    because one of them cannot be reached (a drive that is not mounted).
+    Where the snapshot a pin names is in none of the stores that could be
+    read, and the newest they have is older, the pin is left where it is,
+    the store is named, and the command exits 1. A snapshot newer than
+    the pin is taken as always.
 
     A dependency that is a git repository is fetched, and pinned from a
     clean copy of the commit.

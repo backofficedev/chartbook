@@ -212,6 +212,10 @@ class Stores:
                 self._warned.add(entry.name)
                 warnings.warn(f"Store {entry.name!r} is unreachable: {entry.store}", stacklevel=3)
 
+    def not_reached(self):
+        """The names of the catalog's stores that cannot be reached now: a folder that is not there (a drive that is not mounted), or one that failed when it was last asked."""
+        return [entry.name for entry in self.entries if not entry.reachable]
+
     def name_of(self, path):
         path = Path(path)
         for entry in self._available():

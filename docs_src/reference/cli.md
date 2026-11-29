@@ -855,6 +855,16 @@ chartbook.lock is unchanged.
 1 thing(s) could not be pinned.
 ```
 
+With several stores in the catalog, `pin --update` never moves a pin back because one of them cannot be reached (a drive that is not mounted, a synced folder that is not there). Where the snapshot a pin names is in none of the stores that could be read, and the newest snapshot they have is older than it, the pin is left where it is, the store is named, and the command exits `1`. A snapshot newer than the pin is taken as always:
+
+```console
+$ chartbook pin --update
+acme/rates: not moved: the store team could not be reached, and the snapshot this is pinned to, made 2026-11-20 14:02 UTC at 9c1d2e3, is in none of the stores that could. The newest they have, made 2026-11-12 09:30 UTC at 4f2a91c, is older, so the pin was left where it is. Once that store can be reached (a drive to mount, a sync to start), `chartbook pin --update acme/rates` moves it; `chartbook store remove team` takes a store that is gone for good out of the catalog; 1 already pinned
+chartbook.lock is unchanged.
+
+1 thing(s) could not be pinned.
+```
+
 When a pin moves, `pin --update` says under the two hashes what the dataframe's rows are beside the pin it had: `24 new rows, through 2026-11-11; earlier rows unchanged`, or `earlier rows changed: the rows of 2025-09-26 to 2025-12-31 differ`, so a revision by the source is seen when the pin is moved, and the lockfile's diff shows which periods changed.
 
 `pin --check` and a read (`data.load`, `data.path`) say the same of a pin whose object is not whole. An object that is not in the store at all is `lost`, and in a store that machines share through a synced folder the likeliest cause is a sync that has not finished, on this machine or on the one that put it there: the message says what to do on each side.
