@@ -65,6 +65,12 @@ Stopped part way (Ctrl-C, a kill), it left a cut-off file, or some of a folder's
 - On macOS and Windows, a catalog over two pipelines whose IDs differ only in letter case no longer removes one pipeline's version sites, and its build says that the two share their pages.
 - A table of no columns has a glimpse; a `|` in a tag, a source or a provider no longer ends its table cell; a MkDocs build with a notebook leaves no `.cache/` in the project.
 
+### Fixed — `chartbook publish`, and a new project's own instructions
+
+- **`chartbook publish` stages every file its staged `chartbook.toml` names:** notes, models with their scores, files assets, their write-ups, series write-ups, the logo and the favicon; `chartbook run --check` and `chartbook docs build` work in the staged folder, where they stopped on files it had not copied.
+- **A second publish into a folder an earlier one made empties it first,** so a notebook no longer `publishable` is not left behind; `.git` and `CNAME` at its top stay, and a folder no publish made is never emptied. The staged `dodo.py` names the project's file as `dodo.py`, not its path on your disk, and none is written for a project without one.
+- **A new project's README and its pixi `test` task give `pytest`,** the command `doit run_pytest` runs; `pytest --doctest-modules` failed on every new project. With R, the README no longer says to uncomment an R task that already runs.
+
 ### Fixed — files as an editor on Windows saves them
 
 - **A `chartbook.toml`, `catalog.toml`, settings file, `chartbook.lock` or `chartbook.links.toml` saved as "UTF-8 with BOM" is read;** it was refused as `not valid TOML … at line 1, column 1`. One saved in another encoding is refused by every command, in one line that names the file and says to save it as UTF-8.
