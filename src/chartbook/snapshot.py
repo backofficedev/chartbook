@@ -4723,7 +4723,7 @@ def materialize(taken: Snapshot, into: Union[str, Path], store: Optional[Store] 
                 report.from_index.append(record["id"])
             continue  # shown from the index; a table or query is dealt with below
         why = _place_asset(record, store, folder, taken)
-        if why is not None:
+        if why is not None and why != NOTHING_PLACED:
             report.left_out.append((record["id"], why))
             continue
         report.assets.append(record["id"])
@@ -4790,6 +4790,11 @@ def materialize(taken: Snapshot, into: Union[str, Path], store: Optional[Store] 
     return report
 
 
+#: What :func:`_place_asset` says of a folder or a glob whose every file was there already, or came to be there while it
+#: was copied (a second restore put them in place first): it is on disk, and nothing of it was written by this one.
+NOTHING_PLACED = "on disk already: each of its files was there, or came to be there while it was copied"
+
+
 def _place_asset(record: dict, store: Store, folder: Path, of: Snapshot, at: Optional[str] = None) -> Optional[str]:
     """Copy one asset's bytes from the store to its path under *folder*; why it was not, if it was not: the copy in the snapshot *of* which it is, or in the newest of its pipeline that holds it whole.
 
@@ -4826,12 +4831,12 @@ def _place_asset(record: dict, store: Store, folder: Path, of: Snapshot, at: Opt
     except StoreError as error:
         # A file of it is a link, or not synced yet: the rest of the version is laid out
         return f"the store does not give it: {str(error).rstrip('.')}"
-    if is_glob_pattern(plain):
-        if not _copy_kept(kept, folder / glob_root(plain)):
+    if is_glob_pattern(plain) or record.get("files") or not kept.single:
+        copied = _copy_kept(kept, folder / (glob_root(plain) if is_glob_pattern(plain) else plain))
+        if copied is False:
             return "its files could not be written where its path says"
-    elif record.get("files") or not kept.single:
-        if not _copy_kept(kept, folder / plain):
-            return "its files could not be written where its path says"
+        if copied is None:
+            return NOTHING_PLACED
     else:
         if not kept.files:
             return "its object holds no file"
@@ -5189,8 +5194,14 @@ def _code_changed_at(taken: Snapshot, store: Store) -> Optional[str]:
     return changed if isinstance(changed, str) else None
 
 
-def _copy_kept(kept, target: Path) -> bool:
+def _copy_kept(kept, target: Path) -> Optional[bool]:
     """Copy an asset's files from where the store keeps them to a folder, under their paths inside the asset, writable: all of them, or none; nothing on disk is written over.
+
+    :returns: True where it put them there; False where it could not;
+        None where it put none there, since each was there already or came
+        to be there while it copied (a second restore put the folder in
+        place first): the asset is on disk, and this one did not put it
+        there.
 
     A file that is there already stays, and is not copied. The rest
     arrive together. Where there is no folder yet, they are copied into
@@ -5226,7 +5237,7 @@ def _copy_kept(kept, target: Path) -> bool:
         if not os.path.lexists(target.joinpath(*parts)):
             wanted.append((file.location, parts))
     if not wanted:
-        return True
+        return None
     made: list[Path] = []
     placed: list[Path] = []
     arriving: list[Path] = []
@@ -5309,4 +5320,4 @@ def _copy_kept(kept, target: Path) -> bool:
     _pass_on(ended)  # every file is in place: the asset is whole, and what would end the process is passed on
     if held is not None:
         raise held
-    return True
+    return True if placed else None

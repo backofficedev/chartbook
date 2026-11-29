@@ -978,3 +978,30 @@ class TestAudit23AFolderCutShortAsItsFilesArePutInPlace:
         finally:
             signal.signal(signal.SIGTERM, before)
         assert _files_under(parts) == {**PARTS, "notes.txt": b"mine"} and _arriving_left(clone) == []
+
+
+class TestAudit23TheRestoreThatLosesIsToldItIsOnDisk:
+    """A second restore of a folder at once said it had put the folder back, where the first had put it in place and the second put nothing there."""
+
+    @pytest.mark.parametrize("name, there", [("file/shards", False), ("file/shards", True), ("parts", True)],
+                             ids=["folder-staged", "folder-that-is-there", "glob"])
+    def test_the_one_that_put_nothing_there_says_it_is_on_disk(self, clone, store, monkeypatch, name, there):
+        declared = {"file/shards": "./_data/shards", "parts": "./_data/parts/**/*.parquet"}[name]
+        if there:
+            (clone / "_data" / ("shards" if name == "file/shards" else "parts")).mkdir(parents=True)
+        real = snapshot._copy_to_arriving
+        calls, between = [0], []
+
+        def with_a_second_restore_part_way(source, target):
+            calls[0] += 1
+            if calls[0] == 2 and not between:
+                between.append(None)  # the second one's own copies pass through here, and start no third
+                between.append(snapshot.restore(clone, [name], store=store))
+            return real(source, target)
+
+        monkeypatch.setattr(snapshot, "_copy_to_arriving", with_a_second_restore_part_way)
+        first = snapshot.restore(clone, [name], store=store)
+        monkeypatch.undo()
+        assert [put for put, *_ in between[1].put_back] == [name]
+        assert first.put_back == [] and first.left == [(name, f"on disk at {declared}; nothing is written over")]
+        assert _arriving_left(clone) == []
