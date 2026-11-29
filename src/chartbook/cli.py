@@ -5360,6 +5360,7 @@ def store_verify():
     A record that cannot be read is named on a line of its own, with why:
     nothing of its snapshot is checked.
 
+    \b
     Examples:
         chartbook store verify
         CHARTBOOK_STORE=/shared/store chartbook store verify

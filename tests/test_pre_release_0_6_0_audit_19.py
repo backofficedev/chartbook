@@ -411,3 +411,36 @@ class TestAudit19StoreExportRefusesTheStoreItComesFrom:
         result = _run("store", "export", "acme/prod", "--to", str(tmp_path / "store-sent"))  # beside it, its name beginning alike
         assert result.exit_code == 0, result.output
         assert "Exported 1 snapshot(s)" in result.output
+
+
+def _store_commands() -> list:
+    return sorted(main.commands["store"].commands)
+
+
+class TestAudit19StoreHelpKeepsItsExamplesOnTheirOwnLines:
+    """Finding 7: ``chartbook store verify --help`` ran its two examples together into one wrapped paragraph."""
+
+    @pytest.mark.parametrize("name", _store_commands())
+    def test_each_example_of_a_store_command_is_a_line_of_its_help(self, name):
+        command = main.commands["store"].commands[name]
+        written = (command.help or "").replace("\b", "").splitlines()
+        if not any(line.strip() == "Examples:" for line in written):
+            return  # a command with no examples has none to run together
+        start = next(index for index, line in enumerate(written) if line.strip() == "Examples:")
+        examples = []
+        for line in written[start + 1:]:
+            if not line.strip():
+                break
+            examples.append(line.strip())
+        assert examples, f"`chartbook store {name}` says Examples: and gives none"
+        result = _run("store", name, "--help")
+        assert result.exit_code == 0, result.output
+        shown = [line.strip() for line in result.output.splitlines()]
+        assert "Examples:" in shown
+        for example in examples:
+            assert example in shown, f"`chartbook store {name} --help` does not show {example!r} on a line of its own"
+
+    def test_store_verify_shows_its_two_examples(self):
+        shown = [line.strip() for line in _run("store", "verify", "--help").output.splitlines()]
+        assert "chartbook store verify" in shown
+        assert "CHARTBOOK_STORE=/shared/store chartbook store verify" in shown
