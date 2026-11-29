@@ -695,3 +695,38 @@ class TestAudit23TwoRestoresAtOnce:
         assert (data / "._embeddings.bin.restoring" / "kept-notes.txt").read_bytes() == b"a folder of the user's"
         assert (data / ".cb-restoring-notes").read_bytes() == b"mine" and (data / ".cb-restoring-zzzzzz-1-abcd").read_bytes() == b"mine too"
 
+
+class TestAudit23AnEmptyFolderWhereItsParentTakesNoNewName:
+    """The first fix staged a folder beside an empty one and renamed it over: where the parent takes no new name (read-only, or the folder is where another disk is mounted) nothing arrived."""
+
+    def test_an_empty_folder_in_a_folder_that_may_not_be_written_is_restored_into(self, clone, store):
+        import sys
+
+        if sys.platform == "win32" or os.geteuid() == 0:
+            pytest.skip("a folder's mode keeps nobody out here")
+        shards = clone / "_data" / "shards"
+        shards.mkdir(parents=True)
+        os.chmod(clone / "_data", 0o555)
+        try:
+            said = snapshot.restore(clone, ["file/shards"], store=store)
+            assert [name for name, *_ in said.put_back] == ["file/shards"], said.left
+            assert _files_under(shards) == SHARDS
+        finally:
+            os.chmod(clone / "_data", 0o755)
+
+    def test_nothing_is_staged_beside_a_folder_that_is_there(self, clone, store, monkeypatch):
+        """Every byte is written inside the folder itself, which may be another disk than its parent's."""
+        shards = clone / "_data" / "shards"
+        shards.mkdir(parents=True)
+        written = []
+        real = snapshot._copy_to_arriving
+
+        def noting(source, target):
+            temporary = real(source, target)
+            written.append(temporary)
+            return temporary
+
+        monkeypatch.setattr(snapshot, "_copy_to_arriving", noting)
+        snapshot.restore(clone, ["file/shards"], store=store)
+        assert len(written) == len(SHARDS) and all(temporary.parent == shards for temporary in written)
+

@@ -5110,9 +5110,7 @@ def _copy_kept(kept, target: Path) -> bool:
     held = None  # an interruption that arrived as the files were being put in place
     try:
         pairs: Optional[list] = None  # each file whole under a name of this process's own, and where it goes
-        # An empty folder is no one's work: the whole one takes its place, as where there is none
-        empty = not target.is_symlink() and target.is_dir() and not any(os.scandir(target))
-        if empty or not os.path.lexists(target):
+        if not os.path.lexists(target):
             staging = _arriving(target)
             made += _make_folder(target.parent)
             arriving.append(staging)
@@ -5130,9 +5128,6 @@ def _copy_kept(kept, target: Path) -> bool:
             try:
                 # Refused where a folder that holds something has come to be there, on every system; an empty one that
                 # has (which holds nothing to write over) gives way to the whole one where the system lets it
-                if empty:
-                    with contextlib.suppress(OSError):
-                        target.rmdir()
                 rename_when_let(staging, target)
                 return True
             except OSError:
