@@ -4561,9 +4561,6 @@ def restore_command(names, project_dir):
     folder into the store. Whether your build tool then skips the step
     that makes the asset is its own rule; the guide on keeping costly
     outputs has the recipe for doit.
-    A file put back where the last `chartbook run` here left one of the
-    same size is noted as that build's, so `chartbook snapshot` after
-    this is not refused for it.
 
     Exits 1 if an asset named could not be put back. With no NAMES, a kept
     asset that is missing and that no snapshot holds yet (a first build) is

@@ -5054,7 +5054,6 @@ def restore(
                 )
             wanted.append(str(ref))
     snapshots = None  # read once, when an asset needs one
-    restored: list = []
     for name in wanted:
         if name in in_source:
             if names is not None:
@@ -5096,14 +5095,6 @@ def restore(
             continue
         size = record.get("size_bytes")
         report.put_back.append((name, path, holder, size if type(size) is int else 0))
-        now = hashing.find_files(absolute)
-        restored += list(now.files) if now is not None else []
-    if restored:
-        # What the last `chartbook run` here left, put back as it was: the build's note says its new time, so
-        # that a `chartbook snapshot` after this is not refused for it
-        from chartbook import built
-
-        built.note_put_back(directory, pipeline, restored)
     return report
 
 
