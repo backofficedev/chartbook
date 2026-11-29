@@ -213,11 +213,13 @@ def get_pipeline_publishing_plan(manifest, publish_dir):
         pipeline_manifest = get_pipeline_manifest(manifest, pipeline_id)
         pipeline_base_dir = Path(pipeline_manifest["pipeline_base_dir"])
 
-        # Add README and chartbook.toml files
+        # Add README and chartbook.toml files, and the site's logo and favicon
         _add_file_to_plan(
             pipeline_base_dir, pipeline_manifest["project"]["readme"]
         )
         _add_file_to_plan(pipeline_base_dir, "chartbook.toml")
+        for key in ("logo", "favicon"):
+            _add_file_to_plan(pipeline_base_dir, pipeline_manifest["project"].get(key))
 
         # Process dataframes
         for dataframe_id in pipeline_manifest["dataframes"]:
@@ -231,6 +233,9 @@ def get_pipeline_publishing_plan(manifest, publish_dir):
                 _add_file_to_plan(
                     pipeline_base_dir, dataframe_manifest.get("docs_path")
                 )
+            for series in (dataframe_manifest.get("series") or {}).values():
+                if isinstance(series, dict):
+                    _add_file_to_plan(pipeline_base_dir, series.get("docs_path"))
 
         # Process charts
         for chart_id in pipeline_manifest["charts"]:
@@ -248,6 +253,16 @@ def get_pipeline_publishing_plan(manifest, publish_dir):
             notebook_manifest = pipeline_manifest["notebooks"][notebook_id]
             if notebook_manifest.get("publishable") is True:
                 _add_file_to_plan(pipeline_base_dir, notebook_manifest["path"])
+
+        # Notes, models and files assets, with their write-ups and a model's
+        # scores: the staged chartbook.toml names them, so its check and its
+        # docs build find each
+        for note_manifest in (pipeline_manifest.get("notes") or {}).values():
+            _add_file_to_plan(pipeline_base_dir, note_manifest.get("path"))
+        for section, keys in (("models", ("path", "metrics_path", "docs_path")), ("files", ("path", "docs_path"))):
+            for entry in (pipeline_manifest.get(section) or {}).values():
+                for key in keys:
+                    _add_file_to_plan(pipeline_base_dir, entry.get(key))
 
     return publishing_plan
 

@@ -76,3 +76,82 @@ class TestAudit28TheRTasksNeedNoUncommenting:
         project = _render(tmp_path, environment_manager="pip")
         assert "task_knit_RMarkdown_files" not in (project / "dodo.py").read_text(encoding="utf-8")
         assert "Running R Code" not in (project / "README.md").read_text(encoding="utf-8")
+
+
+def _write(path, text="x\n"):
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8", newline="\n")
+
+
+def _project_with_every_kind(tmp_path, dodo=True):
+    """A pipeline whose manifest names a note, a model with scores and a write-up, a files asset with
+    a write-up, a series' write-up and a logo, besides its dataframes and charts."""
+    import tomli
+    import tomli_w
+
+    from tests.fixtures import create_pipeline_project
+
+    project = create_pipeline_project(tmp_path / "proj", pipeline_id="every")
+    if dodo:
+        _write(project / "dodo.py", "# my real dodo\n")
+    _write(project / "docs_src" / "notes" / "method.md", "# Method\n\nHow it is done.\n")
+    _write(project / "models" / "m.bin", "model bytes\n")
+    _write(project / "_output" / "m_metrics.json", '{"rmse": 0.5}\n')
+    _write(project / "docs_src" / "models" / "m.md", "The model.\n")
+    _write(project / "files" / "f" / "f1.txt", "one\n")
+    _write(project / "docs_src" / "files" / "f.md", "The files.\n")
+    _write(project / "docs_src" / "series" / "s.md", "A series.\n")
+    (project / "assets").mkdir()
+    (project / "assets" / "logo.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+    manifest = tomli.loads((project / "chartbook.toml").read_text(encoding="utf-8"))
+    manifest["project"]["logo"] = "./assets/logo.png"
+    dataframe = next(iter(manifest["dataframes"].values()))
+    dataframe["series"] = {"s": {"name": "S", "docs_path": "./docs_src/series/s.md"}}
+    manifest["notes"] = {"method": {"path": "./docs_src/notes/method.md"}}
+    manifest["models"] = {"m": {
+        "path": "./models/m.bin", "metrics_path": "./_output/m_metrics.json", "docs_path": "./docs_src/models/m.md",
+    }}
+    manifest["files"] = {"f": {"path": "./files/f/", "docs_path": "./docs_src/files/f.md"}}
+    (project / "chartbook.toml").write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
+    return project
+
+
+class TestAudit28AStagedFolderHoldsWhatItsManifestNames:
+    """`chartbook publish` staged a chartbook.toml naming notes, models and files assets whose files it
+    did not copy, so `chartbook run --check` and `chartbook docs build` failed in the staged folder."""
+
+    def test_every_file_the_staged_manifest_names_is_staged(self, tmp_path):
+        from chartbook.conf_validation import validate_source_files
+        from chartbook.manifest import load_manifest
+        from chartbook.publish import publish_pipeline
+
+        project = _project_with_every_kind(tmp_path)
+        staged = tmp_path / "staged"
+        publish_pipeline(publish_dir=staged, base_dir=project)
+
+        for name in (
+            "docs_src/notes/method.md", "models/m.bin", "_output/m_metrics.json", "docs_src/models/m.md",
+            "files/f/f1.txt", "docs_src/files/f.md", "docs_src/series/s.md", "assets/logo.png",
+        ):
+            assert (staged / name).is_file(), name
+        assert validate_source_files(load_manifest(base_dir=staged), staged) == []
+
+    def test_the_check_passes_in_the_staged_folder(self, tmp_path, monkeypatch):
+        from click.testing import CliRunner
+
+        from chartbook.cli import main
+
+        project = _project_with_every_kind(tmp_path)
+        monkeypatch.chdir(project)
+        assert CliRunner().invoke(main, ["publish"]).exit_code == 0
+        staged = project / "_output" / "to_be_published"
+        result = CliRunner().invoke(main, ["run", "--check", "--project-dir", str(staged)])
+        assert result.exit_code == 0, result.output
+        assert "problem" not in result.output
+
+    def test_the_reference_says_so(self):
+        from pathlib import Path
+
+        page = (Path(__file__).parent.parent / "docs_src" / "reference" / "cli.md").read_text(encoding="utf-8")
+        section = " ".join(page[page.index("## chartbook publish"):].split())
+        assert "`chartbook run --check` and `chartbook docs build` work there" in section

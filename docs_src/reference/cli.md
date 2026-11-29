@@ -316,7 +316,7 @@ Two more parts of the {design}`reference grammar <references>` do not give a pat
 
 ## chartbook publish
 
-Copy the pipeline's publishable *source* files — README, `chartbook.toml`, parquet artifacts, write-ups, chart HTML, and notebooks marked `publishable = true` — into a staging directory. This is for sharing the pipeline itself; `build` is what renders the website.
+Copy the pipeline's publishable *source* files — README, `chartbook.toml`, the files of its dataframes, models and files assets with a model's scores, chart HTML, notes, write-ups, the site's logo and favicon, and notebooks marked `publishable = true` — into a staging directory. This is for sharing the pipeline itself; `build` is what renders the website. The staged folder holds every file its `chartbook.toml` names, so `chartbook run --check` and `chartbook docs build` work there as in the project.
 
 ```console
 chartbook publish [--publish-dir PATH] [--project-dir PATH] [OPTIONS] [-v]
