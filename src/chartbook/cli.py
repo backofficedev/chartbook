@@ -1536,6 +1536,7 @@ def path_command(ref, kind, project_dir, list_files):
     file, a folder's files, or a glob's matches, as
     `chartbook.assets.files()` gives them.
 
+    \b
     Examples:
         chartbook path repo_public
         chartbook path chart/repo_rates
@@ -2570,6 +2571,7 @@ def data():
 def data_get_path(pipeline, dataframe, catalog):
     """Get the path to a dataframe's parquet file.
 
+    \b
     Examples:
         chartbook data get-path --pipeline yield_curve --dataframe repo_public
     """
@@ -2628,6 +2630,7 @@ def data_get_docs(pipeline, dataframe, catalog):
 def data_get_docs_path(pipeline, dataframe, catalog):
     """Get the path to a dataframe's documentation source.
 
+    \b
     Examples:
         chartbook data get-docs-path --pipeline yield_curve --dataframe repo_public
     """
@@ -6054,6 +6057,7 @@ def init(use_git, use_github, public):
     --github needs the GitHub CLI installed and logged in (`gh auth login`).
     That is checked first, so if it is missing nothing is created.
 
+    \b
     Examples:
         chartbook init
         chartbook init --git
