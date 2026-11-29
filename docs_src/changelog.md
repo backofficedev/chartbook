@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-11-28
+
 ### Read this first: upgrading from 0.5
 
 A 0.5.2 was prepared on 2026-11-04 and never published; what it held is at the end of this release's entries, under "Earlier in this release". Two names from it that a script or code may hold are gone: `CatalogNotConfiguredError` (a catalog is now made by the first command that needs one) and `chartbook trust --members` (`chartbook trust FOLDER` trusts a folder and every pipeline under it).
