@@ -32,6 +32,7 @@ from typing import Optional
 
 import jinja2
 
+from chartbook.writers import PIPELINE_SITE_PAGES
 from chartbook.writers.sphinx import SphinxWriter, _laid_out_version, _literal, _local_name, _sandboxed, _slug
 
 #: The install extra that brings MkDocs, the Material theme and the notebook plugin.
@@ -76,7 +77,7 @@ class MkDocsWriter(SphinxWriter):
     def own_page_paths(self) -> list:
         """The site's own pages: the chart listing in a pipeline site, the catalog's pages in a catalog."""
         if self.theme == "pipeline":
-            return ["cb/charts.md"]
+            return list(PIPELINE_SITE_PAGES)
         return self.catalog_page_paths()
 
     def own_page(self, page_path: str) -> str:

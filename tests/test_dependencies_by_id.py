@@ -426,7 +426,9 @@ class TestWhatTheReviewFound:
         forecast = _forecast(work / "forecast", {"acme/rates": {}})
         report = lock.pin(forecast)
         (event,) = [e for e in report.events if e.status == "no_snapshot"]
-        assert "2 repositories claim the ID acme/rates" in event.detail and 'repository = "..."' in event.detail
+        # Each with the line that names it, to write as it is
+        assert "2 repositories claim the ID acme/rates" in event.detail
+        assert 'repository = "https://github.com/acme/rates"' in event.detail and 'repository = "https://github.com/someone/rates"' in event.detail
         _forecast(forecast, {"acme/rates": {"repository": "git@github.com:acme/rates.git"}})
         lock.pin(forecast)
         assert _pinned(forecast)["location"]["repository"] == "https://github.com/acme/rates"

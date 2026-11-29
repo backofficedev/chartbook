@@ -87,6 +87,8 @@ pipeline's root: `freshness.md` (the "Data updated …" line), `chart_entry_top.
 `chart_entry_bottom.md`, the manifest tables (`dataframe_manifest.md`, `pipeline_manifest.md`,
 `model_manifest.md`, `file_manifest.md`), `provenance.md`, `pipeline_dependencies.md` and
 `index.md`. The defaults are in `_docs_src/_templates/` after a build with `--keep-build-dirs`.
+In them a list set into a table's cell (tags, sources, providers) goes through the `cell` filter,
+which writes a `|` as `\|` so that it does not end the cell: use it in a template of your own.
 
 ## 3. Build: Sphinx
 
@@ -94,6 +96,10 @@ ChartBook renders `conf.py` from the packaged theme and runs `python -m sphinx -
 _docs/_build` with the Python that is running ChartBook. The HTML is copied to `./docs` with a
 `.nojekyll` file for GitHub Pages. `_docs/` and `_docs_src/` are deleted afterwards unless
 `--keep-build-dirs` keeps them, which is what you want when a build fails.
+
+The three folders are the build's own: it replaces the site and empties the other two. It leaves
+a file named `.chartbook-built` in each, and a build that finds one of them holding files that
+ChartBook did not write stops before it changes anything and names the folder.
 
 ## Incremental builds and watch mode
 

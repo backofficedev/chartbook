@@ -1,0 +1,838 @@
+"""Regression tests for the catalog and site findings of the nineteenth pre-release 0.6.0 audit."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+from click.testing import CliRunner
+
+from chartbook import config, incremental
+from chartbook.build_docs import generate_docs
+from chartbook.cli import main
+from tests.fixtures import create_pipeline_project
+
+
+def _catalog_beside(folder: Path, store: Path) -> Path:
+    """A catalog.toml in *folder* over an empty store, named as this user's catalog."""
+    folder.mkdir(parents=True, exist_ok=True)
+    store.mkdir(parents=True, exist_ok=True)
+    path = folder / "catalog.toml"
+    path.write_text(
+        f'[project]\ntype = "catalog"\nname = "Team"\n\n[stores.team]\nurl = "{store.as_posix()}"\n',
+        encoding="utf-8", newline="\n",
+    )
+    config.set_default_catalog_path(path)
+    return path
+
+
+class TestAudit21ABuildRemovesNoFileOfSomeoneElses:
+    """A build replaces the site and empties its two working folders: only where they are ChartBook's own."""
+
+    def test_catalog_build_refuses_a_hand_written_docs_folder(self, tmp_path):
+        team = tmp_path / "team"
+        _catalog_beside(team, tmp_path / "store")
+        (team / "docs" / "img").mkdir(parents=True)
+        (team / "docs" / "handbook.md").write_text("# Ours\n", encoding="utf-8", newline="\n")
+        (team / "docs" / "img" / "logo.svg").write_text("<svg/>", encoding="utf-8", newline="\n")
+
+        for arguments in (["catalog", "build"], ["catalog", "build", "-f"], ["catalog", "build", "--clean"]):
+            result = CliRunner().invoke(main, arguments)
+            assert result.exit_code == 1, result.output
+            assert "holds files that ChartBook did not write (handbook.md, img)" in result.output
+            assert "is not a ChartBook site" in result.output
+            # The command has no option that names another folder: none is named
+            assert "--docs-build-dir" not in result.output and "catalog.toml in a folder of its own" in result.output
+        assert (team / "docs" / "handbook.md").read_text(encoding="utf-8") == "# Ours\n"
+        assert (team / "docs" / "img" / "logo.svg").is_file()
+        assert not (team / "_docs").exists() and not (team / "_docs_src").exists()
+
+    def test_catalog_build_refuses_working_folders_that_hold_someone_elses_files(self, tmp_path):
+        team = tmp_path / "team"
+        _catalog_beside(team, tmp_path / "store")
+        for folder, is_not in (("_docs_src", "the copy of the theme"), ("_docs", "is not a ChartBook build directory")):
+            (team / folder / "drafts").mkdir(parents=True)
+            (team / folder / "drafts" / "notes.md").write_text("mine\n", encoding="utf-8", newline="\n")
+            result = CliRunner().invoke(main, ["catalog", "build"])
+            assert result.exit_code == 1, result.output
+            assert is_not in result.output and "--docs-build-dir" not in result.output and "--temp-docs-src-dir" not in result.output
+            assert (team / folder / "drafts" / "notes.md").read_text(encoding="utf-8") == "mine\n"
+            assert not (team / "docs").exists()
+
+    def test_docs_build_refuses_each_folder_and_names_the_option_that_moves_it(self, tmp_path, monkeypatch):
+        project = create_pipeline_project(tmp_path / "pipeline")
+        monkeypatch.chdir(project)
+        for folder, advice in (
+            ("docs", "chartbook docs build SOME_OTHER_FOLDER"),
+            ("_docs", "--docs-build-dir"),
+            ("_docs_src", "--temp-docs-src-dir"),
+        ):
+            (project / folder).mkdir()
+            (project / folder / "mine.txt").write_text("mine\n", encoding="utf-8", newline="\n")
+            # With -f too: it replaces a site without asking, and never a folder that is not one
+            for arguments in (["docs", "build"], ["docs", "build", "-f"], ["docs", "build", "-f", "--incremental"]):
+                result = CliRunner().invoke(main, arguments)
+                assert result.exit_code == 1, result.output
+                assert f"{folder} holds files that ChartBook did not write (mine.txt)" in result.output.replace("\n", "")
+                assert advice in result.output and "Nothing was changed" in result.output
+                assert "Do you want to overwrite it" not in result.output
+            assert (project / folder / "mine.txt").read_text(encoding="utf-8") == "mine\n"
+            (project / folder / "mine.txt").unlink()
+            (project / folder).rmdir()
+
+    def test_generate_docs_refuses_before_it_reads_the_project(self, tmp_path, monkeypatch):
+        project = create_pipeline_project(tmp_path / "pipeline")
+        (project / "docs").mkdir()
+        (project / "docs" / "thesis.tex").write_text("years of work", encoding="utf-8", newline="\n")
+        from chartbook import build_docs
+
+        monkeypatch.setattr(build_docs, "load_manifest", lambda *a, **k: (_ for _ in ()).throw(AssertionError("the project was read first")))
+        for should_remove_existing in (True, False):
+            with pytest.raises(ValueError, match="holds files that ChartBook did not write"):
+                generate_docs(
+                    output_dir=project / "docs", project_dir=project, _docs_dir=project / "_docs",
+                    temp_docs_src_dir=project / "_docs_src", should_remove_existing=should_remove_existing,
+                )
+        assert (project / "docs" / "thesis.tex").read_text(encoding="utf-8") == "years of work"
+
+    @pytest.mark.parametrize(
+        "files",
+        [
+            # The file a build leaves from now on
+            [incremental.OWN_FILE],
+            # What a site of 0.5, or of 0.6.0 as it was, has: the index beside it
+            ["index.json"],
+            # And one whose build stopped before the index was written, with either site tool
+            ["index.html", ".nojekyll", "cb/charts.html"],
+        ],
+    )
+    def test_a_site_an_earlier_chartbook_built_is_known_as_chartbooks(self, tmp_path, files):
+        site = tmp_path / "docs"
+        for name in files:
+            (site / name).parent.mkdir(parents=True, exist_ok=True)
+            (site / name).write_text('{"schema": "chartbook/index/v1", "records": []}' if name == "index.json" else "", encoding="utf-8")
+        (site / "a_page_of_a_snapshot_that_is_gone.html").write_text("old", encoding="utf-8")
+        assert incremental.looks_like_site(site)
+        incremental.refuse_files_not_chartbooks(site, tmp_path / "_docs", tmp_path / "_docs_src")
+
+    @pytest.mark.parametrize(
+        "files",
+        [["index.html"], ["index.html", ".nojekyll"], ["index.json"], ["cb/notes.md", "index.html"], ["conf.py", "index.md"]],
+    )
+    def test_a_folder_of_someone_elses_is_no_site(self, tmp_path, files):
+        site = tmp_path / "docs"
+        for name in files:
+            (site / name).parent.mkdir(parents=True, exist_ok=True)
+            (site / name).write_text('{"records": []}' if name == "index.json" else "", encoding="utf-8")
+        assert not incremental.looks_like_site(site)
+        with pytest.raises(ValueError, match="is not a ChartBook site"):
+            incremental.refuse_files_not_chartbooks(site, None, None)
+
+    def test_build_trees_and_theme_copies_of_earlier_builds_are_known(self, tmp_path):
+        from chartbook import hashing
+
+        for number, files in enumerate(
+            [[incremental.OWN_FILE], [incremental.STATE_FILE], [hashing.CACHE_FILE], ["conf.py", "index.md"], ["mkdocs.yml", "pages/index.md"]]
+        ):
+            tree = tmp_path / f"_docs{number}"
+            for name in files:
+                (tree / name).parent.mkdir(parents=True, exist_ok=True)
+                (tree / name).write_text("", encoding="utf-8")
+            assert incremental.looks_like_build_tree(tree), files
+        copy = tmp_path / "_docs_src"
+        (copy / "_templates").mkdir(parents=True)
+        (copy / "index.md").write_text("", encoding="utf-8")
+        assert incremental.looks_like_theme_copy(copy)
+        incremental.refuse_files_not_chartbooks(None, tmp_path / "_docs0", copy)
+
+    def test_what_a_system_leaves_in_a_folder_makes_it_nobodys(self, tmp_path):
+        for name in (".DS_Store", "Thumbs.db", "desktop.ini"):
+            (tmp_path / "docs").mkdir(exist_ok=True)
+            (tmp_path / "docs" / name).write_text("", encoding="utf-8")
+        incremental.refuse_files_not_chartbooks(tmp_path / "docs", tmp_path / "absent", None)
+
+    def test_a_build_marks_its_folders_and_the_next_one_replaces_them(self, tmp_path, monkeypatch):
+        project = create_pipeline_project(tmp_path / "pipeline")
+        monkeypatch.chdir(project)
+        first = CliRunner().invoke(main, ["docs", "build", "--keep-build-dirs"])
+        assert first.exit_code == 0, first.output
+        for folder in ("docs", "_docs", "_docs_src"):
+            assert (project / folder / incremental.OWN_FILE).is_file(), folder
+        # Nothing of the mark is a page or a file of the theme's
+        assert not (project / "docs" / "_static" / incremental.OWN_FILE).exists()
+        assert sorted(p.name for p in (project / "docs").rglob(incremental.OWN_FILE)) == [incremental.OWN_FILE]
+        (project / "docs" / "a_page_that_is_gone.html").write_text("old", encoding="utf-8")
+        second = CliRunner().invoke(main, ["docs", "build", "-f"])
+        assert second.exit_code == 0, second.output
+        assert not (project / "docs" / "a_page_that_is_gone.html").exists()
+        assert (project / "docs" / "index.html").is_file() and (project / "docs" / incremental.OWN_FILE).is_file()
+        # The working folders are gone again, the mark with them
+        assert not (project / "_docs").exists() and not (project / "_docs_src").exists()
+
+    @pytest.mark.parametrize("arguments", [["docs", "build"], ["docs", "build", "--incremental"]])
+    def test_a_build_stopped_while_it_filled_the_site_is_followed_by_one_that_knows_the_folder(self, tmp_path, monkeypatch, arguments):
+        from chartbook import build_docs, utils
+
+        project = create_pipeline_project(tmp_path / "pipeline")
+        monkeypatch.chdir(project)
+        real_copyfile = build_docs.shutil.copyfile
+        copied = []
+
+        def stops_after_a_few(source, destination, *a, **k):
+            if (project / "docs") in Path(destination).parents:
+                copied.append(destination)
+                if len(copied) > 3:
+                    raise KeyboardInterrupt
+            return real_copyfile(source, destination, *a, **k)
+
+        monkeypatch.setattr(build_docs.shutil, "copyfile", stops_after_a_few)
+        monkeypatch.setattr(utils, "copy_file", stops_after_a_few)
+        stopped = CliRunner().invoke(main, arguments)
+        assert stopped.exit_code != 0 and (project / "docs").is_dir() and not (project / "docs" / "index.json").exists()
+        monkeypatch.undo()
+        monkeypatch.chdir(project)
+        again = CliRunner().invoke(main, [*arguments, "-f"])
+        assert again.exit_code == 0, again.output
+        assert (project / "docs" / "index.html").is_file()
+
+    def test_an_incremental_build_keeps_its_marks(self, tmp_path, monkeypatch):
+        project = create_pipeline_project(tmp_path / "pipeline")
+        monkeypatch.chdir(project)
+        for _ in range(2):
+            result = CliRunner().invoke(main, ["docs", "build", "-f", "--incremental"])
+            assert result.exit_code == 0, result.output
+            assert (project / "docs" / incremental.OWN_FILE).is_file() and (project / "_docs" / incremental.OWN_FILE).is_file()
+        assert "0 source file(s) changed" in result.output
+
+    def test_the_help_says_what_force_does(self):
+        for arguments in (["docs", "build", "--help"], ["catalog", "build", "--help"]):
+            shown = " ".join(CliRunner().invoke(main, arguments, terminal_width=200).output.split())
+            assert "by deleting it first" not in shown and "without prompting" not in shown
+        shown = " ".join(CliRunner().invoke(main, ["docs", "build", "--help"], terminal_width=200).output.split())
+        assert "anything but a ChartBook site is refused" in shown
+
+
+def _solo(tmp_path: Path) -> Path:
+    """A pipeline with a bare ID that is its folder's name, as one with no remote and no `id` has, and a dodo.py of its own."""
+    project = create_pipeline_project(tmp_path / "solo", pipeline_id="solo")
+    (project / "dodo.py").write_text("# my real dodo\n", encoding="utf-8", newline="\n")
+    return project
+
+
+class TestAudit21PublishNeverStagesOverTheProject:
+    def test_a_publish_dir_that_names_the_project_itself_is_refused(self, tmp_path, monkeypatch):
+        project = _solo(tmp_path)
+        manifest = (project / "chartbook.toml").read_bytes()
+        monkeypatch.chdir(project)
+        # FOLDER/<pipeline id> is the project's own folder, written three ways
+        for folder in ("..", str(tmp_path), "../solo/.."):
+            result = CliRunner().invoke(main, ["publish", "--publish-dir", folder])
+            assert result.exit_code == 1, result.output
+            said = " ".join(result.output.split())
+            assert "is the project's own folder" in said and "Nothing was changed" in said
+            assert "stages into FOLDER/<pipeline id>" in said
+        assert (project / "dodo.py").read_text(encoding="utf-8") == "# my real dodo\n"
+        assert (project / "chartbook.toml").read_bytes() == manifest
+
+    def test_a_publish_dir_that_holds_the_project_is_refused(self, tmp_path):
+        from chartbook.publish import publish_pipeline
+
+        project = create_pipeline_project(tmp_path / "work" / "solo", pipeline_id="solo")
+        with pytest.raises(ValueError, match="holds the project's folder"):
+            publish_pipeline(publish_dir=tmp_path / "work", base_dir=project)
+        assert not (tmp_path / "work" / "dodo.py").exists() and not (tmp_path / "work" / "chartbook.toml").exists()
+
+    def test_a_folder_of_the_project_that_no_publish_staged_into_is_refused(self, tmp_path, monkeypatch):
+        project = create_pipeline_project(tmp_path / "pipeline", pipeline_id="src")
+        (project / "src" / "dodo.py").write_text("# tasks of my own\n", encoding="utf-8", newline="\n")
+        monkeypatch.chdir(project)
+        result = CliRunner().invoke(main, ["publish", "--publish-dir", "."])  # ./src, the project's code
+        assert result.exit_code == 1, result.output
+        assert "is a folder of the project that no publish staged into (dodo.py, dummy.py)" in " ".join(result.output.split())
+        assert (project / "src" / "dodo.py").read_text(encoding="utf-8") == "# tasks of my own\n"
+        assert not (project / "src" / "chartbook.toml").exists()
+
+    def test_the_default_and_a_new_folder_in_the_project_are_staged_into_again_and_again(self, tmp_path, monkeypatch):
+        project = _solo(tmp_path)
+        monkeypatch.chdir(project)
+        for arguments in (["publish"], ["publish"], ["publish", "--publish-dir", "staged"], ["publish", "--publish-dir", "staged"]):
+            result = CliRunner().invoke(main, arguments)
+            assert result.exit_code == 0, result.output
+        for staged in (project / "_output" / "to_be_published", project / "staged" / "solo"):
+            assert (staged / "dodo.py").read_text(encoding="utf-8").startswith("## Contents censored.")
+            assert (staged / "chartbook.toml").is_file() and (staged / "README.md").is_file()
+        assert (project / "dodo.py").read_text(encoding="utf-8") == "# my real dodo\n"
+
+    def test_a_folder_outside_the_project_is_staged_into_whatever_it_holds(self, tmp_path):
+        from chartbook.publish import publish_pipeline
+
+        project = _solo(tmp_path)
+        public = tmp_path / "public"
+        public.mkdir()
+        (public / "LICENSE").write_text("MIT\n", encoding="utf-8", newline="\n")
+        publish_pipeline(publish_dir=public, base_dir=project)
+        assert (public / "LICENSE").is_file() and (public / "chartbook.toml").is_file()
+
+
+def _a_newest_snapshot_with_no_index(tmp_path, monkeypatch, keep=lambda name: True):
+    """A pipeline with a snapshot, and a newer one with no index whose own record lists the assets *keep* takes; the catalog over them."""
+    import dataclasses
+
+    from chartbook import snapshot
+    from chartbook.store import FolderStore
+    from tests.test_several_stores import configure, pipeline
+
+    folder = pipeline(tmp_path)
+    store = FolderStore(tmp_path / "store")
+    first = snapshot.make(folder, store, made_at="2026-01-01T00:00:00Z").snapshot
+    later = dataclasses.replace(
+        first, made_at="2026-01-02T00:00:00Z", index=None, path=None,
+        assets={name: record for name, record in first.assets.items() if keep(name)},
+    )
+    snapshot._write(later, store)
+    return configure(tmp_path, monkeypatch, {"mine": {"url": str(store)}}), first, later
+
+
+class TestAudit21ANewestSnapshotWithNoIndexHoldsWhatItHolds:
+    """`chartbook snapshot` makes a snapshot without an index where a site's build would refuse the manifest."""
+
+    def test_the_index_says_which_snapshot_has_no_index_and_never_that_its_assets_are_gone(self, tmp_path, monkeypatch):
+        from chartbook import index, snapshot
+        from chartbook.manifest import load_manifest
+
+        path, first, later = _a_newest_snapshot_with_no_index(tmp_path, monkeypatch)
+        built = index.build_index(load_manifest(path.parent))
+        own = next(r for r in built["records"] if r["kind"] == "Pipeline")
+        assert own["snapshots"][0]["no_index"] == snapshot.INDEX_NOT_RECORDED and "no_index" not in own["snapshots"][1]
+        # Its assets, from the snapshot's own record
+        assert {"acme/upstream:dataframe_0", "acme/upstream:chart/chart_0_0"} <= set(own["assets"])
+        for kind in ("Dataframe", "Chart"):
+            record = next(r for r in built["records"] if r["kind"] == kind)
+            assert record["current"] is True
+            newest, before = record["snapshots"]
+            assert newest["present"] is True and newest["no_index"] == snapshot.INDEX_NOT_RECORDED
+            assert newest["content_hash"] == before["content_hash"] and "changed" not in newest
+            assert record["shown_from"] == {"commit": first.commit, "made_at": first.made_at}
+
+    @pytest.mark.parametrize("writer", ["sphinx", "mkdocs"])
+    def test_the_pages_say_the_index_is_missing(self, tmp_path, monkeypatch, writer):
+        import html
+
+        from chartbook import index
+        from chartbook.manifest import load_manifest
+        from chartbook.writers.mkdocs import MkDocsWriter
+        from chartbook.writers.sphinx import SphinxWriter
+
+        path, first, later = _a_newest_snapshot_with_no_index(tmp_path, monkeypatch)
+        built = index.build_index(load_manifest(path.parent))
+        made = (MkDocsWriter if writer == "mkdocs" else SphinxWriter)(built, theme="catalog")
+        record = next(r for r in built["records"] if r["kind"] == "Dataframe")
+        page = html.unescape(made.page(record))
+        assert "is not in its pipeline’s newest snapshot" not in page and "not in the snapshot" not in page
+        assert "holds this dataframe, and that snapshot’s index was not recorded when the snapshot was made" in page
+        assert "The page shows it as the newest snapshot whose index describes it records it" in page
+        history = [line for line in page.split("## History", 1)[1].splitlines() if line.startswith("- ")]
+        assert len(history) == 2 and "its snapshot’s index was not recorded when the snapshot was made" in history[0]
+        assert "the first snapshot with it" in history[1]
+        own = next(r for r in built["records"] if r["kind"] == "Pipeline")
+        pipeline_page = html.unescape(made.pipeline_page(own["id"]))
+        assert "That snapshot’s index was not recorded when the snapshot was made" in pipeline_page
+        assert "What its newest snapshot holds" in pipeline_page and "acme/upstream:dataframe_0" in pipeline_page
+        # And the lists of the catalog have it: it is in the newest snapshot
+        assert "acme--upstream/dataframe_0" in made.catalog_page("cb/dataframes.md")
+        assert "its index was not recorded when the snapshot was made" in html.unescape(made.catalog_page("cb/versions.md"))
+
+    def test_an_asset_the_newest_snapshots_own_record_does_not_list_is_gone(self, tmp_path, monkeypatch):
+        import html
+
+        from chartbook import index
+        from chartbook.manifest import load_manifest
+        from chartbook.writers.sphinx import SphinxWriter
+
+        path, first, later = _a_newest_snapshot_with_no_index(tmp_path, monkeypatch, keep=lambda name: not name.startswith("chart/"))
+        built = index.build_index(load_manifest(path.parent))
+        chart = next(r for r in built["records"] if r["kind"] == "Chart")
+        assert chart["current"] is False and chart["snapshots"][0]["present"] is False and "no_index" not in chart["snapshots"][0]
+        page = html.unescape(SphinxWriter(built, theme="catalog").page(chart))
+        assert "**This chart is not in its pipeline’s newest snapshot.**" in page and "not in the snapshot" in page
+        assert next(r for r in built["records"] if r["kind"] == "Dataframe")["current"] is True
+
+    def test_an_index_that_cannot_be_read_is_said_to_be_that(self, tmp_path, monkeypatch):
+        import os
+        import stat
+
+        from chartbook import index, snapshot
+        from chartbook.manifest import load_manifest
+        from chartbook.store import FolderStore
+        from tests.test_model_versions import _git
+        from tests.test_several_stores import configure, pipeline
+
+        folder = pipeline(tmp_path)
+        store = FolderStore(tmp_path / "store")
+        snapshot.make(folder, store, made_at="2026-01-01T00:00:00Z")
+        # A commit that changes the README, so that the second index is a file of its own in the store
+        (folder / "README.md").write_text("# Upstream\n\nSaid differently.\n", encoding="utf-8", newline="\n")
+        _git(folder, "commit", "--quiet", "-am", "Another README")
+        second = snapshot.make(folder, store, made_at="2026-01-02T00:00:00Z", complete=True).snapshot
+        assert snapshot.stored_index(second, store)[1] == ""
+        # As in a synced folder that has delivered the record and not yet the whole index
+        held = store.files(second.index["content_hash"], second.pipeline, name="index.json", snapshot=(second.commit, second.made_at)).one.location
+        os.chmod(held, stat.S_IWRITE | stat.S_IREAD)
+        held.write_text(held.read_text(encoding="utf-8")[:200], encoding="utf-8")
+        assert snapshot.stored_index(second, store) == ([], snapshot.INDEX_NOT_READ)
+        path = configure(tmp_path, monkeypatch, {"mine": {"url": str(store)}})
+        built = index.build_index(load_manifest(path.parent))
+        record = next(r for r in built["records"] if r["kind"] == "Dataframe")
+        assert record["current"] is True and record["snapshots"][0]["no_index"] == snapshot.INDEX_NOT_READ
+
+    def test_ls_lists_its_assets_and_says_so(self, tmp_path, monkeypatch):
+        _a_newest_snapshot_with_no_index(tmp_path, monkeypatch)
+        result = CliRunner().invoke(main, ["ls"])
+        assert result.exit_code == 0, result.output
+        assert "[dataframe] acme/upstream:dataframe_0" in result.output and "[chart] acme/upstream:chart/chart_0_0" in result.output
+        note = " ".join(result.output.split())
+        assert "Note: the index of the newest snapshot of acme/upstream" in note
+        assert "was not recorded when the snapshot was made, so its assets are listed by ID" in note
+        try:
+            apart = CliRunner(mix_stderr=False)
+        except TypeError:  # click 8.2 and later keep stderr apart always
+            apart = CliRunner()
+        listed = apart.invoke(main, ["ls", "--json"])
+        assert listed.exit_code == 0, listed.output
+        assert {"acme/upstream:dataframe_0", "acme/upstream:chart/chart_0_0"} <= {r["id"] for r in json.loads(listed.stdout)}
+        assert "Note: the index of the newest snapshot" in listed.stderr
+
+
+class TestAudit21PublishStagesNoPathOfThePublishersMachine:
+    def test_the_staged_manifest_has_no_site_address_on_this_disk(self, tmp_path):
+        import tomli
+
+        from chartbook.manifest import load_manifest
+        from chartbook.publish import publish_pipeline
+
+        project = create_pipeline_project(tmp_path / "pipeline")
+        # What the loader fills in where the manifest gives no site: the folder's own docs/, as a file address
+        assert load_manifest(project)["project"]["site_url"].startswith("file:")
+        publish_pipeline(publish_dir=tmp_path / "out", base_dir=project)
+        staged = (tmp_path / "out" / "chartbook.toml").read_text(encoding="utf-8")
+        assert "file:" not in staged and tmp_path.name not in staged
+        assert tomli.loads(staged)["project"]["site_url"] == ""
+
+    def test_a_site_address_the_manifest_gives_is_staged(self, tmp_path):
+        import tomli
+        import tomli_w
+
+        from chartbook.publish import publish_pipeline
+
+        project = create_pipeline_project(tmp_path / "pipeline")
+        manifest = tomli.loads((project / "chartbook.toml").read_text(encoding="utf-8"))
+        manifest["project"]["site_url"] = "https://acme.example/rates"
+        (project / "chartbook.toml").write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
+        publish_pipeline(publish_dir=tmp_path / "out", base_dir=project)
+        assert tomli.loads((tmp_path / "out" / "chartbook.toml").read_text(encoding="utf-8"))["project"]["site_url"] == "https://acme.example/rates"
+
+
+class TestAudit21ANoteIsNotNamedAsOneOfTheSitesOwnPages:
+    """A note's page is cb/<its name>.md, and so is the site's own list of charts: the note was silently left out."""
+
+    @pytest.mark.parametrize("name", ["charts", "Charts"])
+    def test_the_manifest_refuses_it_and_names_what_is_taken(self, tmp_path, name):
+        import tomli
+        import tomli_w
+
+        from chartbook.manifest import load_manifest
+
+        project = create_pipeline_project(tmp_path / "pipeline")
+        (project / "docs_src" / "about.md").write_text("# About our charts\n", encoding="utf-8", newline="\n")
+        manifest = tomli.loads((project / "chartbook.toml").read_text(encoding="utf-8"))
+        manifest["notes"] = {name: {"path": "docs_src/about.md"}}
+        (project / "chartbook.toml").write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
+        with pytest.raises(ValueError) as refused:
+            load_manifest(project)
+        said = str(refused.value)
+        assert f"[notes.{name}]" in said and "cb/charts.md is a page the site writes itself" in said
+        assert "[notes.about_charts]" in said and "The names taken are: charts." in said
+        result = CliRunner().invoke(main, ["docs", "build", "--project-dir", str(project)])
+        assert result.exit_code != 0 and "cb/charts.md is a page the site writes itself" in " ".join(result.output.split())
+
+    @pytest.mark.parametrize("writer", ["sphinx", "mkdocs"])
+    def test_the_names_taken_are_the_pages_either_writer_writes_under_cb(self, tmp_path, monkeypatch, writer):
+        import tomli
+        import tomli_w
+
+        from chartbook.writers import PIPELINE_SITE_PAGES, mkdocs, note_names_taken
+
+        if writer == "mkdocs" and not mkdocs.is_installed():
+            pytest.skip("MkDocs is not installed")
+        project = create_pipeline_project(tmp_path / "pipeline", include_notes=True)
+        manifest = tomli.loads((project / "chartbook.toml").read_text(encoding="utf-8"))
+        manifest["project"]["writer"] = writer
+        # Notes of the names a catalog's pages have, which a pipeline's site does not: each is in the site
+        for name in ("models", "dataframes", "versions"):
+            (project / "docs_src" / f"{name}.md").write_text(f"# A note\n\nNOTE-ABOUT-{name.upper()}\n", encoding="utf-8", newline="\n")
+            manifest["notes"][name] = {"path": f"docs_src/{name}.md"}
+        (project / "chartbook.toml").write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
+        monkeypatch.chdir(project)
+        result = CliRunner().invoke(main, ["docs", "build", "--keep-build-dirs"])
+        assert result.exit_code == 0, result.output
+        pages = project / "_docs" / ("pages" if writer == "mkdocs" else "") / "cb"
+        written = {page.name for page in pages.glob("*.md")}
+        notes = {f"{name}.md" for name in manifest["notes"]}
+        assert notes <= written
+        # What is directly under cb/ and is no note is the site's own, and is what a note cannot be named
+        assert {f"cb/{name}" for name in written - notes} == set(PIPELINE_SITE_PAGES)
+        assert note_names_taken() == ("charts",)
+        for name in ("models", "dataframes", "versions"):
+            assert f"NOTE-ABOUT-{name.upper()}" in (project / "docs" / "cb" / f"{name}.html").read_text(encoding="utf-8")
+
+
+class TestAudit21TheSitesNameMaintainerAndCopyright:
+    """They are written into the site's configuration, so the build checks them: letters of any script are letters."""
+
+    @pytest.mark.parametrize(
+        "title, author, copyright",
+        [
+            ("Rates", "Jiří Novák", "2026"),
+            ("Rates", "Łukasz Kowalski", "2026"),
+            ("Ставки и 金利", "José Müller", "2026"),
+            ("Rates", "Jeremy", "© 2026 Acme"),
+            ("Jose\u0301 rates", "O'Brien & Sons", "٢٠٢٦"),  # an accent written apart, and digits of another script
+        ],
+    )
+    def test_letters_of_any_script_and_the_copyright_sign_are_taken(self, title, author, copyright):
+        from chartbook.conf_validation import SiteConfig
+
+        made = SiteConfig(title=title, author=author, copyright=copyright, sphinx_theme="sphinx_book_theme")
+        assert (made.title, made.author, made.copyright) == (title, author, copyright)
+
+    @pytest.mark.parametrize(
+        "value, first",
+        [
+            ('Rates "x"', '"'), ("Rates; import os", ";"), ("Rates (daily)", "("), ("Rates [x]", "["), ("{{ 7*7 }}", "{"),
+            ("a\\b", "\\"), ("<b>Rates</b>", "<"), ("Rates `x`", "`"), ("Rates\u202e", "\u202e"), ("Rates\x00", "\x00"),
+            ("Rates\u200b", "\u200b"), ("Rates ＂x＂", "＂"), ("Rates 50%", "%"), ("Jiří (Novák)", "("),
+        ],
+    )
+    def test_what_ends_a_string_or_begins_markup_is_still_refused_and_named(self, value, first):
+        from chartbook.conf_validation import SiteConfig
+        from chartbook.errors import ValidationError
+
+        for field in ("title", "author", "copyright"):
+            given = {"title": "Rates", "author": "A", "copyright": "2026", field: value}
+            with pytest.raises(ValidationError, match="invalid characters") as refused:
+                SiteConfig(sphinx_theme="sphinx_book_theme", **given)
+            hint = refused.value.hint
+            assert f"The first character that is not is {first!r}" in hint
+            # Its examples of accented letters have their accents
+            assert "é, ñ, ü" in hint and "e, n, u" not in hint and "©" in hint
+
+    def test_a_site_of_such_names_is_built(self, tmp_path, monkeypatch):
+        import tomli
+        import tomli_w
+
+        project = create_pipeline_project(tmp_path / "pipeline", pipeline_name="Łódź 金利 rates")
+        manifest = tomli.loads((project / "chartbook.toml").read_text(encoding="utf-8"))
+        manifest["project"].update(maintainer="Jiří Novák", copyright="© 2026 Jiří Novák")
+        (project / "chartbook.toml").write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
+        monkeypatch.chdir(project)
+        result = CliRunner().invoke(main, ["docs", "build"])
+        assert result.exit_code == 0, result.output
+        page = (project / "docs" / "index.html").read_text(encoding="utf-8")
+        assert "Łódź 金利 rates" in page and "Jiří Novák" in page
+
+    def test_catalog_init_checks_its_title_with_the_builds_rule(self, tmp_path):
+        refused = CliRunner().invoke(main, ["catalog", "init", "--title", "Rates (team)"])
+        assert refused.exit_code == 2, refused.output
+        said = " ".join(refused.output.split())
+        assert "'--title'" in said and "Field contains invalid characters: 'Rates (team)'" in said and "is '('" in said
+        assert not config.get_global_catalog_path().exists()
+        made = CliRunner().invoke(main, ["catalog", "init", "--title", "Zürich & Łódź: rates"])
+        assert made.exit_code == 0, made.output
+        assert 'name = "Zürich & Łódź: rates"' in config.get_global_catalog_path().read_text(encoding="utf-8")
+
+    def test_a_catalogs_name_is_refused_before_any_versions_site_is_built_and_its_file_is_named(self, tmp_path, monkeypatch):
+        from chartbook import versions
+
+        team = tmp_path / "team"
+        path = _catalog_beside(team, tmp_path / "store")
+        path.write_text(path.read_text(encoding="utf-8").replace('name = "Team"', 'name = "Rates (team)"'), encoding="utf-8", newline="\n")
+        monkeypatch.setattr(versions, "render_listed", lambda *a, **k: (_ for _ in ()).throw(AssertionError("the versions were built first")))
+        result = CliRunner().invoke(main, ["catalog", "build"])
+        assert result.exit_code == 1, result.output
+        said = " ".join(result.output.split())
+        assert "Field contains invalid characters" in said and "Field: project.name" in said
+        assert f"File: {path}" in said and "chartbook.toml" not in said
+
+
+class TestAudit21WhyAVersionsSiteCouldNotBeBuilt:
+    OUTPUT = (
+        "Warning: something earlier\n"
+        "Error: Field contains invalid characters\n"
+        "  File: {folder}/chartbook.toml\n"
+        "  Field: project.name\n"
+        "  Value: 'Evil <b>name</b>'\n"
+        "\n"
+        "Hint: Letters of any script are allowed. Remove quotes, semicolons, parentheses, or other special characters.\n"
+    )
+
+    def test_it_is_the_error_with_its_field_and_file_and_not_the_hint(self, tmp_path):
+        from chartbook import versions
+
+        said = versions._what_the_build_said(self.OUTPUT.format(folder=tmp_path), tmp_path)
+        assert said == "Field contains invalid characters: field project.name, value 'Evil <b>name</b>', in its chartbook.toml"
+        assert "Hint" not in said and str(tmp_path) not in said
+
+    def test_an_error_of_one_line_and_no_error_at_all(self, tmp_path):
+        from chartbook import versions
+
+        assert versions._what_the_build_said("Error: dataframe 'extra' must have either docs_path or docs.\n", tmp_path) == (
+            "dataframe 'extra' must have either docs_path or docs"
+        )
+        assert versions._what_the_build_said("Traceback\n  somewhere\nKeyError: 'x'\n", tmp_path) == "KeyError: 'x'"
+        assert versions._what_the_build_said("", tmp_path) == "the build failed"
+
+    def test_the_page_says_it_once(self, tmp_path):
+        from types import SimpleNamespace
+
+        from chartbook import versions
+
+        taken = SimpleNamespace(pipeline="acme/evil", commit="d441acb" + "0" * 33, made_at="2026-11-29T03:45:48.000000Z")
+        versions._placeholder(tmp_path / "site", taken, "its site could not be built: Field contains invalid characters: field project.name")
+        page = (tmp_path / "site" / "index.html").read_text(encoding="utf-8")
+        assert page.count("its site could not be built") == 1
+        assert "and its site could not be built: Field contains invalid characters: field project.name." in page
+        # Another reason is said after the page's own words, as before
+        versions._placeholder(tmp_path / "other", taken, "it is not all in the store yet: one object")
+        assert "its site could not be built: it is not all in the store yet: one object." in (tmp_path / "other" / "index.html").read_text(encoding="utf-8")
+
+
+def _two_repositories_with_no_remote(tmp_path, monkeypatch):
+    """A pipeline with no remote, snapshotted; its first commit amended; snapshotted again. The catalog over the store.
+
+    :returns: The catalog's file, the folder, and the two snapshots, the earlier first.
+    """
+    from chartbook import snapshot
+    from chartbook.store import FolderStore
+    from tests.test_model_versions import _git
+    from tests.test_several_stores import configure, pipeline
+
+    folder = pipeline(tmp_path)
+    store = FolderStore(tmp_path / "store")
+    before = snapshot.make(folder, store, made_at="2026-01-01T00:00:00Z").snapshot
+    _git(folder, "commit", "--quiet", "--amend", "-m", "The first commit, said better")
+    after = snapshot.make(folder, store, made_at="2026-01-02T00:00:00Z").snapshot
+    assert before.first_commit != after.first_commit and not before.repository and not after.repository
+    return configure(tmp_path, monkeypatch, {"mine": {"url": str(store)}}), folder, before, after
+
+
+class TestAudit21TwoRepositoriesWithNoRemoteUnderOneId:
+    """An amended first commit makes a pipeline with no remote another repository: the way out is its first commit."""
+
+    def test_the_catalog_stops_and_prints_the_line_that_says_which(self, tmp_path, monkeypatch):
+        path, folder, before, after = _two_repositories_with_no_remote(tmp_path, monkeypatch)
+        result = CliRunner().invoke(main, ["ls"])
+        assert result.exit_code == 1, result.output
+        assert "Several repositories claim 'acme/upstream'; say which one the catalog shows, in catalog.toml." in result.output
+        assert '[pipelines."acme/upstream"]' in result.output
+        for taken in (before, after):
+            assert f'first_commit = "{taken.first_commit}"    # a repository with no remote: 1 snapshot of {taken.commit[:7]}' in result.output
+        assert 'repository = "URL"' not in result.output and "chartbook catalog disable acme/upstream" in result.output
+
+    def test_the_line_is_accepted_and_the_catalog_shows_that_repository(self, tmp_path, monkeypatch):
+        from chartbook import index, versions
+        from chartbook.manifest import load_manifest
+
+        path, folder, before, after = _two_repositories_with_no_remote(tmp_path, monkeypatch)
+        text = path.read_text(encoding="utf-8")
+        for chosen, other in ((after, before), (before, after)):
+            path.write_text(text + f'\n[pipelines."acme/upstream"]\nfirst_commit = "{chosen.first_commit}"\n', encoding="utf-8", newline="\n")
+            listed = CliRunner().invoke(main, ["ls"])
+            assert listed.exit_code == 0, listed.output
+            assert "[dataframe] acme/upstream:dataframe_0" in listed.output
+            built = index.build_index(load_manifest(path.parent))
+            own = next(r for r in built["records"] if r["kind"] == "Pipeline")
+            assert [entry["commit"] for entry in own["snapshots"]] == [chosen.commit]
+            assert versions.behind(path).unknown == ""
+
+    def test_the_catalogs_table_refuses_what_is_no_first_commit(self, tmp_path, monkeypatch):
+        from chartbook.manifest import load_manifest
+
+        path, folder, before, after = _two_repositories_with_no_remote(tmp_path, monkeypatch)
+        text = path.read_text(encoding="utf-8")
+        for lines, said in (
+            (f'first_commit = "{after.first_commit[:7]}"', "first_commit must be a commit in full"),
+            (f'first_commit = "{after.first_commit}"\nrepository = "https://example.org/acme/upstream"', "both repository and first_commit"),
+            ('repository = "URL"', 'named by its first commit: first_commit = "<the commit, in full>"'),
+        ):
+            path.write_text(text + f'\n[pipelines."acme/upstream"]\n{lines}\n', encoding="utf-8", newline="\n")
+            with pytest.raises(ValueError, match=said):
+                load_manifest(path.parent)
+
+    def test_a_dependency_is_pinned_from_the_repository_its_first_commit_names(self, tmp_path, monkeypatch):
+        import tomli_w
+
+        from chartbook import lock
+
+        path, folder, before, after = _two_repositories_with_no_remote(tmp_path, monkeypatch)
+        monkeypatch.setenv("CHARTBOOK_STORE", str(tmp_path / "store"))
+        reader = create_pipeline_project(tmp_path / "reader", pipeline_id="acme/reader")
+
+        def declare(entry: dict) -> None:
+            import tomli
+
+            manifest = tomli.loads((reader / "chartbook.toml").read_text(encoding="utf-8"))
+            manifest["dependencies"] = {"acme/upstream": entry}
+            (reader / "chartbook.toml").write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
+
+        declare({})
+        (event,) = [e for e in lock.pin(reader).events if e.status == "no_snapshot"]
+        assert "2 repositories claim the ID acme/upstream" in event.detail
+        for taken in (before, after):
+            assert f'first_commit = "{taken.first_commit}" (a repository with no remote: 1 snapshot of {taken.commit[:7]}' in event.detail
+        assert 'repository = "..."' not in event.detail
+        # The line as printed, for each in turn: the second moves the pin, since the manifest says which
+        for chosen in (before, after):
+            declare({"first_commit": chosen.first_commit})
+            report = lock.update(reader)
+            assert not [e for e in report.events if e.status == "no_snapshot"], [e.detail for e in report.events]
+            (entry,) = lock.read_lock(reader / lock.LOCK_FILE).dependencies
+            assert entry["location"]["commit"] == chosen.commit and entry["location"]["first_commit"] == chosen.first_commit
+
+    @pytest.mark.parametrize(
+        "entry, said",
+        [
+            ({"first_commit": "8eab94c"}, "is not a commit in full"),
+            ({"first_commit": "8eab94c3ff00d92a2fe288f1dcd95eb371dfab2d", "repository": "https://example.org/a/b"}, "both 'repository' and 'first_commit'"),
+            ({"first_commit": "8eab94c3ff00d92a2fe288f1dcd95eb371dfab2d", "path": "../rates"}, "has 'first_commit' beside a 'path'"),
+        ],
+    )
+    def test_a_dependencys_first_commit_is_checked(self, tmp_path, entry, said):
+        from chartbook.manifest import validate_dependencies
+
+        with pytest.raises(ValueError, match=said):
+            validate_dependencies({"acme/rates": entry}, tmp_path)
+
+    def test_the_snapshot_that_begins_it_says_so_with_the_line_to_write(self, tmp_path, monkeypatch):
+        from tests.test_model_versions import _git
+        from tests.test_several_stores import pipeline
+
+        folder = pipeline(tmp_path)
+        monkeypatch.chdir(folder)
+        first = CliRunner().invoke(main, ["snapshot", "--as-is", "--no-gc-reminder"])
+        assert first.exit_code == 0, first.output
+        assert "repositories now" not in first.output
+        _git(folder, "commit", "--quiet", "--amend", "-m", "The first commit, said better")
+        amended = _git(folder, "rev-parse", "HEAD")
+        second = CliRunner().invoke(main, ["snapshot", "--as-is", "--no-gc-reminder"])
+        assert second.exit_code == 0, second.output
+        said = " ".join(second.output.split())
+        assert "Note: the store holds snapshots of acme/upstream from 2 repositories now: this one, and a repository with no remote: 1 snapshot of" in said
+        assert "`chartbook ls` and `chartbook catalog build` stop on this ID" in said
+        assert f'[pipelines."acme/upstream"] first_commit = "{amended}"' in said
+        # Written as printed, the catalog says which: the listing works, and the next snapshot says nothing of it
+        catalog = config.get_default_catalog_path() or config.get_global_catalog_path()
+        catalog.write_text(
+            catalog.read_text(encoding="utf-8") + f'\n[pipelines."acme/upstream"]\nfirst_commit = "{amended}"\n', encoding="utf-8", newline="\n"
+        )
+        assert CliRunner().invoke(main, ["ls"]).exit_code == 0
+        _git(folder, "commit", "--quiet", "--allow-empty", "-m", "Another commit")
+        third = CliRunner().invoke(main, ["snapshot", "--as-is", "--no-gc-reminder"])
+        assert third.exit_code == 0 and "repositories now" not in third.output, third.output
+
+
+class TestAudit21TwoPipelinesWhoseIdsDifferOnlyInCase:
+    def test_pruning_compares_names_as_a_disk_that_ignores_case_does(self, tmp_path):
+        from chartbook import versions
+
+        # As on macOS and Windows: one folder, under the name made first, holds the versions of both
+        root = tmp_path / "versions"
+        for name in ("a409829-20261129T035127Z", "8b569d8-20261129T035127Z", "0000000-20200101T000000Z"):
+            (root / "Acme--Rates" / name).mkdir(parents=True)
+            (root / "Acme--Rates" / name / "index.html").write_text("", encoding="utf-8")
+        (root / "gone--pipeline" / "1111111-20200101T000000Z").mkdir(parents=True)
+        versions._prune(root, {"Acme--Rates": {"a409829-20261129T035127Z"}, "acme--rates": {"8b569d8-20261129T035127Z"}})
+        assert sorted(p.name for p in (root / "Acme--Rates").iterdir()) == ["8b569d8-20261129T035127Z", "a409829-20261129T035127Z"]
+        assert not (root / "gone--pipeline").exists()
+
+    def test_a_catalogs_build_says_that_the_two_share_their_pages(self, tmp_path, monkeypatch, capsys):
+        from chartbook import build_docs
+
+        monkeypatch.setattr("chartbook.versions.render_listed", lambda *a, **k: {})
+        built = {"records": [{"kind": "Pipeline", "id": "acme/rates"}, {"kind": "Pipeline", "id": "Acme/Rates"}, {"kind": "Pipeline", "id": "acme/other"}]}
+        build_docs._render_versions({"project": {"type": "catalog"}}, built)
+        said = " ".join(capsys.readouterr().err.split())
+        assert "warning: Acme/Rates and acme/rates differ only in letter case." in said and "acme/other" not in said
+        assert "chartbook catalog disable Acme/Rates" in said
+
+
+class TestAudit21SmallThingsOnAPage:
+    def test_a_table_of_no_columns_has_a_glimpse(self, tmp_path):
+        import polars as pl
+
+        from chartbook.utils import get_dataframe_glimpse, glimpse_text
+
+        assert glimpse_text(pl.DataFrame()) == "Rows: 0\nColumns: 0\n"
+        pl.DataFrame().write_parquet(tmp_path / "nocols.parquet")
+        said = get_dataframe_glimpse(tmp_path / "nocols.parquet")
+        assert said.startswith("Rows: 0\nColumns: 0") and "Error reading file" not in said and "max()" not in said
+
+    @pytest.mark.parametrize("writer", ["sphinx", "mkdocs"])
+    def test_a_pipe_in_a_tag_a_source_or_a_provider_does_not_end_its_cell(self, tmp_path, writer):
+        import tomli
+        import tomli_w
+
+        from chartbook import index
+        from chartbook.manifest import load_manifest
+        from chartbook.writers import writer_class
+
+        project = create_pipeline_project(tmp_path / "pipeline")
+        manifest = tomli.loads((project / "chartbook.toml").read_text(encoding="utf-8"))
+        manifest["project"]["contributors"] = ["A | B"]
+        manifest["dataframes"]["dataframe_0"].update(sources=["CRSP | WRDS"], providers=["P|Q"], tags=["a|b"])
+        manifest["charts"]["chart_0_0"]["tags"] = ["x|y"]
+        (project / "chartbook.toml").write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
+        built = index.build_index(load_manifest(project))
+        made = writer_class(writer)(built, theme="pipeline")
+        page = made.page(next(r for r in built["records"] if r["kind"] == "Dataframe"))
+        rows = {line.split("|")[1].strip(): line for line in page.splitlines() if line.startswith("| ")}
+        assert "CRSP \\| WRDS" in rows["Sources"] and "P\\|Q" in rows["Providers"] and "\\|" in rows["Tags"]
+        assert "A \\| B" in rows["Contributors"]
+        chart = made.page(next(r for r in built["records"] if r["kind"] == "Chart"))
+        assert any(line.startswith("| Tags") and "\\|" in line for line in chart.splitlines())
+        # The chart listing's front matter is no table: its tags are as written
+        assert "\\|" not in chart.split("---")[1]
+
+    def test_the_cell_filter_leaves_a_pipe_written_that_way_already(self):
+        from chartbook.writers.sphinx import _in_a_table_cell
+
+        assert _in_a_table_cell("CRSP | WRDS") == "CRSP \\| WRDS" and _in_a_table_cell("a\\|b") == "a\\|b" and _in_a_table_cell("plain") == "plain"
+
+    def test_a_mkdocs_build_with_a_notebook_leaves_no_cache_in_the_project(self, tmp_path, monkeypatch):
+        import tomli
+        import tomli_w
+
+        from chartbook.writers import mkdocs
+
+        if not mkdocs.is_installed():
+            pytest.skip("MkDocs is not installed")
+        project = create_pipeline_project(tmp_path / "pipeline")
+        notebook = {
+            "cells": [{"cell_type": "markdown", "metadata": {}, "source": ["# A notebook\n"]}],
+            "metadata": {"kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"}},
+            "nbformat": 4, "nbformat_minor": 5,
+        }
+        (project / "_output" / "nb.ipynb").write_text(json.dumps(notebook), encoding="utf-8", newline="\n")
+        manifest = tomli.loads((project / "chartbook.toml").read_text(encoding="utf-8"))
+        manifest["project"]["writer"] = "mkdocs"
+        manifest["notebooks"] = {"nb": {"name": "NB", "description": "A notebook", "path": "_output/nb.ipynb"}}
+        (project / "chartbook.toml").write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
+        elsewhere = tmp_path / "elsewhere"
+        elsewhere.mkdir()
+        for run_from in (project, elsewhere):
+            monkeypatch.chdir(run_from)
+            result = CliRunner().invoke(main, ["docs", "build", "-f", "--project-dir", str(project)])
+            assert result.exit_code == 0, result.output
+            # mkdocs-jupyter keeps a .cache/ where MkDocs is run: that is the build directory, which goes with the build
+            assert not (run_from / ".cache").exists()
+        assert (project / "docs" / "cb" / "notebooks").is_dir()

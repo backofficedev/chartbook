@@ -367,6 +367,9 @@ def glimpse_text(sample: pl.DataFrame) -> str:
     labelled ``<f32>``; not when a column's name has a line break in it,
     since the label is put back by the line the column is on.
     """
+    if sample.width == 0:
+        # Polars' own glimpse has no widest name to measure, and stops on that: a table of no columns is said as one
+        return f"Rows: {sample.height}\nColumns: 0\n"
     broken = any("\n" in name or "\r" in name for name in sample.columns)
     narrow = set() if broken else {name for name, dtype in sample.schema.items() if dtype == pl.Float32}
     shown = sample.with_columns(

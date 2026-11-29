@@ -106,13 +106,13 @@ def find_declared_dataframes(manifest):
     declared = []
     if manifest["project"]["type"] == "catalog":
         from chartbook import snapshot
-        from chartbook.hubs import selected_snapshots
+        from chartbook.hubs import said_which, selected_snapshots
         from chartbook.refs import AssetRef
         from chartbook.resolve import _held_in
         stores = manifest["stores"]
         found, _ = snapshot.readable_snapshots(stores)
         for pipeline_id in manifest.get("store_pipelines", []):
-            candidates = selected_snapshots(found, pipeline_id, manifest.get("pipeline_notes", {}).get(pipeline_id, {}).get("repository"))
+            candidates = selected_snapshots(found, pipeline_id, **said_which(manifest.get("pipeline_notes", {}).get(pipeline_id)))
             if not candidates:
                 continue
             newest = max(candidates, key=lambda t: t.made_at)

@@ -1505,6 +1505,43 @@ def by_repository(snapshots: list) -> list[list]:
     return groups + ([unnamed] if unnamed else [])
 
 
+def claiming(snapshots: list) -> list[dict]:
+    """Each repository that snapshots of one pipeline ID were made in, with the line that says which it is.
+
+    For a message that asks which of them an ID means: a catalog's
+    ``[pipelines."<id>"]`` table and a ``[dependencies]`` entry take the
+    same line. A repository with an address is named by it
+    (``repository = "https://…"``). One with no remote has only its first
+    commit to tell it from another, so it is named by that
+    (``first_commit = "<the commit, in full>"``): an amended first commit,
+    a new ``git init``, or two unrelated folders of one name each make
+    such a second repository.
+
+    :returns: By newest snapshot, newest first, each
+        ``{"line", "repository", "first_commit", "count", "newest"}``;
+        snapshots that name no repository are in none.
+    """
+    listed = []
+    for group in repository_groups(snapshots)[0]:
+        newest = max(group, key=lambda taken: taken.made_at)
+        with_address = sorted((t for t in group if repository_key(t.repository)), key=lambda t: t.made_at)
+        address = with_address[-1].repository if with_address else ""
+        first = newest.first_commit or next((t.first_commit for t in group if t.first_commit), "")
+        listed.append({
+            "line": f'repository = "{address}"' if address else f'first_commit = "{first}"',
+            "repository": address, "first_commit": first, "count": len(group), "newest": newest,
+        })
+    return sorted(listed, key=lambda one: one["newest"].made_at, reverse=True)
+
+
+def said_of_claiming(one: dict) -> str:
+    """One repository of :func:`claiming` in a few words: how many snapshots, the newest, and that it has no remote where it has none."""
+    newest = one["newest"]
+    count = "1 snapshot" if one["count"] == 1 else f"{one['count']} snapshots, the newest"
+    remote = "" if one["repository"] else "a repository with no remote: "
+    return f"{remote}{count} of {newest.commit[:7]}, made {newest.made_at[:10]} {newest.made_at[11:16]} UTC"
+
+
 def find(store: Store, commit: str, subdirectory: str = "") -> list[Snapshot]:
     """The snapshots of one pipeline at one commit, newest first.
 
@@ -4709,22 +4746,41 @@ def _write_back(taken: Snapshot, folder: Path, report: Materialized) -> None:
             report.left_out.append((site_dir, "the site folder could not be made"))
 
 
-def _stored_records(taken: Snapshot, store: Store) -> list:
-    """The records of the index a snapshot holds; empty when it has none or it cannot be read.
+#: Why a snapshot's index gives no records, as a page or a listing says it after "whose index"
+INDEX_NOT_RECORDED = "was not recorded when the snapshot was made"
+INDEX_NOT_READ = "cannot be read here now"
+
+
+def stored_index(taken: Snapshot, store: Store) -> tuple:
+    """The records of the index a snapshot holds, and why there are none where it has no index that can be read.
 
     The index is whatever its owner put in the store, so nothing is assumed
     of its shape: anything but a JSON object with a list of records reads
     as none, and each record is still to be checked by what reads it.
+
+    A snapshot is made without an index where a site's build would refuse
+    the pipeline's manifest (``chartbook snapshot`` says ``index not
+    recorded`` and why), and its index may not have arrived yet in a store
+    that is a synced folder. Neither says that the snapshot holds nothing:
+    its own record lists its assets (:attr:`Snapshot.assets`).
+
+    :returns: The records, and ``""``; or no records and
+        :data:`INDEX_NOT_RECORDED` or :data:`INDEX_NOT_READ`.
     """
     if not isinstance(taken.index, dict) or not isinstance(taken.index.get("content_hash"), str):
-        return []
+        return [], INDEX_NOT_RECORDED
     try:
         held = store.files(taken.index["content_hash"], taken.pipeline, name=INDEX_FILE, snapshot=(taken.commit, taken.made_at)).one.location
         recorded = json.loads(_read_regular_file(held, STORED_INDEX_LIMIT).decode("utf-8"))
     except (OSError, ValueError, KeyError, TypeError, RecursionError, StoreError):
-        return []
+        return [], INDEX_NOT_READ
     records = recorded.get("records") if isinstance(recorded, dict) else None
-    return records if isinstance(records, list) else []
+    return (records, "") if isinstance(records, list) else ([], INDEX_NOT_READ)
+
+
+def _stored_records(taken: Snapshot, store: Store) -> list:
+    """The records of the index a snapshot holds; empty when it has none or it cannot be read (:func:`stored_index`)."""
+    return stored_index(taken, store)[0]
 
 
 def stored_pipeline_record(taken: Snapshot, store: Store) -> dict:
@@ -4785,12 +4841,19 @@ def stored_assets(taken: Snapshot, store: Store) -> list[dict]:
     (:func:`chartbook.identity.plain_line`), empty when it has none, and
     so is its description.
     Anyone who can write to the store wrote these.
+
+    Where the snapshot has no index that can be read (:func:`stored_index`),
+    its assets are those its own record lists, which names and describes
+    none of them: a snapshot with no index still holds what it holds.
     """
     from chartbook.identity import plain_line
     from chartbook.refs import parse_asset_ref
 
     listed: dict[str, dict] = {}
-    for record in _stored_records(taken, store):
+    records = _stored_records(taken, store)
+    if not records and stored_index(taken, store)[1]:
+        records = list(taken.assets.values())
+    for record in records:
         if not isinstance(record, dict) or not isinstance(record.get("kind"), str) or record["kind"] not in _ASSET_KINDS:
             continue  # a kind that is no text is no kind: one that cannot be looked up is not looked up
         text = record.get("id")

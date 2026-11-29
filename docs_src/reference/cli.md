@@ -115,7 +115,7 @@ Beside the HTML it writes `index.json`: one record for every pipeline, dataframe
 
 | Option | Default | Effect |
 |--------|---------|--------|
-| `-f, --force-write` | off | Delete and recreate an existing output directory |
+| `-f, --force-write` | off | Replace the site in the output directory without asking. A directory that holds anything but a ChartBook site is refused, with or without it (below) |
 | `--project-dir PATH` | `.` | The project whose site is rendered |
 | `--strict / --no-strict` | `--strict` | Strict: a `path`/`docs_path` pointing at a missing file fails the build, naming the file and the manifest entry, unless the pipeline has built nothing yet (above) and `--strict` was not given. `--no-strict` warns and skips the affected pipeline of a catalog (a single pipeline still fails: there would be nothing left to build, and its error does not suggest `--no-strict`) |
 | `--size-threshold FLOAT` | `50` | File size (MB) above which a dataframe page does not read the file for its date range ("N/A (large file)"); the glimpse reads only the first rows at any size |
@@ -127,6 +127,14 @@ Beside the HTML it writes `index.json`: one record for every pipeline, dataframe
 | `--docs-build-dir PATH` | `./_docs` | Intermediate build directory |
 | `--temp-docs-src-dir PATH` | `./_docs_src` | Intermediate template directory |
 | `--publish-dir PATH` | `./_output/to_be_published/` | Publish staging directory |
+
+**A build removes no file that ChartBook did not write.** It replaces the site in its output directory and empties its two working folders, `_docs/` and `_docs_src/`, so each of the three must be empty, absent, or ChartBook's own: a build leaves a file named `.chartbook-built` in each, and a site or a build directory of an earlier ChartBook is known by what it holds (the `index.json` beside the site, for one). A folder that holds anything else, a hand-written `docs/` for one, stops the build before it reads or changes anything:
+
+```text
+Error: /work/rates_study/docs holds files that ChartBook did not write (handbook.md, img): it is not a ChartBook site, and a build replaces the site in its output directory. Nothing was changed. Move them elsewhere, or build the site in another folder: `chartbook docs build SOME_OTHER_FOLDER`.
+```
+
+For the working folders it names `--docs-build-dir` and `--temp-docs-src-dir`.
 
 ```console
 chartbook docs build             # the first time
@@ -314,6 +322,8 @@ Copy the pipeline's publishable *source* files — README, `chartbook.toml`, par
 chartbook publish [--publish-dir PATH] [--project-dir PATH] [OPTIONS] [-v]
 ```
 
+Without `--publish-dir` it stages into `_output/to_be_published` in the project. `--publish-dir FOLDER` stages into `FOLDER/<pipeline id>`, and a relative `FOLDER` is taken from the project's folder. Beside the copied files it writes a `dodo.py` that stands in for the project's own and a revised `chartbook.toml`, so the folder it stages into is never the project's own folder or one that holds it (`--publish-dir ..` in a pipeline whose ID is its folder's name would be the project itself), and inside the project it is a folder that is not there yet, an empty one, or one an earlier publish staged into. Anything else is refused before a file is written, and the message names the folder. The staged `chartbook.toml` is the project's as the loader reads it, less the notebooks that are not publishable, and with no `site_url` that is a file on your machine's disk (what the loader fills in where the manifest gives none).
+
 It copies the files the manifest names, so in a folder you have not trusted it reads as a build of files from a store does: a manifest that names a file outside the folder stops it, naming the entry, and the command says how to trust the folder ({ref}`chartbook trust <chartbook-trust>`).
 
 ```{note}
@@ -338,7 +348,7 @@ Made /Users/x/.chartbook/catalog.toml.
 
 ### catalog init
 
-Make the machine's catalog ahead of time, or with a title. Asks nothing: the title is "My Catalog" unless `--title` says otherwise. Other stores join it with `chartbook store add`.
+Make the machine's catalog ahead of time, or with a title. Asks nothing: the title is "My Catalog" unless `--title` says otherwise. The title is the site's name, so it is checked as a build checks a `[project] name` ({doc}`configuration`): one with a parenthesis or a quotation mark in it is refused here, and no catalog is made. Other stores join it with `chartbook store add`.
 
 ```console
 chartbook catalog init [OPTIONS] [--title TITLE]
@@ -369,6 +379,8 @@ Render the catalog's site into `~/.chartbook/docs/` (or the configured catalog's
 chartbook catalog build [-f] [--strict/--no-strict] [--clean] [--watch [OPTIONS] [--watch-interval SECONDS]] [--gc] [--no-gc-reminder] [--all-versions]
 ```
 
+The site in `docs/` beside the catalog's `catalog.toml` is replaced without a question, with or without `-f`: the folder is the catalog's own, and so are `_docs/` and `_docs_src/` beside it. Where one of the three holds files that ChartBook did not write (a `catalog.toml` kept in a repository that has a hand-written `docs/`), the build stops before it changes anything, names the folder and what it found there, and says to keep the catalog's `catalog.toml` in a folder of its own: this command has no option that names another folder. `-f` is for a catalog built with MkDocs, whose site it replaces whole where the build otherwise writes over the one there.
+
 A catalog build is **incremental by default**. Its working files are kept beside the catalog, in `_docs/`, and the next build reads them and redoes only the pipelines whose files have changed since — in a large catalog, usually a handful or none. Nothing runs between builds: there is no server or background process, only that directory. See [Incremental builds](#chartbook-docs).
 
 `--clean` throws the kept files away and rebuilds everything, which is also what happens automatically after ChartBook, Sphinx or a theme is upgraded. `--watch` rebuilds whenever a member pipeline's files change, until Ctrl-C.
@@ -377,7 +389,9 @@ The catalog reads snapshots from its stores. It runs no member code and needs no
 
 **What the site shows.** Each pipeline as its newest snapshot records it. The page of a dataframe, a chart, a model or a files asset is the whole page, in the catalog's own site and found by its search: the description, the write-up, the columns and first rows (or the chart, the scores, the files), the provenance panel, the asset's manifest and its pipeline's. A write-up is someone else's Markdown, from a store others may write to, so it is shown with its headings, lists, tables and code, and with nothing a site tool would act on: no raw HTML, no directive, no picture, and a link only to a plain web address. Under it, **History** lists the snapshots in which that asset changed, newest first, with its rows, its last date and its size then; a later snapshot that left it as it was is counted on that line and has no line of its own. The Versions page lists every snapshot the same way, with the ones that changed nothing on the line of the one they match.
 
-**Which snapshots have a site of their own.** A pipeline's newest snapshot; any that a pipeline of the catalog pins, or that a model of the catalog was trained from; and any that a git tag names. Each is the pipeline's own site as it was then, with its notebooks and its own pages, under `versions/`, and every page of it has a line at the top that leads back to the catalog's page of the same thing. Every other snapshot is listed with no link. `--all-versions` renders a site for every snapshot, in that build: the next build without it takes them out again. Each site is built once on a machine and kept, so the option costs a build per snapshot the first time and a copy after that.
+**A newest snapshot with no index.** A snapshot is made without an index where a site's build would refuse its manifest (`chartbook snapshot` says `index not recorded`, and why), and an index in a synced folder may not have arrived yet. The pipeline's page then says so; each asset's page says that the newest snapshot holds the asset, and which earlier snapshot the page shows it from; its History line of that snapshot gives the rows and size the snapshot's own record has, and says the index is missing. An asset is called "not in its pipeline's newest snapshot" only when that snapshot's own record does not list it.
+
+**Which snapshots have a site of their own.** A pipeline's newest snapshot; any that a pipeline of the catalog pins, or that a model of the catalog was trained from; and any that a git tag names. Each is the pipeline's own site as it was then, with its notebooks and its own pages, under `versions/`, and every page of it has a line at the top that leads back to the catalog's page of the same thing. Every other snapshot is listed with no link. `--all-versions` renders a site for every snapshot, in that build: the next build without it takes them out again. Each site is built once on a machine and kept, so the option costs a build per snapshot the first time and a copy after that. A snapshot whose site cannot be built has a page in its place that says why, once, with the build's own error and the field and file it names (`Field contains invalid characters: field project.name, …, in its chartbook.toml`); the build prints the same on a `warning:` line and goes on.
 
 After the build, one line on stderr says what `chartbook store gc` would clear, if anything: snapshots older than seven days that are neither pinned nor the newest of their pipeline, and how much their removal would free. Nothing is removed unless you ask: `--gc` runs gc then, as `chartbook store gc --yes` would, and `--no-gc-reminder` silences the line. The line goes by the snapshots' records and looks at no file of theirs, so it may count a snapshot that `chartbook store gc` holds back because a snapshot of its pipeline that stays has lost a file; `chartbook store gc --dry-run` looks, and says exactly what would go. With `--gc`, something gc could not remove (another user's, in a store users share) exits `1` after the site was built, as `store gc` itself does.
 
@@ -439,7 +453,7 @@ Catalog: /data/my-catalog/chartbook.toml
   [chart] acme/yield_curve:chart/yield_spread: Yield Spread Chart
 ```
 
-Each asset is written as its reference, `pipeline:name`. A pipeline the catalog shows from the store alone is listed as store only, with the dataframes and charts its newest snapshot lists.
+Each asset is written as its reference, `pipeline:name`. A pipeline the catalog shows from the store alone is listed as store only, with the dataframes and charts its newest snapshot lists. Where that snapshot has no index (`chartbook snapshot` said `index not recorded`, or a synced folder has not delivered it), its assets are listed all the same, by ID and with no names, from the snapshot's own record, and a note on stderr says so.
 
 `--json` prints the listing as JSON, for a script or an agent: a list with one record per pipeline and per asset, of every kind (models, files assets, notes and notebooks too, which the tree leaves out), none cut off. Each record has `kind` (`pipeline`, `dataframe`, `chart`, `model`, `file`, `note`, `notebook`), `id`, `name` and `description`, and an asset's has its `pipeline`. The `id` is what {ref}`chartbook get-docs <chartbook-get-docs>` and `data.load` take. Each listing takes `--json` as well, and `chartbook ls --json charts` is `chartbook ls charts --json`.
 
@@ -646,6 +660,17 @@ A pipeline that depends on this one gets it with `chartbook pin --update`.
 ```
 
 A snapshot made by an earlier ChartBook carries neither; making one again at the same commit adds them, even when the bytes have not changed.
+
+**A second repository under one ID.** A snapshot records the repository it was made in: its remote's address, and its first commit. A pipeline with no remote has only the second, so after its first commit is amended, or `git init` is run anew in its folder, its next snapshot is of another repository under the same ID, as one made in another folder of the same name is. `chartbook snapshot` makes it and says so on stderr, with what it means (`chartbook ls` and `chartbook catalog build` stop on that ID, and a first pin of it does, until it is said which is meant) and the lines that settle it, to write in `catalog.toml`:
+
+```toml
+[pipelines."acme/rates"]
+first_commit = "8eab94c3ff00d92a2fe288f1dcd95eb371dfab2d"
+```
+
+The same line in a `[dependencies]` entry says it to a pipeline that reads this one ({doc}`configuration`). Nothing is said once the catalog says which.
+
+A snapshot with no index still holds every asset its record lists, and `chartbook pin --update` takes them from it. So a catalog and `chartbook ls` never say its assets are gone: they say that the newest snapshot's index was not recorded (or cannot be read here now, as while a synced folder has not delivered it), list its assets by ID, and show each asset's page as the newest snapshot whose index describes it records it.
 
 (run-then-snapshot)=
 (snapshot-held-against-a-run)=

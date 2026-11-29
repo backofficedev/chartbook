@@ -1058,7 +1058,10 @@ def validate_dataframe_location(entry: dict, dataframe_id: str, sources: dict) -
 
 
 #: The keys an entry of ``[dependencies]`` may have.
-DEPENDENCY_KEYS = ("path", "git", "rev", "id", "commit", "repository", "store")
+DEPENDENCY_KEYS = ("path", "git", "rev", "id", "commit", "repository", "first_commit", "store")
+
+#: A commit in full, as a snapshot records its repository's first commit
+_FULL_COMMIT = re.compile(r"[0-9a-f]{40}")
 
 _DEPENDENCY_EXAMPLE = (
     '"ftsfr/fed_yield_curve" = {} (its snapshots in the store, by its ID), '
@@ -1088,8 +1091,10 @@ def validate_dependencies(dependencies, base_dir: Union[str, Path]) -> dict:
     alone (the key, or ``id``), and is pinned from its snapshots in the
     store, with no folder of it and no clone: the newest, or the newest at
     the commit ``commit`` starts; ``repository`` keeps to the snapshots made
-    in that repository, when more than one claims the ID. Such an entry
-    gains ``_store``, the pipeline's ID, and ``_repository``.
+    in that repository, when more than one claims the ID, and
+    ``first_commit`` does the same for a repository with no remote, which
+    only its first commit tells from another. Such an entry gains
+    ``_store``, the pipeline's ID, and ``_repository``.
 
     Identity and location are kept apart on purpose. Code, lineage and the
     index say ``ftsfr/fed_yield_curve``; only this table says where that
@@ -1178,7 +1183,7 @@ def validate_dependencies(dependencies, base_dir: Union[str, Path]) -> dict:
                 raise ValueError(f"{where}: {error}") from None
         by_id = "path" not in entry and "git" not in entry
         if not by_id:
-            for name in ("id", "commit", "repository"):
+            for name in ("id", "commit", "repository", "first_commit"):
                 if name in entry:
                     raise ValueError(
                         f"{where} has '{name}' beside a '{'path' if 'path' in entry else 'git'}'. "
@@ -1216,7 +1221,21 @@ def validate_dependencies(dependencies, base_dir: Union[str, Path]) -> dict:
                 if not web_link(remote_to_web_url(entry["repository"])):
                     raise ValueError(
                         f"{where}: repository {entry['repository']!r} is not a repository's address: "
-                        f"its web address or its git remote, e.g. https://github.com/acme/rates."
+                        f"its web address or its git remote, e.g. https://github.com/acme/rates. "
+                        f"A repository with no remote is named by its first commit: first_commit = "
+                        f'"<the commit, in full>".'
+                    )
+            if "first_commit" in entry:
+                if not _FULL_COMMIT.fullmatch(entry["first_commit"]):
+                    raise ValueError(
+                        f"{where}: first_commit {entry['first_commit']!r} is not a commit in full, 40 of 0-9 and "
+                        f"a-f: the first commit of the pipeline's repository, as `git rev-list --max-parents=0 "
+                        f"HEAD` prints it in its folder."
+                    )
+                if "repository" in entry:
+                    raise ValueError(
+                        f"{where} has both 'repository' and 'first_commit'. Either says which repository the ID "
+                        f"means: give one of them (first_commit is for a repository with no remote)."
                     )
         if "path" in entry and "rev" in entry:
             raise ValueError(
@@ -1957,6 +1976,17 @@ def _check_entity_fields(manifest: dict, source: str) -> None:
                     f"{where} has no 'path'. Say where the note's markdown file is: "
                     f'path = "./docs_src/{key}.md".'
                 )
+            if table == "notes":
+                from chartbook.writers import note_names_taken
+
+                # In any letter case: on a disk that ignores case, cb/Charts.md is cb/charts.md
+                if str(key).casefold() in note_names_taken():
+                    raise ValueError(
+                        f"{where}: a note's page in the site is cb/<its name>.md, and cb/{str(key).casefold()}.md is a "
+                        f"page the site writes itself, so the note would be left out of the site. Give the note "
+                        f"another name, such as [notes.about_{str(key).casefold()}]. The names taken are: "
+                        f"{', '.join(note_names_taken())}."
+                    )
 
 
 def _load_pipeline_manifest(raw_manifest):
@@ -2597,12 +2627,29 @@ def _load_catalog_manifest(raw_manifest):
             validate_pipeline_id(key)
         except ValueError as error:
             raise type(error)(f"{source}: [pipelines] {key!r}: {error}") from None
-        if not isinstance(note, dict) or set(note) - {"disabled", "repository"}:
-            raise ValueError(f"[pipelines.{key}] accepts only disabled and repository; run `chartbook catalog migrate`.")
+        if not isinstance(note, dict) or set(note) - {"disabled", "repository", "first_commit"}:
+            raise ValueError(
+                f"[pipelines.{key}] accepts only disabled, repository and first_commit; run `chartbook catalog migrate`."
+            )
         if "repository" in note:
             from chartbook.identity import web_link, remote_to_web_url
             if not isinstance(note["repository"], str) or not web_link(remote_to_web_url(note["repository"])):
-                raise ValueError(f"[pipelines.{key}] repository must be a repository URL")
+                raise ValueError(
+                    f"[pipelines.{key}] repository must be a repository URL. A repository with no remote is "
+                    f'named by its first commit: first_commit = "<the commit, in full>", as `git rev-list '
+                    f"--max-parents=0 HEAD` prints it in the pipeline's folder."
+                )
+        if "first_commit" in note:
+            if not isinstance(note["first_commit"], str) or not _FULL_COMMIT.fullmatch(note["first_commit"]):
+                raise ValueError(
+                    f"[pipelines.{key}] first_commit must be a commit in full, 40 of 0-9 and a-f: the first commit "
+                    f"of the pipeline's repository, as `git rev-list --max-parents=0 HEAD` prints it in its folder."
+                )
+            if "repository" in note:
+                raise ValueError(
+                    f"[pipelines.{key}] has both repository and first_commit. Either says which repository the ID "
+                    f"means: give one of them (first_commit is for a repository with no remote)."
+                )
         if "disabled" in note and not isinstance(note["disabled"], bool):
             raise ValueError(f"[pipelines.{key}] disabled must be a boolean")
     stores = Stores.configured(Path(base_dir) / "catalog.toml")

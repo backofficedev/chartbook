@@ -426,7 +426,8 @@ def _site_options(command):
             "-f",
             is_flag=True,
             default=False,
-            help="Overwrite existing output directory by deleting it first",
+            help="Replace the site in the output directory without asking. A directory that holds "
+            "anything but a ChartBook site is refused, with or without this, and never emptied",
         ),
         click.option(
             "--size-threshold",
@@ -656,6 +657,16 @@ def _render_site(
             raise click.UsageError(
                 f"{label} '{target}' exists and is not a directory"
             )
+
+    # Before anyone is asked, and before anything is read: a build replaces the site and empties its
+    # two working folders, so one that holds files ChartBook did not write is refused, never emptied
+    from chartbook.incremental import refuse_files_not_chartbooks
+
+    try:
+        refuse_files_not_chartbooks(output_dir, docs_build_dir, temp_docs_src_dir)
+    except (ValueError, OSError) as e:
+        click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
+        raise SystemExit(1)
 
     # Check if output directory exists and prompt for confirmation
     try:
@@ -1175,7 +1186,7 @@ def _run_docs_build(manifest_dir, incremental, watch, watch_interval, **build_kw
     "--publish-dir",
     type=click.Path(),
     default=None,
-    help="Directory where files will be published",
+    help="Stage into this directory's <pipeline id> folder (default: _output/to_be_published in the project)",
 )
 @click.option("--project-dir", type=click.Path(), help="Path to project directory")
 @click.option(
@@ -1188,7 +1199,11 @@ def _run_docs_build(manifest_dir, incremental, watch, watch_interval, **build_kw
 def publish(publish_dir: Path | str | None, project_dir: Path | str, verbose: bool):
     """Stage a pipeline's publishable files into a directory.
 
-    If no publish directory is provided, a default local directory will be used.
+    With --publish-dir FOLDER the files are staged into FOLDER/<pipeline
+    id>; without it, into _output/to_be_published in the project. The
+    folder staged into is never the project's own or one that holds it,
+    and inside the project it is a new or empty folder or one an earlier
+    publish staged into: anything else is refused before a file is written.
 
     Publishing copies files and does nothing else: no network, no registry.
     Sending a pipeline to a registry is a different act with a different
@@ -1750,7 +1765,7 @@ def _newest_stored(manifest):
     if not pipeline_ids:
         return None, {}
     from chartbook import snapshot
-    from chartbook.hubs import selected_snapshots
+    from chartbook.hubs import said_which, selected_snapshots
     from chartbook.store import StoreError, StoreNotAvailableError, default_store
 
     try:
@@ -1762,9 +1777,31 @@ def _newest_stored(manifest):
         return None, {pipeline_id: None for pipeline_id in pipeline_ids}
     newest = {}
     for pipeline_id in pipeline_ids:
-        selected = selected_snapshots(found, pipeline_id, manifest.get("pipeline_notes", {}).get(pipeline_id, {}).get("repository"))
+        selected = selected_snapshots(found, pipeline_id, **said_which(manifest.get("pipeline_notes", {}).get(pipeline_id)))
         newest[pipeline_id] = max(selected, key=lambda t: t.made_at, default=None)
     return store, newest
+
+
+def _say_no_index(pipeline_id, taken, store) -> None:
+    """Say, on stderr, that a pipeline's newest snapshot has no index that can be read, and what the listing gives of it then.
+
+    Its assets are listed all the same, from the snapshot's own record,
+    which has their IDs and no names: a snapshot with no index still holds
+    what it holds, and a listing that left them out said they were gone.
+    """
+    from chartbook import snapshot
+
+    if taken is None:
+        return
+    why = snapshot.stored_index(taken, store)[1]
+    if why:
+        made = f"{taken.made_at[:10]} {taken.made_at[11:16]} UTC"
+        click.echo(
+            f"Note: the index of the newest snapshot of {pipeline_id} ({taken.commit[:7]}, made {made}) {why}, so its "
+            f"assets are listed by ID, with no names or descriptions. `chartbook run --check` in the pipeline's folder "
+            f"says what keeps an index from being recorded.",
+            err=True,
+        )
 
 
 def _from_the_store(manifest, kinds=("Dataframe", "Chart")):
@@ -1782,6 +1819,7 @@ def _from_the_store(manifest, kinds=("Dataframe", "Chart")):
     store, newest = _newest_stored(manifest)
     listed = {}
     for pipeline_id, taken in newest.items():
+        _say_no_index(pipeline_id, taken, store)
         assets = snapshot.stored_assets(taken, store) if taken is not None else []
         shown = sorted((a for a in assets if a["kind"] in kinds), key=lambda a: (kinds.index(a["kind"]), a["id"]))
         rows = [(a["kind"], a["id"], a["name"] or "Unknown") for a in shown]
@@ -1829,6 +1867,7 @@ def _ls_records(manifest, kinds=None):
                 declared(pipeline_id, manifest["pipelines"][pipeline_id])
                 continue
             taken = newest[pipeline_id]
+            _say_no_index(pipeline_id, taken, store)
             own = snapshot.stored_pipeline_record(taken, store) if taken is not None else {}
             records.append({
                 "kind": "pipeline", "id": pipeline_id,
@@ -2165,6 +2204,59 @@ def _catalog_or_make_one(required=True, to_show_a_snapshot=False, ask=True):
     return path
 
 
+def _say_another_repository_claims(taken) -> None:
+    """After a snapshot, say that the store holds its pipeline's ID from another repository too, and what that means.
+
+    One ID is one pipeline, and a repository with no remote is told from
+    another by its first commit alone. So a snapshot made after the first
+    commit was amended, after a new ``git init``, or in another folder of
+    the same name, is of another repository: from then on a catalog stops
+    on the ID until it is told which is meant, and a first pin of it does.
+    Said here, where it begins, with the line that settles it. Nothing is
+    said once the catalog says which, and nothing here fails the command:
+    the snapshot is made.
+    """
+    from chartbook import snapshot
+    from chartbook.hubs import said_which
+    from chartbook.store import StoreError, default_store
+
+    try:
+        found, _ = snapshot.readable_snapshots(default_store())
+        theirs = snapshot.claiming([t for t in found if t.pipeline == taken.pipeline])
+        if len(theirs) < 2:
+            return
+        catalog = _default_catalog_path()
+        if catalog is not None and catalog.is_file() and catalog.name == "catalog.toml":
+            import tomli
+
+            notes = tomli.loads(catalog.read_text(encoding="utf-8")).get("pipelines")
+            if any(said_which(notes.get(taken.pipeline) if isinstance(notes, dict) else None).values()):
+                return  # the catalog says which already
+    except (ValueError, OSError, StoreError, click.ClickException):
+        return
+    keys = snapshot.identity_keys(taken)
+    mine = next((one for one in theirs if ("first", one["first_commit"]) in keys or ("address", one["repository"]) in keys), None)
+    if mine is None:
+        mine = next((one for one in theirs if one["newest"].commit == taken.commit and one["newest"].made_at == taken.made_at), theirs[0])
+    others = [one for one in theirs if one is not mine]
+    click.echo(
+        f"Note: the store holds snapshots of {taken.pipeline} from {len(theirs)} repositories now: this one, and "
+        + "; ".join(snapshot.said_of_claiming(one) for one in others)
+        + ". One ID is one pipeline, and a repository with no remote is told from another by its first commit: an "
+        "amended first commit, a new `git init` or another folder of this name is another repository. Until it is "
+        "said which is meant, `chartbook ls` and `chartbook catalog build` stop on this ID, and a pipeline that "
+        "depends on it cannot pin it for the first time.",
+        err=True,
+    )
+    click.echo(
+        f"  If this is the same pipeline, say so in {catalog or 'catalog.toml'}:\n\n"
+        f'    [pipelines."{taken.pipeline}"]\n'
+        f"    {mine['line']}\n\n"
+        f"  If it is another pipeline, give it an ID of its own: [project] id in its chartbook.toml.",
+        err=True,
+    )
+
+
 def _say_where_a_snapshot_shows():
     """After a snapshot, make the catalog that shows it if there is none yet (asking at a terminal), and say how to see it.
 
@@ -2219,7 +2311,16 @@ def catalog_init(title):
     pipeline enters it when its owner runs `chartbook snapshot`; other
     stores join it with `chartbook store add`.
     """
+    from chartbook.conf_validation import SiteConfig
     from chartbook.config import create_global_catalog, get_global_catalog_path, said_catalog_made
+    from chartbook.errors import ValidationError
+
+    # The title is the site's name, which is written into its configuration: one a build would
+    # refuse is refused here, with the same rule, and not after a catalog was made that cannot be built
+    try:
+        SiteConfig(title=title, author="", copyright="", sphinx_theme="pydata_sphinx_theme")
+    except ValidationError as error:
+        raise click.BadParameter(f"{error}: {title!r}. {error.hint}", param_hint="'--title'") from None
 
     # The settings may name one, and an old ~/.chartbook/chartbook.toml wants `catalog migrate`
     named = _default_catalog_path()
@@ -2332,7 +2433,8 @@ def catalog_enable(pipeline_id, catalog_path):
     "--force-write",
     is_flag=True,
     default=False,
-    help="Overwrite existing docs without prompting",
+    help="For a catalog built with MkDocs: replace the site whole, where the build otherwise writes over the one "
+    "there. A Sphinx build brings the site in line with the stores by itself. Neither asks",
 )
 @click.option(
     "--strict/--no-strict",
@@ -2380,6 +2482,13 @@ def catalog_generate(ctx, force_write, strict, clean, watch, watch_interval, run
     snapshot, in this build: the next build without it takes them out
     again. Each is built once on this machine and kept.
 
+    The site in docs/ is replaced without a question: the folder is the
+    catalog's own. So are _docs/ and _docs_src/ beside it, which hold the
+    build's working files. Where one of the three holds files that
+    ChartBook did not write, a hand-written docs/ in a repository that
+    keeps its catalog.toml for one, the build stops before it changes
+    anything, and names the folder and what it found there.
+
     The build is incremental. Its working files are kept next to the catalog
     (in ``_docs/``), and the next build redoes only the pipelines whose files
     changed since: for most of a large catalog, most of the time, nothing.
@@ -2416,6 +2525,20 @@ def catalog_generate(ctx, force_write, strict, clean, watch, watch_interval, run
     # folder: that renders as `chartbook docs build` there would, trusted
     # or not
     untrusted = False if (project_dir / "catalog.toml").is_file() else _require_trust_to_render(project_dir)
+
+    # Before --clean and before anything is read: the three folders are the catalog's own or empty, or
+    # the build stops. This command has no option that names another, so the advice is where they are
+    from chartbook.incremental import refuse_files_not_chartbooks
+
+    beside = (
+        f"keep the catalog's catalog.toml in a folder of its own: `chartbook catalog build` writes the site to docs/ "
+        f"and keeps its working files in _docs/ and _docs_src/, all beside {catalog_path}"
+    )
+    try:
+        refuse_files_not_chartbooks(output_dir, _docs_dir, temp_docs_src_dir, advice=dict.fromkeys(("site", "build", "theme"), beside))
+    except (ValueError, OSError) as e:
+        click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
+        raise SystemExit(1)
 
     if clean:
         from chartbook.incremental import looks_like_build_tree
@@ -3652,6 +3775,7 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
         raise SystemExit(1)
 
     _echo_snapshot(report)
+    _say_another_repository_claims(report.snapshot)
     _say_where_a_snapshot_shows()
     try:
         from chartbook.snapshot import pipeline_in

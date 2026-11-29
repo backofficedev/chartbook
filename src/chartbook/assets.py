@@ -567,11 +567,11 @@ def _newest_snapshot(manifest: dict, pipeline_key: str):
     :raises KeyError: If the stores hold no snapshot of it.
     """
     from chartbook import snapshot
-    from chartbook.hubs import selected_snapshots
+    from chartbook.hubs import said_which, selected_snapshots
 
     stores = manifest["stores"]
     found, _ = snapshot.readable_snapshots(stores)
-    chosen = selected_snapshots(found, pipeline_key, manifest.get("pipeline_notes", {}).get(pipeline_key, {}).get("repository"))
+    chosen = selected_snapshots(found, pipeline_key, **said_which(manifest.get("pipeline_notes", {}).get(pipeline_key)))
     if not chosen:
         raise KeyError(f"{pipeline_key} has no snapshot. Run `chartbook snapshot` in its pipeline.")
     return stores, max(chosen, key=lambda t: t.made_at)
