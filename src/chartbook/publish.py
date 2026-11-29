@@ -283,7 +283,8 @@ def copy_publishable_pipeline_files(manifest, base_dir, publish_dir, verbose=Fal
 def revise_published_chartbook_toml(publish_dir: Path, base_dir: Path):
     """Revise the chartbook.toml file in the publish directory.
 
-    Only keep notebooks with publishable == True.
+    Only keep notebooks with publishable == True, and no ``site_url``
+    that is a file on this machine's disk.
 
     :param publish_dir: The directory where the revised chartbook.toml file will be saved.
     :type publish_dir: Path
@@ -299,6 +300,13 @@ def revise_published_chartbook_toml(publish_dir: Path, base_dir: Path):
         if notebook_manifest.get("publishable") is True
     }
     manifest["notebooks"] = revised_notebooks
+
+    # A site address the manifest does not give is filled in by the loader with the site on this
+    # machine's disk (file:///Users/...): no address of the pipeline's, and a path of the publisher's
+    # home that the staged file would carry to whoever is given it
+    project = manifest.get("project")
+    if isinstance(project, dict) and str(project.get("site_url", "")).lower().startswith("file:"):
+        project["site_url"] = ""
 
     # Strip loader-derived keys so the published file is a clean v2 manifest,
     # then convert Path objects to strings for TOML serialization

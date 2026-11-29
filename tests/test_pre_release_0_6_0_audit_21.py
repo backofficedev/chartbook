@@ -402,3 +402,32 @@ class TestAudit21ANewestSnapshotWithNoIndexHoldsWhatItHolds:
         assert listed.exit_code == 0, listed.output
         assert {"acme/upstream:dataframe_0", "acme/upstream:chart/chart_0_0"} <= {r["id"] for r in json.loads(listed.stdout)}
         assert "Note: the index of the newest snapshot" in listed.stderr
+
+
+class TestAudit21PublishStagesNoPathOfThePublishersMachine:
+    def test_the_staged_manifest_has_no_site_address_on_this_disk(self, tmp_path):
+        import tomli
+
+        from chartbook.manifest import load_manifest
+        from chartbook.publish import publish_pipeline
+
+        project = create_pipeline_project(tmp_path / "pipeline")
+        # What the loader fills in where the manifest gives no site: the folder's own docs/, as a file address
+        assert load_manifest(project)["project"]["site_url"].startswith("file:")
+        publish_pipeline(publish_dir=tmp_path / "out", base_dir=project)
+        staged = (tmp_path / "out" / "chartbook.toml").read_text(encoding="utf-8")
+        assert "file:" not in staged and tmp_path.name not in staged
+        assert tomli.loads(staged)["project"]["site_url"] == ""
+
+    def test_a_site_address_the_manifest_gives_is_staged(self, tmp_path):
+        import tomli
+        import tomli_w
+
+        from chartbook.publish import publish_pipeline
+
+        project = create_pipeline_project(tmp_path / "pipeline")
+        manifest = tomli.loads((project / "chartbook.toml").read_text(encoding="utf-8"))
+        manifest["project"]["site_url"] = "https://acme.example/rates"
+        (project / "chartbook.toml").write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
+        publish_pipeline(publish_dir=tmp_path / "out", base_dir=project)
+        assert tomli.loads((tmp_path / "out" / "chartbook.toml").read_text(encoding="utf-8"))["project"]["site_url"] == "https://acme.example/rates"
