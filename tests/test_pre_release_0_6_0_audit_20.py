@@ -259,3 +259,59 @@ class TestAudit20ARunHonorsALinkForADependencyWithNoSnapshot:
         result = CliRunner().invoke(main, ["pin"])
         assert result.exit_code == 1
         assert "1 link(s) in place, not used here." in result.output and "acme/demo cannot be pinned yet" in result.output
+
+
+class TestAudit20AGitDependencysCheckoutHasItsCommitsBytesOnEveryMachine:
+    """The cache's git changes no line ending for the machine it runs on: a pin of a committed text file is one hash everywhere."""
+
+    @staticmethod
+    def _with_git_settings(monkeypatch, **settings: str) -> None:
+        """This user's git configuration, as git reads it from the environment, after the two settings every test has."""
+        monkeypatch.setenv("GIT_CONFIG_COUNT", str(2 + len(settings)))
+        for number, (key, value) in enumerate(settings.items(), 2):
+            monkeypatch.setenv(f"GIT_CONFIG_KEY_{number}", key.replace("_", "."))
+            monkeypatch.setenv(f"GIT_CONFIG_VALUE_{number}", value)
+
+    @staticmethod
+    def _repository(work: Path) -> Path:
+        """A pipeline's repository that commits its table, with ``\\n`` line endings."""
+        directory = _folder(work / "src", {"project": {"id": "acme/src"}, "dataframes": {"out": {"path": "./out.csv", "docs": "d"}}}, ignored="")
+        (directory / "out.csv").write_bytes(b"a,b\n1,2\n")
+        return _committed(directory)
+
+    def test_autocrlf_and_a_users_attributes_change_nothing_and_the_repositorys_own_are_done(self, work, monkeypatch):
+        from chartbook.gitcache import GitCache
+
+        source = self._repository(work)
+        (source / ".gitattributes").write_bytes(b"*.txt text eol=crlf\n")
+        (source / "notes.txt").write_bytes(b"one\ntwo\n")
+        _committed(source)
+        theirs = work / "their-attributes"
+        theirs.write_bytes(b"*.csv text eol=crlf\n")
+        # As Git for Windows sets it, and a file of attributes of this user's own for every repository
+        self._with_git_settings(monkeypatch, core_autocrlf="true", core_eol="crlf", core_attributesFile=str(theirs))
+        checkout = GitCache(work / "git").get(str(source))
+        assert (checkout.path / "out.csv").read_bytes() == b"a,b\n1,2\n"
+        # What the repository's own .gitattributes asks for is the same on every machine, and is done
+        assert (checkout.path / "notes.txt").read_bytes() == b"one\r\ntwo\r\n"
+
+    def test_a_lockfile_pinned_elsewhere_is_met_from_the_repository_where_autocrlf_is_on(self, work, monkeypatch):
+        from chartbook import config, lock
+        from chartbook.gitcache import GitCache
+        from chartbook.store import FolderStore
+
+        self._repository(work)
+        demo = _committed(_folder(work / "demo", {"project": {"id": "acme/demo"}, "dependencies": {"g": {"git": "../src"}}}))
+        monkeypatch.setenv(config.STORE_ENV_VAR, str(work / "store-a"))
+        first = lock.pin(demo, FolderStore(work / "store-a"), GitCache(work / "git-a"))
+        assert not first.problems
+        pinned = (demo / lock.LOCK_FILE).read_bytes()
+
+        # Another machine: its own store and git cache, and Git for Windows' setting
+        self._with_git_settings(monkeypatch, core_autocrlf="true")
+        monkeypatch.setenv(config.STORE_ENV_VAR, str(work / "store-b"))
+        second = lock.pin(demo, FolderStore(work / "store-b"), GitCache(work / "git-b"))
+        assert [(event.status, event.asset) for event in second.problems] == []
+        assert second.count("restored") == 1 and second.count("lost") == 0
+        assert (demo / lock.LOCK_FILE).read_bytes() == pinned
+        assert not lock.verify(demo, FolderStore(work / "store-b")).problems
