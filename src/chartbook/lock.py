@@ -2596,7 +2596,7 @@ def _lockfile_at_tip(top: Path, tip: str, relative: str) -> tuple[Optional[Lock]
 def _lock_from_text(text: str) -> Lock:
     """A lockfile as :func:`read_lock` would give it, from the text ``git show`` printed."""
     try:
-        document = json.loads(text)
+        document = json.loads(tomlfile.unmarked(text))  # as read_lock reads the file: past a byte-order mark
     except (ValueError, TypeError) as error:
         raise LockError(f"Cannot read lockfile text: {error}") from None
     return _lock_from_document(document, "git show")

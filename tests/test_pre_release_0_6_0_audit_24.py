@@ -427,3 +427,195 @@ class TestAudit24ThePageThatStartsAProjectWorksAsTyped:
         assert CliRunner().invoke(main, ["run"]).exit_code == 0
         made = CliRunner().invoke(main, ["snapshot"])
         assert made.exit_code == 0 and "Snapshot made" in made.output, made.output
+
+
+def _built_and_committed(folder: Path) -> Path:
+    """A committed pipeline (`PLAIN`) whose one dataframe is on disk."""
+    _pipeline(folder, PLAIN.encode("utf-8"))
+    (folder / ".gitignore").write_text("_data/\n", encoding="utf-8", newline="\n")
+    (folder / "_data").mkdir()
+    (folder / "_data" / "out.csv").write_text("a\n1\n", encoding="utf-8", newline="\n")
+    _git(folder, "init", "-q")
+    _git(folder, "add", "-A")
+    _git(folder, "commit", "-q", "-m", "first")
+    return folder
+
+
+class TestAudit24AMoveWithACatalogAnEditorSaved:
+    """`store move` read a catalog that began with a byte-order mark, moved the pipeline, and then could not reroute it."""
+
+    @pytest.fixture
+    def moved(self, tmp_path):
+        """A catalog with the mark over two stores, and one snapshot of acme/saved in the first."""
+        from chartbook import snapshot
+        from chartbook.multi_store import Stores
+
+        for name in ("s1", "s2"):
+            (tmp_path / name).mkdir()
+        catalog = tmp_path / "catalog.toml"
+        catalog.write_bytes(
+            BOM + f'# our stores\n[stores.mine]\nurl = "{(tmp_path / "s1").as_posix()}"\n\n'
+            f'[stores.team]\nurl = "{(tmp_path / "s2").as_posix()}"\n'.encode("utf-8")
+        )
+        folder = _built_and_committed(tmp_path / "saved")
+        snapshot.make(folder, Stores.configured(catalog, ignore_env=True), ask=False)
+        return catalog
+
+    def _held(self, catalog: Path) -> dict:
+        from chartbook import snapshot
+        from chartbook.multi_store import Stores
+
+        return {
+            entry.name: [taken.pipeline for taken in snapshot.readable_snapshots(entry.store)[0]]
+            for entry in Stores.configured(catalog, ignore_env=True).entries
+        }
+
+    def test_the_pipeline_is_moved_and_the_catalog_sends_it_there(self, moved):
+        from chartbook import tomlfile, transfer
+        from chartbook.multi_store import Stores
+
+        assert self._held(moved) == {"mine": ["acme/saved"], "team": []}
+        transfer.move("acme/saved", Stores.configured(moved, ignore_env=True), "team")
+        assert self._held(moved) == {"mine": [], "team": ["acme/saved"]}
+        assert tomlfile.read(moved)["stores"]["team"]["pipelines"] == ["acme/saved"]
+        assert "# our stores" in tomlfile.read_text(moved)
+
+    def test_route_reads_past_the_mark_and_says_whose_file_cannot_be_edited(self, tmp_path, moved):
+        from chartbook import catalog_config, tomlfile
+
+        catalog_config.route("acme/saved", ["team"], moved)
+        assert tomlfile.read(moved)["stores"]["team"]["pipelines"] == ["acme/saved"]
+        other = tmp_path / "other" / "catalog.toml"
+        other.parent.mkdir()
+        other.write_bytes('[stores.mine]\nurl = "x"\n'.encode("utf-16"))
+        with pytest.raises(ValueError, match="catalog.toml is not UTF-8 text"):
+            catalog_config.route("acme/saved", ["mine"], other)
+
+    def test_a_catalog_that_cannot_be_rewritten_is_said_before_anything_is_moved(self, moved, monkeypatch):
+        from chartbook import catalog_config, transfer
+        from chartbook.multi_store import Stores
+        from chartbook.store import StoreError
+
+        def cannot(pipeline, names, catalog):
+            raise ValueError(f"{catalog} cannot be rewritten: it is read-only for you.")
+
+        monkeypatch.setattr(catalog_config, "check_route", cannot)
+        was = moved.read_bytes()
+        for dry_run in (True, False):
+            with pytest.raises(StoreError, match="nothing was moved") as refused:
+                transfer.move("acme/saved", Stores.configured(moved, ignore_env=True), "team", dry_run=dry_run)
+            assert "catalog.toml cannot be rewritten" in str(refused.value) and "--no-route" in str(refused.value)
+        assert self._held(moved) == {"mine": ["acme/saved"], "team": []} and moved.read_bytes() == was
+        # ...and with --no-route the catalog is not asked about, as it is not written
+        transfer.move("acme/saved", Stores.configured(moved, ignore_env=True), "team", route=False)
+        assert self._held(moved) == {"mine": [], "team": ["acme/saved"]} and moved.read_bytes() == was
+
+    @pytest.mark.skipif(os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0), reason="a file's mode stops no write here")
+    def test_a_read_only_catalog_is_one_that_cannot_be_rewritten(self, moved):
+        from chartbook import catalog_config
+
+        moved.chmod(0o444)
+        try:
+            with pytest.raises(ValueError, match="cannot be rewritten: .*catalog.toml is read-only for you"):
+                catalog_config.check_route("acme/saved", ["team"], moved)
+        finally:
+            moved.chmod(0o644)
+        catalog_config.check_route("acme/saved", ["team"], moved)  # and writes nothing
+        assert moved.read_bytes().startswith(BOM)
+
+    def test_a_catalog_that_fails_at_the_write_leaves_every_snapshot_where_it_came_from(self, moved, monkeypatch):
+        from chartbook import catalog_config, transfer
+        from chartbook.multi_store import Stores
+        from chartbook.store import StoreError
+
+        def fails(pipeline, names, catalog):
+            raise OSError(28, "No space left on device")
+
+        real = catalog_config.route
+        monkeypatch.setattr(catalog_config, "route", fails)
+        with pytest.raises(StoreError, match="Nothing was removed from where they came from") as refused:
+            transfer.move("acme/saved", Stores.configured(moved, ignore_env=True), "team")
+        assert "could not be rewritten" in str(refused.value) and "move again" in str(refused.value)
+        # Routed after the removal, the pipeline was in the target, gone from the source, and still sent to the source
+        assert self._held(moved) == {"mine": ["acme/saved"], "team": ["acme/saved"]}
+        monkeypatch.setattr(catalog_config, "route", real)  # the catalog put right: a second move finds the copies there
+        transfer.move("acme/saved", Stores.configured(moved, ignore_env=True), "team")
+        assert self._held(moved) == {"mine": [], "team": ["acme/saved"]}
+
+
+class TestAudit24ALockfileAnEditorSaved:
+    """Every command read a chartbook.lock that began with a byte-order mark but `chartbook snapshot`, and a lockfile read out of git."""
+
+    def test_a_snapshot_reads_its_inputs_past_the_mark(self, tmp_path):
+        from chartbook import lock, snapshot
+
+        folder = _built_and_committed(tmp_path / "saved")
+        lock.write_lock(lock.Lock(root=folder.name), folder / lock.LOCK_FILE)
+        (folder / lock.LOCK_FILE).write_bytes(BOM + (folder / lock.LOCK_FILE).read_bytes())
+        _git(folder, "add", "-A")
+        _git(folder, "commit", "-q", "-m", "the lockfile, as an editor saved it")
+        assert lock.read_lock(folder) is not None
+        assert snapshot._inputs(folder) == []
+        assert snapshot.make(folder, ask=False).made
+
+    def test_a_lockfile_that_git_shows_is_read_past_the_mark(self, tmp_path):
+        import json
+
+        from chartbook import lock
+
+        text = json.dumps(lock.Lock(root="saved").to_document())
+        assert lock._lock_from_text("﻿" + text).root == lock._lock_from_text(text).root == "saved"
+
+
+class TestAudit24EveryReadOfAFileAnEditorSavesGoesThroughTomlfile:
+    """The source is read, as tests/test_text_files.py reads it, for a parse of one of these files that would stop on a byte-order mark."""
+
+    SOURCE = Path(chartbook.__file__).parent
+
+    def _calls(self):
+        import ast
+
+        for path in sorted(self.SOURCE.rglob("*.py")):
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            for function in [node for node in ast.walk(tree) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))]:
+                for node in ast.walk(function):
+                    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name):
+                        yield path.relative_to(self.SOURCE).as_posix(), function, node
+
+    def test_no_toml_is_parsed_but_through_tomlfile(self):
+        import ast
+
+        stray = []
+        for name, function, call in self._calls():
+            owner, attribute = call.func.value.id, call.func.attr
+            if owner in ("tomli", "tomllib") and attribute in ("load", "loads") and name != "tomlfile.py":
+                stray.append(f"{name}:{call.lineno}: {owner}.{attribute}(), where chartbook.tomlfile reads past a byte-order mark")
+            if owner == "tomlkit" and attribute == "parse":
+                # Its text is what tomlfile.read_text gave: tomlkit.parse(tomlfile.read_text(path))
+                given = call.args[0] if call.args else None
+                through = (
+                    isinstance(given, ast.Call) and isinstance(given.func, ast.Attribute)
+                    and isinstance(given.func.value, ast.Name) and given.func.value.id == "tomlfile"
+                )
+                if not through:
+                    stray.append(f"{name}:{call.lineno}: tomlkit.parse() of a text that tomlfile.read_text() did not read")
+        assert not stray, "\n".join(stray)
+
+    def test_a_lockfile_is_not_parsed_but_through_tomlfile(self):
+        """A function that names the lockfile and parses JSON parses what tomlfile decoded."""
+        import ast
+
+        stray = []
+        for name, function, call in self._calls():
+            if not (call.func.value.id == "json" and call.func.attr in ("load", "loads")):
+                continue
+            names_it = any(
+                (isinstance(node, ast.Name) and node.id == "LOCK_FILE")
+                or (isinstance(node, ast.Attribute) and node.attr == "LOCK_FILE")
+                or (isinstance(node, ast.Constant) and node.value == "chartbook.lock")
+                for node in ast.walk(function)
+            ) or function.name == "_lock_from_text"
+            through = any(isinstance(node, ast.Name) and node.id == "tomlfile" for node in ast.walk(call))
+            if names_it and not through:
+                stray.append(f"{name}:{call.lineno}: json.{call.func.attr}() of a lockfile in {function.name}(), not of what tomlfile decoded")
+        assert not stray, "\n".join(stray)

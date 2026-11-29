@@ -197,6 +197,18 @@ def move(pipeline, stores, to, *, keep=False, dry_run=False, route=True):
     validate_pipeline_id(pipeline)
     target_entry = stores.named(to)
     stores.for_writing(pipeline, [to])
+    if route and stores.catalog:
+        # The catalog is rewritten once the copies are made: found out now that it can be read, edited and
+        # written, before anything is copied, in a dry run too
+        from chartbook.catalog_config import check_route
+        try:
+            check_route(pipeline, [to], stores.catalog)
+        except (OSError, ValueError) as error:
+            raise StoreError(
+                f"{str(error).rstrip('.')}. `chartbook store move` rewrites the catalog to send {pipeline} to {to!r}, "
+                f"so nothing was moved. Put the file right and move again, or move with --no-route and leave the "
+                f"catalog as it is."
+            ) from None
     target = target_entry.store
     _check_writable(target)
     # A store that cannot be reached may hold snapshots of the pipeline, its newest among them: a move that passed
@@ -290,15 +302,26 @@ def move(pipeline, stores, to, *, keep=False, dry_run=False, route=True):
                 f"The store at {target} does not hold {pipeline} whole after the copy: {problems[0].content_hash[:19]}… "
                 f"{problems[0].message}. Nothing was removed from where it came from."
             )
+    if route and stores.catalog:
+        # Before anything is removed: a catalog that cannot be rewritten after all (it was seen to be one
+        # that can, before the copies) then leaves every snapshot where it was, and in the target too,
+        # which a second move finds there. Routed after the removal, a failure left the pipeline moved
+        # and its next snapshot sent to the store it had left
+        from chartbook.catalog_config import route as set_route
+        try:
+            set_route(pipeline, [to], stores.catalog)
+        except (OSError, ValueError) as error:
+            raise StoreError(
+                f"{count} snapshot(s) of {pipeline} are copied to {to!r}, and the catalog could not be rewritten to "
+                f"send it there ({str(error).rstrip('.')}). Nothing was removed from where they came from, and the "
+                f"catalog's routing is as it was: put {stores.catalog} right and move again."
+            ) from None
     if not keep:
         for entry, chosen in sources:
             # Oldest first lets a store that keeps each file once (a bucket) preserve files referenced by remaining snapshots.
             # Increments first: what one builds on is there for as long as it is
             for taken in sorted(chosen, key=lambda t: (not _complete_first((t, entry.store))[0], t.made_at)):
                 entry.store.remove_snapshot(taken.path)
-    if route and stores.catalog:
-        from chartbook.catalog_config import route as set_route
-        set_route(pipeline, [to], stores.catalog)
     stuck = []
     if not keep and sources:
         # Clearing a record leaves its files for a tidy: this pipeline's go now, and no other's,
