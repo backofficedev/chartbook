@@ -647,3 +647,109 @@ class TestAudit19TheFirstStoreCanBeAwayToo:
         assert _pinned(consumer, "acme/prod") == (older.commit, older.made_at)
         moved = _run("store", "move", "acme/prod", "--to", "third")
         assert moved.exit_code == 0 and "Moved 1 snapshot(s)" in moved.output, moved.output
+
+
+@pytest.mark.filterwarnings("ignore:Store .* is unreachable")
+class TestAudit19AnUpdateLeftForAStoreAwayNamesTheWaysOn:
+    """The review of the fixes: ``pin --check`` sent the user to ``chartbook pin --update``, which refused while any store was away and named no way to take what the stores at hand have."""
+
+    @pytest.fixture
+    def from_a_colleague(self, tmp_path, monkeypatch):
+        """A lockfile that came by git: its pin is of a snapshot none of this machine's stores ever had. And a store that never held the pipeline is away."""
+        first, second = tmp_path / "a first" / "store", tmp_path / "second"
+        first.parent.mkdir()
+        second.mkdir()
+        _catalog(tmp_path, monkeypatch, {"first": {"url": str(first)}, "second": {"url": str(second)}})
+        prod = _pipeline(tmp_path / "prod", "acme/prod", rows=11)
+        older = snapshot.make(prod, store_names=["first"], made_at=LONG_AGO).snapshot
+        _built_again(prod, 21)
+        elsewhere = FolderStore(tmp_path / "a-colleagues")
+        theirs = snapshot.make(prod, elsewhere, made_at=LATER).snapshot
+        consumer = _consumer(tmp_path / "cons", {"acme/prod": ""})
+        monkeypatch.setenv("CHARTBOOK_STORE", str(elsewhere.root))
+        assert _run("pin", "--project-dir", str(consumer)).exit_code == 0
+        monkeypatch.delenv("CHARTBOOK_STORE")
+        assert _pinned(consumer, "acme/prod") == (theirs.commit, theirs.made_at)
+        second.rename(tmp_path / "second.not-mounted")
+        return {"consumer": consumer, "older": older, "theirs": theirs, "first": first}
+
+    def test_the_line_names_each_way_on(self, from_a_colleague):
+        consumer, older = from_a_colleague["consumer"], from_a_colleague["older"]
+        result = _run("pin", "--update", "--project-dir", str(consumer))
+        said = " ".join(result.output.split())
+        assert result.exit_code == 1, result.output
+        assert "acme/prod: not moved: the store second could not be reached" in said
+        assert "is in none of the stores that could: it may be in that one." in said
+        assert "Once that store can be reached (a drive to mount, a sync to start), `chartbook pin --update acme/prod` moves it." in said
+        assert "`chartbook store remove second` takes a store that is gone for good out of the catalog, and the update then goes by the stores that are left." in said
+        assert "To take that older snapshot while the store is away" in said and "CHARTBOOK_STORE" in said and "(first)" in said
+
+    @pytest.mark.skipif(os.name == "nt", reason="said in words on Windows, where no one line sets a variable in every shell")
+    def test_the_line_it_prints_for_the_stores_at_hand_moves_the_pin(self, from_a_colleague, monkeypatch):
+        """The command is one to paste: a folder with a space in it is quoted, and run as typed it takes the older snapshot."""
+        import re
+        import shlex
+
+        consumer, older = from_a_colleague["consumer"], from_a_colleague["older"]
+        said = " ".join(_run("pin", "--update", "--project-dir", str(consumer)).output.split())
+        (line,) = re.findall(r"`(CHARTBOOK_STORE=[^`]+)`", said)
+        words = shlex.split(line)
+        assert words[0] == f"CHARTBOOK_STORE={from_a_colleague['first']}" and words[1:] == ["chartbook", "pin", "--update", "acme/prod"]
+        monkeypatch.setenv("CHARTBOOK_STORE", words[0].partition("=")[2])
+        result = _run(*words[2:], "--project-dir", str(consumer))
+        assert result.exit_code == 0, result.output
+        assert _pinned(consumer, "acme/prod") == (older.commit, older.made_at)
+
+    def test_taking_the_store_out_of_the_catalog_lets_the_update_go_on(self, from_a_colleague):
+        consumer, older = from_a_colleague["consumer"], from_a_colleague["older"]
+        assert _run("pin", "--update", "--project-dir", str(consumer)).exit_code == 1
+        assert _run("store", "remove", "second").exit_code == 0
+        result = _run("pin", "--update", "--project-dir", str(consumer))
+        assert result.exit_code == 0, result.output
+        assert _pinned(consumer, "acme/prod") == (older.commit, older.made_at)
+
+    def test_pin_check_says_beside_its_advice_that_a_store_is_away(self, from_a_colleague):
+        consumer = from_a_colleague["consumer"]
+        lines = _run("pin", "--check", "--project-dir", str(consumer)).output.splitlines()
+        offered = lines.index("  To move the pin to a snapshot the store has: chartbook pin --update acme/prod")
+        beside = " ".join(lines[offered + 1].split())
+        assert beside == (
+            "(The store second cannot be reached now: while it cannot, the update moves a pin only to a snapshot newer "
+            "than it, and otherwise leaves it and says the ways on.)"
+        )
+        # And what the check says of each such pin, which a frozen run prints, says it in the same words
+        (problem,) = lock.verify(consumer).problems
+        assert (
+            "`chartbook pin --update acme/prod` moves to a snapshot the store has (the store second cannot be reached now: "
+            "while it cannot, the update moves a pin only to a snapshot newer than it"
+        ) in problem.message
+
+    def test_a_plain_pin_says_it_too_where_it_offers_the_update(self, tmp_path, monkeypatch):
+        """A pin whose bytes the store has lost, with a newer snapshot to move to: the lost line offers the update, and says a store is away."""
+        local, team = tmp_path / "local", tmp_path / "team"
+        team.mkdir()
+        _catalog(tmp_path, monkeypatch, {"default": {"url": str(local)}, "team": {"url": str(team)}})
+        prod = _pipeline(tmp_path / "prod", "acme/prod", rows=11)
+        pinned = snapshot.make(prod, made_at=LONG_AGO, complete=True).snapshot
+        other = _pipeline(tmp_path / "other", "acme/other", rows=15)
+        snapshot.make(other, made_at=LONG_AGO)
+        consumer = _consumer(tmp_path / "cons", {"acme/prod": "", "acme/other": ""})
+        assert _run("pin", "--project-dir", str(consumer)).exit_code == 0
+        _built_again(prod, 21)
+        snapshot.make(prod, made_at=LATER, complete=True)
+        import shutil
+
+        shutil.rmtree(pinned.path.parent.parent)  # the pinned snapshot's folder, lost from the store
+        team.rename(tmp_path / "team.not-mounted")
+        # An update of the other dependency: this one is not moved, and is said as a plain pin says it
+        said = " ".join(_run("pin", "--update", "acme/other", "--project-dir", str(consumer)).output.split())
+        assert (
+            "`chartbook pin --update` moves to the newest one (the store team cannot be reached now: while it cannot, the "
+            "update moves a pin only to a snapshot newer than it, and otherwise leaves it and says the ways on)"
+        ) in said
+
+    def test_with_no_store_away_the_advice_is_as_it_was(self, from_a_colleague, tmp_path):
+        (tmp_path / "second.not-mounted").rename(tmp_path / "second")
+        lines = _run("pin", "--check", "--project-dir", str(from_a_colleague["consumer"])).output.splitlines()
+        offered = lines.index("  To move the pin to a snapshot the store has: chartbook pin --update acme/prod")
+        assert "cannot be reached" not in lines[offered + 1]
