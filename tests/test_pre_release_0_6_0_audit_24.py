@@ -379,3 +379,51 @@ class TestAudit24ANameTheSiteDoesNotTake:
         # ...as the build then does
         built = CliRunner().invoke(main, ["docs", "build"])
         assert built.exit_code == 1 and "project.name" in built.output, built.output
+
+
+class TestAudit24ThePageThatStartsAProjectWorksAsTyped:
+    """The guide went from `chartbook init` to `git commit` and `chartbook snapshot` with no repository made."""
+
+    PAGE = Path(__file__).parent.parent / "docs_src" / "guide" / "starting-a-project.md"
+
+    def _typed(self) -> list:
+        """The commands of the page's bash blocks, in order, comments cut off."""
+        import re
+
+        text = self.PAGE.read_text(encoding="utf-8")
+        typed = []
+        for block in re.findall(r"```bash\n(.*?)```", text, flags=re.S):
+            for line in block.splitlines():
+                line = line.split("#", 1)[0].strip()
+                typed += [part.strip() for part in line.split("&&") if part.strip()]
+        return typed
+
+    def test_a_repository_is_made_before_the_build_that_a_snapshot_is_held_against(self):
+        typed = self._typed()
+        assert typed[0] == "chartbook init", typed
+        made = typed.index("git init")
+        built = typed.index("chartbook run")
+        committed = next(i for i, command in enumerate(typed) if command.startswith("git commit"))
+        snapshotted = typed.index("chartbook snapshot")
+        # In a repository before it is built: a build made before there was one leaves no note,
+        # and `chartbook snapshot` then asks for it to be built again
+        assert typed.index("cd rates_study") < made < built < committed < snapshotted, typed
+
+    def test_a_snapshot_of_a_build_made_before_the_repository_is_refused_which_is_why(self, tmp_path, monkeypatch):
+        folder = _pipeline(tmp_path / "saved", PLAIN.encode("utf-8"))
+        (folder / "make.py").write_text(
+            "import os\nos.makedirs('_data', exist_ok=True)\nopen('_data/out.csv', 'w').write('a\\n1\\n')\n",
+            encoding="utf-8", newline="\n",
+        )
+        (folder / ".gitignore").write_text("_data/\n", encoding="utf-8", newline="\n")
+        monkeypatch.chdir(folder)
+        assert CliRunner().invoke(main, ["run"]).exit_code == 0
+        _git(folder, "init", "-q")
+        _git(folder, "add", "-A")
+        _git(folder, "commit", "-q", "-m", "Initial build")
+        refused = CliRunner().invoke(main, ["snapshot"])
+        assert refused.exit_code == 1 and "has not been built by `chartbook run` here" in refused.output, refused.output
+        # The page's order: the repository, the build, the commit, the snapshot
+        assert CliRunner().invoke(main, ["run"]).exit_code == 0
+        made = CliRunner().invoke(main, ["snapshot"])
+        assert made.exit_code == 0 and "Snapshot made" in made.output, made.output

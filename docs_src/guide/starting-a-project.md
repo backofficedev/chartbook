@@ -14,22 +14,23 @@ It runs completely offline using the template bundled with ChartBook.
 
 `chartbook init` walks through a short list of options (press **Enter** to accept any default):
 
-- **Project name** — the title shown in your catalog (e.g., `Rates Study`).
+- **Project name** — the title shown in your catalog (e.g., `Rates Study`). It is written into the site's configuration, so a name the site would refuse (one with brackets or a semicolon, say) is refused here, with nothing created; so is such a name of yours.
 - **Folder name** — generated automatically from the project name (`rates_study`; lowercase letters, digits, and `_`).
 - **Environment tool** — choose `pip`, `uv`, `conda`, or `pixi`.
 - **Optional data sources** — toggle on ready-to-run pullers and charts for **FRED**, the **Fed yield curve**, **OFR repo rates**, **Bloomberg**, **CRSP**, or **CRSP-Compustat**. Each one you enable comes with a working script, dataframe entry, and chart declared in `chartbook.toml`.
 
 :::{tip} Want git and GitHub set up automatically?
-- `chartbook init --git` initializes a git repo with your first commit.
+- `chartbook init --git` initializes a git repo with your first commit, so you can skip `git init` below.
 - `chartbook init --github` also creates a private GitHub repository and pushes it (requires the [GitHub CLI](https://cli.github.com)).
 :::
 
 ## Build and snapshot your new project
 
-Once `chartbook init` finishes, install its dependencies and run the standard ChartBook loop:
+Once `chartbook init` finishes, make the folder a git repository (a snapshot is labelled with the commit it was built from), install its dependencies, and run the standard ChartBook loop:
 
 ```bash
 cd rates_study
+git init                         # not needed after `chartbook init --git`
 python -m venv .venv
 source .venv/bin/activate        # Windows: .venv\Scripts\activate
 pip install -r requirements.txt
