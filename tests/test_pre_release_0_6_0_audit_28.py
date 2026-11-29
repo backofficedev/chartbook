@@ -155,3 +155,91 @@ class TestAudit28AStagedFolderHoldsWhatItsManifestNames:
         page = (Path(__file__).parent.parent / "docs_src" / "reference" / "cli.md").read_text(encoding="utf-8")
         section = " ".join(page[page.index("## chartbook publish"):].split())
         assert "`chartbook run --check` and `chartbook docs build` work there" in section
+
+
+def _set_notebook(project, publishable):
+    import tomli
+    import tomli_w
+
+    (project / "notebooks").mkdir(exist_ok=True)
+    _write(project / "notebooks" / "nb.ipynb", '{"cells": [], "metadata": {}, "nbformat": 4, "nbformat_minor": 5}')
+    manifest = tomli.loads((project / "chartbook.toml").read_text(encoding="utf-8"))
+    manifest["notebooks"] = {"nb": {"path": "notebooks/nb.ipynb", "docs": "A notebook.", "publishable": publishable}}
+    (project / "chartbook.toml").write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
+
+
+class TestAudit28ASecondPublishEmptiesTheFolderTheFirstStaged:
+    """A second publish into a folder an earlier one staged kept what was no longer publishable:
+    a notebook turned `publishable = false` stayed."""
+
+    def test_a_notebook_no_longer_publishable_is_gone(self, tmp_path, monkeypatch):
+        from click.testing import CliRunner
+
+        from chartbook.cli import main
+
+        project = _project_with_every_kind(tmp_path)
+        _set_notebook(project, True)
+        monkeypatch.chdir(project)
+        staged = project / "_output" / "to_be_published"
+        assert CliRunner().invoke(main, ["publish"]).exit_code == 0
+        assert (staged / "notebooks" / "nb.ipynb").is_file()
+        _write(staged / "left.txt", "left by hand\n")
+
+        _set_notebook(project, False)
+        result = CliRunner().invoke(main, ["publish"])
+        assert result.exit_code == 0, result.output
+        assert not (staged / "notebooks").exists()
+        assert not (staged / "left.txt").exists()
+        assert (staged / "chartbook.toml").is_file() and (staged / ".chartbook-publish").is_file()
+
+    def test_a_folder_outside_the_project_a_publish_made_is_emptied_too(self, tmp_path):
+        from chartbook.publish import publish_pipeline
+
+        project = _project_with_every_kind(tmp_path)
+        _set_notebook(project, True)
+        out = tmp_path / "out"
+        publish_pipeline(publish_dir=out, base_dir=project)
+        assert (out / "notebooks" / "nb.ipynb").is_file()
+        _set_notebook(project, False)
+        publish_pipeline(publish_dir=out, base_dir=project)
+        assert not (out / "notebooks").exists()
+
+    def test_a_folder_no_publish_made_is_never_emptied(self, tmp_path):
+        from chartbook.publish import publish_pipeline
+
+        project = _project_with_every_kind(tmp_path)
+        public = tmp_path / "public"
+        _write(public / "LICENSE", "MIT\n")
+        for _ in range(2):
+            publish_pipeline(publish_dir=public, base_dir=project)
+            assert (public / "LICENSE").read_text(encoding="utf-8") == "MIT\n"
+        assert not (public / ".chartbook-publish").exists()
+
+    def test_a_publish_cut_short_is_known_by_the_next(self, tmp_path, monkeypatch):
+        from chartbook import publish
+
+        project = _project_with_every_kind(tmp_path)
+        staged = project / "_output" / "to_be_published"
+
+        def stop(*args, **kwargs):
+            raise OSError("cut short")
+
+        monkeypatch.setattr(publish, "copy_publishable_pipeline_files", stop)
+        with pytest.raises(OSError):
+            publish.publish_pipeline(publish_dir=staged, base_dir=project)
+        _write(staged / "half.txt")
+        monkeypatch.undo()
+        publish.publish_pipeline(publish_dir=staged, base_dir=project)
+        assert not (staged / "half.txt").exists() and (staged / "chartbook.toml").is_file()
+
+    def test_the_reference_and_the_help_say_so(self):
+        from pathlib import Path
+
+        from click.testing import CliRunner
+
+        from chartbook.cli import main
+
+        page = (Path(__file__).parent.parent / "docs_src" / "reference" / "cli.md").read_text(encoding="utf-8")
+        assert "the next publish into that folder empties it first" in " ".join(page.split())
+        shown = " ".join(CliRunner().invoke(main, ["publish", "--help"], terminal_width=200).output.split())
+        assert "A folder an earlier publish staged into is emptied first." in shown

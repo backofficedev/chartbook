@@ -1204,6 +1204,7 @@ def publish(publish_dir: Path | str | None, project_dir: Path | str, verbose: bo
     folder staged into is never the project's own or one that holds it,
     and inside the project it is a new or empty folder or one an earlier
     publish staged into: anything else is refused before a file is written.
+    A folder an earlier publish staged into is emptied first.
 
     Publishing copies files and does nothing else: no network, no registry.
     Sending a pipeline to a registry is a different act with a different
