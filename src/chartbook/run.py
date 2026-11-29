@@ -1526,6 +1526,16 @@ def run(
                         if step.snapshot_first and step.source == "asked" and not snapshot else ""
                     )
                     raise RunError(f"{error}{why} Nothing was built.") from None
+                # Two names of one kind that only the case of their letters tells apart are one file in a
+                # snapshot, which is refused (snapshot.make): said now too
+                from chartbook.manifest import names_only_case_tells_apart
+
+                try:
+                    alike = names_only_case_tells_apart(_read_manifest(step.directory), MANIFEST_NAME)
+                except (OSError, ValueError):
+                    alike = None  # a manifest that cannot be read is said by what reads it next
+                if alike:
+                    raise RunError(f"{step.id} cannot have a snapshot: {alike} Nothing was built.")
                 try:
                     # A store that takes no snapshot (laid out as ChartBook 0.5 laid one out, say) says so now too
                     snapshots.check_store_takes_one(step.id, store)

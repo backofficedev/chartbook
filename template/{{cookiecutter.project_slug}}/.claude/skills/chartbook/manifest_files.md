@@ -19,6 +19,10 @@ uv sync
 
 - All project metadata lives in a single `[project]` table. **Every key is
   optional** with a sensible default — there are no required project fields.
+- Two names of one kind may not differ only in letter case (`[dataframes.Rates]`
+  beside `[dataframes.rates]`; charts, notebooks, notes, models, files alike):
+  the loader and `chartbook snapshot` refuse the pair, since macOS and Windows
+  would keep the two as one file and one page. Rename one.
 - There is **no format version key**. (Legacy v1 files — recognizable by a
   top-level `config` section — are rejected by the loader with a pointer to
   the migration script. Never write the old v1 section names or prefixed

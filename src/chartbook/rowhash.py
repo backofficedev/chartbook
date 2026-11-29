@@ -29,7 +29,9 @@ and the machine that checks do not have the same one.
 
 So the hash does not see the writer, the compression, the order of the
 rows or of the columns, or whether the table is one file, a folder or a
-glob. It does see every value of every column.
+glob. It does see every value of every column: a folder or a glob that
+the reader does not read as one table, a file of it having a column its
+first file has not, has no rows hash (:meth:`Table._beside`).
 
 **By period.** A table with a date column is hashed a period at a time: a
 calendar year, or a month or a day of one where a year's rows are too many
@@ -601,6 +603,8 @@ class Table:
     inside: Optional[dict] = None
     _schema: object = field(default=None, repr=False)
     _added: dict = field(default_factory=dict, repr=False)
+    _read_together: list = field(default_factory=list, repr=False)
+    _filled: dict = field(default_factory=dict, repr=False)
 
     @classmethod
     def at(cls, location) -> "Table":
@@ -743,9 +747,18 @@ class Table:
                 raise NotRead(f"its files could not be read ({_first_line(error)})") from None
             for place, (location, _) in enumerate(apart):
                 put = {key: pl.Series(key, [values[place]], dtype=kind) for key, (kind, values) in keys.items() if key in target.names}
-                yield from _parquet_batches(location, target, pl.DataFrame(list(put.values())) if put else None)
+                yield from _parquet_batches(
+                    location, target, pl.DataFrame(list(put.values())) if put else None,
+                    self._beside(folder, apart[0][0], location),
+                )
             return
         found = formats.files_of(self.path, read, self.files, self.listed, self.inside)
+        # Where the files are read under: the folder, or a glob's own root, as their keys are (_keys)
+        root = folder
+        if root is None and isinstance(sources, str) and formats.is_glob_pattern(sources) and not os.path.exists(sources):
+            from chartbook import hashing
+
+            root = hashing.split_glob(sources)[0]
         if not self._added:
             try:
                 self._added.update(self._keys(read, sources, folder, found))
@@ -761,7 +774,106 @@ class Table:
             if added is not None:
                 # By their place: a name is a pattern to polars when it begins ^ and ends $
                 added = added.select([pl.nth(i) for i, name in enumerate(added.columns) if name in target.names])
-            yield from _parquet_batches(file, target, added if added is None or added.width else None)
+            yield from _parquet_batches(
+                file, target, added if added is None or added.width else None, self._beside(root, found[0], file)
+            )
+
+    def _beside(self, root, first, file):
+        """What holds one file's own columns against the table's, once the file is open: given the columns its footer says, it raises :class:`NotHashed` where the reader does not read the file beside the table's first; None for the first file, and for a table of one.
+
+        The reader takes a table's columns from its first file, and reads
+        each other file against them: one that has a column the first has
+        not, or has one as another type, it refuses, and so does
+        ``data.load``. Here each file is read by itself, and what it has
+        that the table has not would be passed over without a word, so
+        that two tables that differ in that column would have one hash.
+        So a table the reader refuses has no rows hash.
+
+        The reader is asked, and its rule is not written again here: which
+        types it reads together is polars' own, and is not the same from
+        one polars to the next. A file whose footer says the first file's
+        columns is read with it and is not asked about, which is every
+        file of nearly every table. Of another, the reader is asked for the
+        last row of the two files together, once for each set of columns
+        it meets. A file with no rows is not asked about: the reader
+        passes over it, whatever its columns.
+
+        A column the first file has and this one has not is another
+        matter: whether the reader fills it with nulls or refuses the file
+        is told by how it reads the table as a whole (it fills one where
+        it puts a folder's keys on by each row's file), which two files
+        of it do not say. So of such a file the reader is asked for those
+        columns of the whole table, once.
+
+        :param root: The folder the files are read under, or a glob's.
+        """
+        if root is None or str(file) == str(first):
+            return None
+
+        def refused(error: BaseException) -> NotHashed:
+            from chartbook import formats
+
+            names = formats._by_location(self.inside)
+            return NotHashed(
+                f"its files are not read as one table: the table's columns are those of its first file, "
+                f"{_file_said(first, root, names)}, and the reader refuses {_file_said(file, root, names)} beside it "
+                f"({_refusal_said(error)}). data.load refuses the table too. With the same columns, of the same "
+                f"types, in every file, its rows can be hashed"
+            )
+
+        def asked(frame, engine: str = "auto") -> Optional[BaseException]:
+            """What the reader raises for a read, if it refuses it; what this machine's trouble is, is raised."""
+            try:
+                frame().collect(engine=engine)
+            except MemoryError:
+                raise
+            except BaseException as error:  # noqa: BLE001 - whatever the reader raises for files it does not read together; its panics are no Exception
+                if not isinstance(error, Exception) and type(error).__name__ != "PanicException":
+                    raise
+                trouble = _this_machines(error)
+                if trouble is not None:
+                    raise trouble from None
+                return error
+            return None
+
+        def held(stored) -> None:
+            import pyarrow.parquet as pq
+
+            from chartbook import formats
+
+            pl = _polars()
+            if not self._read_together:
+                try:
+                    self._read_together.append(pq.read_schema(str(first)))
+                except Exception:  # noqa: BLE001 - a first file that is not read: the reader says so, below
+                    self._read_together.append(None)
+            if any(known is not None and stored.equals(known, check_metadata=False) for known in self._read_together):
+                return
+            error = asked(
+                lambda: formats.scan(
+                    root, self.format, self.read_options, files=(str(first), str(file)), listed=self.listed, inside=self.inside
+                ).tail(1)
+            )
+            if error is not None and not isinstance(error, pl.exceptions.ColumnNotFoundError):
+                raise refused(error) from None
+            # A column of the first file's that this one has not: as the table is read
+            like = self._read_together[0]
+            lacking = frozenset(name for name in (like.names if like is not None else ()) if name not in stored.names)
+            if lacking or error is not None:
+                if lacking not in self._filled:
+                    table = self.schema().names()
+                    places = [place for place, name in enumerate(table) if name in lacking]
+                    # By their place: a name is a pattern to polars when it begins ^ and ends $
+                    # A count, taken a little of the table at a time: those columns of every file are read, and none is held
+                    self._filled[lacking] = (
+                        asked(lambda: self.scan().select([pl.nth(place).null_count() for place in places]), "streaming")
+                        if places else error
+                    )
+                if self._filled[lacking] is not None:
+                    raise refused(self._filled[lacking]) from None
+            self._read_together.append(stored)
+
+        return held
 
     def _keys(self, read, sources, folder, found: list) -> dict:
         """What the reader puts on each file's rows beside the file's own columns, by the file: a polars frame of one row, or None.
@@ -925,6 +1037,27 @@ def _this_machines(error: BaseException) -> Optional[BaseException]:
                 return error
         error, seen = error.__cause__ or error.__context__, seen + 1
     return None
+
+
+def _file_said(file, root, names: Optional[dict] = None) -> str:
+    """A file of a table as a message names it: by its path in the table, with ``/``, since a folder's files may all have one name (``year=2024/part-0.parquet``).
+
+    :param names: Each file's path inside the table by where the store
+        keeps it, for a table read from a store that keeps its files apart.
+    """
+    known = (names or {}).get(str(file))
+    if known:
+        return str(known)
+    try:
+        return Path(os.path.relpath(str(file), str(root))).as_posix()
+    except ValueError:  # on another drive (Windows)
+        return Path(str(file)).name
+
+
+def _refusal_said(error: BaseException) -> str:
+    """What the reader said of files it does not read together, in one line, without the option of polars' that it goes on to name: ChartBook passes its reader no such option."""
+    said = re.split(r",\s+(?:hint:|consider passing)\s", str(error).strip().splitlines()[0] if str(error).strip() else type(error).__name__)[0]
+    return _first_line(ValueError(said))[:200]
 
 
 def _first_line(error: BaseException) -> str:
@@ -1519,8 +1652,12 @@ def _a_little_at_a_time(batch) -> Iterator:
         start, before = end, int(gathered[end - 1])
 
 
-def _parquet_batches(file, target, added) -> Iterator:
+def _parquet_batches(file, target, added, beside=None) -> Iterator:
     """One parquet file's rows as Arrow record batches of the *target* schema, a few megabytes at a time; *added* is a frame of one row whose columns go on every row.
+
+    *beside* is given the file's own columns, as its footer says them,
+    before a row of it is read, and refuses a file the reader does not
+    read with the table's others (:meth:`Table._beside`).
 
     What reading a row group takes is told before it is read, from its
     page headers and its dictionaries (:func:`_read_plan`): how many rows
@@ -1559,6 +1696,8 @@ def _parquet_batches(file, target, added) -> Iterator:
             ).to_arrow(compat_level=pl.CompatLevel.oldest())
             constant = {name: plain.column(name)[0] for name in plain.column_names}
         stored = opened.schema_arrow
+        if beside is not None:
+            beside(stored)
         own = [name for name in target.names if name in stored.names and name not in constant]
         own_set = set(own)
 

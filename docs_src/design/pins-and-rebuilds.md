@@ -410,7 +410,9 @@ A hash of a table's rows, and not of its file. *Proposed, from the prototype; de
   with a bit for each empty value.
 
 So the hash does not see the parquet writer, the compression, how the rows or columns are ordered,
-or whether the file is one file, a folder or a glob. It does see every value of every column.
+or whether the file is one file, a folder or a glob. It does see every value of every column:
+a table of several files of which one has a column the reader refuses has no rows hash ("Not
+doing, and later").
 
 The same rows of CRSP's daily file, written six ways (polars; pyarrow with snappy and small row
 groups; pandas 3.1; the rows shuffled; dates in microseconds; the columns reordered), gave six
@@ -1278,6 +1280,18 @@ What was learned about reading, from the prototype:
   in memory, so one over 128 MB has no rows hash. The same for the rows of a dated table that
   have no date.
 - **A table of more than 256 columns,** for the memory a file's columns take while it is read.
+- **A folder or a glob whose files the reader does not read as one table.** *(Found by the
+  nineteenth audit, before 0.6.0.)* The reader takes a table's columns from its first file and
+  refuses a later one that has a column the first has not, or has one as another type, and so
+  does `data.load`. The hash reads each file by itself, and took such a table all the same,
+  without the column: a table kept as a file a day, whose files had one more column from some
+  day on, had a rows hash that did not see it. It has none now, and says which file the reader
+  refuses beside the first, in the reader's words. The reader is asked, of the two files
+  together, once for each set of columns a table's footers show, and never of a table whose
+  files all say the first one's columns; which types it reads together is polars' own rule, and
+  is not written a second time. A snapshot of such a table is still made, of its bytes, as one
+  is of any file that is no table: whether it should stop there, as it does for a table it
+  cannot read out of a DuckDB file, is not decided.
 - **A parquet file written so that it cannot be read a little at a time:** pages and
   dictionaries of more than 768 MB together in a row group, a value of text that may be more
   than 128 MB or one of a fixed length of more than a megabyte, a footer of more than 16 MB,

@@ -381,8 +381,15 @@ def test_p1_18_parquet_batches_handles_schema_evolution_missing_column(tmp_path)
     pl.DataFrame({"a": [1, 2], "b": ["x", "y"]}).write_parquet(ds / "part1.parquet")
     pl.DataFrame({"a": [3, 4]}).write_parquet(ds / "part2.parquet")
 
-    h = rowhash.hash_rows(rowhash.Table(ds))
-    assert h.rows.get(rowhash.ALL) is not None
+    # No crash on the column the second file lacks, as before. Since the nineteenth audit the rows hash takes
+    # what the reader takes: the reader refuses this folder (and so does data.load), so it has no rows hash,
+    # and says which file; where the reader fills the column with nulls, the rows are hashed as it reads them
+    # (tests/test_pre_release_0_6_0_audit_22.py).
+    with pytest.raises(pl.exceptions.PolarsError):
+        rowhash.Table(ds).scan().collect()
+    with pytest.raises(rowhash.NotHashed, match=r"refuses part2.parquet beside it \(did not find column b\)"):
+        rowhash.hash_rows(rowhash.Table(ds))
+    assert set(rowhash.fields_of(rowhash.Table(ds))) == {"not_hashed"}
 
 
 def test_p2_14_hash_in_undated_table_with_period_rows_skips_whole_hash(tmp_path):
