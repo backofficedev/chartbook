@@ -199,12 +199,11 @@ def _scratch_declared(root: Path) -> Path:
     path inside the pipeline (``../tmp``, an absolute path, the root itself)
     is refused by name.
     """
-    import tomli
-
+    from chartbook import tomlfile
     from chartbook.snapshot import safe_relative
 
     try:
-        raw = tomli.loads((root / "chartbook.toml").read_text(encoding="utf-8"))
+        raw = tomlfile.read(root / "chartbook.toml")
     except (OSError, ValueError):
         return SCRATCH_DIR
     declared = (raw.get("project") or {}).get("scratch") if isinstance(raw.get("project"), dict) else None
@@ -221,12 +220,11 @@ def _scratch_declared(root: Path) -> Path:
 
 def _scratch_in_no_asset(root: Path, relative: Path) -> None:
     """Refuse the scratch folder, the default too, where it would join a declared asset (:func:`chartbook.manifest._refuse_scratch_in_an_asset`)."""
-    import tomli
-
+    from chartbook import tomlfile
     from chartbook.manifest import _refuse_scratch_in_an_asset
 
     try:
-        raw = tomli.loads((root / "chartbook.toml").read_text(encoding="utf-8"))
+        raw = tomlfile.read(root / "chartbook.toml")
     except (OSError, ValueError):
         return
     _refuse_scratch_in_an_asset(raw, root, relative.as_posix())

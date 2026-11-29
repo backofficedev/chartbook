@@ -617,6 +617,8 @@ def _docs_info(
     if manifest.get("stores") is not None:
         import tomli
 
+        from chartbook import tomlfile
+
         from chartbook import snapshot
 
         stores, taken = newest if newest is not None else _newest_snapshot(manifest, pipeline_key)
@@ -627,8 +629,8 @@ def _docs_info(
         if manifest_file is None:
             raise KeyError(f"The newest snapshot of {pipeline_key} keeps no chartbook.toml among its documents")
         try:
-            raw = tomli.loads(snapshot._read_regular_file(Path(manifest_file), WRITE_UP_LIMIT).decode("utf-8"))
-        except (OSError, UnicodeDecodeError, tomli.TOMLDecodeError) as error:
+            raw = tomlfile.loads(tomlfile.text_of(snapshot._read_regular_file(Path(manifest_file), WRITE_UP_LIMIT)))
+        except (OSError, tomlfile.NotUtf8Error, tomli.TOMLDecodeError) as error:
             raise ValueError(f"The newest snapshot of {pipeline_key} keeps a chartbook.toml that cannot be read: {error}") from None
 
         def table(key):

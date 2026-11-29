@@ -646,6 +646,8 @@ class _Walk:
         """The ID of the pipeline in a folder of a repository at a commit: the one its manifest gives, or its place does; empty where there is none."""
         import tomli
 
+        from chartbook import tomlfile
+
         from chartbook.resolve import MANIFEST_NAME
 
         path = f"{subdirectory}/{MANIFEST_NAME}" if subdirectory else MANIFEST_NAME
@@ -656,7 +658,7 @@ class _Walk:
         if text is None:
             return ""
         try:
-            project = tomli.loads(text).get("project")
+            project = tomlfile.loads(text).get("project")
         except (tomli.TOMLDecodeError, ValueError):
             # A manifest that cannot be read is still its folder's: the ID its place gives, and its own run says what is wrong with it
             return _an_id(_derived(source.url, path))

@@ -1,8 +1,9 @@
 """Migration of working-folder catalogs to store catalogs."""
 from pathlib import Path
 import shutil
-import tomli
 import tomli_w
+
+from chartbook import tomlfile
 
 
 def migrate(path=None):
@@ -17,8 +18,7 @@ def migrate(path=None):
     target = source.with_name("catalog.toml")
     if target.exists():
         raise ValueError(f"{target} already exists; migration did not change it")
-    with source.open("rb") as stream:
-        raw = tomli.load(stream)
+    raw = tomlfile.read(source)
     project = raw.get("project")
     if project is not None and not isinstance(project, dict):
         raise ValueError(f"{source}: [project] must be a table")
@@ -108,7 +108,7 @@ def edit_store(name, spec=None, catalog=None):
     if path.name != "catalog.toml":
         raise ValueError(f"{path} is not catalog.toml; run `chartbook catalog migrate` for an old catalog")
     path.parent.mkdir(parents=True, exist_ok=True)
-    doc = tomlkit.parse(path.read_text(encoding="utf-8")) if path.exists() else tomlkit.document()
+    doc = tomlkit.parse(tomlfile.read_text(path)) if path.exists() else tomlkit.document()
     tables = doc.setdefault("stores", tomlkit.table())
     from collections.abc import MutableMapping
     if not isinstance(tables, MutableMapping):

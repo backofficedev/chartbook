@@ -1295,9 +1295,10 @@ def _check_pipeline(project_dir, within_days, policy_path):
     """What `chartbook run --check` does: check a pipeline's manifest and folder, and exit nonzero on any problem.
 
     Nothing is run, pinned or built, and no data file is opened but to read
-    a parquet file's own description of its columns. Four things are
+    a parquet file's own description of its columns. Five things are
     reported, each naming the chartbook.toml and field to edit: fields the
-    policy requires that are missing or empty; declared paths kept in the
+    policy requires that are missing or empty; a [project] name, maintainer
+    or copyright that `chartbook docs build` would stop on; declared paths kept in the
     repository (a write-up, a note, the README) that point at no file;
     pipelines in [dependencies] that cannot be found where they are said
     to be, and training data they do not declare; and dataframe licenses
@@ -1435,7 +1436,7 @@ def _check_pipeline(project_dir, within_days, policy_path):
     click.echo(f"{shown}: OK ({len(pipelines)} pipeline(s), {counts}{note})")
     if outputs and nothing_is_built(manifest, project_dir):
         # A project just made, a fresh clone: one line on what builds it
-        click.echo(not_built_hint(manifest), err=True)
+        click.echo(not_built_hint(manifest, _in_its_folder(project_dir)), err=True)
     _say_trust_level(manifest, project_dir)
 
 
@@ -1456,7 +1457,8 @@ def _say_trust_level(manifest, project_dir):
     if lowest == "run":
         return
     standing = "This pipeline is " + ("trusted to render, not to run" if lowest == "render" else "not trusted")
-    command = "`chartbook trust` here trusts it"
+    here = "here" if not _in_its_folder(project_dir) else f"in {project_dir}"
+    command = f"`chartbook trust` {here} trusts it"
     refused = "`chartbook run` refuses to run the build script"
     if lowest is None:
         refused += (
@@ -2050,12 +2052,10 @@ def _load_raw_catalog(catalog_toml_path):
     :rtype: dict
     :raises click.UsageError: If the file is not a catalog-type manifest.
     """
-    import tomli
-
+    from chartbook import tomlfile
     from chartbook.manifest import detect_v1_format, resolve_project_type
 
-    with open(catalog_toml_path, "rb") as f:
-        data = tomli.load(f)
+    data = tomlfile.read(catalog_toml_path)
     if detect_v1_format(data):
         from chartbook.missing import _quoted
 
@@ -2262,7 +2262,9 @@ def _set_pipeline_disabled(pipeline_id, catalog_path, disabled):
         from chartbook.identity import validate_pipeline_id
         try:
             validate_pipeline_id(pipeline_id)
-            document = tomlkit.parse(catalog_toml.read_text(encoding="utf-8"))
+            from chartbook import tomlfile
+
+            document = tomlkit.parse(tomlfile.read_text(catalog_toml))
             if disabled:
                 notes = document.setdefault("pipelines", tomlkit.table())
                 if not isinstance(notes, dict):
@@ -2582,7 +2584,7 @@ def data_get_path(pipeline, dataframe, catalog):
         path = get_data_path(pipeline, dataframe, catalog_path=catalog, project_dir=Path.cwd())
         click.echo(str(path))
     except (LookupError, OSError, ValueError, StoreError, LockError) as e:
-        click.echo(f"Error: {e}", err=True)
+        click.echo(f"Error: {_said(e)}", err=True)
         raise SystemExit(1)
 
 
@@ -3253,9 +3255,15 @@ def pin(names, project_dir, moving, check_only):
 
 
 def _said(error) -> str:
-    """An error as it may be printed: with no password that a path or URL in it carried (``//user:pw@host``)."""
+    """An error as it may be printed: with no password that a path or URL in it carried (``//user:pw@host``).
+
+    A ``KeyError`` is said in its own words: as a string it is the repr of
+    what it was raised with, the whole message in quotes.
+    """
     from chartbook.config import without_credentials
 
+    if isinstance(error, KeyError) and len(error.args) == 1 and isinstance(error.args[0], str):
+        return without_credentials(error.args[0])
     return without_credentials(str(error))
 
 
@@ -3472,9 +3480,9 @@ def _add_dependency(project_dir, pipeline, key=None, commit=None):
             itself = None
         with open(manifest_file, encoding="utf-8", newline="") as f:  # as it is, line endings included
             text = f.read()
-        import tomli
+        from chartbook import tomlfile
 
-        declared = tomli.loads(text).get("dependencies")
+        declared = tomlfile.loads(text).get("dependencies")
         declared = declared if isinstance(declared, dict) else {}
         stored = _StoredIds(project_dir)
         if not repository and "/" not in pipeline:
@@ -3497,7 +3505,7 @@ def _add_dependency(project_dir, pipeline, key=None, commit=None):
         if commit:
             entry["commit"] = commit
         changed = with_dependency(text, key, entry)
-        validate_dependencies(tomli.loads(changed).get("dependencies") or {}, project_dir)
+        validate_dependencies(tomlfile.loads(changed).get("dependencies") or {}, project_dir)
         # A bare name left by an older `chartbook add`, which code naming the bare name reads instead
         bare = pipeline.rsplit("/", 1)[-1]
         stale = _unpinnable_bare_name(declared, bare, stored) if bare != pipeline and bare != key else None
@@ -3930,13 +3938,14 @@ def run_command(script, project_dir, force, make_snapshot, frozen, remake, upstr
 
     --check runs nothing. It checks the manifest and the folder, in
     seconds, and exits 1 on any problem: a field the policy requires that
-    is missing, a write-up or a note that is not there, a dependency that
-    cannot be found, a license that has expired or will within --within
-    days. An output that is not built is listed and is no problem, since a
-    checkout that has not been built is no mistake. For CI: what a run
-    checks of its own build, a run checks; this asks for more (a policy,
-    a license's date) and builds nothing. Whether what is pinned is in the
-    store is `chartbook pin --check`.
+    is missing, a write-up or a note that is not there, a project name the
+    site does not take, a dependency that cannot be found, a license that
+    has expired or will within --within days. An output that is not built
+    is listed and is no problem, since a checkout that has not been built
+    is no mistake. For CI: what a run checks of its own build, a run
+    checks; this asks for more (a policy, a license's date) and builds
+    nothing. Whether what is pinned is in the store is `chartbook pin
+    --check`.
 
     --frozen pins nothing, and writes nothing before
     the build but, where the store can be written, its note that this
@@ -4186,18 +4195,12 @@ def _in_its_folder(folder) -> str:
     """`` --project-dir FOLDER`` for a pipeline that is not in the folder the command was typed in, to follow a command a message names; else empty.
 
     Quoted as this system's shell takes it, as the list of what is not in
-    a store quotes a folder, so that the command can be pasted.
+    a store quotes a folder, so that the command can be pasted. A run's own
+    stops say it the same way (:func:`chartbook.run.in_its_folder`).
     """
-    import os
+    from chartbook.run import in_its_folder
 
-    from chartbook.missing import _quoted
-
-    try:
-        if os.path.samefile(folder, Path.cwd()):  # however either is spelled
-            return ""
-    except OSError:
-        pass
-    return " --project-dir " + _quoted(folder)
+    return in_its_folder(folder)
 
 
 def _run_script(
@@ -6137,13 +6140,12 @@ def init(use_git, use_github, public):
 
 def _project_table(project_dir) -> dict:
     """The raw ``[project]`` table of a folder's chartbook.toml; ``{}`` with none."""
-    import tomli
+    from chartbook import tomlfile
 
     manifest_path = project_dir / "chartbook.toml"
     if not manifest_path.is_file():
         return {}
-    with open(manifest_path, "rb") as f:
-        return tomli.load(f).get("project", {})
+    return tomlfile.read(manifest_path).get("project", {})
 
 
 def _trust_new_project(project_dir, repository=None) -> bool:
@@ -6574,9 +6576,7 @@ def install_agents(ctx, force):
     """
     import os
 
-    import tomli
-
-    from chartbook import agents
+    from chartbook import agents, tomlfile
     from chartbook.check import display_path
 
     def stop(said: str) -> None:
@@ -6621,7 +6621,9 @@ def install_agents(ctx, force):
         )
         raise SystemExit(1 if failed else 0)
     try:
-        tomli.loads((project / "chartbook.toml").read_bytes().decode("utf-8"))
+        tomlfile.read(project / "chartbook.toml")
+    except tomlfile.NotUtf8Error as e:
+        stop(f"{_said(e)} No AGENTS.md was written beside it.")
     except (OSError, ValueError) as e:
         stop(f"{display_path(project / 'chartbook.toml', relative_to=Path.cwd())} cannot be read as a manifest ({_said(e)}), so no AGENTS.md was written beside it.")
     file = project / agents.FILE

@@ -24,8 +24,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Optional, Union
 
-import tomli
-
+from chartbook import tomlfile
 from chartbook.conf_validation import OUTPUT_FILE_TYPES, built_nothing, validate_source_files
 from chartbook.diagnostics import DOCS_FIELDS, build_diagnostics
 from chartbook.identity import strip_url_credentials
@@ -87,14 +86,17 @@ def _kept(manifest: dict, missing) -> bool:
     return isinstance(entry, dict) and entry.get("keep") is True
 
 
-def not_built_hint(manifest: dict) -> str:
+def not_built_hint(manifest: dict, there: str = "") -> str:
     """What to run when :func:`check_paths` found a lone pipeline that has built nothing yet.
 
     `chartbook run` is named only when there is a build script for it to
     run, as `chartbook docs build` names it.
+
+    :param there: `` --project-dir FOLDER`` where the pipeline is not in the
+        folder the check was typed in (:func:`chartbook.run.in_its_folder`).
     """
     build = (
-        "`chartbook run` builds it"
+        f"`chartbook run{there}` builds it"
         if manifest["project"].get("build")
         else "build its outputs (it has no build script for `chartbook run` to run)"
     )
@@ -714,7 +716,7 @@ def _id_at(directory: Path) -> Optional[str]:
     try:
         from chartbook.identity import derive_pipeline_id
 
-        raw = tomli.loads((directory / "chartbook.toml").read_text(encoding="utf-8"))
+        raw = tomlfile.read(directory / "chartbook.toml")
         project = raw.get("project") or {}
         # A [project] that is not a table gives no ID: the manifest is broken there
         return derive_pipeline_id(project, directory) if isinstance(project, dict) else None
@@ -1131,6 +1133,64 @@ def check_build_tool(manifest: dict, base_dir: Path) -> list[Problem]:
                 f"in 0.4.0; use `chartbook docs build -f` to render the site",
                 UserWarning,
                 stacklevel=2,
+            )
+    return problems
+
+
+#: The keys of ``[project]`` that are written into the site's configuration, in the order they are checked.
+SITE_TEXT_KEYS = ("name", "maintainer", "copyright")
+
+
+def site_text_refused(project: dict) -> list:
+    """The ``[project]`` values the site's configuration does not take: each key, with the error `chartbook docs build` stops on.
+
+    ``name``, ``maintainer`` and ``copyright`` are written into the site's
+    configuration, and the docs build validates them first
+    (:func:`chartbook.conf_validation.validate_conf_py_values`). That
+    function is asked here, one key at a time, so that every one of them
+    is named, and so that what is said is the rule the build applies,
+    whatever it becomes. A key that is not there, or not a string (which
+    loading the manifest refuses), is passed over.
+
+    :param project: A ``[project]`` table, or values that are to become one.
+    :returns: ``[(key, ValidationError), ...]``; empty when the build would take them all.
+    """
+    from chartbook.conf_validation import validate_conf_py_values
+    from chartbook.errors import ValidationError
+
+    refused = []
+    for key in SITE_TEXT_KEYS:
+        value = project.get(key)
+        if not isinstance(value, str) or not value:
+            continue
+        try:
+            validate_conf_py_values({"project": {key: value}}, "pipeline")
+        except ValidationError as error:
+            refused.append((key, error))
+    return refused
+
+
+def check_site_text(manifest: dict, base_dir: Path) -> list[Problem]:
+    """Report a ``[project]`` name, maintainer or copyright that `chartbook docs build` stops on.
+
+    The check said OK of a manifest whose name held a parenthesis, and the
+    build then stopped on it: for a project `chartbook init` had just made,
+    at its first command. What is said is the build's own error and hint
+    (:func:`site_text_refused`).
+    """
+    problems = []
+    for pipeline_id in _working_pipeline_ids(manifest):
+        pipeline_manifest = get_pipeline_manifest(manifest, pipeline_id)
+        project = pipeline_manifest.get("project")
+        for key, error in site_text_refused(project if isinstance(project, dict) else {}):
+            hint = f" {error.hint}" if error.hint else ""
+            problems.append(
+                Problem(
+                    _manifest_file(manifest, pipeline_id, base_dir),
+                    "project",
+                    key,
+                    f"{project[key]!r}: {error}, and `chartbook docs build` stops on it.{hint}",
+                )
             )
     return problems
 
@@ -1668,6 +1728,7 @@ def run_checks(
         *check_dependency_cycles(manifest, base_dir),
         *check_ids(manifest, base_dir),
         *check_build_tool(manifest, base_dir),
+        *check_site_text(manifest, base_dir),
         *check_model_metrics(manifest, base_dir),
         *check_model_lineage(manifest, base_dir),
         *check_model_labels(manifest, base_dir),

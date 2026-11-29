@@ -5,6 +5,12 @@ Decided with the maintainer on 2026-10-18, after the review before 0.2.0 asked w
 build's trust comes from. It says what a build of a pipeline's folder may do before you have said
 you trust that pipeline, how you say so, and what a record of it looks like. Built with this page,
 2026-10-18: `chartbook trust`, the record, and the gates.
+
+Changed since: a catalog lists stores and renders stored snapshots (0.4.0, {doc}`versioned-catalog`),
+so it has no member folders to trust and runs no script. `chartbook trust --members` and
+`chartbook catalog add` are gone with them, and what this page said of a catalog's members is taken
+out: `chartbook trust FOLDER` trusts a folder and every pipeline under it. `chartbook build` became
+`chartbook run`, and `chartbook check` became `chartbook run --check`.
 ```
 
 ## The problem
@@ -28,7 +34,7 @@ you say otherwise.
 You trust a **pipeline** (a folder) or a **repository** (any clone whose `origin` is it), at one of
 two levels:
 
-| Level | `chartbook docs`, `catalog build` | `chartbook build`, `chartbook run` |
+| Level | `chartbook docs build` | `chartbook run` |
 |---|---|---|
 | none (the default for a folder you did not make) | As a build of files from a store: no query run (the glimpse says the query was not read, and why), no template or file from outside the folder, Jinja's sandbox. The site is still built, with a warning that says how to trust the folder; a manifest that names a file outside the folder stops the render, naming the entry, as it stops a version's build. | Refused, naming the folder, its ID and the command that trusts it. |
 | `render` | As your own: queries run for glimpses and the index, files the manifest names are read wherever they are. | Refused: trusted to render, not to run. |
@@ -44,8 +50,6 @@ chartbook trust                      # this folder, at "run"
 chartbook trust --render             # this folder, to render only
 chartbook trust ../rates             # another folder
 chartbook trust --repository         # this folder's origin repository: every clone of it
-chartbook trust --members            # in a catalog: the catalog's folder and each member folder here
-chartbook trust --members --render   # the same, to render only
 chartbook trust --list               # what is trusted, and how
 chartbook trust --forget [PATH]      # no longer
 chartbook trust --forget --repository   # no longer, for this folder's repository
@@ -56,12 +60,8 @@ every pipeline under it, and `chartbook trust ~` would trust them all; the comma
 folder has no `chartbook.toml`. A repository's trust covers any folder whose `origin` remote names it
 (`chartbook.identity.repository_key`), wherever it is cloned.
 
-Three commands record trust without being asked to. A project `chartbook init` makes is recorded
-at `run` as it is made: you made it. A catalog `chartbook catalog init` makes has its folder
-recorded at `run`, for the same reason. A folder `chartbook catalog add` adds is recorded at
-`render`, unless it is trusted already: adding a folder to your own catalog is asking for it to be
-rendered there, and `run` stays yours to say, since `chartbook build` in a catalog runs every
-member's script. Each says so in one line.
+One command records trust without being asked to. A project `chartbook init` makes is recorded
+at `run` as it is made: you made it. It says so in one line.
 
 Two things are trusted without a record. Under `CI` (the environment variable, as the store's notes
 already use it), the checkout is trusted at `run`: the top of the git repository the working
@@ -118,30 +118,20 @@ repository only for clones you made, and trust such a folder by its path.
   `untrusted_source()` is unchanged: the environment variable, for a build of files from a store.
 - `chartbook docs` (`cli._render_site`): a pipeline folder with no trust renders as a store build
   renders (`CHARTBOOK_UNTRUSTED_SOURCE=1` is set for the render, before anything is read, and put back after), with
-  a warning that says why and how to trust it. A catalog: the catalog's own folder and every member
-  folder on this machine must be trusted at `render`; one that is not is an error that lists them
-  and says `chartbook trust --members`. The member folders are read from the catalog's manifest
-  alone (`manifest.catalog_member_dirs`), before any member's is loaded. Mixing trusted and
-  untrusted members in one build is not built: the untrusted mode is the process's. A member that
-  is store-only has no folder and is unaffected.
+  a warning that says why and how to trust it. A catalog renders stored snapshots, each as a build
+  of files from a store, and asks for no trust.
 - `chartbook build` and `chartbook run` (`run.run`, so that the library is gated as the command is):
   every folder whose script would run must be trusted at `run`, else `RunError` with the list and the
   command. The check is made once the order of the run is known, so a `git` dependency may be
   fetched into ChartBook's own cache before an untrusted pipeline is refused; nothing of either
-  runs. `chartbook build` in a catalog applies the render's gate first, before any member's script
-  runs. `catalog build` as `docs`, before `--clean`, so that a refused build leaves the kept tree.
+  runs. A catalog runs no script: `chartbook run` in a catalog's folder says so and stops.
 - `chartbook create-data-glimpses` and `chartbook publish` read and copy the files the manifest
   names, so they take the render's gate and run their work in the same untrusted mode: in a folder
   with no trust, a path outside the folder is refused as the manifest loads, and no query is run.
-- `chartbook check` reads and executes nothing, and is not gated; it says the folder's level in its
-  last line when the level is not `run` (for a catalog, the lowest among its own folder and its
-  member folders here).
-- `chartbook init` records the new project at `run` and says so in one line; `catalog init` records
-  the catalog's folder at `run`, and `catalog add` each folder added at `render` unless it is
-  trusted already. When the record cannot be written (no home folder), each says so and goes on.
-- A catalog's member folder with no `chartbook.toml` is passed over by the gate (the build says the
-  entry names no pipeline, as before), and `chartbook trust --members` records nothing while there
-  is one, naming it: a folder trusted before anything is there would trust whatever is put there.
+- `chartbook run --check` reads and executes nothing, and is not gated; it says the folder's level
+  in its last line when the level is not `run`.
+- `chartbook init` records the new project at `run` and says so in one line. When the record cannot
+  be written (no home folder), it says so and goes on.
 
 ## Asked at a terminal
 
@@ -180,10 +170,9 @@ Trust this folder? [y/r/N]:
 - **What is shown** of a folder is someone else's text: folded (blank lines, runs of space), with
   any control or format character written as `<U+…>`, ten lines at most, so a manifest cannot pad the
   build command off the screen or reorder it with a right-to-left mark.
-- **A catalog** asks once, `[y/N]`, listing the catalog's own folder and each member folder the
-  command needs (for `chartbook build`, a member trusted to render only too), each with its build
-  command; the question says whether their scripts run now. `y` records them all, the catalog's own
-  folder with no ID, as `chartbook trust --members` records it.
+- **Several folders** (a run with `--upstream`, which builds the folders it depends on first) are
+  asked about once, `[y/N]`, each listed with its build command; the question says that their
+  scripts run now. `y` records them all, as `chartbook trust` in each would.
 - **Not asked about:** a `git` dependency (naming it is the trust, above), a folder trusted already,
   and a build of files from a store.
 
@@ -195,7 +184,5 @@ Trust this folder? [y/r/N]:
 - Telling a clone you made from a folder that arrived with a `.git/config` naming a repository you
   trust: `origin` is taken at its word. The record says to trust a repository only for clones you
   made.
-- Rendering untrusted members of a catalog the store way, beside trusted ones, when the untrusted
-  mode is no longer the process's.
 - Trust carried in a shared store's notes, or by an organization's settings file. A machine's trust
   is its user's.

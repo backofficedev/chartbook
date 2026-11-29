@@ -26,6 +26,8 @@ A **catalog**, in `catalog.toml`, has project metadata and stores:
 [policy]           # Optional: metadata policy for snapshot diagnostics
 ```
 
+Each of these files, and `~/.chartbook/settings.toml`, `chartbook.lock` and `chartbook.links.toml`, is UTF-8 text. A byte-order mark at its start ("UTF-8 with BOM", as Windows PowerShell 5.1's `-Encoding utf8` and Visual Studio save) is read past. A file saved in another encoding (PowerShell 5.1's `>` and `Out-File` write UTF-16) is refused by every command, in one line that names the file and says to save it as UTF-8. A project's `.env`, which `chartbook.env` reads, is taken the same way, and is said only where a value is asked of it.
+
 ## Project Types
 
 You almost never need to declare the type — it is inferred from structure:
@@ -856,4 +858,4 @@ chartbook validates the manifest when running commands. Common errors:
 - Explicit `type` contradicting the file's structure
 - Referenced files that don't exist (run `chartbook run --check`, or `chartbook docs build`)
 
-Warnings (unknown `[project]` keys, missing policy-required fields) appear during `chartbook docs build` and on the catalog's diagnostics page. `chartbook run --check` turns missing required fields, missing files that are kept in the repository (a write-up, a note, the README) and expiring licenses into a nonzero exit code for CI.
+Warnings (unknown `[project]` keys, missing policy-required fields) appear during `chartbook docs build` and on the catalog's diagnostics page. `chartbook run --check` turns missing required fields, a `[project]` name, maintainer or copyright that the site's configuration does not take, missing files that are kept in the repository (a write-up, a note, the README) and expiring licenses into a nonzero exit code for CI.

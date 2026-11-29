@@ -75,7 +75,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable, Iterable, Optional, Union
 
-from chartbook import formats, hashing, snapshot
+from chartbook import formats, hashing, snapshot, tomlfile
 from chartbook.gitcache import GIT as _GIT
 from chartbook.gitcache import GIT_LOCATION_VARIABLES as _GIT_LOCATION_VARIABLES
 from chartbook.gitcache import GitCache, GitError, check_git_url, default_git_cache, local_url
@@ -435,8 +435,11 @@ def read_lock(path: Union[str, Path]) -> Optional[Lock]:
     if not path.is_file():
         return None
     try:
-        with open(path, encoding="utf-8") as f:
-            document = json.load(f)
+        # As an editor may have saved it after a merge: a byte-order mark at its start is read past
+        with open(path, "rb") as f:
+            document = json.loads(tomlfile.text_of(f.read(), path))
+    except tomlfile.NotUtf8Error as error:
+        raise LockError(str(error)) from None  # it names the file, and says how to save it
     except (OSError, ValueError) as error:
         raise LockError(f"Cannot read {path}: {error}") from None
     return _lock_from_document(document, str(path))
@@ -653,12 +656,10 @@ def floor_of(manifest_file: Union[str, Path]) -> Optional[tuple[str, str, str]]:
     nothing here to be kept true: None. So does one that cannot be read, or
     whose value is no specifier, which whatever reads the manifest says.
     """
-    import tomli
-
     try:
         with open(manifest_file, encoding="utf-8", newline="") as f:  # as it is, line endings included
             text = f.read()
-        project = tomli.loads(text).get("project")
+        project = tomlfile.loads(text).get("project")
         was = project.get("requires_chartbook") if isinstance(project, dict) else None
         if not isinstance(was, str) or not was.strip() or not admits_before(was, SINCE):
             return None
@@ -948,7 +949,7 @@ def write_lock(lock: Lock, path: Union[str, Path]) -> bool:
     try:
         if path.read_text(encoding="utf-8") == text:
             return False
-    except OSError:
+    except (OSError, UnicodeError):  # not there; or not text that this could have written
         pass
     # A name of its own, so that two pins at once do not write over each
     # other's half-written file and then rename it away

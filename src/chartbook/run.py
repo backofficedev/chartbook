@@ -305,6 +305,22 @@ def kept_missing(directory: Union[str, Path], store: Optional[Store] = None) -> 
     return held
 
 
+def in_its_folder(folder: Union[str, Path]) -> str:
+    """`` --project-dir FOLDER`` for a pipeline that is not in the folder the command was typed in, to follow a command a message names; else empty.
+
+    Quoted as this system's shell takes it, as the list of what is not in
+    a store quotes a folder, so that the command can be pasted.
+    """
+    from chartbook.missing import _quoted
+
+    try:
+        if os.path.samefile(folder, Path.cwd()):  # however either is spelled
+            return ""
+    except OSError:
+        pass
+    return " --project-dir " + _quoted(folder)
+
+
 class RunError(Exception):
     """Raised when the pipelines to run cannot be put in an order, or found."""
 
@@ -1588,11 +1604,14 @@ def run(
             from chartbook import missing
 
             them = "them" if len(said) > 1 else "it"
-            # An upstream's own are put back from its own folder
-            restore = (["chartbook restore"] if own else []) + [
+            # An upstream's own are put back from its own folder; and the pipeline asked for is named
+            # by its folder where the run was typed somewhere else (--project-dir), so that each line
+            # can be typed where the run was
+            there = in_its_folder(here)
+            restore = ([f"chartbook restore{there}"] if own else []) + [
                 f"chartbook restore --project-dir {missing._quoted(folder)}" for folder in upstream_folders
             ]
-            again = f"{remake_command} --upstream" if upstream else remake_command
+            again = (f"{remake_command} --upstream" if upstream else remake_command) + there
             lines = [f"\n  {command}{' ' * max(1, 28 - len(command))}puts {them} back" for command in restore]
             raise RunError(
                 "\n".join(said)

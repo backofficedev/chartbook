@@ -9,8 +9,7 @@ import warnings
 from dataclasses import dataclass
 from pathlib import Path
 
-import tomli
-
+from chartbook import tomlfile
 from chartbook.store import (FolderStore, ObjectNotFoundError, ReadOnlyStoreError, StoreError, StoreNotAvailableError,
                             StoreUnreachableError, store_for_url)
 
@@ -112,8 +111,7 @@ class Stores:
             path /= "catalog.toml"
         raw = {}
         if path and path.is_file():
-            with path.open("rb") as stream:
-                raw = tomli.load(stream)
+            raw = tomlfile.read(path)
         if path and path.name == "chartbook.toml" and (raw.get("project", {}).get("type") == "catalog" or "pipelines" in raw):
             raise ValueError(f"{path} is an old catalog. Run `chartbook catalog migrate`.")
         definitions = raw.get("stores", {})
@@ -594,7 +592,7 @@ def with_dependencies(folder, store=None):
         from chartbook.store import default_store
         return store if store is not None else default_store()
     base = store if store is not None else Stores.configured()
-    raw = tomli.loads((folder / "chartbook.toml").read_text(encoding="utf-8"))
+    raw = tomlfile.read(folder / "chartbook.toml")
     deps = raw.get("dependencies")
     if not isinstance(deps, dict):
         return base
