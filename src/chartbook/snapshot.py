@@ -4433,9 +4433,9 @@ def _put_in_place(temporary: Path, target: Path) -> bool:
     does. Elsewhere a second name is made for the file (a hard link),
     which the system refuses where the name is taken, and the temporary
     name is then removed. Where a disk has no second names (exFAT, some
-    network and synced folders), the name is taken first, by making an
-    empty file that must not be there, and the whole file is then
-    renamed over that empty one of this process's own.
+    network and synced folders), the whole file is renamed into place
+    where nothing is there the moment before: at no moment is anything
+    but the whole file at *target*.
 
     :returns: False where something is at *target*, which stays: the
         file under its temporary name is the caller's to remove.
@@ -4458,19 +4458,14 @@ def _put_in_place(temporary: Path, target: Path) -> bool:
     except FileExistsError:
         return False
     except (OSError, NotImplementedError, AttributeError):
-        # No second name can be made here: the name is taken first, then the whole file is moved over what took it
-        try:
-            descriptor = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666)
-        except FileExistsError:
+        # No second name can be made here: the whole file is renamed into place where nothing is there. Taking the name
+        # first with an empty file left that empty file at the path when the restore was killed between the two, and
+        # every command took it for the asset. What is left is a file put there between the look and the rename, which
+        # this rename would replace: in practice a second restore of the same bytes in the same instant, which loses
+        # nothing
+        if os.path.lexists(target):
             return False
-        try:
-            os.close(descriptor)
-            os.replace(temporary, target)
-        except BaseException:
-            with contextlib.suppress(OSError):
-                if os.path.getsize(target) == 0:
-                    os.unlink(target)  # this process's own, and empty: never left for the file
-            raise
+        os.replace(temporary, target)
         return True
     with contextlib.suppress(OSError):
         os.unlink(temporary)

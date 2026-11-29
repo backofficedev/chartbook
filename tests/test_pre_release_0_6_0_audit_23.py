@@ -822,3 +822,45 @@ class TestAudit23ManyFilesIntoAFolderThatIsThere:
         assert taken.read_bytes() == b"what another restore is writing" and said.arriving == [taken]
         assert {name: data for name, data in _files_under(shards).items() if not hashing.is_arriving(name)} == SHARDS
         assert _arriving_left(clone) == [taken.relative_to(clone).as_posix()]
+
+
+class TestAudit23WhereADiskHasNoHardLinks:
+    """Where no hard link can be made, the name was taken first by an empty file and the whole file moved over it: a restore killed between the two left an empty file at the path, which every command took for the asset, and a snapshot recorded."""
+
+    @pytest.fixture
+    def no_links(self, monkeypatch):
+        import errno
+        import sys
+
+        if sys.platform == "win32":
+            pytest.skip("a rename refuses a name that is taken there, and no second name is made")
+
+        def no_link(source, target, **kwargs):
+            raise OSError(errno.ENOTSUP, "Operation not supported")
+
+        monkeypatch.setattr(os, "link", no_link)
+
+    def test_nothing_but_the_whole_file_is_ever_at_its_path(self, clone, store, monkeypatch, no_links):
+        real, seen = os.replace, []
+
+        def killed_here_would_leave(source, target, *args, **kwargs):
+            # A kill at this moment leaves at the path whatever is there now
+            if str(target).startswith(str(clone / "_data")):
+                seen.append((Path(target).name, os.path.lexists(target)))
+            return real(source, target, *args, **kwargs)
+
+        monkeypatch.setattr(os, "replace", killed_here_would_leave)
+        said = snapshot.restore(clone, store=store)
+        monkeypatch.undo()
+        assert {name for name, *_ in said.put_back} == {"file/embeddings", "file/shards", "parts"}
+        assert ("embeddings.bin", False) in seen and not any(there for _, there in seen)
+        assert (clone / "_data" / "embeddings.bin").read_bytes() == EMBEDDINGS
+        assert _files_under(clone / "_data" / "shards") == SHARDS and _arriving_left(clone) == []
+
+    def test_a_file_that_is_there_is_not_written_over(self, clone, store, no_links):
+        data = clone / "_data"
+        data.mkdir()
+        (data / "embeddings.bin").write_bytes(b"my own work")
+        said = snapshot.restore(clone, ["file/embeddings"], store=store)
+        assert said.put_back == [] and (data / "embeddings.bin").read_bytes() == b"my own work"
+        assert _arriving_left(clone) == []
