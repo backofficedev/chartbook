@@ -7,6 +7,61 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+What a review found before 0.6.0 was published, and fixed. Three of these could lose a file or a snapshot; they are first.
+
+### Fixed — three ways a file or a snapshot could be lost
+
+- **With several stores in the catalog, a lockfile's note is no longer dropped from a store that does not show the pin just now.** A pin or a read made while one store's record of a pinned snapshot could not be read (a sync in progress, a file held open) removed this lockfile's note from that store, and the next `chartbook store gc` there removed the snapshot the lockfile still pinned. A note now leaves a store only when the store shows that what it kept is no longer pinned. A note that names nothing a store holds may stay there (after `chartbook store move`, say): it keeps nothing, and `chartbook store gc --forget-note` removes it.
+- **`chartbook catalog build` and `chartbook docs build` remove no file they did not write.** A `docs/`, `_docs/` or `_docs_src/` that holds anything but a ChartBook site or build tree stops the build before it changes anything, naming the folder and what it found; before, a catalog whose `catalog.toml` sat beside a hand-written `docs/` had that folder emptied without a question, `-f` or no. Each folder a build fills now carries a `.chartbook-built` file, and a site or a build tree of an earlier version is still known for one.
+- **`chartbook publish` never stages over the project.** `--publish-dir FOLDER` stages into `FOLDER/<pipeline id>`, so `--publish-dir ..` in a pipeline named after its folder was the project itself, and its `dodo.py` and `chartbook.toml` were overwritten. Such a target is refused before a file is written. The `chartbook.toml` it stages no longer carries `site_url = "file:///Users/…"`, a path of the publisher's disk.
+
+### Fixed — `chartbook restore` puts an asset back whole or not at all
+
+Stopped part way (Ctrl-C, a kill), it left a cut-off file, or some of a folder's files, at the declared path, and the next `restore`, `run` and `snapshot` took that for the asset. A file is now written beside its path as `._<name>.restoring` and renamed into place once whole, and a folder's or a glob's files arrive together. Interrupted, run the command again.
+
+### Fixed — several stores, and a store that is away
+
+- **`chartbook pin --update` does not move a pin back.** With a store of the catalog unreachable (a drive not mounted), the update took the newest snapshot among the stores it could reach, which could be older than the one pinned, and wrote the lockfile. It now leaves that pin, names the store and what to run once it is back, and exits 1; a snapshot newer than the pin is still taken.
+- **`chartbook store move` refuses while a store of the catalog cannot be reached.** It passed over such a store, said `Moved 0 snapshot(s)`, and rerouted the pipeline all the same. A snapshot that several stores hold is counted once.
+- **A message that sends you to `chartbook store migrate` names the store** where the catalog has several: `chartbook store migrate --store NAME`. Typed bare there, the command said only `Select a store with --store NAME`; it now lists the stores that have something to move, with the command for each.
+- **`chartbook snapshot` says first when its store takes no snapshot** (one ChartBook 0.5 laid out, a read-only one, one that cannot be reached). It used to say to build with `chartbook run`, and only after the build that the store must be moved.
+- **`chartbook store add NAME ./folder` reads the folder from where the command is typed,** and writes it to the catalog absolute; it read it against `~/.chartbook`. **`chartbook store export --to`** a folder inside the store is refused, as `store import` refuses the store it goes into.
+
+### Fixed — links
+
+- **A build that read through `chartbook.links.toml` is no snapshot's.** Deleting the file, as the message said, and typing `chartbook snapshot` made a snapshot of files built from another pipeline's working folder, under the lineage of the pin. The run's note now says which links the build read through, and the snapshot is refused, with the file there or deleted, until `chartbook run` has built without it.
+- **`chartbook run` builds with a link in place for a dependency that has no snapshot yet,** which is what a link is for; it stopped with `cannot be built yet`. Its pin step says which dependencies the build reads from working folders, and the run ends by saying that such a build is not one to snapshot.
+- **The `chartbook link` command a failed read prints works when pasted:** it names the folder's own ID, where it printed the dependency's key. `chartbook link` says plainly when a folder holds no pipeline, and refuses a link to a pipeline this one does not depend on, or to itself.
+
+### Fixed — a table's rows
+
+- **A folder of parquet files that the reader does not read as one table has no rows hash.** Where a later file had a column the first lacked, the hash left the column out: a table kept as a file a day, with a column added part-way, was called "the same rows, in other bytes" after that column changed. `chartbook snapshot` says `rows not hashed:` for such a table, naming the two files; a pin of it is met by the same file only.
+- **A Hive key of times of day (`k=10:00:00/`) is text under every polars.** Polars 2.2 began to read it as a time, where earlier versions failed and ChartBook fell back to text, so `data.load`, `data.sql` and the rows hash of such a table went by the installed polars, and a pin's rows made on one machine were not met on another. This repository's lockfile now takes polars 2.2, which a new install gets.
+- **Two dataframes (or charts, notebooks, notes, models, files) in one `chartbook.toml` whose names differ only in letter case are refused,** naming both. On macOS and Windows they were one file in a snapshot and one page in a site: the snapshot failed with a message of the store's insides, and the site kept one of the two without a word.
+- `1 row before` and `1 more period`, where it said `1 rows` and `1 more periods`.
+
+### Fixed — the catalog and a pipeline's site
+
+- **A pipeline whose newest snapshot has no index no longer looks empty.** Where `chartbook snapshot` said `index not recorded`, or a synced folder had not brought the index yet, the catalog and `chartbook ls` said each asset was "not in its pipeline's newest snapshot" while `chartbook pin --update` took it from that snapshot. They now say that the index is missing, list the assets by ID, and show each from the newest snapshot that describes it.
+- **A repository with no remote can be chosen by its first commit.** Such a repository is told from another by its first commit, so an amended first commit, a new `git init`, or a second folder of the same name made a second repository under one ID, and `chartbook ls` and `chartbook catalog build` stopped with advice (`repository = "URL"`) it could not follow. The message now prints a `first_commit = "…"` line for each, which `catalog.toml` and a `[dependencies]` entry take, and `chartbook snapshot` says when it happens.
+- **`[notes.charts]` is refused when the manifest is read.** Its page would be the site's own list of charts, and the note was left out of the site without a word.
+- **A project's `name`, `maintainer` and `copyright` take letters of any script (Jiří Novák, Łukasz, 金利) and the copyright sign,** as the reference said they did. `chartbook init` and `chartbook catalog init --title` refuse a name the site would refuse, and `chartbook run --check` reports one, where the first `chartbook docs build` used to. A version whose site cannot be built says the build's own error, with the field, once.
+- On macOS and Windows, a catalog over two pipelines whose IDs differ only in letter case no longer removes one pipeline's version sites, and its build says that the two share their pages.
+- A table of no columns has a glimpse; a `|` in a tag, a source or a provider no longer ends its table cell; a MkDocs build with a notebook leaves no `.cache/` in the project.
+
+### Fixed — files as an editor on Windows saves them
+
+- **A `chartbook.toml`, `catalog.toml`, settings file, `chartbook.lock` or `chartbook.links.toml` saved as "UTF-8 with BOM" is read;** it was refused as `not valid TOML … at line 1, column 1`. One saved in another encoding is refused by every command, in one line that names the file and says to save it as UTF-8.
+- **A `.env` that is not UTF-8 text** (Windows PowerShell 5.1's `>` writes UTF-16) **no longer ends every command in the folder, `chartbook --version` among them, in a traceback.** `chartbook.env.get` raises `EnvFileError` on such a file, naming it.
+- **A `git` dependency's files are checked out with the commit's own bytes on every machine.** With `core.autocrlf=true`, which Git for Windows sets, a committed CSV was checked out with `\r\n` and pinned at another hash, so a lockfile made on macOS or Linux was called `lost` on Windows, and the reverse. On a machine that pinned with it on: remove that repository's folders under `checkouts/` and `work/` in `~/.chartbook/git/`, then `chartbook pin --update`, and the hashes of its committed text files move once.
+
+### Fixed — commands that messages print, and help
+
+- `chartbook run --project-dir FOLDER`, stopped because a `keep = true` asset is missing, printed `chartbook restore` and `chartbook run --remake` with no folder; both name it now, as do the commands `chartbook run --check --project-dir FOLDER` suggests.
+- `chartbook get-docs` and `chartbook data get-path`, `get-docs` and `get-docs-path` said a name the catalog has not as Python's repr of the message, the whole of it in quotes.
+- `chartbook store verify`, `path`, `init`, `data get-path` and `data get-docs-path` ran the examples of their `--help` together on one line.
+- The guide "Start from the Full Template" went from `chartbook init` to `git commit` and `chartbook snapshot` without making a repository; it runs `git init` before the first build.
+
 ## [0.6.0] - 2026-11-28
 
 ### Read this first: upgrading from 0.5
@@ -41,7 +96,7 @@ Wrote chartbook.lock.
 In order:
 
 1. Upgrade: `pip install -U chartbook`, or `uv add "chartbook>=0.6.0"` in a uv project, where everyone else then gets it at their next `uv sync`.
-2. Once every machine that uses a store has upgraded, move the store: `chartbook store migrate` (above). Until it is moved, step 3 stops there and names that command.
+2. Once every machine that uses a store has upgraded, move the store: `chartbook store migrate` (above). Where your catalog names several stores, one is moved at a time, by its name: `chartbook store migrate --store NAME`; typed bare there, the command moves nothing and lists the stores that have something to move, with the command for each. Until a store is moved, step 3 stops there and names the command for it.
 3. In each pipeline that others pin: `chartbook run`, and then `chartbook snapshot`. The same commit and the same files make one new snapshot, which records each dataframe's rows, and the command says that is why it was made. The run comes first because a snapshot is now held against what `chartbook run` built (below): with nothing to rebuild it takes a moment. Or `chartbook snapshot --as-is`, which takes the files as they are.
 4. In each pipeline that pins them: `chartbook pin --update`, which says `already pinned`, since no file changed, and then what did: `1 dataframe has its rows pinned now, as well as its file: a build of someone's own that holds the same rows meets the pin.` Commit `chartbook.lock` and `chartbook.toml` together.
 5. A script that ran `chartbook pin --frozen` runs `chartbook pin --check` (below), and one that ran `chartbook update` runs `chartbook pin --update`.
