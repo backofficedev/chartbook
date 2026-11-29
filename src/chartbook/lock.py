@@ -2644,7 +2644,9 @@ def _put_note(store, lock_path: Path, pins: NotePins, machine: Optional[str], *,
     with what the lockfile pins now: a record that a sync has brought part
     of, or that is held open, shows nothing, and ``store gc`` there would
     remove what the note kept. The note goes from a store only where the
-    store shows a pin that the note names and the lockfile holds no more
+    store shows a pin that the note names and the lockfile holds no more,
+    every record of that store can be read, and every pin the lockfile
+    holds now is shown by some store that can be read
     (:func:`chartbook.multi_store.lets_go_of_note`).
 
     :param if_changed: Whether a note that already says this is left as it is.
@@ -2689,11 +2691,12 @@ def _put_note(store, lock_path: Path, pins: NotePins, machine: Optional[str], *,
         if id(one) not in targets:
             if not pins.complete or before is None:
                 continue
-            # A store that shows none of these pins just now (a record a sync has brought part of, a file held
-            # open) may hold one all the same, and `store gc` there keeps what its note names: the note goes
-            # only where the store shows that what it was there for is pinned no more. Otherwise it stays,
-            # with what the lockfile pins now
-            if lets_go_of_note(one, before, merged_hashes, merged_snaps):
+            # A store that shows none of these pins just now (a record a sync has brought part of, or has not
+            # brought yet; a file held open) may hold one all the same, and `store gc` there keeps what its note
+            # names: the note goes only where the store shows that what it was there for is pinned no more, and
+            # every pin the lockfile holds now is shown by some store. Otherwise it stays, with what the
+            # lockfile pins now
+            if lets_go_of_note(one, before, merged_hashes, merged_snaps, among=store):
                 with contextlib.suppress(StoreError, OSError):
                     if one.remove_root(lock_path, machine=machine):
                         wrote = True

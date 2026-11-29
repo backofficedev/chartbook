@@ -50,21 +50,59 @@ def shows_a_pin(store, hashes, snapshots) -> bool:
     return bool(commits) and bool(commits & set(store.snapshot_commits()))
 
 
-def lets_go_of_note(store, before, hashes, snapshots) -> bool:
+def every_pin_is_shown(among, hashes, snapshots) -> bool:
+    """Whether each of these pins is shown now by a store that can be read: each object held, and each snapshot there by its commit and its time.
+
+    Asked of the stores a lockfile's pins are read from (one, or all of a
+    catalog's). A pin that is shown nowhere is in a store that cannot say
+    so just now (a record a sync has brought part of, or has not brought:
+    a lockfile that ``git pull`` brought ahead of the store's sync), and
+    which store that is cannot be told.
+    """
+    from chartbook import snapshot
+    from chartbook.store import StoreError, _snapshot_triple
+
+    try:
+        if not all(among.has(content_hash) for content_hash in hashes):
+            return False
+        wanted = {_snapshot_triple(item)[1:] for item in snapshots}
+        if not wanted:
+            return True
+        found, _ = snapshot.readable_snapshots(among)
+        return wanted <= {(taken.commit, taken.made_at) for taken in found}
+    except (StoreError, snapshot.SnapshotError, OSError, ValueError):
+        return False  # stores that cannot say show nothing
+
+
+def lets_go_of_note(store, before, hashes, snapshots, among=None) -> bool:
     """Whether the note a store holds of a lockfile may be removed, now that the store shows none of what the lockfile pins.
 
-    Only where the store shows why the note was there, and that it is so no
-    more: it holds an object, or a snapshot, that the note names and the
-    lockfile pins no longer (a dependency taken out, a pin moved to a
-    snapshot in another store). A store that shows nothing of the kind is
-    in doubt: what the note keeps there may be in a record that cannot be
-    read just now, or one a sync has not brought back, and ``store gc``
-    would remove it once the note had gone. Its note stays, with what the
-    lockfile pins now.
+    Only where nothing is in doubt, which is three things at once:
+
+    - the store shows why the note was there, and that it is so no more:
+      it holds an object, or a snapshot, that the note names and the
+      lockfile pins no longer (a dependency taken out, a pin moved to a
+      snapshot in another store);
+    - every record of the store can be read: one that cannot (a sync that
+      has not finished, a file held open) may be of a snapshot the
+      lockfile pins;
+    - every pin the lockfile holds now is shown by some store that can be
+      read (:func:`every_pin_is_shown`). One that is shown nowhere may be
+      in this store, in a record that has not arrived: a lockfile ``git
+      pull`` brought, whose pin moved to a snapshot the store's sync has
+      not brought yet, beside the one it moved from, which the store does
+      show.
+
+    Otherwise the note stays, with what the lockfile pins now: ``store
+    gc`` there keeps what a note names, and would remove a pinned snapshot
+    once its note had gone.
 
     :param before: The note the store holds (:class:`chartbook.store.Root`).
     :param hashes, snapshots: What the lockfile pins now.
+    :param among: The stores the lockfile's pins are read from: a catalog's
+        (:class:`Stores`); the store itself by default.
     """
+    from chartbook import snapshot
     from chartbook.store import StoreError, _snapshot_triple
 
     held = {_snapshot_triple(item)[1:] for item in snapshots}
@@ -73,9 +111,13 @@ def lets_go_of_note(store, before, hashes, snapshots) -> bool:
     if not gone_hashes and not gone_snapshots:
         return False
     try:
-        return shows_a_pin(store, gone_hashes, gone_snapshots)
-    except (StoreError, OSError):
+        if not shows_a_pin(store, gone_hashes, gone_snapshots):
+            return False
+        if snapshot.readable_snapshots(store)[1]:
+            return False
+    except (StoreError, snapshot.SnapshotError, OSError, ValueError):
         return False  # a store that cannot say is in doubt
+    return every_pin_is_shown(store if among is None else among, hashes, snapshots)
 
 
 class Stores:
@@ -448,7 +490,7 @@ class Stores:
                 continue  # a note that cannot be read is left as it is
             if before is None:
                 continue
-            (go if lets_go_of_note(entry.store, before, hashes, snapshots) else stay).append(entry)
+            (go if lets_go_of_note(entry.store, before, hashes, snapshots, among=self) else stay).append(entry)
         return stay, go
 
     def writable_stores(self):

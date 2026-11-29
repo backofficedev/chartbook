@@ -444,3 +444,106 @@ class TestAudit19StoreHelpKeepsItsExamplesOnTheirOwnLines:
         shown = [line.strip() for line in _run("store", "verify", "--help").output.splitlines()]
         assert "chartbook store verify" in shown
         assert "CHARTBOOK_STORE=/shared/store chartbook store verify" in shown
+
+
+LATEST = "2020-03-01T00:00:00Z"
+
+
+def _note_in(store_folder: Path, lockfile: Path) -> bool:
+    return FolderStore(store_folder).root_of(lockfile) is not None
+
+
+class TestAudit19ANoteStaysWhileAPinIsShownNowhere:
+    """The review of the first fix: the note still went where the store showed a pin the lockfile had dropped, though a pin it holds now was shown by no store."""
+
+    @pytest.mark.parametrize("how", ["half there", "not there"])
+    def test_a_lockfile_pulled_ahead_of_the_stores_sync_keeps_its_note(self, tmp_path, monkeypatch, how):
+        """``git pull`` brings a lockfile whose pin moved to a snapshot the store's sync has not brought: the one it moved from is shown, the one it holds is not."""
+        local, team = tmp_path / "local", tmp_path / "team"
+        team.mkdir()
+        _catalog(tmp_path, monkeypatch, {"default": {"url": str(local)}, "team": {"url": str(team), "pipelines": ["acme/prodb"]}})
+        proda = _pipeline(tmp_path / "proda", "acme/proda", rows=11)
+        prodb = _pipeline(tmp_path / "prodb", "acme/prodb", rows=12)
+        snapshot.make(proda, made_at=LONG_AGO)
+        snapshot.make(prodb, made_at=LONG_AGO)
+        consumer = _consumer(tmp_path / "cons", {"acme/proda": "", "acme/prodb": ""})
+        lockfile = consumer / "chartbook.lock"
+        assert _run("pin", "--project-dir", str(consumer)).exit_code == 0
+        at_first = lockfile.read_bytes()
+        _built_again(prodb, 22)
+        second = snapshot.make(prodb, made_at=LATER, complete=True).snapshot
+        assert _run("pin", "--update", "--project-dir", str(consumer)).exit_code == 0
+        at_second = lockfile.read_bytes()  # what a colleague commits
+        lockfile.write_bytes(at_first)  # this machine, before it pulls: its lockfile and its note are at the first
+        assert _run("pin", "--project-dir", str(consumer)).exit_code == 0
+        _built_again(prodb, 32)
+        snapshot.make(prodb, made_at=LATEST, complete=True)  # and the pipeline has moved on since
+        assert _note_in(team, lockfile)
+        monkeypatch.chdir(consumer)
+        lockfile.write_bytes(at_second)  # git pull
+        with _NotShown(second.path, how):
+            assert _run("path", "proda:dataframe_0").exit_code == 0
+            assert _note_in(team, lockfile), "the note went from the team store while the pin it holds now is shown nowhere"
+        assert _pinned(consumer, "acme/prodb") == (second.commit, second.made_at)
+        cleared = _run("store", "gc", "--yes")
+        assert cleared.exit_code == 0, cleared.output
+        assert second.path.is_file(), cleared.output
+        assert _run("pin", "--check").exit_code == 0
+
+    @pytest.mark.parametrize("how", ["half there", "not there"])
+    def test_one_dependency_taken_out_while_anothers_record_is_not_shown(self, tmp_path, monkeypatch, how):
+        """Two pins in the team store: the store shows the one that was dropped, and not, just then, the one that is still held."""
+        local, team = tmp_path / "local", tmp_path / "team"
+        team.mkdir()
+        _catalog(tmp_path, monkeypatch, {"default": {"url": str(local)}, "team": {"url": str(team), "pipelines": ["acme/prodb", "acme/prodc"]}})
+        folders = {name: _pipeline(tmp_path / name, f"acme/{name}", rows=rows) for name, rows in (("proda", 11), ("prodb", 12), ("prodc", 13))}
+        held = {name: snapshot.make(folder, made_at=LONG_AGO).snapshot for name, folder in folders.items()}
+        consumer = _consumer(tmp_path / "cons", {f"acme/{name}": f"../{name}" for name in folders})
+        lockfile = consumer / "chartbook.lock"
+        assert _run("pin", "--project-dir", str(consumer)).exit_code == 0
+        for rows, folder in enumerate(folders.values(), start=21):
+            _built_again(folder, rows)
+            snapshot.make(folder, made_at=LATER, complete=True)
+        raw = _manifest(consumer)
+        del raw["dependencies"]["acme/prodc"]
+        _write_manifest(consumer, raw)
+        commit_pipeline(consumer)
+        with _NotShown(held["prodb"].path, how):
+            _run("pin", "--project-dir", str(consumer))
+            assert _note_in(team, lockfile)
+        cleared = _run("store", "gc", "--yes")
+        assert cleared.exit_code == 0, cleared.output
+        assert held["prodb"].path.is_file(), cleared.output
+        assert not held["prodc"].path.is_file()  # what was dropped goes, as it should
+        assert _run("pin", "--check", "--project-dir", str(consumer)).exit_code == 0
+
+    def test_a_store_with_a_record_it_cannot_read_keeps_its_note_though_another_store_shows_every_pin(self, tmp_path, monkeypatch):
+        """A pipeline kept in two stores: the other store shows the pin, and this one's copy of it cannot be read just then. Its note stays, and gc there keeps its copy."""
+        local, team = tmp_path / "local", tmp_path / "team"
+        team.mkdir()
+        _catalog(tmp_path, monkeypatch, {
+            "default": {"url": str(local), "pipelines": ["acme/prodb"]},
+            "team": {"url": str(team), "pipelines": ["acme/prodb", "acme/prodc"]},
+        })
+        prodb = _pipeline(tmp_path / "prodb", "acme/prodb", rows=12)
+        prodc = _pipeline(tmp_path / "prodc", "acme/prodc", rows=13)
+        pinned = snapshot.make(prodb, made_at=LONG_AGO).snapshot
+        snapshot.make(prodc, made_at=LONG_AGO)
+        (theirs,) = [taken for taken in snapshot.all_snapshots(FolderStore(team)) if taken.pipeline == "acme/prodb"]
+        assert theirs.same_moment(pinned.commit, pinned.made_at)
+        consumer = _consumer(tmp_path / "cons", {"acme/prodb": "../prodb", "acme/prodc": "../prodc"})
+        lockfile = consumer / "chartbook.lock"
+        assert _run("pin", "--project-dir", str(consumer)).exit_code == 0
+        for rows, folder in ((22, prodb), (23, prodc)):
+            _built_again(folder, rows)
+            snapshot.make(folder, made_at=LATER, complete=True)
+        raw = _manifest(consumer)
+        del raw["dependencies"]["acme/prodc"]
+        _write_manifest(consumer, raw)
+        commit_pipeline(consumer)
+        with _NotShown(theirs.path, "half there"):
+            assert _run("pin", "--project-dir", str(consumer)).exit_code == 0  # every pin is read from the other store
+            assert _note_in(team, lockfile)
+        cleared = _run("store", "gc", "--yes")
+        assert cleared.exit_code == 0, cleared.output
+        assert theirs.path.is_file(), cleared.output
