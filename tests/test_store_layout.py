@@ -621,7 +621,7 @@ class TestRemovingASnapshot:
         assert plan.freed_bytes == own and plan.copies_bytes > 0
         result = CliRunner().invoke(main, ["store", "gc", "--yes"])
         assert result.exit_code == 0, result.output
-        assert result.output.splitlines()[-1] == f"Removed 1 snapshot(s) and {len(only_its)} object(s), {_format_bytes(own)}."
+        assert result.output.splitlines()[-1] == f"Moved 1 snapshot(s) and {len(only_its)} object(s), {_format_bytes(own)}, to the store's trash for 30 days: `chartbook store gc --undo` puts them back."
         assert not gone.exists()
         assert _folders(store.root / "snapshots" / "acme+rates") == [_folder_of(second).name]
         assert not list(store.root.rglob("CLEARED.txt"))
@@ -1669,7 +1669,7 @@ class TestAPipelineNamedAsACommitIs:
         assert _folder_of(first).parent == store.root / "snapshots" / name
         result = CliRunner().invoke(main, ["store", "gc", "--yes"])
         assert result.exit_code == 0, result.output
-        assert result.output.splitlines()[-1].startswith("Removed 1 snapshot(s) and ")
+        assert result.output.splitlines()[-1].startswith("Moved 1 snapshot(s) and ")
         assert snapshot.all_snapshots(FolderStore(store.root)) == [second]
 
     def test_a_store_of_0_2_is_still_asked(self, work):

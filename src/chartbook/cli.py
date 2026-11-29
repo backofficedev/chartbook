@@ -4937,6 +4937,9 @@ def store_info(store_name):
                         if len(configured.entries) > 1:
                             clearable = clearable.replace("`chartbook store gc`", f"`chartbook store gc --store {entry.name}`", 1)
                         click.echo(f"  {clearable}")
+                    in_trash = _trash_said(entry.store)
+                    if in_trash:
+                        click.echo(f"  {in_trash}")
                 if entry.pipelines:
                     click.echo("  Routed: " + ", ".join(entry.pipelines))
             if refused:
@@ -5011,6 +5014,29 @@ def store_info(store_name):
             clearable = None
         if clearable:
             click.echo(clearable)
+        in_trash = _trash_said(the_store)
+        if in_trash:
+            click.echo(in_trash)
+
+
+def _trash_said(the_store) -> "str | None":
+    """In one line, what the store's trash holds, for `store info`; None where it holds nothing, or cannot be read."""
+    from chartbook.snapshot import TRASH_DAYS
+    from chartbook.store import FolderStore
+
+    if not isinstance(the_store, FolderStore):
+        return None
+    try:
+        runs = the_store.trash_runs()
+        if not runs:
+            return None
+        size = sum(run.size()[1] for run in runs)
+    except OSError:
+        return None
+    return (
+        f"Trash: {len(runs)} run(s) of `chartbook store gc`, {_format_bytes(size)}, kept {TRASH_DAYS} days each; "
+        f"`chartbook store gc --undo` puts the last one back."
+    )
 
 
 def _what_gc_would_clear(the_store, pipeline: "str | None" = None) -> "str | None":
@@ -5850,8 +5876,13 @@ def _format_bytes(size):
 
 
 @store.command("gc")
-@click.option("--dry-run", is_flag=True, help="List what would be removed, and remove nothing")
+@click.option("--dry-run", is_flag=True, help="List what would be removed (or, with --undo, put back), and change nothing")
 @click.option("--yes", "-y", is_flag=True, help="Do not ask")
+@click.option(
+    "--undo",
+    is_flag=True,
+    help="Put back what the last run of `chartbook store gc` moved to the store's trash; a second --undo puts back the run before",
+)
 @click.option(
     "--forget-missing",
     is_flag=True,
@@ -5880,8 +5911,17 @@ def _format_bytes(size):
     is_flag=True,
     help="Let names keep nothing: no snapshot is kept for a git tag or branch, or for a model label",
 )
-def store_gc(dry_run, yes, forget_missing, forget_note=None, keep_days=None, keep_lineage=False, aggressive=False):
-    """Remove from the store what nothing needs any more.
+def store_gc(dry_run, yes, forget_missing, forget_note=None, keep_days=None, keep_lineage=False, aggressive=False, undo=False):
+    """Remove from the store what nothing needs any more, into its trash for 30 days.
+
+    Nothing is removed for good at once. What gc removes (snapshots,
+    objects, the notes it forgets) is moved, by rename, into the store's
+    trash, _chartbook/trash/, one folder for each run, and stays there for
+    30 days: `chartbook store gc --undo` puts the last run back, and a
+    second --undo the run before. Each gc after that empties the runs older
+    than 30 days for good, and says what that freed; only then is the
+    space free on the disk. Nothing reads from the trash: a snapshot in it
+    is not listed, pinned or read.
 
     The store is shared by every project of yours. Two things keep what is
     in it. A lockfile: each `chartbook pin` and `chartbook pin --update` notes
@@ -5959,12 +5999,31 @@ def store_gc(dry_run, yes, forget_missing, forget_note=None, keep_days=None, kee
         chartbook store gc --forget-note abcdef0123456789abcdef0123456789.json --dry-run
         chartbook store gc --keep-lineage
         chartbook store gc --aggressive --keep-days 0
+        chartbook store gc --undo
     """
     from chartbook import lock
     from chartbook import snapshot as snapshots
     from chartbook.store import StoreError, default_store
 
+    if undo:
+        given = [name for name, on in (
+            ("--forget-missing", forget_missing), ("--forget-note", forget_note), ("--keep-days", keep_days is not None),
+            ("--keep-lineage", keep_lineage), ("--aggressive", aggressive),
+        ) if on]
+        if given:
+            raise click.UsageError(f"--undo puts back the last run of gc, and takes --dry-run and --store alone, not {', '.join(given)}.")
+        _undo_gc(dry_run)
+        return
     days = keep_days if keep_days is not None else snapshots.KEEP_DAYS
+    # What the trash's record says ran: the command as typed, but for the store it ran in
+    command = " ".join(
+        ["chartbook store gc"]
+        + [flag for flag, on in (("--yes", yes), ("--forget-missing", forget_missing)) if on]
+        + ([f"--forget-note {forget_note}"] if forget_note else [])
+        + ([f"--keep-days {keep_days:g}"] if keep_days is not None else [])
+        + [flag for flag, on in (("--keep-lineage", keep_lineage), ("--aggressive", aggressive)) if on]
+    )
+    trash_run = None
     pending = None
     forgotten = False
     try:
@@ -6029,8 +6088,7 @@ def store_gc(dry_run, yes, forget_missing, forget_note=None, keep_days=None, kee
         forgotten = True
 
     def _say_removed(snapshots: int, objects: int, pinned: int, size: int) -> None:
-        by_pins = f", {pinned} snapshot(s) a pin made from a repository" if pinned else ""
-        click.echo(f"Removed {snapshots} snapshot(s){by_pins} and {objects} object(s), {_format_bytes(size)}.")
+        click.echo(_moved_to_trash(snapshots, objects, pinned, size, trash_run))
 
     def _say_note_stayed(error: BaseException) -> None:
         """The removals are done, and forgetting the note failed: say both, and where the note still is."""
@@ -6043,7 +6101,14 @@ def store_gc(dry_run, yes, forget_missing, forget_note=None, keep_days=None, kee
             )
 
     def carry_out():
-        """Remove what the plan says to, and say what could not be removed, if anything could not."""
+        """Empty the trash of the runs past their days, then move what the plan says to into the trash, and say what could not be moved, if anything could not."""
+        nonlocal trash_run
+        with _trash_run_of(the_store, command) as run:
+            trash_run = run
+            _empty_trash(the_store, dry_run=False)
+            return _carry_out()
+
+    def _carry_out():
         try:
             done = lock.carry_out_gc(plan, the_store)
         except lock.GcError as e:
@@ -6164,10 +6229,17 @@ def store_gc(dry_run, yes, forget_missing, forget_note=None, keep_days=None, kee
         )
     say_held_back(plan.held_back, plan.snapshots_kept + plan.pinned_kept, plan.not_intact)
 
+    if dry_run:
+        _empty_trash(the_store, dry_run=True)
     if not plan.delete and not plan.snapshots_delete and not plan.pinned_delete and not plan.unused:
         click.echo("Nothing to remove.")
         if not dry_run:
             carry_out()  # forgets the missing, if asked to
+            if trash_run is not None and trash_run.moved:
+                click.echo(
+                    f"The note(s) it forgot are in the store's trash for {snapshots.TRASH_DAYS} days: "
+                    f"`chartbook store gc --undo` puts them back."
+                )
         return
 
     # The size of what goes: the objects nothing names and, with a snapshot's folder, its own copies of
@@ -6237,8 +6309,94 @@ def store_gc(dry_run, yes, forget_missing, forget_note=None, keep_days=None, kee
     say_held_back(
         {pipeline: held for pipeline, held in done.held_back.items() if pipeline not in plan.held_back}, done.kept, done.not_intact
     )
-    by_pins = f", {done.pinned} snapshot(s) a pin made from a repository" if done.pinned else ""
-    click.echo(f"Removed {done.snapshots} snapshot(s){by_pins} and {done.objects} object(s), {_format_bytes(done.freed_bytes)}.")
+    click.echo(_moved_to_trash(done.snapshots, done.objects, done.pinned, done.freed_bytes, trash_run))
+
+
+def _moved_to_trash(snapshots: int, objects: int, pinned: int, size: int, run) -> str:
+    """The last line of a `store gc` that moved what it removed into the store's trash: how much, and that nothing of it is freed yet."""
+    from chartbook.snapshot import TRASH_DAYS
+
+    by_pins = f", {pinned} snapshot(s) a pin made from a repository" if pinned else ""
+    said = f"Moved {snapshots} snapshot(s){by_pins} and {objects} object(s), {_format_bytes(size)}"
+    if run is None or not run.moved:
+        return said + "."
+    return f"{said}, to the store's trash for {TRASH_DAYS} days: `chartbook store gc --undo` puts them back."
+
+
+def _trash_run_of(the_store, command: str):
+    """The run of the store's trash that a `store gc` moves what it removes into: a store in a folder's; a block that yields None for any other."""
+    import contextlib
+
+    from chartbook.store import FolderStore
+
+    if isinstance(the_store, FolderStore):
+        return the_store.trashing(command)
+    return contextlib.nullcontext(None)
+
+
+def _empty_trash(the_store, dry_run: bool) -> None:
+    """Empty for good the trash runs past their days, as a `store gc` does first, and say how much that freed; with *dry_run*, say what it would."""
+    from chartbook.snapshot import TRASH_DAYS
+    from chartbook.store import FolderStore
+
+    if not isinstance(the_store, FolderStore):
+        return
+    try:
+        emptied = the_store.empty_trash(dry_run=dry_run)
+    except OSError as error:
+        click.echo(
+            click.style("Warning: ", fg="yellow", bold=True)
+            + f"the store's trash, {the_store._shown(the_store.trash_path())}, could not be emptied of every run older "
+            f"than {TRASH_DAYS} days: {error.strerror or error}. The next `chartbook store gc` tries again.",
+            err=True,
+        )
+        return
+    if not emptied:
+        return
+    size = _format_bytes(sum(size for _, _, size in emptied))
+    if dry_run:
+        click.echo(f"Would empty {len(emptied)} gc run(s) older than {TRASH_DAYS} days from the store's trash, for good: {size}.")
+    else:
+        click.echo(f"Emptied {len(emptied)} gc run(s) older than {TRASH_DAYS} days from the store's trash, for good: {size} freed.")
+
+
+def _undo_gc(dry_run: bool) -> None:
+    """Put back the last run of `store gc` in the store's trash, and say what was put back (`chartbook store gc --undo`)."""
+    from chartbook.store import FolderStore, StoreError, TrashTakenError, default_store
+
+    verb = "Would put back" if dry_run else "Put back"
+    try:
+        the_store = default_store()
+        if not isinstance(the_store, FolderStore):
+            raise StoreError(f"The store at {the_store} is not a store in a folder, and has no trash: `store gc` removes nothing from it.")
+        put = the_store.undo_trash(dry_run=dry_run)
+    except TrashTakenError as e:
+        click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
+        raise SystemExit(1)
+    except (StoreError, OSError) as e:
+        click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
+        click.echo(
+            "What was put back before this stays put back, and the rest of the run is still in the trash: "
+            "`chartbook store gc --undo` again puts it back.",
+            err=True,
+        )
+        raise SystemExit(1)
+    if put is None:
+        click.echo("Nothing to put back: the store's trash holds no run of `chartbook store gc`.")
+        return
+    from chartbook.store import _trash_when
+
+    where = f" on {_printable(put.run.host)}" if put.run.host else ""
+    by = f" ({_printable(put.run.command)})" if put.run.command else ""
+    click.echo(
+        f"{verb} the gc run of {_trash_when(put.run.ran_at)}{where}{by}: {put.snapshots} snapshot(s), "
+        f"{put.objects} object(s) no pipeline owns and {put.notes} note(s) of lockfiles; {put.files} file(s), "
+        f"{_format_bytes(put.size_bytes)}."
+    )
+    if put.before:
+        click.echo(
+            f"{put.before} earlier run(s) of gc are in the trash: `chartbook store gc --undo` again puts back the one before."
+        )
 
 @main.command()
 @click.option(

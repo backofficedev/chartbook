@@ -1165,7 +1165,7 @@ class TestCommands:
         assert garbage.has(HELLO)
 
         result = self._run("store", "gc", input="y\n")
-        assert "Removed 0 snapshot(s), 1 snapshot(s) a pin made from a repository and 1 object(s), 33 bytes." in result.output
+        assert "Moved 0 snapshot(s), 1 snapshot(s) a pin made from a repository and 1 object(s), 33 bytes, to the store's trash for 30 days: `chartbook store gc --undo` puts them back." in result.output
         assert not garbage.has(HELLO)
 
     def test_gc_with_no_answer_removes_nothing(self, garbage):
@@ -1177,7 +1177,7 @@ class TestCommands:
         result = self._run("store", "gc", "--yes")
         assert result.exit_code == 0, result.output
         assert "Remove them?" not in result.output
-        assert "Removed 0 snapshot(s), 1 snapshot(s) a pin made from a repository and 1 object(s), 33 bytes." in result.output
+        assert "Moved 0 snapshot(s), 1 snapshot(s) a pin made from a repository and 1 object(s), 33 bytes, to the store's trash for 30 days: `chartbook store gc --undo` puts them back." in result.output
         assert not garbage.has(HELLO)
         assert "Nothing to remove." in self._run("store", "gc").output
 
@@ -1196,7 +1196,7 @@ class TestCommands:
 
         result = self._run("store", "gc", "--yes", "--forget-missing")
         assert f"  {downstream / LOCK_FILE}  (not found; forgotten)" in result.output
-        assert "Removed 0 snapshot(s), 1 snapshot(s) a pin made from a repository and 3 object(s)" in result.output
+        assert "Moved 0 snapshot(s), 1 snapshot(s) a pin made from a repository and 3 object(s)" in result.output
         assert list(garbage.hashes()) == [] and garbage.roots() == []
 
     def test_gc_stops_at_a_lockfile_it_cannot_read(self, garbage, downstream):

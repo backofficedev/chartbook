@@ -32,6 +32,9 @@ from chartbook.store import FolderStore
 from tests.fixtures import _git, needs_symlinks
 from tests.increments import with_increments
 
+#: How the last line of a `store gc` that moved something ends
+TRASH_SAID = ", to the store's trash for 30 days: `chartbook store gc --undo` puts them back."
+
 OLDER, OLD, OLDISH = "2025-12-01T09:15:00.000000Z", "2026-01-01T09:15:00.000000Z", "2026-02-01T09:15:00.000000Z"
 SHAPES = ("oldest", "newest")
 
@@ -214,7 +217,7 @@ class TestGc:
         assert dry.exit_code == 0 and "Would remove 1 snapshot(s)" in dry.output, dry.output
         assert "1 because an increment that stays builds on it" in dry.output, dry.output
         result = CliRunner().invoke(main, ["store", "gc", "--yes", *arguments])
-        assert result.exit_code == 0 and result.output.splitlines()[-1].startswith("Removed 1 snapshot(s) and "), result.output
+        assert result.exit_code == 0 and result.output.splitlines()[-1].startswith("Moved 1 snapshot(s) and "), result.output
         assert not middle.exists() and newest.is_dir() and _files(complete) == before
         fresh = FolderStore(store.root)
         assert [record.folder for record in fresh.records()] == [complete, newest] and fresh.verify() == []
@@ -224,7 +227,7 @@ class TestGc:
         complete, increments = with_increments(store.root, "newest")["acme+rates"]
         before = _files(complete)
         result = CliRunner().invoke(main, ["store", "gc", "--yes"])
-        assert result.exit_code == 0 and result.output.splitlines()[-1].startswith("Removed 2 snapshot(s) and "), result.output
+        assert result.exit_code == 0 and result.output.splitlines()[-1].startswith("Moved 2 snapshot(s) and "), result.output
         assert not any(folder.exists() for folder in increments) and _files(complete) == before
         fresh = FolderStore(store.root)
         assert [record.folder for record in fresh.records()] == [complete] and fresh.verify() == []
@@ -241,7 +244,7 @@ class TestGc:
         size = sum(path.stat().st_size for folder in going for path in folder.rglob("*") if path.is_file() and path.name != "snapshot.json")
         assert plan.freed_bytes == size
         result = CliRunner().invoke(main, ["store", "gc", "--yes"])
-        assert result.output.splitlines()[-1].endswith(f", {_format_bytes(size)}."), result.output
+        assert result.output.splitlines()[-1].endswith(f", {_format_bytes(size)}{TRASH_SAID}"), result.output
         assert not any(folder.exists() for folder in going)
 
 

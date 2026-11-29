@@ -133,6 +133,14 @@ TOP = "_top"
 #: fill a disk that has no copy-on-write clones.
 KEEP_DAYS = 7
 
+#: How long what ``store gc`` removed stays in the store's trash, in days,
+#: for ``chartbook store gc --undo`` to put back: a gc run moves what it
+#: removes into ``_chartbook/trash/`` by rename, and each later gc run first
+#: empties for good the runs older than this (:meth:`chartbook.store.FolderStore.empty_trash`).
+#: Long enough to notice that a pin was dropped, on a machine one comes back
+#: to after a month; the space is freed only then.
+TRASH_DAYS = 30
+
 #: The kinds of link a snapshot's files are stored with: a copy-on-write
 #: clone, or a copy. Never a hard link or a symlink, which are the
 #: pipeline's own file and change when it is rewritten.

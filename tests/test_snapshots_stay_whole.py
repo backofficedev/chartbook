@@ -632,7 +632,7 @@ class TestGcWhereASnapshotThatStaysLacksAFile:
         assert [taken for taken, _ in plan.snapshots_delete] == [first] and plan.held_back == {}
         result = CliRunner().invoke(main, ["store", "gc", "--yes"])
         assert result.exit_code == 0, result.output
-        assert result.output.splitlines()[-1].startswith("Removed 1 snapshot(s) and ")
+        assert result.output.splitlines()[-1].startswith("Moved 1 snapshot(s) and ")
         fresh = FolderStore(store.root)
         assert not _folder_of(first).exists() and snapshot.all_snapshots(fresh) == [second] and fresh.verify() == []
 
@@ -729,7 +729,7 @@ class TestAHoleNoRunCanFill:
         (reader / "chartbook.lock").unlink()
         result = CliRunner().invoke(main, ["store", "gc", "--yes", "--forget-missing"])
         assert result.exit_code == 0, result.output
-        assert result.output.splitlines()[-1].startswith("Removed 2 snapshot(s) and ")
+        assert result.output.splitlines()[-1].startswith("Moved 2 snapshot(s) and ")
         fresh = FolderStore(store.root)
         assert snapshot.all_snapshots(fresh) == [third] and fresh.verify() == []
         assert not _folder_of(first).exists() and not _folder_of(second).exists()
@@ -758,7 +758,7 @@ class TestWhatGcSaysAfterTheYes:
             f"Kept after all: {only_its} object(s), which a lockfile or a snapshot names or uses now",
             f"Nothing of acme/rates is removed: its snapshot {_folder_of(second).name} lacks _data/treasury.parquet, and stays because it is the newest of its pipeline.",
             what_to_do(NEWEST),
-            "Removed 0 snapshot(s) and 0 object(s), 0 bytes.",
+            "Moved 0 snapshot(s) and 0 object(s), 0 bytes.",
         ]
         assert "pinned" not in "\n".join(result.output.splitlines()[-5:])
 
@@ -779,7 +779,7 @@ class TestWhatGcSaysAfterTheYes:
         result = CliRunner().invoke(main, ["store", "gc", "--yes", "--forget-missing"])
         assert result.exit_code == 0, result.output
         assert f"Kept after all: acme/rates at {first.commit[:7]}, made 2026-01-01 09:15 UTC: a lockfile pins it" in result.output.splitlines()
-        assert result.output.splitlines()[-1] == "Removed 0 snapshot(s) and 0 object(s), 0 bytes."
+        assert result.output.splitlines()[-1] == "Moved 0 snapshot(s) and 0 object(s), 0 bytes."
         assert _folder_of(first).is_dir()
 
 
@@ -793,7 +793,7 @@ class TestEachKeptSnapshotsOwnFilesAfterAGc:
         third = _complete(rates, store, NOW).snapshot
         result = CliRunner().invoke(main, ["store", "gc", "--yes"])
         assert result.exit_code == 0, result.output
-        assert "Removed 2 snapshot(s)" in result.output.splitlines()[-1]
+        assert "Moved 2 snapshot(s)" in result.output.splitlines()[-1]
         fresh = FolderStore(store.root)
         assert snapshot.all_snapshots(fresh) == [third]
         _whole(third, own=True)
@@ -820,7 +820,7 @@ class TestGcWhileASnapshotIsBeingMade:
         table.unlink()  # the pipeline's own file is being rebuilt meanwhile: only the store has these bytes now
         result = CliRunner().invoke(main, ["store", "gc", "--yes"])
         assert result.exit_code == 0, result.output
-        assert "Removed 2 snapshot(s)" in result.output, result.output
+        assert "Moved 2 snapshot(s)" in result.output, result.output
         document = json.loads(Path(third.path).read_text(encoding="utf-8"))
         document["code"]["commit"], document["made_at"] = "d" * 40, LATER
         document["records"] = [
@@ -862,7 +862,7 @@ class TestWhatGcSaysBeforeItAsks:
         asked = CliRunner().invoke(main, ["store", "gc"], input="n\n").output.splitlines()
         assert asked[-4:-1] == [header, listed, "Remove them? [y/N]: n"] and asked[-1] == "Nothing was removed."
         done = CliRunner().invoke(main, ["store", "gc", "--yes"]).output.splitlines()
-        assert header in done and done[-1] == f"Removed 1 snapshot(s) and {only_its} object(s), {own}."
+        assert header in done and done[-1] == f"Moved 1 snapshot(s) and {only_its} object(s), {own}, to the store's trash for 30 days: `chartbook store gc --undo` puts them back."
 
     def test_snapshots_that_alone_name_nothing_say_what_their_folders_hold(self, rates, store, monkeypatch):
         """Every object of the snapshot that goes is one a kept snapshot has too: no object goes, and its own copies do.
@@ -879,7 +879,7 @@ class TestWhatGcSaysBeforeItAsks:
         assert dry[-2:] == ["Would remove 1 snapshot(s), 2.0 KB:", listed]
         asked = CliRunner().invoke(main, ["store", "gc"], input="y\n").output.splitlines()
         assert asked[-4:] == [
-            "Would remove 1 snapshot(s), 2.0 KB:", listed, "Remove them? [y/N]: y", "Removed 1 snapshot(s) and 0 object(s), 2.0 KB.",
+            "Would remove 1 snapshot(s), 2.0 KB:", listed, "Remove them? [y/N]: y", "Moved 1 snapshot(s) and 0 object(s), 2.0 KB.",
         ]
 
     def test_what_could_not_all_be_removed_says_what_was(self, rates, store, monkeypatch):

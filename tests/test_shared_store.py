@@ -1972,18 +1972,19 @@ class TestWhatGcCannotRemove:
         store, first, second = self._two_to_remove(drive, monkeypatch)
         held = self._treasury(store, first)
         their = self._treasury(store, second)
-        remove_file = store_module._remove_file
+        rename = store_module._rename_into_trash
 
-        def another_users(path):
-            if Path(path) == held:
-                raise PermissionError(errno.EPERM, "Operation not permitted", str(path))
-            remove_file(path)
+        def another_users(source, target):
+            # gc moves what it removes into the store's trash: the rename is what another user's folder refuses
+            if Path(source) == held:
+                raise PermissionError(errno.EPERM, "Operation not permitted", str(source))
+            rename(source, target)
 
-        monkeypatch.setattr(store_module, "_remove_file", another_users)
+        monkeypatch.setattr(store_module, "_rename_into_trash", another_users)
         result = CliRunner().invoke(main, ["store", "gc", "--yes", "--keep-days", "0"])
         assert result.exit_code == 1, result.output
         assert "Traceback" not in result.output and isinstance(result.exception, SystemExit)
-        assert "Removed 2 snapshot(s) and " in result.output
+        assert "Moved 2 snapshot(s) and " in result.output
         assert "Error: 1 thing(s) could not be removed:" in result.output
         assert f"Cannot remove the object {first.assets['treasury']['content_hash']} at {held}: " in result.output  # a path of this system
         assert "Operation not permitted. It is another user's, most likely" in result.output
@@ -1992,7 +1993,7 @@ class TestWhatGcCannotRemove:
         assert not first.path.exists() and not second.path.exists()
         # No snapshot names it now: the next gc removes the file, once it can
         assert lock.plan_gc(store, recent_seconds=0, keep_days=0).delete == []
-        monkeypatch.setattr(store_module, "_remove_file", remove_file)
+        monkeypatch.setattr(store_module, "_rename_into_trash", rename)
         lock.run_gc(lock.plan_gc(store, recent_seconds=0, keep_days=0), store)
         assert not held.exists()
 
@@ -2086,13 +2087,21 @@ class TestWhatGcCannotRemove:
         ((name, _),) = store.files_of(content_hash)
         held = store.root / name
         remove_file = store_module._remove_file
+        rename = store_module._rename_into_trash
 
         def another_users(path):
             if Path(path) == held:
                 raise PermissionError(errno.EPERM, "Operation not permitted", str(path))
             remove_file(path)
 
+        def another_users_rename(source, target):
+            # What gc removes it moves into the store's trash; a tidy by itself removes
+            if Path(source) == held:
+                raise PermissionError(errno.EPERM, "Operation not permitted", str(source))
+            rename(source, target)
+
         monkeypatch.setattr(store_module, "_remove_file", another_users)
+        monkeypatch.setattr(store_module, "_rename_into_trash", another_users_rename)
         monkeypatch.setattr(store_module, "_join", ntpath.join)
         as_windows_would = str(store) + "\\" + name.replace("/", "\\")
         with pytest.raises(lock.GcError) as raised:

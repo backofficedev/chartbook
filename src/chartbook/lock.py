@@ -5542,8 +5542,20 @@ def carry_out_gc(plan: GcPlan, store: Optional[Store] = None) -> GcDone:
     :raises StoreError: If the store cannot be read to make the plan again;
         nothing is then removed.
     :raises LockError: If a lockfile cannot be read, likewise.
+
+    What it removes goes to the store's trash, one run's folder of it
+    (:meth:`chartbook.store.FolderStore.trashing`), for ``chartbook store gc
+    --undo`` to put back; a caller that has opened a run already, as the
+    command does, adds to that one.
     """
     store = store if store is not None else default_store()
+    trashing = getattr(type(store), "trashing", None)  # a store in a folder; several read as one remove nothing
+    with trashing(store) if trashing is not None else contextlib.nullcontext():
+        return _carry_out_gc(plan, store)
+
+
+def _carry_out_gc(plan: GcPlan, store: Store) -> GcDone:
+    """:func:`carry_out_gc`, with the trash open."""
     now = plan_gc(
         store,
         forget_missing=plan.forget_missing,
