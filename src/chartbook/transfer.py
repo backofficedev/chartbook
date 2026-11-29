@@ -199,10 +199,25 @@ def move(pipeline, stores, to, *, keep=False, dry_run=False, route=True):
     stores.for_writing(pipeline, [to])
     target = target_entry.store
     _check_writable(target)
+    # A store that cannot be reached may hold snapshots of the pipeline, its newest among them: a move that passed
+    # it over would say it had moved the pipeline, and send its next snapshots elsewhere, with those left behind.
+    # Said before anything is copied, routed or counted, in a dry run too
+    away = [entry for entry in stores.entries if entry is not target_entry and not entry.reachable]
+    if away:
+        one = len(away) == 1
+        raise StoreError(
+            f"The store{'' if one else 's'} {', '.join(f'{entry.name!r} ({entry.store})' for entry in away)} "
+            f"{'is' if one else 'are'} unreachable, and may hold snapshots of {pipeline}: nothing was moved, and the "
+            f"catalog's routing is as it was. Once {'it' if one else 'each'} can be reached (a drive to mount, a sync to "
+            f"start), move again; `chartbook store remove {away[0].name}` takes a store that is gone for good out of "
+            f"the catalog."
+        )
     sources = []
-    total = 0
+    # Each snapshot once, and each object's bytes once, however many of the stores hold a copy of it
+    moments: set = set()
+    sizes: dict = {}
     for entry in stores.entries:
-        if entry is target_entry or not entry.reachable:
+        if entry is target_entry:
             continue
         found = _readable_snapshots(entry.store)
         chosen = [t for t in found if t.pipeline == pipeline]
@@ -215,13 +230,17 @@ def move(pipeline, stores, to, *, keep=False, dry_run=False, route=True):
             _check_writable(entry.store)  # nothing is removed from a store of 0.5: found out before anything is copied
         if chosen:
             sources.append((entry, chosen))
-            total += sum(entry.store.size_of(h) for h in set().union(*(t.hashes() for t in chosen)))
+            moments.update((t.commit, t.made_at) for t in chosen)
+            for content_hash in set().union(*(t.hashes() for t in chosen)):
+                if content_hash not in sizes:
+                    sizes[content_hash] = entry.store.size_of(content_hash)
+    count, total = len(moments), sum(sizes.values())
     if not sources:
         held = _readable_snapshots(target)
         if not any(t.pipeline == pipeline for t in held):
             raise StoreError(f"No reachable store has a snapshot of {pipeline!r}")
     if dry_run:
-        return sum(len(t) for _, t in sources), total
+        return count, total
     # Copy and verify every snapshot and note before removing anything.
     whole: set = set()
     for entry, chosen in sources:
@@ -280,7 +299,6 @@ def move(pipeline, stores, to, *, keep=False, dry_run=False, route=True):
     if route and stores.catalog:
         from chartbook.catalog_config import route as set_route
         set_route(pipeline, [to], stores.catalog)
-    count = sum(len(t) for _, t in sources)
     stuck = []
     if not keep and sources:
         # Clearing a record leaves its files for a tidy: this pipeline's go now, and no other's,

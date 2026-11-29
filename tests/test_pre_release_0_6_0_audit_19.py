@@ -272,3 +272,56 @@ class TestAudit19AnUpdateDoesNotMoveAPinBackForAStoreThatIsAway:
         result = _run("pin", "--update", "--project-dir", str(consumer))
         assert result.exit_code == 0, result.output
         assert _pinned(consumer, "acme/prod") == (older.commit, older.made_at)
+
+
+class TestAudit19StoreMoveRefusesWhileAStoreIsAway:
+    """Finding 3: ``store move`` passed over a source it could not reach, said "Moved 0 snapshot(s)", and sent the pipeline's next snapshots to the target."""
+
+    @pytest.mark.parametrize("options", [[], ["--dry-run"], ["--keep"]])
+    def test_an_unreachable_store_is_named_and_nothing_moves_or_is_rerouted(self, tmp_path, monkeypatch, options):
+        local, team = tmp_path / "local", tmp_path / "team"
+        team.mkdir()
+        catalog = _catalog(tmp_path, monkeypatch, {"default": {"url": str(local)}, "team": {"url": str(team), "pipelines": ["acme/prod"]}})
+        prod = _pipeline(tmp_path / "prod", "acme/prod", rows=11)
+        snapshot.make(prod, store_names=["default"], made_at=LONG_AGO)
+        _built_again(prod, 21)
+        newest = snapshot.make(prod, made_at=LATER).snapshot  # where the catalog sends it: the team store
+        before = catalog.read_text(encoding="utf-8")
+        held = sorted(path.relative_to(local).as_posix() for path in local.rglob("*") if path.is_file())
+        team.rename(tmp_path / "team.not-mounted")
+        result = _run("store", "move", "acme/prod", "--to", "default", *options)
+        said = " ".join(result.output.split())
+        assert result.exit_code != 0, result.output
+        assert "The store 'team'" in said and "is unreachable, and may hold snapshots of acme/prod" in said
+        assert "nothing was moved, and the catalog's routing is as it was" in said
+        assert "`chartbook store remove team`" in said
+        assert "Moved" not in said and "Would move" not in said and "Copied" not in said
+        assert catalog.read_text(encoding="utf-8") == before
+        assert sorted(path.relative_to(local).as_posix() for path in local.rglob("*") if path.is_file()) == held
+        # With the store back the move is whole: its newest snapshot comes too
+        (tmp_path / "team.not-mounted").rename(team)
+        moved = _run("store", "move", "acme/prod", "--to", "default")
+        assert moved.exit_code == 0, moved.output
+        assert "Moved 1 snapshot(s)" in moved.output
+        assert any(taken.same_moment(newest.commit, newest.made_at) for taken in snapshot.all_snapshots(FolderStore(local)))
+
+    def test_a_snapshot_that_several_stores_hold_is_counted_once(self, tmp_path, monkeypatch):
+        """Two snapshots, each in two stores, moved to a third: two snapshots, not four, and their bytes once."""
+        from chartbook import transfer
+
+        one, two, three = tmp_path / "one", tmp_path / "two", tmp_path / "three"
+        for folder in (two, three):
+            folder.mkdir()
+        _catalog(tmp_path, monkeypatch, {"one": {"url": str(one)}, "two": {"url": str(two)}, "three": {"url": str(three)}})
+        prod = _pipeline(tmp_path / "prod", "acme/prod", rows=11)
+        first = snapshot.make(prod, store_names=["one", "two"], made_at=LONG_AGO, complete=True).snapshot
+        _built_again(prod, 21)
+        second = snapshot.make(prod, store_names=["one", "two"], made_at=LATER, complete=True).snapshot
+        source = FolderStore(one)
+        size = sum(source.size_of(content_hash) for content_hash in first.hashes() | second.hashes())
+        assert transfer.move("acme/prod", Stores.configured(), "three", dry_run=True) == (2, size)
+        result = _run("store", "move", "acme/prod", "--to", "three")
+        assert result.exit_code == 0, result.output
+        assert "Moved 2 snapshot(s)" in result.output
+        assert len(snapshot.all_snapshots(FolderStore(three))) == 2
+        assert not snapshot.all_snapshots(FolderStore(one)) and not snapshot.all_snapshots(FolderStore(two))

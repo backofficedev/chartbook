@@ -42,7 +42,7 @@ chartbook catalog build
 chartbook catalog open
 ```
 
-`store add` lists the pipelines it discovers and preserves catalog comments. `store remove NAME` removes the definition and leaves the files untouched. `store move ID --to NAME --dry-run` previews a move; without the dry run it verifies the destination, copies retention notes, removes source snapshots, and changes future routing. `--keep` retains the sources; `--no-route` retains the routing.
+`store add` lists the pipelines it discovers and preserves catalog comments. `store remove NAME` removes the definition and leaves the files untouched. `store move ID --to NAME --dry-run` previews a move; without the dry run it verifies the destination, copies retention notes, removes source snapshots, and changes future routing. `--keep` retains the sources; `--no-route` retains the routing. While another store of the catalog is unreachable, which may hold snapshots of the pipeline, a move is refused, in a dry run too: it names the store, and moves and reroutes nothing.
 
 With no configured stores, `[store] url` in settings remains the fallback, then `~/.chartbook/store`. `CHARTBOOK_STORE` isolates a process to exactly one store, including tests and CI.
 
