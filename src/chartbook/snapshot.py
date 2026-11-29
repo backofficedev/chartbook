@@ -133,6 +133,14 @@ TOP = "_top"
 #: fill a disk that has no copy-on-write clones.
 KEEP_DAYS = 7
 
+#: How long what ``store gc`` removed stays in the store's trash, in days,
+#: for ``chartbook store gc --undo`` to put back: a gc run moves what it
+#: removes into ``_chartbook/trash/`` by rename, and each later gc run first
+#: empties for good the runs older than this (:meth:`chartbook.store.FolderStore.empty_trash`).
+#: Long enough to notice that a pin was dropped, on a machine one comes back
+#: to after a month; the space is freed only then.
+TRASH_DAYS = 30
+
 #: The kinds of link a snapshot's files are stored with: a copy-on-write
 #: clone, or a copy. Never a hard link or a symlink, which are the
 #: pipeline's own file and change when it is rewritten.
@@ -463,6 +471,11 @@ class SnapshotReport:
             one already there, where no new one was made.
         asked_complete: Whether a complete snapshot was asked for
             (``--complete``), and so where its folder is, is said.
+        repositories: For a snapshot that was made: every repository
+            that snapshots of this pipeline's ID were made in, this one's
+            among them, in the store it was written to
+            (:func:`repositories_under`). More than one is what
+            ``chartbook ls`` and a catalog stop on.
         kept_otherwise: For a snapshot that was made and sent to several
             stores: each other store that keeps it the other way (complete
             there and an increment here, or the reverse), by its name,
@@ -490,6 +503,7 @@ class SnapshotReport:
     kept: Optional["Kept"] = None
     asked_complete: bool = False
     kept_otherwise: list[tuple[str, "Kept"]] = field(default_factory=list)
+    repositories: list = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -1192,7 +1206,11 @@ def uncommitted(directory: Union[str, Path], ignoring: tuple = (), only: str = "
     A changed file, a staged one, and a new file that git does not ignore
     all count. What git ignores does not, which is how built data stays
     out of it. Only the pipeline's own folder is looked at, so other work
-    in the same repository does not hold a snapshot up.
+    in the same repository does not hold a snapshot up. What ``chartbook
+    restore`` is still writing, or left when it was killed, is no change,
+    whatever ``.gitignore`` says of it (:func:`chartbook.hashing.is_arriving`):
+    a ``.gitignore`` that names files (``*.bin``) and not their folder
+    does not name it.
 
     :param ignoring: File names that do not count, wherever they are. The
         lockfile that ``chartbook run`` writes before a build is one.
@@ -1224,6 +1242,8 @@ def uncommitted(directory: Union[str, Path], ignoring: tuple = (), only: str = "
             path = f"{records[index]} -> {path}"
             index += 1
         if os.path.basename(path.split(" -> ")[-1]) in ignoring:
+            continue
+        if status == "??" and hashing.under_arriving(path):
             continue
         found.append(f"{status} {path}")
     return found
@@ -1503,6 +1523,84 @@ def by_repository(snapshots: list) -> list[list]:
         merged = set(map(id, groups[0] + unnamed))
         return [[taken for taken in snapshots if id(taken) in merged]]
     return groups + ([unnamed] if unnamed else [])
+
+
+def claiming(snapshots: list) -> list[dict]:
+    """Each repository that snapshots of one pipeline ID were made in, with the line that says which it is.
+
+    For a message that asks which of them an ID means: a catalog's
+    ``[pipelines."<id>"]`` table and a ``[dependencies]`` entry take the
+    same line. A repository with an address is named by it
+    (``repository = "https://…"``). One with no remote has only its first
+    commit to tell it from another, so it is named by that
+    (``first_commit = "<the commit, in full>"``): an amended first commit,
+    a new ``git init``, or two unrelated folders of one name each make
+    such a second repository.
+
+    :returns: By newest snapshot, newest first, each
+        ``{"line", "repository", "first_commit", "count", "newest"}``;
+        snapshots that name no repository are in none.
+    """
+    listed = []
+    for group in repository_groups(snapshots)[0]:
+        newest = max(group, key=lambda taken: taken.made_at)
+        with_address = sorted((t for t in group if repository_key(t.repository)), key=lambda t: t.made_at)
+        address = with_address[-1].repository if with_address else ""
+        first = newest.first_commit or next((t.first_commit for t in group if t.first_commit), "")
+        listed.append({
+            "line": f'repository = "{address}"' if address else f'first_commit = "{first}"',
+            "repository": address, "first_commit": first, "count": len(group), "newest": newest,
+            # Every address and first commit its snapshots name: what a catalog's line is held against
+            "keys": set().union(*(identity_keys(taken) for taken in group)),
+        })
+    return sorted(listed, key=lambda one: one["newest"].made_at, reverse=True)
+
+
+def repositories_under(taken: "Snapshot", store: Store, records: Optional[list] = None) -> list[dict]:
+    """The repositories a pipeline's snapshots in a store were made in, with the one just made: :func:`claiming` of them.
+
+    For ``chartbook snapshot`` to say when a second repository begins
+    under an ID. A store may be a folder a sync service keeps, where each
+    question to the disk is slow, and a snapshot is made to ask little of
+    it. So nothing is read again: *records* are what the store read of
+    this pipeline's records as the snapshot was made (:func:`to_be_kept`
+    lists them to decide how it is kept), each of which says which
+    repository it is of (:attr:`chartbook.store.KeptRecord.repository`).
+    Where none were listed (``--complete``), the store is asked for this
+    one pipeline's records, and no other's. A store of another kind than
+    a folder is not asked.
+
+    Of the one store the snapshot is written to, where the second
+    repository begins: another store of the catalog is not asked, here or
+    of this. ``chartbook ls`` and a catalog's build read them all, and say
+    the same of an ID that two repositories claim in any of them.
+    """
+    from types import SimpleNamespace
+
+    from chartbook.store import pipeline_folder
+
+    if records is None:
+        listed, folder = getattr(store, "records_in", None), getattr(store, "pipelines_path", None)
+        try:
+            records = listed(folder() / pipeline_folder(taken.pipeline)) if listed is not None and folder is not None else []
+        except (StoreError, OSError, ValueError):
+            records = []
+    seen = {(taken.commit, taken.made_at): taken}
+    for record in records:
+        if record.readable and record.pipeline == taken.pipeline and record.made_by == "snapshot":
+            seen.setdefault((record.commit, record.made_at), SimpleNamespace(
+                pipeline=record.pipeline, commit=record.commit, made_at=record.made_at,
+                repository=web_link(record.repository), first_commit=_first_commit_in(record.first_commit),
+            ))
+    return claiming(list(seen.values()))
+
+
+def said_of_claiming(one: dict) -> str:
+    """One repository of :func:`claiming` in a few words: how many snapshots, the newest, and that it has no remote where it has none."""
+    newest = one["newest"]
+    count = "1 snapshot" if one["count"] == 1 else f"{one['count']} snapshots, the newest"
+    remote = "" if one["repository"] else "a repository with no remote: "
+    return f"{remote}{count} of {newest.commit[:7]}, made {newest.made_at[:10]} {newest.made_at[11:16]} UTC"
 
 
 def find(store: Store, commit: str, subdirectory: str = "") -> list[Snapshot]:
@@ -2174,8 +2272,12 @@ def plan_removals(
        cost and not a name (``docs_src/design/keep.md``); each is in
        :attr:`SnapshotPlan.kept_versions`;
     5. it was made in the last *keep_days* days, or is dated after now by
-       less than that, as a snapshot made on a machine whose clock is ahead
-       is; one dated further ahead is removed if nothing pins it;
+       less than :data:`KEEP_DAYS` days, whatever *keep_days* is, as a
+       snapshot made on a machine whose clock is ahead is; one dated
+       further ahead is removed if nothing pins it. So a snapshot made a
+       moment ago on a machine whose clock is ahead, the newest or the
+       only holder of a version of an asset marked ``keep = true``, is
+       kept under ``--keep-days 0`` too;
     6. with *keep_lineage*: a snapshot kept for any of these reasons was
        made from it, or from a label pointing into it, and so on up, so
        that a kept snapshot's lineage stays whole (:func:`_keep_lineage`).
@@ -2278,9 +2380,14 @@ def plan_removals(
         if not marks:
             continue
         holders: dict[tuple[str, str], Snapshot] = {}
-        # Not one dated after now: a record written to win would otherwise be
-        # the holder for ever, and the genuine holder let go
-        for taken in sorted((t for t in group if not made_in_the_future(t, now)), key=lambda t: (t.made_at, _count(t.path, t.made_at))):
+        # Not one dated after now where another holds the version: a record
+        # written to win would otherwise be the holder for ever, and the
+        # genuine holder let go. One dated a little ahead (a clock ahead,
+        # within KEEP_DAYS) that alone holds a version is its holder, and on
+        # the bill; one further ahead is taken as made by no one
+        ordered = sorted(group, key=lambda t: (t.made_at, _count(t.path, t.made_at)))
+        ahead = [t for t in ordered if made_in_the_future(t, now) and _ahead(t, now) <= KEEP_DAYS * 86400]
+        for taken in ahead + [t for t in ordered if not made_in_the_future(t, now)]:
             for name in marks:
                 content_hash = (taken.assets.get(name) or {}).get("content_hash")
                 if content_hash:
@@ -2318,14 +2425,15 @@ def plan_removals(
                 for start in starts
             ):
                 why = "a label points at a version in it"
-            elif made_in_the_future(taken, now) and _ahead(taken, now) > keep_days * 86400:
+            elif made_in_the_future(taken, now) and _ahead(taken, now) > KEEP_DAYS * 86400:
                 plan.remove.append(
-                    (taken, f"nothing pins it, and it is dated more than {keep_days:g} days after now, so it is not taken as made")
+                    (taken, f"nothing pins it, and it is dated more than {KEEP_DAYS:g} days after now, so it is not taken as made")
                 )
                 continue
             elif made_in_the_future(taken, now):
-                # A clock behind this one's: kept as a new snapshot is
-                why = f"it is dated after now, by less than {keep_days:g} days"
+                # A clock behind the one that made it: kept as a new snapshot is, for a window of its own, since a
+                # --keep-days shorter than two clocks differ would remove what was made a moment ago
+                why = f"it is dated after now, by less than {KEEP_DAYS:g} days"
             elif (now - _made_at(taken)).total_seconds() < keep_days * 86400:
                 why = f"it was made in the last {keep_days:g} days"
             else:
@@ -2856,8 +2964,11 @@ def _inputs(directory: Path, stood_in: Optional[dict] = None) -> list:
     if not lockfile.is_file():
         return []
     try:
-        with open(lockfile, encoding="utf-8") as f:
-            records = json.load(f)["records"]
+        from chartbook import tomlfile
+
+        # As lock.read_lock reads it: a byte-order mark an editor began it with is read past
+        with open(lockfile, "rb") as f:
+            records = json.loads(tomlfile.text_of(f.read(), lockfile))["records"]
         for record in records:
             if record.get("kind") == "Pipeline":
                 return [
@@ -2960,6 +3071,58 @@ def check_store_takes_one(pipeline: str, store: Optional[Store] = None) -> None:
             check()
 
 
+def _asked_which_stores(stores, pipeline: str, store_names, ask: bool = True) -> list:
+    """The stores a person at a terminal is asked to choose among for a pipeline's snapshot (:func:`make`); empty where nobody is asked.
+
+    Asked once, for a pipeline the catalog sends to no store by name,
+    where more than one store may be written and no ``--store`` says which.
+    """
+    if not ask or store_names is not None or not stores.catalog or any(pipeline in e.pipelines for e in stores.entries):
+        return []
+    writable = [e for e in stores.entries if not e.read_only]
+    import sys
+
+    try:
+        is_tty = sys.stdin is not None and sys.stdin.isatty()
+    except (AttributeError, ValueError, OSError):
+        is_tty = False
+    if len(writable) > 1 and is_tty and not os.environ.get("CI") and not os.environ.get("CHARTBOOK_BATCH"):
+        return writable
+    return []
+
+
+def check_stores_take_one(pipeline: str, store_names: Optional[list[str]] = None):
+    """Refuse a snapshot of a pipeline where a store it would be written to takes none, before anything is asked of the pipeline's folder: `chartbook snapshot` says this first.
+
+    The stores are the ones :func:`make` would write it to, and what is
+    raised is what :func:`make` would raise of them, with nothing
+    written: a store laid out as ChartBook 0.5 laid one out, and the
+    command that moves it; one the catalog marks read-only; one that
+    cannot be reached; a name the catalog does not have. A person told
+    first to build (a snapshot is held against what `chartbook run`
+    built) would have built for a snapshot that could not be made.
+    Nothing is checked where :func:`make` would first ask at a terminal
+    which stores to write to: they are not known until it is answered.
+
+    :param store_names: The stores named with ``--store``, if any.
+    :returns: The stores, as asked: handed to :func:`make`, a snapshot asks
+        no store again what this asked of it (a store in a synced folder
+        answers each question in tens of milliseconds).
+    :raises StoreError: What the store says of itself.
+    :raises ValueError: For a store name the catalog does not have.
+    """
+    from chartbook.multi_store import Stores
+
+    stores = Stores.configured()
+    if _asked_which_stores(stores, pipeline, store_names):
+        return stores
+    for target in stores.for_writing(pipeline, store_names):
+        check = getattr(target, "check_writable", None)
+        if check is not None:
+            check()
+    return stores
+
+
 def _files_listed(taken: Snapshot) -> dict[str, tuple]:
     """Every file a snapshot's record lists, by its path in the pipeline: its hash, its size, and the folder that keeps it where the record says one.
 
@@ -2975,7 +3138,7 @@ def _files_listed(taken: Snapshot) -> dict[str, tuple]:
     return listed
 
 
-def _to_build_on(store: Store, taken: Snapshot, now: Optional[datetime] = None) -> Optional[tuple]:
+def _to_build_on(store: Store, taken: Snapshot, now: Optional[datetime] = None, listed: Optional[dict] = None) -> Optional[tuple]:
     """The complete snapshot that a snapshot about to be written to a store would be an increment on, and what the increments on it have added up to: ``(its record there, bytes)``; None where there is none to build on.
 
     The newest complete snapshot of the pipeline in that store that its
@@ -3001,6 +3164,10 @@ def _to_build_on(store: Store, taken: Snapshot, now: Optional[datetime] = None) 
         record for record in store.records()
         if record.readable and record.pipeline == taken.pipeline and record.made_by == "snapshot"
     ]
+    if listed is not None:
+        # Handed back to what makes the snapshot, which tells the pipeline's repositories from them
+        # and asks the store nothing more (repositories_under)
+        listed["records"] = records
 
     def when(record) -> tuple:
         return (record.made_at, record.folder.name)
@@ -3022,7 +3189,9 @@ def _to_build_on(store: Store, taken: Snapshot, now: Optional[datetime] = None) 
     return None
 
 
-def to_be_kept(store: Store, taken: Snapshot, complete: bool = False, now: Optional[datetime] = None) -> Kept:
+def to_be_kept(
+    store: Store, taken: Snapshot, complete: bool = False, now: Optional[datetime] = None, listed: Optional[dict] = None
+) -> Kept:
     """How one store is to keep a snapshot that is about to be written to it: the rule of adding up.
 
     **A snapshot is kept as an increment until the increments since the
@@ -3050,7 +3219,7 @@ def to_be_kept(store: Store, taken: Snapshot, complete: bool = False, now: Optio
     whole = Kept(len(files), size, own_files=len(files), own_bytes=size)
     if complete or getattr(store, "increments_path", lambda: None)() is None:
         return whole
-    found = _to_build_on(store, taken, now)
+    found = _to_build_on(store, taken, now, listed)
     if found is None:
         return whole
     on, since = found
@@ -3139,35 +3308,37 @@ def make(
     """
     directory = Path(project_dir).resolve()
     if os.path.lexists(directory / "chartbook.links.toml"):
-        raise SnapshotError("Cannot snapshot while chartbook.links.toml exists. Delete it, run `chartbook pin --update`, then snapshot.")
+        raise SnapshotError(
+            "Cannot snapshot while chartbook.links.toml exists. Delete it, run `chartbook pin --update`, "
+            "build again with `chartbook run`, then snapshot."
+        )
     pipeline = pipeline_in(directory)
-    from chartbook.manifest import section_that_is_no_table
+    from chartbook.manifest import names_only_case_tells_apart, section_that_is_no_table
 
     no_table = section_that_is_no_table(_read_manifest_file(directory), MANIFEST_NAME)
     if no_table:
         # What walks the tables would stop on it, each in its own way: said once, in the manifest's words
         raise SnapshotError(f"{pipeline} cannot have a snapshot: {no_table} `chartbook run --check` says more.")
+    alike = names_only_case_tells_apart(_read_manifest_file(directory), MANIFEST_NAME)
+    if alike:
+        # Two assets that would be one file in the store, on a disk that tells no letter case apart: said
+        # before anything is put there, and on every system, since a snapshot is read on other machines
+        raise SnapshotError(f"{pipeline} cannot have a snapshot: {alike} Then commit, and make the snapshot again.")
     code = require_committed(directory, pipeline, ignoring)
     from chartbook.multi_store import Stores
     if store is None or isinstance(store, Stores):
         stores = Stores.configured() if store is None else store
-        if ask and store_names is None and stores.catalog and not any(pipeline in e.pipelines for e in stores.entries):
-            writable = [e for e in stores.entries if not e.read_only]
-            import sys
-            try:
-                is_tty = sys.stdin is not None and sys.stdin.isatty()
-            except (AttributeError, ValueError, OSError):
-                is_tty = False
-            if len(writable) > 1 and is_tty and not os.environ.get("CI") and not os.environ.get("CHARTBOOK_BATCH"):
-                import click
-                choices = ", ".join(e.name for e in writable)
-                answer = click.prompt(f"Write snapshots of {pipeline} to which stores? ({choices}; comma-separated)", default=writable[0].name)
-                store_names = [name.strip() for name in answer.split(",") if name.strip()]
-                if not store_names:
-                    raise ValueError("No store name given")
-                stores.for_writing(pipeline, store_names)
-                from chartbook.catalog_config import route
-                route(pipeline, store_names, stores.catalog)
+        writable = _asked_which_stores(stores, pipeline, store_names, ask)
+        if writable:
+            import click
+            choices = ", ".join(e.name for e in writable)
+            answer = click.prompt(f"Write snapshots of {pipeline} to which stores? ({choices}; comma-separated)", default=writable[0].name)
+            store_names = [name.strip() for name in answer.split(",") if name.strip()]
+            if not store_names:
+                raise ValueError("No store name given")
+            stores.for_writing(pipeline, store_names)
+            from chartbook.catalog_config import route
+            route(pipeline, store_names, stores.catalog)
         targets = stores.for_writing(pipeline, store_names)
         for target in targets:
             # A store laid out as ChartBook 0.5 laid one out takes no snapshot: said before the first is written
@@ -3403,9 +3574,11 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
     for local, declared_path, absolute in declared_files(directory):
         ref = local.in_pipeline(pipeline)
         found = hashing.find_files(absolute)
-        if found is None or not found.files:
+        # Some of a folder's files, which a restore that was cut short left, are not the asset: not on disk, as one that is not there
+        left = hashing.cut_short(absolute) if found is not None and found.files else None
+        if found is None or not found.files or left is not None:
             assets[str(local)] = asset_record(ref, pipeline, declared_path, None, True, keep=str(local) in marked, locked=str(local) in locked)
-            not_built.append((str(ref), declared_path))
+            not_built.append((str(ref), declared_path if left is None else cut_short_said(declared_path, left)))
             continue
         reading = formats.declared((raw.get("dataframes") or {}).get(local.name)) if local.kind == "dataframe" else None
         if local.kind == "dataframe":
@@ -3602,7 +3775,8 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
     # Complete, or an increment: decided now that every file of it is listed, from the hashes and sizes
     # the record is about to carry. If the snapshot it would build on goes before the record is written,
     # or loses a file, the store writes this one complete (_FolderPending.write)
-    decided = to_be_kept(store, snapshot, complete)
+    listed: dict = {}  # this pipeline's records in the store, where deciding how it is kept lists them
+    decided = to_be_kept(store, snapshot, complete, listed=listed)
     if decided.increment and getattr(pending, "undecided", False):
         pending.keep_as_increment(decided.builds_on, decided.increments_bytes)
     path = pending.write(snapshot.to_document())
@@ -3630,6 +3804,7 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
         not_whole=not_whole,
         kept=kept,
         asked_complete=complete,
+        repositories=repositories_under(snapshot, store, listed.get("records")),
     )
 
 
@@ -4053,43 +4228,377 @@ def _read_regular_file(path: Path, limit: int) -> bytes:
     return read
 
 
-def _copy_regular_file(source: Path, target: Path) -> bool:
-    """Copy a file only if it is a regular file, not a link, and the very file that was looked at.
+def _machine_mark() -> Optional[str]:
+    """Six hex digits that tell this machine from another, in the name of what a copy is still writing (:func:`_arriving`); None where the machine has no name to make them of."""
+    try:
+        from chartbook.store import this_machine
 
-    The file is looked at, then opened without following a final link, and
-    the two must be one file (device and inode): a file swapped for a link,
-    or a folder above it swapped for one, between the two is not copied.
+        name = this_machine(create=False)
+    except Exception:  # noqa: BLE001 - no home folder, no name: nothing here is worth stopping a copy for
+        return None
+    return hashlib.sha256(str(name).encode("utf-8")).hexdigest()[:6] if name else None
+
+
+def _in_base_36(number: int) -> str:
+    digits = "0123456789abcdefghijklmnopqrstuvwxyz"
+    written = ""
+    while True:
+        number, last = divmod(number, 36)
+        written = digits[last] + written
+        if not number:
+            return written
+
+
+def _arriving_name(process: Optional[int] = None, machine: Optional[str] = None) -> str:
+    """A name for what this process is still writing, which no other process has: ``.cb-restoring-<machine>-<process>-<twelve at random>``.
+
+    The mark of this machine and the number of this process say whose it
+    is, so that what a process that is gone left can be told from what
+    one is writing now (:func:`_left_by_the_dead`); the twelve hex digits
+    at random make each one of a process its own, among the thousands of
+    a folder of shards too, and a name that is taken all the same is
+    drawn again (:data:`_DRAWS`). The name says nothing of the file's own
+    name, so it is as long for every file (40 characters or less): the
+    path of what is being written is longer than the file's own only
+    where the file's name is shorter than that.
+    """
+    import secrets
+
+    machine = machine or _machine_mark() or secrets.token_hex(3)
+    return f"{hashing.ARRIVING_PREFIX}{machine}-{_in_base_36(os.getpid() if process is None else process)}-{secrets.token_hex(6)}"
+
+
+#: How many names :func:`_arriving` is asked for before a copy gives up for want of one that is free.
+_DRAWS = 20
+
+
+def _arriving(target: Path) -> Path:
+    """Where a file, or a folder, is written until it is whole: beside where it goes, under a name of this process's own (:func:`_arriving_name`), new each time.
+
+    A copy is written under such a name and put in place once all of it
+    is there, so that what is at a declared path is never part of an
+    asset: `chartbook restore` cut short (Ctrl-C, a kill, the power) left
+    part of a file where the whole was expected, and every later command
+    took it for the file. No asset's files include what is so named, or
+    anything inside it, and it is no change in the pipeline's folder
+    (:func:`chartbook.hashing.is_arriving`). Two restores at once write
+    under two names, and neither touches the other's.
+    """
+    return target.with_name(_arriving_name())
+
+
+def _process_is_there(number: int) -> bool:
+    """Whether this machine has a process of that number now. Where that cannot be told, it is taken to have one."""
+    import sys
+
+    if number <= 0:
+        return False
+    if number == os.getpid():
+        return True
+    if sys.platform == "win32":
+        # Asked of Windows itself: os.kill would end the process there
+        try:
+            import ctypes
+
+            kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+            handle = kernel.OpenProcess(0x1000, False, number)  # PROCESS_QUERY_LIMITED_INFORMATION
+            if not handle:
+                return ctypes.get_last_error() != 87  # ERROR_INVALID_PARAMETER: there is no such process
+            try:
+                code = ctypes.c_ulong()
+                return not kernel.GetExitCodeProcess(handle, ctypes.byref(code)) or code.value == 259  # STILL_ACTIVE
+            finally:
+                kernel.CloseHandle(handle)
+        except Exception:  # noqa: BLE001
+            return True
+    try:
+        os.kill(number, 0)
+    except ProcessLookupError:
+        return False
+    except OSError:
+        return True  # another user's process (PermissionError), or it cannot be asked
+    return True
+
+
+def _left_by_the_dead(path: Path) -> bool:
+    """Whether what is under a name of :func:`_arriving_name` was left by a process that is gone for certain: one of this machine, by the mark in its name, whose number no process has now.
+
+    Anything else may be being written this moment (by another restore
+    here, or by one on another machine that shares the folder, whose
+    processes cannot be asked about from here), and is left alone.
+    """
+    told = hashing.arriving_parts(path.name)
+    own = _machine_mark()
+    return told is not None and own is not None and told[0] == own and not _process_is_there(told[1])
+
+
+def _clear_arriving(path: Path) -> None:
+    """Remove what is under a name of :func:`_arriving_name`, a file or a folder with all in it: this process's own, taken back; or what a process that is gone left. Nothing under any other name is touched."""
+    import shutil
+
+    if not hashing.is_arriving(path.name):
+        return
+    with contextlib.suppress(OSError):
+        if path.is_symlink() or not path.is_dir():
+            path.unlink()
+        else:
+            shutil.rmtree(path)
+
+
+def _sweep_arriving(folder: Path, below: bool = False) -> list[Path]:
+    """Look in a folder for what a restore left there or is writing there (:func:`chartbook.hashing.is_arriving`): what a process that is gone left is removed, and the rest is returned, to be said.
+
+    :param below: Whether to look in the folders below it too.
+    """
+    found: list[Path] = []
+    pending = [folder]
+    while pending:
+        here = pending.pop()
+        try:
+            with os.scandir(here) as listing:
+                entries = list(listing)
+        except OSError:
+            continue
+        for entry in entries:
+            if hashing.is_arriving(entry.name):
+                found.append(Path(entry.path))
+            elif below and entry.is_dir(follow_symlinks=False):
+                pending.append(Path(entry.path))
+    staying = []
+    for path in sorted(found):
+        if _left_by_the_dead(path):
+            _clear_arriving(path)
+        if os.path.lexists(path):
+            staying.append(path)
+    return staying
+
+
+def _make_folder(folder: Path) -> list[Path]:
+    """Make a folder and those above it that are not there; the ones made, the deepest first, for :func:`_take_back`."""
+    made = []
+    above = folder
+    while not os.path.lexists(above) and above != above.parent:
+        made.append(above)
+        above = above.parent
+    folder.mkdir(parents=True, exist_ok=True)
+    return made
+
+
+def _take_back(files=(), folders=(), arriving=()) -> None:
+    """Undo a copy that did not finish: the files it put in place, what it was still writing, and the folders it made, where they are empty."""
+    for file in files:
+        with contextlib.suppress(OSError):
+            file.unlink()
+    for path in arriving:
+        _clear_arriving(path)
+    for folder in sorted(folders, key=lambda made: len(made.parts), reverse=True):
+        with contextlib.suppress(OSError):
+            folder.rmdir()
+
+
+def _opened_to_copy(source: Path):
+    """*source* opened to be read, only if it is a regular file, not a link, and the very file that was looked at; None where it is not.
+
+    It is looked at, then opened without following a final link, and the
+    two must be one file (device and inode): a file swapped for a link, or
+    a folder above it swapped for one, between the two is not opened.
     """
     import stat
 
     try:
         looked = os.lstat(source)
         if not stat.S_ISREG(looked.st_mode):
-            return False
+            return None
         flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
         descriptor = os.open(source, flags)
     except OSError:
+        return None
+    reader = os.fdopen(descriptor, "rb")
+    opened = os.fstat(reader.fileno())
+    if not stat.S_ISREG(opened.st_mode) or (opened.st_dev, opened.st_ino) != (looked.st_dev, looked.st_ino):
+        reader.close()
+        return None
+    return reader
+
+
+def _write_all(reader, writer) -> None:
+    """Write all that *reader* gives to *writer*, a file just made, and close it."""
+    with writer:
+        while chunk := reader.read(1024 * 1024):
+            writer.write(chunk)
+
+
+def _copy_to_arriving(source: Path, target: Path) -> Optional[Path]:
+    """Copy a file to a name of this process's own beside *target* (:func:`_arriving`); that name, or None where it was not copied.
+
+    Only a regular file is copied, not a link, and the very file that was
+    looked at (:func:`_opened_to_copy`). The folder of *target* is there
+    already. A name that is taken (another process's, or one drawn twice)
+    is not written to, and another is drawn. Where the copy does not
+    finish, for an error or because it is interrupted, what it wrote goes.
+    """
+    reader = _opened_to_copy(source)
+    if reader is None:
+        return None
+    with reader:
+        for _ in range(_DRAWS):
+            temporary = _arriving(target)
+            try:
+                writer = open(temporary, "xb")
+            except FileExistsError:
+                continue  # someone else's, and left as it is: another name
+            except OSError:
+                return None
+            try:
+                _write_all(reader, writer)
+            except OSError:
+                _clear_arriving(temporary)
+                return None
+            except BaseException:  # interrupted (Ctrl-C): nothing of it is left
+                _clear_arriving(temporary)
+                raise
+            return temporary
+    return None
+
+
+def _copy_staged(source: Path, path: Path) -> bool:
+    """Copy a file into a staging folder of this process's own (:func:`_copy_kept`), straight to its name there; whether it was copied.
+
+    Nothing but this process writes in that folder, and nothing takes
+    what is in it for an asset until the whole folder is put in place, so
+    no file needs a name of its own on the way: a temporary, a hard link
+    and an unlink for every one of thousands of files made a restore, and
+    a version laid out for the catalog, take twice as long. Only a regular
+    file is copied, not a link, and the very file that was looked at
+    (:func:`_opened_to_copy`).
+    """
+    reader = _opened_to_copy(source)
+    if reader is None:
         return False
-    with os.fdopen(descriptor, "rb") as reader:
-        opened = os.fstat(reader.fileno())
-        if not stat.S_ISREG(opened.st_mode) or (opened.st_dev, opened.st_ino) != (looked.st_dev, looked.st_ino):
-            return False
-        created = False
+    with reader:
         try:
-            target.parent.mkdir(parents=True, exist_ok=True)
-            with open(target, "xb") as writer:
-                created = True
-                while chunk := reader.read(1024 * 1024):
-                    writer.write(chunk)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            writer = open(path, "xb")
         except OSError:
-            if created:
-                try:
-                    if target.is_file() and not target.is_symlink():
-                        target.unlink()
-                except OSError:
-                    pass
             return False
+        try:
+            _write_all(reader, writer)
+        except BaseException as error:  # an error, or interrupted (Ctrl-C): nothing of it is left
+            with contextlib.suppress(OSError):
+                os.unlink(path)
+            if isinstance(error, OSError):
+                return False
+            raise
     return True
+
+
+def _put_in_place(temporary: Path, target: Path) -> bool:
+    """Give a file that is whole under its temporary name the name it is to have, and never in the place of one that is there; whether it was put there.
+
+    Looking first and renaming after would write over a file that came
+    to be there between the two (a build writing it, a second restore).
+    So the step itself refuses a name that is taken. On Windows a rename
+    does. Elsewhere a second name is made for the file (a hard link),
+    which the system refuses where the name is taken, and the temporary
+    name is then removed. Where a disk has no second names (exFAT, some
+    network and synced folders), the whole file is renamed into place
+    where nothing is there the moment before: at no moment is anything
+    but the whole file at *target*.
+
+    :returns: False where something is at *target*, which stays: the
+        file under its temporary name is the caller's to remove.
+    :raises OSError: Where it could not be put there for another reason.
+    """
+    import sys
+
+    from chartbook.replacing import rename_when_let
+
+    if sys.platform == "win32":
+        try:
+            rename_when_let(temporary, target)
+        except OSError:
+            if os.path.lexists(target):
+                return False
+            raise
+        return True
+    try:
+        os.link(temporary, target)
+    except FileExistsError:
+        return False
+    except (OSError, NotImplementedError, AttributeError):
+        # No second name can be made here: the whole file is renamed into place where nothing is there. Taking the name
+        # first with an empty file left that empty file at the path when the restore was killed between the two, and
+        # every command took it for the asset. What is left is a file put there between the look and the rename, which
+        # this rename would replace: in practice a second restore of the same bytes in the same instant, which loses
+        # nothing
+        if os.path.lexists(target):
+            return False
+        os.replace(temporary, target)
+        return True
+    with contextlib.suppress(OSError):
+        os.unlink(temporary)
+    return True
+
+
+@contextlib.contextmanager
+def _ends_held(arrived: list):
+    """Hold a request to end the process (SIGTERM, SIGHUP) that arrives in the block: it is added to *arrived*, for the caller to pass on (:func:`_pass_on`) once what it began is whole.
+
+    For the step that puts a folder's files in place one after another,
+    which takes no time to speak of: ended part way, it left some of the
+    files there. Ctrl-C is held by that step itself. A handler can be set
+    only in the main thread; elsewhere nothing is held.
+    """
+    import signal
+    import threading
+
+    before: dict = {}
+    if threading.current_thread() is threading.main_thread():
+        for name in ("SIGTERM", "SIGHUP"):
+            number = getattr(signal, name, None)
+            if number is not None:
+                with contextlib.suppress(OSError, ValueError):
+                    before[number] = signal.signal(number, lambda got, frame: arrived.append(got))
+    try:
+        yield
+    finally:
+        for number, handler in before.items():
+            with contextlib.suppress(OSError, ValueError, TypeError):
+                signal.signal(number, signal.SIG_DFL if handler is None else handler)
+
+
+def _pass_on(arrived: list) -> None:
+    """Send this process again the request to end it that :func:`_ends_held` held, as it came, to whatever was to take it."""
+    if arrived:
+        os.kill(os.getpid(), arrived[0])
+
+
+def _copy_regular_file(source: Path, target: Path) -> bool:
+    """Copy a file only if it is a regular file, not a link, and the very file that was looked at; whole, or not at all.
+
+    It is written beside *target* under a name of this process's own
+    (:func:`_copy_to_arriving`) and put in place once all of it is there
+    (:func:`_put_in_place`): a copy that is interrupted, or killed, leaves
+    nothing at *target*. Nothing is written over: a file that is there,
+    or comes to be there while this one is copied, stays, and the copy
+    is not made.
+    """
+    if os.path.lexists(target):
+        return False
+    made: list[Path] = []
+    temporary = None
+    try:
+        made = _make_folder(target.parent)
+        temporary = _copy_to_arriving(source, target)
+        if temporary is not None and _put_in_place(temporary, target):
+            return True
+    except OSError:
+        pass
+    except BaseException:
+        _take_back(folders=made, arriving=[temporary] if temporary is not None else [])
+        raise
+    _take_back(folders=made, arriving=[temporary] if temporary is not None else [])
+    return False
 
 
 def _put_documents(
@@ -4280,7 +4789,7 @@ def materialize(taken: Snapshot, into: Union[str, Path], store: Optional[Store] 
                 report.from_index.append(record["id"])
             continue  # shown from the index; a table or query is dealt with below
         why = _place_asset(record, store, folder, taken)
-        if why is not None:
+        if why is not None and why != NOTHING_PLACED:
             report.left_out.append((record["id"], why))
             continue
         report.assets.append(record["id"])
@@ -4347,6 +4856,11 @@ def materialize(taken: Snapshot, into: Union[str, Path], store: Optional[Store] 
     return report
 
 
+#: What :func:`_place_asset` says of a folder or a glob whose every file was there already, or came to be there while it
+#: was copied (a second restore put them in place first): it is on disk, and nothing of it was written by this one.
+NOTHING_PLACED = "on disk already: each of its files was there, or came to be there while it was copied"
+
+
 def _place_asset(record: dict, store: Store, folder: Path, of: Snapshot, at: Optional[str] = None) -> Optional[str]:
     """Copy one asset's bytes from the store to its path under *folder*; why it was not, if it was not: the copy in the snapshot *of* which it is, or in the newest of its pipeline that holds it whole.
 
@@ -4383,12 +4897,12 @@ def _place_asset(record: dict, store: Store, folder: Path, of: Snapshot, at: Opt
     except StoreError as error:
         # A file of it is a link, or not synced yet: the rest of the version is laid out
         return f"the store does not give it: {str(error).rstrip('.')}"
-    if is_glob_pattern(plain):
-        if not _copy_kept(kept, folder / glob_root(plain)):
+    if is_glob_pattern(plain) or record.get("files") or not kept.single:
+        copied = _copy_kept(kept, folder / (glob_root(plain) if is_glob_pattern(plain) else plain))
+        if copied is False:
             return "its files could not be written where its path says"
-    elif record.get("files") or not kept.single:
-        if not _copy_kept(kept, folder / plain):
-            return "its files could not be written where its path says"
+        if copied is None:
+            return NOTHING_PLACED
     else:
         if not kept.files:
             return "its object holds no file"
@@ -4443,10 +4957,18 @@ class Restored:
             disk already, no snapshot of the pipeline holds it, the store
             does not have its bytes, it is a table or a query, or the
             manifest does not declare it.
+        arriving: What was found beside these assets under a name a
+            restore gives what it is still writing
+            (:func:`chartbook.hashing.is_arriving`) and was left alone,
+            since the process that wrote it may be writing it now:
+            another restore on this machine, or one on another machine
+            that shares the folder. What a process of this machine that
+            is gone left is removed, and is not listed.
     """
 
     put_back: list[tuple[str, str, Snapshot, int]] = field(default_factory=list)
     left: list[tuple[str, str]] = field(default_factory=list)
+    arriving: list[Path] = field(default_factory=list)
 
 
 def restore(
@@ -4461,7 +4983,19 @@ def restore(
     newest snapshot of this pipeline that holds it built, with its bytes
     in the store and whole (:func:`newest_holder`), and is written at the
     path the manifest declares now. Nothing on disk is written over: an
-    asset that is there is left, and said. The mirror of :func:`make`,
+    asset that is there is left, and said. An asset arrives whole or not
+    at all: a file is copied beside its path under a name of this
+    process's own and put in place once whole, a folder's or a glob's
+    files together (:func:`_copy_kept`), so a restore that is
+    interrupted leaves no part of an asset where the next command would
+    take it for the asset. Two restores at once each write under their
+    own names: the first to put a file in place does, and the other is
+    told it is on disk. What a restore that was killed left under such a
+    name is removed by the next one on that machine, once no process has
+    its number; what may still be being written is left, and said
+    (:attr:`Restored.arriving`). A folder or a glob that holds such a
+    name is not on disk whole (:func:`chartbook.hashing.cut_short`): the
+    files it lacks are put back beside those that are there. The mirror of :func:`make`,
     which copies the folder into the store (``docs_src/design/keep.md``).
     The snapshots are found through the commits the clone has
     (:func:`history`): a shallow clone sees only its own.
@@ -4503,12 +5037,21 @@ def restore(
             report.left.append((name, f"not declared with a path in {MANIFEST_NAME}"))
             continue
         path, absolute = declared[name]
+        # What a restore that was killed left beside it, under a name of its own: never the asset. Removed where the
+        # process that wrote it is gone for certain; and said where it may still be writing
+        plain = safe_relative(path)
+        goes = directory / (hashing.glob_root(plain) if is_glob_pattern(plain) else plain) if plain is not None else directory
+        if goes != directory:
+            _add_new(report.arriving, _sweep_arriving(goes.parent))
         found = hashing.find_files(absolute)
-        if found is not None and found.files:
+        # Where a restore that was cut short left some of a folder's files, they are not the asset: this one finishes it
+        if found is not None and found.files and hashing.cut_short(absolute) is None:
             if names is None:
                 continue  # a kept asset that is on disk needs nothing
             report.left.append((name, f"on disk at {path}; nothing is written over"))
             continue
+        if goes != directory and goes.is_dir():
+            _add_new(report.arriving, _sweep_arriving(goes, below=True))
         if snapshots is None:
             snapshots = history(directory, store)
         holder, why = newest_holder(snapshots, store, name)
@@ -4518,11 +5061,40 @@ def restore(
         record = holder.assets[name]
         placed = _place_asset(record, store, directory, holder, at=path)
         if placed is not None:
+            # A second restore, or a build, put it there while this one was copying: it is on disk, and that is said
+            now = hashing.find_files(absolute)
+            if now is not None and now.files:
+                placed = f"on disk at {path}; nothing is written over"
             report.left.append((name, placed))
             continue
         size = record.get("size_bytes")
         report.put_back.append((name, path, holder, size if type(size) is int else 0))
     return report
+
+
+def _add_new(listed: list, found: list) -> None:
+    listed += [path for path in found if path not in listed]
+
+
+def arriving_said(path: Path) -> str:
+    """What to say of a thing found under a name a restore gives what it is still writing, and left alone (:attr:`Restored.arriving`)."""
+    told = hashing.arriving_parts(path.name)
+    if told is not None and told[0] == _machine_mark():
+        whose = f"process {told[1]} of this machine began it, and a process of that number is running"
+    else:
+        whose = "a restore on another machine began it, and from here it cannot be told whether that one is still running"
+    return (
+        f"{path} is what a `chartbook restore` writes before it puts an asset in place: {whose}. It is no part of "
+        f"any asset, and is left alone. Where no restore is running, remove it."
+    )
+
+
+def cut_short_said(declared: str, left: Path) -> str:
+    """What to say of an asset whose folder holds what a restore writes before it puts a file in place (:func:`chartbook.hashing.cut_short`): it is not on disk."""
+    return (
+        f"{declared}, where a `chartbook restore` was cut short, or is running now: {left} is what it writes before "
+        f"it puts a file in place, so the files there may not be all of it. `chartbook restore` puts the rest back"
+    )
 
 
 def _write_back(taken: Snapshot, folder: Path, report: Materialized) -> None:
@@ -4556,22 +5128,41 @@ def _write_back(taken: Snapshot, folder: Path, report: Materialized) -> None:
             report.left_out.append((site_dir, "the site folder could not be made"))
 
 
-def _stored_records(taken: Snapshot, store: Store) -> list:
-    """The records of the index a snapshot holds; empty when it has none or it cannot be read.
+#: Why a snapshot's index gives no records, as a page or a listing says it after "whose index"
+INDEX_NOT_RECORDED = "was not recorded when the snapshot was made"
+INDEX_NOT_READ = "cannot be read here now"
+
+
+def stored_index(taken: Snapshot, store: Store) -> tuple:
+    """The records of the index a snapshot holds, and why there are none where it has no index that can be read.
 
     The index is whatever its owner put in the store, so nothing is assumed
     of its shape: anything but a JSON object with a list of records reads
     as none, and each record is still to be checked by what reads it.
+
+    A snapshot is made without an index where a site's build would refuse
+    the pipeline's manifest (``chartbook snapshot`` says ``index not
+    recorded`` and why), and its index may not have arrived yet in a store
+    that is a synced folder. Neither says that the snapshot holds nothing:
+    its own record lists its assets (:attr:`Snapshot.assets`).
+
+    :returns: The records, and ``""``; or no records and
+        :data:`INDEX_NOT_RECORDED` or :data:`INDEX_NOT_READ`.
     """
     if not isinstance(taken.index, dict) or not isinstance(taken.index.get("content_hash"), str):
-        return []
+        return [], INDEX_NOT_RECORDED
     try:
         held = store.files(taken.index["content_hash"], taken.pipeline, name=INDEX_FILE, snapshot=(taken.commit, taken.made_at)).one.location
         recorded = json.loads(_read_regular_file(held, STORED_INDEX_LIMIT).decode("utf-8"))
     except (OSError, ValueError, KeyError, TypeError, RecursionError, StoreError):
-        return []
+        return [], INDEX_NOT_READ
     records = recorded.get("records") if isinstance(recorded, dict) else None
-    return records if isinstance(records, list) else []
+    return (records, "") if isinstance(records, list) else ([], INDEX_NOT_READ)
+
+
+def _stored_records(taken: Snapshot, store: Store) -> list:
+    """The records of the index a snapshot holds; empty when it has none or it cannot be read (:func:`stored_index`)."""
+    return stored_index(taken, store)[0]
 
 
 def stored_pipeline_record(taken: Snapshot, store: Store) -> dict:
@@ -4632,12 +5223,19 @@ def stored_assets(taken: Snapshot, store: Store) -> list[dict]:
     (:func:`chartbook.identity.plain_line`), empty when it has none, and
     so is its description.
     Anyone who can write to the store wrote these.
+
+    Where the snapshot has no index that can be read (:func:`stored_index`),
+    its assets are those its own record lists, which names and describes
+    none of them: a snapshot with no index still holds what it holds.
     """
     from chartbook.identity import plain_line
     from chartbook.refs import parse_asset_ref
 
     listed: dict[str, dict] = {}
-    for record in _stored_records(taken, store):
+    records = _stored_records(taken, store)
+    if not records and stored_index(taken, store)[1]:
+        records = list(taken.assets.values())
+    for record in records:
         if not isinstance(record, dict) or not isinstance(record.get("kind"), str) or record["kind"] not in _ASSET_KINDS:
             continue  # a kind that is no text is no kind: one that cannot be looked up is not looked up
         text = record.get("id")
@@ -4662,18 +5260,140 @@ def _code_changed_at(taken: Snapshot, store: Store) -> Optional[str]:
     return changed if isinstance(changed, str) else None
 
 
-def _copy_kept(kept, target: Path) -> bool:
-    """Copy an asset's files from where the store keeps them to a folder, under their paths inside the asset, writable; nothing on disk is written over."""
+def _identity(path: Path) -> Optional[tuple]:
+    """A file's device and number, by which it is known under another name; None where nothing is there, or the disk gives no number (some on Windows give 0)."""
+    try:
+        found = os.lstat(path)
+    except OSError:
+        return None
+    return (found.st_dev, found.st_ino) if found.st_ino else None
+
+
+def _copy_kept(kept, target: Path) -> Optional[bool]:
+    """Copy an asset's files from where the store keeps them to a folder, under their paths inside the asset, writable: all of them, or none; nothing on disk is written over.
+
+    :returns: True where it put them there; False where it could not;
+        None where it put none there, since each was there already or came
+        to be there while it copied (a second restore put the folder in
+        place first): the asset is on disk, and this one did not put it
+        there.
+
+    A file that is there already stays, and is not copied. The rest
+    arrive together. Where there is no folder yet, they are copied into
+    a folder of this process's own beside it (:func:`_arriving`), each
+    straight to its name there (:func:`_copy_staged`), and one rename
+    puts the folder in its place. Where the folder is there, empty or
+    not (a folder its build made ahead, a glob's folder with other files
+    in it, a link to another disk, a place where another disk is
+    mounted), each is copied beside where it goes, under a name of this
+    process's own, and only when every one is copied are they put in
+    place, one after another (:func:`_put_in_place`): that takes no time
+    to speak of, so an interruption (Ctrl-C, SIGTERM, SIGHUP) that arrives
+    then is held until the last is in place, and passed on after. A file
+    that came to be there meanwhile stays (a second restore put it there,
+    or a build did), and the copy of it is dropped.
+
+    A copy that fails, or is interrupted while it copies, takes back
+    what it began. One that is killed leaves only what no asset counts,
+    but for a kill that cannot be held (SIGKILL, the power) between two
+    of those last steps: that leaves some of the files with temporaries
+    beside them, and every command takes such a folder for an asset that
+    is not on disk (:func:`chartbook.hashing.cut_short`) until a restore
+    finishes it.
+    """
+    from chartbook.replacing import rename_when_let
+
     if not kept.files:
         return False
-    ok = True
+    wanted = []
     for file in kept.files:
         parts = plain_parts(file.relative)
         if parts is None:
-            ok = False
-            continue
-        destination = target.joinpath(*parts)
-        if not os.path.lexists(destination):
-            if not _copy_regular_file(file.location, destination):
-                ok = False
-    return ok
+            return False
+        if not os.path.lexists(target.joinpath(*parts)):
+            wanted.append((file.location, parts))
+    if not wanted:
+        return None
+    made: list[Path] = []
+    placed: list[Path] = []
+    arriving: list[Path] = []
+    held = None  # an interruption that arrived as the files were being put in place
+    ended: list = []  # and a request to end the process
+    try:
+        pairs: Optional[list] = None  # each file whole under a name of this process's own, and where it goes
+        if not os.path.lexists(target):
+            made += _make_folder(target.parent)
+            for _ in range(_DRAWS):
+                staging = _arriving(target)
+                try:
+                    os.mkdir(staging)
+                except FileExistsError:
+                    continue  # someone else's, and left as it is: another name
+                break
+            else:
+                _take_back(folders=made)
+                return False
+            arriving.append(staging)
+            staged = []
+            for location, parts in wanted:
+                if not _copy_staged(location, staging.joinpath(*parts)):
+                    _take_back(folders=made, arriving=arriving)
+                    return False
+                staged.append((staging.joinpath(*parts), target.joinpath(*parts)))
+            # Every one is still there: a folder that something else removed part way is not put in place in part
+            if not all(file.is_file() and not file.is_symlink() for file, _ in staged):
+                _take_back(folders=made, arriving=arriving)
+                return False
+            try:
+                # Refused where a folder that holds something has come to be there, on every system; an empty one that
+                # has (which holds nothing to write over) gives way to the whole one where the system lets it
+                rename_when_let(staging, target)
+                return True
+            except OSError:
+                if not os.path.lexists(target):
+                    raise
+                pairs = staged  # a folder came to be there meanwhile: each file is put in beside what it holds
+        if pairs is None:
+            pairs = []
+            for folder in dict.fromkeys(target.joinpath(*parts).parent for _, parts in wanted):
+                if folder.is_dir():
+                    _sweep_arriving(folder)  # what a restore that is gone left where these go
+            for location, parts in wanted:
+                destination = target.joinpath(*parts)
+                made += _make_folder(destination.parent)
+                temporary = _copy_to_arriving(location, destination)
+                if temporary is None:
+                    _take_back(folders=made, arriving=arriving)
+                    return False
+                arriving.append(temporary)
+                pairs.append((temporary, destination))
+        with _ends_held(ended):
+            for file, destination in pairs:
+                # The file is known again by this under its new name, should an interruption come part way through
+                # the step that puts it there, before or after the temporary name is gone
+                written = _identity(file)
+                while True:
+                    try:
+                        made += _make_folder(destination.parent)
+                        if _put_in_place(file, destination) or (written is not None and _identity(destination) == written):
+                            placed.append(destination)
+                        # Else a file came to be there meanwhile, and stays
+                        _clear_arriving(file)
+                        break
+                    except (KeyboardInterrupt, SystemExit) as stop:
+                        if held is not None:
+                            if written is not None and _identity(destination) == written:
+                                placed.append(destination)  # put there just before the interruption: taken back too
+                            raise
+                        held = stop
+        _take_back(arriving=arriving)  # the folder they were staged in, where there was one
+    except OSError:
+        _take_back(placed, made, arriving)
+        return False
+    except BaseException:  # interrupted (Ctrl-C) while it copied, or a second time: the asset is as it was before, not part of it
+        _take_back(placed, made, arriving)
+        raise
+    _pass_on(ended)  # every file is in place: the asset is whole, and what would end the process is passed on
+    if held is not None:
+        raise held
+    return True if placed else None

@@ -55,8 +55,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import ClassVar, Iterable, Mapping, Optional, Union
 
-import tomli
-
+from chartbook import tomlfile
 from chartbook.config import get_default_catalog_path, make_default_catalog, said_catalog_made
 from chartbook.errors import (
     AssetNotDeclaredError,
@@ -520,8 +519,7 @@ def _read_raw_manifest(manifest_path: Path) -> dict:
     cached = _raw_manifest_cache.get(manifest_path)
     if cached is not None and cached[0] == stamp:
         return cached[1]
-    with open(manifest_path, "rb") as f:
-        raw = tomli.load(f)
+    raw = tomlfile.read(manifest_path)
     _raw_manifest_cache[manifest_path] = (stamp, raw)
     return raw
 
@@ -821,8 +819,10 @@ def _resolve_pinned(asset: AssetRef, manifest_dir: Path) -> Location:
             known=_known_ids(manifest_dir, dependencies),
         ) from None
 
+    # By the dependency's key, however the reference spells it (yield_curve:x for acme/yield_curve): the
+    # link a dependency follows is one thing, for a read and for what a run says before its build
     from chartbook.links import resolve as linked_location
-    linked = linked_location(asset, manifest_dir)
+    linked = linked_location(asset, manifest_dir, dependency.id)
     if linked is not None:
         return linked
 
@@ -835,11 +835,6 @@ def _resolve_pinned(asset: AssetRef, manifest_dir: Path) -> Location:
 
     # The lockfile knows the pipeline by its key in [dependencies]
     pinned = asset.in_pipeline(dependency.id)
-    if dependency.id != asset.pipeline_id:
-        # Named by less than its key (yield_curve:x for acme/yield_curve): a link is written under the key
-        linked = linked_location(pinned, manifest_dir)
-        if linked is not None:
-            return linked
     asset_id = str(pinned)
     locked = _read_lock(manifest_dir)
     of_dependency = locked.assets_of(dependency.id) if locked else {}
@@ -1273,6 +1268,24 @@ def _moment_of(entry: dict) -> tuple[Optional[str], Optional[str]]:
     return (commit if isinstance(commit, str) and commit else None, made_at if isinstance(made_at, str) and made_at else None)
 
 
+def read_name(record: dict) -> Optional[str]:
+    """The name the one file of an asset is read by, given its record; None for an asset of several files.
+
+    The same bytes may be two assets', kept once, each under its own name:
+    a read asks the store for its asset by this name
+    (:meth:`chartbook.store.Store.files`).
+    """
+    from chartbook.snapshot import materialized_name
+    from chartbook.store import declared_name as _declared_name
+    from chartbook.utils import is_glob_pattern as _is_glob
+
+    if record["location"].get("kind") in ("table", "query"):
+        return materialized_name(record)
+    if isinstance(record.get("files"), list) or _is_glob(record["location"].get("path", "")):
+        return None
+    return _declared_name(record["location"].get("path", "")) or None
+
+
 def _held(
     store, record: dict, pipeline: Optional[str] = None, snapshot: Optional[tuple[Optional[str], Optional[str]]] = None
 ) -> Location:
@@ -1299,18 +1312,8 @@ def _held(
     if unsynced:
         raise AssetNotPinnedError(record.get("id", record["content_hash"]), "not_synced", f"{record.get('id')!r}: {unsynced}.")
     from chartbook.formats import kept as kept_reading
-    from chartbook.snapshot import materialized_name
-    from chartbook.store import declared_name as _declared_name
-    from chartbook.utils import is_glob_pattern as _is_glob
 
-    # The name a file is read by: the same bytes may be two assets', kept once
-    if record["location"].get("kind") in ("table", "query"):
-        one = materialized_name(record)
-    elif isinstance(record.get("files"), list) or _is_glob(record["location"].get("path", "")):
-        one = None
-    else:
-        one = _declared_name(record["location"].get("path", "")) or None
-    kept = store.files(record["content_hash"], pipeline, name=one, snapshot=snapshot)
+    kept = store.files(record["content_hash"], pipeline, name=read_name(record), snapshot=snapshot)
     content_hash = record["content_hash"]
     # How its owner said to read it: the format and options its entry gave, or its declared path's ending
     said = kept_reading(record["location"])
@@ -1846,8 +1849,13 @@ def resolve(
         _refuse_a_batch_read_outside_a_pipeline(asset)
         stores = catalog_stores
         found = _snapshots_in(stores)
-        repository = listed.get("pipeline_notes", {}).get(key, {}).get("repository")
-        newest, why, _ = lock._newest_in_store(key, None, stores, repository, found=found, named=bool(repository))
+        # Which repository the ID means, where the catalog says: by its address, or by its first commit
+        note = listed.get("pipeline_notes", {}).get(key, {})
+        repository = note.get("repository")
+        newest, why, _ = lock._newest_in_store(
+            key, None, stores, repository, found=found, named=bool(repository),
+            first_commit=None if repository else note.get("first_commit"),
+        )
         if newest is None:
             raise AssetNotPinnedError(str(asset), "no_snapshot", f"{asset}: {why}. Run `chartbook snapshot` in its pipeline.")
         if asset.local_name not in newest.assets:
@@ -2168,13 +2176,32 @@ def _warn_working(asset: AssetRef, location: Location, folder: Path, why: str) -
     )
 
 
-def _read_working(asset: AssetRef, folder: Path, why: str) -> Location:
-    """A working read requires an explicit consumer-local link."""
+def _read_working(asset: AssetRef, folder: Path, why: str, manifest_dir: Optional[Path] = None) -> Location:
+    """A working read requires an explicit consumer-local link.
+
+    The command that makes one names the pipeline by the ID its folder
+    gives it, which is what ``chartbook link`` takes: a reference may name
+    it by its key in ``[dependencies]`` (``up:out``), and that is no ID.
+
+    :param manifest_dir: The folder of the pipeline that reads it, where
+        that is known: named in the command where it is not the folder
+        the read was made in, since the link is written beside its manifest.
+    """
     from chartbook.missing import _quoted  # the folder is a manifest's `path`: one word of the command, as any shell takes it
 
+    own = _own_id(folder)
+    link = ""
+    if own:
+        where = ""
+        try:
+            if manifest_dir is not None and Path(manifest_dir).resolve() != Path.cwd().resolve():
+                where = f" --project-dir {_quoted(manifest_dir)}"
+        except OSError:
+            pass
+        link = f", or explicitly link it with `chartbook link {own} {_quoted(folder)}{where}`"
     raise AssetNotPinnedError(
         str(asset), "no_snapshot",
-        f"{asset} has no snapshot: {why}. Run `chartbook snapshot` in {folder}, or explicitly link it with `chartbook link {asset.pipeline_id} {_quoted(folder)}`.",
+        f"{asset} has no snapshot: {why}. Run `chartbook snapshot` in {folder}{link}.",
     )
 
 
@@ -2588,7 +2615,7 @@ def _read_in_a_pipeline(asset: AssetRef, manifest_dir: Path, working, store=None
     if has_snapshots:
         raise AssetNotPinnedError(not_pinned.asset, "no_snapshot", f"{not_pinned.asset!r} cannot be pinned: {why}.{clone}")
     if dependency.kind == "path" and dependency.path is not None:
-        return _read_working(asset, Path(dependency.path), why)
+        return _read_working(asset, Path(dependency.path), why, manifest_dir)
     return working(
         real,
         why,

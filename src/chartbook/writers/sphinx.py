@@ -354,6 +354,16 @@ def _literal(value: object, escape_pipes: bool = True) -> str:
     return f"{fence}{pad}{text}{pad}{fence}"
 
 
+def _in_a_table_cell(value: object) -> str:
+    """Text a template sets into a table's cell, with a backslash before each pipe, which would otherwise end the cell.
+
+    A source written ``CRSP | WRDS`` was cut at the pipe, and the rest of
+    it left off the page. Both site tools read ``\\|`` in a cell as a
+    pipe. One written that way already is left as it is.
+    """
+    return re.sub(r"(?<!\\)\|", r"\\|", str(value))
+
+
 def _inside_code(value: object, longest: int = _LONGEST_CODE) -> str:
     """A value someone else wrote as one line that stays inside the inline code or the fence a template sets it in.
 
@@ -1130,6 +1140,15 @@ class SphinxWriter:
                 f"Its notebooks, its write-ups and the pipeline’s own pages are in that snapshot’s site. "
                 f"[Every version](../versions.md)."
             )
+            if _as_text(newest.get("no_index")):
+                # Said, and never as a pipeline that holds nothing: its assets are those the snapshot's own record lists
+                lines += [
+                    "",
+                    f"**That snapshot’s index {_as_text(newest.get('no_index'))}**, so the catalog knows what it holds "
+                    f"by ID alone, and shows each asset as the newest snapshot whose index describes it records it. "
+                    f"An index is not recorded where a site’s build would refuse the pipeline’s `chartbook.toml` "
+                    f"(`chartbook run --check` in its folder says what); one in a synced folder may not have arrived yet.",
+                ]
             assets = self.from_the_store_assets(
                 ("dataframe", "chart", "model", "file"), self.pipeline_page_path(pipeline), pipeline["id"]
             )
@@ -1216,6 +1235,8 @@ class SphinxWriter:
         pinned_by = sorted(self._pinned_by().get((pipeline["id"], entry["commit"], entry["made_at"]), []))
         if pinned_by:
             said.append("pinned by " + ", ".join(_as_text(owner) for owner in pinned_by))
+        if _as_text(entry.get("no_index")):
+            said.append(f"its index {_as_text(entry.get('no_index'))}")
         return " · ".join(said)
 
     def from_the_store_assets(
@@ -1293,6 +1314,8 @@ class SphinxWriter:
                 "built_by_run": bool(entry.get("built_by_run")),
                 "tags": [tag for tag in entry.get("tags") or [] if isinstance(tag, str)],
                 "pinned_by": sorted(pinned.get((record["id"], entry["commit"], entry["made_at"]), [])),
+                # Why it has no index that can be read, where it has none: said on its line
+                "no_index": _as_text(entry.get("no_index")),
             }
 
         pipelines = []
@@ -2020,21 +2043,44 @@ class SphinxWriter:
         return f'<a href="{link}">{short}</a>' if link else short
 
     def _as_of(self, record: dict, prefix: str, word: str) -> list:
-        """The line under an asset's title that says which snapshot the page shows, and since when it has been as it is."""
+        """The line under an asset's title that says which snapshot the page shows, and since when it has been as it is.
+
+        The page is made of the newest snapshot whose index describes the
+        asset (``shown_from``, where that is not the pipeline's newest).
+        Where the newest snapshot has the asset and no index that can be
+        read, the line says so, and which snapshot the page shows instead:
+        it never says the asset is gone from a snapshot that holds it.
+        """
         entries = [e for e in record.get("snapshots") or [] if isinstance(e, dict) and _is_moment(e.get("made_at"))]
         held = next((e for e in entries if e.get("present")), None)
         if held is None:
             return []
-        made = f"{held['made_at'][:10]} {held['made_at'][11:16]} UTC"
-        if record.get("current", True):
-            said = f"As its pipeline’s newest snapshot records it: {self._snapshot_label(record, held, prefix)}, made {made}."
-        else:
+        source = record.get("shown_from") if isinstance(record.get("shown_from"), dict) else {}
+        shown = next(
+            (e for e in entries if e.get("commit") == source.get("commit") and e.get("made_at") == source.get("made_at")),
+            held,
+        )
+
+        def made(entry: dict) -> str:
+            return f"{entry['made_at'][:10]} {entry['made_at'][11:16]} UTC"
+
+        if record.get("current", True) and shown is held:
+            said = f"As its pipeline’s newest snapshot records it: {self._snapshot_label(record, held, prefix)}, made {made(held)}."
+        elif record.get("current", True):
+            why = _as_text(held.get("no_index")) or "does not describe it"
             said = (
-                f"**This {word} is not in its pipeline’s newest snapshot.** It is shown as recorded by the last "
-                f"snapshot that had it: {self._snapshot_label(record, held, prefix)}, made {made}."
+                f"**Its pipeline’s newest snapshot, {self._snapshot_label(record, held, prefix)}, made {made(held)}, "
+                f"holds this {word}, and that snapshot’s index {why}.** The page shows it as the newest snapshot "
+                f"whose index describes it records it: {self._snapshot_label(record, shown, prefix)}, made {made(shown)}."
+            )
+        else:
+            last = "the last snapshot that had it" if shown is held else "the last snapshot whose index describes it"
+            said = (
+                f"**This {word} is not in its pipeline’s newest snapshot.** It is shown as recorded by "
+                f"{last}: {self._snapshot_label(record, shown, prefix)}, made {made(shown)}."
             )
         groups = self._history_groups(record)
-        if groups and groups[0]["present"] and groups[0]["entries"][-1] is not held:
+        if shown is held and groups and groups[0]["present"] and groups[0]["entries"][-1] is not held:
             said += f" Unchanged since the snapshot made {groups[0]['entries'][-1]['made_at'][:10]}."
         return [said, ""]
 
@@ -2083,7 +2129,10 @@ class SphinxWriter:
                     said.append(f"{first['file_count']:,} file{'s' if first['file_count'] != 1 else ''}")
                 if isinstance(first.get("size_bytes"), int):
                     said.append(_format_size(first["size_bytes"]))
-                if number == len(groups) - 1:
+                if _as_text(first.get("no_index")):
+                    # Held, and described by no index: what it was then is not known here, and it is not called gone
+                    said.append(f"its snapshot’s index {_as_text(first.get('no_index'))}")
+                elif number == len(groups) - 1:
                     said.append("the first snapshot with it")
                 elif _as_text(first.get("words")):
                     said.append(_as_text(first.get("words")))
@@ -2435,6 +2484,7 @@ def _sandboxed(paths: list, own: Optional[Path] = None) -> jinja2.Environment:
     environment = SandboxedEnvironment(loader=loader)
     environment.filters["yaml_escape"] = yaml_escape
     environment.filters["literal"] = _literal
+    environment.filters["cell"] = _in_a_table_cell
     return environment
 
 

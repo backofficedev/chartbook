@@ -16,6 +16,20 @@ The note has two halves, which stop two different slips:
   file the manifest declares as built, when the build had ended and each
   was found.
 
+It also says which dependencies the build read from working folders, by
+``chartbook.links.toml`` (:mod:`chartbook.links`), in place of their pins.
+Such a build is no snapshot's, with the file there or gone: its lockfile
+names pins it did not read, and that file is one git is told to ignore,
+so it is no source file here.
+
+And which built files such a build made (``linked_outputs``), which the
+notes after it carry until a build makes each of them again. A build tool
+that makes only what is out of date (doit, make) finds nothing to do once
+the links file is deleted, and its run would otherwise leave a clean note
+over the linked build's files. A file is taken to be made again only where
+that can be told (:func:`_made_again`); where it cannot, it stays marked,
+and the refusal says to delete it and build again.
+
 **Where it is kept.** With ChartBook's own things, under the cache
 (``~/.chartbook/cache/built/``, moved by ``CHARTBOOK_CACHE``): one small
 file for each pipeline folder, named from the folder's path. Not in the
@@ -66,12 +80,19 @@ class NotHeld(Exception):
             are not the build's), ``not_committed`` (it has no ``build``
             script, and declares files that are not committed),
             ``unreadable`` (what the manifest says of its scripts cannot
-            be read, so whether anything builds it cannot be told).
+            be read, so whether anything builds it cannot be told),
+            ``links`` (the build read a dependency's working folder in
+            place of its pin, by ``chartbook.links.toml``), ``linked`` (a
+            build before it did, and built files it made have not been
+            made again since).
         source: The source files that differ from what it was built
             from, each as it is said (``load.py``, ``notes.md (new)``).
-        outputs: The built files that differ from what the build left.
+        outputs: The built files that differ from what the build left;
+            for ``links`` and ``linked``, the built files that a build
+            which read a link made, and none since has made again.
         detail: For ``began``, when the build began; for ``another``,
-            whose note it is; for ``unreadable``, what is wrong.
+            whose note it is; for ``unreadable``, what is wrong; for
+            ``links`` and ``linked``, the dependencies that were linked.
     """
 
     def __init__(self, why: str, source: tuple = (), outputs: tuple = (), detail: str = ""):
@@ -100,6 +121,13 @@ class Building:
             written keeps none, and the build runs all the same.
         before: The note that was there before this build began, to put
             back where its script is never started.
+        links: The dependencies it reads from working folders in place
+            of their pins, by their IDs (``chartbook.links.toml``).
+        inherited: The built files that a build before this one made
+            while it read a link, and none since has made again, each
+            with those links' IDs (:func:`_linked_before`).
+        outputs_before: What the finished note before this build says of
+            each built file, to tell whether this build makes it again.
     """
 
     directory: Path
@@ -110,6 +138,9 @@ class Building:
     source: dict = field(default_factory=dict)
     kept: bool = True
     before: Optional[dict] = None
+    links: tuple = ()
+    inherited: dict = field(default_factory=dict)
+    outputs_before: dict = field(default_factory=dict)
 
 
 def folder() -> Path:
@@ -186,13 +217,14 @@ def built_files(directory: Union[str, Path]) -> dict:
 
 
 def _listed_by_git(directory: Path, *how: str) -> Optional[list]:
-    from chartbook import snapshot
+    from chartbook import hashing, snapshot
 
     try:
         listed = snapshot._git(directory, "ls-files", "-z", *how, "--", ".")
     except snapshot.SnapshotError:
         return None
-    return [name for name in listed.split("\0") if name]
+    # What `chartbook restore` is still writing, or left when it was killed, is no file of the pipeline's
+    return [name for name in listed.split("\0") if name and not hashing.under_arriving(name)]
 
 
 def _same_file(a: Path, b: Path) -> bool:
@@ -344,12 +376,83 @@ def read(directory: Union[str, Path]) -> Optional[dict]:
     return None
 
 
-def began(directory: Union[str, Path], pipeline: str) -> Optional[Building]:
+def _linked_before(directory: Path, earlier: dict) -> dict:
+    """The built files that a build before this one made while it read a link, and none since has made again, each with those links' IDs.
+
+    As the note before says them. And where that note is of a build that
+    began with links and did not end, every built file that is there: it
+    may have written any of them before it stopped.
+    """
+    found: dict = {}
+    marked = earlier.get("linked_outputs")
+    for name, ids in (marked.items() if isinstance(marked, dict) else ()):
+        if isinstance(ids, list) and ids:
+            found[str(name)] = sorted({str(one) for one in ids})
+    ids = earlier.get("links")
+    if earlier.get("state") != "built" and isinstance(ids, list) and ids:
+        try:
+            there = built_files(directory)
+        except (OSError, ValueError):
+            there = {}
+        for name in there:
+            found[name] = sorted({*found.get(name, []), *(str(one) for one in ids)})
+    return found
+
+
+def _made_again(path: Path, stat: os.stat_result, before: Optional[dict], began: int) -> Optional[bool]:
+    """Whether a build made a built file again: False where it is surely as the note before has it, True where it surely is not, None where neither can be told.
+
+    As the note before has it: the same size and time of last change, and
+    a time earlier than the second this build began in, since a file
+    written in that second or later may keep its time and its size (git's
+    exception for its index, as :func:`_as_it_is` has it). A file git
+    tracks, written again between the two builds by a stash or a checkout,
+    is told by its bytes. With no word of it in the note before (a build
+    that did not end), one changed since this build began was made by it.
+
+    Where it cannot be told, a file that a linked build may have made is
+    taken for its, and one it made is not taken for made again: both lean
+    towards refusing a snapshot, which a second build puts right.
+
+    A file that changed before this build began was not made by it,
+    whatever made it (the build tool run by hand while a link was still in
+    place, a ``touch``): it was made again only where its time is of this
+    build. A disk that keeps times by the whole second or two (FAT, exFAT,
+    told by a time with no fraction of a second) may give a file written
+    just after the start a time just before it, so there the time may be
+    up to :data:`COARSEST_TIMES` before the start. Deleting what the linked
+    build made and building again always makes it again.
+    """
+    time = int(stat.st_mtime)
+    coarse = stat.st_mtime_ns % 1_000_000_000 == 0
+    made_now = time >= began - (COARSEST_TIMES if coarse else 0)
+    if not isinstance(before, dict):
+        return True if made_now else None
+    if before.get("size") == stat.st_size and before.get("time") == time:
+        return False if time < began else None
+    if isinstance(before.get("hash"), str) and before.get("size") == stat.st_size and time < began:
+        try:
+            if _hash(path) == before["hash"]:
+                return False
+        except OSError:
+            pass
+    return True if made_now else None
+
+
+#: How many seconds a disk's times of last change may lag a write: two, as FAT and exFAT keep them (:func:`_made_again`).
+COARSEST_TIMES = 2
+
+
+def began(directory: Union[str, Path], pipeline: str, links: tuple = ()) -> Optional[Building]:
     """Note that a pipeline's build begins: hash what it runs on, and replace the note before it with one that says so.
 
     Called when the run has pinned and the script is about to start, so
     that a run that stops before its script leaves the note as it was.
 
+    :param links: The dependencies the build reads from working folders in
+        place of their pins, by the IDs their links are written under
+        (:func:`chartbook.links.followed`). They are
+        noted, and no snapshot is made of what such a build left.
     :returns: The build, to hand to :func:`finished`; None where the
         folder's source cannot be asked (it is in no git repository, so it
         can have no snapshot either).
@@ -365,7 +468,9 @@ def began(directory: Union[str, Path], pipeline: str) -> Optional[Building]:
         return None
     building = Building(
         directory, pipeline, uuid.uuid4().hex, moment.strftime("%Y-%m-%dT%H:%M:%SZ"), int(moment.timestamp()),
-        before=earlier or None,
+        before=earlier or None, links=tuple(sorted(links)),
+        inherited=_linked_before(directory, earlier),
+        outputs_before=earlier["outputs"] if earlier.get("state") == "built" and isinstance(earlier.get("outputs"), dict) else {},
     )
     for name, path in sorted(source.items()):
         try:
@@ -399,11 +504,15 @@ def never_started(building: Building) -> None:
         pass
 
 
-def _note(building: Building, state: str, **more) -> dict:
+def _note(building: Building, state: str, linked_outputs: Optional[dict] = None, **more) -> dict:
+    """A note of a build. One that began carries what the note before it said a linked build made, so that a build which does not end loses none of it."""
+    marked = building.inherited if linked_outputs is None else linked_outputs
     return {
         "schema": SCHEMA, "state": state, "token": building.token, "folder": str(building.directory),
         "pipeline": building.pipeline, "machine": _machine(), "began_at": building.began_at,
-        "hashed_at": building.hashed_at, "source": building.source, **more,
+        "hashed_at": building.hashed_at, "source": building.source,
+        **({"links": list(building.links)} if building.links else {}),
+        **({"linked_outputs": marked} if marked else {}), **more,
     }
 
 
@@ -420,17 +529,23 @@ def finished(building: Building) -> dict:
     tracked = _tracked(directory)
     tracked_by_case = {t.casefold(): directory / t for t in tracked}
     outputs = {}
+    marked: dict = {}
     for name, path in sorted(built_files(directory).items()):
         try:
             stat = path.stat()
             outputs[name] = {"size": stat.st_size, "time": int(stat.st_mtime)}
+            again = _made_again(path, stat, building.outputs_before.get(name), building.hashed_at)
+            if building.links and again is not False:
+                marked[name] = list(building.links)  # made by this build, which read a link; or it may have been
+            elif name in building.inherited and again is not True:
+                marked[name] = building.inherited[name]  # a linked build's still: this one did not make it again
             if name in tracked or (name.casefold() in tracked_by_case and _same_file(path, tracked_by_case[name.casefold()])):
                 # Git writes such a file again, with the same bytes, at a stash, a rebase, a checkout of
                 # another branch and back: a time that differs is settled by its hash
                 outputs[name]["hash"] = _hash(path)
         except OSError:
             continue
-    note = _note(building, "built", built_at=_now().strftime("%Y-%m-%dT%H:%M:%SZ"), outputs=outputs)
+    note = _note(building, "built", linked_outputs=marked, built_at=_now().strftime("%Y-%m-%dT%H:%M:%SZ"), outputs=outputs)
     if building.kept:
         path = note_path(directory)
         on_disk = _read(path) or {}
@@ -495,11 +610,29 @@ def _differences(directory: Path, note: dict) -> tuple[list, list]:
 def held(directory: Union[str, Path], note: dict) -> None:
     """Hold a pipeline's folder against a finished note, as a run does with the one it has just written.
 
-    :raises NotHeld: Where the source or the built files differ from it.
+    :raises NotHeld: Where the build read a dependency's working folder in
+        place of its pin, or left a file that an earlier such build made;
+        or the source or the built files differ from it.
     """
+    refusal = linked(note)
+    if refusal is not None:
+        # Whether chartbook.links.toml is still there or not: what the build left is not what its pins give
+        raise refusal
     of_source, of_outputs = _differences(Path(os.path.abspath(directory)), note)
     if of_source or of_outputs:
         raise NotHeld("differ", of_source, of_outputs)
+
+
+def linked(note: dict) -> Optional[NotHeld]:
+    """Why what a finished note's build left is no snapshot's for a link: the build read one, or left built files that an earlier build which read one had made; None otherwise."""
+    marked = note.get("linked_outputs")
+    marked = {str(name): ids for name, ids in marked.items() if isinstance(ids, list) and ids} if isinstance(marked, dict) else {}
+    ids = note.get("links")
+    if isinstance(ids, list) and ids:
+        return NotHeld("links", outputs=sorted(marked), detail=", ".join(str(one) for one in ids))
+    if marked:
+        return NotHeld("linked", outputs=sorted(marked), detail=", ".join(sorted({str(one) for ids in marked.values() for one in ids})))
+    return None
 
 
 def check(directory: Union[str, Path], pipeline: str) -> bool:
@@ -610,6 +743,38 @@ def _when(text: str) -> str:
         return text
 
 
+def linked_said(refusal: NotHeld, here: str = "") -> tuple[str, str]:
+    """Of a build that is no snapshot's for a link (:func:`linked`): what is wrong, with no full stop, and what to do, up to the snapshot.
+
+    For the refusal of a snapshot (:func:`said`) and for the last lines of
+    the run that left such a build. No ``--as-is`` is offered: the files
+    would be labelled with pins the build did not read.
+
+    The way to have a file made again is to delete it: ``chartbook run``
+    has no option that makes a pipeline's own build start over, and a
+    build tool that makes only what is out of date (doit, make) makes
+    again what is not there.
+    """
+    by = f"by chartbook.links.toml ({refusal.detail})" if refusal.detail else "by chartbook.links.toml"
+    again = f"build again: `chartbook run{here}`"
+    if refusal.why == "links":
+        first = (
+            f" Where the build makes only what is out of date (doit, make), first delete what this build made, "
+            f"which such a build would leave as it is: {_named(refusal.outputs)}."
+            if refusal.outputs else ""
+        )
+        return (
+            f"read working files in place of pins, {by}, so what it left is not what chartbook.lock says it read",
+            f"Delete chartbook.links.toml if it is still there, run `chartbook pin --update{here}`, and {again}.{first}",
+        )
+    return (
+        f"these were made by a build that read working files in place of pins, {by}, and no build since has made "
+        f"them again: {_named(refusal.outputs)}",
+        f"Delete them, and {again}. A build that makes only what is out of date (doit, make) leaves what is there "
+        f"as it is, and makes again what is not.",
+    )
+
+
 def said(refusal: NotHeld, pipeline: str, here: str = "", with_options: str = "") -> list[str]:
     """A refusal as a command prints it: what is wrong, and the two ways on.
 
@@ -641,6 +806,9 @@ def said(refusal: NotHeld, pipeline: str, here: str = "", with_options: str = ""
             f"{pipeline} has not been built by `chartbook run` here: the note of a build of this folder is {refusal.detail}.",
             f"  Build it: `chartbook run{here}` (a build with nothing left to do takes a moment). Or, {as_is}",
         ]
+    if refusal.why in ("links", "linked"):
+        what, to_do = linked_said(refusal, here)
+        return [f"{pipeline}: {'its last build here ' if refusal.why == 'links' else ''}{what}.", f"  {to_do} Then snapshot."]
     if refusal.why == "began":
         began_at = f" (it began {_when(refusal.detail)})" if refusal.detail else ""
         return [

@@ -197,12 +197,53 @@ def move(pipeline, stores, to, *, keep=False, dry_run=False, route=True):
     validate_pipeline_id(pipeline)
     target_entry = stores.named(to)
     stores.for_writing(pipeline, [to])
+    if route and stores.catalog:
+        # The catalog is rewritten once the copies are made: found out now that it can be read, edited and
+        # written, before anything is copied, in a dry run too
+        from chartbook.catalog_config import check_route
+        try:
+            check_route(pipeline, [to], stores.catalog)
+        except (OSError, ValueError) as error:
+            raise StoreError(
+                f"{str(error).rstrip('.')}. `chartbook store move` rewrites the catalog to send {pipeline} to {to!r}, "
+                f"so nothing was moved. Put the file right and move again, or move with --no-route and leave the "
+                f"catalog as it is."
+            ) from None
     target = target_entry.store
     _check_writable(target)
+    # A store that is away may hold snapshots of the pipeline, its newest among them: a move that passed it over
+    # would say it had moved the pipeline, and send its next snapshots elsewhere, with those left behind. And a
+    # move into one would make its folder anew where its drive is not mounted. The catalog's first store is away
+    # too where its folder is missing and it is no store yet to be made (NamedStore.away). Said before anything
+    # is copied, routed or counted, in a dry run too. The store moved into is away only where this machine has
+    # seen it (NamedStore.gone_from_here), as for a snapshot: a new store, in a folder whose parent is not made
+    # yet, is made by the move as by the first snapshot written to it
+    away = [entry for entry in stores.entries if (entry.gone_from_here if entry is target_entry else entry.away)]
+    if away:
+        one = len(away) == 1
+        first = next((entry for entry in away if entry.reachable), None)  # the first store, whose folder is missing
+        raise StoreError(
+            f"The store{'' if one else 's'} {', '.join(f'{entry.name!r} ({entry.store})' for entry in away)} "
+            f"{'is' if one else 'are'} unreachable"
+            + (
+                f", and may hold snapshots of {pipeline}" if target_entry not in away
+                else f", and {pipeline} is to be moved there" if one
+                else f", and may hold snapshots of {pipeline}, or {'is' if target_entry in away else 'are'} where it is to be moved"
+            )
+            + f": nothing was moved, and the catalog's routing is as it was. Once {'it' if one else 'each'} can be "
+            f"reached (a drive to mount, a sync to start), move again; `chartbook store remove {away[0].name}` takes a "
+            f"store that is gone for good out of the catalog."
+            + (
+                f" If {first.name!r} is a new store that has never been made, make its folder ({first.store}) and move again."
+                if first is not None else ""
+            )
+        )
     sources = []
-    total = 0
+    # Each snapshot once, and each object's bytes once, however many of the stores hold a copy of it
+    moments: set = set()
+    sizes: dict = {}
     for entry in stores.entries:
-        if entry is target_entry or not entry.reachable:
+        if entry is target_entry:
             continue
         found = _readable_snapshots(entry.store)
         chosen = [t for t in found if t.pipeline == pipeline]
@@ -215,13 +256,17 @@ def move(pipeline, stores, to, *, keep=False, dry_run=False, route=True):
             _check_writable(entry.store)  # nothing is removed from a store of 0.5: found out before anything is copied
         if chosen:
             sources.append((entry, chosen))
-            total += sum(entry.store.size_of(h) for h in set().union(*(t.hashes() for t in chosen)))
+            moments.update((t.commit, t.made_at) for t in chosen)
+            for content_hash in set().union(*(t.hashes() for t in chosen)):
+                if content_hash not in sizes:
+                    sizes[content_hash] = entry.store.size_of(content_hash)
+    count, total = len(moments), sum(sizes.values())
     if not sources:
         held = _readable_snapshots(target)
         if not any(t.pipeline == pipeline for t in held):
             raise StoreError(f"No reachable store has a snapshot of {pipeline!r}")
     if dry_run:
-        return sum(len(t) for _, t in sources), total
+        return count, total
     # Copy and verify every snapshot and note before removing anything.
     whole: set = set()
     for entry, chosen in sources:
@@ -271,16 +316,26 @@ def move(pipeline, stores, to, *, keep=False, dry_run=False, route=True):
                 f"The store at {target} does not hold {pipeline} whole after the copy: {problems[0].content_hash[:19]}… "
                 f"{problems[0].message}. Nothing was removed from where it came from."
             )
+    if route and stores.catalog:
+        # Before anything is removed: a catalog that cannot be rewritten after all (it was seen to be one
+        # that can, before the copies) then leaves every snapshot where it was, and in the target too,
+        # which a second move finds there. Routed after the removal, a failure left the pipeline moved
+        # and its next snapshot sent to the store it had left
+        from chartbook.catalog_config import route as set_route
+        try:
+            set_route(pipeline, [to], stores.catalog)
+        except (OSError, ValueError) as error:
+            raise StoreError(
+                f"{count} snapshot(s) of {pipeline} are copied to {to!r}, and the catalog could not be rewritten to "
+                f"send it there ({str(error).rstrip('.')}). Nothing was removed from where they came from, and the "
+                f"catalog's routing is as it was: put {stores.catalog} right and move again."
+            ) from None
     if not keep:
         for entry, chosen in sources:
             # Oldest first lets a store that keeps each file once (a bucket) preserve files referenced by remaining snapshots.
             # Increments first: what one builds on is there for as long as it is
             for taken in sorted(chosen, key=lambda t: (not _complete_first((t, entry.store))[0], t.made_at)):
                 entry.store.remove_snapshot(taken.path)
-    if route and stores.catalog:
-        from chartbook.catalog_config import route as set_route
-        set_route(pipeline, [to], stores.catalog)
-    count = sum(len(t) for _, t in sources)
     stuck = []
     if not keep and sources:
         # Clearing a record leaves its files for a tidy: this pipeline's go now, and no other's,

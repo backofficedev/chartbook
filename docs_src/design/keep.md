@@ -19,7 +19,9 @@ cannot be made again at all. And data a person made by hand, labels or a curated
 someone's week.
 
 The store treats them all alike. A snapshot is kept or removed whole, by the rules `store gc` has
-({doc}`versioned-catalog`): pinned, newest, labelled, tagged, or made in the last seven days. So the
+({doc}`versioned-catalog`): pinned, newest, labelled, tagged, or made in the last seven days. (Since
+0.6.0 what gc removes waits 30 days in the store's trash, and `chartbook store gc --undo` puts a
+run back: a mistake of gc's is undone. That is no keeping: the trash is emptied after its days.) So the
 costly file lives only as long as some snapshot that happens to hold it, and a week of ordinary work
 lets every earlier version of it go. And a folder that loses the file, by a clean or a fresh clone,
 has a build tool that sees a target missing and makes it again, at the price.
@@ -90,7 +92,22 @@ chartbook restore model/forecaster
 
 `chartbook restore` copies an asset from the pipeline's newest snapshot that holds it, built and
 whole in the store, to the path the manifest declares, and says which commit and date it came from.
-It never writes over a file that is there: an asset on disk is left alone and said. It is the mirror
+It never writes over a file that is there: an asset on disk is left alone and said. An asset arrives
+whole or not at all: a file is copied beside its path under a name of that restore's own
+(`.cb-restoring-<machine>-<process>-<twelve hex digits at random>`) and put in place once all of it is there, a
+folder's or a glob's files together, so a restore that is interrupted leaves no part of an asset
+for the next build or snapshot to take for the whole. What is so named is never part of an asset
+and never a change in the pipeline's folder, a folder of that name and what is in it included. Two
+restores at once each write under their own names; the step that puts a file in place never
+replaces one that is there, so the first to finish puts it there and the other is told it is on
+disk. What a restore that was killed left is removed by the next restore on that machine once no
+process has its number; what may still be being written (a process of that number is running, or
+another machine wrote it in a folder two machines share) is left alone, and said. A folder, or a
+glob's folder, that holds such a name is not the whole asset, since a restore killed (SIGKILL, the
+power) as it put the files in place one after another left only some: the next restore puts the
+rest back, and until then `run`, `run --check` and `snapshot` take the asset for one not on disk
+and say a restore was cut short. Ctrl-C, SIGTERM and SIGHUP wait while the files are put in place.
+It is the mirror
 of `chartbook snapshot`, which copies the folder into the store. A table or query dataframe has no
 file to put back, and is said so. With no argument it restores the kept assets that are missing;
 with arguments, those assets, marked or not, since any asset a snapshot holds can be put back.

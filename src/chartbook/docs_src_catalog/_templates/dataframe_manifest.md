@@ -1,11 +1,11 @@
 | Dataframe Name                 | {{dataframe_manifest.name}}                                                          |
 |--------------------------------|--------------------------------------------------------------------------------------|
 | Dataframe ID                   | [{{dataframe_id}}]({{link_to_dataframe_docs}})                                       |
-{% if dataframe_manifest.sources %}| Sources                        | {{dataframe_manifest.sources | join(', ')}}                                          |
-{% endif %}{% if dataframe_manifest.providers %}| Providers                      | {{dataframe_manifest.providers | join(', ')}}                                        |
-{% endif %}{% if dataframe_manifest.provider_links %}| Provider Links                 | {{dataframe_manifest.provider_links | join(', ')}}                                   |
-{% endif %}{% if dataframe_manifest.tags %}| Tags                           | {{dataframe_manifest.tags | join(', ')}}                                             |
-{% endif %}{% if dataframe_manifest.access_types %}| Access Types                   | {{dataframe_manifest.access_types | join(',')}}                                      |
+{% if dataframe_manifest.sources %}| Sources                        | {{dataframe_manifest.sources | join(', ') | cell}}                                          |
+{% endif %}{% if dataframe_manifest.providers %}| Providers                      | {{dataframe_manifest.providers | join(', ') | cell}}                                        |
+{% endif %}{% if dataframe_manifest.provider_links %}| Provider Links                 | {{dataframe_manifest.provider_links | join(', ') | cell}}                                   |
+{% endif %}{% if dataframe_manifest.tags %}| Tags                           | {{dataframe_manifest.tags | join(', ') | cell}}                                             |
+{% endif %}{% if dataframe_manifest.access_types %}| Access Types                   | {{dataframe_manifest.access_types | join(',') | cell}}                                      |
 {% endif %}{% if dataframe_manifest.pull_method %}| How is data pulled?            | {{dataframe_manifest.pull_method}}                                                   |
 {% endif %}{% if most_recent_data_min and most_recent_data_min != "N/A" %}| Data available up to (min)     | {{most_recent_data_min}}                                                             |
 {% endif %}{% if most_recent_data_max and most_recent_data_max != "N/A" %}| Data available up to (max)     | {{most_recent_data_max}}                                                             |

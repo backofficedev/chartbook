@@ -1,6 +1,6 @@
 # Versions 🕰️
 
-{% macro version(v) %}{% if v.link %}<a href="{{ v.link }}"><code>{{ v.short }}</code>, made {{ v.made }}</a>{% else %}<code>{{ v.short }}</code>, made {{ v.made }}{% endif %} · store <code>{{ v.store|e }}</code>{% if v.tags %} · tagged {% for t in v.tags %}<code>{{ t|e }}</code>{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}{% if v.built_by_run %} · built by <code>chartbook run</code>{% endif %}{% if v.pinned_by %} · pinned by {% for o in v.pinned_by %}<code>{{ o }}</code>{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}{% endmacro %}
+{% macro version(v) %}{% if v.link %}<a href="{{ v.link }}"><code>{{ v.short }}</code>, made {{ v.made }}</a>{% else %}<code>{{ v.short }}</code>, made {{ v.made }}{% endif %} · store <code>{{ v.store|e }}</code>{% if v.tags %} · tagged {% for t in v.tags %}<code>{{ t|e }}</code>{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}{% if v.built_by_run %} · built by <code>chartbook run</code>{% endif %}{% if v.pinned_by %} · pinned by {% for o in v.pinned_by %}<code>{{ o }}</code>{% if not loop.last %}, {% endif %}{% endfor %}{% endif %}{% if v.no_index %} · its index {{ v.no_index }}{% endif %}{% endmacro %}
 
 Every snapshot of every pipeline in the catalog's stores, newest first. A snapshot that changed nothing
 is on the line of the one it matches.

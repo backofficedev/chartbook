@@ -44,6 +44,8 @@ from typing import Optional
 import tomli
 import tomli_w
 
+from chartbook import tomlfile
+
 from chartbook.replacing import replace_when_let
 
 #: The environment variable that says where the store is, when it is set.
@@ -324,8 +326,7 @@ def _read_toml(path: Path, what: str, required: bool = False) -> dict:
             raise ValueError(f"{path}, named as {what}, is not a file.")
         return {}
     try:
-        with open(path, "rb") as f:
-            return tomli.load(f)
+        return tomlfile.read(path)
     except tomli.TOMLDecodeError as error:
         raise ValueError(f"{path}, {what}, is not valid TOML: {error}.") from None
     except OSError as error:
@@ -1204,8 +1205,7 @@ def set_default_catalog_path(catalog_path: Path) -> None:
     # Validate that it is a catalog-type manifest
     from chartbook.manifest import V1FormatError, detect_v1_format, require_chartbook, resolve_project_type
 
-    with open(catalog_path, "rb") as f:
-        manifest = tomli.load(f)
+    manifest = tomlfile.read(catalog_path)
 
     if detect_v1_format(manifest):
         raise V1FormatError(catalog_path)

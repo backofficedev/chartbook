@@ -45,6 +45,7 @@ chartbook
 ../apidocs/chartbook/chartbook.missing
 ../apidocs/chartbook/chartbook.gitcache
 ../apidocs/chartbook/chartbook.replacing
+../apidocs/chartbook/chartbook.tomlfile
 ../apidocs/chartbook/chartbook.run
 ../apidocs/chartbook/chartbook.built
 ../apidocs/chartbook/chartbook.build_docs

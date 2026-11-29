@@ -9,8 +9,7 @@ import warnings
 from dataclasses import dataclass
 from pathlib import Path
 
-import tomli
-
+from chartbook import tomlfile
 from chartbook.store import (FolderStore, ObjectNotFoundError, ReadOnlyStoreError, StoreError, StoreNotAvailableError,
                             StoreUnreachableError, store_for_url)
 
@@ -33,6 +32,200 @@ class NamedStore:
     @property
     def reachable(self):
         return not self.unavailable and (not isinstance(self.store, FolderStore) or self.store.root.is_dir() or (self.create and not self.read_only))
+
+    @property
+    def away(self) -> bool:
+        """Whether the store cannot be read now though it is, or may well be, a store that has been made: asked by what must not go on without it (an update that would move a pin back, a move of a pipeline, a note of a lockfile).
+
+        A store that is unreachable is away. And so may the catalog's
+        first store be, which is "reachable" with no folder because its
+        folder is made when it is first written to. Its folder being
+        missing is a store yet to be made, on a new machine, or one on a
+        drive that is not mounted, and three things tell the second: this
+        machine has seen the store there before (:func:`_remember`), the
+        catalog sends pipelines to it, or the folder it is in is missing
+        too. A folder that is there and empty, as a mount point with
+        nothing mounted is, cannot be told from a new store, and is one.
+        """
+        if not self.reachable:
+            return True
+        if not self.create or not isinstance(self.store, FolderStore) or self.store.root.is_dir():
+            return False
+        return bool(self.pipelines) or not self.store.root.parent.is_dir() or _seen_here(self.store.root)
+
+    @property
+    def gone_from_here(self) -> bool:
+        """Whether nothing may be written to the store now: it is unreachable, or it is the catalog's first store, its folder is missing, and this machine has seen a store there (:func:`seen_and_missing`).
+
+        Asked by what would make the store's folder: a snapshot, a move into
+        it. The other signs that the first store is away (:attr:`away`)
+        are not asked here: a new user's first store, in a folder whose
+        parent is not made yet, or one a catalog from a colleague routes a
+        pipeline to, is made by the first snapshot written to it.
+        """
+        if not self.reachable:
+            return True
+        return self.create and seen_and_missing(self.store)
+
+
+def seen_and_missing(store) -> bool:
+    """Whether a store's folder is missing where this machine has seen a store (:func:`_remember`): its drive is not mounted, or its sync has not started, and a write would make it anew at that path."""
+    return isinstance(store, FolderStore) and not store.root.is_dir() and _seen_here(store.root)
+
+
+def away_said(entry) -> str:
+    """A store that is away (:attr:`NamedStore.away`), as a warning or a refusal says it: unreachable, and, for the catalog's first store whose folder is missing, that the folder is not there."""
+    if not entry.reachable:
+        return f"Store {entry.name!r} is unreachable: {entry.store}"
+    return (
+        f"Store {entry.name!r} is unreachable: its folder, {entry.store}, is not there (a drive that is not "
+        f"mounted, a sync not started)"
+    )
+
+
+def seen_and_missing_said(name, store) -> str:
+    """Why nothing is written to a store whose folder is missing where this machine has seen one (:func:`seen_and_missing`), and what to do."""
+    named = f"The store {name!r} ({store})" if name else f"The store at {store}"
+    return (
+        f"{named} is not there, though this machine has seen a store there before: its drive may not be mounted, or "
+        f"its sync not started. Nothing was written, since a write would make the store anew in that place. Mount it "
+        f"and try again; if you mean to start the store again from nothing, make that folder and try again."
+    )
+
+
+def _seen_file(root: Path) -> Path:
+    """Where this machine notes that it has seen a store in a folder: in its cache, by a hash of the folder's path."""
+    import hashlib
+
+    from chartbook.config import get_cache_path
+
+    return get_cache_path() / "stores-seen" / hashlib.sha256(os.path.normcase(str(root)).encode("utf-8")).hexdigest()[:24]
+
+
+def _seen_here(root: Path) -> bool:
+    """Whether this machine has seen a store in this folder (:func:`_remember`)."""
+    try:
+        return _seen_file(root).is_file()
+    except (OSError, ValueError):
+        return False
+
+
+def _remember(root: Path) -> None:
+    """Note, once, that the catalog's first store is there, a folder with its ``store.json``.
+
+    What tells that store away from one yet to be made when its folder is
+    missing later (:attr:`NamedStore.away`): nothing else on this machine
+    says a store was ever there, since all it keeps is in the store. The
+    note is in the cache, which may be cleared: the catalog's routing and
+    the folder the store is in are then what is gone by. Never an error.
+    """
+    from chartbook.store import MARKER_FILE
+
+    try:
+        note = _seen_file(root)
+        if note.is_file() or not (root / MARKER_FILE).is_file():
+            return
+        note.parent.mkdir(parents=True, exist_ok=True)
+        note.write_text(f"{root}\n", encoding="utf-8", newline="\n")
+    except (OSError, ValueError):
+        pass
+
+
+def shows_a_pin(store, hashes, snapshots) -> bool:
+    """Whether a store shows one of these pins now: it holds one of the objects, or a snapshot at one of the commits.
+
+    By the records it can read now. A record that cannot be read (a sync
+    that has not finished, a file held open), or one that has not arrived,
+    shows nothing: so "shows none of them" never says that the store holds
+    none of them.
+    """
+    from chartbook.store import _snapshot_triple
+
+    if any(store.has(content_hash) for content_hash in hashes):
+        return True
+    commits = {_snapshot_triple(item)[1] for item in snapshots}
+    return bool(commits) and bool(commits & set(store.snapshot_commits()))
+
+
+def every_pin_is_shown(among, hashes, snapshots) -> bool:
+    """Whether each of these pins is shown now by a store that can be read: each object held, and each snapshot there by its commit and its time.
+
+    Asked of the stores a lockfile's pins are read from (one, or all of a
+    catalog's). A pin that is shown nowhere is in a store that cannot say
+    so just now (a record a sync has brought part of, or has not brought:
+    a lockfile that ``git pull`` brought ahead of the store's sync), and
+    which store that is cannot be told.
+
+    Only the stores a note of the lockfile is or can be written to count:
+    a pin that a store which may only be read shows is kept there by no
+    note of this lockfile, and the writable store whose copy has not
+    arrived yet would let its note go, and ``store gc`` there remove that
+    copy.
+    """
+    from chartbook import snapshot
+    from chartbook.store import StoreError, _snapshot_triple
+
+    if isinstance(among, Stores):
+        writable = [entry for entry in among.entries if not entry.read_only]
+        if not writable:
+            return False
+        among = Stores(writable, among.catalog)
+    try:
+        if not all(among.has(content_hash) for content_hash in hashes):
+            return False
+        wanted = {_snapshot_triple(item)[1:] for item in snapshots}
+        if not wanted:
+            return True
+        found, _ = snapshot.readable_snapshots(among)
+        return wanted <= {(taken.commit, taken.made_at) for taken in found}
+    except (StoreError, snapshot.SnapshotError, OSError, ValueError):
+        return False  # stores that cannot say show nothing
+
+
+def lets_go_of_note(store, before, hashes, snapshots, among=None) -> bool:
+    """Whether the note a store holds of a lockfile may be removed, now that the store shows none of what the lockfile pins.
+
+    Only where nothing is in doubt, which is three things at once:
+
+    - the store shows why the note was there, and that it is so no more:
+      it holds an object, or a snapshot, that the note names and the
+      lockfile pins no longer (a dependency taken out, a pin moved to a
+      snapshot in another store);
+    - every record of the store can be read: one that cannot (a sync that
+      has not finished, a file held open) may be of a snapshot the
+      lockfile pins;
+    - every pin the lockfile holds now is shown by some store that can be
+      read (:func:`every_pin_is_shown`). One that is shown nowhere may be
+      in this store, in a record that has not arrived: a lockfile ``git
+      pull`` brought, whose pin moved to a snapshot the store's sync has
+      not brought yet, beside the one it moved from, which the store does
+      show.
+
+    Otherwise the note stays, with what the lockfile pins now: ``store
+    gc`` there keeps what a note names, and would remove a pinned snapshot
+    once its note had gone.
+
+    :param before: The note the store holds (:class:`chartbook.store.Root`).
+    :param hashes, snapshots: What the lockfile pins now.
+    :param among: The stores the lockfile's pins are read from: a catalog's
+        (:class:`Stores`); the store itself by default.
+    """
+    from chartbook import snapshot
+    from chartbook.store import StoreError, _snapshot_triple
+
+    held = {_snapshot_triple(item)[1:] for item in snapshots}
+    gone_hashes = set(before.hashes) - set(hashes)
+    gone_snapshots = [item for item in (before.snapshots or ()) if _snapshot_triple(item)[1:] not in held]
+    if not gone_hashes and not gone_snapshots:
+        return False
+    try:
+        if not shows_a_pin(store, gone_hashes, gone_snapshots):
+            return False
+        if snapshot.readable_snapshots(store)[1]:
+            return False
+    except (StoreError, snapshot.SnapshotError, OSError, ValueError):
+        return False  # a store that cannot say is in doubt
+    return every_pin_is_shown(store if among is None else among, hashes, snapshots)
 
 
 class Stores:
@@ -68,8 +261,7 @@ class Stores:
             path /= "catalog.toml"
         raw = {}
         if path and path.is_file():
-            with path.open("rb") as stream:
-                raw = tomli.load(stream)
+            raw = tomlfile.read(path)
         if path and path.name == "chartbook.toml" and (raw.get("project", {}).get("type") == "catalog" or "pipelines" in raw):
             raise ValueError(f"{path} is an old catalog. Run `chartbook catalog migrate`.")
         definitions = raw.get("stores", {})
@@ -116,12 +308,19 @@ class Stores:
                     f"of the catalog, and leaves the bucket as it is."
                 ) from None
             entries.append(NamedStore(name, url, opened, read_only, tuple(pipelines), not entries))
+        if len(entries) > 1:
+            # A command a message prints for one of them names it: among several, the bare command cannot tell which
+            for entry in entries:
+                with contextlib.suppress(AttributeError):
+                    entry.store.catalog_name = entry.name
         if entries:
             from chartbook.config import get_store_setting
             _, origin = get_store_setting()
             if origin in ("user", "system") and str(path) not in settings_warnings:
                 settings_warnings.add(str(path))
                 warnings.warn("[store] url in settings is ignored because the catalog defines [stores].", stacklevel=2)
+            if isinstance(entries[0].store, FolderStore):
+                _remember(entries[0].store.root)
             return cls(entries, path)
         url = get_store_url()
         return cls([NamedStore("default", url, store_for_url(url), create=True)], path)
@@ -158,15 +357,25 @@ class Stores:
                 raise ReadOnlyStoreError(f"Store {entry.name!r} is read-only")
             if not entry.reachable:
                 raise StoreUnreachableError(f"Store {entry.name!r} is unreachable: {entry.store}")
+            if entry.gone_from_here:
+                raise StoreUnreachableError(seen_and_missing_said(entry.name, entry.store))
         return [e.store for e in chosen]
 
     def _available(self):
+        # A store that is away is not read as empty: the catalog's first store with its folder missing where this
+        # machine has seen a store (a drive that is not mounted) is warned of and passed over as an unreachable one
+        # is. Only so: a first store not made yet, its folder's parent missing too or the catalog sending it
+        # pipelines, is a new user's, and is read as the empty store it is
         for entry in self.entries:
-            if entry.reachable:
+            if not entry.gone_from_here:
                 yield entry
             elif entry.name not in self._warned:
                 self._warned.add(entry.name)
-                warnings.warn(f"Store {entry.name!r} is unreachable: {entry.store}", stacklevel=3)
+                warnings.warn(away_said(entry), stacklevel=3)
+
+    def not_reached(self):
+        """The names of the catalog's stores that are away now (:attr:`NamedStore.away`): a folder that is not there (a drive that is not mounted), the first store's among them where it is no store yet to be made, or a store that failed when it was last asked."""
+        return [entry.name for entry in self.entries if entry.away]
 
     def name_of(self, path):
         path = Path(path)
@@ -371,30 +580,51 @@ class Stores:
         return self.default().put(*args, **kwargs)
 
     def _root_entries(self, hashes, snapshots):
-        from chartbook.store import _snapshot_triple
-
         targets = []
         for entry in self._available():
             if entry.read_only:
                 continue
             if entry is self.entries[0]:
-                targets.append(entry)
+                # Not while it is away: the note would make its folder anew where its drive is not mounted. A first
+                # store that is not there for any reason the update takes for away (NamedStore.away) holds nothing a
+                # note would keep, and is not made by one: a new user's is made by the first snapshot
+                if not entry.away:
+                    targets.append(entry)
                 continue
             try:
-                if any(entry.store.has(h) for h in hashes) or any(
-                    _snapshot_triple(item)[1] in entry.store.snapshot_commits() for item in snapshots
-                ):
+                if shows_a_pin(entry.store, hashes, snapshots):
                     targets.append(entry)
             except (StoreUnreachableError, OSError) as error:
                 self._unreachable(entry, error)
         return targets
+
+    def _noted_in_doubt(self, lockfile, machine, hashes, snapshots, target_ids):
+        """The writable stores that show none of these pins and hold a note of this lockfile: those whose note stays, and those whose note goes (:func:`lets_go_of_note`)."""
+        stay, go = [], []
+        for entry in self._available():
+            if entry.read_only or id(entry) in target_ids:
+                continue
+            try:
+                before = entry.store.root_of(lockfile, machine)
+            except (StoreError, OSError):
+                continue  # a note that cannot be read is left as it is
+            if before is None:
+                continue
+            (go if lets_go_of_note(entry.store, before, hashes, snapshots, among=self) else stay).append(entry)
+        return stay, go
 
     def writable_stores(self):
         """Every writable store a note may be written to."""
         return [entry.store for entry in self._available() if not entry.read_only]
 
     def note_targets(self, hashes, snapshots=()):
-        """The writable stores a note of these pins is written to: the default, and any that already hold the objects or the commits."""
+        """The writable stores a note of these pins is written to: the default, and any that already hold the objects or the commits.
+
+        A store that shows none of them and holds a note of the lockfile
+        already keeps it unless it shows why the note may go
+        (:func:`lets_go_of_note`): whoever writes the note asks that of
+        each such store (:meth:`add_root`, :func:`chartbook.lock._put_note`).
+        """
         return [
             entry.store
             for entry in self._root_entries(hashes, () if snapshots is None else snapshots)
@@ -404,9 +634,12 @@ class Stores:
         hashes, labelled = list(hashes), list(labelled)
         snap_list = None if snapshots is None else list(snapshots)
         targets = self._root_entries(hashes, () if snap_list is None else snap_list)
-        target_ids = {id(entry) for entry in targets}
+        # A note is never taken out of a store because the store does not show the pin just now (a record a sync
+        # has brought part of, a file held open): only where it shows that what the note was there for is pinned
+        # no more. Any other store that holds the note keeps it, with what the lockfile pins now
+        stay, go = self._noted_in_doubt(lockfile, machine, hashes, () if snap_list is None else snap_list, {id(entry) for entry in targets})
         first_error = None
-        for entry in targets:
+        for entry in targets + stay:
             try:
                 entry.store.add_root(
                     lockfile, hashes, snap_list, machine, labelled, host=host, node=node, keep_newest=keep_newest,
@@ -414,10 +647,9 @@ class Stores:
             except (StoreError, OSError) as error:
                 if first_error is None:
                     first_error = error
-        for entry in self._available():
-            if not entry.read_only and id(entry) not in target_ids:
-                with contextlib.suppress(StoreError, OSError):
-                    entry.store.remove_root(lockfile, machine)
+        for entry in go:
+            with contextlib.suppress(StoreError, OSError):
+                entry.store.remove_root(lockfile, machine)
         if first_error is not None:
             raise first_error
 
@@ -461,10 +693,14 @@ class Stores:
         snap_list = None if snapshots is None else list(snapshots)
         labelled_set = set(labelled or ())
         targets = self._root_entries(hashes, () if snap_list is None else snap_list)
-        target_ids = {id(entry) for entry in targets}
+        # A store that shows none of the pins and holds the note keeps it (add_root), and so must say the same;
+        # one whose note is to go does not match
+        stay, go = self._noted_in_doubt(lockfile, machine, hashes, () if snap_list is None else snap_list, {id(entry) for entry in targets})
+        if go:
+            return False
         wanted = set() if snap_list is None else set(snap_list)
         hashes_set = set(hashes)
-        for entry in targets:
+        for entry in targets + stay:
             try:
                 root = entry.store.root_of(lockfile, machine)
             except (StoreUnreachableError, OSError) as error:
@@ -479,13 +715,6 @@ class Stores:
                 or set(root.labelled or ()) != labelled_set
             ):
                 return False
-        for entry in self._available():
-            if not entry.read_only and id(entry) not in target_ids:
-                try:
-                    if entry.store.root_of(lockfile, machine) is not None:
-                        return False
-                except (StoreUnreachableError, OSError) as error:
-                    self._unreachable(entry, error)
         return True
 
     def remove_root(self, lockfile, machine=None):
@@ -530,7 +759,7 @@ def with_dependencies(folder, store=None):
         from chartbook.store import default_store
         return store if store is not None else default_store()
     base = store if store is not None else Stores.configured()
-    raw = tomli.loads((folder / "chartbook.toml").read_text(encoding="utf-8"))
+    raw = tomlfile.read(folder / "chartbook.toml")
     deps = raw.get("dependencies")
     if not isinstance(deps, dict):
         return base

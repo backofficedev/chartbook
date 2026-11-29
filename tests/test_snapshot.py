@@ -1192,7 +1192,7 @@ class TestClearingOldSnapshots:
 
         done = CliRunner().invoke(main, ["store", "gc", "--yes"])
         assert done.exit_code == 0, done.output
-        assert done.output.splitlines()[-1] == f"Removed 2 snapshot(s) and {len(only_theirs)} object(s), {freed}."
+        assert done.output.splitlines()[-1] == f"Moved 2 snapshot(s) and {len(only_theirs)} object(s), {freed}, to the store's trash for 30 days: `chartbook store gc --undo` puts them back."
         assert not first.path.exists() and third.path.exists()
         assert not first.path.parent.parent.exists() and not second.path.parent.parent.exists()  # no folder left behind
         assert snapshot.all_snapshots(default_store()) == [third]
@@ -1225,7 +1225,7 @@ class TestClearingOldSnapshots:
         done = CliRunner().invoke(main, ["store", "gc", "--yes", "--keep-days", "100000"])
         assert done.exit_code == 0, done.output
         assert f"Would remove 1 file(s) no snapshot uses, {_format_bytes(plan.unused_bytes)}." in done.output
-        assert done.output.splitlines()[-1] == f"Removed 0 snapshot(s) and 0 object(s), {_format_bytes(plan.unused_bytes)}."
+        assert done.output.splitlines()[-1] == f"Moved 0 snapshot(s) and 0 object(s), {_format_bytes(plan.unused_bytes)}, to the store's trash for 30 days: `chartbook store gc --undo` puts them back."
         assert not stray.exists() and kept.path.exists()
 
     def test_what_no_snapshot_and_no_lockfile_names_is_cleared(self, maker, work):

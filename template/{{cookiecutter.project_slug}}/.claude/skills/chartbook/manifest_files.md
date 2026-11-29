@@ -19,6 +19,10 @@ uv sync
 
 - All project metadata lives in a single `[project]` table. **Every key is
   optional** with a sensible default — there are no required project fields.
+- Two names of one kind may not differ only in letter case (`[dataframes.Rates]`
+  beside `[dataframes.rates]`; charts, notebooks, notes, models, files alike):
+  the loader and `chartbook snapshot` refuse the pair, since macOS and Windows
+  would keep the two as one file and one page. Rename one.
 - There is **no format version key**. (Legacy v1 files — recognizable by a
   top-level `config` section — are rejected by the loader with a pointer to
   the migration script. Never write the old v1 section names or prefixed
@@ -360,7 +364,7 @@ The first store is the default destination. `pipelines` routes writes, including
 
 `[pipelines."ID"]` accepts only `disabled` and `repository`. There are no member globs or working-folder entries. A pipeline enters by snapshot; a store enters with `chartbook store add NAME URL`. Use `catalog migrate` for the old format. Diagnostics compare snapshots' indexes against the catalog policy.
 
-For local development, `chartbook.links.toml` in a consumer explicitly maps upstream IDs to working folders. Reads warn, the build records link provenance, and snapshots refuse until the file is removed. Frozen runs and CI ignore it. Never commit it.
+For local development, `chartbook.links.toml` in a consumer explicitly maps upstream IDs to working folders. Reads warn, the build records link provenance, and snapshots refuse until the file is removed and the build has made its files again without it (delete what the linked build made first: doit leaves a file that is there as it is). Frozen runs and CI ignore it. Never commit it.
 
 ## Required Fields
 

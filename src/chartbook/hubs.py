@@ -8,6 +8,13 @@ record differs from the snapshot before and the facts a history line
 gives. A stored record is whatever its owner put in the store: it is kept
 as plain JSON of bounded size (:func:`kept_for_a_page`) and never trusted
 for its shape; the writer sets every value into a page as text.
+
+Whether a snapshot has an asset is what the snapshot's own record lists
+(:attr:`chartbook.snapshot.Snapshot.assets`), not what its index does: a
+snapshot may have been made without an index, and one in a synced folder
+may not have arrived. Such a snapshot is marked ``no_index``, with why,
+and an asset's page is then made of the newest snapshot whose index
+describes it (``shown_from``).
 """
 from __future__ import annotations
 from chartbook import snapshot
@@ -77,10 +84,18 @@ def enrich(records, stores, notes=None):
     found, _ = snapshot.readable_snapshots(stores)
     pipelines = [r for r in records if r.get("kind") == "Pipeline"]
     for pipeline in pipelines:
-        versions = sorted(selected_snapshots(found, pipeline["id"], (notes or {}).get(pipeline["id"], {}).get("repository")), key=lambda t: t.made_at, reverse=True)
+        versions = sorted(selected_snapshots(found, pipeline["id"], **said_which((notes or {}).get(pipeline["id"]))), key=lambda t: t.made_at, reverse=True)
         if not versions:
             continue
         indexes = [(taken, snapshot._stored_records(taken, stores)) for taken in versions]
+        # Why a snapshot's index gave no records, where it has none that can be read: such a snapshot
+        # still holds what its own record lists, and nothing here says an asset of it is gone
+        no_index = {
+            (taken.commit, taken.made_at): why
+            for taken, listed in indexes if not listed
+            for why in [snapshot.stored_index(taken, stores)[1]] if why
+        }
+        held = [{record.get("id") for record in _own_records(taken)} for taken in versions]
         assets = {}
         from chartbook import indexdiff
         for taken, listed in indexes:
@@ -101,6 +116,9 @@ def enrich(records, stores, notes=None):
         # How many records of the pipeline differ from the snapshot before, on each of its snapshots:
         # the versions page says a snapshot that changed nothing as that, and not as a version to read
         by_moment = {(e.get("commit"), e.get("made_at")): e for e in pipeline.get("snapshots") or [] if isinstance(e, dict)}
+        for moment, why in no_index.items():
+            if moment in by_moment:
+                by_moment[moment]["no_index"] = why
         for i, (taken, listed) in enumerate(indexes[:-1]):
             listing = by_moment.get((taken.commit, taken.made_at))
             if listing is None or not _records_of(listed) or not _records_of(indexes[i + 1][1]):
@@ -111,7 +129,8 @@ def enrich(records, stores, notes=None):
             except (ValueError, TypeError, AttributeError, KeyError, RecursionError):
                 pass  # not said: a record that cannot be compared is not called unchanged
         for asset_id, history in assets.items():
-            current = asset_id in newest_records
+            # In the newest snapshot by that snapshot's own record, which it has with or without an index
+            current = asset_id in newest_records or asset_id in held[0]
             latest = newest_records.get(asset_id) or history[0][1]
             if latest.get("kind") not in ("Dataframe", "Chart", "Model", "File"):
                 continue
@@ -126,9 +145,15 @@ def enrich(records, stores, notes=None):
                 entry["name"] = name_of(taken, found)
                 entry["store"] = stores.name_of(taken.path)
                 own = next((r for r in listed if isinstance(r, dict) and r.get("id") == asset_id), None)
-                entry["present"] = own is not None
+                entry["present"] = own is not None or asset_id in held[i]
                 if own is not None:
                     entry.update(_facts(own))
+                elif entry["present"]:
+                    # Held, by the snapshot's own record, and described by no index: its hash and size are in that record
+                    kept = next((r for r in _own_records(taken) if r.get("id") == asset_id), {})
+                    entry.update(_facts(kept))
+                    if (taken.commit, taken.made_at) in no_index:
+                        entry["no_index"] = no_index[(taken.commit, taken.made_at)]
                 if own is not None and i + 1 < len(indexes) and _records_of(indexes[i + 1][1]):
                     # (An index before that is not there, or cannot be read, says nothing of whether this was added)
                     before = [r for r in indexes[i + 1][1] if isinstance(r, dict) and r.get("id") == asset_id]
@@ -152,6 +177,9 @@ def enrich(records, stores, notes=None):
             write_up = _write_up(latest, history[0][0], stores)
             if write_up:
                 hub["write_up"] = write_up
+            if history[0][0] is not versions[0]:
+                # The page is made of an earlier snapshot's index: the newest has none, or does not have the asset
+                hub["shown_from"] = {"commit": history[0][0].commit, "made_at": history[0][0].made_at}
             hub["series"] = sum(
                 1 for r in history[0][2]
                 if isinstance(r, dict) and r.get("kind") == "Series" and r.get("dataframe") == asset_id
@@ -214,21 +242,59 @@ def enrich(records, stores, notes=None):
     return result
 
 
+def _own_records(taken) -> list:
+    """The records a snapshot's own record lists of its assets, each a table; none where it lists none."""
+    assets = getattr(taken, "assets", None)
+    return [record for record in assets.values() if isinstance(record, dict)] if isinstance(assets, dict) else []
+
+
 def _records_of(listed) -> list:
     """The records of a stored index that can be compared: each a table with a kind and an ID."""
     return [r for r in listed if isinstance(r, dict) and isinstance(r.get("kind"), str) and isinstance(r.get("id"), str)]
 
 
-def selected_snapshots(found, pipeline, repository=None):
-    """Keep a catalog's versions within its selected repository identity."""
+def said_which(note) -> dict:
+    """What a catalog's ``[pipelines."<id>"]`` table says of which repository an ID means, as :func:`selected_snapshots` takes it."""
+    note = note if isinstance(note, dict) else {}
+    return {"repository": note.get("repository"), "first_commit": note.get("first_commit")}
+
+
+def selected_snapshots(found, pipeline, repository=None, first_commit=None):
+    """Keep a catalog's versions within its selected repository identity.
+
+    One ID is one pipeline, so where snapshots from several repositories
+    claim an ID the catalog stops rather than guess, until its
+    ``[pipelines."<id>"]`` table says which: by its address
+    (*repository*), or, for a repository with no remote, by its first
+    commit (*first_commit*), which is all that tells such a repository
+    from another. The error prints the line to write for each of them.
+
+    :raises ValueError: If several repositories claim the ID and neither says which.
+    """
     from chartbook.identity import repository_key
     chosen = [taken for taken in found if taken.pipeline == pipeline]
     groups = snapshot.by_repository(chosen)
     if repository:
         key = repository_key(repository)
         return [taken for group in groups if any(repository_key(t.repository) == key for t in group if t.repository) for taken in group]
+    if first_commit:
+        return [taken for group in groups if any(t.first_commit == first_commit for t in group) for taken in group]
     if len(groups) > 1:
-        raise ValueError(f"Several repositories claim {pipeline!r}; set [pipelines.\"{pipeline}\"] repository = \"URL\" in catalog.toml")
+        lines = [
+            f"Several repositories claim {pipeline!r}; say which one the catalog shows, in catalog.toml.",
+            "One ID is one pipeline. Write one of these lines under",
+            "",
+            f'    [pipelines."{pipeline}"]',
+        ]
+        lines += [f"    {one['line']}    # {snapshot.said_of_claiming(one)}" for one in snapshot.claiming(chosen)]
+        lines += [
+            "",
+            "A repository with no remote is told from another by its first commit alone: amending the first commit, "
+            "or `git init` anew, makes it another repository. Where the others are that pipeline's earlier history, "
+            "name the newest; where one is another pipeline, give it an ID of its own ([project] id in its "
+            f"chartbook.toml). `chartbook catalog disable {pipeline}` leaves the pipeline out of the catalog instead.",
+        ]
+        raise ValueError("\n".join(lines))
     return chosen
 
 

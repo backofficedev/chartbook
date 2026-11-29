@@ -505,7 +505,7 @@ def test_store_info_multistore_includes_store_flag_in_gc_hint(tmp_path, monkeypa
     _configure_catalog(tmp_path, monkeypatch, {"one": {"url": str(s1.root)}, "two": {"url": str(s2.root)}})
     result = CliRunner().invoke(main, ["store", "info"])
     assert result.exit_code == 0, result.output
-    assert "`chartbook store gc --store one` would clear" in result.output
+    assert "`chartbook store gc --store one` would move" in result.output
 
 
 def _omit_snapshot_list(store: FolderStore, lockfile: Path, machine: str) -> None:

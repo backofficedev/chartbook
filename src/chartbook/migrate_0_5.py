@@ -119,6 +119,7 @@ from chartbook.store import (
     INCREMENT_FILE,
     INCREMENTS_DIR,
     INCREMENTS_README,
+    MIGRATE_COMMAND,
     OWN_DIR,
     PENDING_SECONDS,
     README_FILE,
@@ -363,9 +364,12 @@ def to_move(root: Path) -> bool:
     return (root / JOURNAL).is_file() or said == SCHEMA or (said == FOLDER_SCHEMA and (bool(old_left(root)) or temporaries_left(root)))
 
 
-def journal_of(root: Path) -> Optional[dict]:
+def journal_of(root: Path, command: str = MIGRATE_COMMAND) -> Optional[dict]:
     """The first line of a move's journal, which says which machine began it and when; None if there is none.
 
+    :param command: The command that moves this store, as a message is to
+        print it: with ``--store NAME`` for one of a catalog's several
+        stores (:func:`chartbook.store.migrate_command`).
     :raises MoveError: If it cannot be read, with the two ways out.
     """
     path = Path(root) / JOURNAL
@@ -379,22 +383,25 @@ def journal_of(root: Path) -> Optional[dict]:
         raise MoveError(
             f"The store at {root} has the journal of a move to this version's layout, {path}, and it cannot be read. If "
             f"the move was started on another machine, wait for the sync to bring the file whole. If it was started "
-            f"here and cut short, remove that file and run `chartbook store migrate` again: it goes on from the folders "
+            f"here and cut short, remove that file and run `{command}` again: it goes on from the folders "
             f"as they are."
         )
     return first
 
 
-def cut_short_said(root: Path) -> str:
-    """What every other command says of a store whose move was cut short, or is running."""
+def cut_short_said(root: Path, command: str = MIGRATE_COMMAND) -> str:
+    """What every other command says of a store whose move was cut short, or is running.
+
+    :param command: The command that moves this store, as for :func:`journal_of`.
+    """
     try:
-        started = journal_of(root) or {}
+        started = journal_of(root, command) or {}
     except MoveError:
         started = {}
     where = f" on the machine {started['machine']}" if started.get("machine") not in (None, this_machine(create=False)) else ""
     return (
         f"A move of the store at {root} to this version's layout was cut short, or is still running{where}. Run "
-        f"`chartbook store migrate` again{where} and let it finish; nothing else uses the store until it has."
+        f"`{command}` again{where} and let it finish; nothing else uses the store until it has."
     )
 
 
@@ -1035,12 +1042,12 @@ def _tells_case_apart(root: Path) -> bool:
     return not (marker.is_file() and (root / "STORE.JSON").exists() and "STORE.JSON" not in os.listdir(root))
 
 
-def _check_before_plan(root: Path) -> None:
-    started = journal_of(root)
+def _check_before_plan(root: Path, command: str = MIGRATE_COMMAND) -> None:
+    started = journal_of(root, command)
     if started is not None and started["machine"] != this_machine(create=False):
         raise MoveError(
             f"A move of the store at {root} was started on another machine ({started['machine']}), on {started.get('started', 'a day it does not say')}, "
-            f"and is not finished: let it finish there (run `chartbook store migrate` again on that machine), and let the "
+            f"and is not finished: let it finish there (run `{command}` again on that machine), and let the "
             f"sync finish. In a synced folder two machines must never both move a store. If that machine cannot finish "
             f"it, take the move over here: remove {root / JOURNAL} and run this again."
         )
@@ -1063,7 +1070,7 @@ def check(root: Path, found: Plan) -> None:
     of another size, is no such thing: it was so before, and is counted.
     """
     root = Path(root)
-    _check_before_plan(root)
+    _check_before_plan(root)  # asked by its caller a moment ago, with the command as it is to be typed for this store
     old = root / V2_LAYOUT.pipelines
     links = [root / name for name in OLD_TOP if (root / name).is_symlink()]
     links += [p for p in (list(old.glob("*")) + list(old.glob("*/*")) if old.exists() and not old.is_symlink() else []) if p.is_symlink()]
@@ -1244,19 +1251,24 @@ def check(root: Path, found: Plan) -> None:
         )
 
 
-def run(root, echo: Callable[[str], None] = lambda line: None, after_step: Callable[[int], None] = lambda number: None) -> Plan:
+def run(
+    root, echo: Callable[[str], None] = lambda line: None, after_step: Callable[[int], None] = lambda number: None,
+    command: str = MIGRATE_COMMAND,
+) -> Plan:
     """Move a store to this layout, go on with a move that was cut short, or put aside what a moved store has at its top again; what the whole move came to.
 
     :param after_step: Called after each step with its number; for tests
         that stop a move part way.
+    :param command: The command that moves this store, as a message is to
+        print it (:func:`journal_of`).
     :raises MoveError: Before anything moves, for what :func:`check` and
         :func:`plan` stop at. Nothing has moved then.
     """
     root = Path(root)
     journal = root / JOURNAL
     first_move = marker_of(root) != FOLDER_SCHEMA
-    started = journal_of(root)
-    _check_before_plan(root)
+    started = journal_of(root, command)
+    _check_before_plan(root, command)
     found = plan(root)
     check(root, found)
     done = Plan()

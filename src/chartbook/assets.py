@@ -567,11 +567,11 @@ def _newest_snapshot(manifest: dict, pipeline_key: str):
     :raises KeyError: If the stores hold no snapshot of it.
     """
     from chartbook import snapshot
-    from chartbook.hubs import selected_snapshots
+    from chartbook.hubs import said_which, selected_snapshots
 
     stores = manifest["stores"]
     found, _ = snapshot.readable_snapshots(stores)
-    chosen = selected_snapshots(found, pipeline_key, manifest.get("pipeline_notes", {}).get(pipeline_key, {}).get("repository"))
+    chosen = selected_snapshots(found, pipeline_key, **said_which(manifest.get("pipeline_notes", {}).get(pipeline_key)))
     if not chosen:
         raise KeyError(f"{pipeline_key} has no snapshot. Run `chartbook snapshot` in its pipeline.")
     return stores, max(chosen, key=lambda t: t.made_at)
@@ -617,6 +617,8 @@ def _docs_info(
     if manifest.get("stores") is not None:
         import tomli
 
+        from chartbook import tomlfile
+
         from chartbook import snapshot
 
         stores, taken = newest if newest is not None else _newest_snapshot(manifest, pipeline_key)
@@ -627,8 +629,8 @@ def _docs_info(
         if manifest_file is None:
             raise KeyError(f"The newest snapshot of {pipeline_key} keeps no chartbook.toml among its documents")
         try:
-            raw = tomli.loads(snapshot._read_regular_file(Path(manifest_file), WRITE_UP_LIMIT).decode("utf-8"))
-        except (OSError, UnicodeDecodeError, tomli.TOMLDecodeError) as error:
+            raw = tomlfile.loads(tomlfile.text_of(snapshot._read_regular_file(Path(manifest_file), WRITE_UP_LIMIT)))
+        except (OSError, tomlfile.NotUtf8Error, tomli.TOMLDecodeError) as error:
             raise ValueError(f"The newest snapshot of {pipeline_key} keeps a chartbook.toml that cannot be read: {error}") from None
 
         def table(key):

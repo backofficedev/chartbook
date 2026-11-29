@@ -37,9 +37,7 @@ from pathlib import Path
 import os
 from typing import Iterable, Optional, Union
 
-import tomli
-
-from chartbook import lock, snapshot
+from chartbook import lock, snapshot, tomlfile
 from chartbook.refs import AssetRef
 from chartbook.store import Store, StoreError, StoreNotAvailableError, default_store
 
@@ -100,6 +98,8 @@ class Node:
     tags: list = field(default_factory=list)
     hashes: set = field(default_factory=set, repr=False)
     stands_in: bool = False
+    #: The snapshot found, as the walk read it: what a read of its assets is handed is checked from it
+    taken: object = field(default=None, repr=False, compare=False)
 
     def to_dict(self) -> dict:
         """The node and everything under it, as JSON can hold it."""
@@ -368,6 +368,7 @@ class _Walker:
     def _up(self, node: Node, taken, depth: int, labels: frozenset = frozenset()) -> Node:
         """A snapshot found: what it is, whether its inputs are complete, and what it was pinned to."""
         node.kind = "snapshot"
+        node.taken = taken
         node.pipeline, node.commit, node.made_at = taken.pipeline, taken.commit, taken.made_at
         recorded = (taken.built_with or {}).get("lineage") if isinstance(taken.built_with, dict) else None
         node.checked = recorded if recorded in ("pins", "deep") else ""
@@ -417,7 +418,7 @@ class _Walker:
             manifest = kept.get("chartbook.toml")
             if manifest is None:
                 raise StoreError("its documents keep no chartbook.toml")
-            raw = tomli.loads(snapshot._read_regular_file(Path(manifest), MANIFEST_LIMIT).decode("utf-8"))
+            raw = tomlfile.loads(tomlfile.text_of(snapshot._read_regular_file(Path(manifest), MANIFEST_LIMIT)))
         except (OSError, ValueError, StoreError, UnicodeDecodeError, RecursionError) as error:
             return None, f"its manifest kept with it cannot be read ({error}), so whether its inputs are complete cannot be checked"
         dependencies = raw.get("dependencies")
@@ -534,11 +535,73 @@ class _Walker:
                 node.gaps.append(f"holds {content_hash[:19]}…, which the store does not have")
         if not rehash:
             return
+        # Each snapshot's assets as a read of them is handed them: that
+        # snapshot's own copy, by the asset's name (:func:`chartbook.resolve.read_name`).
+        # Another copy of the same bytes, whole in an older snapshot or under
+        # another asset's name, is not what that read opens. A file is read
+        # once, however many snapshots name it where it is
+        read: dict = {}
+        checked: dict[str, set] = {}
+        for node in self.visited.values():
+            taken = node.taken
+            if taken is None or not isinstance(taken.assets, dict):
+                continue
+            for name, record in sorted(taken.assets.items()):
+                content_hash = record.get("content_hash") if isinstance(record, dict) else None
+                if content_hash not in present.get(node.pipeline or "", ()):
+                    continue  # not in the store: said above
+                message = self._handed_is_wrong(node, record, read)
+                checked.setdefault(node.pipeline or "", set()).add(content_hash)
+                if message is not None:
+                    node.gaps.append(f"holds {content_hash[:19]}… as {name}, which is not what its name says: {message}")
+        # What no snapshot's own asset names, a model version a label pinned: as the store hands it by its hash
         for pipeline, hashes in sorted(present.items()):
-            for problem in (self.store.verify(hashes, pipeline) if pipeline else self.store.verify(hashes)):
+            rest = [content_hash for content_hash in hashes if content_hash not in checked.get(pipeline, ())]
+            if not rest:
+                continue
+            for problem in (self.store.verify(rest, pipeline) if pipeline else self.store.verify(rest)):
                 for node in owners.get((pipeline, problem.content_hash), []):
                     node.gaps.append(f"holds {problem.content_hash[:19]}…, which is not what its name says: {problem.message}")
         lineage.rehashed = sum(len(hashes) for hashes in present.values())
+
+    def _handed_is_wrong(self, node: Node, record: dict, read: dict) -> Optional[str]:
+        """What is wrong with the copy of one asset of a walked snapshot that a read of it is handed, reading every byte; None if nothing is.
+
+        :param read: What each file read so far hashed to, by where it is.
+        """
+        from chartbook import hashing
+        from chartbook.resolve import read_name
+
+        content_hash = record["content_hash"]
+        taken = node.taken
+        try:
+            kept = self.store.files(
+                content_hash, node.pipeline or None, name=read_name(record), snapshot=(taken.commit, taken.made_at)
+            )
+        except (StoreError, OSError, ValueError, KeyError, TypeError) as error:
+            return str(error)
+        if not kept.files or any(not file.content_hash for file in kept.files):
+            # An object no pipeline owns lists no hashes of its files: it is hashed whole
+            problems = self.store.verify([content_hash], node.pipeline) if node.pipeline else self.store.verify([content_hash])
+            return problems[0].message if problems else None
+        entries = []
+        for file in kept.files:
+            key = str(file.location)
+            if key not in read:
+                try:
+                    read[key] = hashing.format_hash(hashing.HashCache().file_hex(Path(file.location)))  # fresh, so every byte is read
+                except OSError as error:
+                    read[key] = error
+            actual = read[key]
+            if isinstance(actual, OSError):
+                return f"{file.path} cannot be read: {actual}"
+            if actual != file.content_hash:
+                return f"{file.path} is no longer what its record says (now {actual})"
+            entries.append(hashing.FileEntry(file.relative, file.size_bytes, file.content_hash))
+        made = entries[0].content_hash if kept.single else hashing.hash_listing(entries).content_hash
+        if made != content_hash:
+            return f"its record's files make {made}, not its hash: the record is not one a store wrote"
+        return None
 
 
 @dataclass

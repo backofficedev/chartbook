@@ -155,12 +155,17 @@ class Rendered:
             that says why the site could not be built.
         why: Why not, in one line; empty when built.
         now: True if this call built it; False if it was kept from before.
+        said: What its build said of the snapshot's own manifest, a line
+            each: what is built as it was before a manifest was refused
+            for it (:data:`chartbook.manifest.OF_A_STORED_VERSION`).
+            Only for a site built by this call.
     """
 
     folder: Path
     built: bool
     why: str = ""
     now: bool = False
+    said: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -243,18 +248,15 @@ def behind(catalog: Path) -> Behind:
     """
     import json
 
-    import tomli
-
-    from chartbook import index, snapshot
-    from chartbook.hubs import selected_snapshots
+    from chartbook import index, snapshot, tomlfile
+    from chartbook.hubs import said_which, selected_snapshots
     from chartbook.multi_store import Stores
     from chartbook.store import FolderStore
 
     catalog = Path(catalog)
     site = catalog.parent / "docs"
     built = (site / "index.html").is_file()
-    with open(catalog, "rb") as f:
-        raw = tomli.load(f)
+    raw = tomlfile.read(catalog)
     notes = raw.get("pipelines") if isinstance(raw.get("pipelines"), dict) else {}
     stores = Stores.configured(catalog)
     found, unreadable = snapshot.readable_snapshots(stores)
@@ -271,7 +273,7 @@ def behind(catalog: Path) -> Behind:
         if note.get("disabled"):
             continue  # not shown, by the catalog's own word
         try:
-            chosen = selected_snapshots(found, pipeline, note.get("repository"))
+            chosen = selected_snapshots(found, pipeline, **said_which(note))
         except ValueError as error:
             # Several repositories claim it: its build stops and says so, until the catalog is told which
             refused = refused or str(error).strip().splitlines()[0].rstrip(".")
@@ -377,6 +379,7 @@ def render(taken, store=None, timeout: float = BUILD_TIMEOUT) -> Rendered:
     # Sphinx's own files are 80 deep in a site (#136)
     staging = kept.parent / f".{uuid.uuid4().hex[:8]}"
     why = ""
+    said: tuple = ()
     again = False  # a failure that a later build may not meet: not kept as done
     longest = kept.joinpath(*_LONGEST_IN_A_SITE.split("/"))
     from chartbook.store import too_long
@@ -417,9 +420,15 @@ def render(taken, store=None, timeout: float = BUILD_TIMEOUT) -> Rendered:
                 except subprocess.TimeoutExpired:
                     why = f"its site took longer than {int(timeout)} seconds to build and was stopped"
                 else:
+                    from chartbook.manifest import OF_A_STORED_VERSION
+
+                    # What the build said of a manifest nobody can change now: once each, for the catalog's build to repeat
+                    said = tuple(dict.fromkeys(
+                        line[line.index(OF_A_STORED_VERSION):].strip()
+                        for line in (result.stderr or "").splitlines() if OF_A_STORED_VERSION in line
+                    ))
                     if result.returncode != 0 or not (staging / "site" / "index.html").is_file():
-                        said = (result.stderr or result.stdout).strip().splitlines()
-                        why = f"its site could not be built: {said[-1] if said else 'the build failed'}"
+                        why = f"its site could not be built: {_what_the_build_said(result.stderr or result.stdout, laid.folder)}"
         if why:
             shutil.rmtree(staging / "site", ignore_errors=True)
             _placeholder(staging / "site", taken, why)
@@ -444,7 +453,7 @@ def render(taken, store=None, timeout: float = BUILD_TIMEOUT) -> Rendered:
     finally:
         shutil.rmtree(staging, ignore_errors=True)
     _forget_04s(taken)
-    return Rendered(kept / "site", built=not why, why=why, now=True)
+    return Rendered(kept / "site", built=not why, why=why, now=True, said=said if not why else ())
 
 
 def forget(taken) -> bool:
@@ -500,10 +509,43 @@ def _one_line(error: BaseException) -> str:
     return said.splitlines()[0] if said else type(error).__name__
 
 
+def _what_the_build_said(output: str, folder: Path) -> str:
+    """Why a version's build stopped, in one line: its error, with the field and the file it names, and not the advice under it.
+
+    A build's error is ``Error: <what>`` and, for a value of the manifest
+    it refuses, indented lines that name the file, the field and the
+    value, then a hint. The last line of all, which this once took, is
+    the hint: "Remove quotes, …" says nothing of which field, in which
+    file. The file is named as the snapshot's own: the folder it was laid
+    out in for the build is a temporary one, gone by now.
+    """
+    lines = [line for line in output.strip().splitlines() if line.strip()]
+    starts = [number for number, line in enumerate(lines) if line.startswith("Error:")]
+    if not starts:
+        return lines[-1].strip() if lines else "the build failed"
+    said = lines[starts[-1]][len("Error:"):].strip() or "the build failed"
+    named = {}
+    for line in lines[starts[-1] + 1:]:
+        if not line.startswith("  "):
+            break
+        key, _, value = line.strip().partition(": ")
+        named[key] = value
+    where = [f"{key.lower()} {named[key]}" for key in ("Field", "Value") if named.get(key)]
+    if named.get("File"):
+        where.append(f"in {named['File']}")
+    said = said.rstrip(".") + (": " + ", ".join(where) if where else "")
+    # Its own folder, wherever it was laid out, is "its": resolved or as given (macOS names /var two ways)
+    for spelling in {str(folder), os.path.realpath(folder)}:
+        said = said.replace(spelling + os.sep, "its ").replace(spelling, "its folder")
+    return said
+
+
 def _placeholder(folder: Path, taken, why: str) -> None:
     """The page a version that could not be built gets, so that a link to it says why."""
     folder.mkdir(parents=True, exist_ok=True)
     title = f"{taken.pipeline} at {taken.commit[:7]}"
+    # Said once: the reason of a build that stopped begins with the words the page opens with
+    why = why.removeprefix("its site could not be built: ")
     (folder / "index.html").write_text(
         "<!doctype html><html><head><meta charset='utf-8'>"
         f"<title>{html.escape(title)}</title></head><body>"
@@ -634,6 +676,8 @@ def render_listed(index: dict, store=None, echo=print, into=(), progress=None, a
             done[moment] = (taken, rendered)
             if not rendered.built and rendered.now:
                 echo(f"warning: {record['id']} at {taken.commit[:7]}: {rendered.why}")
+            for line in rendered.said:
+                echo(f"warning: {record['id']} at {taken.commit[:7]}: {line}")
         if kept:
             record["snapshots"] = kept
         else:
@@ -791,17 +835,27 @@ def _lead_back(site: Path, catalog_site: Path, pipeline_id: str, taken, newest: 
 
 
 def _prune(root: Path, wanted: dict[str, set[str]]) -> None:
-    """Remove the versions' folders the index no longer lists."""
+    """Remove the versions' folders the index no longer lists.
+
+    Names are compared as a disk that ignores letter case compares them
+    (macOS, Windows): there the versions of two pipelines whose IDs differ
+    only in case are in one folder, under whichever name was made first,
+    and what one of them wants was removed as not wanted by the other.
+    """
     if not root.is_dir():
         return
+    by_name: dict[str, set[str]] = {}
+    for name, versions in wanted.items():
+        by_name.setdefault(name.casefold(), set()).update(versions)
     for pipeline in root.iterdir():
         if not pipeline.is_dir():
             continue
-        if pipeline.name not in wanted:
+        kept = by_name.get(pipeline.name.casefold())
+        if kept is None:
             shutil.rmtree(pipeline, ignore_errors=True)
             continue
         for version in pipeline.iterdir():
-            if version.name not in wanted[pipeline.name]:
+            if version.name not in kept:
                 shutil.rmtree(version, ignore_errors=True) if version.is_dir() else version.unlink()
 
 

@@ -646,6 +646,8 @@ class _Walk:
         """The ID of the pipeline in a folder of a repository at a commit: the one its manifest gives, or its place does; empty where there is none."""
         import tomli
 
+        from chartbook import tomlfile
+
         from chartbook.resolve import MANIFEST_NAME
 
         path = f"{subdirectory}/{MANIFEST_NAME}" if subdirectory else MANIFEST_NAME
@@ -656,7 +658,7 @@ class _Walk:
         if text is None:
             return ""
         try:
-            project = tomli.loads(text).get("project")
+            project = tomlfile.loads(text).get("project")
         except (tomli.TOMLDecodeError, ValueError):
             # A manifest that cannot be read is still its folder's: the ID its place gives, and its own run says what is wrong with it
             return _an_id(_derived(source.url, path))
@@ -927,11 +929,16 @@ def after_pin(
 
     Asked only of the dependencies whose pin found no snapshot, or found
     its pinned bytes gone: with no such problem nothing is read here, and
-    nothing is fetched.
+    nothing is fetched. Not of one a run's build reads by a link
+    (``pins.linked``): its working folder is what is read, and nothing of
+    it has to be in the store.
 
     :raises NoOrder: As :func:`find`.
     """
-    keys = {event.dependency for event in pins.problems if event.status in ("no_snapshot", "lost")}
+    keys = {
+        event.dependency for event in pins.problems
+        if event.status in ("no_snapshot", "lost") and event.dependency not in pins.linked
+    }
     if not keys:
         return None
     try:

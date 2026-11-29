@@ -688,8 +688,8 @@ class TestWhatGcSaysItFreed:
         _an_hour_on(monkeypatch)
         # The line a snapshot ends with says it too
         assert _what_gc_would_clear(FolderStore(store.root)) == (
-            f"`chartbook store gc` would clear 1 snapshot(s) a pin made from a repository, whose files no lockfile needs "
-            f"from them, freeing {freed}."
+            f"`chartbook store gc` would move 1 snapshot(s) a pin made from a repository, whose files no lockfile needs "
+            f"from them to the store's trash, {freed} freed in 30 days."
         )
         dry = CliRunner().invoke(main, ["store", "gc", "--dry-run"])
         assert dry.exit_code == 0 and first.exists(), dry.output
@@ -703,7 +703,7 @@ class TestWhatGcSaysItFreed:
         yes = CliRunner().invoke(main, ["store", "gc"], input="y\n")
         assert yes.exit_code == 0 and not first.exists() and (second / "data" / "steady.parquet").is_file(), yes.output
         assert yes.output.splitlines()[-1] == (
-            f"Removed 0 snapshot(s), 1 snapshot(s) a pin made from a repository and 1 object(s), {freed}."
+            f"Moved 0 snapshot(s), 1 snapshot(s) a pin made from a repository and 1 object(s), {freed}, to the store's trash for 30 days: `chartbook store gc --undo` puts them back."
         )
         assert CliRunner().invoke(main, ["store", "gc"]).output.splitlines()[-1] == "Nothing to remove."
 
@@ -717,7 +717,7 @@ class TestWhatGcSaysItFreed:
         result = CliRunner().invoke(main, ["store", "gc", "--yes"])
         assert result.exit_code == 0, result.output
         assert not _folder_of(first).exists() and _folder_of(second).is_dir()
-        assert "Kept after all" not in result.output and result.output.splitlines()[-1].startswith("Removed 1 snapshot(s) and ")
+        assert "Kept after all" not in result.output and result.output.splitlines()[-1].startswith("Moved 1 snapshot(s) and ")
 
 
 class TestStoreImportWhereTheStoresOwnSnapshotLacksAFile:

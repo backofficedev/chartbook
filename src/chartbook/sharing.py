@@ -335,6 +335,23 @@ def _copy_parts(document: dict, record: KeptRecord, pending, done: Copied, *, al
     return None
 
 
+def _is_or_is_in(path: Path, folder: Path) -> bool:
+    """Whether a path is a folder or inside it, by what the disk says the folders are: the folder itself, or one the path is under, is that one.
+
+    Not by how the two are spelled: on a disk that tells no letter case
+    apart (macOS, Windows), ``STORE/sent`` is inside ``store``, and so is
+    a path that reaches it through a link. A part of the path that is not
+    there yet is no folder, and is passed over.
+    """
+    for candidate in (path, *path.parents):
+        try:
+            if os.path.samefile(candidate, folder):
+                return True
+        except OSError:
+            continue
+    return False
+
+
 def export(
     store: FolderStore,
     pipeline: str,
@@ -348,8 +365,9 @@ def export(
         the newest; or a list of the ones to write, each a commit (or the
         start of one) or ``commit@made_at``.
     :raises SharingError: If the store has no snapshot of the pipeline, or
-        none of those asked for; or if the folder holds an export of the
-        pipeline already, or one laid out as ChartBook 0.5 laid one out.
+        none of those asked for; or if the folder is the store or inside
+        it, holds an export of the pipeline already, or holds one laid out
+        as ChartBook 0.5 laid one out.
     """
     folder = store.pipeline_path(pipeline)
     records = [r for r in store.records() if r.readable and r.made_by == "snapshot" and r.pipeline == pipeline]
@@ -367,6 +385,11 @@ def export(
             chosen += [r for r in matched if r not in chosen]
         records = chosen
     to = Path(to).expanduser().resolve()
+    # Not into the store it comes from, as an import refuses the store it goes into: a second store written
+    # under this one's folders is one that no command lists, checks or clears
+    inside = Path(os.path.realpath(store.root))
+    if to == inside or to.is_relative_to(inside) or _is_or_is_in(to, inside):
+        raise SharingError(f"{to} is in the store it would be exported from, {store}: export into a folder outside it.")
     target = FolderStore(to)
     try:
         target.check_writable()
@@ -394,7 +417,10 @@ def import_snapshots(store: FolderStore, source: Union[str, Path], echo: Callabl
     store.check_writable()
     inside = Path(os.path.realpath(store.root))
     trees = [inside / tree.relative_to(store.root) for tree in store._trees()]
-    if source == inside or source.is_relative_to(inside) or any(source.is_relative_to(tree) for tree in trees):
+    if (
+        source == inside or source.is_relative_to(inside) or any(source.is_relative_to(tree) for tree in trees)
+        or any(_is_or_is_in(source, folder) for folder in (inside, *trees))  # spelled in another letter case, or through a link
+    ):
         raise SharingError(f"{source} is in the store it would be imported into.")
     records = [record for folder in _pipeline_folders(source) for record in _records_in(folder)]
     if not records:

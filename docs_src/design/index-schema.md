@@ -280,7 +280,9 @@ a **period** at a time, and its record says:
 - `row_count` — how many rows it has.
 - `not_hashed` — in place of `rows`, `as_of` and `row_count`, why its rows have no hash: a column
   of lists or structs; a day, or its rows with no date, or the whole of a table with no
-  `date_col`, counting for more than 128 MB; more than 256 columns; a CSV or JSON lines table
+  `date_col`, counting for more than 128 MB; more than 256 columns; a folder or a glob whose
+  files the reader does not read as one table (it names the first file, the file refused beside
+  it, and the reader's words); a CSV or JSON lines table
   of more than 32 MB of text, or an Arrow IPC file; a date no record can write, or dates in
   more than 1,024 calendar years; a parquet file written so that it cannot be read a little at
   a time (pages, dictionaries or a footer too large: it says which, and that the same rows

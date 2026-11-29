@@ -27,7 +27,7 @@ from typing import Optional, Union
 
 import tomli
 
-from chartbook import formats
+from chartbook import formats, tomlfile
 from chartbook.identity import (
     ID_COMPONENT_PATTERN,
     _git_environment,
@@ -429,7 +429,7 @@ def with_requires_chartbook(text: str, value: str) -> Optional[str]:
     :param value: The specifier to write.
     """
     try:
-        raw = tomli.loads(text)
+        raw = tomlfile.loads(text)
     except tomli.TOMLDecodeError:
         return None
     project = raw.get("project")
@@ -439,7 +439,7 @@ def with_requires_chartbook(text: str, value: str) -> Optional[str]:
 
     def gives_it(candidate: str) -> bool:
         try:
-            got = tomli.loads(candidate)
+            got = tomlfile.loads(candidate)
         except tomli.TOMLDecodeError:
             return False
         # As text, so that nan, which equals nothing, compares; keys in any order
@@ -550,8 +550,8 @@ def _read_manifest_file(base_dir: Path) -> dict:
 def _parse_toml_file(path: Path) -> dict:
     """What a TOML file holds; a syntax error is a ValueError that names the file."""
     try:
-        with open(path, "rb") as f:
-            return tomli.load(f)
+        # A byte-order mark at its start is read past, and a file that is not UTF-8 says so, by name
+        return tomlfile.read(path)
     except tomli.TOMLDecodeError as error:
         raise ValueError(f"{path} is not valid TOML: {error}.") from None
 
@@ -1058,7 +1058,10 @@ def validate_dataframe_location(entry: dict, dataframe_id: str, sources: dict) -
 
 
 #: The keys an entry of ``[dependencies]`` may have.
-DEPENDENCY_KEYS = ("path", "git", "rev", "id", "commit", "repository", "store")
+DEPENDENCY_KEYS = ("path", "git", "rev", "id", "commit", "repository", "first_commit", "store")
+
+#: A commit in full, as a snapshot records its repository's first commit
+_FULL_COMMIT = re.compile(r"[0-9a-f]{40}")
 
 _DEPENDENCY_EXAMPLE = (
     '"ftsfr/fed_yield_curve" = {} (its snapshots in the store, by its ID), '
@@ -1088,8 +1091,10 @@ def validate_dependencies(dependencies, base_dir: Union[str, Path]) -> dict:
     alone (the key, or ``id``), and is pinned from its snapshots in the
     store, with no folder of it and no clone: the newest, or the newest at
     the commit ``commit`` starts; ``repository`` keeps to the snapshots made
-    in that repository, when more than one claims the ID. Such an entry
-    gains ``_store``, the pipeline's ID, and ``_repository``.
+    in that repository, when more than one claims the ID, and
+    ``first_commit`` does the same for a repository with no remote, which
+    only its first commit tells from another. Such an entry gains
+    ``_store``, the pipeline's ID, and ``_repository``.
 
     Identity and location are kept apart on purpose. Code, lineage and the
     index say ``ftsfr/fed_yield_curve``; only this table says where that
@@ -1178,7 +1183,7 @@ def validate_dependencies(dependencies, base_dir: Union[str, Path]) -> dict:
                 raise ValueError(f"{where}: {error}") from None
         by_id = "path" not in entry and "git" not in entry
         if not by_id:
-            for name in ("id", "commit", "repository"):
+            for name in ("id", "commit", "repository", "first_commit"):
                 if name in entry:
                     raise ValueError(
                         f"{where} has '{name}' beside a '{'path' if 'path' in entry else 'git'}'. "
@@ -1216,7 +1221,21 @@ def validate_dependencies(dependencies, base_dir: Union[str, Path]) -> dict:
                 if not web_link(remote_to_web_url(entry["repository"])):
                     raise ValueError(
                         f"{where}: repository {entry['repository']!r} is not a repository's address: "
-                        f"its web address or its git remote, e.g. https://github.com/acme/rates."
+                        f"its web address or its git remote, e.g. https://github.com/acme/rates. "
+                        f"A repository with no remote is named by its first commit: first_commit = "
+                        f'"<the commit, in full>".'
+                    )
+            if "first_commit" in entry:
+                if not _FULL_COMMIT.fullmatch(entry["first_commit"]):
+                    raise ValueError(
+                        f"{where}: first_commit {entry['first_commit']!r} is not a commit in full, 40 of 0-9 and "
+                        f"a-f: the first commit of the pipeline's repository, as `git rev-list --max-parents=0 "
+                        f"HEAD` prints it in its folder."
+                    )
+                if "repository" in entry:
+                    raise ValueError(
+                        f"{where} has both 'repository' and 'first_commit'. Either says which repository the ID "
+                        f"means: give one of them (first_commit is for a repository with no remote)."
                     )
         if "path" in entry and "rev" in entry:
             raise ValueError(
@@ -1261,7 +1280,7 @@ def with_dependency(text: str, key: str, entry: dict) -> str:
     :raises ValueError: If the key is in it already, or no edit gives the
         manifest with the entry added (the message has the line to add).
     """
-    raw = tomli.loads(text)
+    raw = tomlfile.loads(text)
     dependencies = raw.get("dependencies")
     if isinstance(dependencies, dict) and key in dependencies:
         raise ValueError(f"[dependencies] has {key!r} already.")
@@ -1271,7 +1290,7 @@ def with_dependency(text: str, key: str, entry: dict) -> str:
 
     def gives_it(candidate: str) -> bool:
         try:
-            got = tomli.loads(candidate)
+            got = tomlfile.loads(candidate)
         except tomli.TOMLDecodeError:
             return False
         # As text, so that nan, which equals nothing, compares; keys in any order
@@ -1850,6 +1869,91 @@ def section_that_is_no_table(manifest: dict, source: str) -> Optional[str]:
     return None
 
 
+def names_only_case_tells_apart(manifest: dict, source: str) -> Optional[str]:
+    """What is wrong with the first two names of one kind that differ only in the case of their letters, in a sentence; None if no two do.
+
+    ``[dataframes.Rates]`` beside ``[dataframes.rates]`` are two tables
+    of TOML, and one name wherever a name is a file's: a snapshot keeps a
+    table written out of a DuckDB file as ``<name>.parquet``, a site gives
+    each asset a page of its name, and a disk of macOS or of Windows tells
+    no letter case apart, so the second is written over the first, or
+    refused by the store as other bytes at a path it has. It is refused
+    on every system, since what is made on a disk that tells them apart is
+    read on one that does not. Two names of different kinds
+    (``[dataframes.rates]`` and ``[charts.rates]``) are apart by their
+    kind, and are no such pair.
+
+    Asked beside :func:`section_that_is_no_table`, by what loads a
+    manifest (:func:`_load_pipeline_manifest`) and by what walks its
+    tables as they are written (a snapshot).
+    """
+    for table, kind in _ENTITY_KINDS:
+        entries = manifest.get(table)
+        if not isinstance(entries, dict):
+            continue
+        seen: dict = {}
+        for key in entries:
+            folded = str(key).casefold()
+            if folded in seen:
+                return (
+                    f"{source}: [{table}.{seen[folded]}] and [{table}.{key}] are two {kind}s whose names differ "
+                    f"only in the case of their letters. A {kind}'s name is the name of a file in a snapshot and of "
+                    f"a page in a site, and macOS and Windows tell no letter case apart: there the two are one "
+                    f"name. Rename one of them."
+                )
+            seen[folded] = key
+    return None
+
+
+#: How a build begins what it says of a version laid out from a snapshot in a store, where the
+#: manifest that snapshot holds has what a manifest is now refused for: such a version is built
+#: as it was before, and a catalog's build repeats the line (:func:`chartbook.versions.render`).
+OF_A_STORED_VERSION = "In this version, as its snapshot holds it"
+
+#: What a laid-out version's manifest is called in what is said of it: its folder is a temporary one
+MANIFEST_OF_A_VERSION = "its chartbook.toml"
+
+
+def _as_a_stored_version_has_it(manifest: dict, base_dir: Path) -> bool:
+    """For a version laid out from a snapshot in a store: build what a manifest is now refused for as it was built before, and say so.
+
+    The refusals of a note named as one of the site's own pages, and of
+    two names that differ only in letter case, are for a manifest a
+    person is working on, who can rename one. A snapshot in a store was
+    made before, and nobody can change it: refused, its version lost its
+    site in every catalog. So such a note is left out of the site, as it
+    always was (its page was written over), and such a pair of names is
+    built as it was; each is said in one line, as a warning.
+
+    :returns: Whether the folder is a laid-out version, whose manifest is
+        then not refused for either.
+    """
+    from chartbook.identity import read_version_file
+    from chartbook.writers import note_names_taken
+
+    if not read_version_file(base_dir):
+        return False
+    notes = manifest.get("notes")
+    if isinstance(notes, dict):
+        taken = [key for key in notes if str(key).casefold() in note_names_taken()]
+        for key in taken:
+            warnings.warn(
+                f"{OF_A_STORED_VERSION}: the note [notes.{key}] is left out of the site. Its page would be "
+                f"cb/{str(key).casefold()}.md, which the site writes itself.",
+                stacklevel=2,
+            )
+        if taken:
+            manifest["notes"] = {key: entry for key, entry in notes.items() if key not in taken}
+    alike = names_only_case_tells_apart(manifest, MANIFEST_OF_A_VERSION)
+    if alike:
+        warnings.warn(
+            f"{OF_A_STORED_VERSION}: {alike.removeprefix(MANIFEST_OF_A_VERSION + ': ').removesuffix(' Rename one of them.')} "
+            f"On such a disk one of the two has the other's page.",
+            stacklevel=2,
+        )
+    return True
+
+
 def _check_entity_fields(manifest: dict, source: str) -> None:
     """Refuse an entity table's field that is not of its type, before anything reads it.
 
@@ -1921,6 +2025,17 @@ def _check_entity_fields(manifest: dict, source: str) -> None:
                     f"{where} has no 'path'. Say where the note's markdown file is: "
                     f'path = "./docs_src/{key}.md".'
                 )
+            if table == "notes":
+                from chartbook.writers import note_names_taken
+
+                # In any letter case: on a disk that ignores case, cb/Charts.md is cb/charts.md
+                if str(key).casefold() in note_names_taken():
+                    raise ValueError(
+                        f"{where}: a note's page in the site is cb/<its name>.md, and cb/{str(key).casefold()}.md is a "
+                        f"page the site writes itself, so the note would be left out of the site. Give the note "
+                        f"another name, such as [notes.about_{str(key).casefold()}]. The names taken are: "
+                        f"{', '.join(note_names_taken())}."
+                    )
 
 
 def _load_pipeline_manifest(raw_manifest):
@@ -1953,6 +2068,9 @@ def _load_pipeline_manifest(raw_manifest):
     manifest.setdefault("notebooks", {})
     manifest.setdefault("models", {})
 
+    # A version laid out from a snapshot in a store is built as it was: no new refusal of a name stops it
+    stored_version = _as_a_stored_version_has_it(manifest, Path(base_dir))
+
     # Every field as its type, before anything below reads one
     _check_entity_fields(manifest, str(Path(base_dir) / "chartbook.toml"))
     _refuse_scratch_in_an_asset(manifest, Path(base_dir))
@@ -1969,6 +2087,10 @@ def _load_pipeline_manifest(raw_manifest):
                     f"{Path(base_dir) / 'chartbook.toml'}: [{table}.{key}]: {key!r} is not a legal "
                     f"{kind} key. A key becomes part of an address, so it must match [A-Za-z0-9._-]+."
                 )
+    # And two keys of one kind are two names on every disk: not `Rates` beside `rates`
+    alike = names_only_case_tells_apart(manifest, str(Path(base_dir) / "chartbook.toml"))
+    if alike and not stored_version:
+        raise ValueError(alike)
 
     # Infer notebook name from the notebook's H1 heading when not explicitly set
     for notebook_id in manifest.get("notebooks", {}):
@@ -2557,12 +2679,29 @@ def _load_catalog_manifest(raw_manifest):
             validate_pipeline_id(key)
         except ValueError as error:
             raise type(error)(f"{source}: [pipelines] {key!r}: {error}") from None
-        if not isinstance(note, dict) or set(note) - {"disabled", "repository"}:
-            raise ValueError(f"[pipelines.{key}] accepts only disabled and repository; run `chartbook catalog migrate`.")
+        if not isinstance(note, dict) or set(note) - {"disabled", "repository", "first_commit"}:
+            raise ValueError(
+                f"[pipelines.{key}] accepts only disabled, repository and first_commit; run `chartbook catalog migrate`."
+            )
         if "repository" in note:
             from chartbook.identity import web_link, remote_to_web_url
             if not isinstance(note["repository"], str) or not web_link(remote_to_web_url(note["repository"])):
-                raise ValueError(f"[pipelines.{key}] repository must be a repository URL")
+                raise ValueError(
+                    f"[pipelines.{key}] repository must be a repository URL. A repository with no remote is "
+                    f'named by its first commit: first_commit = "<the commit, in full>", as `git rev-list '
+                    f"--max-parents=0 HEAD` prints it in the pipeline's folder."
+                )
+        if "first_commit" in note:
+            if not isinstance(note["first_commit"], str) or not _FULL_COMMIT.fullmatch(note["first_commit"]):
+                raise ValueError(
+                    f"[pipelines.{key}] first_commit must be a commit in full, 40 of 0-9 and a-f: the first commit "
+                    f"of the pipeline's repository, as `git rev-list --max-parents=0 HEAD` prints it in its folder."
+                )
+            if "repository" in note:
+                raise ValueError(
+                    f"[pipelines.{key}] has both repository and first_commit. Either says which repository the ID "
+                    f"means: give one of them (first_commit is for a repository with no remote)."
+                )
         if "disabled" in note and not isinstance(note["disabled"], bool):
             raise ValueError(f"[pipelines.{key}] disabled must be a boolean")
     stores = Stores.configured(Path(base_dir) / "catalog.toml")

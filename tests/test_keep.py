@@ -307,9 +307,10 @@ class TestTheStopBeforeABuild:
     def _run(self, directory, **kwargs):
         return run.run(directory, echo=lambda line: None, **kwargs)
 
-    def test_run_stops_when_a_kept_asset_is_missing_and_the_store_has_it(self, costly):
+    def test_run_stops_when_a_kept_asset_is_missing_and_the_store_has_it(self, costly, monkeypatch):
         taken = snapshot.make(costly).snapshot
         (costly / "_data" / "embeddings.parquet").unlink()
+        monkeypatch.chdir(costly)  # typed in the pipeline's folder: from another, each command names it (audit 24)
         with pytest.raises(RunError) as error:
             self._run(costly)
         said = str(error.value)

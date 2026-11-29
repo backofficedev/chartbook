@@ -710,7 +710,8 @@ class TestAStoreOf02SaysToRunItOnceMore:
 
         from chartbook import cli
 
-        assert "Run `chartbook store migrate` once more to move it on to this version's layout." in inspect.getsource(cli.store_migrate.callback)
+        # The command as it is to be typed: with the store's name where the catalog has several (`store.migrate_command`)
+        assert "Run `{migrate_command(the_store)}` once more to move it on to this version's layout." in inspect.getsource(cli.store_migrate.callback)
 
 
 class TestTheMoverRemovesNothingOfAnyones:
