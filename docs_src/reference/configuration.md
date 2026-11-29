@@ -443,6 +443,8 @@ path = "./docs_src/methodology.md"
 
 `path` is required: the markdown file the note's page is made from. A note without one does not load, and the error says what to write. `keep = true` keeps every version of it in the store, as for a dataframe.
 
+A note's page in the site is `cb/<its name>.md`. One name is taken: `charts`, the site's own list of its charts, in any letter case. A note of that name does not load, and the error says so: it would otherwise be left out of the site without a word.
+
 ## `[models]` — Trained Models
 
 A model is a file, or a directory of files, that the pipeline's own code produces. ChartBook records where it is, what it was trained on and how it scores, and gives it a page. It never loads, runs or serves a model.

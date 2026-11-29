@@ -431,3 +431,57 @@ class TestAudit21PublishStagesNoPathOfThePublishersMachine:
         (project / "chartbook.toml").write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
         publish_pipeline(publish_dir=tmp_path / "out", base_dir=project)
         assert tomli.loads((tmp_path / "out" / "chartbook.toml").read_text(encoding="utf-8"))["project"]["site_url"] == "https://acme.example/rates"
+
+
+class TestAudit21ANoteIsNotNamedAsOneOfTheSitesOwnPages:
+    """A note's page is cb/<its name>.md, and so is the site's own list of charts: the note was silently left out."""
+
+    @pytest.mark.parametrize("name", ["charts", "Charts"])
+    def test_the_manifest_refuses_it_and_names_what_is_taken(self, tmp_path, name):
+        import tomli
+        import tomli_w
+
+        from chartbook.manifest import load_manifest
+
+        project = create_pipeline_project(tmp_path / "pipeline")
+        (project / "docs_src" / "about.md").write_text("# About our charts\n", encoding="utf-8", newline="\n")
+        manifest = tomli.loads((project / "chartbook.toml").read_text(encoding="utf-8"))
+        manifest["notes"] = {name: {"path": "docs_src/about.md"}}
+        (project / "chartbook.toml").write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
+        with pytest.raises(ValueError) as refused:
+            load_manifest(project)
+        said = str(refused.value)
+        assert f"[notes.{name}]" in said and "cb/charts.md is a page the site writes itself" in said
+        assert "[notes.about_charts]" in said and "The names taken are: charts." in said
+        result = CliRunner().invoke(main, ["docs", "build", "--project-dir", str(project)])
+        assert result.exit_code != 0 and "cb/charts.md is a page the site writes itself" in " ".join(result.output.split())
+
+    @pytest.mark.parametrize("writer", ["sphinx", "mkdocs"])
+    def test_the_names_taken_are_the_pages_either_writer_writes_under_cb(self, tmp_path, monkeypatch, writer):
+        import tomli
+        import tomli_w
+
+        from chartbook.writers import PIPELINE_SITE_PAGES, mkdocs, note_names_taken
+
+        if writer == "mkdocs" and not mkdocs.is_installed():
+            pytest.skip("MkDocs is not installed")
+        project = create_pipeline_project(tmp_path / "pipeline", include_notes=True)
+        manifest = tomli.loads((project / "chartbook.toml").read_text(encoding="utf-8"))
+        manifest["project"]["writer"] = writer
+        # Notes of the names a catalog's pages have, which a pipeline's site does not: each is in the site
+        for name in ("models", "dataframes", "versions"):
+            (project / "docs_src" / f"{name}.md").write_text(f"# A note\n\nNOTE-ABOUT-{name.upper()}\n", encoding="utf-8", newline="\n")
+            manifest["notes"][name] = {"path": f"docs_src/{name}.md"}
+        (project / "chartbook.toml").write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
+        monkeypatch.chdir(project)
+        result = CliRunner().invoke(main, ["docs", "build", "--keep-build-dirs"])
+        assert result.exit_code == 0, result.output
+        pages = project / "_docs" / ("pages" if writer == "mkdocs" else "") / "cb"
+        written = {page.name for page in pages.glob("*.md")}
+        notes = {f"{name}.md" for name in manifest["notes"]}
+        assert notes <= written
+        # What is directly under cb/ and is no note is the site's own, and is what a note cannot be named
+        assert {f"cb/{name}" for name in written - notes} == set(PIPELINE_SITE_PAGES)
+        assert note_names_taken() == ("charts",)
+        for name in ("models", "dataframes", "versions"):
+            assert f"NOTE-ABOUT-{name.upper()}" in (project / "docs" / "cb" / f"{name}.html").read_text(encoding="utf-8")

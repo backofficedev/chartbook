@@ -1921,6 +1921,17 @@ def _check_entity_fields(manifest: dict, source: str) -> None:
                     f"{where} has no 'path'. Say where the note's markdown file is: "
                     f'path = "./docs_src/{key}.md".'
                 )
+            if table == "notes":
+                from chartbook.writers import note_names_taken
+
+                # In any letter case: on a disk that ignores case, cb/Charts.md is cb/charts.md
+                if str(key).casefold() in note_names_taken():
+                    raise ValueError(
+                        f"{where}: a note's page in the site is cb/<its name>.md, and cb/{str(key).casefold()}.md is a "
+                        f"page the site writes itself, so the note would be left out of the site. Give the note "
+                        f"another name, such as [notes.about_{str(key).casefold()}]. The names taken are: "
+                        f"{', '.join(note_names_taken())}."
+                    )
 
 
 def _load_pipeline_manifest(raw_manifest):

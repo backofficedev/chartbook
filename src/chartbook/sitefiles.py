@@ -322,6 +322,7 @@ def copy_theme_files(docs_src_dir: Path, docs_build_dir: Path, charts: bool = Tr
         destination = docs_build_dir / relative
         destination.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, destination)
+    # One of the site's own pages under cb/ (chartbook.writers.PIPELINE_SITE_PAGES), which no note may be named as
     listing = docs_src_dir / "charts.md"
     if charts and listing.exists():
         (docs_build_dir / "cb").mkdir(parents=True, exist_ok=True)
