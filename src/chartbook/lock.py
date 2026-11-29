@@ -2072,6 +2072,10 @@ def _sync_now(
             # the one it was first pinned from, by address or first commit
             repository = entry["_repository"] if named else (pinned_from.get("repository") or None)
             first_commit = None if named else (pinned_from.get("first_commit") or None)
+            if entry.get("first_commit"):
+                # The manifest says which repository by its first commit, as it does for one with no
+                # remote: that alone decides, whatever the pin before was taken from
+                repository, first_commit = None, entry["first_commit"]
             records, listed = _sync_from_snapshots(
                 key, None, was, listed, had, may_move, store, report,
                 newest_of=(lambda chosen=chosen: (chosen[0], "", chosen[1])) if chosen is not None else (
@@ -3202,11 +3206,14 @@ def _newest_in_store(
     else:
         claiming = sorted({group_of[id(t)] for t in mine if id(t) in group_of})
         if len(claiming) > 1:
-            shown = sorted({_made_in(max((t for t in mine if group_of.get(id(t)) == index), key=lambda t: t.made_at)) for index in claiming})
+            # Each with the line that names it: an address, or, for a repository with no remote, its first commit
+            lines = "; or ".join(
+                f"{one['line']} ({snapshot.said_of_claiming(one)})"
+                for one in snapshot.claiming([t for t in mine if id(t) in group_of])
+            )
             return None, (
-                f"snapshots from {len(claiming)} repositories claim the ID {pipeline_id}: {', '.join(shown)}. "
-                f"Say which with repository = \"...\" in its [dependencies] entry, or name a commit of "
-                f"it with commit = \"...\""
+                f"snapshots from {len(claiming)} repositories claim the ID {pipeline_id}. Say which in its "
+                f"[dependencies] entry, with {lines}. Or name a commit of it with commit = \"...\""
             ), {}
 
         def made_there(taken) -> bool:

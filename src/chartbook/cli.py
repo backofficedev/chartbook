@@ -1762,7 +1762,7 @@ def _newest_stored(manifest):
     if not pipeline_ids:
         return None, {}
     from chartbook import snapshot
-    from chartbook.hubs import selected_snapshots
+    from chartbook.hubs import said_which, selected_snapshots
     from chartbook.store import StoreError, StoreNotAvailableError, default_store
 
     try:
@@ -1774,7 +1774,7 @@ def _newest_stored(manifest):
         return None, {pipeline_id: None for pipeline_id in pipeline_ids}
     newest = {}
     for pipeline_id in pipeline_ids:
-        selected = selected_snapshots(found, pipeline_id, manifest.get("pipeline_notes", {}).get(pipeline_id, {}).get("repository"))
+        selected = selected_snapshots(found, pipeline_id, **said_which(manifest.get("pipeline_notes", {}).get(pipeline_id)))
         newest[pipeline_id] = max(selected, key=lambda t: t.made_at, default=None)
     return store, newest
 
@@ -2201,6 +2201,59 @@ def _catalog_or_make_one(required=True, to_show_a_snapshot=False, ask=True):
     if made:
         click.echo(said_catalog_made(path), err=True)
     return path
+
+
+def _say_another_repository_claims(taken) -> None:
+    """After a snapshot, say that the store holds its pipeline's ID from another repository too, and what that means.
+
+    One ID is one pipeline, and a repository with no remote is told from
+    another by its first commit alone. So a snapshot made after the first
+    commit was amended, after a new ``git init``, or in another folder of
+    the same name, is of another repository: from then on a catalog stops
+    on the ID until it is told which is meant, and a first pin of it does.
+    Said here, where it begins, with the line that settles it. Nothing is
+    said once the catalog says which, and nothing here fails the command:
+    the snapshot is made.
+    """
+    from chartbook import snapshot
+    from chartbook.hubs import said_which
+    from chartbook.store import StoreError, default_store
+
+    try:
+        found, _ = snapshot.readable_snapshots(default_store())
+        theirs = snapshot.claiming([t for t in found if t.pipeline == taken.pipeline])
+        if len(theirs) < 2:
+            return
+        catalog = _default_catalog_path()
+        if catalog is not None and catalog.is_file() and catalog.name == "catalog.toml":
+            import tomli
+
+            notes = tomli.loads(catalog.read_text(encoding="utf-8")).get("pipelines")
+            if any(said_which(notes.get(taken.pipeline) if isinstance(notes, dict) else None).values()):
+                return  # the catalog says which already
+    except (ValueError, OSError, StoreError, click.ClickException):
+        return
+    keys = snapshot.identity_keys(taken)
+    mine = next((one for one in theirs if ("first", one["first_commit"]) in keys or ("address", one["repository"]) in keys), None)
+    if mine is None:
+        mine = next((one for one in theirs if one["newest"].commit == taken.commit and one["newest"].made_at == taken.made_at), theirs[0])
+    others = [one for one in theirs if one is not mine]
+    click.echo(
+        f"Note: the store holds snapshots of {taken.pipeline} from {len(theirs)} repositories now: this one, and "
+        + "; ".join(snapshot.said_of_claiming(one) for one in others)
+        + ". One ID is one pipeline, and a repository with no remote is told from another by its first commit: an "
+        "amended first commit, a new `git init` or another folder of this name is another repository. Until it is "
+        "said which is meant, `chartbook ls` and `chartbook catalog build` stop on this ID, and a pipeline that "
+        "depends on it cannot pin it for the first time.",
+        err=True,
+    )
+    click.echo(
+        f"  If this is the same pipeline, say so in {catalog or 'catalog.toml'}:\n\n"
+        f'    [pipelines."{taken.pipeline}"]\n'
+        f"    {mine['line']}\n\n"
+        f"  If it is another pipeline, give it an ID of its own: [project] id in its chartbook.toml.",
+        err=True,
+    )
 
 
 def _say_where_a_snapshot_shows():
@@ -3690,6 +3743,7 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
         raise SystemExit(1)
 
     _echo_snapshot(report)
+    _say_another_repository_claims(report.snapshot)
     _say_where_a_snapshot_shows()
     try:
         from chartbook.snapshot import pipeline_in

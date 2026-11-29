@@ -1846,8 +1846,13 @@ def resolve(
         _refuse_a_batch_read_outside_a_pipeline(asset)
         stores = catalog_stores
         found = _snapshots_in(stores)
-        repository = listed.get("pipeline_notes", {}).get(key, {}).get("repository")
-        newest, why, _ = lock._newest_in_store(key, None, stores, repository, found=found, named=bool(repository))
+        # Which repository the ID means, where the catalog says: by its address, or by its first commit
+        note = listed.get("pipeline_notes", {}).get(key, {})
+        repository = note.get("repository")
+        newest, why, _ = lock._newest_in_store(
+            key, None, stores, repository, found=found, named=bool(repository),
+            first_commit=None if repository else note.get("first_commit"),
+        )
         if newest is None:
             raise AssetNotPinnedError(str(asset), "no_snapshot", f"{asset}: {why}. Run `chartbook snapshot` in its pipeline.")
         if asset.local_name not in newest.assets:

@@ -1210,8 +1210,8 @@ def _add_snapshots(records: list[dict], store=None, notes=None) -> None:
         by_pipeline.setdefault(taken.pipeline, []).append(taken)
     for record in pipelines:
         listed = []
-        from chartbook.hubs import selected_snapshots
-        own = selected_snapshots(found, record["id"], (notes or {}).get(record["id"], {}).get("repository")) if notes is not None else by_pipeline.get(record["id"], [])
+        from chartbook.hubs import said_which, selected_snapshots
+        own = selected_snapshots(found, record["id"], **said_which((notes or {}).get(record["id"]))) if notes is not None else by_pipeline.get(record["id"], [])
         for taken in sorted(own, key=lambda t: t.made_at, reverse=True):
             entry = {"commit": taken.commit, "made_at": taken.made_at, "name": name_of(taken, found)}
             if hasattr(store, "name_of"):

@@ -661,6 +661,15 @@ A pipeline that depends on this one gets it with `chartbook pin --update`.
 
 A snapshot made by an earlier ChartBook carries neither; making one again at the same commit adds them, even when the bytes have not changed.
 
+**A second repository under one ID.** A snapshot records the repository it was made in: its remote's address, and its first commit. A pipeline with no remote has only the second, so after its first commit is amended, or `git init` is run anew in its folder, its next snapshot is of another repository under the same ID, as one made in another folder of the same name is. `chartbook snapshot` makes it and says so on stderr, with what it means (`chartbook ls` and `chartbook catalog build` stop on that ID, and a first pin of it does, until it is said which is meant) and the lines that settle it, to write in `catalog.toml`:
+
+```toml
+[pipelines."acme/rates"]
+first_commit = "8eab94c3ff00d92a2fe288f1dcd95eb371dfab2d"
+```
+
+The same line in a `[dependencies]` entry says it to a pipeline that reads this one ({doc}`configuration`). Nothing is said once the catalog says which.
+
 A snapshot with no index still holds every asset its record lists, and `chartbook pin --update` takes them from it. So a catalog and `chartbook ls` never say its assets are gone: they say that the newest snapshot's index was not recorded (or cannot be read here now, as while a synced folder has not delivered it), list its assets by ID, and show each asset's page as the newest snapshot whose index describes it records it.
 
 (run-then-snapshot)=

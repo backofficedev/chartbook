@@ -84,7 +84,7 @@ def enrich(records, stores, notes=None):
     found, _ = snapshot.readable_snapshots(stores)
     pipelines = [r for r in records if r.get("kind") == "Pipeline"]
     for pipeline in pipelines:
-        versions = sorted(selected_snapshots(found, pipeline["id"], (notes or {}).get(pipeline["id"], {}).get("repository")), key=lambda t: t.made_at, reverse=True)
+        versions = sorted(selected_snapshots(found, pipeline["id"], **said_which((notes or {}).get(pipeline["id"]))), key=lambda t: t.made_at, reverse=True)
         if not versions:
             continue
         indexes = [(taken, snapshot._stored_records(taken, stores)) for taken in versions]
@@ -253,16 +253,48 @@ def _records_of(listed) -> list:
     return [r for r in listed if isinstance(r, dict) and isinstance(r.get("kind"), str) and isinstance(r.get("id"), str)]
 
 
-def selected_snapshots(found, pipeline, repository=None):
-    """Keep a catalog's versions within its selected repository identity."""
+def said_which(note) -> dict:
+    """What a catalog's ``[pipelines."<id>"]`` table says of which repository an ID means, as :func:`selected_snapshots` takes it."""
+    note = note if isinstance(note, dict) else {}
+    return {"repository": note.get("repository"), "first_commit": note.get("first_commit")}
+
+
+def selected_snapshots(found, pipeline, repository=None, first_commit=None):
+    """Keep a catalog's versions within its selected repository identity.
+
+    One ID is one pipeline, so where snapshots from several repositories
+    claim an ID the catalog stops rather than guess, until its
+    ``[pipelines."<id>"]`` table says which: by its address
+    (*repository*), or, for a repository with no remote, by its first
+    commit (*first_commit*), which is all that tells such a repository
+    from another. The error prints the line to write for each of them.
+
+    :raises ValueError: If several repositories claim the ID and neither says which.
+    """
     from chartbook.identity import repository_key
     chosen = [taken for taken in found if taken.pipeline == pipeline]
     groups = snapshot.by_repository(chosen)
     if repository:
         key = repository_key(repository)
         return [taken for group in groups if any(repository_key(t.repository) == key for t in group if t.repository) for taken in group]
+    if first_commit:
+        return [taken for group in groups if any(t.first_commit == first_commit for t in group) for taken in group]
     if len(groups) > 1:
-        raise ValueError(f"Several repositories claim {pipeline!r}; set [pipelines.\"{pipeline}\"] repository = \"URL\" in catalog.toml")
+        lines = [
+            f"Several repositories claim {pipeline!r}; say which one the catalog shows, in catalog.toml.",
+            "One ID is one pipeline. Write one of these lines under",
+            "",
+            f'    [pipelines."{pipeline}"]',
+        ]
+        lines += [f"    {one['line']}    # {snapshot.said_of_claiming(one)}" for one in snapshot.claiming(chosen)]
+        lines += [
+            "",
+            "A repository with no remote is told from another by its first commit alone: amending the first commit, "
+            "or `git init` anew, makes it another repository. Where the others are that pipeline's earlier history, "
+            "name the newest; where one is another pipeline, give it an ID of its own ([project] id in its "
+            f"chartbook.toml). `chartbook catalog disable {pipeline}` leaves the pipeline out of the catalog instead.",
+        ]
+        raise ValueError("\n".join(lines))
     return chosen
 
 

@@ -605,3 +605,137 @@ class TestAudit21WhyAVersionsSiteCouldNotBeBuilt:
         # Another reason is said after the page's own words, as before
         versions._placeholder(tmp_path / "other", taken, "it is not all in the store yet: one object")
         assert "its site could not be built: it is not all in the store yet: one object." in (tmp_path / "other" / "index.html").read_text(encoding="utf-8")
+
+
+def _two_repositories_with_no_remote(tmp_path, monkeypatch):
+    """A pipeline with no remote, snapshotted; its first commit amended; snapshotted again. The catalog over the store.
+
+    :returns: The catalog's file, the folder, and the two snapshots, the earlier first.
+    """
+    from chartbook import snapshot
+    from chartbook.store import FolderStore
+    from tests.test_model_versions import _git
+    from tests.test_several_stores import configure, pipeline
+
+    folder = pipeline(tmp_path)
+    store = FolderStore(tmp_path / "store")
+    before = snapshot.make(folder, store, made_at="2026-01-01T00:00:00Z").snapshot
+    _git(folder, "commit", "--quiet", "--amend", "-m", "The first commit, said better")
+    after = snapshot.make(folder, store, made_at="2026-01-02T00:00:00Z").snapshot
+    assert before.first_commit != after.first_commit and not before.repository and not after.repository
+    return configure(tmp_path, monkeypatch, {"mine": {"url": str(store)}}), folder, before, after
+
+
+class TestAudit21TwoRepositoriesWithNoRemoteUnderOneId:
+    """An amended first commit makes a pipeline with no remote another repository: the way out is its first commit."""
+
+    def test_the_catalog_stops_and_prints_the_line_that_says_which(self, tmp_path, monkeypatch):
+        path, folder, before, after = _two_repositories_with_no_remote(tmp_path, monkeypatch)
+        result = CliRunner().invoke(main, ["ls"])
+        assert result.exit_code == 1, result.output
+        assert "Several repositories claim 'acme/upstream'; say which one the catalog shows, in catalog.toml." in result.output
+        assert '[pipelines."acme/upstream"]' in result.output
+        for taken in (before, after):
+            assert f'first_commit = "{taken.first_commit}"    # a repository with no remote: 1 snapshot of {taken.commit[:7]}' in result.output
+        assert 'repository = "URL"' not in result.output and "chartbook catalog disable acme/upstream" in result.output
+
+    def test_the_line_is_accepted_and_the_catalog_shows_that_repository(self, tmp_path, monkeypatch):
+        from chartbook import index, versions
+        from chartbook.manifest import load_manifest
+
+        path, folder, before, after = _two_repositories_with_no_remote(tmp_path, monkeypatch)
+        text = path.read_text(encoding="utf-8")
+        for chosen, other in ((after, before), (before, after)):
+            path.write_text(text + f'\n[pipelines."acme/upstream"]\nfirst_commit = "{chosen.first_commit}"\n', encoding="utf-8", newline="\n")
+            listed = CliRunner().invoke(main, ["ls"])
+            assert listed.exit_code == 0, listed.output
+            assert "[dataframe] acme/upstream:dataframe_0" in listed.output
+            built = index.build_index(load_manifest(path.parent))
+            own = next(r for r in built["records"] if r["kind"] == "Pipeline")
+            assert [entry["commit"] for entry in own["snapshots"]] == [chosen.commit]
+            assert versions.behind(path).unknown == ""
+
+    def test_the_catalogs_table_refuses_what_is_no_first_commit(self, tmp_path, monkeypatch):
+        from chartbook.manifest import load_manifest
+
+        path, folder, before, after = _two_repositories_with_no_remote(tmp_path, monkeypatch)
+        text = path.read_text(encoding="utf-8")
+        for lines, said in (
+            (f'first_commit = "{after.first_commit[:7]}"', "first_commit must be a commit in full"),
+            (f'first_commit = "{after.first_commit}"\nrepository = "https://example.org/acme/upstream"', "both repository and first_commit"),
+            ('repository = "URL"', 'named by its first commit: first_commit = "<the commit, in full>"'),
+        ):
+            path.write_text(text + f'\n[pipelines."acme/upstream"]\n{lines}\n', encoding="utf-8", newline="\n")
+            with pytest.raises(ValueError, match=said):
+                load_manifest(path.parent)
+
+    def test_a_dependency_is_pinned_from_the_repository_its_first_commit_names(self, tmp_path, monkeypatch):
+        import tomli_w
+
+        from chartbook import lock
+
+        path, folder, before, after = _two_repositories_with_no_remote(tmp_path, monkeypatch)
+        monkeypatch.setenv("CHARTBOOK_STORE", str(tmp_path / "store"))
+        reader = create_pipeline_project(tmp_path / "reader", pipeline_id="acme/reader")
+
+        def declare(entry: dict) -> None:
+            import tomli
+
+            manifest = tomli.loads((reader / "chartbook.toml").read_text(encoding="utf-8"))
+            manifest["dependencies"] = {"acme/upstream": entry}
+            (reader / "chartbook.toml").write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
+
+        declare({})
+        (event,) = [e for e in lock.pin(reader).events if e.status == "no_snapshot"]
+        assert "2 repositories claim the ID acme/upstream" in event.detail
+        for taken in (before, after):
+            assert f'first_commit = "{taken.first_commit}" (a repository with no remote: 1 snapshot of {taken.commit[:7]}' in event.detail
+        assert 'repository = "..."' not in event.detail
+        # The line as printed, for each in turn: the second moves the pin, since the manifest says which
+        for chosen in (before, after):
+            declare({"first_commit": chosen.first_commit})
+            report = lock.update(reader)
+            assert not [e for e in report.events if e.status == "no_snapshot"], [e.detail for e in report.events]
+            (entry,) = lock.read_lock(reader / lock.LOCK_FILE).dependencies
+            assert entry["location"]["commit"] == chosen.commit and entry["location"]["first_commit"] == chosen.first_commit
+
+    @pytest.mark.parametrize(
+        "entry, said",
+        [
+            ({"first_commit": "8eab94c"}, "is not a commit in full"),
+            ({"first_commit": "8eab94c3ff00d92a2fe288f1dcd95eb371dfab2d", "repository": "https://example.org/a/b"}, "both 'repository' and 'first_commit'"),
+            ({"first_commit": "8eab94c3ff00d92a2fe288f1dcd95eb371dfab2d", "path": "../rates"}, "has 'first_commit' beside a 'path'"),
+        ],
+    )
+    def test_a_dependencys_first_commit_is_checked(self, tmp_path, entry, said):
+        from chartbook.manifest import validate_dependencies
+
+        with pytest.raises(ValueError, match=said):
+            validate_dependencies({"acme/rates": entry}, tmp_path)
+
+    def test_the_snapshot_that_begins_it_says_so_with_the_line_to_write(self, tmp_path, monkeypatch):
+        from tests.test_model_versions import _git
+        from tests.test_several_stores import pipeline
+
+        folder = pipeline(tmp_path)
+        monkeypatch.chdir(folder)
+        first = CliRunner().invoke(main, ["snapshot", "--as-is", "--no-gc-reminder"])
+        assert first.exit_code == 0, first.output
+        assert "repositories now" not in first.output
+        _git(folder, "commit", "--quiet", "--amend", "-m", "The first commit, said better")
+        amended = _git(folder, "rev-parse", "HEAD")
+        second = CliRunner().invoke(main, ["snapshot", "--as-is", "--no-gc-reminder"])
+        assert second.exit_code == 0, second.output
+        said = " ".join(second.output.split())
+        assert "Note: the store holds snapshots of acme/upstream from 2 repositories now: this one, and a repository with no remote: 1 snapshot of" in said
+        assert "`chartbook ls` and `chartbook catalog build` stop on this ID" in said
+        assert f'[pipelines."acme/upstream"] first_commit = "{amended}"' in said
+        # Written as printed, the catalog says which: the listing works, and the next snapshot says nothing of it
+        catalog = config.get_default_catalog_path() or config.get_global_catalog_path()
+        catalog.write_text(
+            catalog.read_text(encoding="utf-8") + f'\n[pipelines."acme/upstream"]\nfirst_commit = "{amended}"\n', encoding="utf-8", newline="\n"
+        )
+        assert CliRunner().invoke(main, ["ls"]).exit_code == 0
+        _git(folder, "commit", "--quiet", "--allow-empty", "-m", "Another commit")
+        third = CliRunner().invoke(main, ["snapshot", "--as-is", "--no-gc-reminder"])
+        assert third.exit_code == 0 and "repositories now" not in third.output, third.output

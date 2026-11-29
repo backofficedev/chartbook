@@ -1505,6 +1505,43 @@ def by_repository(snapshots: list) -> list[list]:
     return groups + ([unnamed] if unnamed else [])
 
 
+def claiming(snapshots: list) -> list[dict]:
+    """Each repository that snapshots of one pipeline ID were made in, with the line that says which it is.
+
+    For a message that asks which of them an ID means: a catalog's
+    ``[pipelines."<id>"]`` table and a ``[dependencies]`` entry take the
+    same line. A repository with an address is named by it
+    (``repository = "https://…"``). One with no remote has only its first
+    commit to tell it from another, so it is named by that
+    (``first_commit = "<the commit, in full>"``): an amended first commit,
+    a new ``git init``, or two unrelated folders of one name each make
+    such a second repository.
+
+    :returns: By newest snapshot, newest first, each
+        ``{"line", "repository", "first_commit", "count", "newest"}``;
+        snapshots that name no repository are in none.
+    """
+    listed = []
+    for group in repository_groups(snapshots)[0]:
+        newest = max(group, key=lambda taken: taken.made_at)
+        with_address = sorted((t for t in group if repository_key(t.repository)), key=lambda t: t.made_at)
+        address = with_address[-1].repository if with_address else ""
+        first = newest.first_commit or next((t.first_commit for t in group if t.first_commit), "")
+        listed.append({
+            "line": f'repository = "{address}"' if address else f'first_commit = "{first}"',
+            "repository": address, "first_commit": first, "count": len(group), "newest": newest,
+        })
+    return sorted(listed, key=lambda one: one["newest"].made_at, reverse=True)
+
+
+def said_of_claiming(one: dict) -> str:
+    """One repository of :func:`claiming` in a few words: how many snapshots, the newest, and that it has no remote where it has none."""
+    newest = one["newest"]
+    count = "1 snapshot" if one["count"] == 1 else f"{one['count']} snapshots, the newest"
+    remote = "" if one["repository"] else "a repository with no remote: "
+    return f"{remote}{count} of {newest.commit[:7]}, made {newest.made_at[:10]} {newest.made_at[11:16]} UTC"
+
+
 def find(store: Store, commit: str, subdirectory: str = "") -> list[Snapshot]:
     """The snapshots of one pipeline at one commit, newest first.
 

@@ -48,7 +48,7 @@ With no configured stores, `[store] url` in settings remains the fallback, then 
 
 ## Reading data
 
-Pins and updates choose the newest snapshot across all configured stores, within the selected repository. An existing pin stays in that repository. If two repositories claim an ID, declare `repository = "https://github.com/acme/rates"`. The lockfile records snapshot identity and hashes, never a machine's store path.
+Pins and updates choose the newest snapshot across all configured stores, within the selected repository. An existing pin stays in that repository. If two repositories claim an ID, declare `repository = "https://github.com/acme/rates"`, or, for a repository with no remote, the `first_commit = "…"` line the message prints. The lockfile records snapshot identity and hashes, never a machine's store path.
 
 ```python
 from chartbook import data
