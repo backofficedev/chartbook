@@ -1435,7 +1435,7 @@ def _check_pipeline(project_dir, within_days, policy_path):
     click.echo(f"{shown}: OK ({len(pipelines)} pipeline(s), {counts}{note})")
     if outputs and nothing_is_built(manifest, project_dir):
         # A project just made, a fresh clone: one line on what builds it
-        click.echo(not_built_hint(manifest), err=True)
+        click.echo(not_built_hint(manifest, _in_its_folder(project_dir)), err=True)
     _say_trust_level(manifest, project_dir)
 
 
@@ -1456,7 +1456,8 @@ def _say_trust_level(manifest, project_dir):
     if lowest == "run":
         return
     standing = "This pipeline is " + ("trusted to render, not to run" if lowest == "render" else "not trusted")
-    command = "`chartbook trust` here trusts it"
+    here = "here" if not _in_its_folder(project_dir) else f"in {project_dir}"
+    command = f"`chartbook trust` {here} trusts it"
     refused = "`chartbook run` refuses to run the build script"
     if lowest is None:
         refused += (
@@ -4174,18 +4175,12 @@ def _in_its_folder(folder) -> str:
     """`` --project-dir FOLDER`` for a pipeline that is not in the folder the command was typed in, to follow a command a message names; else empty.
 
     Quoted as this system's shell takes it, as the list of what is not in
-    a store quotes a folder, so that the command can be pasted.
+    a store quotes a folder, so that the command can be pasted. A run's own
+    stops say it the same way (:func:`chartbook.run.in_its_folder`).
     """
-    import os
+    from chartbook.run import in_its_folder
 
-    from chartbook.missing import _quoted
-
-    try:
-        if os.path.samefile(folder, Path.cwd()):  # however either is spelled
-            return ""
-    except OSError:
-        pass
-    return " --project-dir " + _quoted(folder)
+    return in_its_folder(folder)
 
 
 def _run_script(

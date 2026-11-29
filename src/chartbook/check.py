@@ -87,14 +87,17 @@ def _kept(manifest: dict, missing) -> bool:
     return isinstance(entry, dict) and entry.get("keep") is True
 
 
-def not_built_hint(manifest: dict) -> str:
+def not_built_hint(manifest: dict, there: str = "") -> str:
     """What to run when :func:`check_paths` found a lone pipeline that has built nothing yet.
 
     `chartbook run` is named only when there is a build script for it to
     run, as `chartbook docs build` names it.
+
+    :param there: `` --project-dir FOLDER`` where the pipeline is not in the
+        folder the check was typed in (:func:`chartbook.run.in_its_folder`).
     """
     build = (
-        "`chartbook run` builds it"
+        f"`chartbook run{there}` builds it"
         if manifest["project"].get("build")
         else "build its outputs (it has no build script for `chartbook run` to run)"
     )

@@ -96,3 +96,90 @@ class TestAudit24ANameThatIsNotThereIsSaidInItsOwnWords:
         assert result.exit_code == 1, result.output
         said = [line for line in result.output.splitlines() if line.startswith("Error: ")]
         assert said and said[-1].startswith("Error: Pipeline 'nosuch' not found"), result.output
+
+
+def _git(folder: Path, *arguments: str) -> None:
+    subprocess.run(
+        ["git", *arguments], cwd=folder, check=True, capture_output=True,
+        env={
+            **os.environ, "GIT_AUTHOR_NAME": "Test", "GIT_AUTHOR_EMAIL": "test@example.com",
+            "GIT_COMMITTER_NAME": "Test", "GIT_COMMITTER_EMAIL": "test@example.com",
+        },
+    )
+
+
+KEPT = """\
+[project]
+id = "acme/kept"
+name = "Kept"
+
+[scripts]
+build = "python make.py"
+
+[dataframes.out]
+path = "./_data/out.csv"
+docs = "A table that cost something to make."
+keep = true
+"""
+
+
+@pytest.fixture
+def kept(tmp_path):
+    """A committed pipeline with one kept dataframe, built and snapshotted, whose file is then gone."""
+    from chartbook import snapshot
+
+    folder = tmp_path / "work" / "kept one"
+    (folder / "_data").mkdir(parents=True)
+    (folder / "chartbook.toml").write_text(KEPT, encoding="utf-8", newline="\n")
+    (folder / "README.md").write_text("# Kept\n", encoding="utf-8", newline="\n")
+    (folder / "make.py").write_text(
+        "import os\nos.makedirs('_data', exist_ok=True)\nopen('_data/out.csv', 'w').write('a\\n1\\n')\n",
+        encoding="utf-8", newline="\n",
+    )
+    (folder / ".gitignore").write_text("_data/\n", encoding="utf-8", newline="\n")
+    (folder / "_data" / "out.csv").write_text("a\n1\n", encoding="utf-8", newline="\n")
+    _git(folder, "init", "-q")
+    _git(folder, "add", "-A")
+    _git(folder, "commit", "-q", "-m", "first")
+    snapshot.make(folder)
+    (folder / "_data" / "out.csv").unlink()
+    return folder
+
+
+class TestAudit24AStopNamesThePipelineItsCommandsAreFor:
+    """A run typed with --project-dir prints commands that can be typed where the run was."""
+
+    def test_the_kept_assets_stop_names_the_folder_in_both_commands(self, kept, monkeypatch):
+        from chartbook.missing import _quoted
+
+        monkeypatch.chdir(kept.parent)
+        result = CliRunner().invoke(main, ["run", "--project-dir", "kept one"])
+        assert result.exit_code == 1, result.output
+        there = f" --project-dir {_quoted(kept.resolve())}"
+        lines = result.output.splitlines()
+        assert f"  chartbook restore{there} puts it back" in lines, result.output
+        assert f"  chartbook run --remake{there} runs the build without it, which makes it again" in lines, result.output
+        # ...and each does what it says, typed here
+        put_back = CliRunner().invoke(main, ["restore", "--project-dir", str(kept)])
+        assert put_back.exit_code == 0 and (kept / "_data" / "out.csv").is_file(), put_back.output
+
+    def test_typed_in_the_pipelines_folder_they_are_as_they_were(self, kept, monkeypatch):
+        monkeypatch.chdir(kept)
+        result = CliRunner().invoke(main, ["run"])
+        assert result.exit_code == 1, result.output
+        assert "\n  chartbook restore           puts it back\n" in result.output
+        assert "\n  chartbook run --remake      runs the build without it, which makes it again\n" in result.output
+
+    def test_a_check_from_another_folder_names_the_pipeline_in_what_it_says_to_type(self, kept, monkeypatch):
+        from chartbook.missing import _quoted
+
+        monkeypatch.delenv("CHARTBOOK_TRUST", raising=False)
+        monkeypatch.delenv("CI", raising=False)
+        monkeypatch.chdir(kept.parent)
+        result = CliRunner().invoke(main, ["run", "--check", "--project-dir", "kept one"])
+        assert f"Nothing is built yet: `chartbook run --project-dir {_quoted(kept.resolve())}` builds it." in result.output, result.output
+        assert f"`chartbook trust` in {kept.resolve()} trusts it" in result.output, result.output
+        monkeypatch.chdir(kept)
+        here = CliRunner().invoke(main, ["run", "--check"])
+        assert "Nothing is built yet: `chartbook run` builds it." in here.output, here.output
+        assert "`chartbook trust` here trusts it" in here.output, here.output

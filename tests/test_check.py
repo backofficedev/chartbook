@@ -796,7 +796,10 @@ class TestCheckCommand:
         remove_tree(project / "_output")
         result = _invoke("--project-dir", project, "--policy", lenient_policy)
         assert result.exit_code == 0, result.output
-        assert "Nothing is built yet: `chartbook run` builds it." in result.output
+        # Checked from another folder: the command it names says which pipeline (audit 24)
+        from chartbook.missing import _quoted
+
+        assert f"Nothing is built yet: `chartbook run --project-dir {_quoted(project)}` builds it." in result.output
 
     def test_a_catalog_is_told_a_file_is_not_found(self, catalog_project, lenient_policy):
         result = _invoke("--project-dir", catalog_project)
