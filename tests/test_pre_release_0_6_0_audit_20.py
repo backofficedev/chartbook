@@ -130,3 +130,69 @@ class TestAudit20ABuildThatReadALinkIsNoSnapshots:
             built.held(demo, note)
         assert refusal.value.why == "links" and refusal.value.detail == "acme/up"
         assert not built.would_hold(demo, "acme/demo")
+
+
+class TestAudit20TheLinkCommandAReadPrintsCanBePasted:
+    """A read of a dependency with no snapshot names ``chartbook link``; the command takes the folder's own ID, not the key."""
+
+    def _said(self, demo: Path, ref: str) -> str:
+        from chartbook.errors import AssetNotPinnedError
+        from chartbook.resolve import resolve
+
+        with pytest.raises(AssetNotPinnedError) as refused:
+            resolve(ref, start_dirs=[demo])
+        return str(refused.value)
+
+    def test_a_dependency_under_a_short_key_is_named_by_its_own_id_and_the_command_works(self, work, monkeypatch):
+        import re
+        import shlex
+
+        upstream = _upstream(work, None)  # no snapshot of it
+        demo = _consumer(work, {"path": "../up"}, key="up")
+        monkeypatch.chdir(demo)
+        said = self._said(demo, "up:out")
+        assert f"`chartbook link acme/up {shlex.quote(str(upstream))}`" in said
+        typed = shlex.split(re.search(r"`chartbook (link [^`]*)`", said).group(1))
+        result = CliRunner().invoke(main, typed)
+        assert result.exit_code == 0, result.output
+        assert links.read(demo) == {"acme/up": upstream}
+        with pytest.warns(links.LinkedDependencyWarning):
+            from chartbook.resolve import resolve
+
+            assert resolve("up:out", start_dirs=[demo]).path == upstream / "out.csv"
+
+    def test_read_from_another_folder_the_command_names_the_pipeline_that_reads(self, work, monkeypatch):
+        import shlex
+
+        upstream = _upstream(work, None)
+        demo = _consumer(work, {"path": "../up"}, key="up")
+        monkeypatch.chdir(work)
+        said = self._said(demo, "up:out")
+        assert f"`chartbook link acme/up {shlex.quote(str(upstream))} --project-dir {shlex.quote(str(demo))}`" in said
+
+    def test_a_folder_with_no_manifest_is_said_to_hold_no_pipeline(self, work, monkeypatch):
+        _upstream(work, None)
+        demo = _consumer(work, {})
+        (work / "empty").mkdir()
+        monkeypatch.chdir(demo)
+        result = _link("acme/up", str(work / "empty"))
+        assert result.exit_code == 1
+        assert "holds no pipeline: there is no chartbook.toml in it" in result.output and "None" not in result.output
+        # And the pipeline that is to read it is one too
+        result = _link("acme/up", str(work / "up"), "--project-dir", str(work / "empty"))
+        assert result.exit_code == 1 and "holds no pipeline" in result.output and "--project-dir" in result.output
+        assert not (work / "empty" / links.NAME).exists()
+
+    def test_a_pipeline_this_one_does_not_depend_on_is_not_linked_nor_is_itself(self, work, monkeypatch):
+        upstream = _upstream(work, None)
+        demo = _consumer(work, {})
+        other = _committed(_folder(work / "other", {**DEMO, "project": {"id": "acme/other"}}))
+        monkeypatch.chdir(demo)
+        result = _link("acme/other", str(other))
+        assert result.exit_code == 1
+        assert "acme/other is not a pipeline this one depends on" in result.output and "`chartbook add acme/other`" in result.output
+        result = _link("acme/demo", str(demo))
+        assert result.exit_code == 1 and "acme/demo is this pipeline itself" in result.output
+        assert not (demo / links.NAME).exists()
+        # One it depends on, under whatever key, is linked
+        assert _link("acme/up", str(upstream)).exit_code == 0

@@ -2168,13 +2168,32 @@ def _warn_working(asset: AssetRef, location: Location, folder: Path, why: str) -
     )
 
 
-def _read_working(asset: AssetRef, folder: Path, why: str) -> Location:
-    """A working read requires an explicit consumer-local link."""
+def _read_working(asset: AssetRef, folder: Path, why: str, manifest_dir: Optional[Path] = None) -> Location:
+    """A working read requires an explicit consumer-local link.
+
+    The command that makes one names the pipeline by the ID its folder
+    gives it, which is what ``chartbook link`` takes: a reference may name
+    it by its key in ``[dependencies]`` (``up:out``), and that is no ID.
+
+    :param manifest_dir: The folder of the pipeline that reads it, where
+        that is known: named in the command where it is not the folder
+        the read was made in, since the link is written beside its manifest.
+    """
     from chartbook.missing import _quoted  # the folder is a manifest's `path`: one word of the command, as any shell takes it
 
+    own = _own_id(folder)
+    link = ""
+    if own:
+        where = ""
+        try:
+            if manifest_dir is not None and Path(manifest_dir).resolve() != Path.cwd().resolve():
+                where = f" --project-dir {_quoted(manifest_dir)}"
+        except OSError:
+            pass
+        link = f", or explicitly link it with `chartbook link {own} {_quoted(folder)}{where}`"
     raise AssetNotPinnedError(
         str(asset), "no_snapshot",
-        f"{asset} has no snapshot: {why}. Run `chartbook snapshot` in {folder}, or explicitly link it with `chartbook link {asset.pipeline_id} {_quoted(folder)}`.",
+        f"{asset} has no snapshot: {why}. Run `chartbook snapshot` in {folder}{link}.",
     )
 
 
@@ -2588,7 +2607,7 @@ def _read_in_a_pipeline(asset: AssetRef, manifest_dir: Path, working, store=None
     if has_snapshots:
         raise AssetNotPinnedError(not_pinned.asset, "no_snapshot", f"{not_pinned.asset!r} cannot be pinned: {why}.{clone}")
     if dependency.kind == "path" and dependency.path is not None:
-        return _read_working(asset, Path(dependency.path), why)
+        return _read_working(asset, Path(dependency.path), why, manifest_dir)
     return working(
         real,
         why,

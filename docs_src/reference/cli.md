@@ -1832,6 +1832,6 @@ A copy for an older version is replaced, and the command says which: `Updated th
 chartbook link PIPELINE FOLDER [OPTIONS]
 ```
 
-Use a dependency's built files while developing both pipelines. The command checks the folder's declared ID and writes `chartbook.links.toml` beside the consumer's manifest. `--project-dir PATH` selects that consumer. Paths are relative to it. Delete the line or file to return to pins.
+Use a dependency's built files while developing both pipelines. PIPELINE is the dependency's own ID, as its folder's `chartbook.toml` gives it (`acme/rates`), whatever its key in `[dependencies]`; the command a refused read prints names it so. The command checks that the folder holds that pipeline and that this pipeline depends on it, and writes `chartbook.links.toml` beside the consumer's manifest. `--project-dir PATH` selects that consumer. Paths are relative to it. Delete the line or file to return to pins.
 
 Reads warn once per linked dependency. Pins and updates ignore links and leave the lockfile's identity unchanged. A snapshot refuses while the file exists, and after it is gone until the build has run again without it: a build that read a working folder is not what the lockfile's pins give. Remove the file, `chartbook pin --update`, `chartbook run`, then snapshot. Frozen runs and CI ignore links. A tracked links file is a check error. Build indexes record the linked folder, commit, and whether it has uncommitted changes.

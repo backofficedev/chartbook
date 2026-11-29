@@ -51,13 +51,41 @@ def in_use(folder, frozen=False):
 
 
 def add(folder, pipeline, target):
-    from chartbook.resolve import _own_id
+    """Write a link into a pipeline's ``chartbook.links.toml``: one of its dependencies, by its own ID, to that pipeline's working folder.
+
+    :raises ValueError: If the folder holds no pipeline, or another than
+        the one named; or the pipeline named is this one itself, or none
+        it depends on, whose link no read would follow.
+    """
+    from chartbook.resolve import _dependency_ids, _own_id, _read_raw_manifest
     from chartbook.identity import validate_pipeline_id
+    from chartbook.manifest import validate_dependencies
     validate_pipeline_id(pipeline)
     folder, target = Path(folder).resolve(), Path(target).resolve()
+    if not (target / "chartbook.toml").is_file():
+        raise ValueError(f"{target} holds no pipeline: there is no chartbook.toml in it. FOLDER is the working folder of {pipeline}.")
     actual = _own_id(target)
+    if actual is None:
+        raise ValueError(f"{target / 'chartbook.toml'} cannot be read, so which pipeline that folder holds is not known.")
     if actual != pipeline:
         raise ValueError(f"{target} declares {actual!r}, not {pipeline!r}")
+    manifest = folder / "chartbook.toml"
+    if not manifest.is_file():
+        raise ValueError(
+            f"{folder} holds no pipeline: there is no chartbook.toml in it. A link is written beside the manifest of "
+            f"the pipeline that reads {pipeline}: run this in its folder, or name it with --project-dir."
+        )
+    if target == folder or _own_id(folder) == pipeline:
+        raise ValueError(f"{pipeline} is this pipeline itself: it reads its own files as they are, and has no pin to link past.")
+    dependencies = validate_dependencies(_read_raw_manifest(manifest).get("dependencies") or {}, folder)
+    known = _dependency_ids(folder, dependencies)
+    # Where a dependency's own ID is not known here (a repository not pinned yet), it may be this one: not refused
+    if pipeline not in dependencies and pipeline not in known.values() and all(known.get(key) for key in dependencies):
+        raise ValueError(
+            f"{pipeline} is not a pipeline this one depends on, and a link is read in place of a dependency's pin. "
+            f"Declare it under [dependencies] in {manifest} first (`chartbook add {pipeline}`, or a line with its "
+            f"path), then link it."
+        )
     path = folder / NAME
     raw = tomli.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
     try:
