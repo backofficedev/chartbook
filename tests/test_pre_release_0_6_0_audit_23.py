@@ -372,3 +372,76 @@ class TestAudit23TheMigrateCommandNamesItsStore:
         (roots["old"] / migrate_0_5.JOURNAL).write_text("not a journal\n", encoding="utf-8", newline="\n")
         said = CliRunner().invoke(main, ["store", "migrate", "--store", "old", "--yes"])
         assert said.exit_code == 1 and "remove that file and run `chartbook store migrate --store old` again" in said.output, said.output
+
+
+@pytest.fixture
+def unbuilt(tmp_path):
+    """A pipeline whose files are there and committed, and that `chartbook run` has not built here: as every pipeline is on the day ChartBook is upgraded."""
+    directory = tmp_path.resolve() / "rates"
+    (directory / "_data").mkdir(parents=True)
+    table = {
+        "project": {"id": "acme/rates"}, "files": {"raw": {"path": "./_data/raw.txt", "docs": "d"}},
+        "scripts": {"build": "echo built"},
+    }
+    (directory / "chartbook.toml").write_text(tomli_w.dumps(table), encoding="utf-8", newline="\n")
+    (directory / ".gitignore").write_text("/_data\n", encoding="utf-8", newline="\n")
+    (directory / "_data" / "raw.txt").write_bytes(b"raw")
+    _git(directory, "init", "--quiet", "-b", "main")
+    _git(directory, "add", "-A")
+    _git(directory, "commit", "--quiet", "-m", "Work")
+    return directory
+
+
+NOT_BUILT = "has not been built by `chartbook run` here"
+
+
+class TestAudit23SnapshotAsksTheStoreFirst:
+    """`chartbook snapshot` told a person to build, and only once that was done that its store takes no snapshot."""
+
+    def test_a_store_of_0_5_is_said_before_the_build_is_asked_for(self, unbuilt, tmp_path, monkeypatch):
+        from click.testing import CliRunner
+
+        from chartbook import config
+        from chartbook.cli import main
+
+        monkeypatch.setenv(config.STORE_ENV_VAR, str(_store_of_0_5(tmp_path.resolve() / "old")))
+        said = CliRunner().invoke(main, ["snapshot", "--project-dir", str(unbuilt)])
+        assert said.exit_code == 1, said.output
+        assert "has the layout of ChartBook 0.5, which this ChartBook reads and does not write. `chartbook store migrate` moves it" in said.output
+        assert NOT_BUILT not in said.output
+
+    def test_among_several_stores_it_names_the_one_and_its_command(self, unbuilt, catalog_of):
+        from click.testing import CliRunner
+
+        from chartbook.cli import main
+
+        catalog_of("old", "mine")  # the first store is where a pipeline the catalog sends nowhere is written
+        said = CliRunner().invoke(main, ["snapshot", "--project-dir", str(unbuilt)])
+        assert said.exit_code == 1 and "`chartbook store migrate --store old` moves it" in said.output, said.output
+        assert NOT_BUILT not in said.output
+        # Sent to the other store by name, there is nothing of the store's to say: the build is what is asked for
+        other = CliRunner().invoke(main, ["snapshot", "--store", "mine", "--project-dir", str(unbuilt)])
+        assert other.exit_code == 1 and NOT_BUILT in other.output and "ChartBook 0.5" not in other.output, other.output
+
+    def test_a_store_that_may_only_be_read_is_said_first_too(self, unbuilt, catalog_of):
+        from click.testing import CliRunner
+
+        from chartbook.cli import main
+
+        catalog_of("class", "mine", read_only=("class",))
+        said = CliRunner().invoke(main, ["snapshot", "--project-dir", str(unbuilt)])
+        assert said.exit_code == 1 and "Store 'class' is read-only" in said.output, said.output
+        assert "chartbook snapshot --store mine" in said.output  # the way out it had, said where it is needed
+        assert NOT_BUILT not in said.output
+
+    def test_a_store_that_takes_one_still_asks_for_the_build(self, unbuilt, tmp_path, monkeypatch):
+        from click.testing import CliRunner
+
+        from chartbook import config
+        from chartbook.cli import main
+
+        monkeypatch.setenv(config.STORE_ENV_VAR, str(tmp_path.resolve() / "store"))
+        said = CliRunner().invoke(main, ["snapshot", "--project-dir", str(unbuilt)])
+        assert said.exit_code == 1 and NOT_BUILT in said.output, said.output
+        taken = CliRunner().invoke(main, ["snapshot", "--as-is", "--project-dir", str(unbuilt)])
+        assert taken.exit_code == 0 and "Snapshot made" in taken.output, taken.output

@@ -3578,8 +3578,11 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
 
     project_dir = resolve_project_dir(project_dir)
     here = _in_its_folder(project_dir)
-    ran_by_chartbook = False if as_is else _held_against_its_build(project_dir, here, deep, store_names, complete)
     try:
+        # A store that takes no snapshot (one ChartBook 0.5 laid out, one that may only be read) says so first, as
+        # `chartbook run --snapshot` has it say before it builds: a person told first to build would build for nothing
+        _stores_take_a_snapshot(project_dir, store_names)
+        ran_by_chartbook = False if as_is else _held_against_its_build(project_dir, here, deep, store_names, complete)
         report = snapshots.make(
             project_dir, deep=deep, store_names=list(store_names) or None, complete=complete, built_by_run=ran_by_chartbook,
         )
@@ -3628,6 +3631,21 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
     except Exception:  # noqa: BLE001 - a reminder never fails the command; without an ID, say of the whole store
         which = None
     _remind_of_gc(no_gc_reminder, pipeline=which)
+
+
+def _stores_take_a_snapshot(project_dir, store_names) -> None:
+    """Stop `chartbook snapshot` where a store it would write to takes no snapshot, in that store's own words (:func:`chartbook.snapshot.check_stores_take_one`).
+
+    Where the folder holds no pipeline, or its manifest cannot be read,
+    nothing is asked: the snapshot itself says that, in its own words.
+    """
+    from chartbook import snapshot as snapshots
+
+    try:
+        pipeline = snapshots.pipeline_in(project_dir)
+    except (snapshots.SnapshotError, OSError, ValueError):
+        return
+    snapshots.check_stores_take_one(pipeline, list(store_names) or None)
 
 
 def _held_against_its_build(project_dir, here: str, deep: bool, store_names, complete: bool) -> bool:

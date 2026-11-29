@@ -2960,6 +2960,54 @@ def check_store_takes_one(pipeline: str, store: Optional[Store] = None) -> None:
             check()
 
 
+def _asked_which_stores(stores, pipeline: str, store_names, ask: bool = True) -> list:
+    """The stores a person at a terminal is asked to choose among for a pipeline's snapshot (:func:`make`); empty where nobody is asked.
+
+    Asked once, for a pipeline the catalog sends to no store by name,
+    where more than one store may be written and no ``--store`` says which.
+    """
+    if not ask or store_names is not None or not stores.catalog or any(pipeline in e.pipelines for e in stores.entries):
+        return []
+    writable = [e for e in stores.entries if not e.read_only]
+    import sys
+
+    try:
+        is_tty = sys.stdin is not None and sys.stdin.isatty()
+    except (AttributeError, ValueError, OSError):
+        is_tty = False
+    if len(writable) > 1 and is_tty and not os.environ.get("CI") and not os.environ.get("CHARTBOOK_BATCH"):
+        return writable
+    return []
+
+
+def check_stores_take_one(pipeline: str, store_names: Optional[list[str]] = None) -> None:
+    """Refuse a snapshot of a pipeline where a store it would be written to takes none, before anything is asked of the pipeline's folder: `chartbook snapshot` says this first.
+
+    The stores are the ones :func:`make` would write it to, and what is
+    raised is what :func:`make` would raise of them, with nothing
+    written: a store laid out as ChartBook 0.5 laid one out, and the
+    command that moves it; one the catalog marks read-only; one that
+    cannot be reached; a name the catalog does not have. A person told
+    first to build (a snapshot is held against what `chartbook run`
+    built) would have built for a snapshot that could not be made.
+    Nothing is checked where :func:`make` would first ask at a terminal
+    which stores to write to: they are not known until it is answered.
+
+    :param store_names: The stores named with ``--store``, if any.
+    :raises StoreError: What the store says of itself.
+    :raises ValueError: For a store name the catalog does not have.
+    """
+    from chartbook.multi_store import Stores
+
+    stores = Stores.configured()
+    if _asked_which_stores(stores, pipeline, store_names):
+        return
+    for target in stores.for_writing(pipeline, store_names):
+        check = getattr(target, "check_writable", None)
+        if check is not None:
+            check()
+
+
 def _files_listed(taken: Snapshot) -> dict[str, tuple]:
     """Every file a snapshot's record lists, by its path in the pipeline: its hash, its size, and the folder that keeps it where the record says one.
 
@@ -3151,23 +3199,17 @@ def make(
     from chartbook.multi_store import Stores
     if store is None or isinstance(store, Stores):
         stores = Stores.configured() if store is None else store
-        if ask and store_names is None and stores.catalog and not any(pipeline in e.pipelines for e in stores.entries):
-            writable = [e for e in stores.entries if not e.read_only]
-            import sys
-            try:
-                is_tty = sys.stdin is not None and sys.stdin.isatty()
-            except (AttributeError, ValueError, OSError):
-                is_tty = False
-            if len(writable) > 1 and is_tty and not os.environ.get("CI") and not os.environ.get("CHARTBOOK_BATCH"):
-                import click
-                choices = ", ".join(e.name for e in writable)
-                answer = click.prompt(f"Write snapshots of {pipeline} to which stores? ({choices}; comma-separated)", default=writable[0].name)
-                store_names = [name.strip() for name in answer.split(",") if name.strip()]
-                if not store_names:
-                    raise ValueError("No store name given")
-                stores.for_writing(pipeline, store_names)
-                from chartbook.catalog_config import route
-                route(pipeline, store_names, stores.catalog)
+        writable = _asked_which_stores(stores, pipeline, store_names, ask)
+        if writable:
+            import click
+            choices = ", ".join(e.name for e in writable)
+            answer = click.prompt(f"Write snapshots of {pipeline} to which stores? ({choices}; comma-separated)", default=writable[0].name)
+            store_names = [name.strip() for name in answer.split(",") if name.strip()]
+            if not store_names:
+                raise ValueError("No store name given")
+            stores.for_writing(pipeline, store_names)
+            from chartbook.catalog_config import route
+            route(pipeline, store_names, stores.catalog)
         targets = stores.for_writing(pipeline, store_names)
         for target in targets:
             # A store laid out as ChartBook 0.5 laid one out takes no snapshot: said before the first is written

@@ -678,10 +678,11 @@ class TestTakingTheFilesAsTheyAre:
         _change(demo / "out.csv", "a,b\n")
         monkeypatch.chdir(work)
         here = f" --project-dir {missing._quoted(demo)}"
-        said = _snapshot("--project-dir", str(demo), "--deep", "--complete", "--store", "mine").output.splitlines()
+        # A store the machine has, by its name: one it has not is said first, before the folder is held against its build
+        said = _snapshot("--project-dir", str(demo), "--deep", "--complete", "--store", "default").output.splitlines()
         assert said[1] == (
             f"  Build it: `chartbook run{here}` (a build with nothing left to do takes a moment). Or, to take what is on disk "
-            f"as it is: `chartbook snapshot --as-is --deep --store mine --complete{here}`."
+            f"as it is: `chartbook snapshot --as-is --deep --store default --complete{here}`."
         )
 
     def test_the_folder_is_in_both_commands_of_a_refusal(self, demo, store, work, monkeypatch):
