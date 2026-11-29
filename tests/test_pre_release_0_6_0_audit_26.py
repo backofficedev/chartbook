@@ -10,6 +10,7 @@ names.
 from __future__ import annotations
 
 import shutil
+import sys
 from pathlib import Path
 
 import pytest
@@ -206,3 +207,79 @@ class TestASnapshotDatedALittleAheadUnderKeepDaysZero:
         done = CliRunner().invoke(main, ["store", "gc", "--keep-days", "0", "--yes"])
         assert done.exit_code == 0, done.output
         assert any(record.made_at == new.made_at for record in store.records())
+
+
+@pytest.mark.skipif(sys.platform == "win32", reason="the builds are written for a POSIX shell")
+class TestASnapshotTypedIntoTheBuildThatRunRuns:
+    """A Makefile or a dodo.py whose last step is `chartbook snapshot`, built by `chartbook run`: said plainly what to change."""
+
+    def _pipeline(self, folder: Path, build: str, files: dict) -> Path:
+        import tomli_w
+
+        folder.mkdir(parents=True)
+        (folder / "chartbook.toml").write_text(
+            tomli_w.dumps({
+                "project": {"id": "acme/fleet"},
+                "scripts": {"build": build},
+                "dataframes": {"tab": {"path": "./_data/tab.parquet", "docs": "A table."}},
+            }),
+            encoding="utf-8", newline="\n",
+        )
+        (folder / "README.md").write_text("# fleet\n", encoding="utf-8", newline="\n")
+        (folder / ".gitignore").write_text("_data/\n.doit.db*\n", encoding="utf-8", newline="\n")
+        for name, text in files.items():
+            (folder / name).write_text(text, encoding="utf-8", newline="\n")
+        _git(folder, "init", "--quiet", "-b", "main")
+        _commit(folder)
+        return folder
+
+    def _run(self, folder: Path):
+        import os
+        import subprocess
+        import sys
+
+        chartbook = Path(sys.executable).with_name("chartbook")
+        return subprocess.run(
+            [str(chartbook), "run"], cwd=folder, capture_output=True, text=True, encoding="utf-8",
+            env={**os.environ, "CHARTBOOK_TRUST": "all"},
+        )
+
+    def _said_what_to_change(self, result) -> None:
+        said = " ".join((result.stdout + result.stderr).split())
+        assert result.returncode != 0, said
+        assert "`chartbook snapshot` is run by its own build, inside `chartbook run`" in said
+        assert "Take `chartbook snapshot` out of the build script" in said
+        assert "`chartbook run --snapshot` builds and then makes it" in said
+        assert "make it `chartbook snapshot --as-is` in the script" in said
+        assert "Build again: `chartbook run`" not in said
+
+    def _write(self) -> str:
+        import sys
+
+        return f"{Path(sys.executable)} -c \"import polars as pl; pl.DataFrame({{'t': [1]}}).write_parquet('_data/tab.parquet')\""
+
+    def test_a_dodo_py(self, store, tmp_path):
+        import sys
+
+        chartbook = Path(sys.executable).with_name("chartbook")
+        dodo = (
+            "def task_pull():\n"
+            f"    return {{'actions': ['mkdir -p _data', {self._write()!r}], 'targets': ['_data/tab.parquet']}}\n\n"
+            "def task_snapshot():\n"
+            f"    return {{'actions': [{str(chartbook) + ' snapshot'!r}], 'file_dep': ['_data/tab.parquet'], 'uptodate': [False]}}\n"
+        )
+        doit = Path(sys.executable).with_name("doit")
+        folder = self._pipeline(tmp_path.resolve() / "dd", f"{doit}", {"dodo.py": dodo})
+        self._said_what_to_change(self._run(folder))
+        assert not list(store.records())
+
+    def test_a_makefile(self, store, tmp_path):
+        import sys
+
+        if shutil.which("make") is None:
+            pytest.skip("make is not on the PATH")
+        chartbook = Path(sys.executable).with_name("chartbook")
+        makefile = f"all:\n\tmkdir -p _data\n\t{self._write()}\n\t{chartbook} snapshot\n"
+        folder = self._pipeline(tmp_path.resolve() / "mk", "make", {"Makefile": makefile})
+        self._said_what_to_change(self._run(folder))
+        assert not list(store.records())

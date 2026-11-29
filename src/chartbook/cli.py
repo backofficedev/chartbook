@@ -3734,7 +3734,10 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
     or type --as-is to take what is on disk as it is, however it was
     built (doit by hand, a notebook, a long job). A pipeline with no
     `build` script is not asked: it commits what it declares.
-    `chartbook run --snapshot` is the two in one command.
+    `chartbook run --snapshot` is the two in one command. Typed into the
+    build that `chartbook run` runs (a Makefile's or a dodo.py's last
+    step), it stops and says so, since that build has not ended: take it
+    out and use `chartbook run --snapshot`, or make it --as-is there.
 
     A pipeline that depends on this one keeps the snapshot it pinned,
     however many you make after it. It gets a newer one with
@@ -3760,6 +3763,8 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
 
     project_dir = resolve_project_dir(project_dir)
     here = _in_its_folder(project_dir)
+    if not as_is:
+        _refuse_inside_its_own_build(project_dir, here)
     try:
         # A store that takes no snapshot (one ChartBook 0.5 laid out, one that may only be read) says so first, as
         # `chartbook run --snapshot` has it say before it builds: a person told first to build would build for nothing
@@ -3816,6 +3821,39 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
     except Exception:  # noqa: BLE001 - a reminder never fails the command; without an ID, say of the whole store
         which = None
     _remind_of_gc(no_gc_reminder, pipeline=which)
+
+
+def _refuse_inside_its_own_build(project_dir, here: str) -> None:
+    """Stop a `chartbook snapshot` that the build `chartbook run` is running of this same pipeline runs (a Makefile's or a dodo.py's last step).
+
+    The run's note of that build says it is still building until the build
+    ends, so the snapshot could never be held against it: each run would
+    fail. What to change is said instead.
+    """
+    from chartbook import built
+    from chartbook import run as runner
+    from chartbook import snapshot as snapshots
+    from chartbook.manifest import BUILD_SCRIPT
+
+    if not runner.running(project_dir or ".", BUILD_SCRIPT):
+        return
+    try:
+        pipeline = snapshots.pipeline_in(project_dir)
+    except (snapshots.SnapshotError, OSError, ValueError):
+        pipeline = "This pipeline"
+    click.echo(
+        click.style("Error: ", fg="red", bold=True)
+        + f"{pipeline}: `chartbook snapshot` is run by its own build, inside `chartbook run`, so the build it "
+        f"would be held against has not ended.",
+        err=True,
+    )
+    click.echo(
+        f"  Take `chartbook snapshot` out of the build script, and make the snapshot after the build: "
+        f"`chartbook run --snapshot{here}` builds and then makes it. Or, to take what is on disk as it is, "
+        f"make it `chartbook snapshot {built.AS_IS}` in the script.",
+        err=True,
+    )
+    raise SystemExit(1)
 
 
 def _stores_take_a_snapshot(project_dir, store_names):
