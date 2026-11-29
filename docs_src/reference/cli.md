@@ -1748,7 +1748,7 @@ Nothing was moved (--dry-run).
 chartbook store add NAME URL [OPTIONS]
 ```
 
-Read a store and add it to `catalog.toml`. `--pipelines ID` may be repeated to route new snapshots there. `--read-only` prevents writes. `--catalog PATH` selects the catalog. Comments are preserved and duplicate locations are refused.
+Read a store and add it to `catalog.toml`. `URL` is the store's folder, or a `file://` URL. A relative folder (`./store`, `../shared/store`) is read from the folder the command is typed in, and is written to the catalog absolute; one that begins with `~` is written as typed. (A relative folder written into `catalog.toml` by hand is read against the catalog's own folder.) `--pipelines ID` may be repeated to route new snapshots there. `--read-only` prevents writes. `--catalog PATH` selects the catalog. Comments are preserved and duplicate locations are refused.
 
 ### store remove
 

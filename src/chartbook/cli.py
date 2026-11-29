@@ -6790,17 +6790,29 @@ def link_command(pipeline, folder, project_dir):
 @click.option("--read-only", is_flag=True)
 @click.option("--catalog", "catalog_path", type=click.Path())
 def store_add(name, url, pipelines, read_only, catalog_path):
-    """Add a store to the catalog; keep comments and list what it holds."""
+    """Add a store to the catalog; keep comments and list what it holds.
+
+    URL is the store's folder (or a file:// URL). A relative folder is
+    read from the folder the command is typed in, and written to the
+    catalog absolute; one that begins with ~ is written as typed.
+    """
     from chartbook.catalog_config import edit_store
     from chartbook.store import StoreError, store_for_url
     from chartbook.snapshot import readable_snapshots
     if catalog_path is None:
         _catalog_or_make_one()  # the machine's own store is listed first, before the one added
     try:
-        from chartbook.config import get_default_catalog_path, get_global_catalog_path, _absolute_if_folder
+        from chartbook.config import get_default_catalog_path, get_global_catalog_path, _absolute_if_folder, store_kind
         catalog_file = Path(catalog_path) if catalog_path else (get_default_catalog_path() or get_global_catalog_path())
         if catalog_file.is_dir():
             catalog_file /= "catalog.toml"
+        typed = url.strip()
+        if store_kind(typed) == "folder" and not typed.lower().startswith("file://") and not typed.startswith("~") and not Path(typed).is_absolute():
+            # A relative folder typed here is the working directory's, as any path typed at a command is, and
+            # is written absolute: in catalog.toml a relative folder is read against the catalog's own folder
+            import os
+
+            url = os.path.abspath(typed)
         candidate = store_for_url(_absolute_if_folder(url, catalog_file))
         from chartbook.store import FolderStore
         if isinstance(candidate, FolderStore) and not candidate.root.is_dir():

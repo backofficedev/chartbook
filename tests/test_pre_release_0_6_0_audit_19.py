@@ -325,3 +325,48 @@ class TestAudit19StoreMoveRefusesWhileAStoreIsAway:
         assert "Moved 2 snapshot(s)" in result.output
         assert len(snapshot.all_snapshots(FolderStore(three))) == 2
         assert not snapshot.all_snapshots(FolderStore(one)) and not snapshot.all_snapshots(FolderStore(two))
+
+
+class TestAudit19StoreAddReadsARelativeFolderFromWhereItIsTyped:
+    """Finding 5: ``chartbook store add NAME ./folder`` read the folder against the catalog's own, ``~/.chartbook``."""
+
+    @pytest.fixture
+    def typed_in(self, tmp_path, monkeypatch):
+        """A folder to type the command in, with a store ``./teamstore`` that holds a snapshot; and an empty folder of the same name beside the catalog."""
+        catalog = _catalog(tmp_path, monkeypatch, {"default": {"url": str(tmp_path / "local")}})
+        here = tmp_path / "work"
+        here.mkdir()
+        prod = _pipeline(tmp_path / "prod", "acme/prod", rows=11)
+        snapshot.make(prod, FolderStore(here / "teamstore"), made_at=LONG_AGO)
+        (catalog.parent / "teamstore").mkdir()
+        monkeypatch.chdir(here)
+        return here, catalog
+
+    @pytest.mark.parametrize("typed", ["./teamstore", "teamstore", "../work/teamstore"])
+    def test_the_folder_is_the_working_directorys_and_is_written_absolute(self, typed_in, typed):
+        here, catalog = typed_in
+        result = _run("store", "add", "team", typed)
+        assert result.exit_code == 0, result.output
+        assert "acme/prod" in result.output.splitlines()  # the store that was meant, with what it holds
+        url = tomli.loads(catalog.read_text(encoding="utf-8"))["stores"]["team"]["url"]
+        assert Path(url).is_absolute() and Path(url).resolve() == (here / "teamstore").resolve()
+        assert Stores.configured().named("team").store.root.resolve() == (here / "teamstore").resolve()
+
+    def test_a_relative_folder_that_is_not_there_is_said_by_where_it_was_looked_for(self, typed_in):
+        here, catalog = typed_in
+        result = _run("store", "add", "team", "./nonesuch")
+        assert result.exit_code != 0
+        assert "Store folder does not exist" in result.output and str(Path("nonesuch").resolve()) in result.output
+        assert "team" not in tomli.loads(catalog.read_text(encoding="utf-8"))["stores"]
+
+    def test_a_folder_under_the_home_folder_is_written_as_typed(self, typed_in, tmp_path, monkeypatch):
+        """``~/Google Drive/store`` in the guide: the same line works for every user of the catalog."""
+        here, catalog = typed_in
+        # A home folder of the test's own: nothing is made in the real one
+        for variable in ("HOME", "USERPROFILE"):
+            monkeypatch.setenv(variable, str(tmp_path / "their home"))
+        (tmp_path / "their home" / "a-store").mkdir(parents=True)
+        assert Path("~/a-store").expanduser() == tmp_path / "their home" / "a-store"
+        result = _run("store", "add", "mine", "~/a-store")
+        assert result.exit_code == 0, result.output
+        assert tomli.loads(catalog.read_text(encoding="utf-8"))["stores"]["mine"]["url"] == "~/a-store"
