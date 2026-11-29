@@ -129,23 +129,6 @@ class TestAudit21ABuildRemovesNoFileOfSomeoneElses:
         with pytest.raises(ValueError, match="is not a ChartBook site"):
             incremental.refuse_files_not_chartbooks(site, None, None)
 
-    def test_build_trees_and_theme_copies_of_earlier_builds_are_known(self, tmp_path):
-        from chartbook import hashing
-
-        for number, files in enumerate(
-            [[incremental.OWN_FILE], [incremental.STATE_FILE], [hashing.CACHE_FILE], ["conf.py", "index.md"], ["mkdocs.yml", "pages/index.md"]]
-        ):
-            tree = tmp_path / f"_docs{number}"
-            for name in files:
-                (tree / name).parent.mkdir(parents=True, exist_ok=True)
-                (tree / name).write_text("", encoding="utf-8")
-            assert incremental.looks_like_build_tree(tree), files
-        copy = tmp_path / "_docs_src"
-        (copy / "_templates").mkdir(parents=True)
-        (copy / "index.md").write_text("", encoding="utf-8")
-        assert incremental.looks_like_theme_copy(copy)
-        incremental.refuse_files_not_chartbooks(None, tmp_path / "_docs0", copy)
-
     def test_what_a_system_leaves_in_a_folder_makes_it_nobodys(self, tmp_path):
         for name in (".DS_Store", "Thumbs.db", "desktop.ini"):
             (tmp_path / "docs").mkdir(exist_ok=True)
@@ -836,3 +819,487 @@ class TestAudit21SmallThingsOnAPage:
             # mkdocs-jupyter keeps a .cache/ where MkDocs is run: that is the build directory, which goes with the build
             assert not (run_from / ".cache").exists()
         assert (project / "docs" / "cb" / "notebooks").is_dir()
+
+
+def _lay(folder: Path, names) -> Path:
+    """A folder with these names in it: one ending in ``/`` is a folder, ``index.json`` reads as ChartBook's index."""
+    folder.mkdir(parents=True, exist_ok=True)
+    for name in names.split() if isinstance(names, str) else names:
+        target = folder / name.rstrip("/")
+        if name.endswith("/"):
+            target.mkdir(parents=True, exist_ok=True)
+        else:
+            target.parent.mkdir(parents=True, exist_ok=True)
+            target.write_text('{"schema": "chartbook/index/v1", "records": []}' if target.name == "index.json" else "x", encoding="utf-8")
+    return folder
+
+
+#: Listings of real folders, by the kind of folder and the row of `incremental.EVIDENCE` each is known by. Those
+#: marked (the owner's) are the top-level names of folders on the maintainer's disk on 2026-11-28, by a read-only
+#: scan; (0.6.0) is what the released 0.6.0 leaves; (stopped) is what a build of it killed at that moment left.
+KNOWN = [
+    # --- a site
+    ("site", 0, ".chartbook-built index.html a_page_of_mine.html cb/charts.html"),
+    # (0.6.0) a MkDocs site, finished
+    ("site", 1, ".nojekyll 404.html _static/ assets/ cb/charts.html index.html index.json llms.txt search/ sitemap.xml sitemap.xml.gz"),
+    # (the owner's) ftsfr_repos/cip/docs, built by 0.0.11 or earlier: no cb/, no index.json. 21 of his folders are of this shape
+    ("site", 2, ".buildinfo .nojekyll _downloads/ _sources/ _sphinx_design_static/ _static/ charts.html charts/ dataframes/ genindex.html "
+                "index.html notebooks/ objects.inv search.html searchindex.js"),
+    # (the owner's) finm33200/hw2/docs, 0.0.12 to 0.1: cb/, and no index.json yet
+    ("site", 2, ".buildinfo .nojekyll _images/ _sources/ _sphinx_design_static/ _static/ cb/ genindex.html index.html objects.inv "
+                "search.html searchindex.js"),
+    # (the owner's) final_projects_2026w/p08_jiang_et_al_2024/docs: not even .nojekyll
+    ("site", 2, ".buildinfo _images/ _sources/ _sphinx_design_static/ _static/ charts/ dataframes/ genindex.html index.html objects.inv "
+                "search.html searchindex.js"),
+    # (the owner's) finm33200/gdelt_news_analysis/docs: with the pipeline's own pages at its top
+    ("site", 2, ".buildinfo .nojekyll _images/ _sources/ _sphinx_design_static/ _static/ cb/ genindex.html index.html objects.inv "
+                "project_overview.html project_overview/ search.html searchindex.js"),
+    # (stopped) a first build's copy into docs/, killed part-way
+    ("site", 2, ".buildinfo _downloads/ _sources/ _static/ genindex.html index.html"),
+    # (stopped) a MkDocs site's copy, killed before index.json
+    ("site", 3, "404.html assets/ index.html search/search_index.json sitemap.xml sitemap.xml.gz"),
+    # (stopped) the removal of a site with pages of its own, part-way
+    ("site", 4, "_images/ cb/charts.html cb/dataframes/ project_overview.html"),
+    # (stopped) the top of a Sphinx site before .buildinfo arrived, or after it went
+    ("site", 5, "_static/custom.css genindex.html search.html searchindex.js"),
+    ("site", 6, "_static/ cb/"),
+    # --- a build directory
+    ("build", 0, ".chartbook-built conf.py index.md my_page.md"),
+    # (0.6.0) an incremental build's tree
+    ("build", 1, ".chartbook-build-state.json .gitignore _build/ _static/ _templates/ assets/ cb/ conf.py index.md"),
+    # (0.6.0) a tree kept with --keep-build-dirs, Sphinx and MkDocs
+    ("build", 2, ".chartbook-hash-cache.json _build/ _static/ _templates/ assets/ cb/ conf.py index.json index.md"),
+    ("build", 2, ".chartbook-hash-cache.json _build/ index.json mkdocs.yml pages/"),
+    # A kept tree of 0.0.11 or earlier, by its theme of then: charts/ and dataframes/ at its top, no cache
+    ("build", 3, "_build/ _static/custom.css _templates/chart_entry_top.md _templates/pipeline_manifest.md charts.md charts/ conf.py "
+                 "dataframes/ index.md notebooks/"),
+    # (stopped) the cleanup of 0.6.0, part-way: conf.py, index.md and cb/ gone already
+    ("build", 3, "_build/html/index.html _static/custom.css _templates/dataframe_manifest.md _templates/layout.html"),
+    # (stopped) killed before conf.py was rendered
+    ("build", 4, "_static/chartbook-freshness.js _static/custom.css assets/logo.png conf.py.j2 index.md"),
+    ("build", 5, "cb/charts.md cb/dataframes/ index.md"),
+    # (stopped) a MkDocs tree before mkdocs.yml: with pages, and with none yet
+    ("build", 6, "pages/cb/charts.md pages/index.md"),
+    ("build", 7, "pages/"),
+    ("build", 7, "_build/html/index.html _static/custom.css _static/logo.png _static/test_pipeline/chart.html assets/favicon.ico"),
+    # --- the copy of the theme
+    ("theme", 0, ".chartbook-built index.md"),
+    # (0.6.0) the Sphinx theme's copy, and one of 0.0.x, which had fewer templates
+    ("theme", 1, "_static/chartbook-freshness.js _static/custom.css _templates/chart_entry_top.md assets/ charts.md conf.py.j2 index.md"),
+    ("theme", 1, "_static/custom.css charts.md conf.py.j2 index.md"),
+    # (0.6.0) the MkDocs theme's copy
+    ("theme", 2, "_static/chartbook-freshness.js _static/custom.css _templates/chart_entry_top.md _templates/freshness.md assets/ charts.md index.md"),
+    ("theme", 3, "_static/chartbook-freshness.js index.md"),
+    ("theme", 4, "_static/custom.css _static/logo.png assets/favicon.ico"),
+]
+
+#: Folders of a person's own, which no row may take: each has what a hand-made folder, or a person's own
+#: Sphinx or MkDocs project, has.
+SOMEONE_ELSES = [
+    # A hand-written Sphinx source folder: what `--docs-build-dir handbook` and `--temp-docs-src-dir handbook` emptied
+    ("build", "conf.py index.md _templates/layout.html guide/intro.md"),
+    ("theme", "conf.py index.md _templates/layout.html guide/intro.md"),
+    ("build", "conf.py index.md"),
+    ("theme", "_templates/layout.html index.md"),
+    ("build", "conf.py index.rst _static/custom.css _templates/layout.html"),
+    ("theme", "conf.py index.rst _static/custom.css _templates/layout.html"),
+    ("build", "mkdocs.yml"),
+    ("build", "mkdocs.yml docs/index.md"),
+    ("build", "index.md"),
+    ("theme", "index.md charts.md"),
+    # (the owner's) final_projects_2025/p07_corp_bond_ret/_docs: a Sphinx tree that project's own dodo.py makes, "without chartbook"
+    ("build", "README.md _build/ apidocs/ conf.py index.md notebooks/"),
+    # (the owner's) final_projects_2025/p08_cds_returns/docs: four pages put there by hand
+    ("site", "Final_Project.html index.html latex_report.html sum_stats.html"),
+    ("site", "index.html"),
+    ("site", "index.html _static/style.css"),
+    ("site", "README.md"),
+    ("site", "cb/notes.md index.html"),
+    ("site", "charts/a.png dataframes/ notebooks/x.ipynb"),
+    ("site", "conf.py index.md _templates/layout.html"),
+]
+
+
+class TestAudit21WhichFoldersAreChartBooksOwn:
+    """Rule 1: no folder a released ChartBook wrote is refused. Rule 2: no person's folder is taken on what their own project also has."""
+
+    @pytest.mark.parametrize("kind, row, names", KNOWN, ids=[f"{kind}-{row}-{number}" for number, (kind, row, _) in enumerate(KNOWN)])
+    def test_a_folder_a_build_wrote_is_known_by_its_row(self, tmp_path, kind, row, names):
+        folder = _lay(tmp_path / "folder", names)
+        assert incremental.known_as(kind, folder) == incremental.EVIDENCE[kind][row][0]
+        incremental.refuse_files_not_chartbooks(*(folder if kind == k else None for k in ("site", "build", "theme")))
+
+    def test_every_row_has_a_listing(self):
+        for kind, rows in incremental.EVIDENCE.items():
+            assert {row for k, row, _ in KNOWN if k == kind} == set(range(len(rows))), kind
+
+    @pytest.mark.parametrize("kind, names", SOMEONE_ELSES, ids=[f"{kind}-{number}" for number, (kind, _) in enumerate(SOMEONE_ELSES)])
+    def test_a_persons_own_folder_is_taken_by_no_row(self, tmp_path, kind, names):
+        folder = _lay(tmp_path / "folder", names)
+        assert incremental.known_as(kind, folder) == ""
+        with pytest.raises(ValueError, match="holds files that ChartBook did not write"):
+            incremental.refuse_files_not_chartbooks(*(folder if kind == k else None for k in ("site", "build", "theme")))
+
+    def test_this_repositorys_own_docs_src_is_no_build_tree_and_no_theme_copy(self):
+        ours = Path(__file__).parent.parent / "docs_src"
+        assert (ours / "conf.py").is_file() and (ours / "index.md").is_file() and (ours / "_templates").is_dir()
+        assert not incremental.looks_like_build_tree(ours) and not incremental.looks_like_theme_copy(ours)
+
+    @pytest.mark.parametrize("option", ["--docs-build-dir", "--temp-docs-src-dir"])
+    def test_a_hand_written_sphinx_folder_named_as_a_working_folder_is_refused_and_left(self, tmp_path, monkeypatch, option):
+        project = create_pipeline_project(tmp_path / "pipeline")
+        _lay(project / "handbook", "conf.py index.md _templates/layout.html guide/intro.md")
+        monkeypatch.chdir(project)
+        result = CliRunner().invoke(main, ["docs", "build", "-f", option, "handbook"])
+        assert result.exit_code == 1, result.output
+        said = " ".join(result.output.split())
+        assert "holds files that ChartBook did not write (_templates, conf.py, guide and 1 more)" in said
+        # A folder with a page of its own in it is no leftover of a build: the message does not say to delete it
+        assert "delete the folder" not in said
+        assert sorted(p.relative_to(project / "handbook").as_posix() for p in (project / "handbook").rglob("*") if p.is_file()) == [
+            "_templates/layout.html", "conf.py", "guide/intro.md", "index.md",
+        ]
+
+    def test_a_leftover_of_no_known_shape_is_said_to_be_safe_to_delete_if_nothing_in_it_is_ones_own(self, tmp_path):
+        for kind, names in (("site", "index.html _static/style.css"), ("build", "conf.py index.md"), ("theme", "index.md charts.md")):
+            folder = _lay(tmp_path / kind, names)
+            with pytest.raises(ValueError) as refused:
+                incremental.refuse_files_not_chartbooks(*(folder if kind == k else None for k in ("site", "build", "theme")))
+            assert "If a build that was stopped left this folder, and nothing in it is yours, delete the folder and build again." in str(refused.value)
+        with pytest.raises(ValueError) as refused:
+            incremental.refuse_files_not_chartbooks(_lay(tmp_path / "mine", "handbook.md img/logo.svg"), None, None)
+        assert "delete the folder" not in str(refused.value)
+
+    def test_a_site_of_0_0_11_is_built_over(self, tmp_path, monkeypatch):
+        project = create_pipeline_project(tmp_path / "pipeline")
+        _lay(project / "docs", KNOWN[2][2] + " charts/old_chart.html dataframes/old.html")
+        monkeypatch.chdir(project)
+        result = CliRunner().invoke(main, ["docs", "build", "-f"])
+        assert result.exit_code == 0, result.output
+        assert (project / "docs" / "cb").is_dir() and not (project / "docs" / "charts.html").exists()
+        assert not (project / "docs" / "dataframes" / "old.html").exists()
+
+
+class TestAudit21WhatAPersonKeepsAtTheTopOfASiteStays:
+    KEPT = {".gitkeep": "", ".gitignore": "*.tmp\n", ".gitattributes": "* text=auto\n", "CNAME": "example.org\n", ".git/HEAD": "ref: refs/heads/gh-pages\n"}
+
+    def _keep(self, docs: Path) -> None:
+        for name, text in self.KEPT.items():
+            (docs / name).parent.mkdir(parents=True, exist_ok=True)
+            (docs / name).write_text(text, encoding="utf-8", newline="\n")
+
+    def _still_there(self, docs: Path) -> None:
+        for name, text in self.KEPT.items():
+            assert (docs / name).read_text(encoding="utf-8") == text, name
+
+    @pytest.mark.parametrize("name", [".gitkeep", ".gitignore", ".gitattributes", "CNAME", ".nojekyll", ".git"])
+    def test_a_placeholder_alone_is_no_reason_to_refuse_a_fresh_clone(self, tmp_path, name):
+        docs = tmp_path / "docs"
+        docs.mkdir()
+        (docs / name).write_text("gitdir: ../.git/worktrees/docs\n" if name == ".git" else "", encoding="utf-8")
+        incremental.refuse_files_not_chartbooks(docs, None, None)
+
+    def test_a_readme_alone_is_still_someones(self, tmp_path):
+        docs = tmp_path / "docs"
+        docs.mkdir()
+        (docs / "README.md").write_text("the built site goes here\n", encoding="utf-8")
+        (docs / ".gitkeep").write_text("", encoding="utf-8")
+        with pytest.raises(ValueError, match=r"did not write \(README.md\)"):
+            incremental.refuse_files_not_chartbooks(docs, None, None)
+
+    @pytest.mark.parametrize("arguments", [["docs", "build", "-f"], ["docs", "build", "-f", "--incremental"]])
+    def test_every_build_leaves_them_there(self, tmp_path, monkeypatch, arguments):
+        project = create_pipeline_project(tmp_path / "pipeline")
+        docs = project / "docs"
+        self._keep(docs)
+        monkeypatch.chdir(project)
+        for _ in range(2):  # into a folder of placeholders, and then over the site that is there
+            result = CliRunner().invoke(main, arguments)
+            assert result.exit_code == 0, result.output
+            assert (docs / "index.html").is_file()
+            self._still_there(docs)
+        # And a page that is gone goes, as before
+        (docs / "a_page_that_is_gone.html").write_text("old", encoding="utf-8")
+        assert CliRunner().invoke(main, arguments).exit_code == 0
+        assert not (docs / "a_page_that_is_gone.html").exists()
+        self._still_there(docs)
+
+    def test_a_placeholder_in_a_working_folder_is_no_reason_and_stays(self, tmp_path, monkeypatch):
+        project = create_pipeline_project(tmp_path / "pipeline")
+        for folder in ("_docs", "_docs_src"):
+            (project / folder).mkdir()
+            (project / folder / ".gitkeep").write_text("", encoding="utf-8")
+        monkeypatch.chdir(project)
+        result = CliRunner().invoke(main, ["docs", "build"])
+        assert result.exit_code == 0, result.output
+        for folder in ("_docs", "_docs_src"):
+            assert sorted(p.name for p in (project / folder).iterdir()) == [".gitkeep"]
+
+
+class TestAudit21ARemovalStoppedPartWayLeavesAFolderThatIsStillKnown:
+    def _tree(self, folder: Path) -> Path:
+        _lay(folder, "_build/html/index.html _static/custom.css _templates/x.md cb/charts.md conf.py index.md my_page.md")
+        incremental.mark_own(folder)
+        return folder
+
+    def test_the_mark_is_removed_last(self, tmp_path, monkeypatch):
+        import shutil
+
+        tree = self._tree(tmp_path / "_docs")
+        real, calls = shutil.rmtree, []
+
+        def stopped_at_the_second_folder(path, *a, **k):
+            calls.append(path)
+            if len(calls) == 2:
+                raise KeyboardInterrupt
+            return real(path, *a, **k)
+
+        monkeypatch.setattr(incremental.shutil, "rmtree", stopped_at_the_second_folder)
+        with pytest.raises(KeyboardInterrupt):
+            incremental.remove_own(tree)
+        monkeypatch.undo()
+        assert (tree / incremental.OWN_FILE).is_file() and len(list(tree.iterdir())) > 1
+        incremental.refuse_files_not_chartbooks(None, tree, None)
+        incremental.remove_own(tree)
+        assert not tree.exists()
+
+    def test_a_tree_of_an_earlier_version_is_marked_before_it_is_emptied(self, tmp_path, monkeypatch):
+        tree = _lay(tmp_path / "_docs", ".chartbook-hash-cache.json conf.py index.md my_page.md cb/charts.md")
+        monkeypatch.setattr(incremental.os, "unlink", lambda *a, **k: (_ for _ in ()).throw(KeyboardInterrupt))
+        with pytest.raises(KeyboardInterrupt):
+            incremental.remove_own(tree)
+        monkeypatch.undo()
+        assert (tree / incremental.OWN_FILE).is_file()
+
+    def test_ctrl_c_in_the_cleanup_at_the_end_of_a_build_does_not_stop_the_next_build(self, tmp_path, monkeypatch):
+        import shutil
+
+        project = create_pipeline_project(tmp_path / "pipeline")
+        monkeypatch.chdir(project)
+        real = shutil.rmtree
+        seen = []
+
+        def ctrl_c_in_the_cleanup(path, *a, **k):
+            # The cleanup's first folder goes; at its second, Ctrl-C
+            if Path(path).parent == project / "_docs":
+                seen.append(path)
+                if len(seen) == 2:
+                    raise KeyboardInterrupt
+            return real(path, *a, **k)
+
+        monkeypatch.setattr(shutil, "rmtree", ctrl_c_in_the_cleanup)
+        stopped = CliRunner().invoke(main, ["docs", "build"])
+        monkeypatch.undo()
+        monkeypatch.chdir(project)
+        assert stopped.exit_code != 0 and (project / "_docs").is_dir() and len(seen) == 2
+        again = CliRunner().invoke(main, ["docs", "build", "-f"])
+        assert again.exit_code == 0, again.output
+        assert not (project / "_docs").exists()
+
+    def test_what_is_kept_stays_and_the_folder_with_it(self, tmp_path):
+        tree = self._tree(tmp_path / "_docs")
+        (tree / ".gitkeep").write_text("", encoding="utf-8")
+        incremental.remove_own(tree, keep=incremental.KEPT_IN_A_TREE)
+        assert [p.name for p in tree.iterdir()] == [".gitkeep"]
+        incremental.refuse_files_not_chartbooks(None, tree, None)
+
+
+class TestAudit21PublishKeepsAFileAddressTheOwnerWrote:
+    def test_a_site_on_a_file_server_is_staged_as_written(self, tmp_path):
+        import tomli
+        import tomli_w
+
+        from chartbook.publish import publish_pipeline
+
+        project = create_pipeline_project(tmp_path / "pipeline")
+        manifest = tomli.loads((project / "chartbook.toml").read_text(encoding="utf-8"))
+        manifest["project"]["site_url"] = "file://fileserver/share/sites/solo/"
+        (project / "chartbook.toml").write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
+        publish_pipeline(publish_dir=tmp_path / "out", base_dir=project)
+        staged = tomli.loads((tmp_path / "out" / "chartbook.toml").read_text(encoding="utf-8"))
+        assert staged["project"]["site_url"] == "file://fileserver/share/sites/solo/"
+
+    def test_the_loaders_own_fill_is_still_taken_out(self, tmp_path):
+        import tomli
+
+        from chartbook.publish import publish_pipeline
+
+        project = create_pipeline_project(tmp_path / "pipeline")
+        publish_pipeline(publish_dir=tmp_path / "out", base_dir=project)
+        assert tomli.loads((tmp_path / "out" / "chartbook.toml").read_text(encoding="utf-8"))["project"]["site_url"] == ""
+
+
+class TestAudit21ASnapshotOfARepositoryTheCatalogDoesNotName:
+    """The catalog names a first commit; the first commit is amended again: that snapshot was made in silence, and nothing showed it."""
+
+    def test_it_is_said_with_the_new_line_and_the_line_brings_it_back(self, tmp_path, monkeypatch):
+        from tests.test_model_versions import _git
+        from tests.test_several_stores import pipeline
+
+        folder = pipeline(tmp_path)
+        monkeypatch.chdir(folder)
+        runner = CliRunner()
+        assert runner.invoke(main, ["snapshot", "--as-is", "--no-gc-reminder"]).exit_code == 0
+        _git(folder, "commit", "--quiet", "--amend", "-m", "The first commit, said better")
+        first = _git(folder, "rev-parse", "HEAD")
+        assert runner.invoke(main, ["snapshot", "--as-is", "--no-gc-reminder"]).exit_code == 0
+        catalog = config.get_default_catalog_path() or config.get_global_catalog_path()
+        text = catalog.read_text(encoding="utf-8")
+        catalog.write_text(text + f'\n[pipelines."acme/upstream"]\nfirst_commit = "{first}"\n', encoding="utf-8", newline="\n")
+        # Named by the catalog, a snapshot of that repository says nothing of repositories
+        _git(folder, "commit", "--quiet", "--allow-empty", "-m", "Another commit")
+        quiet = runner.invoke(main, ["snapshot", "--as-is", "--no-gc-reminder"])
+        assert quiet.exit_code == 0 and "repositor" not in quiet.output, quiet.output
+
+        # Amended a second time: another repository, which the catalog's line does not name
+        _git(folder, "reset", "--quiet", "--soft", "HEAD~1")
+        _git(folder, "commit", "--quiet", "--amend", "-m", "The first commit, said better still")
+        second = _git(folder, "rev-parse", "HEAD")
+        assert second != first
+        loud = runner.invoke(main, ["snapshot", "--as-is", "--no-gc-reminder"])
+        assert loud.exit_code == 0, loud.output
+        said = " ".join(loud.output.split())
+        assert f'says that acme/upstream is the repository named by first_commit = "{first}", and this snapshot was made in another' in said
+        assert "nothing shows it or takes it" in said and "stays on them at `chartbook pin --update`" in said
+        assert f'change the line under [pipelines."acme/upstream"] in {catalog} to: first_commit = "{second}"' in said
+        assert "[dependencies] entry of each pipeline that reads it by its ID" in said
+
+        from chartbook import index
+        from chartbook.manifest import load_manifest
+
+        def shown() -> list:
+            built = index.build_index(load_manifest(catalog.parent))
+            return [entry["commit"] for entry in next(r for r in built["records"] if r["kind"] == "Pipeline")["snapshots"]]
+
+        assert second not in shown()
+        catalog.write_text(text + f'\n[pipelines."acme/upstream"]\nfirst_commit = "{second}"\n', encoding="utf-8", newline="\n")
+        assert shown() == [second]
+        again = runner.invoke(main, ["snapshot", "--as-is", "--no-gc-reminder"])
+        assert again.exit_code == 0 and "repositor" not in again.output, again.output
+
+
+class TestAudit21TheSnapshotsNoteAsksTheStoreNothing:
+    """A store may be a synced folder, where a pass over every record after each snapshot was hundreds of slow questions (found by CI)."""
+
+    def test_no_pass_over_the_stores_records_is_made_to_say_it(self, tmp_path, monkeypatch):
+        from chartbook import snapshot
+        from tests.test_model_versions import _git
+        from tests.test_several_stores import pipeline
+
+        folder = pipeline(tmp_path)
+        monkeypatch.chdir(folder)
+        assert CliRunner().invoke(main, ["snapshot", "--as-is", "--no-gc-reminder"]).exit_code == 0
+        _git(folder, "commit", "--quiet", "--amend", "-m", "The first commit, said better")
+        monkeypatch.setattr(snapshot, "readable_snapshots", lambda *a, **k: (_ for _ in ()).throw(AssertionError("every record of the store was read")))
+        result = CliRunner().invoke(main, ["snapshot", "--as-is", "--no-gc-reminder"])
+        assert result.exit_code == 0, (result.output, result.exception)
+        assert "from 2 repositories now" in " ".join(result.output.split())
+
+    def test_the_report_says_the_repositories_from_the_records_the_making_listed(self, tmp_path, monkeypatch):
+        from chartbook import snapshot
+        from chartbook.store import FolderStore
+        from tests.test_model_versions import _git
+        from tests.test_several_stores import pipeline
+
+        folder = pipeline(tmp_path)
+        store = FolderStore(tmp_path / "store")
+        first = snapshot.make(folder, store, made_at="2026-01-01T00:00:00Z")
+        assert [one["first_commit"] for one in first.repositories] == [first.snapshot.first_commit]
+        _git(folder, "commit", "--quiet", "--amend", "-m", "The first commit, said better")
+        # Told from the records the making listed to decide how the snapshot is kept, each read once
+        handed = []
+        real = snapshot.repositories_under
+        monkeypatch.setattr(snapshot, "repositories_under", lambda taken, store, records=None: handed.append(records) or real(taken, store, records))
+        second = snapshot.make(folder, store, made_at="2026-01-02T00:00:00Z")
+        assert [[record.commit for record in records] for records in handed] == [[first.snapshot.commit]]
+        assert {one["first_commit"] for one in second.repositories} == {first.snapshot.first_commit, second.snapshot.first_commit}
+        assert all(one["line"] == f'first_commit = "{one["first_commit"]}"' for one in second.repositories)
+        # And a record keeps what names its repository from the one reading of it
+        (record,) = [r for r in store.records() if r.commit == first.snapshot.commit]
+        assert record.first_commit == first.snapshot.first_commit and record.repository == ""
+
+
+def _a_version_laid_out(folder: Path, edit) -> Path:
+    """A pipeline's folder as a version laid out from a snapshot is: no repository, and the file that says which version it is."""
+    import tomli
+    import tomli_w
+
+    from chartbook.identity import VERSION_FILE
+
+    project = create_pipeline_project(folder)
+    manifest = tomli.loads((project / "chartbook.toml").read_text(encoding="utf-8"))
+    edit(project, manifest)
+    (project / "chartbook.toml").write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
+    (project / VERSION_FILE).write_text(json.dumps({"pipeline": "test_pipeline", "commit": "a" * 40}), encoding="utf-8")
+    return project
+
+
+def _with_a_note_named_charts(project: Path, manifest: dict) -> None:
+    (project / "docs_src" / "about.md").write_text("# About our charts\n", encoding="utf-8", newline="\n")
+    manifest["notes"] = {"charts": {"path": "docs_src/about.md"}, "methods": {"path": "docs_src/about.md"}}
+
+
+class TestAudit21AStoredVersionIsBuiltAsItWas:
+    """A new refusal of a name is for a manifest someone can change: a snapshot in a store was made before it, and keeps its site."""
+
+    def test_a_note_named_charts_is_left_out_and_said(self, tmp_path):
+        from chartbook.manifest import load_manifest
+
+        project = _a_version_laid_out(tmp_path / "version", _with_a_note_named_charts)
+        with pytest.warns(UserWarning, match=r"In this version, as its snapshot holds it: the note \[notes.charts\] is left out of the site"):
+            manifest = load_manifest(project)
+        assert list(manifest["notes"]) == ["methods"]
+
+    def test_two_names_that_differ_only_in_case_are_built_as_they_were_and_said(self, tmp_path):
+        import shutil
+
+        from chartbook.manifest import load_manifest
+
+        def with_two(project: Path, manifest: dict) -> None:
+            manifest["dataframes"]["Dataframe_0"] = dict(manifest["dataframes"]["dataframe_0"], path="_data/upper.parquet")
+            shutil.copyfile(next((project / "_data").rglob("*.parquet")), project / "_data" / "upper.parquet")
+
+        project = _a_version_laid_out(tmp_path / "version", with_two)
+        with pytest.warns(UserWarning, match="In this version, as its snapshot holds it: .*differ only in the case of their letters"):
+            manifest = load_manifest(project)
+        assert {"dataframe_0", "Dataframe_0"} <= set(manifest["dataframes"])
+
+    def test_a_folder_someone_works_in_is_still_refused_for_both(self, tmp_path):
+        from chartbook.identity import VERSION_FILE
+        from chartbook.manifest import load_manifest
+
+        project = _a_version_laid_out(tmp_path / "working", _with_a_note_named_charts)
+        (project / VERSION_FILE).unlink()
+        with pytest.raises(ValueError, match="cb/charts.md is a page the site writes itself"):
+            load_manifest(project)
+
+    def test_a_catalog_builds_the_site_of_such_a_snapshot_and_repeats_the_line(self, tmp_path, monkeypatch):
+        import tomli
+        import tomli_w
+
+        from chartbook import snapshot, writers
+        from chartbook.store import FolderStore
+        from tests.test_model_versions import _git
+        from tests.test_several_stores import configure, pipeline
+
+        folder = pipeline(tmp_path)
+        manifest = tomli.loads((folder / "chartbook.toml").read_text(encoding="utf-8"))
+        _with_a_note_named_charts(folder, manifest)
+        (folder / "chartbook.toml").write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
+        _git(folder, "add", "-A")
+        _git(folder, "commit", "--quiet", "-m", "A note named charts")
+        store = FolderStore(tmp_path / "store")
+        # Made as a ChartBook before the refusal made it: in this process the name is not taken
+        with monkeypatch.context() as before:
+            before.setattr(writers, "note_names_taken", lambda: ())
+            taken = snapshot.make(folder, store, made_at="2026-01-01T00:00:00Z").snapshot
+        path = configure(tmp_path, monkeypatch, {"mine": {"url": str(store)}})
+        monkeypatch.chdir(path.parent)
+        result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f"])
+        assert result.exit_code == 0, result.output
+        said = " ".join(result.output.split())
+        assert f"warning: acme/upstream at {taken.commit[:7]}: In this version, as its snapshot holds it: the note [notes.charts] is left out of the site" in said
+        assert "could not be built" not in said
+        (version,) = (path.parent / "docs" / "versions" / "acme--upstream").iterdir()
+        front = (version / "index.html").read_text(encoding="utf-8")
+        assert "could not be built" not in front and (version / "cb" / "charts.html").is_file() and (version / "cb" / "methods.html").is_file()

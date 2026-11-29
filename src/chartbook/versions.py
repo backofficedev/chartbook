@@ -155,12 +155,17 @@ class Rendered:
             that says why the site could not be built.
         why: Why not, in one line; empty when built.
         now: True if this call built it; False if it was kept from before.
+        said: What its build said of the snapshot's own manifest, a line
+            each: what is built as it was before a manifest was refused
+            for it (:data:`chartbook.manifest.OF_A_STORED_VERSION`).
+            Only for a site built by this call.
     """
 
     folder: Path
     built: bool
     why: str = ""
     now: bool = False
+    said: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -374,6 +379,7 @@ def render(taken, store=None, timeout: float = BUILD_TIMEOUT) -> Rendered:
     # Sphinx's own files are 80 deep in a site (#136)
     staging = kept.parent / f".{uuid.uuid4().hex[:8]}"
     why = ""
+    said: tuple = ()
     again = False  # a failure that a later build may not meet: not kept as done
     longest = kept.joinpath(*_LONGEST_IN_A_SITE.split("/"))
     from chartbook.store import too_long
@@ -414,6 +420,13 @@ def render(taken, store=None, timeout: float = BUILD_TIMEOUT) -> Rendered:
                 except subprocess.TimeoutExpired:
                     why = f"its site took longer than {int(timeout)} seconds to build and was stopped"
                 else:
+                    from chartbook.manifest import OF_A_STORED_VERSION
+
+                    # What the build said of a manifest nobody can change now: once each, for the catalog's build to repeat
+                    said = tuple(dict.fromkeys(
+                        line[line.index(OF_A_STORED_VERSION):].strip()
+                        for line in (result.stderr or "").splitlines() if OF_A_STORED_VERSION in line
+                    ))
                     if result.returncode != 0 or not (staging / "site" / "index.html").is_file():
                         why = f"its site could not be built: {_what_the_build_said(result.stderr or result.stdout, laid.folder)}"
         if why:
@@ -440,7 +453,7 @@ def render(taken, store=None, timeout: float = BUILD_TIMEOUT) -> Rendered:
     finally:
         shutil.rmtree(staging, ignore_errors=True)
     _forget_04s(taken)
-    return Rendered(kept / "site", built=not why, why=why, now=True)
+    return Rendered(kept / "site", built=not why, why=why, now=True, said=said if not why else ())
 
 
 def forget(taken) -> bool:
@@ -663,6 +676,8 @@ def render_listed(index: dict, store=None, echo=print, into=(), progress=None, a
             done[moment] = (taken, rendered)
             if not rendered.built and rendered.now:
                 echo(f"warning: {record['id']} at {taken.commit[:7]}: {rendered.why}")
+            for line in rendered.said:
+                echo(f"warning: {record['id']} at {taken.commit[:7]}: {line}")
         if kept:
             record["snapshots"] = kept
         else:

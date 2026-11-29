@@ -27,6 +27,7 @@ which *documentation pages* need regenerating once asked to build them.
 from __future__ import annotations
 
 import filecmp
+import functools
 import glob
 import hashlib
 import json
@@ -42,6 +43,7 @@ from importlib import metadata
 from chartbook.__about__ import __version__
 from chartbook.manifest import _working_pipeline_ids, get_pipeline_manifest
 from chartbook.utils import is_glob_pattern
+from chartbook.writers import ASSISTANT_FILE
 
 #: Records what the build tree was built from. Lives at its root.
 STATE_FILE = ".chartbook-build-state.json"
@@ -496,73 +498,293 @@ def mark_own(directory: Path) -> None:
         marker.write_text(_OWN_TEXT, encoding="utf-8", newline="\n")
 
 
-def held(directory: Path) -> list[str]:
-    """The names of what a folder holds, in order; nothing for a folder that is not there, or holds only what a system leaves."""
+#: At the top of a site's folder, what is a person's own and stays there
+#: through every build: git's own files (``.git`` is a folder, or the file
+#: of a worktree of the branch a site is published from, checked out at
+#: ``docs/``), the placeholder that keeps an empty folder in git, and the
+#: address GitHub Pages serves the site at. None of them is a reason to
+#: refuse the folder, and no build removes one.
+KEPT_IN_A_SITE = (".git", ".gitkeep", ".gitignore", ".gitattributes", "CNAME")
+
+# Nor is the empty .nojekyll a build puts in every site a reason: alone, it is nobody's file
+_NO_REASON_IN_A_SITE = KEPT_IN_A_SITE + (".nojekyll",)
+
+#: In a build directory or the theme's copy, the placeholder that keeps an
+#: empty folder in git: no reason to refuse it, and kept when it is emptied.
+KEPT_IN_A_TREE = (".gitkeep",)
+
+
+def held(directory: Path, kept: Iterable[str] = ()) -> list[str]:
+    """The names of what a folder holds, in order; nothing for a folder that is not there, or holds only what a system leaves.
+
+    :param kept: Names at its top that are no part of the question (:data:`KEPT_IN_A_SITE`).
+    """
     directory = Path(directory)
     if not directory.is_dir():
         return []
-    return sorted(entry.name for entry in directory.iterdir() if entry.name not in _NOBODYS_FILES)
+    return sorted(entry.name for entry in directory.iterdir() if entry.name not in _NOBODYS_FILES and entry.name not in kept)
+
+
+def remove_own(directory: Path, keep: Iterable[str] = (), ignore_errors: bool = True) -> None:
+    """Remove a folder a build made or filled: its :data:`OWN_FILE` last, so that a removal stopped part-way leaves a folder the next build still knows.
+
+    ``shutil.rmtree`` removes a folder's entries in the order the disk
+    lists them, and the mark is one of the first: Ctrl-C during the
+    cleanup at the end of a build left a folder half-emptied with no mark,
+    which every later build refused.
+
+    :param keep: Names at its top that stay (:data:`KEPT_IN_A_SITE`,
+        :data:`KEPT_IN_A_TREE`); the folder then stays too, holding them.
+    :param ignore_errors: Pass over what cannot be removed; otherwise raise.
+    """
+    directory = Path(directory)
+    if not directory.is_dir():
+        return
+    keep = set(keep)
+    stays = False
+    try:
+        mark_own(directory)  # a folder of an earlier version has none: stopped part-way, this one is still known
+    except OSError:
+        pass
+    try:
+        entries = list(os.scandir(directory))
+    except OSError:
+        if ignore_errors:
+            return
+        raise
+    for entry in entries:
+        if entry.name == OWN_FILE:
+            continue
+        if entry.name in keep:
+            stays = True
+            continue
+        try:
+            if entry.is_dir(follow_symlinks=False):
+                shutil.rmtree(entry.path, ignore_errors=ignore_errors)
+            else:
+                os.unlink(entry.path)
+        except OSError:
+            if not ignore_errors:
+                raise
+    try:
+        (directory / OWN_FILE).unlink(missing_ok=True)
+        if not stays and not directory.is_symlink():
+            directory.rmdir()
+    except OSError:
+        if not ignore_errors:
+            raise
+
+
+# --- which folders are ChartBook's own ----------------------------------------
+#
+# A build replaces the site in its output directory and empties its build
+# directory and the folder it copies the theme into. Two rules, in this order:
+#
+# 1. No folder that a released ChartBook wrote is refused, of any version
+#    since 0.0.1, whether its build finished or was stopped: a refusal there
+#    stops every project that upgrades.
+# 2. No folder of a person's own is taken for ChartBook's on evidence that a
+#    person's own Sphinx or MkDocs project also gives. ``conf.py``,
+#    ``index.md``, ``mkdocs.yml``, ``_templates/`` or ``_static/`` by their
+#    names prove nothing: a hand-written documentation folder has them all.
+#
+# So each row of the tables below asks for something only a build writes.
+
+#: The pages ChartBook writes under ``cb/``, in a site and in the tree it is built from (0.0.12 and later)
+_OUR_PAGES = ("charts", "dataframes", "pipelines", "notebooks", "models", "files", "download_chart", "download_dataframe", "diagnostics")
+#: The page templates every version's theme has had in its ``_templates/``, since 0.0.1
+_OUR_TEMPLATES = ("chart_entry_top.md", "chart_entry_bottom.md", "dataframe_manifest.md", "pipeline_manifest.md", "dataframe_entry_top.md")
+#: The scripts the themes have had in their ``_static/``
+_OUR_SCRIPTS = ("chartbook-freshness.js", "chartbook-custom.js")
+#: What only Sphinx writes at the top of the HTML it builds
+_ONLY_SPHINX_WRITES = (".buildinfo", ".doctrees", "_sources", "_sphinx_design_static", "genindex.html", "searchindex.js", "objects.inv", "py-modindex.html")
+#: Every name a build of some version writes at the top of a site, besides a pipeline's own pages
+_AT_THE_TOP_OF_A_SITE = _ONLY_SPHINX_WRITES + (
+    "index.html", "search.html", "_static", "_images", "_downloads", "cb", "index.json", ASSISTANT_FILE, "versions",
+    # 0.0.1 to 0.0.11, before the pages moved under cb/; and a catalog's of then
+    "charts", "charts.html", "dataframes", "dataframes.html", "notebooks", "pipelines.html", "diagnostics.html", "contributing.html",
+    # MkDocs
+    "404.html", "sitemap.xml", "sitemap.xml.gz", "search", "assets",
+)
+#: The names at the top of a build directory or of the theme's copy that a stopped build may have left
+_AT_THE_TOP_OF_A_TREE = (
+    "_build", "_static", "_templates", "assets", "pages", "cb", "conf.py", "conf.py.j2", "index.md", "charts.md", "mkdocs.yml",
+    "index.json", "charts", "dataframes", "notebooks",
+)
+
+
+def _is_our_index(file: Path) -> bool:
+    """Whether a file reads as an index a ChartBook build wrote, by its first few thousand characters."""
+    try:
+        with open(file, encoding="utf-8", errors="replace") as f:
+            return '"chartbook/index/' in f.read(4096)
+    except OSError:
+        return False
+
+
+def _our_pages_in(cb: Path) -> bool:
+    """Whether a ``cb`` folder holds one of the pages or folders ChartBook writes there: a person's own folder of that name does not."""
+    return cb.is_dir() and any((cb / (name + suffix)).exists() for name in _OUR_PAGES for suffix in ("", ".md", ".html"))
+
+
+def _our_files_in(folder: Path, names: tuple) -> bool:
+    return any((folder / name).is_file() for name in names)
+
+
+def _holds_no_file(folder: Path) -> bool:
+    """Whether a folder holds folders and no file, to the bottom: nothing in it is anyone's."""
+    for _, _, files in os.walk(folder):
+        if any(name not in _NOBODYS_FILES for name in files):
+            return False
+    return True
+
+
+@functools.lru_cache(maxsize=None)
+def _theme_files(sub: str) -> frozenset:
+    """The names of the files the packaged themes have in their ``_static`` or ``_templates``, with the logo and favicon a build copies in."""
+    package = Path(__file__).parent
+    names = {"logo.png", "favicon.ico"}
+    for theme in ("docs_src_pipeline", "docs_src_catalog", "docs_src_mkdocs/pipeline", "docs_src_mkdocs/catalog"):
+        folder = package / theme / sub
+        if folder.is_dir():
+            names |= {entry.name for entry in folder.iterdir() if entry.is_file()}
+    return frozenset(names)
+
+
+def _left_of_a_tree(folder: Path) -> bool:
+    """Whether a folder holds only what a build's working folder is left with when its build, or its removal, is stopped.
+
+    No file at its top (``conf.py``, ``index.md`` and a page are a
+    person's as well as a build's), and each folder at its top is
+    ``_build`` (the site tool's own output and cache, generated whoever
+    ran it), or a ``_static``, ``assets`` or ``_templates`` whose files are
+    the packaged theme's by their names, or a folder that holds no file at
+    all (MkDocs's ``pages/`` before a page is written).
+    """
+    try:
+        entries = [entry for entry in os.scandir(folder) if entry.name not in _NOBODYS_FILES and entry.name not in KEPT_IN_A_TREE]
+    except OSError:
+        return False
+    for entry in entries:
+        if not entry.is_dir(follow_symlinks=False):
+            return False
+        if entry.name == "_build":
+            continue
+        if entry.name in ("_static", "assets", "_templates"):
+            theirs = _theme_files("_templates" if entry.name == "_templates" else "_static")
+            try:
+                inside = [e for e in os.scandir(entry.path) if e.is_file(follow_symlinks=False) and e.name not in _NOBODYS_FILES]
+            except OSError:
+                return False
+            if all(e.name in theirs for e in inside):
+                continue
+            return False
+        if not _holds_no_file(Path(entry.path)):
+            return False
+    return True
+
+
+def _left_of_a_site(folder: Path) -> bool:
+    """Whether a folder holds only what a Sphinx site is left with when its copy, or its removal, is stopped.
+
+    Every name at its top is one a build writes there, and one of them is
+    Sphinx's alone: ``index.html`` with ``_static/`` is a hand-written
+    site as well.
+    """
+    names = held(folder, _NO_REASON_IN_A_SITE)
+    return bool(names) and all(name in _AT_THE_TOP_OF_A_SITE for name in names) and any(name in _ONLY_SPHINX_WRITES for name in names)
+
+
+#: How a folder is known as ChartBook's own, by what kind it is: each row is
+#: evidence that only a build leaves, and says which versions or which
+#: state of a build it is for. One row is enough. A test holds each to a
+#: listing of a real folder (``tests/test_pre_release_0_6_0_audit_21.py``).
+EVIDENCE: dict = {
+    "site": (
+        ("0.6.0 and later, finished or stopped: the file a build leaves before it fills the folder",
+         lambda folder: (folder / OWN_FILE).is_file()),
+        ("0.2 to 0.6.0, either site tool, finished: the index.json a build writes beside the site",
+         lambda folder: _is_our_index(folder / "index.json")),
+        ("every version's Sphinx site since 0.0.1 (cb/ came after 0.0.11), finished, or stopped once its top was "
+         "copied: .buildinfo, which Sphinx writes in every HTML build and no hand-written folder has",
+         lambda folder: (folder / ".buildinfo").is_file()),
+        ("a MkDocs site stopped before its index.json was written: what MkDocs alone writes",
+         lambda folder: (folder / "sitemap.xml.gz").is_file() or (folder / "search" / "search_index.json").is_file()),
+        ("0.0.12 and later, a copy or a removal stopped part-way: cb/ holding the pages ChartBook writes there",
+         lambda folder: _our_pages_in(folder / "cb")),
+        ("any version, a copy or a removal of a Sphinx site stopped part-way: nothing at its top but what a build "
+         "writes there, some of it Sphinx's alone",
+         _left_of_a_site),
+        ("a build stopped as it began: folders and no file",
+         _holds_no_file),
+    ),
+    "build": (
+        ("0.6.0 and later, finished or stopped: the file a build leaves before it fills the folder",
+         lambda folder: (folder / OWN_FILE).is_file()),
+        ("0.2 and later, an incremental build's tree: its record of what it was built from",
+         lambda folder: (folder / STATE_FILE).is_file()),
+        ("0.2 and later, either site tool: the hash cache and the full index a build keeps in its tree",
+         lambda folder: (folder / ".chartbook-hash-cache.json").is_file() or _is_our_index(folder / "index.json")),
+        ("any version, a Sphinx tree kept or stopped: _templates/ holding the theme's page templates",
+         lambda folder: _our_files_in(folder / "_templates", _OUR_TEMPLATES)),
+        ("any version, stopped before conf.py was rendered: the theme's own conf.py.j2 or scripts",
+         lambda folder: (folder / "conf.py.j2").is_file() or _our_files_in(folder / "_static", _OUR_SCRIPTS)),
+        ("0.0.12 and later, a tree stopped or half removed: cb/ holding the pages ChartBook writes there",
+         lambda folder: _our_pages_in(folder / "cb")),
+        ("a MkDocs tree stopped before mkdocs.yml was written: pages/ holding ChartBook's pages or the theme's scripts",
+         lambda folder: _our_pages_in(folder / "pages" / "cb") or _our_files_in(folder / "pages" / "_static", _OUR_SCRIPTS)),
+        ("any version, a build or the cleanup after it stopped part-way: only the site tool's output and the theme's files",
+         _left_of_a_tree),
+    ),
+    "theme": (
+        ("0.6.0 and later, finished or stopped: the file a build leaves before it fills the folder",
+         lambda folder: (folder / OWN_FILE).is_file()),
+        ("every version's Sphinx theme since 0.0.1: conf.py.j2, the template a build renders conf.py from",
+         lambda folder: (folder / "conf.py.j2").is_file()),
+        ("every version's theme, either site tool: _templates/ holding the theme's page templates",
+         lambda folder: _our_files_in(folder / "_templates", _OUR_TEMPLATES)),
+        ("a copy or a removal stopped part-way: _static/ holding the theme's scripts",
+         lambda folder: _our_files_in(folder / "_static", _OUR_SCRIPTS)),
+        ("a copy or a removal stopped part-way: only folders of the theme's own files",
+         _left_of_a_tree),
+    ),
+}
+
+
+def known_as(kind: str, directory: Path) -> str:
+    """Which row of :data:`EVIDENCE` says a folder is ChartBook's own, in that row's words; empty when none does."""
+    directory = Path(directory)
+    for said, test in EVIDENCE[kind]:
+        try:
+            if test(directory):
+                return said
+        except OSError:
+            continue
+    return ""
 
 
 def looks_like_build_tree(directory: Path) -> bool:
-    """Tell whether a directory was written by a ChartBook build.
-
-    By the file a build leaves there (:data:`OWN_FILE`), or by what a
-    build of an earlier ChartBook left: the state of an incremental build,
-    the hash cache every build opens first, a Sphinx project (``conf.py``
-    and ``index.md``), or a MkDocs one (``mkdocs.yml``).
-    """
-    from chartbook import hashing
-
-    directory = Path(directory)
-    return (
-        (directory / OWN_FILE).is_file()
-        or (directory / STATE_FILE).is_file()
-        or (directory / hashing.CACHE_FILE).is_file()
-        or ((directory / "conf.py").is_file() and (directory / "index.md").is_file())
-        or (directory / "mkdocs.yml").is_file()
-    )
+    """Tell whether a directory was written by a ChartBook build, of any version, finished or stopped (:data:`EVIDENCE`)."""
+    return bool(known_as("build", directory))
 
 
 def looks_like_site(directory: Path) -> bool:
-    """Tell whether a directory is a site a ChartBook build wrote.
-
-    By the file a build leaves there (:data:`OWN_FILE`), or by what every
-    site of an earlier ChartBook has, with either site tool: the
-    ``index.json`` a build writes beside the site, or the front page,
-    ``.nojekyll`` and the ``cb`` folder of the pages ChartBook writes.
-    """
-    from chartbook import index
-
-    directory = Path(directory)
-    if (directory / OWN_FILE).is_file():
-        return True
-    try:
-        with open(directory / index.INDEX_FILE, encoding="utf-8", errors="replace") as f:
-            if '"chartbook/index/' in f.read(4096):
-                return True
-    except OSError:
-        pass
-    return (directory / "index.html").is_file() and (directory / ".nojekyll").is_file() and (directory / "cb").is_dir()
+    """Tell whether a directory is a site a ChartBook build wrote, of any version, finished or stopped (:data:`EVIDENCE`)."""
+    return bool(known_as("site", directory))
 
 
 def looks_like_theme_copy(directory: Path) -> bool:
-    """Tell whether a directory is the copy of the theme a ChartBook build works from.
-
-    By the file a build leaves there (:data:`OWN_FILE`), or by what the
-    copy of an earlier ChartBook has, for either site tool: the theme's
-    ``_templates`` folder and its front page.
-    """
-    directory = Path(directory)
-    return (directory / OWN_FILE).is_file() or ((directory / "_templates").is_dir() and (directory / "index.md").is_file())
+    """Tell whether a directory is the copy of the theme a ChartBook build works from (:data:`EVIDENCE`)."""
+    return bool(known_as("theme", directory))
 
 
 #: Each folder a build is given: what one that holds someone else's files is
-#: not, what a build does with it, and how one of ChartBook's own is known.
+#: not, what a build does with it, the names at its top a build may have
+#: left, and those that are a person's and are kept.
 _FOLDERS = {
-    "site": ("a ChartBook site", "replaces the site in its output directory", looks_like_site),
-    "build": ("a ChartBook build directory", "empties its build directory", looks_like_build_tree),
-    "theme": ("the copy of the theme a ChartBook build works from", "empties that folder", looks_like_theme_copy),
+    "site": ("a ChartBook site", "replaces the site in its output directory", _AT_THE_TOP_OF_A_SITE, _NO_REASON_IN_A_SITE),
+    "build": ("a ChartBook build directory", "empties its build directory", _AT_THE_TOP_OF_A_TREE, KEPT_IN_A_TREE),
+    "theme": ("the copy of the theme a ChartBook build works from", "empties that folder", _AT_THE_TOP_OF_A_TREE, KEPT_IN_A_TREE),
 }
 
 #: What to do about it, for `chartbook docs build`, which takes each folder as an option
@@ -578,12 +800,13 @@ def refuse_files_not_chartbooks(site: Path, build: Path, theme: Path, advice: Op
 
     A build replaces the site in its output directory and empties its
     build directory and the folder it copies the theme into. A folder that
-    is not there, or holds nothing, is the build's to make. One that holds
-    something must be known as ChartBook's own (:func:`looks_like_site`,
-    :func:`looks_like_build_tree`, :func:`looks_like_theme_copy`):
-    otherwise the files in it are someone's, a hand-written ``docs/``
-    beside a catalog's ``catalog.toml`` for one, and a build would remove
-    them.
+    is not there, or holds nothing, is the build's to make; so is a site's
+    folder that holds only what a person keeps at its top
+    (:data:`KEPT_IN_A_SITE`), which every build leaves there. One that
+    holds anything else must be known as ChartBook's own by a row of
+    :data:`EVIDENCE`: otherwise the files in it are someone's, a
+    hand-written ``docs/`` beside a catalog's ``catalog.toml`` for one,
+    and a build would remove them.
 
     :param advice: What to do other than move the files, by ``"site"``,
         ``"build"`` and ``"theme"``; :data:`DOCS_BUILD_ADVICE` by default.
@@ -595,19 +818,24 @@ def refuse_files_not_chartbooks(site: Path, build: Path, theme: Path, advice: Op
         if folder is None:
             continue
         folder = Path(folder)
-        is_not, what_happens, known = _FOLDERS[kind]
+        is_not, what_happens, a_build_writes, kept = _FOLDERS[kind]
         if folder.exists() and not folder.is_dir():
             raise ValueError(
                 f"{folder} is a file, and a build {what_happens}. Nothing was changed. "
                 f"Move it elsewhere, or {advice[kind]}."
             )
-        names = held(folder)
-        if not names or known(folder):
+        names = held(folder, kept)
+        if not names or known_as(kind, folder):
             continue
         shown = ", ".join(names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
+        # Not one of the shapes a build is known to leave, and yet all of it is named as a build names things
+        leftover = (
+            " If a build that was stopped left this folder, and nothing in it is yours, delete the folder and build again."
+            if all(name in a_build_writes for name in names) else ""
+        )
         raise ValueError(
             f"{folder} holds files that ChartBook did not write ({shown}): it is not {is_not}, and a build "
-            f"{what_happens}. Nothing was changed. Move them elsewhere, or {advice[kind]}."
+            f"{what_happens}. Nothing was changed. Move them elsewhere, or {advice[kind]}.{leftover}"
         )
 
 
@@ -640,7 +868,10 @@ def prepare_build_tree(build_dir: Path, fresh: bool) -> None:
     check_build_tree(build_dir)
     if build_dir.exists() and any(build_dir.iterdir()):
         if fresh:
-            shutil.rmtree(build_dir)
+            # Marked first, for a tree of an earlier version that has no mark, and the mark removed last:
+            # stopped part-way, what is left is still known
+            mark_own(build_dir)
+            remove_own(build_dir, keep=KEPT_IN_A_TREE, ignore_errors=False)
     build_dir.mkdir(parents=True, exist_ok=True)
     mark_own(build_dir)
     gitignore = build_dir / GITIGNORE_FILE

@@ -1887,6 +1887,11 @@ class KeptRecord:
     #: For an increment, what its record's ``stored`` carries beside what it builds on: the bytes of the
     #: increments made on that snapshot up to and with this one (``increments_bytes``). 0 where it says none
     increments_bytes: int = 0
+    #: The repository it was made in, as its record says: its address, and its first commit; each empty where
+    #: the record says none. Kept from the one reading of the record, so that telling a pipeline's
+    #: repositories apart asks the store nothing more (:func:`chartbook.snapshot.repositories_under`)
+    repository: str = ""
+    first_commit: str = ""
 
     @property
     def folder(self) -> Path:
@@ -2110,6 +2115,8 @@ def read_kept_record(path: Path) -> KeptRecord:
         named=frozenset(named), stamp=stamp or (), whole=whole, mentioned=frozenset(mentioned),
         builds_on=increment[0] if increment else "", increment=increment is not None,
         increments_bytes=_increments_bytes_of(document) if increment else 0,
+        repository=document.get("repository") if isinstance(document.get("repository"), str) else "",
+        first_commit=document.get("first_commit") if isinstance(document.get("first_commit"), str) else "",
     )
     found = dataclasses.replace(
         found, assets=tuple(KeptAsset(content_hash, found, at, single, files) for content_hash, at, single, files in assets)

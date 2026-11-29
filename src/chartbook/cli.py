@@ -2204,7 +2204,7 @@ def _catalog_or_make_one(required=True, to_show_a_snapshot=False, ask=True):
     return path
 
 
-def _say_another_repository_claims(taken) -> None:
+def _say_another_repository_claims(report) -> None:
     """After a snapshot, say that the store holds its pipeline's ID from another repository too, and what that means.
 
     One ID is one pipeline, and a repository with no remote is told from
@@ -2212,32 +2212,64 @@ def _say_another_repository_claims(taken) -> None:
     commit was amended, after a new ``git init``, or in another folder of
     the same name, is of another repository: from then on a catalog stops
     on the ID until it is told which is meant, and a first pin of it does.
-    Said here, where it begins, with the line that settles it. Nothing is
-    said once the catalog says which, and nothing here fails the command:
-    the snapshot is made.
+    Said here, where it begins, with the line that settles it.
+
+    Once the catalog says which repository the ID means, nothing is said
+    of a snapshot made in that one. One made in another (the first commit
+    amended a second time) is said louder: the catalog names a repository
+    that is not this snapshot's, so the snapshot is in the store and
+    nothing shows it or takes it, until the catalog's line is changed to
+    the one printed. Nothing here fails the command: the snapshot is made.
+
+    The store is asked nothing here. Which repositories the ID's
+    snapshots were made in is what the making of the snapshot found, of
+    this pipeline's records alone (:attr:`chartbook.snapshot.SnapshotReport.repositories`):
+    a store may be a synced folder, and a pass over every record of it
+    after each snapshot was hundreds of questions to it.
     """
     from chartbook import snapshot
     from chartbook.hubs import said_which
-    from chartbook.store import StoreError, default_store
+    from chartbook.identity import repository_key
 
+    taken, theirs = report.snapshot, list(getattr(report, "repositories", None) or [])
+    keys = snapshot.identity_keys(taken)
+    mine = next((one for one in theirs if one["keys"] & keys), None)
+    if mine is None:
+        return  # a snapshot that names no repository: there is no line that names its own
     try:
-        found, _ = snapshot.readable_snapshots(default_store())
-        theirs = snapshot.claiming([t for t in found if t.pipeline == taken.pipeline])
-        if len(theirs) < 2:
-            return
         catalog = _default_catalog_path()
+        named = {}
         if catalog is not None and catalog.is_file() and catalog.name == "catalog.toml":
             from chartbook import tomlfile
 
             notes = tomlfile.read(catalog).get("pipelines")
-            if any(said_which(notes.get(taken.pipeline) if isinstance(notes, dict) else None).values()):
-                return  # the catalog says which already
-    except (ValueError, OSError, StoreError, click.ClickException):
+            named = {k: v for k, v in said_which(notes.get(taken.pipeline) if isinstance(notes, dict) else None).items() if isinstance(v, str) and v}
+    except (ValueError, OSError, click.ClickException):
         return
-    keys = snapshot.identity_keys(taken)
-    mine = next((one for one in theirs if ("first", one["first_commit"]) in keys or ("address", one["repository"]) in keys), None)
-    if mine is None:
-        mine = next((one for one in theirs if one["newest"].commit == taken.commit and one["newest"].made_at == taken.made_at), theirs[0])
+    if named:
+        if ("address", repository_key(named.get("repository"))) in mine["keys"] or ("first", named.get("first_commit")) in mine["keys"]:
+            return  # the catalog says which, and it is this snapshot's
+    elif len(theirs) < 2:
+        return
+    if named:
+        was = next(f'{key} = "{value}"' for key, value in named.items())
+        click.echo(
+            f"Note: {catalog} says that {taken.pipeline} is the repository named by {was}, and this snapshot was made in "
+            f"another ({snapshot.said_of_claiming(mine)}). It is in the store, and nothing shows it or takes it: "
+            f"`chartbook ls` and the catalog's site show the other repository's snapshots, and a pipeline that depends "
+            f"on {taken.pipeline} stays on them at `chartbook pin --update`. A repository with no remote is told from "
+            f"another by its first commit, so amending the first commit again, or a new `git init`, made this one.",
+            err=True,
+        )
+        click.echo(
+            f'  If this is the same pipeline, change the line under [pipelines."{taken.pipeline}"] in {catalog} to:\n\n'
+            f"    {mine['line']}\n\n"
+            f"  and write the same line in the [dependencies] entry of each pipeline that reads it by its ID, which "
+            f"otherwise keeps to the repository it was pinned from.\n"
+            f"  If it is another pipeline, give it an ID of its own: [project] id in its chartbook.toml.",
+            err=True,
+        )
+        return
     others = [one for one in theirs if one is not mine]
     click.echo(
         f"Note: the store holds snapshots of {taken.pipeline} from {len(theirs)} repositories now: this one, and "
@@ -2541,13 +2573,11 @@ def catalog_generate(ctx, force_write, strict, clean, watch, watch_interval, run
         raise SystemExit(1)
 
     if clean:
-        from chartbook.incremental import looks_like_build_tree
+        from chartbook.incremental import KEPT_IN_A_TREE, looks_like_build_tree, remove_own
 
         if looks_like_build_tree(_docs_dir):
-            import shutil
-
             try:
-                shutil.rmtree(_docs_dir)
+                remove_own(_docs_dir, keep=KEPT_IN_A_TREE, ignore_errors=False)
             except OSError as e:
                 click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
                 raise SystemExit(1)
@@ -3775,7 +3805,7 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
         raise SystemExit(1)
 
     _echo_snapshot(report)
-    _say_another_repository_claims(report.snapshot)
+    _say_another_repository_claims(report)
     _say_where_a_snapshot_shows()
     try:
         from chartbook.snapshot import pipeline_in

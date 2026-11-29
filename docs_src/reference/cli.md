@@ -128,13 +128,13 @@ Beside the HTML it writes `index.json`: one record for every pipeline, dataframe
 | `--temp-docs-src-dir PATH` | `./_docs_src` | Intermediate template directory |
 | `--publish-dir PATH` | `./_output/to_be_published/` | Publish staging directory |
 
-**A build removes no file that ChartBook did not write.** It replaces the site in its output directory and empties its two working folders, `_docs/` and `_docs_src/`, so each of the three must be empty, absent, or ChartBook's own: a build leaves a file named `.chartbook-built` in each, and a site or a build directory of an earlier ChartBook is known by what it holds (the `index.json` beside the site, for one). A folder that holds anything else, a hand-written `docs/` for one, stops the build before it reads or changes anything:
+**A build removes no file that ChartBook did not write.** It replaces the site in its output directory and empties its two working folders, `_docs/` and `_docs_src/`, so each of the three must be empty, absent, or ChartBook's own. A build leaves a file named `.chartbook-built` in each. A folder that an earlier ChartBook wrote, of any version, whether its build finished or was stopped part-way, is known by something only a build leaves: `.buildinfo`, which Sphinx writes in every site it builds, or what MkDocs alone writes; in a working folder, the theme's own page templates, the build's hash cache, or the pages under `cb/`. `conf.py`, `index.md`, `mkdocs.yml` or a `_templates/` folder prove nothing by their names, since a hand-written documentation folder has them too. At the top of the site's folder, `.git`, `.gitkeep`, `.gitignore`, `.gitattributes` and `CNAME` are yours: they are no reason to refuse the folder, and every build leaves them where they are (a `.gitkeep` in a working folder likewise). Anything else in a site's folder goes with the site when it is replaced, as it always has. A folder that holds something else and is not known, a hand-written `docs/` for one, stops the build before it reads or changes anything:
 
 ```text
 Error: /work/rates_study/docs holds files that ChartBook did not write (handbook.md, img): it is not a ChartBook site, and a build replaces the site in its output directory. Nothing was changed. Move them elsewhere, or build the site in another folder: `chartbook docs build SOME_OTHER_FOLDER`.
 ```
 
-For the working folders it names `--docs-build-dir` and `--temp-docs-src-dir`.
+For the working folders it names `--docs-build-dir` and `--temp-docs-src-dir`. Where every name in the folder is one a build writes and it is still not known (what a stopped build left, in a shape nobody listed), the message adds that deleting the folder is safe if nothing in it is yours. The cleanup at the end of a build removes each folder's `.chartbook-built` last, so Ctrl-C there leaves folders the next build still knows.
 
 ```console
 chartbook docs build             # the first time
@@ -322,7 +322,7 @@ Copy the pipeline's publishable *source* files — README, `chartbook.toml`, par
 chartbook publish [--publish-dir PATH] [--project-dir PATH] [OPTIONS] [-v]
 ```
 
-Without `--publish-dir` it stages into `_output/to_be_published` in the project. `--publish-dir FOLDER` stages into `FOLDER/<pipeline id>`, and a relative `FOLDER` is taken from the project's folder. Beside the copied files it writes a `dodo.py` that stands in for the project's own and a revised `chartbook.toml`, so the folder it stages into is never the project's own folder or one that holds it (`--publish-dir ..` in a pipeline whose ID is its folder's name would be the project itself), and inside the project it is a folder that is not there yet, an empty one, or one an earlier publish staged into. Anything else is refused before a file is written, and the message names the folder. The staged `chartbook.toml` is the project's as the loader reads it, less the notebooks that are not publishable, and with no `site_url` that is a file on your machine's disk (what the loader fills in where the manifest gives none).
+Without `--publish-dir` it stages into `_output/to_be_published` in the project. `--publish-dir FOLDER` stages into `FOLDER/<pipeline id>`, and a relative `FOLDER` is taken from the project's folder. Beside the copied files it writes a `dodo.py` that stands in for the project's own and a revised `chartbook.toml`, so the folder it stages into is never the project's own folder or one that holds it (`--publish-dir ..` in a pipeline whose ID is its folder's name would be the project itself), and inside the project it is a folder that is not there yet, an empty one, or one an earlier publish staged into. Anything else is refused before a file is written, and the message names the folder. The staged `chartbook.toml` is the project's as the loader reads it, less the notebooks that are not publishable, and without the `site_url` the loader fills in where the manifest gives none, which is a file on your machine's disk; a `site_url` you wrote yourself is staged as written, a `file://` address too.
 
 It copies the files the manifest names, so in a folder you have not trusted it reads as a build of files from a store does: a manifest that names a file outside the folder stops it, naming the entry, and the command says how to trust the folder ({ref}`chartbook trust <chartbook-trust>`).
 
@@ -668,7 +668,7 @@ A snapshot made by an earlier ChartBook carries neither; making one again at the
 first_commit = "8eab94c3ff00d92a2fe288f1dcd95eb371dfab2d"
 ```
 
-The same line in a `[dependencies]` entry says it to a pipeline that reads this one ({doc}`configuration`). Nothing is said once the catalog says which.
+The same line in a `[dependencies]` entry says it to a pipeline that reads this one ({doc}`configuration`). Once the catalog says which, nothing is said of a snapshot made in that repository. One made in another (the first commit amended again) is said louder: the catalog names a repository that is not this snapshot's, so nothing shows the snapshot or takes it, and the note prints the line to change the catalog's to.
 
 A snapshot with no index still holds every asset its record lists, and `chartbook pin --update` takes them from it. So a catalog and `chartbook ls` never say its assets are gone: they say that the newest snapshot's index was not recorded (or cannot be read here now, as while a synced folder has not delivered it), list its assets by ID, and show each asset's page as the newest snapshot whose index describes it records it.
 

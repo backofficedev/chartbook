@@ -598,10 +598,9 @@ def generate_docs(
         )
 
     # FULLY clean temp_docs_src_dir first
-    from chartbook.incremental import mark_own
+    from chartbook.incremental import KEPT_IN_A_TREE, mark_own, remove_own
 
-    if temp_docs_src_dir.exists():
-        shutil.rmtree(temp_docs_src_dir)
+    remove_own(temp_docs_src_dir, keep=KEPT_IN_A_TREE, ignore_errors=False)
     mark_own(temp_docs_src_dir)
 
     try:
@@ -644,8 +643,9 @@ def generate_docs(
 
     finally:
         if not keep_build_dirs:
-            shutil.rmtree(_docs_dir, ignore_errors=True)
-            shutil.rmtree(temp_docs_src_dir, ignore_errors=True)
+            # Each with its mark last: Ctrl-C here leaves folders the next build still knows as its own
+            remove_own(_docs_dir, keep=KEPT_IN_A_TREE)
+            remove_own(temp_docs_src_dir, keep=KEPT_IN_A_TREE)
         else:
             print(f"Keeping temporary build directory: {_docs_dir.resolve()}")
 
@@ -714,7 +714,7 @@ def _install_site(html_build_dir: Path, output_dir: Path, should_remove_existing
     one that holds someone else's files), and the file that says so is left
     in it for the next build.
     """
-    from chartbook.incremental import mark_own
+    from chartbook.incremental import KEPT_IN_A_SITE, mark_own, remove_own
 
     if should_remove_existing and output_dir.exists():
         # Use atomic replacement: copy to temp, remove old, rename temp
@@ -725,8 +725,14 @@ def _install_site(html_build_dir: Path, output_dir: Path, should_remove_existing
             copy_tree(html_build_dir, temp_output_dir)
             (temp_output_dir / ".nojekyll").touch()
             mark_own(temp_output_dir)
-            shutil.rmtree(output_dir)
-            move_tree(temp_output_dir, output_dir)
+            # The site that is there goes, its mark last. What a person keeps at its top stays (.git,
+            # CNAME, a placeholder), and the folder with it: the new site is then copied in beside it
+            remove_own(output_dir, keep=KEPT_IN_A_SITE, ignore_errors=False)
+            if output_dir.exists():
+                copy_tree(temp_output_dir, output_dir)
+                shutil.rmtree(temp_output_dir, ignore_errors=True)
+            else:
+                move_tree(temp_output_dir, output_dir)
         except Exception:
             if temp_output_dir.exists():
                 shutil.rmtree(temp_output_dir, ignore_errors=True)
@@ -773,10 +779,9 @@ def _generate_docs_mkdocs(
         )
         raise SystemExit(1)
     pipeline_theme = manifest["project"]["type"]
-    from chartbook.incremental import mark_own
+    from chartbook.incremental import KEPT_IN_A_TREE, mark_own, remove_own
 
-    if temp_docs_src_dir.exists():
-        shutil.rmtree(temp_docs_src_dir)
+    remove_own(temp_docs_src_dir, keep=KEPT_IN_A_TREE, ignore_errors=False)
     mark_own(temp_docs_src_dir)
     try:
         code_times = apply_code_change_times(manifest)
@@ -844,8 +849,9 @@ def _generate_docs_mkdocs(
         _write_index(manifest, _docs_dir, output_dir, skip_pipelines, built=built, cache=cache)
     finally:
         if not keep_build_dirs:
-            shutil.rmtree(_docs_dir, ignore_errors=True)
-            shutil.rmtree(temp_docs_src_dir, ignore_errors=True)
+            # Each with its mark last: Ctrl-C here leaves folders the next build still knows as its own
+            remove_own(_docs_dir, keep=KEPT_IN_A_TREE)
+            remove_own(temp_docs_src_dir, keep=KEPT_IN_A_TREE)
         else:
             print(f"Keeping temporary build directory: {_docs_dir.resolve()}")
 
@@ -1119,8 +1125,7 @@ def _generate_docs_incremental(
     index.apply_code_times(built, manifest)
 
     # FULLY clean temp_docs_src_dir first
-    if temp_docs_src_dir.exists():
-        shutil.rmtree(temp_docs_src_dir)
+    incremental.remove_own(temp_docs_src_dir, keep=incremental.KEPT_IN_A_TREE, ignore_errors=False)
     incremental.mark_own(temp_docs_src_dir)
 
     try:
@@ -1187,7 +1192,11 @@ def _generate_docs_incremental(
             output = incremental.sync_tree(
                 html_build_dir,
                 output_dir,
-                preserve=[Path(".nojekyll"), Path(incremental.OWN_FILE), Path(index.INDEX_FILE), Path(ASSISTANT_FILE)],
+                # The build's own beside the pages, and what a person keeps at the top of a site (.git, CNAME, ...)
+                preserve=[
+                    Path(".nojekyll"), Path(incremental.OWN_FILE), Path(index.INDEX_FILE), Path(ASSISTANT_FILE),
+                    *(Path(name) for name in incremental.KEPT_IN_A_SITE),
+                ],
                 same=incremental.same_size_and_not_newer,
             )
             (output_dir / ".nojekyll").touch()
@@ -1196,7 +1205,7 @@ def _generate_docs_incremental(
     finally:
         # The theme copy is rebuilt every time; only the Sphinx project is kept
         if not keep_build_dirs:
-            shutil.rmtree(temp_docs_src_dir, ignore_errors=True)
+            incremental.remove_own(temp_docs_src_dir, keep=incremental.KEPT_IN_A_TREE)
 
     return IncrementalBuildSummary(
         fresh=plan.fresh,

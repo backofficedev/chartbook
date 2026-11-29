@@ -1905,6 +1905,55 @@ def names_only_case_tells_apart(manifest: dict, source: str) -> Optional[str]:
     return None
 
 
+#: How a build begins what it says of a version laid out from a snapshot in a store, where the
+#: manifest that snapshot holds has what a manifest is now refused for: such a version is built
+#: as it was before, and a catalog's build repeats the line (:func:`chartbook.versions.render`).
+OF_A_STORED_VERSION = "In this version, as its snapshot holds it"
+
+#: What a laid-out version's manifest is called in what is said of it: its folder is a temporary one
+MANIFEST_OF_A_VERSION = "its chartbook.toml"
+
+
+def _as_a_stored_version_has_it(manifest: dict, base_dir: Path) -> bool:
+    """For a version laid out from a snapshot in a store: build what a manifest is now refused for as it was built before, and say so.
+
+    The refusals of a note named as one of the site's own pages, and of
+    two names that differ only in letter case, are for a manifest a
+    person is working on, who can rename one. A snapshot in a store was
+    made before, and nobody can change it: refused, its version lost its
+    site in every catalog. So such a note is left out of the site, as it
+    always was (its page was written over), and such a pair of names is
+    built as it was; each is said in one line, as a warning.
+
+    :returns: Whether the folder is a laid-out version, whose manifest is
+        then not refused for either.
+    """
+    from chartbook.identity import read_version_file
+    from chartbook.writers import note_names_taken
+
+    if not read_version_file(base_dir):
+        return False
+    notes = manifest.get("notes")
+    if isinstance(notes, dict):
+        taken = [key for key in notes if str(key).casefold() in note_names_taken()]
+        for key in taken:
+            warnings.warn(
+                f"{OF_A_STORED_VERSION}: the note [notes.{key}] is left out of the site. Its page would be "
+                f"cb/{str(key).casefold()}.md, which the site writes itself.",
+                stacklevel=2,
+            )
+        if taken:
+            manifest["notes"] = {key: entry for key, entry in notes.items() if key not in taken}
+    alike = names_only_case_tells_apart(manifest, MANIFEST_OF_A_VERSION)
+    if alike:
+        warnings.warn(
+            f"{OF_A_STORED_VERSION}: {alike.removeprefix(MANIFEST_OF_A_VERSION + ': ').removesuffix(' Rename one of them.')} "
+            f"On such a disk one of the two has the other's page.",
+            stacklevel=2,
+        )
+    return True
+
+
 def _check_entity_fields(manifest: dict, source: str) -> None:
     """Refuse an entity table's field that is not of its type, before anything reads it.
 
@@ -2019,6 +2068,9 @@ def _load_pipeline_manifest(raw_manifest):
     manifest.setdefault("notebooks", {})
     manifest.setdefault("models", {})
 
+    # A version laid out from a snapshot in a store is built as it was: no new refusal of a name stops it
+    stored_version = _as_a_stored_version_has_it(manifest, Path(base_dir))
+
     # Every field as its type, before anything below reads one
     _check_entity_fields(manifest, str(Path(base_dir) / "chartbook.toml"))
     _refuse_scratch_in_an_asset(manifest, Path(base_dir))
@@ -2037,7 +2089,7 @@ def _load_pipeline_manifest(raw_manifest):
                 )
     # And two keys of one kind are two names on every disk: not `Rates` beside `rates`
     alike = names_only_case_tells_apart(manifest, str(Path(base_dir) / "chartbook.toml"))
-    if alike:
+    if alike and not stored_version:
         raise ValueError(alike)
 
     # Infer notebook name from the notebook's H1 heading when not explicitly set
