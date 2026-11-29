@@ -503,11 +503,11 @@ class TestAudit23TwoRestoresAtOnce:
         assert first != second and first.parent == second.parent == tmp_path
         assert hashing.is_arriving(first.name) and hashing.is_arriving(second.name)
         assert hashing.arriving_parts(first.name)[1] == os.getpid()
-        assert len(first.name) <= 34  # as long for every file, whatever its own name
+        assert len(first.name) <= 40  # as long for every file, whatever its own name
 
     def test_a_second_restore_of_a_folder_while_the_first_copies_leaves_it_whole(self, clone, store, monkeypatch):
         """The first is part way through its copies when a second one begins and ends; then the first goes on."""
-        real = snapshot._copy_to_arriving
+        real = snapshot._copy_staged
         calls, between = [0], []
 
         def with_a_second_restore_part_way(source, target):
@@ -517,7 +517,7 @@ class TestAudit23TwoRestoresAtOnce:
                 between.append(snapshot.restore(clone, ["file/shards"], store=store))
             return real(source, target)
 
-        monkeypatch.setattr(snapshot, "_copy_to_arriving", with_a_second_restore_part_way)
+        monkeypatch.setattr(snapshot, "_copy_staged", with_a_second_restore_part_way)
         first = snapshot.restore(clone, ["file/shards"], store=store)
         monkeypatch.undo()
         second = between[1]
@@ -642,7 +642,7 @@ class TestAudit23TwoRestoresAtOnce:
     def test_a_staging_folder_that_something_removed_part_way_is_not_put_in_place_in_part(self, clone, store, monkeypatch):
         import shutil
 
-        real, calls = snapshot._copy_to_arriving, [0]
+        real, calls = snapshot._copy_staged, [0]
 
         def with_the_folder_removed_part_way(source, target):
             calls[0] += 1
@@ -651,7 +651,7 @@ class TestAudit23TwoRestoresAtOnce:
                     shutil.rmtree(clone / left, ignore_errors=True)
             return real(source, target)
 
-        monkeypatch.setattr(snapshot, "_copy_to_arriving", with_the_folder_removed_part_way)
+        monkeypatch.setattr(snapshot, "_copy_staged", with_the_folder_removed_part_way)
         said = snapshot.restore(clone, ["file/shards"], store=store)
         monkeypatch.undo()
         assert said.put_back == [] and said.left[0][0] == "file/shards"
@@ -779,3 +779,314 @@ class TestAudit23ATemporaryIsPassedOverEverywhere:
         found = hashing.find_files(folder / "**" / ".*.bin")
         assert [file.name for file in found.files] == [".kept.bin"]
         assert hashing.find_files(folder / ".cb-restoring-*" / ".*.bin") is None
+
+
+class TestAudit23ManyFilesIntoAFolderThatIsThere:
+    """What one restore wrote differed in four letters drawn at random: two of a folder of a few thousand files came out the same, the second could not be written, and the whole asset was given up."""
+
+    def test_the_names_one_process_draws_for_thousands_of_files_are_all_different(self, tmp_path):
+        names = {snapshot._arriving(tmp_path / "shard.bin").name for _ in range(5000)}
+        assert len(names) == 5000
+        assert all(hashing.is_arriving(name) and len(name) <= 40 for name in names)
+
+    def test_a_folder_of_three_thousand_files_is_restored_into_one_that_is_there(self, tmp_path):
+        from types import SimpleNamespace
+
+        kept = tmp_path / "kept"
+        kept.mkdir()
+        files = []
+        for number in range(3000):
+            (kept / f"s{number:05}.bin").write_bytes(b"%d" % number)
+            files.append(SimpleNamespace(location=kept / f"s{number:05}.bin", relative=f"s{number:05}.bin"))
+        target = tmp_path / "shards"
+        target.mkdir()
+        assert snapshot._copy_kept(SimpleNamespace(files=files), target)
+        assert len(list(target.iterdir())) == 3000 and _arriving_left(tmp_path) == []
+
+    @pytest.mark.parametrize("there", [True, False], ids=["into-the-folder", "staged-beside-it"])
+    def test_a_name_that_is_taken_is_drawn_again_and_what_holds_it_stays(self, clone, store, monkeypatch, there):
+        shards = clone / "_data" / "shards"
+        (shards if there else shards.parent).mkdir(parents=True)
+        taken = (shards if there else shards.parent) / snapshot._arriving_name(process=os.getppid())
+        taken.write_bytes(b"what another restore is writing")
+        real, drawn = snapshot._arriving, []
+
+        def first_the_one_that_is_taken(target):
+            drawn.append(target)
+            return taken if len(drawn) == 1 else real(target)
+
+        monkeypatch.setattr(snapshot, "_arriving", first_the_one_that_is_taken)
+        said = snapshot.restore(clone, ["file/shards"], store=store)
+        monkeypatch.undo()
+        assert [name for name, *_ in said.put_back] == ["file/shards"], said.left
+        assert taken.read_bytes() == b"what another restore is writing" and said.arriving == [taken]
+        assert {name: data for name, data in _files_under(shards).items() if not hashing.is_arriving(name)} == SHARDS
+        assert _arriving_left(clone) == [taken.relative_to(clone).as_posix()]
+
+
+class TestAudit23WhereADiskHasNoHardLinks:
+    """Where no hard link can be made, the name was taken first by an empty file and the whole file moved over it: a restore killed between the two left an empty file at the path, which every command took for the asset, and a snapshot recorded."""
+
+    @pytest.fixture
+    def no_links(self, monkeypatch):
+        import errno
+        import sys
+
+        if sys.platform == "win32":
+            pytest.skip("a rename refuses a name that is taken there, and no second name is made")
+
+        def no_link(source, target, **kwargs):
+            raise OSError(errno.ENOTSUP, "Operation not supported")
+
+        monkeypatch.setattr(os, "link", no_link)
+
+    def test_nothing_but_the_whole_file_is_ever_at_its_path(self, clone, store, monkeypatch, no_links):
+        real, seen = os.replace, []
+
+        def killed_here_would_leave(source, target, *args, **kwargs):
+            # A kill at this moment leaves at the path whatever is there now
+            if str(target).startswith(str(clone / "_data")):
+                seen.append((Path(target).name, os.path.lexists(target)))
+            return real(source, target, *args, **kwargs)
+
+        monkeypatch.setattr(os, "replace", killed_here_would_leave)
+        said = snapshot.restore(clone, store=store)
+        monkeypatch.undo()
+        assert {name for name, *_ in said.put_back} == {"file/embeddings", "file/shards", "parts"}
+        assert ("embeddings.bin", False) in seen and not any(there for _, there in seen)
+        assert (clone / "_data" / "embeddings.bin").read_bytes() == EMBEDDINGS
+        assert _files_under(clone / "_data" / "shards") == SHARDS and _arriving_left(clone) == []
+
+    def test_a_file_that_is_there_is_not_written_over(self, clone, store, no_links):
+        data = clone / "_data"
+        data.mkdir()
+        (data / "embeddings.bin").write_bytes(b"my own work")
+        said = snapshot.restore(clone, ["file/embeddings"], store=store)
+        assert said.put_back == [] and (data / "embeddings.bin").read_bytes() == b"my own work"
+        assert _arriving_left(clone) == []
+
+
+class _Ended(BaseException):
+    """Stands in for a kill that nothing can hold (SIGKILL, the power): what was begun stays as it is."""
+
+
+def _ended_while_put_in_place(clone, store, monkeypatch, name: str, at: int) -> None:
+    """A restore of *name* into a folder that is there, ended as its *at*-th file is put in place: those before are there, the rest beside them under the names of a process that is gone."""
+    real, calls = snapshot._put_in_place, [0]
+
+    def ending(temporary, target):
+        calls[0] += 1
+        if calls[0] == at:
+            raise _Ended()
+        return real(temporary, target)
+
+    monkeypatch.setattr(snapshot, "_put_in_place", ending)
+    _killed(monkeypatch)
+    with pytest.raises(_Ended):
+        snapshot.restore(clone, [name], store=store)
+    monkeypatch.undo()
+    assert _as_left_by_the_dead(clone)
+
+
+class TestAudit23AFolderCutShortAsItsFilesArePutInPlace:
+    """A restore ended while a folder's files were being put in place left some of them, and restore, run, run --check and snapshot took the folder for the whole asset."""
+
+    def test_a_folder_is_not_on_disk_and_the_next_restore_finishes_it(self, clone, store, monkeypatch):
+        shards = clone / "_data" / "shards"
+        shards.mkdir(parents=True)
+        _ended_while_put_in_place(clone, store, monkeypatch, "file/shards", 3)
+        there = [file.name for file in hashing.directory_files(shards)]
+        assert len(there) == 2 and hashing.cut_short(shards) is not None
+        assert "file/shards" in [name for name, _, _ in run.kept_missing(clone, store)]
+        said = snapshot.restore(clone, store=store)
+        assert {name for name, *_ in said.put_back} == {"file/embeddings", "file/shards", "parts"}
+        assert _files_under(shards) == SHARDS and _arriving_left(clone) == []
+        assert run.kept_missing(clone, store) == [] and hashing.cut_short(shards) is None
+
+    def test_a_glob_is_not_on_disk_and_the_next_restore_finishes_it(self, clone, store, monkeypatch):
+        parts = clone / "_data" / "parts"
+        parts.mkdir(parents=True)
+        (parts / "notes.txt").write_bytes(b"mine")
+        _ended_while_put_in_place(clone, store, monkeypatch, "parts", 2)
+        assert hashing.find_files(clone / "_data" / "parts" / "**" / "*.parquet") is not None  # one of its three is there
+        assert hashing.cut_short(clone / "_data" / "parts" / "**" / "*.parquet") is not None
+        assert "parts" in [name for name, _, _ in run.kept_missing(clone, store)]
+        snapshot.restore(clone, ["parts"], store=store)
+        assert _files_under(parts) == {**PARTS, "notes.txt": b"mine"} and _arriving_left(clone) == []
+        assert hashing.cut_short(clone / "_data" / "parts" / "**" / "*.parquet") is None
+
+    def test_a_snapshot_does_not_record_the_files_that_are_there(self, clone, store, monkeypatch):
+        shards = clone / "_data" / "shards"
+        shards.mkdir(parents=True)
+        snapshot.restore(clone, ["file/embeddings"], store=store)
+        _ended_while_put_in_place(clone, store, monkeypatch, "file/shards", 3)
+        made = snapshot.make(clone, store=store)
+        assert not made.snapshot.assets["file/shards"].get("content_hash")
+        (why,) = [why for name, why in made.not_built if name.endswith("file/shards")]
+        assert "where a `chartbook restore` was cut short, or is running now" in why
+        assert "`chartbook restore` puts the rest back" in why
+
+    def test_run_stops_and_run_check_lists_it(self, clone, store, monkeypatch):
+        from click.testing import CliRunner
+
+        from chartbook.cli import main
+
+        shards = clone / "_data" / "shards"
+        shards.mkdir(parents=True)
+        snapshot.restore(clone, ["file/embeddings", "parts"], store=store)
+        _ended_while_put_in_place(clone, store, monkeypatch, "file/shards", 3)
+        result = CliRunner().invoke(main, ["run", "--check", "--project-dir", str(clone)], env={"CHARTBOOK_STORE": str(store.root)})
+        assert "where a `chartbook restore` was cut short, or is running now" in result.output, result.output
+        manifest = clone / "chartbook.toml"
+        manifest.write_text(manifest.read_text(encoding="utf-8") + '\n[scripts]\nbuild = "echo built"\n', encoding="utf-8", newline="\n")
+        _git(clone, "commit", "--quiet", "-am", "A build")
+        result = CliRunner().invoke(main, ["run", "--project-dir", str(clone)], env={"CHARTBOOK_STORE": str(store.root)})
+        assert result.exit_code != 0
+        assert "file/shards is kept, and a `chartbook restore` of it was cut short, or is running now" in result.output, result.output
+        assert "Nothing was built." in result.output
+
+    def test_an_end_asked_for_as_its_files_are_put_in_place_waits_for_the_last(self, clone, store, monkeypatch):
+        """SIGTERM, or SIGHUP when the terminal closes, is held as Ctrl-C is, and passed on once every file is there."""
+        import signal
+        import sys
+        import threading
+
+        if sys.platform == "win32" or threading.current_thread() is not threading.main_thread():
+            pytest.skip("a signal is sent to this process and taken by a handler only on POSIX, in the main thread")
+
+        def ended(number, frame):
+            raise _Ended()
+
+        before = signal.signal(signal.SIGTERM, ended)
+        try:
+            parts = clone / "_data" / "parts"
+            parts.mkdir(parents=True)
+            (parts / "notes.txt").write_bytes(b"mine")
+            real, calls = snapshot._put_in_place, [0]
+
+            def ended_part_way(temporary, target):
+                calls[0] += 1
+                if calls[0] == 2:
+                    os.kill(os.getpid(), signal.SIGTERM)
+                return real(temporary, target)
+
+            monkeypatch.setattr(snapshot, "_put_in_place", ended_part_way)
+            with pytest.raises(_Ended):
+                snapshot.restore(clone, ["parts"], store=store)
+            monkeypatch.undo()
+            assert signal.getsignal(signal.SIGTERM) is ended
+        finally:
+            signal.signal(signal.SIGTERM, before)
+        assert _files_under(parts) == {**PARTS, "notes.txt": b"mine"} and _arriving_left(clone) == []
+
+
+class TestAudit23TheRestoreThatLosesIsToldItIsOnDisk:
+    """A second restore of a folder at once said it had put the folder back, where the first had put it in place and the second put nothing there."""
+
+    @pytest.mark.parametrize("name, there", [("file/shards", False), ("file/shards", True), ("parts", True)],
+                             ids=["folder-staged", "folder-that-is-there", "glob"])
+    def test_the_one_that_put_nothing_there_says_it_is_on_disk(self, clone, store, monkeypatch, name, there):
+        declared = {"file/shards": "./_data/shards", "parts": "./_data/parts/**/*.parquet"}[name]
+        if there:
+            (clone / "_data" / ("shards" if name == "file/shards" else "parts")).mkdir(parents=True)
+        copying = "_copy_to_arriving" if there else "_copy_staged"  # a file beside where it goes, or into the staged folder
+        real = getattr(snapshot, copying)
+        calls, between = [0], []
+
+        def with_a_second_restore_part_way(source, target):
+            calls[0] += 1
+            if calls[0] == 2 and not between:
+                between.append(None)  # the second one's own copies pass through here, and start no third
+                between.append(snapshot.restore(clone, [name], store=store))
+            return real(source, target)
+
+        monkeypatch.setattr(snapshot, copying, with_a_second_restore_part_way)
+        first = snapshot.restore(clone, [name], store=store)
+        monkeypatch.undo()
+        assert [put for put, *_ in between[1].put_back] == [name]
+        assert first.put_back == [] and first.left == [(name, f"on disk at {declared}; nothing is written over")]
+        assert _arriving_left(clone) == []
+
+
+class TestAudit23AStagedFolderIsWrittenStraight:
+    """Inside the folder a restore stages a folder in, which is its own, each file still went through a temporary, a hard link and an unlink: a version laid out for the catalog, and a restore of thousands of shards, took twice as long."""
+
+    def test_only_the_staging_folder_has_a_name_of_its_own(self, clone, store, monkeypatch):
+        real, drawn = snapshot._arriving, []
+
+        def counted(target):
+            drawn.append(target)
+            return real(target)
+
+        monkeypatch.setattr(snapshot, "_arriving", counted)
+        said = snapshot.restore(clone, ["file/shards"], store=store)
+        monkeypatch.undo()
+        assert [name for name, *_ in said.put_back] == ["file/shards"]
+        assert drawn == [clone / "_data" / "shards"]
+        assert _files_under(clone / "_data" / "shards") == SHARDS and _arriving_left(clone) == []
+
+    def test_a_version_laid_out_makes_no_second_name_for_a_folders_files(self, clone, store, monkeypatch, tmp_path):
+        linked = []
+        real = os.link
+
+        def noted(source, target, *args, **kwargs):
+            linked.append(Path(target))
+            return real(source, target, *args, **kwargs)
+
+        taken = snapshot.history(clone, store)[-1]
+        monkeypatch.setattr(os, "link", noted)
+        laid = snapshot.materialize(taken, tmp_path / "version", store=store)
+        monkeypatch.undo()
+        assert {"file/shards", "parts"} <= {ref.split(":")[-1] for ref in laid.assets}
+        assert _files_under(tmp_path / "version" / "_data" / "shards") == SHARDS
+        assert not [path for path in linked if hashing.under_arriving(path, tmp_path)]  # none into a staged folder
+
+    def test_a_staged_copy_interrupted_leaves_nothing(self, clone, store, monkeypatch):
+        _interrupted_at(monkeypatch, 2)
+        with pytest.raises(KeyboardInterrupt):
+            snapshot.restore(clone, ["file/shards"], store=store)
+        monkeypatch.undo()
+        assert not (clone / "_data" / "shards").exists() and _arriving_left(clone) == []
+
+
+class TestAudit23InterruptedTwiceJustAfterAFileIsPutInPlace:
+    """Ctrl-C a second time just after a file was put in place, before the step had said so, left that file: it was not among those taken back."""
+
+    def test_none_stays(self, clone, store, monkeypatch):
+        parts = clone / "_data" / "parts"
+        parts.mkdir(parents=True)
+        (parts / "notes.txt").write_bytes(b"mine")
+        real, seen = snapshot._put_in_place, []
+
+        def interrupted_just_after(temporary, target):
+            done = real(temporary, target)
+            if target not in seen:
+                seen.append(target)
+                if len(seen) in (2, 3):
+                    raise KeyboardInterrupt()  # the second and the third file are there, and this step has not said so
+            return done
+
+        monkeypatch.setattr(snapshot, "_put_in_place", interrupted_just_after)
+        with pytest.raises(KeyboardInterrupt):
+            snapshot.restore(clone, ["parts"], store=store)
+        monkeypatch.undo()
+        assert _files_under(parts) == {"notes.txt": b"mine"} and _arriving_left(clone) == []
+
+    def test_once_the_asset_is_whole(self, clone, store, monkeypatch):
+        parts = clone / "_data" / "parts"
+        parts.mkdir(parents=True)
+        real, seen = snapshot._put_in_place, []
+
+        def interrupted_just_after(temporary, target):
+            done = real(temporary, target)
+            if target not in seen:
+                seen.append(target)
+                if len(seen) == 2:
+                    raise KeyboardInterrupt()
+            return done
+
+        monkeypatch.setattr(snapshot, "_put_in_place", interrupted_just_after)
+        with pytest.raises(KeyboardInterrupt):
+            snapshot.restore(clone, ["parts"], store=store)
+        monkeypatch.undo()
+        assert _files_under(parts) == PARTS and _arriving_left(clone) == []

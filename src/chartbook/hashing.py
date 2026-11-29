@@ -69,11 +69,11 @@ IGNORED_NAMES = frozenset({".ds_store", "thumbs.db", "desktop.ini"})
 IGNORED_PREFIX = "._"
 
 #: How ``chartbook restore`` names a file, or a folder, while it is writing it, beside where it goes
-#: (:func:`chartbook.snapshot._arriving`): this, a mark of the machine, the process's number and a
-#: few letters drawn at random, so that each restore's is its own. Never part of an asset, and never
+#: (:func:`chartbook.snapshot._arriving`): this, a mark of the machine, the process's number and
+#: twelve hex digits drawn at random, so that each restore's is its own. Never part of an asset, and never
 #: a change in a pipeline's folder (:func:`is_arriving`).
 ARRIVING_PREFIX = ".cb-restoring-"
-_ARRIVING_NAME = re.compile(r"\.cb-restoring-(?P<machine>[0-9a-f]{6})-(?P<process>[0-9a-z]{1,13})-[0-9a-z]{4}\Z")
+_ARRIVING_NAME = re.compile(r"\.cb-restoring-(?P<machine>[0-9a-f]{6})-(?P<process>[0-9a-z]{1,13})-[0-9a-f]{12}\Z")
 
 _CHUNK_SIZE = 1024 * 1024
 _GLOB_CHARACTERS = frozenset("*?[")
@@ -102,7 +102,7 @@ def arriving_parts(name: Union[str, Path]) -> Optional[tuple[str, int]]:
 
     The whole name is asked, and its form is one nobody gives a file of
     their own (:data:`ARRIVING_PREFIX`, six hex digits, the process's
-    number in base 36, four letters or digits).
+    number in base 36, twelve hex digits).
     """
     found = _ARRIVING_NAME.match(os.path.basename(str(name)))
     if found is None:
@@ -482,6 +482,52 @@ def find_files(path: Union[str, Path]) -> Optional[PathFiles]:
         return PathFiles(Path(text), tuple(directory_files(text)), single=False)
     if os.path.isfile(text):
         return PathFiles(Path(text).parent, (Path(text),), single=True)
+    return None
+
+
+def cut_short(path: Union[str, Path]) -> Optional[Path]:
+    """What ``chartbook restore`` is still writing, or left when it was cut short, where a declared ``path``'s files go: the first found, or None.
+
+    A folder's files, or a glob's, are put in place one after another, and
+    a restore killed between two (a kill, the power, a closed terminal)
+    leaves some of them with its temporaries beside them
+    (:func:`is_arriving`). So a folder that holds one anywhere inside it,
+    and a folder a glob's files could be in that holds one, is not the
+    whole asset, whatever files are there. That may name another asset's
+    temporary where two share a folder: the next restore removes it, or
+    says whose it is. A single file is put in place in one step, so there
+    is none for it.
+
+    :param path: An absolute path, as :func:`find_files` takes it.
+    """
+    text = str(path)
+    if is_pattern(text):
+        _, pattern = split_glob(text)
+        folders, last = os.path.split(pattern)
+        if "**" in last:
+            folders = os.path.join(folders, "**")
+        for match in sorted(glob.glob(os.path.join(folders, glob.escape(ARRIVING_PREFIX) + "*"), recursive=True)):
+            if is_arriving(match):
+                return Path(match)
+        return None
+    if not os.path.isdir(text):
+        return None
+    pending = [text]
+    while pending:
+        here = pending.pop()
+        try:
+            with os.scandir(here) as listing:
+                entries = sorted(listing, key=lambda entry: entry.name)
+        except OSError:
+            continue
+        for entry in entries:
+            if is_arriving(entry.name):
+                return Path(entry.path)
+            try:
+                if entry.is_dir(follow_symlinks=False):
+                    pending.append(entry.path)
+            except OSError:
+                pass
     return None
 
 
