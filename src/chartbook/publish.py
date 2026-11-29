@@ -71,8 +71,9 @@ def _staged_before(target: Path, in_project: bool) -> bool:
 def refuse_a_publish_dir_in_the_way(publish_dir: Path, base_dir: Path) -> bool:
     """Refuse to stage where staging would write over the project's own files, before anything is written.
 
-    Staging writes a ``dodo.py`` that stands in for the project's and a
-    revised ``chartbook.toml``, besides the files it copies. So the folder
+    Staging writes a revised ``chartbook.toml``, and a ``dodo.py`` that
+    stands in for the project's where it has one, besides the files it
+    copies. So the folder
     it stages into is never the project's folder, nor one that holds it;
     and inside the project it is a folder that is not there yet, an empty
     one, or one an earlier publish staged into (it holds the publish's
@@ -143,7 +144,8 @@ def create_dodo_file_with_mod_date(date, dodo_path, publish_dir):
 
     :param date: The desired modification date for the file.
     :type date: datetime.datetime
-    :param dodo_path: The path to the original dodo file to reference in the content.
+    :param dodo_path: The path of the original dodo file, relative to the project, to
+        reference in the content: never a path of the publisher's disk.
     :type dodo_path: str
     :param publish_dir: The directory where the 'dodo.py' file will be created.
     :type publish_dir: str
@@ -156,7 +158,7 @@ def create_dodo_file_with_mod_date(date, dodo_path, publish_dir):
 
     ```python
     mod_date = datetime.datetime(2023, 11, 20, 14, 0)  # Example date
-    create_dodo_file_with_mod_date(mod_date, "path/to/original/dodo.py", "_output/to_be_published")
+    create_dodo_file_with_mod_date(mod_date, "dodo.py", "_output/to_be_published")
     ```
     """
 
@@ -309,14 +311,18 @@ def copy_publishable_pipeline_files(manifest, base_dir, publish_dir, verbose=Fal
     )
     copy_according_to_plan(pipeline_publishing_plan, mkdir=True, verbose=verbose)
 
-    src_modification_date = find_latest_source_modification(base_dir=base_dir)
-    create_dodo_file_with_mod_date(
-        src_modification_date,
-        dodo_path=base_dir / "dodo.py",
-        publish_dir=publish_dir,
-    )
-    if verbose:
-        print(f"Copied to {publish_dir}/dodo.py")
+    # A dodo.py stands in for the project's own, where it has one, and names
+    # it as the project does: whoever is given the folder has no use for the
+    # path of the publisher's disk
+    if (Path(base_dir) / "dodo.py").is_file():
+        src_modification_date = find_latest_source_modification(base_dir=base_dir)
+        create_dodo_file_with_mod_date(
+            src_modification_date,
+            dodo_path="dodo.py",
+            publish_dir=publish_dir,
+        )
+        if verbose:
+            print(f"Wrote {publish_dir}/dodo.py, which stands in for the project's own")
 
 
 def revise_published_chartbook_toml(publish_dir: Path, base_dir: Path):

@@ -243,3 +243,41 @@ class TestAudit28ASecondPublishEmptiesTheFolderTheFirstStaged:
         assert "the next publish into that folder empties it first" in " ".join(page.split())
         shown = " ".join(CliRunner().invoke(main, ["publish", "--help"], terminal_width=200).output.split())
         assert "A folder an earlier publish staged into is emptied first." in shown
+
+
+class TestAudit28TheStandInDodoNamesNoPathOfThePublishersDisk:
+    """The stand-in dodo.py wrote the absolute path of the publisher's dodo.py, and was written
+    where the project had none."""
+
+    def test_it_names_the_project_s_dodo_py_as_the_project_does(self, tmp_path):
+        from chartbook.publish import publish_pipeline
+
+        project = _project_with_every_kind(tmp_path)
+        staged = tmp_path / "staged"
+        publish_pipeline(publish_dir=staged, base_dir=project)
+        text = (staged / "dodo.py").read_text(encoding="utf-8")
+        assert text.startswith("## Contents censored.")
+        assert text.rstrip().endswith("See original file here: dodo.py")
+        assert str(tmp_path) not in text and str(tmp_path.resolve()) not in text
+
+    def test_none_is_written_where_the_project_has_none_and_the_folder_is_still_known(self, tmp_path, monkeypatch):
+        from click.testing import CliRunner
+
+        from chartbook.cli import main
+
+        project = _project_with_every_kind(tmp_path, dodo=False)
+        _set_notebook(project, True)
+        monkeypatch.chdir(project)
+        staged = project / "_output" / "to_be_published"
+        assert CliRunner().invoke(main, ["publish"]).exit_code == 0
+        assert not (staged / "dodo.py").exists()
+        _set_notebook(project, False)
+        result = CliRunner().invoke(main, ["publish"])
+        assert result.exit_code == 0, result.output
+        assert not (staged / "notebooks").exists()
+
+    def test_the_reference_says_so(self):
+        from pathlib import Path
+
+        page = (Path(__file__).parent.parent / "docs_src" / "reference" / "cli.md").read_text(encoding="utf-8")
+        assert "where the project has a `dodo.py`, a `dodo.py` that stands in for it" in " ".join(page.split())
