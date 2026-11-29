@@ -505,3 +505,105 @@ class TestTwoNamesThatOnlyLetterCaseTellsApart:
         assert result.exit_code != 0, result.output
         assert "acme/prod cannot have a snapshot: chartbook.toml: [dataframes.Rates] and [dataframes.rates] are two dataframes" in said
         assert said.endswith("Rename one of them. Nothing was built.") and not (directory / "built.txt").exists()
+
+
+class TestTwoFootersThatPolarsTellsApart:
+    """Found by a review of the fix above: the reader was not asked about a file whose Arrow columns, as pyarrow
+    gives them, were the first file's, and polars types two such files apart in two cases. The categories of a
+    polars ``Enum`` are in its field's metadata, and a file with other categories is refused; ``date64`` is read
+    back by pyarrow as the ``date32`` parquet holds, and by polars as a time in milliseconds. Each had a rows hash
+    though the reader refuses the table. Two footers are alike only where polars has nothing to tell them apart by."""
+
+    def _enums(self, later: list) -> list:
+        return [
+            pl.DataFrame({"s": pl.Series(["a", "b"], dtype=pl.Enum(["a", "b"]))}),
+            pl.DataFrame({"s": pl.Series(["a", later[-1]], dtype=pl.Enum(later))}),
+        ]
+
+    def _dates(self, kinds: list) -> list:
+        return [pa.table({"t": pa.array([dt.date(2020 + place, 1, 1)], kind)}) for place, kind in enumerate(kinds)]
+
+    @pytest.mark.parametrize("under", ["f{}.parquet", "k={}/part.parquet"])
+    def test_an_enum_with_other_categories_in_a_later_file(self, tmp_path, under):
+        folder = _written(tmp_path / "t", self._enums(["a", "b", "c"]), under)
+        with pytest.raises(pl.exceptions.PolarsError, match="Enum"):
+            _reader(folder)
+        for path in (folder, folder / "**" / "*.parquet"):
+            with pytest.raises(rowhash.NotHashed, match=rf"refuses {under.format(1)} beside it \(data type mismatch for column s"):
+                rowhash.hash_rows(Table(str(path)))
+
+    @pytest.mark.parametrize("kinds", [[pa.date32(), pa.date64()], [pa.date64(), pa.date32()]])
+    def test_a_date_of_days_beside_one_of_milliseconds(self, tmp_path, kinds):
+        folder = _written(tmp_path / "t", self._dates(kinds))
+        with pytest.raises(pl.exceptions.PolarsError, match="data type mismatch for column t"):
+            _reader(folder)
+        for date_col in (None, "t"):
+            said = rowhash.fields_of(Table(str(folder)), date_col)
+            assert "rows" not in said and "refuses f1.parquet beside it (data type mismatch for column t" in said["not_hashed"]
+
+    def test_files_that_say_the_same_of_such_columns_are_read_and_not_asked_about(self, tmp_path, monkeypatch):
+        asked = []
+        scan = formats.scan
+
+        def counted(path, *arguments, **options):
+            if options.get("files"):
+                asked.append(tuple(Path(file).name for file in options["files"]))
+            return scan(path, *arguments, **options)
+
+        monkeypatch.setattr(formats, "scan", counted)
+        for name, frames in (
+            ("enums", self._enums(["a", "b"])),
+            ("days", self._dates([pa.date32(), pa.date32()])),
+            ("milliseconds", self._dates([pa.date64(), pa.date64()])),
+        ):
+            folder = _written(tmp_path / name, frames)
+            whole = _reader(folder)
+            assert rowhash.hash_rows(Table(str(folder))).rows == {rowhash.ALL: rowhash.hash_frame(whole)}, name
+        assert asked == []
+
+    def test_what_pandas_notes_of_each_files_own_index_is_no_column(self, tmp_path, monkeypatch):
+        """pandas writes each file's index into the schema's own metadata, its length too, so the Arrow schema a
+        footer keeps differs from file to file in a table pandas wrote a part at a time. That is said of no column:
+        such files are alike, and the reader is asked about none of them, however many there are."""
+        import pandas as pd
+
+        for place, rows in enumerate((3, 5, 4, 7)):
+            file = tmp_path / "t" / f"f{place}.parquet"
+            file.parent.mkdir(parents=True, exist_ok=True)
+            pd.DataFrame({"x": list(range(rows)), "s": ["a"] * rows}).to_parquet(file)
+        footers = [pq.read_metadata(file) for file in sorted((tmp_path / "t").iterdir())]
+        assert len({footer.metadata[b"ARROW:schema"] for footer in footers}) > 1  # the footers do differ
+        assert all(rowhash._columns_alike(rowhash._Columns(footers[0]), rowhash._Columns(footer)) for footer in footers)
+        asked = []
+        scan = formats.scan
+
+        def counted(path, *arguments, **options):
+            asked.extend([options["files"]] if options.get("files") else [])
+            return scan(path, *arguments, **options)
+
+        monkeypatch.setattr(formats, "scan", counted)
+        assert rowhash.hash_rows(Table(str(tmp_path / "t"))).row_count == 19 and asked == []
+
+    def test_two_footers_are_alike_only_where_nothing_a_column_is_typed_by_differs(self, tmp_path):
+        def footer(table: pa.Table, name: str):
+            pq.write_table(table, tmp_path / name)
+            return rowhash._Columns(pq.read_metadata(tmp_path / name))
+
+        plain = pa.table({"x": pa.array([1], pa.int64())})
+        one = footer(plain, "one.parquet")
+        assert rowhash._columns_alike(one, footer(plain, "same.parquet"))
+        # What is said of the schema as a whole is no column's
+        assert rowhash._columns_alike(one, footer(plain.replace_schema_metadata({"written_by": "somebody"}), "noted.parquet"))
+        # What is said of a field is: polars reads an Enum's categories there
+        marked = pa.table({"x": pa.array([1], pa.int64())}).cast(pa.schema([pa.field("x", pa.int64(), metadata={"a": "b"})]))
+        assert not rowhash._columns_alike(one, footer(marked, "marked.parquet"))
+        # Another type, another name, another order, a column more
+        assert not rowhash._columns_alike(one, footer(pa.table({"x": pa.array([1], pa.int32())}), "narrow.parquet"))
+        assert not rowhash._columns_alike(one, footer(pa.table({"y": pa.array([1], pa.int64())}), "named.parquet"))
+        two = footer(pa.table({"x": [1], "y": [2]}), "two.parquet")
+        assert not rowhash._columns_alike(two, footer(pa.table({"y": [2], "x": [1]}), "turned.parquet")) and not rowhash._columns_alike(one, two)
+        # A footer with no Arrow schema kept beside one that has it: not said to be alike, and the reader is asked
+        pq.write_table(plain, tmp_path / "bare.parquet", store_schema=False)
+        bare = rowhash._Columns(pq.read_metadata(tmp_path / "bare.parquet"))
+        assert bare.kept is None and not rowhash._columns_alike(one, bare) and rowhash._columns_alike(bare, bare)
+        assert rowhash.hash_rows(Table(str(_written(tmp_path / "mixed", [plain, plain])))).row_count == 2

@@ -1289,7 +1289,11 @@ What was learned about reading, from the prototype:
   refuses beside the first, in the reader's words. The reader is asked, of the two files
   together, once for each set of columns a table's footers show, and never of a table whose
   files all say the first one's columns; which types it reads together is polars' own rule, and
-  is not written a second time. A snapshot of such a table is still made, of its bytes, as one
+  is not written a second time. Two footers say the same columns only where polars has nothing
+  to type them apart by: the same parquet columns, and the same Arrow schema kept beside them,
+  each field's own metadata included. *(Found by a review of the fix: the Arrow types pyarrow
+  gives a file were compared, which are one for `date32` and `date64`, where polars reads a date
+  and a time in milliseconds, and which leave out the categories of a polars `Enum`.)* A snapshot of such a table is still made, of its bytes, as one
   is of any file that is no table: whether it should stop there, as it does for a table it
   cannot read out of a DuckDB file, is not decided.
 - **A parquet file written so that it cannot be read a little at a time:** pages and

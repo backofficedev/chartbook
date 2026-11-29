@@ -798,6 +798,15 @@ class Table:
         it meets. A file with no rows is not asked about: the reader
         passes over it, whatever its columns.
 
+        Two footers say the same columns where polars has nothing to tell
+        them apart by (:func:`_columns_alike`): the same parquet columns,
+        and the same Arrow schema kept beside them, each field's own
+        metadata included. The Arrow types pyarrow gives a file's columns
+        are not enough: it reads ``date64`` back as the ``date32`` parquet
+        holds, and polars as a time in milliseconds; and the categories
+        of a polars ``Enum`` are in its field's metadata, where polars
+        reads them and refuses a file whose categories are others.
+
         A column the first file has and this one has not is another
         matter: whether the reader fills it with nulls or refuses the file
         is told by how it reads the table as a whole (it fills one where
@@ -836,7 +845,7 @@ class Table:
                 return error
             return None
 
-        def held(stored) -> None:
+        def held(stored, footer) -> None:
             import pyarrow.parquet as pq
 
             from chartbook import formats
@@ -844,10 +853,11 @@ class Table:
             pl = _polars()
             if not self._read_together:
                 try:
-                    self._read_together.append(pq.read_schema(str(first)))
+                    self._read_together.append(_Columns(pq.read_metadata(str(first))))
                 except Exception:  # noqa: BLE001 - a first file that is not read: the reader says so, below
                     self._read_together.append(None)
-            if any(known is not None and stored.equals(known, check_metadata=False) for known in self._read_together):
+            columns = _Columns(footer)
+            if any(known is not None and _columns_alike(columns, known) for known in self._read_together):
                 return
             error = asked(
                 lambda: formats.scan(
@@ -858,7 +868,7 @@ class Table:
                 raise refused(error) from None
             # A column of the first file's that this one has not: as the table is read
             like = self._read_together[0]
-            lacking = frozenset(name for name in (like.names if like is not None else ()) if name not in stored.names)
+            lacking = frozenset(name for name in (like.names() if like is not None else ()) if name not in stored.names)
             if lacking or error is not None:
                 if lacking not in self._filled:
                     table = self.schema().names()
@@ -871,7 +881,7 @@ class Table:
                     )
                 if self._filled[lacking] is not None:
                     raise refused(self._filled[lacking]) from None
-            self._read_together.append(stored)
+            self._read_together.append(columns)
 
         return held
 
@@ -1037,6 +1047,60 @@ def _this_machines(error: BaseException) -> Optional[BaseException]:
                 return error
         error, seen = error.__cause__ or error.__context__, seen + 1
     return None
+
+
+#: The key a parquet file's footer keeps the Arrow schema it was written from under.
+_ARROW_SCHEMA = b"ARROW:schema"
+
+
+class _Columns:
+    """What a parquet file's footer says of its columns, as far as polars reads them: the parquet columns, and the Arrow schema kept beside them (:func:`_columns_alike`)."""
+
+    __slots__ = ("parquet", "kept", "_arrow")
+
+    def __init__(self, footer):
+        self.parquet = footer.schema
+        self.kept = (footer.metadata or {}).get(_ARROW_SCHEMA)
+        self._arrow = None
+
+    def arrow(self):
+        """The Arrow schema the file was written from, without what is said of the schema as a whole, which is no column's (pandas writes a file's own index there, its length too); None if it cannot be read."""
+        if self._arrow is None:
+            import base64
+
+            import pyarrow as pa
+
+            try:
+                self._arrow = pa.ipc.read_schema(pa.BufferReader(base64.b64decode(self.kept))).remove_metadata()
+            except Exception:  # noqa: BLE001 - not a schema: polars makes of it what it will, and is asked
+                self._arrow = False
+        return self._arrow or None
+
+    def names(self) -> list:
+        """The names of its columns."""
+        return list(self.parquet.to_arrow_schema().names)
+
+
+def _columns_alike(one: _Columns, other: _Columns) -> bool:
+    """Whether two parquet files' footers say the same columns to polars: nothing in them that polars types a column by differs.
+
+    Polars types a file's columns by its parquet columns and by the Arrow
+    schema its writer kept in the footer, where there is one: that is
+    where ``date64``, a category and the categories of an ``Enum`` are
+    said, the last in the field's own metadata. So two footers are alike
+    where the parquet columns are the same, in the same order, and the
+    kept schemas are the same bytes, or the same fields with the same
+    metadata. Anything else is not said to differ: the reader is asked
+    (:meth:`Table._beside`).
+    """
+    if not one.parquet.equals(other.parquet):
+        return False
+    if one.kept == other.kept:
+        return True
+    if one.kept is None or other.kept is None:
+        return False
+    mine, theirs = one.arrow(), other.arrow()
+    return mine is not None and theirs is not None and mine.equals(theirs, check_metadata=True)
 
 
 def _file_said(file, root, names: Optional[dict] = None) -> str:
@@ -1655,9 +1719,9 @@ def _a_little_at_a_time(batch) -> Iterator:
 def _parquet_batches(file, target, added, beside=None) -> Iterator:
     """One parquet file's rows as Arrow record batches of the *target* schema, a few megabytes at a time; *added* is a frame of one row whose columns go on every row.
 
-    *beside* is given the file's own columns, as its footer says them,
-    before a row of it is read, and refuses a file the reader does not
-    read with the table's others (:meth:`Table._beside`).
+    *beside* is given the file's own columns and its footer, before a row
+    of it is read, and refuses a file the reader does not read with the
+    table's others (:meth:`Table._beside`).
 
     What reading a row group takes is told before it is read, from its
     page headers and its dictionaries (:func:`_read_plan`): how many rows
@@ -1697,7 +1761,7 @@ def _parquet_batches(file, target, added, beside=None) -> Iterator:
             constant = {name: plain.column(name)[0] for name in plain.column_names}
         stored = opened.schema_arrow
         if beside is not None:
-            beside(stored)
+            beside(stored, metadata)
         own = [name for name in target.names if name in stored.names and name not in constant]
         own_set = set(own)
 
