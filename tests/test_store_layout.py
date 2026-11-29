@@ -36,11 +36,16 @@ FIRST, SECOND, THIRD = "2026-11-16T09:15:00.000000Z", "2026-11-19T14:02:00.00000
 posix = pytest.mark.skipif(os.name == "nt", reason="the build script here is POSIX shell")
 
 
-def refusal(store) -> str:
-    """What a store of 0.5 says when it is asked to take or to let go of anything: the words of the design, exactly."""
+def refusal(store, named: str = "") -> str:
+    """What a store of 0.5 says when it is asked to take or to let go of anything: the words of the design, exactly.
+
+    :param named: The store's name in a catalog of several stores, where it
+        was reached by one: the command it prints then names it.
+    """
+    command = f"chartbook store migrate --store {named}" if named else "chartbook store migrate"
     return (
         f"The store at {store} has the layout of ChartBook 0.5, which this ChartBook reads and does not write. "
-        f"`chartbook store migrate` moves it to this version's; an earlier ChartBook will not read it afterwards."
+        f"`{command}` moves it to this version's; an earlier ChartBook will not read it afterwards."
     )
 
 
@@ -1172,7 +1177,7 @@ class TestAStoreOf05IsNotWritten:
         before = _tree(old.root)
         result = CliRunner().invoke(main, ["snapshot", "--as-is", "--project-dir", str(rates)])
         assert result.exit_code == 1
-        assert result.output.splitlines() == [f"Error: {refusal(old)}"]
+        assert result.output.splitlines() == [f"Error: {refusal(old, 'old')}"]  # one of two stores: the command names it
         assert _tree(old.root) == before and list(new.iterdir()) == []
 
     def test_nothing_moves_out_of_it_or_into_it(self, of_0_5, rates, work, monkeypatch):
@@ -1191,11 +1196,11 @@ class TestAStoreOf05IsNotWritten:
         before = _tree(old.root)
         with pytest.raises(EarlierLayoutError) as out:
             move("acme/rates", Stores.configured(catalog), "new")
-        assert str(out.value) == refusal(old)
+        assert str(out.value) == refusal(old, "old")
         assert _tree(old.root) == before and list(new.root.iterdir()) == []  # found out before anything was copied
         with pytest.raises(EarlierLayoutError) as dry:
             move("acme/rates", Stores.configured(catalog), "new", dry_run=True)
-        assert str(dry.value) == refusal(old)
+        assert str(dry.value) == refusal(old, "old")
         # A copy leaves the store as it is, so it is made: complete, where it goes
         count, _ = move("acme/rates", Stores.configured(catalog), "new", keep=True, route=False)
         assert count == 1 and _tree(old.root) == before
@@ -1207,7 +1212,7 @@ class TestAStoreOf05IsNotWritten:
         held = _tree(new.root)
         with pytest.raises(EarlierLayoutError) as into:
             move("acme/rates", Stores.configured(catalog), "old")
-        assert str(into.value) == refusal(old)
+        assert str(into.value) == refusal(old, "old")
         assert _tree(old.root) == before and _tree(new.root) == held
 
     def test_store_import_into_it_stops_with_those_words(self, of_0_5, rates, work, monkeypatch):

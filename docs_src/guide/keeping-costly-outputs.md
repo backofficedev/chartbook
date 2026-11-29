@@ -51,8 +51,9 @@ embeddings: put back at ./_data/embeddings.parquet from the snapshot at 4f2a91c,
 
 With no argument, every kept asset that is not on disk is put back, from the pipeline's newest
 snapshot that holds it. Name an asset to put that one back, kept or not: `chartbook restore
-model/forecaster`. A file that is on disk is never written over. See {ref}`chartbook restore
-<chartbook-restore>`.
+model/forecaster`. A file that is on disk is never written over, and an asset arrives whole or not
+at all: stop the command part way (Ctrl-C) and nothing of the asset is at its path, so run it
+again. See {ref}`chartbook restore <chartbook-restore>`.
 
 ## The build stops before it remakes it
 

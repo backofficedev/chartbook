@@ -393,6 +393,24 @@ class StoreNotAvailableError(StoreError):
     """Raised for a store of a kind this version of ChartBook does not open, with why and what to do: a store in a bucket, withdrawn in 0.6 until it is brought to this version's layout."""
 
 
+#: The command that moves a store to this version's layout, where it needs no store named (:func:`migrate_command`).
+MIGRATE_COMMAND = "chartbook store migrate"
+
+
+def migrate_command(store: object = None) -> str:
+    """The command that moves *store* to this version's layout, as a message prints it, to be pasted.
+
+    ``chartbook store migrate``; and ``chartbook store migrate --store
+    NAME`` for a store reached by its name in a catalog of several stores
+    (:attr:`Store.catalog_name`), where the bare command cannot tell
+    which one is meant and says only to select one. With one store, or
+    the store ``CHARTBOOK_STORE`` names, the bare command is the one that
+    works.
+    """
+    name = getattr(store, "catalog_name", None)
+    return f"{MIGRATE_COMMAND} --store {name}" if isinstance(name, str) and name else MIGRATE_COMMAND
+
+
 class EarlierLayoutError(StoreError):
     """Raised when a store laid out as ChartBook 0.5 laid one out is asked to take a snapshot or an object, or to let go of anything.
 
@@ -408,7 +426,7 @@ class EarlierLayoutError(StoreError):
         self.store = str(store)
         super().__init__(
             f"The store at {self.store} has the layout of ChartBook 0.5, which this ChartBook reads and does not "
-            f"write. `chartbook store migrate` moves it to this version's; an earlier ChartBook will not read it "
+            f"write. `{migrate_command(store)}` moves it to this version's; an earlier ChartBook will not read it "
             f"afterwards."
         )
 
@@ -1357,6 +1375,11 @@ class Store(abc.ABC):
     one every install has; :class:`chartbook.stores.s3.S3Store` is a
     bucket, which this version does not open (:func:`store_for_url`).
     """
+
+    #: The store's name in a catalog of several stores, where it was reached by one
+    #: (:meth:`chartbook.multi_store.Stores.configured`); None for the only store there is. A message
+    #: that names a command for this store names it with ``--store`` (:func:`migrate_command`).
+    catalog_name: Optional[str] = None
 
     @abc.abstractmethod
     def begin(
@@ -2909,7 +2932,7 @@ class FolderStore(Store):
         if os.path.isfile(self.root / OWN_DIR / "move-to-v3.jsonl"):
             from chartbook.migrate_0_5 import cut_short_said
 
-            raise StoreError(cut_short_said(self.root))
+            raise StoreError(cut_short_said(self.root, migrate_command(self)))
         marker = self.root / MARKER_FILE
         try:
             schema = _read_marker(marker)
@@ -2929,7 +2952,7 @@ class FolderStore(Store):
                     f"version lays them out under {V3_LAYOUT.pipelines}/ ({self._shown(both[1])}). It is neither read nor "
                     f"written as it is. If the store, or a move of it to this version's layout, may still be arriving by a "
                     f"sync, wait for the sync to finish. If its store.json is lost for good, put one back that holds "
-                    f"{json.dumps({'schema': SCHEMA})}. Then run `chartbook store migrate`, which goes on from the folders "
+                    f"{json.dumps({'schema': SCHEMA})}. Then run `{migrate_command(self)}`, which goes on from the folders "
                     f"as they are."
                 )
             if v2_found is not None and v3_found is not None:
@@ -2939,7 +2962,7 @@ class FolderStore(Store):
                     f"version lays them out under {V3_LAYOUT.pipelines}/ ({self._shown(v3_found)}). It is neither read nor "
                     f"written as it is. If the store, or a move of it to this version's layout, may still be arriving by a "
                     f"sync, wait for the sync to finish. If its store.json is lost for good, put one back that holds "
-                    f"{json.dumps({'schema': SCHEMA})}. Then run `chartbook store migrate`, which goes on from the folders "
+                    f"{json.dumps({'schema': SCHEMA})}. Then run `{migrate_command(self)}`, which goes on from the folders "
                     f"as they are."
                 )
             if not create:
@@ -2948,8 +2971,8 @@ class FolderStore(Store):
                 raise StoreError(
                     f"The store at {self} has no store.json, and holds the folders of a store of ChartBook 0.2 "
                     f"(objects/, snapshots/): its store.json has not arrived (a sync that has not finished), or was "
-                    f"removed. Nothing is written to it. Wait for the sync; if store.json is gone, run `chartbook "
-                    f"store migrate` once every machine that uses it has ChartBook 0.3."
+                    f"removed. Nothing is written to it. Wait for the sync; if store.json is gone, run "
+                    f"`{migrate_command(self)}` once every machine that uses it has ChartBook 0.3."
                 )
             if holds_v2(self.root):
                 # A store of 0.5 whose store.json has not arrived, or was removed: no store is made over
@@ -3007,7 +3030,7 @@ class FolderStore(Store):
                     f"The store at {self} has this version's layout, and at its top what ChartBook 0.5 keeps there "
                     f"({', '.join(name + '/' for name in old)}): a machine that had not been brought the move wrote it, or "
                     f"a move on another machine is still arriving by a sync. It is neither read nor written as it is. If "
-                    f"a move may still be arriving, wait for the sync to finish. Then run `chartbook store migrate`, "
+                    f"a move may still be arriving, wait for the sync to finish. Then run `{migrate_command(self)}`, "
                     f"which moves it in."
                 )
         # A store.json of 0.5 over this layout's own trees, which it would have passed over without a word: a move
@@ -3021,8 +3044,8 @@ class FolderStore(Store):
                 f"The store at {self} has a store.json that says {SCHEMA!r}, the layout of ChartBook 0.5, and folders "
                 f"laid out as this version lays them out ({self._shown(found)}): a move to this version's layout that was "
                 f"cut short, or one on another machine that a sync is still bringing. It is neither read nor written as "
-                f"it is. If a move may still be arriving by a sync, wait for the sync to finish. Then run `chartbook "
-                f"store migrate`, which goes on from the folders as they are."
+                f"it is. If a move may still be arriving by a sync, wait for the sync to finish. Then run "
+                f"`{migrate_command(self)}`, which goes on from the folders as they are."
             )
         self._layout, self._layout_checked = layout, True
 
@@ -3598,7 +3621,7 @@ class FolderStore(Store):
             raise StoreError(
                 f"The store at {self} has not finished moving to the layout of ChartBook 0.3: it holds the folders "
                 f"of a store of 0.2 (objects/, snapshots/), or the journal of a migrate cut short ({TMP_DIR}/"
-                f"{MIGRATE_JOURNAL}). Nothing is removed from it until it has. Run `chartbook store migrate`; if "
+                f"{MIGRATE_JOURNAL}). Nothing is removed from it until it has. Run `{migrate_command(self)}`; if "
                 f"another machine moved it, wait for the sync to bring the rest."
             )
 
