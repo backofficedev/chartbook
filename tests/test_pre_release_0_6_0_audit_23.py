@@ -864,3 +864,117 @@ class TestAudit23WhereADiskHasNoHardLinks:
         said = snapshot.restore(clone, ["file/embeddings"], store=store)
         assert said.put_back == [] and (data / "embeddings.bin").read_bytes() == b"my own work"
         assert _arriving_left(clone) == []
+
+
+class _Ended(BaseException):
+    """Stands in for a kill that nothing can hold (SIGKILL, the power): what was begun stays as it is."""
+
+
+def _ended_while_put_in_place(clone, store, monkeypatch, name: str, at: int) -> None:
+    """A restore of *name* into a folder that is there, ended as its *at*-th file is put in place: those before are there, the rest beside them under the names of a process that is gone."""
+    real, calls = snapshot._put_in_place, [0]
+
+    def ending(temporary, target):
+        calls[0] += 1
+        if calls[0] == at:
+            raise _Ended()
+        return real(temporary, target)
+
+    monkeypatch.setattr(snapshot, "_put_in_place", ending)
+    _killed(monkeypatch)
+    with pytest.raises(_Ended):
+        snapshot.restore(clone, [name], store=store)
+    monkeypatch.undo()
+    assert _as_left_by_the_dead(clone)
+
+
+class TestAudit23AFolderCutShortAsItsFilesArePutInPlace:
+    """A restore ended while a folder's files were being put in place left some of them, and restore, run, run --check and snapshot took the folder for the whole asset."""
+
+    def test_a_folder_is_not_on_disk_and_the_next_restore_finishes_it(self, clone, store, monkeypatch):
+        shards = clone / "_data" / "shards"
+        shards.mkdir(parents=True)
+        _ended_while_put_in_place(clone, store, monkeypatch, "file/shards", 3)
+        there = [file.name for file in hashing.directory_files(shards)]
+        assert len(there) == 2 and hashing.cut_short(shards) is not None
+        assert "file/shards" in [name for name, _, _ in run.kept_missing(clone, store)]
+        said = snapshot.restore(clone, store=store)
+        assert {name for name, *_ in said.put_back} == {"file/embeddings", "file/shards", "parts"}
+        assert _files_under(shards) == SHARDS and _arriving_left(clone) == []
+        assert run.kept_missing(clone, store) == [] and hashing.cut_short(shards) is None
+
+    def test_a_glob_is_not_on_disk_and_the_next_restore_finishes_it(self, clone, store, monkeypatch):
+        parts = clone / "_data" / "parts"
+        parts.mkdir(parents=True)
+        (parts / "notes.txt").write_bytes(b"mine")
+        _ended_while_put_in_place(clone, store, monkeypatch, "parts", 2)
+        assert hashing.find_files(clone / "_data" / "parts" / "**" / "*.parquet") is not None  # one of its three is there
+        assert hashing.cut_short(clone / "_data" / "parts" / "**" / "*.parquet") is not None
+        assert "parts" in [name for name, _, _ in run.kept_missing(clone, store)]
+        snapshot.restore(clone, ["parts"], store=store)
+        assert _files_under(parts) == {**PARTS, "notes.txt": b"mine"} and _arriving_left(clone) == []
+        assert hashing.cut_short(clone / "_data" / "parts" / "**" / "*.parquet") is None
+
+    def test_a_snapshot_does_not_record_the_files_that_are_there(self, clone, store, monkeypatch):
+        shards = clone / "_data" / "shards"
+        shards.mkdir(parents=True)
+        snapshot.restore(clone, ["file/embeddings"], store=store)
+        _ended_while_put_in_place(clone, store, monkeypatch, "file/shards", 3)
+        made = snapshot.make(clone, store=store)
+        assert not made.snapshot.assets["file/shards"].get("content_hash")
+        (why,) = [why for name, why in made.not_built if name.endswith("file/shards")]
+        assert "where a `chartbook restore` was cut short, or is running now" in why
+        assert "`chartbook restore` puts the rest back" in why
+
+    def test_run_stops_and_run_check_lists_it(self, clone, store, monkeypatch):
+        from click.testing import CliRunner
+
+        from chartbook.cli import main
+
+        shards = clone / "_data" / "shards"
+        shards.mkdir(parents=True)
+        snapshot.restore(clone, ["file/embeddings", "parts"], store=store)
+        _ended_while_put_in_place(clone, store, monkeypatch, "file/shards", 3)
+        result = CliRunner().invoke(main, ["run", "--check", "--project-dir", str(clone)], env={"CHARTBOOK_STORE": str(store.root)})
+        assert "where a `chartbook restore` was cut short, or is running now" in result.output, result.output
+        manifest = clone / "chartbook.toml"
+        manifest.write_text(manifest.read_text(encoding="utf-8") + '\n[scripts]\nbuild = "echo built"\n', encoding="utf-8", newline="\n")
+        _git(clone, "commit", "--quiet", "-am", "A build")
+        result = CliRunner().invoke(main, ["run", "--project-dir", str(clone)], env={"CHARTBOOK_STORE": str(store.root)})
+        assert result.exit_code != 0
+        assert "file/shards is kept, and a `chartbook restore` of it was cut short, or is running now" in result.output, result.output
+        assert "Nothing was built." in result.output
+
+    def test_an_end_asked_for_as_its_files_are_put_in_place_waits_for_the_last(self, clone, store, monkeypatch):
+        """SIGTERM, or SIGHUP when the terminal closes, is held as Ctrl-C is, and passed on once every file is there."""
+        import signal
+        import sys
+        import threading
+
+        if sys.platform == "win32" or threading.current_thread() is not threading.main_thread():
+            pytest.skip("a signal is sent to this process and taken by a handler only on POSIX, in the main thread")
+
+        def ended(number, frame):
+            raise _Ended()
+
+        before = signal.signal(signal.SIGTERM, ended)
+        try:
+            parts = clone / "_data" / "parts"
+            parts.mkdir(parents=True)
+            (parts / "notes.txt").write_bytes(b"mine")
+            real, calls = snapshot._put_in_place, [0]
+
+            def ended_part_way(temporary, target):
+                calls[0] += 1
+                if calls[0] == 2:
+                    os.kill(os.getpid(), signal.SIGTERM)
+                return real(temporary, target)
+
+            monkeypatch.setattr(snapshot, "_put_in_place", ended_part_way)
+            with pytest.raises(_Ended):
+                snapshot.restore(clone, ["parts"], store=store)
+            monkeypatch.undo()
+            assert signal.getsignal(signal.SIGTERM) is ended
+        finally:
+            signal.signal(signal.SIGTERM, before)
+        assert _files_under(parts) == {**PARTS, "notes.txt": b"mine"} and _arriving_left(clone) == []

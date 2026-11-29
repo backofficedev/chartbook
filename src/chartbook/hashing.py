@@ -485,6 +485,52 @@ def find_files(path: Union[str, Path]) -> Optional[PathFiles]:
     return None
 
 
+def cut_short(path: Union[str, Path]) -> Optional[Path]:
+    """What ``chartbook restore`` is still writing, or left when it was cut short, where a declared ``path``'s files go: the first found, or None.
+
+    A folder's files, or a glob's, are put in place one after another, and
+    a restore killed between two (a kill, the power, a closed terminal)
+    leaves some of them with its temporaries beside them
+    (:func:`is_arriving`). So a folder that holds one anywhere inside it,
+    and a folder a glob's files could be in that holds one, is not the
+    whole asset, whatever files are there. That may name another asset's
+    temporary where two share a folder: the next restore removes it, or
+    says whose it is. A single file is put in place in one step, so there
+    is none for it.
+
+    :param path: An absolute path, as :func:`find_files` takes it.
+    """
+    text = str(path)
+    if is_pattern(text):
+        _, pattern = split_glob(text)
+        folders, last = os.path.split(pattern)
+        if "**" in last:
+            folders = os.path.join(folders, "**")
+        for match in sorted(glob.glob(os.path.join(folders, glob.escape(ARRIVING_PREFIX) + "*"), recursive=True)):
+            if is_arriving(match):
+                return Path(match)
+        return None
+    if not os.path.isdir(text):
+        return None
+    pending = [text]
+    while pending:
+        here = pending.pop()
+        try:
+            with os.scandir(here) as listing:
+                entries = sorted(listing, key=lambda entry: entry.name)
+        except OSError:
+            continue
+        for entry in entries:
+            if is_arriving(entry.name):
+                return Path(entry.path)
+            try:
+                if entry.is_dir(follow_symlinks=False):
+                    pending.append(entry.path)
+            except OSError:
+                pass
+    return None
+
+
 def escapes(path: Union[str, Path], root: Union[str, Path]) -> Optional[Path]:
     """The first file a declared ``path`` reaches outside *root*, or None.
 

@@ -3556,9 +3556,11 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
     for local, declared_path, absolute in declared_files(directory):
         ref = local.in_pipeline(pipeline)
         found = hashing.find_files(absolute)
-        if found is None or not found.files:
+        # Some of a folder's files, which a restore that was cut short left, are not the asset: not on disk, as one that is not there
+        left = hashing.cut_short(absolute) if found is not None and found.files else None
+        if found is None or not found.files or left is not None:
             assets[str(local)] = asset_record(ref, pipeline, declared_path, None, True, keep=str(local) in marked, locked=str(local) in locked)
-            not_built.append((str(ref), declared_path))
+            not_built.append((str(ref), declared_path if left is None else cut_short_said(declared_path, left)))
             continue
         reading = formats.declared((raw.get("dataframes") or {}).get(local.name)) if local.kind == "dataframe" else None
         if local.kind == "dataframe":
@@ -4472,6 +4474,39 @@ def _put_in_place(temporary: Path, target: Path) -> bool:
     return True
 
 
+@contextlib.contextmanager
+def _ends_held(arrived: list):
+    """Hold a request to end the process (SIGTERM, SIGHUP) that arrives in the block: it is added to *arrived*, for the caller to pass on (:func:`_pass_on`) once what it began is whole.
+
+    For the step that puts a folder's files in place one after another,
+    which takes no time to speak of: ended part way, it left some of the
+    files there. Ctrl-C is held by that step itself. A handler can be set
+    only in the main thread; elsewhere nothing is held.
+    """
+    import signal
+    import threading
+
+    before: dict = {}
+    if threading.current_thread() is threading.main_thread():
+        for name in ("SIGTERM", "SIGHUP"):
+            number = getattr(signal, name, None)
+            if number is not None:
+                with contextlib.suppress(OSError, ValueError):
+                    before[number] = signal.signal(number, lambda got, frame: arrived.append(got))
+    try:
+        yield
+    finally:
+        for number, handler in before.items():
+            with contextlib.suppress(OSError, ValueError, TypeError):
+                signal.signal(number, signal.SIG_DFL if handler is None else handler)
+
+
+def _pass_on(arrived: list) -> None:
+    """Send this process again the request to end it that :func:`_ends_held` held, as it came, to whatever was to take it."""
+    if arrived:
+        os.kill(os.getpid(), arrived[0])
+
+
 def _copy_regular_file(source: Path, target: Path) -> bool:
     """Copy a file only if it is a regular file, not a link, and the very file that was looked at; whole, or not at all.
 
@@ -4887,7 +4922,9 @@ def restore(
     told it is on disk. What a restore that was killed left under such a
     name is removed by the next one on that machine, once no process has
     its number; what may still be being written is left, and said
-    (:attr:`Restored.arriving`). The mirror of :func:`make`,
+    (:attr:`Restored.arriving`). A folder or a glob that holds such a
+    name is not on disk whole (:func:`chartbook.hashing.cut_short`): the
+    files it lacks are put back beside those that are there. The mirror of :func:`make`,
     which copies the folder into the store (``docs_src/design/keep.md``).
     The snapshots are found through the commits the clone has
     (:func:`history`): a shallow clone sees only its own.
@@ -4936,7 +4973,8 @@ def restore(
         if goes != directory:
             _add_new(report.arriving, _sweep_arriving(goes.parent))
         found = hashing.find_files(absolute)
-        if found is not None and found.files:
+        # Where a restore that was cut short left some of a folder's files, they are not the asset: this one finishes it
+        if found is not None and found.files and hashing.cut_short(absolute) is None:
             if names is None:
                 continue  # a kept asset that is on disk needs nothing
             report.left.append((name, f"on disk at {path}; nothing is written over"))
@@ -4977,6 +5015,14 @@ def arriving_said(path: Path) -> str:
     return (
         f"{path} is what a `chartbook restore` writes before it puts an asset in place: {whose}. It is no part of "
         f"any asset, and is left alone. Where no restore is running, remove it."
+    )
+
+
+def cut_short_said(declared: str, left: Path) -> str:
+    """What to say of an asset whose folder holds what a restore writes before it puts a file in place (:func:`chartbook.hashing.cut_short`): it is not on disk."""
+    return (
+        f"{declared}, where a `chartbook restore` was cut short, or is running now: {left} is what it writes before "
+        f"it puts a file in place, so the files there may not be all of it. `chartbook restore` puts the rest back"
     )
 
 
@@ -5155,14 +5201,18 @@ def _copy_kept(kept, target: Path) -> bool:
     mounted), each is copied beside where it goes, under a name of this
     process's own, and only when every one is copied are they put in
     place, one after another (:func:`_put_in_place`): that takes no time
-    to speak of, so an interruption that arrives then is held until the
-    last is in place, and raised after. A file that came to be there
-    meanwhile stays (a second restore put it there, or a build did), and
-    the copy of it is dropped.
+    to speak of, so an interruption (Ctrl-C, SIGTERM, SIGHUP) that arrives
+    then is held until the last is in place, and passed on after. A file
+    that came to be there meanwhile stays (a second restore put it there,
+    or a build did), and the copy of it is dropped.
 
     A copy that fails, or is interrupted while it copies, takes back
     what it began. One that is killed leaves only what no asset counts,
-    but for a kill between two of those last steps.
+    but for a kill that cannot be held (SIGKILL, the power) between two
+    of those last steps: that leaves some of the files with temporaries
+    beside them, and every command takes such a folder for an asset that
+    is not on disk (:func:`chartbook.hashing.cut_short`) until a restore
+    finishes it.
     """
     from chartbook.replacing import rename_when_let
 
@@ -5181,6 +5231,7 @@ def _copy_kept(kept, target: Path) -> bool:
     placed: list[Path] = []
     arriving: list[Path] = []
     held = None  # an interruption that arrived as the files were being put in place
+    ended: list = []  # and a request to end the process
     try:
         pairs: Optional[list] = None  # each file whole under a name of this process's own, and where it goes
         if not os.path.lexists(target):
@@ -5229,24 +5280,25 @@ def _copy_kept(kept, target: Path) -> bool:
                     return False
                 arriving.append(temporary)
                 pairs.append((temporary, destination))
-        for file, destination in pairs:
-            while True:
-                try:
-                    made += _make_folder(destination.parent)
-                    if _put_in_place(file, destination):
-                        placed.append(destination)
-                    else:
-                        # A file came to be there meanwhile, and stays; or this step put it there and was interrupted
-                        # before it had said so, and is asked again
-                        with contextlib.suppress(OSError):
-                            if os.path.samefile(file, destination):
-                                placed.append(destination)
-                        _clear_arriving(file)
-                    break
-                except (KeyboardInterrupt, SystemExit) as stop:
-                    if held is not None:
-                        raise
-                    held = stop
+        with _ends_held(ended):
+            for file, destination in pairs:
+                while True:
+                    try:
+                        made += _make_folder(destination.parent)
+                        if _put_in_place(file, destination):
+                            placed.append(destination)
+                        else:
+                            # A file came to be there meanwhile, and stays; or this step put it there and was
+                            # interrupted before it had said so, and is asked again
+                            with contextlib.suppress(OSError):
+                                if os.path.samefile(file, destination):
+                                    placed.append(destination)
+                            _clear_arriving(file)
+                        break
+                    except (KeyboardInterrupt, SystemExit) as stop:
+                        if held is not None:
+                            raise
+                        held = stop
         _take_back(arriving=arriving)  # the folder they were staged in, where there was one
     except OSError:
         _take_back(placed, made, arriving)
@@ -5254,6 +5306,7 @@ def _copy_kept(kept, target: Path) -> bool:
     except BaseException:  # interrupted (Ctrl-C) while it copied, or a second time: the asset is as it was before, not part of it
         _take_back(placed, made, arriving)
         raise
+    _pass_on(ended)  # every file is in place: the asset is whole, and what would end the process is passed on
     if held is not None:
-        raise held  # every file is in place: the asset is whole, and the interruption is passed on
+        raise held
     return True

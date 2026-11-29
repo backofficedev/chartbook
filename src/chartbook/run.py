@@ -262,6 +262,10 @@ def build_tool_runs_chartbook_build(
 def kept_missing(directory: Union[str, Path], store: Optional[Store] = None) -> list:
     """The assets a pipeline marks ``keep = true`` that are not on disk while a snapshot in the store holds them.
 
+    Not on disk too is a folder, or a glob, where a ``chartbook restore``
+    was cut short, or is running now (:func:`kept_cut_short`): some of its
+    files may be there, and are not the asset.
+
     For each: its reference within the pipeline, its path as declared, and
     the newest snapshot of the pipeline holding its bytes, in the store and
     whole (:func:`chartbook.snapshot.newest_holder`). This is the one
@@ -285,7 +289,7 @@ def kept_missing(directory: Union[str, Path], store: Optional[Store] = None) -> 
         if name not in declared:
             continue  # a table or a query: nothing on disk to miss
         found = hashing.find_files(declared[name][1])
-        if found is None or not found.files:
+        if found is None or not found.files or hashing.cut_short(declared[name][1]) is not None:
             missing.append(name)
     if not missing:
         return []
@@ -303,6 +307,13 @@ def kept_missing(directory: Union[str, Path], store: Optional[Store] = None) -> 
         if holder is not None:
             held.append((name, declared[name][0], holder))
     return held
+
+
+def kept_cut_short(directory: Union[str, Path], declared: str) -> Optional[Path]:
+    """Of an asset :func:`kept_missing` names, by its declared path: what a ``chartbook restore`` that was cut short, or is running now, has where its files go (:func:`chartbook.hashing.cut_short`); None where it is simply not there."""
+    from chartbook import hashing
+
+    return hashing.cut_short(Path(os.path.normpath(Path(directory).resolve() / declared)))
 
 
 def in_its_folder(folder: Union[str, Path]) -> str:
@@ -1601,8 +1612,14 @@ def run(
             if step.source not in ("asked", "upstream") or step.directory is None or script not in step.scripts:
                 continue
             for name, declared, taken in kept_missing(step.directory, store):
+                left = kept_cut_short(step.directory, declared)
+                where = (
+                    f"is not on disk ({declared})" if left is None else
+                    f"a `chartbook restore` of it was cut short, or is running now ({declared}: {left} is what it "
+                    f"writes before it puts a file in place), so the files there may not be all of it"
+                )
                 said.append(
-                    f"{step.id}: {name} is kept, and is not on disk ({declared}). The store has its version "
+                    f"{step.id}: {name} is kept, and {where}. The store has its version "
                     f"from {taken.commit[:7]}, made {taken.made_at[:10]} {taken.made_at[11:16]} UTC."
                 )
                 if step.source == "upstream":

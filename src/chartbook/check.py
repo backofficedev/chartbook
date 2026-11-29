@@ -314,6 +314,30 @@ def check_paths(
             message += "; it is marked keep = true, and `chartbook restore` puts it back where the store has a version of it"
         (not_built if output and gathered else problems).append(Problem(toml_file, table, field, message))
 
+    # A kept output where a `chartbook restore` was cut short, or is running now: the files there may not be all of
+    # it, and it is not on disk, as `chartbook run` and `chartbook snapshot` count it
+    if not skip_outputs or gathered:
+        from chartbook.hashing import cut_short
+        from chartbook.snapshot import cut_short_said
+
+        listed = {(missing.pipeline_id, _FILE_TYPE_FIELDS[missing.file_type][0], missing.item_id)
+                  for missing in missing_files if missing.file_type in _FILE_TYPE_FIELDS}
+        for pipeline_id in _working_pipeline_ids(manifest):
+            pipeline_manifest = get_pipeline_manifest(manifest, pipeline_id)
+            pipeline_dir = Path(pipeline_manifest.get("pipeline_base_dir", base_dir))
+            for section in ("dataframes", "models", "files", "charts", "notebooks"):
+                for item_id, entry in (pipeline_manifest.get(section) or {}).items():
+                    declared = entry.get("path") if isinstance(entry, dict) and entry.get("keep") is True else None
+                    if not isinstance(declared, str) or not declared.strip() or (pipeline_id, section, item_id) in listed:
+                        continue
+                    full_path = Path(os.path.normpath(pipeline_dir / declared))
+                    left = cut_short(full_path)
+                    if left is not None:
+                        (not_built if gathered else problems).append(Problem(
+                            _manifest_file(manifest, pipeline_id, base_dir), f"{section}.{item_id}", "path",
+                            (f"{NOT_BUILT_YET}: " if gathered else "") + cut_short_said(str(full_path), left),
+                        ))
+
     # A series' write-up. The build does not render these yet, so nothing
     # else notices when one is missing.
     for pipeline_id in _working_pipeline_ids(manifest):
