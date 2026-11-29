@@ -1217,3 +1217,89 @@ class TestAudit21TheSnapshotsNoteAsksTheStoreNothing:
         # And a record keeps what names its repository from the one reading of it
         (record,) = [r for r in store.records() if r.commit == first.snapshot.commit]
         assert record.first_commit == first.snapshot.first_commit and record.repository == ""
+
+
+def _a_version_laid_out(folder: Path, edit) -> Path:
+    """A pipeline's folder as a version laid out from a snapshot is: no repository, and the file that says which version it is."""
+    import tomli
+    import tomli_w
+
+    from chartbook.identity import VERSION_FILE
+
+    project = create_pipeline_project(folder)
+    manifest = tomli.loads((project / "chartbook.toml").read_text(encoding="utf-8"))
+    edit(project, manifest)
+    (project / "chartbook.toml").write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
+    (project / VERSION_FILE).write_text(json.dumps({"pipeline": "test_pipeline", "commit": "a" * 40}), encoding="utf-8")
+    return project
+
+
+def _with_a_note_named_charts(project: Path, manifest: dict) -> None:
+    (project / "docs_src" / "about.md").write_text("# About our charts\n", encoding="utf-8", newline="\n")
+    manifest["notes"] = {"charts": {"path": "docs_src/about.md"}, "methods": {"path": "docs_src/about.md"}}
+
+
+class TestAudit21AStoredVersionIsBuiltAsItWas:
+    """A new refusal of a name is for a manifest someone can change: a snapshot in a store was made before it, and keeps its site."""
+
+    def test_a_note_named_charts_is_left_out_and_said(self, tmp_path):
+        from chartbook.manifest import load_manifest
+
+        project = _a_version_laid_out(tmp_path / "version", _with_a_note_named_charts)
+        with pytest.warns(UserWarning, match=r"In this version, as its snapshot holds it: the note \[notes.charts\] is left out of the site"):
+            manifest = load_manifest(project)
+        assert list(manifest["notes"]) == ["methods"]
+
+    def test_two_names_that_differ_only_in_case_are_built_as_they_were_and_said(self, tmp_path):
+        import shutil
+
+        from chartbook.manifest import load_manifest
+
+        def with_two(project: Path, manifest: dict) -> None:
+            manifest["dataframes"]["Dataframe_0"] = dict(manifest["dataframes"]["dataframe_0"], path="_data/upper.parquet")
+            shutil.copyfile(next((project / "_data").rglob("*.parquet")), project / "_data" / "upper.parquet")
+
+        project = _a_version_laid_out(tmp_path / "version", with_two)
+        with pytest.warns(UserWarning, match="In this version, as its snapshot holds it: .*differ only in the case of their letters"):
+            manifest = load_manifest(project)
+        assert {"dataframe_0", "Dataframe_0"} <= set(manifest["dataframes"])
+
+    def test_a_folder_someone_works_in_is_still_refused_for_both(self, tmp_path):
+        from chartbook.identity import VERSION_FILE
+        from chartbook.manifest import load_manifest
+
+        project = _a_version_laid_out(tmp_path / "working", _with_a_note_named_charts)
+        (project / VERSION_FILE).unlink()
+        with pytest.raises(ValueError, match="cb/charts.md is a page the site writes itself"):
+            load_manifest(project)
+
+    def test_a_catalog_builds_the_site_of_such_a_snapshot_and_repeats_the_line(self, tmp_path, monkeypatch):
+        import tomli
+        import tomli_w
+
+        from chartbook import snapshot, writers
+        from chartbook.store import FolderStore
+        from tests.test_model_versions import _git
+        from tests.test_several_stores import configure, pipeline
+
+        folder = pipeline(tmp_path)
+        manifest = tomli.loads((folder / "chartbook.toml").read_text(encoding="utf-8"))
+        _with_a_note_named_charts(folder, manifest)
+        (folder / "chartbook.toml").write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
+        _git(folder, "add", "-A")
+        _git(folder, "commit", "--quiet", "-m", "A note named charts")
+        store = FolderStore(tmp_path / "store")
+        # Made as a ChartBook before the refusal made it: in this process the name is not taken
+        with monkeypatch.context() as before:
+            before.setattr(writers, "note_names_taken", lambda: ())
+            taken = snapshot.make(folder, store, made_at="2026-01-01T00:00:00Z").snapshot
+        path = configure(tmp_path, monkeypatch, {"mine": {"url": str(store)}})
+        monkeypatch.chdir(path.parent)
+        result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f"])
+        assert result.exit_code == 0, result.output
+        said = " ".join(result.output.split())
+        assert f"warning: acme/upstream at {taken.commit[:7]}: In this version, as its snapshot holds it: the note [notes.charts] is left out of the site" in said
+        assert "could not be built" not in said
+        (version,) = (path.parent / "docs" / "versions" / "acme--upstream").iterdir()
+        front = (version / "index.html").read_text(encoding="utf-8")
+        assert "could not be built" not in front and (version / "cb" / "charts.html").is_file() and (version / "cb" / "methods.html").is_file()

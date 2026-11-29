@@ -445,7 +445,7 @@ path = "./docs_src/methodology.md"
 
 `path` is required: the markdown file the note's page is made from. A note without one does not load, and the error says what to write. `keep = true` keeps every version of it in the store, as for a dataframe.
 
-A note's page in the site is `cb/<its name>.md`. One name is taken: `charts`, the site's own list of its charts, in any letter case. A note of that name does not load, and the error says so: it would otherwise be left out of the site without a word.
+A note's page in the site is `cb/<its name>.md`. One name is taken: `charts`, the site's own list of its charts, in any letter case. A note of that name does not load, and the error says so: it would otherwise be left out of the site without a word. A snapshot in a store that was made before this, and holds such a manifest, keeps its site in a catalog: it is built as it was, without that note, and the catalog's build says so in one line.
 
 ## `[models]` — Trained Models
 
