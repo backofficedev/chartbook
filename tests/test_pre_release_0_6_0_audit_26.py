@@ -423,7 +423,9 @@ class TestALockfileGitCannotBeAskedAbout:
         _pin_lockfile(forecast, "acme/rates", first)
         _commit(forecast, "pin")
         assert lock.note_this_machine(forecast / lock.LOCK_FILE, lock.read_lock(forecast), store)[0]
-        shutil.rmtree(forecast)
+        from tests.fixtures import remove_tree
+
+        remove_tree(forecast)  # git's objects are read-only, which Windows does not remove otherwise
         monkeypatch.setenv("PATH", str(tmp_path / "no-git-here"))
         plan = lock.plan_gc(store, forget_missing=True, recent_seconds=0, keep_days=0)
         assert plan.git_unanswered == [forecast / lock.LOCK_FILE] and plan.forget == []
