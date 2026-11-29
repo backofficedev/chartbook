@@ -199,18 +199,30 @@ def move(pipeline, stores, to, *, keep=False, dry_run=False, route=True):
     stores.for_writing(pipeline, [to])
     target = target_entry.store
     _check_writable(target)
-    # A store that cannot be reached may hold snapshots of the pipeline, its newest among them: a move that passed
-    # it over would say it had moved the pipeline, and send its next snapshots elsewhere, with those left behind.
-    # Said before anything is copied, routed or counted, in a dry run too
-    away = [entry for entry in stores.entries if entry is not target_entry and not entry.reachable]
+    # A store that is away may hold snapshots of the pipeline, its newest among them: a move that passed it over
+    # would say it had moved the pipeline, and send its next snapshots elsewhere, with those left behind. And a
+    # move into one would make its folder anew where its drive is not mounted. The catalog's first store is away
+    # too where its folder is missing and it is no store yet to be made (NamedStore.away). Said before anything
+    # is copied, routed or counted, in a dry run too
+    away = [entry for entry in stores.entries if entry.away]
     if away:
         one = len(away) == 1
+        first = next((entry for entry in away if entry.reachable), None)  # the first store, whose folder is missing
         raise StoreError(
             f"The store{'' if one else 's'} {', '.join(f'{entry.name!r} ({entry.store})' for entry in away)} "
-            f"{'is' if one else 'are'} unreachable, and may hold snapshots of {pipeline}: nothing was moved, and the "
-            f"catalog's routing is as it was. Once {'it' if one else 'each'} can be reached (a drive to mount, a sync to "
-            f"start), move again; `chartbook store remove {away[0].name}` takes a store that is gone for good out of "
-            f"the catalog."
+            f"{'is' if one else 'are'} unreachable"
+            + (
+                f", and may hold snapshots of {pipeline}" if target_entry not in away
+                else f", and {pipeline} is to be moved there" if one
+                else f", and may hold snapshots of {pipeline}, or {'is' if target_entry in away else 'are'} where it is to be moved"
+            )
+            + f": nothing was moved, and the catalog's routing is as it was. Once {'it' if one else 'each'} can be "
+            f"reached (a drive to mount, a sync to start), move again; `chartbook store remove {away[0].name}` takes a "
+            f"store that is gone for good out of the catalog."
+            + (
+                f" If {first.name!r} is a new store that has never been made, make its folder ({first.store}) and move again."
+                if first is not None else ""
+            )
         )
     sources = []
     # Each snapshot once, and each object's bytes once, however many of the stores hold a copy of it

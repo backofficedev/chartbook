@@ -33,6 +33,64 @@ class NamedStore:
     def reachable(self):
         return not self.unavailable and (not isinstance(self.store, FolderStore) or self.store.root.is_dir() or (self.create and not self.read_only))
 
+    @property
+    def away(self) -> bool:
+        """Whether the store cannot be read now though it is, or may well be, a store that has been made: asked by what must not go on without it (an update that would move a pin back, a move of a pipeline, a note of a lockfile).
+
+        A store that is unreachable is away. And so may the catalog's
+        first store be, which is "reachable" with no folder because its
+        folder is made when it is first written to. Its folder being
+        missing is a store yet to be made, on a new machine, or one on a
+        drive that is not mounted, and three things tell the second: this
+        machine has seen the store there before (:func:`_remember`), the
+        catalog sends pipelines to it, or the folder it is in is missing
+        too. A folder that is there and empty, as a mount point with
+        nothing mounted is, cannot be told from a new store, and is one.
+        """
+        if not self.reachable:
+            return True
+        if not self.create or not isinstance(self.store, FolderStore) or self.store.root.is_dir():
+            return False
+        return bool(self.pipelines) or not self.store.root.parent.is_dir() or _seen_here(self.store.root)
+
+
+def _seen_file(root: Path) -> Path:
+    """Where this machine notes that it has seen a store in a folder: in its cache, by a hash of the folder's path."""
+    import hashlib
+
+    from chartbook.config import get_cache_path
+
+    return get_cache_path() / "stores-seen" / hashlib.sha256(os.path.normcase(str(root)).encode("utf-8")).hexdigest()[:24]
+
+
+def _seen_here(root: Path) -> bool:
+    """Whether this machine has seen a store in this folder (:func:`_remember`)."""
+    try:
+        return _seen_file(root).is_file()
+    except (OSError, ValueError):
+        return False
+
+
+def _remember(root: Path) -> None:
+    """Note, once, that the catalog's first store is there, a folder with its ``store.json``.
+
+    What tells that store away from one yet to be made when its folder is
+    missing later (:attr:`NamedStore.away`): nothing else on this machine
+    says a store was ever there, since all it keeps is in the store. The
+    note is in the cache, which may be cleared: the catalog's routing and
+    the folder the store is in are then what is gone by. Never an error.
+    """
+    from chartbook.store import MARKER_FILE
+
+    try:
+        note = _seen_file(root)
+        if note.is_file() or not (root / MARKER_FILE).is_file():
+            return
+        note.parent.mkdir(parents=True, exist_ok=True)
+        note.write_text(f"{root}\n", encoding="utf-8", newline="\n")
+    except (OSError, ValueError):
+        pass
+
 
 def shows_a_pin(store, hashes, snapshots) -> bool:
     """Whether a store shows one of these pins now: it holds one of the objects, or a snapshot at one of the commits.
@@ -211,6 +269,8 @@ class Stores:
             if origin in ("user", "system") and str(path) not in settings_warnings:
                 settings_warnings.add(str(path))
                 warnings.warn("[store] url in settings is ignored because the catalog defines [stores].", stacklevel=2)
+            if isinstance(entries[0].store, FolderStore):
+                _remember(entries[0].store.root)
             return cls(entries, path)
         url = get_store_url()
         return cls([NamedStore("default", url, store_for_url(url), create=True)], path)
@@ -258,8 +318,8 @@ class Stores:
                 warnings.warn(f"Store {entry.name!r} is unreachable: {entry.store}", stacklevel=3)
 
     def not_reached(self):
-        """The names of the catalog's stores that cannot be reached now: a folder that is not there (a drive that is not mounted), or one that failed when it was last asked."""
-        return [entry.name for entry in self.entries if not entry.reachable]
+        """The names of the catalog's stores that are away now (:attr:`NamedStore.away`): a folder that is not there (a drive that is not mounted), the first store's among them where it is no store yet to be made, or a store that failed when it was last asked."""
+        return [entry.name for entry in self.entries if entry.away]
 
     def name_of(self, path):
         path = Path(path)
@@ -469,7 +529,9 @@ class Stores:
             if entry.read_only:
                 continue
             if entry is self.entries[0]:
-                targets.append(entry)
+                # Not while it is away: the note would make its folder anew where its drive is not mounted
+                if not entry.away:
+                    targets.append(entry)
                 continue
             try:
                 if shows_a_pin(entry.store, hashes, snapshots):
