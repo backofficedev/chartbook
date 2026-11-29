@@ -552,7 +552,7 @@ class TestAudit21WhyAVersionsSiteCouldNotBeBuilt:
     OUTPUT = (
         "Warning: something earlier\n"
         "Error: Field contains invalid characters\n"
-        "  File: {folder}/chartbook.toml\n"
+        "  File: {file}\n"
         "  Field: project.name\n"
         "  Value: 'Evil <b>name</b>'\n"
         "\n"
@@ -562,7 +562,7 @@ class TestAudit21WhyAVersionsSiteCouldNotBeBuilt:
     def test_it_is_the_error_with_its_field_and_file_and_not_the_hint(self, tmp_path):
         from chartbook import versions
 
-        said = versions._what_the_build_said(self.OUTPUT.format(folder=tmp_path), tmp_path)
+        said = versions._what_the_build_said(self.OUTPUT.format(file=tmp_path / "chartbook.toml"), tmp_path)
         assert said == "Field contains invalid characters: field project.name, value 'Evil <b>name</b>', in its chartbook.toml"
         assert "Hint" not in said and str(tmp_path) not in said
 

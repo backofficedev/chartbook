@@ -3763,10 +3763,12 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
     try:
         # A store that takes no snapshot (one ChartBook 0.5 laid out, one that may only be read) says so first, as
         # `chartbook run --snapshot` has it say before it builds: a person told first to build would build for nothing
-        _stores_take_a_snapshot(project_dir, store_names)
+        stores = _stores_take_a_snapshot(project_dir, store_names)
         ran_by_chartbook = False if as_is else _held_against_its_build(project_dir, here, deep, store_names, complete)
+        # The stores the check asked, so that what it asked of each is not asked again
         report = snapshots.make(
-            project_dir, deep=deep, store_names=list(store_names) or None, complete=complete, built_by_run=ran_by_chartbook,
+            project_dir, store=stores, deep=deep, store_names=list(store_names) or None, complete=complete,
+            built_by_run=ran_by_chartbook,
         )
     except (snapshots.SnapshotError, StoreError, ValueError, OSError) as e:
         said = _explain_os_error(e)
@@ -3816,8 +3818,8 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
     _remind_of_gc(no_gc_reminder, pipeline=which)
 
 
-def _stores_take_a_snapshot(project_dir, store_names) -> None:
-    """Stop `chartbook snapshot` where a store it would write to takes no snapshot, in that store's own words (:func:`chartbook.snapshot.check_stores_take_one`).
+def _stores_take_a_snapshot(project_dir, store_names):
+    """Stop `chartbook snapshot` where a store it would write to takes no snapshot, in that store's own words (:func:`chartbook.snapshot.check_stores_take_one`); the stores, as asked, or None.
 
     Where the folder holds no pipeline, or its manifest cannot be read,
     nothing is asked: the snapshot itself says that, in its own words.
@@ -3827,8 +3829,8 @@ def _stores_take_a_snapshot(project_dir, store_names) -> None:
     try:
         pipeline = snapshots.pipeline_in(project_dir)
     except (snapshots.SnapshotError, OSError, ValueError):
-        return
-    snapshots.check_stores_take_one(pipeline, list(store_names) or None)
+        return None
+    return snapshots.check_stores_take_one(pipeline, list(store_names) or None)
 
 
 def _held_against_its_build(project_dir, here: str, deep: bool, store_names, complete: bool) -> bool:

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime as dt
+import os
 from pathlib import Path
 
 import polars as pl
@@ -303,6 +304,7 @@ def _keyed(folder: Path, values: list, ending: str = "parquet", own=None) -> Pat
     return folder
 
 
+@pytest.mark.skipif(os.name == "nt", reason="Windows has no name with a : in it")
 class TestAKeyOfTimesOfDayIsTextUnderEveryPolars:
     """Found by running the suite against polars 2.2: a Hive key of times of day (``k=10:00:00/``) read as text
     under polars up to 2.1, which failed on it, and as a time under 2.2, which reads it. The rows hash of such a

@@ -3073,7 +3073,7 @@ def _asked_which_stores(stores, pipeline: str, store_names, ask: bool = True) ->
     return []
 
 
-def check_stores_take_one(pipeline: str, store_names: Optional[list[str]] = None) -> None:
+def check_stores_take_one(pipeline: str, store_names: Optional[list[str]] = None):
     """Refuse a snapshot of a pipeline where a store it would be written to takes none, before anything is asked of the pipeline's folder: `chartbook snapshot` says this first.
 
     The stores are the ones :func:`make` would write it to, and what is
@@ -3087,6 +3087,9 @@ def check_stores_take_one(pipeline: str, store_names: Optional[list[str]] = None
     which stores to write to: they are not known until it is answered.
 
     :param store_names: The stores named with ``--store``, if any.
+    :returns: The stores, as asked: handed to :func:`make`, a snapshot asks
+        no store again what this asked of it (a store in a synced folder
+        answers each question in tens of milliseconds).
     :raises StoreError: What the store says of itself.
     :raises ValueError: For a store name the catalog does not have.
     """
@@ -3094,11 +3097,12 @@ def check_stores_take_one(pipeline: str, store_names: Optional[list[str]] = None
 
     stores = Stores.configured()
     if _asked_which_stores(stores, pipeline, store_names):
-        return
+        return stores
     for target in stores.for_writing(pipeline, store_names):
         check = getattr(target, "check_writable", None)
         if check is not None:
             check()
+    return stores
 
 
 def _files_listed(taken: Snapshot) -> dict[str, tuple]:

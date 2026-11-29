@@ -11,6 +11,7 @@ from click.testing import CliRunner
 
 from chartbook import built, links, snapshot
 from chartbook.cli import main
+from chartbook.missing import _quoted
 from tests.test_lock_by_kind import _git
 from tests.test_run_builds_and_snapshot_is_typed import (  # noqa: F401 - fixtures among them
     DEMO,
@@ -151,7 +152,7 @@ class TestAudit20TheLinkCommandAReadPrintsCanBePasted:
         demo = _consumer(work, {"path": "../up"}, key="up")
         monkeypatch.chdir(demo)
         said = self._said(demo, "up:out")
-        assert f"`chartbook link acme/up {shlex.quote(str(upstream))}`" in said
+        assert f"`chartbook link acme/up {_quoted(upstream)}`" in said
         typed = shlex.split(re.search(r"`chartbook (link [^`]*)`", said).group(1))
         result = CliRunner().invoke(main, typed)
         assert result.exit_code == 0, result.output
@@ -168,7 +169,7 @@ class TestAudit20TheLinkCommandAReadPrintsCanBePasted:
         demo = _consumer(work, {"path": "../up"}, key="up")
         monkeypatch.chdir(work)
         said = self._said(demo, "up:out")
-        assert f"`chartbook link acme/up {shlex.quote(str(upstream))} --project-dir {shlex.quote(str(demo))}`" in said
+        assert f"`chartbook link acme/up {_quoted(upstream)} --project-dir {_quoted(demo)}`" in said
 
     def test_a_folder_with_no_manifest_is_said_to_hold_no_pipeline(self, work, monkeypatch):
         _upstream(work, None)
@@ -369,13 +370,13 @@ class TestAudit20ARunAndAReadFindADependencysLinkTheSameWay:
         assert "gives the ID acme/up, not up" in self._refused(demo, "up:out")
 
     def test_a_link_whose_folder_is_gone_stops_the_run_before_its_build(self, work, store, monkeypatch):
-        import shutil
+        from tests.fixtures import remove_tree
 
         upstream = _upstream(work, None)
         demo = _consumer(work, {})
         monkeypatch.chdir(demo)
         assert _link("acme/up", str(upstream)).exit_code == 0
-        shutil.rmtree(upstream)
+        remove_tree(upstream)  # git's objects are read-only
         result = _run()
         assert result.exit_code == 1, result.output
         assert "which holds no pipeline: there is no chartbook.toml there" in result.output and "Traceback" not in result.output

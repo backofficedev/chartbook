@@ -737,9 +737,9 @@ class TestAudit19AnUpdateLeftForAStoreAwayNamesTheWaysOn:
         assert _run("pin", "--project-dir", str(consumer)).exit_code == 0
         _built_again(prod, 21)
         snapshot.make(prod, made_at=LATER, complete=True)
-        import shutil
+        from tests.fixtures import remove_tree
 
-        shutil.rmtree(pinned.path.parent.parent)  # the pinned snapshot's folder, lost from the store
+        remove_tree(pinned.path.parent.parent)  # the pinned snapshot's folder, lost from the store (its files are read-only)
         team.rename(tmp_path / "team.not-mounted")
         # An update of the other dependency: this one is not moved, and is said as a plain pin says it
         said = " ".join(_run("pin", "--update", "acme/other", "--project-dir", str(consumer)).output.split())
