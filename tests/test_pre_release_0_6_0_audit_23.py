@@ -240,3 +240,135 @@ class TestAudit23RestoreLeavesNoPartOfAnAsset:
         assert (data / "embeddings.bin").read_bytes() == EMBEDDINGS
         assert _files_under(data / "shards") == SHARDS and _files_under(data / "parts") == PARTS
         assert _arriving_left(clone) == [] and run.kept_missing(clone, store) == []
+
+
+def _store_of_0_5(root: Path) -> Path:
+    """A folder store with the layout of ChartBook 0.5 and nothing in it."""
+    import json
+
+    (root / "pipelines").mkdir(parents=True)
+    (root / "roots").mkdir()
+    (root / "store.json").write_text(json.dumps({"schema": "chartbook/store/v2"}) + "\n", encoding="utf-8", newline="\n")
+    return root
+
+
+@pytest.fixture
+def catalog_of(tmp_path, monkeypatch):
+    """A machine whose catalog names the stores given, each a folder under the test's own, and no ``CHARTBOOK_STORE``; ``old`` and ``older`` are stores of 0.5."""
+    from chartbook import backends, config
+
+    work = tmp_path.resolve()
+
+    def made(*names: str, read_only: tuple = ()) -> dict:
+        monkeypatch.delenv(config.STORE_ENV_VAR, raising=False)
+        home = work / "home"
+        home.mkdir(exist_ok=True)
+        monkeypatch.setattr(config, "get_global_config_dir", lambda: home)
+        monkeypatch.setattr(backends, "get_global_config_dir", lambda: home)
+        monkeypatch.setenv(config.CACHE_ENV_VAR, str(work / "cache"))
+        stores = {}
+        for name in names:
+            root = work / f"store-{name}"
+            if not root.exists():
+                _store_of_0_5(root) if name.startswith("old") else root.mkdir()
+            stores[name] = {"url": str(root), **({"read_only": True} if name in read_only else {})}
+        (home / "catalog.toml").write_text(tomli_w.dumps({"project": {"name": "Catalog"}, "stores": stores}), encoding="utf-8", newline="\n")
+        return {name: Path(spec["url"]) for name, spec in stores.items()}
+
+    return made
+
+
+class TestAudit23TheMigrateCommandNamesItsStore:
+    """In a catalog of several stores `chartbook store migrate` says only to select one, and every message that sent a user to it printed it bare."""
+
+    def test_a_store_of_0_5_among_several_is_told_the_command_with_its_name(self, catalog_of):
+        from chartbook.multi_store import Stores
+        from chartbook.store import EarlierLayoutError
+
+        catalog_of("mine", "old")
+        with pytest.raises(EarlierLayoutError) as refused:
+            Stores.configured().named("old").store.check_writable()
+        assert "`chartbook store migrate --store old` moves it to this version's" in str(refused.value)
+
+    def test_the_only_store_of_a_catalog_and_the_one_the_environment_names_keep_the_bare_command(self, catalog_of, monkeypatch):
+        from chartbook import config
+        from chartbook.multi_store import Stores
+        from chartbook.store import EarlierLayoutError, default_store, migrate_command
+
+        roots = catalog_of("old")
+        (entry,) = Stores.configured().entries
+        assert entry.store.catalog_name is None and migrate_command(entry.store) == "chartbook store migrate"
+        with pytest.raises(EarlierLayoutError) as refused:
+            entry.store.check_writable()
+        assert "`chartbook store migrate` moves it" in str(refused.value)
+        catalog_of("mine", "old")
+        monkeypatch.setenv(config.STORE_ENV_VAR, str(roots["old"]))
+        with pytest.raises(EarlierLayoutError) as refused:
+            default_store().check_writable()
+        assert "`chartbook store migrate` moves it" in str(refused.value)
+
+    def test_a_move_cut_short_and_a_folder_of_two_layouts_name_it_too(self, catalog_of):
+        import json
+
+        from chartbook import migrate_0_5
+        from chartbook.multi_store import Stores
+        from chartbook.store import StoreError
+
+        roots = catalog_of("mine", "old", "older")
+        # A move of `old` that was cut short: its journal is there
+        (roots["old"] / "_chartbook").mkdir()
+        (roots["old"] / migrate_0_5.JOURNAL).write_text(
+            json.dumps({"schema": migrate_0_5.JOURNAL_SCHEMA, "machine": "another-machine"}) + "\n", encoding="utf-8", newline="\n"
+        )
+        with pytest.raises(StoreError) as cut_short:
+            list(Stores.configured().named("old").store.records())
+        assert "Run `chartbook store migrate --store old` again on the machine another-machine and let it finish" in str(cut_short.value)
+        with pytest.raises(migrate_0_5.MoveError) as elsewhere:
+            migrate_0_5.run(roots["old"], command="chartbook store migrate --store old")
+        assert "(run `chartbook store migrate --store old` again on that machine)" in str(elsewhere.value)
+        # `older` says this version's layout, and has at its top what 0.5 keeps there
+        (roots["older"] / "store.json").write_text(json.dumps({"schema": "chartbook/store/v3"}) + "\n", encoding="utf-8", newline="\n")
+        with pytest.raises(StoreError) as both:
+            list(Stores.configured().named("older").store.records())
+        assert "Then run `chartbook store migrate --store older`, which moves it in." in str(both.value)
+
+    def test_the_bare_command_says_which_stores_to_move_and_how(self, catalog_of):
+        from click.testing import CliRunner
+
+        from chartbook.cli import main
+
+        roots = catalog_of("mine", "old", "older", read_only=("older",))
+        said = CliRunner().invoke(main, ["store", "migrate"])
+        assert said.exit_code == 1, said.output
+        assert "Select a store with --store NAME" not in said.output
+        assert "The catalog names 3 stores (mine, old, older), and a store is moved one at a time, by its name." in said.output
+        assert f"  old  {roots['old']}\n      chartbook store migrate --store old\n" in said.output
+        assert f"  older  {roots['older']}\n      read-only in this catalog" in said.output
+        assert "chartbook store migrate --store older" not in said.output and "--store mine" not in said.output
+        assert (roots["old"] / "pipelines").is_dir()  # nothing was moved
+        # The command it printed moves that store, and says its own name where it is to be run again
+        moved = CliRunner().invoke(main, ["store", "migrate", "--store", "old", "--yes"])
+        assert moved.exit_code == 0 and "has this version's layout" in moved.output, moved.output
+        assert not (roots["old"] / "pipelines").exists()
+
+    def test_the_bare_command_with_nothing_to_move_says_so_and_exits_0(self, catalog_of):
+        from click.testing import CliRunner
+
+        from chartbook.cli import main
+
+        catalog_of("mine", "yours")
+        said = CliRunner().invoke(main, ["store", "migrate"])
+        assert said.exit_code == 0, said.output
+        assert "The catalog names 2 stores (mine, yours), and none of them has anything to move" in said.output
+
+    def test_the_command_itself_says_its_name_where_it_is_to_be_run_again(self, catalog_of):
+        from click.testing import CliRunner
+
+        from chartbook import migrate_0_5
+        from chartbook.cli import main
+
+        roots = catalog_of("mine", "old")
+        (roots["old"] / "_chartbook").mkdir()
+        (roots["old"] / migrate_0_5.JOURNAL).write_text("not a journal\n", encoding="utf-8", newline="\n")
+        said = CliRunner().invoke(main, ["store", "migrate", "--store", "old", "--yes"])
+        assert said.exit_code == 1 and "remove that file and run `chartbook store migrate --store old` again" in said.output, said.output

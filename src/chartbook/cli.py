@@ -4829,7 +4829,10 @@ def _say_how_long_paths_are(folder) -> None:
 def _move_from_0_5(the_store, dry_run: bool, yes: bool) -> None:
     """`chartbook store migrate` for a store that ChartBook 0.5 laid out, for one whose move was cut short, and for a moved one with what 0.5 keeps at its top: say what would happen, ask, move, and say what the whole move came to."""
     from chartbook import migrate_0_5
-    from chartbook.store import FOLDER_SCHEMA, StoreError, this_machine
+    from chartbook.store import FOLDER_SCHEMA, StoreError, migrate_command, this_machine
+
+    # The command as it is to be typed again: with the store's name where the catalog has several
+    command = migrate_command(the_store)
 
     def said_under(folders, most: int = 5) -> str:
         """Where files are, for a line: the folders they are under with how many each holds, the largest first, at most five, and how many folders more (:func:`chartbook.migrate_0_5.under`)."""
@@ -4864,8 +4867,8 @@ def _move_from_0_5(the_store, dry_run: bool, yes: bool) -> None:
                 "  If a sync may still be bringing these files, wait for it to finish before the move: a file that arrives "
                 "afterwards goes aside, and does not reach its snapshot. `chartbook store verify` lists every one."
                 if now
-                else "  `chartbook store verify` lists every one. A file that a sync brings now goes aside when `chartbook store "
-                "migrate` is run again, and does not reach its snapshot."
+                else f"  `chartbook store verify` lists every one. A file that a sync brings now goes aside when `{command}` "
+                f"is run again, and does not reach its snapshot."
             )
         moved_in = [
             f"  {found.complete:,} snapshot(s) {verb} complete ({found.by_pins:,} of them made by a pin), {found.increments:,} "
@@ -4916,7 +4919,7 @@ def _move_from_0_5(the_store, dry_run: bool, yes: bool) -> None:
                     "If a sync may still be bringing a folder's record, wait for it and run this again: a record that "
                     "arrives after the move goes aside, and that snapshot has to be made again."
                     if verb == "become"
-                    else "A record that a sync brings for one now goes aside when `chartbook store migrate` is run again, "
+                    else f"A record that a sync brings for one now goes aside when `{command}` is run again, "
                     "and that snapshot has to be made again."
                 )
             )
@@ -4981,8 +4984,8 @@ def _move_from_0_5(the_store, dry_run: bool, yes: bool) -> None:
     root = the_store.root
     synced = "In a synced folder, let the sync finish before another machine uses the store."
     try:
-        started = migrate_0_5.journal_of(root)
-        migrate_0_5._check_before_plan(root)
+        started = migrate_0_5.journal_of(root, command)
+        migrate_0_5._check_before_plan(root, command)
         found = migrate_0_5.plan(root)
         migrate_0_5.check(root, found)
         moved = migrate_0_5.marker_of(root) == FOLDER_SCHEMA
@@ -5001,7 +5004,7 @@ def _move_from_0_5(the_store, dry_run: bool, yes: bool) -> None:
             if dry_run:
                 click.echo("Nothing was moved.")
             else:
-                migrate_0_5.run(root)
+                migrate_0_5.run(root, command=command)
             return
         again = ", ".join(name + "/" for name in migrate_0_5.old_left(root))
         # No journal of this machine says whose move left its signs in a store of 0.5. One made on another machine and
@@ -5064,7 +5067,7 @@ def _move_from_0_5(the_store, dry_run: bool, yes: bool) -> None:
             if not yes and not click.confirm("Move it?", default=False):
                 click.echo("Nothing was moved.")
                 return
-        done = migrate_0_5.run(root)
+        done = migrate_0_5.run(root, command=command)
     except StoreError as e:
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
         raise SystemExit(1)
@@ -5073,7 +5076,7 @@ def _move_from_0_5(the_store, dry_run: bool, yes: bool) -> None:
         click.echo(
             click.style("Error: ", fg="red", bold=True)
             + f"The move stopped: {_said(e)}. The store is as far as the move got, and nothing is lost: run "
-            f"`chartbook store migrate` again, and it goes on.",
+            f"`{command}` again, and it goes on.",
             err=True,
         )
         raise SystemExit(1)
@@ -5135,13 +5138,19 @@ def store_migrate(dry_run, yes):
     A store in a bucket is not moved: it is not available in this
     version, and a command that meets one says so.
 
+    Where the catalog names several stores, one is moved at a time, by
+    its name: `--store NAME`. With none named, the command says which of
+    them have something to move, with the command for each, and moves
+    nothing.
+
     \b
     Examples:
         chartbook store migrate --dry-run
         chartbook store migrate
+        chartbook store migrate --store team
     """
     from chartbook import migrate, migrate_0_5
-    from chartbook.store import FolderStore, StoreError, default_store
+    from chartbook.store import FolderStore, StoreError, default_store, migrate_command
 
     try:
         the_store = default_store()
@@ -5213,7 +5222,7 @@ def store_migrate(dry_run, yes):
         click.echo("What was moved stays moved: run this again to go on.", err=True)
         raise SystemExit(1)
     click.echo(f"Moved. The store at {the_store} has the layout of ChartBook 0.3; `chartbook store verify` checks it.")
-    click.echo("Run `chartbook store migrate` once more to move it on to this version's layout.")
+    click.echo(f"Run `{migrate_command(the_store)}` once more to move it on to this version's layout.")
 
 
 def _folder_store_or_exit():
@@ -6880,6 +6889,53 @@ def _entries_holding_note(entries, note_name: str):
     return found, unreadable
 
 
+def _say_which_stores_to_move(entries) -> bool:
+    """For `chartbook store migrate` with no store named, in a catalog of several: say which stores have something to move, with the command for each; whether none has.
+
+    A store is moved one at a time, by its name. A store has something
+    to move where `chartbook store migrate --store NAME` would find it so:
+    one that ChartBook 0.5 or 0.2 laid out, one whose move was cut short,
+    a moved one with what 0.5 keeps at its top; and one of two layouts at
+    once, which that command says more of.
+    """
+    from chartbook import migrate, migrate_0_5
+    from chartbook.store import FolderStore, StoreError, migrate_command
+
+    to_move, passed = [], []
+    for entry in entries:
+        the_store = entry.store
+        if not isinstance(the_store, FolderStore):
+            continue  # a store that is no folder is not moved by this command
+        if not entry.reachable:
+            passed.append(f"  {entry.name}  {the_store}: its folder is not there (not made yet, or a synced folder that is not mounted)")
+            continue
+        try:
+            wanted = migrate.plan(the_store.root).needed or migrate_0_5.to_move(the_store.root) or the_store.earlier_layout()
+        except (StoreError, OSError):
+            wanted = True  # neither layout, whole: its own command says which, and what to do
+        if wanted and entry.read_only:
+            # Its own command would only say that it is read-only here
+            to_move.append(f"  {entry.name}  {the_store}\n      read-only in this catalog: it is moved from a machine whose catalog may write it")
+        elif wanted:
+            to_move.append(f"  {entry.name}  {the_store}\n      {migrate_command(the_store)}")
+    names = ", ".join(entry.name for entry in entries)
+    if not to_move:
+        click.echo(f"The catalog names {len(entries)} stores ({names}), and none of them has anything to move: each that is there has the layout of this version already.")
+        for line in passed:
+            click.echo(line)
+        return True
+    click.echo(
+        click.style("Error: ", fg="red", bold=True)
+        + f"The catalog names {len(entries)} stores ({names}), and a store is moved one at a time, by its name. "
+        f"{len(to_move)} of them {'has' if len(to_move) == 1 else 'have'} something to move, "
+        f"{'with its command' if len(to_move) == 1 else 'each with its command'} (add --dry-run to see what it would do):",
+        err=True,
+    )
+    for line in to_move + passed:
+        click.echo(line, err=True)
+    return False
+
+
 def _store_selection(command, all_stores=False):
     """Keep maintenance local to each store and its own retention notes."""
     original = command.callback
@@ -6942,6 +6998,12 @@ def _store_selection(command, all_stores=False):
                 for name, error in unreadable:
                     said += f"; {name} could not be read: {_said(error)}"
                 raise click.ClickException(said + "). Select a store with --store NAME to work in it all the same.")
+            elif command.name == "migrate":
+                # Which of them there is something to move in, with the command for each: a store is moved one at a time
+                moved_none = _say_which_stores_to_move(configured.entries)
+                if moved_none:
+                    return
+                raise SystemExit(1)
             else:
                 raise click.ClickException("Select a store with --store NAME")
         else:

@@ -116,6 +116,11 @@ class Stores:
                     f"of the catalog, and leaves the bucket as it is."
                 ) from None
             entries.append(NamedStore(name, url, opened, read_only, tuple(pipelines), not entries))
+        if len(entries) > 1:
+            # A command a message prints for one of them names it: among several, the bare command cannot tell which
+            for entry in entries:
+                with contextlib.suppress(AttributeError):
+                    entry.store.catalog_name = entry.name
         if entries:
             from chartbook.config import get_store_setting
             _, origin = get_store_setting()
