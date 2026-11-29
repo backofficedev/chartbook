@@ -145,10 +145,21 @@ def every_pin_is_shown(among, hashes, snapshots) -> bool:
     so just now (a record a sync has brought part of, or has not brought:
     a lockfile that ``git pull`` brought ahead of the store's sync), and
     which store that is cannot be told.
+
+    Only the stores a note of the lockfile is or can be written to count:
+    a pin that a store which may only be read shows is kept there by no
+    note of this lockfile, and the writable store whose copy has not
+    arrived yet would let its note go, and ``store gc`` there remove that
+    copy.
     """
     from chartbook import snapshot
     from chartbook.store import StoreError, _snapshot_triple
 
+    if isinstance(among, Stores):
+        writable = [entry for entry in among.entries if not entry.read_only]
+        if not writable:
+            return False
+        among = Stores(writable, among.catalog)
     try:
         if not all(among.has(content_hash) for content_hash in hashes):
             return False

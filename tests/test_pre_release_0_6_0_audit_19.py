@@ -930,3 +930,50 @@ class TestAudit19TheLineToPasteSaysWhatItLeaves:
         _run(*words[2:])
         assert _pinned(consumer, "acme/prod") == (there["older"].commit, there["older"].made_at)
         assert _pinned(consumer, "acme/other") == before == (there["held"].commit, there["held"].made_at)
+
+
+class TestAudit19APinShownOnlyByAStoreThatMayOnlyBeReadKeepsTheNote:
+    """The second review: "every pin the lockfile holds is shown by some store" counted a store that is read-only here, where no note of this lockfile can be written; the note left the writable store whose copy had not arrived, and gc there removed that copy."""
+
+    def test_the_writable_stores_note_stays_and_gc_there_keeps_the_copy(self, tmp_path, monkeypatch):
+        own, other, team = tmp_path / "own", tmp_path / "class", tmp_path / "team"
+        other.mkdir()
+        team.mkdir()
+
+        def catalog(read_only):
+            _catalog(tmp_path, monkeypatch, {
+                "own": {"url": str(own)},
+                "class": {"url": str(other), "pipelines": ["acme/prodb"], **({"read_only": True} if read_only else {})},
+                "team": {"url": str(team), "pipelines": ["acme/prodb"]},
+            })
+
+        catalog(False)
+        proda = _pipeline(tmp_path / "proda", "acme/proda", rows=11)
+        prodb = _pipeline(tmp_path / "prodb", "acme/prodb", rows=12)
+        snapshot.make(proda, made_at=LONG_AGO)
+        snapshot.make(prodb, made_at=LONG_AGO, complete=True)  # in class and in team
+        consumer = _consumer(tmp_path / "cons", {"acme/proda": "", "acme/prodb": ""})
+        lockfile = consumer / "chartbook.lock"
+        assert _run("pin", "--project-dir", str(consumer)).exit_code == 0
+        at_first = lockfile.read_bytes()
+        _built_again(prodb, 22)
+        snapshot.make(prodb, made_at=LATER, complete=True)
+        assert _run("pin", "--update", "--project-dir", str(consumer)).exit_code == 0
+        at_second = lockfile.read_bytes()  # what a colleague commits
+        lockfile.write_bytes(at_first)
+        assert _run("pin", "--project-dir", str(consumer)).exit_code == 0
+        _built_again(prodb, 32)
+        snapshot.make(prodb, made_at=LATEST, complete=True)  # and the pipeline has moved on since
+        (second_in_team,) = [taken for taken in snapshot.all_snapshots(FolderStore(team)) if taken.made_at == LATER]
+        FolderStore(other).remove_root(lockfile)  # this machine never could write a note there
+        catalog(True)
+        assert _run("pin", "--project-dir", str(consumer)).exit_code == 0
+        assert _note_in(team, lockfile) and not _note_in(other, lockfile)
+        monkeypatch.chdir(consumer)
+        lockfile.write_bytes(at_second)  # git pull
+        with _NotShown(second_in_team.path, "not there"):  # team's sync has not brought it yet; class's has
+            assert _run("path", "proda:dataframe_0").exit_code == 0
+            assert _note_in(team, lockfile), "the note left the team store, kept by a store where no note can be written"
+        cleared = _run("store", "gc", "--yes", "--store", "team")
+        assert cleared.exit_code == 0, cleared.output
+        assert second_in_team.path.is_file(), cleared.output
