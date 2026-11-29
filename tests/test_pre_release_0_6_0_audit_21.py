@@ -1102,3 +1102,28 @@ class TestAudit21ARemovalStoppedPartWayLeavesAFolderThatIsStillKnown:
         incremental.remove_own(tree, keep=incremental.KEPT_IN_A_TREE)
         assert [p.name for p in tree.iterdir()] == [".gitkeep"]
         incremental.refuse_files_not_chartbooks(None, tree, None)
+
+
+class TestAudit21PublishKeepsAFileAddressTheOwnerWrote:
+    def test_a_site_on_a_file_server_is_staged_as_written(self, tmp_path):
+        import tomli
+        import tomli_w
+
+        from chartbook.publish import publish_pipeline
+
+        project = create_pipeline_project(tmp_path / "pipeline")
+        manifest = tomli.loads((project / "chartbook.toml").read_text(encoding="utf-8"))
+        manifest["project"]["site_url"] = "file://fileserver/share/sites/solo/"
+        (project / "chartbook.toml").write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
+        publish_pipeline(publish_dir=tmp_path / "out", base_dir=project)
+        staged = tomli.loads((tmp_path / "out" / "chartbook.toml").read_text(encoding="utf-8"))
+        assert staged["project"]["site_url"] == "file://fileserver/share/sites/solo/"
+
+    def test_the_loaders_own_fill_is_still_taken_out(self, tmp_path):
+        import tomli
+
+        from chartbook.publish import publish_pipeline
+
+        project = create_pipeline_project(tmp_path / "pipeline")
+        publish_pipeline(publish_dir=tmp_path / "out", base_dir=project)
+        assert tomli.loads((tmp_path / "out" / "chartbook.toml").read_text(encoding="utf-8"))["project"]["site_url"] == ""
