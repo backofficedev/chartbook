@@ -316,14 +316,20 @@ class Lock:
     def snapshots(self) -> set[tuple[str, str, str]]:
         """The snapshots it pins, each ``(pipeline, commit, made_at)``: what a note of it records for ``store gc``.
 
-        The pipeline is the dependency's ID. Only a full commit names one: a
-        commit cut short or in capitals (a lockfile edited by hand) names no
-        snapshot a store keeps.
+        The pipeline is the one the pins came from, by its own ID
+        (``pinned_from``); for a pin made before that was recorded, the
+        dependency's key. Only a full commit names one: a commit cut short
+        or in capitals (a lockfile edited by hand) names no snapshot a store
+        keeps.
         """
         from chartbook.store import _FULL_COMMIT
 
         return {
-            (entry["id"], entry["location"]["commit"], entry["snapshot"])
+            (
+                entry["pinned_from"] if isinstance(entry.get("pinned_from"), str) and entry["pinned_from"] else entry["id"],
+                entry["location"]["commit"],
+                entry["snapshot"],
+            )
             for entry in self.dependencies
             if isinstance(entry.get("id"), str)
             and isinstance(entry.get("location"), dict)
@@ -2556,22 +2562,66 @@ def pins_for_note(lock_path: Path, locked: Lock) -> NotePins:
         pins.complete = False
         return pins
     relative = f"{code.subdirectory}/{LOCK_FILE}" if code.subdirectory else LOCK_FILE
+    _add_tips(code.top, relative, pins)
+    return pins
+
+
+def _add_tips(top: Path, relative: str, pins: NotePins) -> bool:
+    """Add to *pins* what the lockfile at *relative* pins on each local branch and tag of the repository at *top*; whether a tip holds one.
+
+    *pins* is marked partial where git could not answer for a tip, or for
+    the list of tips.
+    """
     try:
-        tips = snapshot._git(code.top, "for-each-ref", "--format=%(objectname)", "refs/heads", "refs/tags")
+        tips = snapshot._git(top, "for-each-ref", "--format=%(objectname)", "refs/heads", "refs/tags")
     except snapshot.SnapshotError:
         pins.complete = False
-        return pins
+        return False
+    held = False
     for tip in set(tips.split()):
-        found, status = _lockfile_at_tip(code.top, tip, relative)
+        found, status = _lockfile_at_tip(top, tip, relative)
         if status == "failed":
             pins.complete = False
             continue
         if found is None:
             continue  # clearly absent at that tip: answered
+        held = True
         pins.hashes |= found.hashes()
         pins.snapshots |= found.snapshots()
         pins.labelled |= found.labelled()
-    return pins
+    return held
+
+
+def pins_on_tips(lock_path: Path) -> Optional[NotePins]:
+    """What a lockfile that is not on disk pins on the local branches and tags of the repository its folder is in; None where it is missing.
+
+    A clone checked out on a branch that has no ``chartbook.lock`` (or no
+    such folder at all) has the lockfile still, on its other branches and
+    tags: it is not missing, and what each tip's lockfile pins is what a
+    pin there would note (:func:`pins_for_note`). It is missing where its
+    folder, or the nearest folder above it that is there, is in no git
+    repository, or where every tip answered and none holds it. Where git
+    could not answer, the pins are partial (``complete`` is False) and the
+    lockfile is not taken as missing: what cannot be told is kept.
+    """
+    lock_path = Path(lock_path)
+    folder, below = lock_path.parent, []
+    while not folder.is_dir():
+        if folder.parent == folder:
+            return None
+        below.insert(0, folder.name)
+        folder = folder.parent
+    try:
+        code = snapshot.code_of(folder)
+    except snapshot.NotInARepository:
+        return None
+    except snapshot.SnapshotError:
+        return NotePins(complete=False)
+    relative = "/".join([*([code.subdirectory] if code.subdirectory else []), *below, LOCK_FILE])
+    pins = NotePins()
+    if _add_tips(code.top, relative, pins) or not pins.complete:
+        return pins
+    return None
 
 
 def _lockfile_at_tip(top: Path, tip: str, relative: str) -> tuple[Optional[Lock], str]:
@@ -3497,6 +3547,39 @@ def _left_for_a_store_away(
     return said
 
 
+def _none_where_a_store_is_away(
+    key: str, pipeline: str, away: list, store: Store, pinned: bool, lockfile: Optional[Path] = None
+) -> str:
+    """What a pin or an update says where a store of the catalog is away and no store that can be reached has a snapshot of the pipeline: its snapshots may all be in the one that is away.
+
+    Never that the repository may have moved, nor that a pin is lost: the
+    pins stay as they are, and the store is named, with the ways on.
+    """
+    from chartbook.missing import _quoted  # here: that module reads this one
+
+    where = ""
+    if lockfile is not None:
+        try:
+            if Path(lockfile).parent.resolve() != Path.cwd().resolve():
+                where = f" --project-dir {_quoted(Path(lockfile).parent)}"
+        except OSError:
+            where = f" --project-dir {_quoted(Path(lockfile).parent)}"
+    one = len(away) == 1
+    command = f"chartbook pin --update {key}{where}" if pinned else f"chartbook pin{where}"
+    said = (
+        f"the store{'' if one else 's'} {', '.join(away)} could not be reached, and none of the stores that could has a "
+        f"snapshot of {pipeline}: its snapshots may all be in {'that one' if one else 'one of those'}. "
+        f"{'The pins were left as they are' if pinned else 'Nothing of it was pinned'}. Once "
+        f"{'that store' if one else 'those stores'} can be reached (a drive to mount, a sync to start), `{command}` "
+        f"goes on. `chartbook store remove {away[0]}` takes a store that is gone for good out of the catalog"
+    )
+    for entry in getattr(store, "entries", ()):
+        if entry.name in away and entry.reachable:
+            # The catalog's first store, whose folder is missing: away by what is known of it, and perhaps a new one
+            said += f". If {entry.name} is a new store that has never been made, make its folder ({entry.store}) and try again"
+    return said
+
+
 def _while_a_store_is_away(store: Store) -> str:
     """What is said beside `chartbook pin --update` where it is offered while a store of the catalog is away, so that the advice does not lead into a refusal unannounced; empty with none away."""
     away = getattr(store, "not_reached", lambda: [])()
@@ -3724,6 +3807,23 @@ def _sync_from_snapshots(
                     PinEvent("not_built", key, asset_id, detail=record.get("missing") or "the label was pinned without its bytes")
                 )
         return {**had, **had_labels}, as_it_was()
+
+    away = getattr(store, "not_reached", lambda: [])()
+    if newest is None and away:
+        # A store of the catalog is away, and none that can be reached has a snapshot of the pipeline at all: its
+        # snapshots are most likely all in the one that is away. Not "moved", and nothing is lost
+        of = (declared or {}).get("_store") or (was or {}).get("pinned_from") or report.pipelines.get(key)
+        readable = (found if found is not None else (lambda: snapshot.readable_snapshots(store)[0]))()
+        if isinstance(of, str) and of and not any(taken.pipeline == of for taken in readable):
+            said = _none_where_a_store_is_away(key, of, away, store, is_pinned, report.lockfile)
+            if not is_pinned:
+                report.events.append(PinEvent("no_snapshot", key, detail=said))
+                return {}, as_it_was()
+            for record in [*pinned, *(record for record in had_labels.values() if record.get("content_hash"))]:
+                # Pinned as it was. Whether its bytes can be read is for the store that is away to say
+                report.events.append(PinEvent("kept", key, record["id"], old=record["content_hash"], new=record["content_hash"]))
+            report.events.append(PinEvent("store_away", key, detail=said))
+            return {**had, **had_labels}, as_it_was()
 
     if newest is None:
         # Nothing to pin from, or nothing to move to. What is pinned stays.
@@ -4721,6 +4821,9 @@ class GcPlan:
     recent: list[str] = field(default_factory=list)
     delete: list[tuple[str, int]] = field(default_factory=list)
     forget: list[Path] = field(default_factory=list)
+    #: Lockfiles of *lockfiles* that are not on disk while their folder's repository has them on a branch or tag
+    #: (a clone checked out on a branch with none): not missing, and what each tip's pins is kept (:func:`pins_on_tips`)
+    on_a_tip: list[Path] = field(default_factory=list)
     not_read: list[Path] = field(default_factory=list)
     elsewhere: list = field(default_factory=list)
     read_here: list[Path] = field(default_factory=list)
@@ -4742,6 +4845,9 @@ class GcPlan:
     hashed: bool = False
     #: Note file names left out of this plan (``--forget-note``), so a dry run can say what would go once the note is gone
     without_notes: tuple = ()
+    #: The lockfiles of those notes that are on this machine (on disk, or on a branch or tag of their repository):
+    #: read as they are now, so what they pin stays kept and only what the note kept beyond that goes
+    forgotten_live: list = field(default_factory=list)
 
     @property
     def size_bytes(self) -> int:
@@ -4799,7 +4905,10 @@ def plan_gc(
     as it is now as well, which adds what it pins after a pull or a switch
     of branch; one that cannot be found (a deleted project, a drive that is
     not plugged in) keeps what it named when it was last pinned, unless
-    *forget_missing* is set. A note of a lockfile on another machine, which
+    *forget_missing* is set. One that is not on disk while its folder's
+    repository has it on a branch or tag (a clone checked out on a branch
+    with none) is not missing: what each tip's lockfile pins is kept
+    (:func:`pins_on_tips`), and it is not forgotten. A note of a lockfile on another machine, which
     a store in a shared or synced folder has, keeps what it recorded and is
     never forgotten from here; so is a note from before notes named their
     machine, which may be another machine's, and a sync service's copy of
@@ -4844,7 +4953,11 @@ def plan_gc(
         nothing. Whole-store ``store gc`` leaves it unset.
     :param without_notes: Note file names to leave out of the plan, as
         ``--forget-note`` does on a dry run: the note stays in the store,
-        and the plan says what would go once it is gone.
+        and the plan says what would go once it is gone. A note's lockfile
+        on this machine is read all the same, on disk and on every branch
+        and tag of its repository, and what it pins is kept
+        (:attr:`GcPlan.forgotten_live`): only what the note kept beyond
+        that goes.
     :returns: The plan, for :func:`run_gc`.
     :raises StoreError: If the store's notes cannot be read.
     :raises LockError: If a lockfile that is there cannot be read. Nothing
@@ -4944,6 +5057,14 @@ def _plan_gc(
             labelled.setdefault(version, "a lockfile pins a labelled version in it")
         return found
 
+    def keep_tips(pins: NotePins) -> None:
+        """Add what the lockfile pins on its repository's branches and tags to what is kept: each snapshot by its moment alone, as a note's."""
+        keep.update(pins.hashes)
+        for item in pins.snapshots:
+            noted.setdefault((item[1], item[2]), "a branch or tag of its lockfile's repository pins it")
+        for version in pins.labelled:
+            labelled.setdefault(version, "a branch or tag of its lockfile's repository pins a labelled version in it")
+
     noted: dict[tuple[str, str], str] = {}
     # Which note file under _chartbook/roots/ holds each noted pin, for the listing
     noted_by: dict[tuple[str, str], str] = {}
@@ -4979,7 +5100,24 @@ def _plan_gc(
     # named their machine can only be this machine's; elsewhere it may be any
     # machine's, and is kept with care
     own_store = _users_own_store(store)
-    roots = [root for root in store.roots() if root.note not in plan.without_notes]
+    every_root = store.roots()
+    roots = [root for root in every_root if root.note not in plan.without_notes]
+    # A note forgotten (--forget-note) lets go only of what it kept beyond its lockfile: one on this machine
+    # is read as it is now, on every branch and tag of its repository, and what that pins stays kept
+    for root in every_root:
+        if root.note not in plan.without_notes or root.copy or root.machine not in ("", here):
+            continue
+        if not _a_local_lockfile(root.lockfile):
+            continue
+        found = read_too(root.lockfile)
+        tips = pins_for_note(root.lockfile, found) if found is not None else pins_on_tips(root.lockfile)
+        if found is None and tips is None:
+            continue
+        plan.lockfiles.append((root.lockfile, found is not None))
+        if found is None:
+            plan.on_a_tip.append(root.lockfile)
+        keep_tips(tips)
+        plan.forgotten_live.append(root.lockfile)
     # The paths this machine has a note of: an old note of this user's own
     # store at one of them is superseded by it (a pin or a read writes this
     # machine's note in its place), and is removed
@@ -5027,6 +5165,11 @@ def _plan_gc(
             continue
         found = read_too(root.lockfile)
         plan.lockfiles.append((root.lockfile, found is not None))
+        # Not on disk, in a clone checked out on a branch that has none: the
+        # repository has it still, on its other branches and tags, and is
+        # asked for it as a pin there would ask; never missing, so never
+        # forgotten, while a tip holds it
+        tips = pins_on_tips(root.lockfile) if found is None else None
         if found is not None:
             # What the note recorded and the lockfile no longer names, a pull
             # or a switch of branch since its last pin, stays kept; a note
@@ -5034,6 +5177,10 @@ def _plan_gc(
             # alone, as it did then, until a pin or a read takes its place
             if not old_and_mine:
                 keep_noted(root, "its lockfile's note, from its last pin, pins it", hashes_noted, set(root.hashes) - found.hashes())
+        elif tips is not None:
+            plan.on_a_tip.append(root.lockfile)
+            keep_tips(tips)
+            keep_noted(root, "its lockfile's note, from its last pin, pins it", hashes_noted, set(root.hashes) - tips.hashes)
         elif forget_missing:
             (plan.forget_old if old_and_mine else plan.forget).append(root.lockfile)
         else:

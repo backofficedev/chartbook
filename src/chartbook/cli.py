@@ -3735,7 +3735,10 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
     or type --as-is to take what is on disk as it is, however it was
     built (doit by hand, a notebook, a long job). A pipeline with no
     `build` script is not asked: it commits what it declares.
-    `chartbook run --snapshot` is the two in one command.
+    `chartbook run --snapshot` is the two in one command. Typed into the
+    build that `chartbook run` runs (a Makefile's or a dodo.py's last
+    step), it stops and says so, since that build has not ended: take it
+    out and use `chartbook run --snapshot`, or make it --as-is there.
 
     A pipeline that depends on this one keeps the snapshot it pinned,
     however many you make after it. It gets a newer one with
@@ -3761,6 +3764,8 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
 
     project_dir = resolve_project_dir(project_dir)
     here = _in_its_folder(project_dir)
+    if not as_is:
+        _refuse_inside_its_own_build(project_dir, here)
     try:
         # A store that takes no snapshot (one ChartBook 0.5 laid out, one that may only be read) says so first, as
         # `chartbook run --snapshot` has it say before it builds: a person told first to build would build for nothing
@@ -3817,6 +3822,39 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
     except Exception:  # noqa: BLE001 - a reminder never fails the command; without an ID, say of the whole store
         which = None
     _remind_of_gc(no_gc_reminder, pipeline=which)
+
+
+def _refuse_inside_its_own_build(project_dir, here: str) -> None:
+    """Stop a `chartbook snapshot` that the build `chartbook run` is running of this same pipeline runs (a Makefile's or a dodo.py's last step).
+
+    The run's note of that build says it is still building until the build
+    ends, so the snapshot could never be held against it: each run would
+    fail. What to change is said instead.
+    """
+    from chartbook import built
+    from chartbook import run as runner
+    from chartbook import snapshot as snapshots
+    from chartbook.manifest import BUILD_SCRIPT
+
+    if not runner.running(project_dir or ".", BUILD_SCRIPT):
+        return
+    try:
+        pipeline = snapshots.pipeline_in(project_dir)
+    except (snapshots.SnapshotError, OSError, ValueError):
+        pipeline = "This pipeline"
+    click.echo(
+        click.style("Error: ", fg="red", bold=True)
+        + f"{pipeline}: `chartbook snapshot` is run by its own build, inside `chartbook run`, so the build it "
+        f"would be held against has not ended.",
+        err=True,
+    )
+    click.echo(
+        f"  Take `chartbook snapshot` out of the build script, and make the snapshot after the build: "
+        f"`chartbook run --snapshot{here}` builds and then makes it. Or, to take what is on disk as it is, "
+        f"make it `chartbook snapshot {built.AS_IS}` in the script.",
+        err=True,
+    )
+    raise SystemExit(1)
 
 
 def _stores_take_a_snapshot(project_dir, store_names):
@@ -4523,6 +4561,9 @@ def restore_command(names, project_dir):
     folder into the store. Whether your build tool then skips the step
     that makes the asset is its own rule; the guide on keeping costly
     outputs has the recipe for doit.
+    A file put back where the last `chartbook run` here left one of the
+    same size is noted as that build's, so `chartbook snapshot` after
+    this is not refused for it.
 
     Exits 1 if an asset named could not be put back. With no NAMES, a kept
     asset that is missing and that no snapshot holds yet (a first build) is
@@ -5822,7 +5863,7 @@ def _format_bytes(size):
     "--forget-note",
     metavar="NAME",
     default=None,
-    help="Forget one note under _chartbook/roots/ (this machine's only; another machine's: remove its file by hand), then plan as usual. --dry-run lists the note and leaves it in place",
+    help="Forget one note under _chartbook/roots/ (this machine's only; another machine's: remove its file by hand), then plan as usual. Where its lockfile is on this machine, what that pins now (on every branch and tag) stays kept: only what the note kept beyond that goes. --dry-run lists the note and leaves it in place",
 )
 @click.option(
     "--keep-days",
@@ -5883,7 +5924,10 @@ def store_gc(dry_run, yes, forget_missing, forget_note=None, keep_days=None, kee
 
     A lockfile that cannot be found, because its project was deleted or its
     drive is not plugged in, still keeps what it last pinned. Pass
-    --forget-missing to let those go. A note only ever adds to what is kept:
+    --forget-missing to let those go. One that is not on disk because its
+    clone is checked out on a branch that has none is not missing: what
+    the lockfile pins on each branch and tag of the repository is kept,
+    and it is never forgotten while one of them has it. A note only ever adds to what is kept:
     what a lockfile's note recorded at its last pin is kept even when the
     lockfile here says otherwise now. A note of a lockfile on another
     machine, which a store in a shared or synced folder has, is kept with
@@ -5892,7 +5936,9 @@ def store_gc(dry_run, yes, forget_missing, forget_note=None, keep_days=None, kee
     file under _chartbook/roots/, which you remove once no machine needs it.
     --forget-note NAME forgets one of this machine's notes (the name gc
     prints); another machine's note is refused here, and removed by hand
-    once no machine needs it. In your own store, under ~/.chartbook, a note
+    once no machine needs it. Where the note's lockfile is on this machine,
+    it is read as it is now, on every branch and tag, and what it pins
+    stays kept: only what the note kept beyond that goes. In your own store, under ~/.chartbook, a note
     from before notes named their machine is this machine's: its lockfile is
     read, and the note is removed once this machine has a note of that
     lockfile and the lockfile is read here, or with --forget-missing once
@@ -5937,6 +5983,12 @@ def store_gc(dry_run, yes, forget_missing, forget_note=None, keep_days=None, kee
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
         click.echo("Nothing was removed.", err=True)
         raise SystemExit(1)
+    if pending is not None and pending.lockfile in plan.forgotten_live:
+        click.echo(
+            f"Its lockfile, {_printable(pending.lockfile)}, is on this machine: what it pins now, on every branch "
+            f"and tag of its repository, is kept. Only what the note kept beyond that goes. The next "
+            f"`chartbook pin` or read through it notes it again."
+        )
 
     def _why_with_note(taken, why: str) -> str:
         """*why*, with which note under ``_chartbook/roots/`` holds the pin when the keep is by the note.
@@ -6033,6 +6085,12 @@ def store_gc(dry_run, yes, forget_missing, forget_note=None, keep_days=None, kee
     for lockfile, found in plan.lockfiles:
         if found:
             note = ""
+        elif lockfile in plan.on_a_tip:
+            # A clone checked out on a branch with no chartbook.lock: not missing, and not forgotten
+            note = (
+                "  (not on disk, as the branch checked out has none; a branch or tag of its repository has it, "
+                "and what it pins there is kept)"
+            )
         elif lockfile in plan.not_read:
             note = "  (not read: not a chartbook.lock on this machine; its pins are kept)"
         elif forget_missing:
@@ -7252,11 +7310,15 @@ def _store_selection(command, all_stores=False):
                     click.echo(f"Skipping store {entry.name}: read-only")
                     continue
                 raise click.ClickException(f"Store {entry.name!r} is read-only")
-            if not entry.reachable:
+            if entry.away:
+                # Unreachable, or the catalog's first store with its folder missing where a store was (a drive that
+                # is not mounted): it holds nothing that can be read, and is never taken for an empty store
+                from chartbook.multi_store import away_said
+
                 if all_stores and not scoped and entry is not holding_note:
-                    click.echo(f"Skipping store {entry.name}: unreachable")
+                    click.echo(f"Skipping store {entry.name}: unreachable" + ("" if not entry.reachable else f" ({entry.store} is not there)"))
                     continue
-                raise click.ClickException(f"Store {entry.name!r} is unreachable")
+                raise click.ClickException(away_said(entry))
             if len(configured.entries) > 1:
                 click.echo(f"Store {entry.name}: {entry.store}")
             token = selected_store.set(entry.store)

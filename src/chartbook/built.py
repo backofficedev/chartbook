@@ -683,6 +683,47 @@ def check(directory: Union[str, Path], pipeline: str) -> bool:
     return True
 
 
+def note_put_back(directory: Union[str, Path], pipeline: str, put_back: list) -> None:
+    """Note in this folder's finished note the new time of each built file a restore put back where the build had left it: a `chartbook snapshot` after `chartbook restore` is not refused for it.
+
+    A file git does not track is held by its size and time, and a restore
+    writes it at a new time. Only an entry the note has is changed, of a
+    file git does not track, and only where the file put back is the size
+    the build left: one of another size is another version, and is still
+    said to differ. Only the note this machine's last finished build of
+    this pipeline left is written; any other is left as it is. Never an
+    error: the note is a cache.
+
+    :param put_back: The absolute paths of the files a restore put back.
+    """
+    try:
+        directory = Path(os.path.abspath(directory))
+        path = note_path(directory)
+        note = _read(path)
+        if note is None or note.get("state") != "built" or note.get("pipeline") != pipeline or note.get("machine") != _machine():
+            return
+        outputs = note.get("outputs")
+        if not isinstance(outputs, dict):
+            return
+        wanted = [Path(os.path.abspath(one)) for one in put_back]
+        changed = False
+        for name, file in built_files(directory).items():
+            file = Path(os.path.abspath(file))
+            if file not in wanted:
+                continue
+            before = outputs.get(name)
+            if not isinstance(before, dict) or "hash" in before:
+                continue
+            stat = file.stat()
+            if before.get("size") == stat.st_size and before.get("time") != int(stat.st_mtime):
+                before["time"] = int(stat.st_mtime)
+                changed = True
+        if changed:
+            _write(path, note)
+    except (OSError, ValueError):
+        return
+
+
 def would_hold(directory: Union[str, Path], pipeline: str) -> bool:
     """Whether a snapshot of a pipeline's folder would be made without ``--as-is``: for a list that is to say what to type."""
     try:
