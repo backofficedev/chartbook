@@ -87,6 +87,8 @@ pipeline's root: `freshness.md` (the "Data updated …" line), `chart_entry_top.
 `chart_entry_bottom.md`, the manifest tables (`dataframe_manifest.md`, `pipeline_manifest.md`,
 `model_manifest.md`, `file_manifest.md`), `provenance.md`, `pipeline_dependencies.md` and
 `index.md`. The defaults are in `_docs_src/_templates/` after a build with `--keep-build-dirs`.
+In them a list set into a table's cell (tags, sources, providers) goes through the `cell` filter,
+which writes a `|` as `\|` so that it does not end the cell: use it in a template of your own.
 
 ## 3. Build: Sphinx
 

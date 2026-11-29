@@ -764,3 +764,46 @@ class TestAudit21TwoPipelinesWhoseIdsDifferOnlyInCase:
         said = " ".join(capsys.readouterr().err.split())
         assert "warning: Acme/Rates and acme/rates differ only in letter case." in said and "acme/other" not in said
         assert "chartbook catalog disable Acme/Rates" in said
+
+
+class TestAudit21SmallThingsOnAPage:
+    def test_a_table_of_no_columns_has_a_glimpse(self, tmp_path):
+        import polars as pl
+
+        from chartbook.utils import get_dataframe_glimpse, glimpse_text
+
+        assert glimpse_text(pl.DataFrame()) == "Rows: 0\nColumns: 0\n"
+        pl.DataFrame().write_parquet(tmp_path / "nocols.parquet")
+        said = get_dataframe_glimpse(tmp_path / "nocols.parquet")
+        assert said.startswith("Rows: 0\nColumns: 0") and "Error reading file" not in said and "max()" not in said
+
+    @pytest.mark.parametrize("writer", ["sphinx", "mkdocs"])
+    def test_a_pipe_in_a_tag_a_source_or_a_provider_does_not_end_its_cell(self, tmp_path, writer):
+        import tomli
+        import tomli_w
+
+        from chartbook import index
+        from chartbook.manifest import load_manifest
+        from chartbook.writers import writer_class
+
+        project = create_pipeline_project(tmp_path / "pipeline")
+        manifest = tomli.loads((project / "chartbook.toml").read_text(encoding="utf-8"))
+        manifest["project"]["contributors"] = ["A | B"]
+        manifest["dataframes"]["dataframe_0"].update(sources=["CRSP | WRDS"], providers=["P|Q"], tags=["a|b"])
+        manifest["charts"]["chart_0_0"]["tags"] = ["x|y"]
+        (project / "chartbook.toml").write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
+        built = index.build_index(load_manifest(project))
+        made = writer_class(writer)(built, theme="pipeline")
+        page = made.page(next(r for r in built["records"] if r["kind"] == "Dataframe"))
+        rows = {line.split("|")[1].strip(): line for line in page.splitlines() if line.startswith("| ")}
+        assert "CRSP \\| WRDS" in rows["Sources"] and "P\\|Q" in rows["Providers"] and "\\|" in rows["Tags"]
+        assert "A \\| B" in rows["Contributors"]
+        chart = made.page(next(r for r in built["records"] if r["kind"] == "Chart"))
+        assert any(line.startswith("| Tags") and "\\|" in line for line in chart.splitlines())
+        # The chart listing's front matter is no table: its tags are as written
+        assert "\\|" not in chart.split("---")[1]
+
+    def test_the_cell_filter_leaves_a_pipe_written_that_way_already(self):
+        from chartbook.writers.sphinx import _in_a_table_cell
+
+        assert _in_a_table_cell("CRSP | WRDS") == "CRSP \\| WRDS" and _in_a_table_cell("a\\|b") == "a\\|b" and _in_a_table_cell("plain") == "plain"

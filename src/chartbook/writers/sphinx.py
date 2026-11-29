@@ -354,6 +354,16 @@ def _literal(value: object, escape_pipes: bool = True) -> str:
     return f"{fence}{pad}{text}{pad}{fence}"
 
 
+def _in_a_table_cell(value: object) -> str:
+    """Text a template sets into a table's cell, with a backslash before each pipe, which would otherwise end the cell.
+
+    A source written ``CRSP | WRDS`` was cut at the pipe, and the rest of
+    it left off the page. Both site tools read ``\\|`` in a cell as a
+    pipe. One written that way already is left as it is.
+    """
+    return re.sub(r"(?<!\\)\|", r"\\|", str(value))
+
+
 def _inside_code(value: object, longest: int = _LONGEST_CODE) -> str:
     """A value someone else wrote as one line that stays inside the inline code or the fence a template sets it in.
 
@@ -2474,6 +2484,7 @@ def _sandboxed(paths: list, own: Optional[Path] = None) -> jinja2.Environment:
     environment = SandboxedEnvironment(loader=loader)
     environment.filters["yaml_escape"] = yaml_escape
     environment.filters["literal"] = _literal
+    environment.filters["cell"] = _in_a_table_cell
     return environment
 
 
