@@ -62,6 +62,11 @@ def text_of(data: bytes, path: Optional[Union[str, Path]] = None) -> str:
     return text[1:] if text.startswith(BOM) else text
 
 
+def unmarked(text: str) -> str:
+    """A text without the byte-order mark it may begin with: for one that was decoded somewhere else (what ``git show`` printed)."""
+    return text[1:] if text.startswith(BOM) else text
+
+
 def read_text(path: Union[str, Path]) -> str:
     """The text of the file at *path*, without a byte-order mark: for an edit that keeps its comments.
 

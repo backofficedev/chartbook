@@ -2893,8 +2893,11 @@ def _inputs(directory: Path, stood_in: Optional[dict] = None) -> list:
     if not lockfile.is_file():
         return []
     try:
-        with open(lockfile, encoding="utf-8") as f:
-            records = json.load(f)["records"]
+        from chartbook import tomlfile
+
+        # As lock.read_lock reads it: a byte-order mark an editor began it with is read past
+        with open(lockfile, "rb") as f:
+            records = json.loads(tomlfile.text_of(f.read(), lockfile))["records"]
         for record in records:
             if record.get("kind") == "Pipeline":
                 return [

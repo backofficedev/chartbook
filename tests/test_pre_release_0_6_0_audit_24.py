@@ -541,3 +541,27 @@ class TestAudit24AMoveWithACatalogAnEditorSaved:
         monkeypatch.setattr(catalog_config, "route", real)  # the catalog put right: a second move finds the copies there
         transfer.move("acme/saved", Stores.configured(moved, ignore_env=True), "team")
         assert self._held(moved) == {"mine": [], "team": ["acme/saved"]}
+
+
+class TestAudit24ALockfileAnEditorSaved:
+    """Every command read a chartbook.lock that began with a byte-order mark but `chartbook snapshot`, and a lockfile read out of git."""
+
+    def test_a_snapshot_reads_its_inputs_past_the_mark(self, tmp_path):
+        from chartbook import lock, snapshot
+
+        folder = _built_and_committed(tmp_path / "saved")
+        lock.write_lock(lock.Lock(root=folder.name), folder / lock.LOCK_FILE)
+        (folder / lock.LOCK_FILE).write_bytes(BOM + (folder / lock.LOCK_FILE).read_bytes())
+        _git(folder, "add", "-A")
+        _git(folder, "commit", "-q", "-m", "the lockfile, as an editor saved it")
+        assert lock.read_lock(folder) is not None
+        assert snapshot._inputs(folder) == []
+        assert snapshot.make(folder, ask=False).made
+
+    def test_a_lockfile_that_git_shows_is_read_past_the_mark(self, tmp_path):
+        import json
+
+        from chartbook import lock
+
+        text = json.dumps(lock.Lock(root="saved").to_document())
+        assert lock._lock_from_text("﻿" + text).root == lock._lock_from_text(text).root == "saved"
