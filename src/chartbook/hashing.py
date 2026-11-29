@@ -69,11 +69,11 @@ IGNORED_NAMES = frozenset({".ds_store", "thumbs.db", "desktop.ini"})
 IGNORED_PREFIX = "._"
 
 #: How ``chartbook restore`` names a file, or a folder, while it is writing it, beside where it goes
-#: (:func:`chartbook.snapshot._arriving`): this, a mark of the machine, the process's number and a
-#: few letters drawn at random, so that each restore's is its own. Never part of an asset, and never
+#: (:func:`chartbook.snapshot._arriving`): this, a mark of the machine, the process's number and
+#: twelve hex digits drawn at random, so that each restore's is its own. Never part of an asset, and never
 #: a change in a pipeline's folder (:func:`is_arriving`).
 ARRIVING_PREFIX = ".cb-restoring-"
-_ARRIVING_NAME = re.compile(r"\.cb-restoring-(?P<machine>[0-9a-f]{6})-(?P<process>[0-9a-z]{1,13})-[0-9a-z]{4}\Z")
+_ARRIVING_NAME = re.compile(r"\.cb-restoring-(?P<machine>[0-9a-f]{6})-(?P<process>[0-9a-z]{1,13})-[0-9a-f]{12}\Z")
 
 _CHUNK_SIZE = 1024 * 1024
 _GLOB_CHARACTERS = frozenset("*?[")
@@ -102,7 +102,7 @@ def arriving_parts(name: Union[str, Path]) -> Optional[tuple[str, int]]:
 
     The whole name is asked, and its form is one nobody gives a file of
     their own (:data:`ARRIVING_PREFIX`, six hex digits, the process's
-    number in base 36, four letters or digits).
+    number in base 36, twelve hex digits).
     """
     found = _ARRIVING_NAME.match(os.path.basename(str(name)))
     if found is None:

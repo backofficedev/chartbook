@@ -4230,21 +4230,26 @@ def _in_base_36(number: int) -> str:
 
 
 def _arriving_name(process: Optional[int] = None, machine: Optional[str] = None) -> str:
-    """A name for what this process is still writing, which no other process has: ``.cb-restoring-<machine>-<process>-<four at random>``.
+    """A name for what this process is still writing, which no other process has: ``.cb-restoring-<machine>-<process>-<twelve at random>``.
 
     The mark of this machine and the number of this process say whose it
     is, so that what a process that is gone left can be told from what
-    one is writing now (:func:`_left_by_the_dead`); the four at random
-    make each one of a process its own. The name says nothing of the
-    file's own name, so it is as long for every file (30 characters or
-    so): the path of what is being written is longer than the file's own
-    only where the file's name is shorter than that.
+    one is writing now (:func:`_left_by_the_dead`); the twelve hex digits
+    at random make each one of a process its own, among the thousands of
+    a folder of shards too, and a name that is taken all the same is
+    drawn again (:data:`_DRAWS`). The name says nothing of the file's own
+    name, so it is as long for every file (40 characters or less): the
+    path of what is being written is longer than the file's own only
+    where the file's name is shorter than that.
     """
     import secrets
 
     machine = machine or _machine_mark() or secrets.token_hex(3)
-    drawn = "".join(secrets.choice("0123456789abcdefghijklmnopqrstuvwxyz") for _ in range(4))
-    return f"{hashing.ARRIVING_PREFIX}{machine}-{_in_base_36(os.getpid() if process is None else process)}-{drawn}"
+    return f"{hashing.ARRIVING_PREFIX}{machine}-{_in_base_36(os.getpid() if process is None else process)}-{secrets.token_hex(6)}"
+
+
+#: How many names :func:`_arriving` is asked for before a copy gives up for want of one that is free.
+_DRAWS = 20
 
 
 def _arriving(target: Path) -> Path:
@@ -4378,9 +4383,10 @@ def _copy_to_arriving(source: Path, target: Path) -> Optional[Path]:
     looked at: it is looked at, then opened without following a final
     link, and the two must be one file (device and inode). A file swapped
     for a link, or a folder above it swapped for one, between the two is
-    not copied. The folder of *target* is there already. Where the copy
-    does not finish, for an error or because it is interrupted, what it
-    wrote goes.
+    not copied. The folder of *target* is there already. A name that is
+    taken (another process's, or one drawn twice) is not written to, and
+    another is drawn. Where the copy does not finish, for an error or
+    because it is interrupted, what it wrote goes.
     """
     import stat
 
@@ -4392,22 +4398,30 @@ def _copy_to_arriving(source: Path, target: Path) -> Optional[Path]:
         descriptor = os.open(source, flags)
     except OSError:
         return None
-    temporary = _arriving(target)
     with os.fdopen(descriptor, "rb") as reader:
         opened = os.fstat(reader.fileno())
         if not stat.S_ISREG(opened.st_mode) or (opened.st_dev, opened.st_ino) != (looked.st_dev, looked.st_ino):
             return None
-        try:
-            with open(temporary, "xb") as writer:
-                while chunk := reader.read(1024 * 1024):
-                    writer.write(chunk)
-        except OSError:
-            _clear_arriving(temporary)
-            return None
-        except BaseException:  # interrupted (Ctrl-C): nothing of it is left
-            _clear_arriving(temporary)
-            raise
-    return temporary
+        for _ in range(_DRAWS):
+            temporary = _arriving(target)
+            try:
+                writer = open(temporary, "xb")
+            except FileExistsError:
+                continue  # someone else's, and left as it is: another name
+            except OSError:
+                return None
+            try:
+                with writer:
+                    while chunk := reader.read(1024 * 1024):
+                        writer.write(chunk)
+            except OSError:
+                _clear_arriving(temporary)
+                return None
+            except BaseException:  # interrupted (Ctrl-C): nothing of it is left
+                _clear_arriving(temporary)
+                raise
+            return temporary
+    return None
 
 
 def _put_in_place(temporary: Path, target: Path) -> bool:
@@ -5175,10 +5189,18 @@ def _copy_kept(kept, target: Path) -> bool:
     try:
         pairs: Optional[list] = None  # each file whole under a name of this process's own, and where it goes
         if not os.path.lexists(target):
-            staging = _arriving(target)
             made += _make_folder(target.parent)
+            for _ in range(_DRAWS):
+                staging = _arriving(target)
+                try:
+                    os.mkdir(staging)
+                except FileExistsError:
+                    continue  # someone else's, and left as it is: another name
+                break
+            else:
+                _take_back(folders=made)
+                return False
             arriving.append(staging)
-            os.mkdir(staging)
             staged = []
             for location, parts in wanted:
                 if not _copy_regular_file(location, staging.joinpath(*parts)):

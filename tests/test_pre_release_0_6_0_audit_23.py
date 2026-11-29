@@ -503,7 +503,7 @@ class TestAudit23TwoRestoresAtOnce:
         assert first != second and first.parent == second.parent == tmp_path
         assert hashing.is_arriving(first.name) and hashing.is_arriving(second.name)
         assert hashing.arriving_parts(first.name)[1] == os.getpid()
-        assert len(first.name) <= 34  # as long for every file, whatever its own name
+        assert len(first.name) <= 40  # as long for every file, whatever its own name
 
     def test_a_second_restore_of_a_folder_while_the_first_copies_leaves_it_whole(self, clone, store, monkeypatch):
         """The first is part way through its copies when a second one begins and ends; then the first goes on."""
@@ -779,3 +779,46 @@ class TestAudit23ATemporaryIsPassedOverEverywhere:
         found = hashing.find_files(folder / "**" / ".*.bin")
         assert [file.name for file in found.files] == [".kept.bin"]
         assert hashing.find_files(folder / ".cb-restoring-*" / ".*.bin") is None
+
+
+class TestAudit23ManyFilesIntoAFolderThatIsThere:
+    """What one restore wrote differed in four letters drawn at random: two of a folder of a few thousand files came out the same, the second could not be written, and the whole asset was given up."""
+
+    def test_the_names_one_process_draws_for_thousands_of_files_are_all_different(self, tmp_path):
+        names = {snapshot._arriving(tmp_path / "shard.bin").name for _ in range(5000)}
+        assert len(names) == 5000
+        assert all(hashing.is_arriving(name) and len(name) <= 40 for name in names)
+
+    def test_a_folder_of_three_thousand_files_is_restored_into_one_that_is_there(self, tmp_path):
+        from types import SimpleNamespace
+
+        kept = tmp_path / "kept"
+        kept.mkdir()
+        files = []
+        for number in range(3000):
+            (kept / f"s{number:05}.bin").write_bytes(b"%d" % number)
+            files.append(SimpleNamespace(location=kept / f"s{number:05}.bin", relative=f"s{number:05}.bin"))
+        target = tmp_path / "shards"
+        target.mkdir()
+        assert snapshot._copy_kept(SimpleNamespace(files=files), target)
+        assert len(list(target.iterdir())) == 3000 and _arriving_left(tmp_path) == []
+
+    @pytest.mark.parametrize("there", [True, False], ids=["into-the-folder", "staged-beside-it"])
+    def test_a_name_that_is_taken_is_drawn_again_and_what_holds_it_stays(self, clone, store, monkeypatch, there):
+        shards = clone / "_data" / "shards"
+        (shards if there else shards.parent).mkdir(parents=True)
+        taken = (shards if there else shards.parent) / snapshot._arriving_name(process=os.getppid())
+        taken.write_bytes(b"what another restore is writing")
+        real, drawn = snapshot._arriving, []
+
+        def first_the_one_that_is_taken(target):
+            drawn.append(target)
+            return taken if len(drawn) == 1 else real(target)
+
+        monkeypatch.setattr(snapshot, "_arriving", first_the_one_that_is_taken)
+        said = snapshot.restore(clone, ["file/shards"], store=store)
+        monkeypatch.undo()
+        assert [name for name, *_ in said.put_back] == ["file/shards"], said.left
+        assert taken.read_bytes() == b"what another restore is writing" and said.arriving == [taken]
+        assert {name: data for name, data in _files_under(shards).items() if not hashing.is_arriving(name)} == SHARDS
+        assert _arriving_left(clone) == [taken.relative_to(clone).as_posix()]
