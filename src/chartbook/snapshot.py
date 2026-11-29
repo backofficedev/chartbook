@@ -1229,6 +1229,8 @@ def uncommitted(directory: Union[str, Path], ignoring: tuple = (), only: str = "
             index += 1
         if os.path.basename(path.split(" -> ")[-1]) in ignoring:
             continue
+        if status == "??" and hashing.under_arriving(path):
+            continue
         found.append(f"{status} {path}")
     return found
 

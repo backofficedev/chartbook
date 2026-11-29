@@ -730,3 +730,52 @@ class TestAudit23AnEmptyFolderWhereItsParentTakesNoNewName:
         snapshot.restore(clone, ["file/shards"], store=store)
         assert len(written) == len(SHARDS) and all(temporary.parent == shards for temporary in written)
 
+
+class TestAudit23ATemporaryIsPassedOverEverywhere:
+    """What a restore left when it was killed was a change in the folder where `.gitignore` names files, and its staging folder's files were another asset's."""
+
+    def test_it_is_no_change_in_the_folder_whatever_gitignore_says(self, clone):
+        from chartbook import built
+
+        (clone / ".gitignore").write_text("*.bin\n*.parquet\n", encoding="utf-8", newline="\n")
+        _git(clone, "commit", "--quiet", "-am", "Ignore by name")
+        data = clone / "_data"
+        data.mkdir()
+        (data / snapshot._arriving_name(process=_a_process_that_is_gone())).write_bytes(b"part of embeddings.bin")
+        staging = data / snapshot._arriving_name(process=_a_process_that_is_gone())
+        staging.mkdir()
+        (staging / "notes.txt").write_bytes(b"a file of a folder that was being put back")
+        assert _git(clone, "status", "--porcelain", "--untracked-files=all") != ""  # git itself lists them
+        assert snapshot.uncommitted(clone) == []
+        assert not any(hashing.under_arriving(name) for name in built.source_files(clone))
+        (data / "mine.txt").write_bytes(b"a new file of the user's")
+        assert snapshot.uncommitted(clone) == ["?? _data/mine.txt"]
+
+    def test_no_assets_files_include_one_or_what_is_in_one(self, tmp_path):
+        folder = tmp_path / "out"
+        (folder / "inner").mkdir(parents=True)
+        (folder / "a.bin").write_bytes(b"a")
+        (folder / "inner" / "x.bin").write_bytes(b"x")
+        staging = folder / snapshot._arriving_name(process=_a_process_that_is_gone())
+        (staging / "deep").mkdir(parents=True)
+        (staging / "b.bin").write_bytes(b"part of an asset that was being put back")
+        (staging / "deep" / "c.bin").write_bytes(b"more of it")
+        (folder / "inner" / snapshot._arriving_name()).write_bytes(b"a file being written")
+        assert sorted(file.relative_to(folder).as_posix() for file in hashing.directory_files(folder)) == ["a.bin", "inner/x.bin"]
+        found = hashing.find_files(folder)
+        assert sorted(file.relative_to(folder).as_posix() for file in found.files) == ["a.bin", "inner/x.bin"]
+        whole = hashing.hash_directory(folder).content_hash
+        import shutil
+
+        shutil.rmtree(staging)
+        assert hashing.hash_directory(folder).content_hash == whole
+
+    def test_a_glob_that_names_dot_files_does_not_reach_into_one(self, tmp_path):
+        folder = tmp_path / "out"
+        staging = folder / snapshot._arriving_name()
+        staging.mkdir(parents=True)
+        (staging / ".hidden.bin").write_bytes(b"h")
+        (folder / ".kept.bin").write_bytes(b"k")
+        found = hashing.find_files(folder / "**" / ".*.bin")
+        assert [file.name for file in found.files] == [".kept.bin"]
+        assert hashing.find_files(folder / ".cb-restoring-*" / ".*.bin") is None

@@ -352,7 +352,7 @@ def directory_files(directory: Union[str, Path]) -> list[Path]:
             except OSError:
                 is_folder = False
             if is_folder:
-                if not entry.is_symlink():
+                if not entry.is_symlink() and not is_arriving(entry.name):
                     folders.append(entry.path)
             elif not is_ignored(entry.name) and not _holds_no_bytes(entry):
                 found.append(Path(entry.path))
@@ -473,7 +473,7 @@ def find_files(path: Union[str, Path]) -> Optional[PathFiles]:
         matches = tuple(
             Path(match)
             for match in glob.glob(pattern, recursive=True)
-            if os.path.isfile(match) and not is_ignored(match)
+            if os.path.isfile(match) and not is_ignored(match) and not under_arriving(match, root)
         )
         if not matches:
             return None
