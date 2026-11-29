@@ -663,6 +663,23 @@ def _render_versions(manifest: dict, built: dict, into: tuple = ()) -> Optional[
 
     from chartbook import versions
 
+    # Two pipelines whose IDs differ only in letter case: a page is named by its pipeline's ID, and a
+    # disk that ignores case has one file for both. Said, since the pages cannot say it themselves
+    alike: dict = {}
+    for record in built.get("records", []):
+        if record.get("kind") == "Pipeline" and isinstance(record.get("id"), str):
+            alike.setdefault(record["id"].casefold(), []).append(record["id"])
+    for ids in alike.values():
+        if len(ids) > 1:
+            click.echo(
+                click.style("warning: ", fg="yellow")
+                + f"{' and '.join(sorted(ids))} differ only in letter case. A page is named by its pipeline's ID, and "
+                f"on a disk that ignores case (macOS, Windows) the pages of both are one file, so the catalog shows "
+                f"one of them under both names. Give one another ID ([project] id in its chartbook.toml), or leave "
+                f"one out: `chartbook catalog disable {sorted(ids)[0]}`.",
+                err=True,
+            )
+
     return versions.render_listed(
         built,
         store=manifest.get("stores"),

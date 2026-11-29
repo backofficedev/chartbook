@@ -823,17 +823,27 @@ def _lead_back(site: Path, catalog_site: Path, pipeline_id: str, taken, newest: 
 
 
 def _prune(root: Path, wanted: dict[str, set[str]]) -> None:
-    """Remove the versions' folders the index no longer lists."""
+    """Remove the versions' folders the index no longer lists.
+
+    Names are compared as a disk that ignores letter case compares them
+    (macOS, Windows): there the versions of two pipelines whose IDs differ
+    only in case are in one folder, under whichever name was made first,
+    and what one of them wants was removed as not wanted by the other.
+    """
     if not root.is_dir():
         return
+    by_name: dict[str, set[str]] = {}
+    for name, versions in wanted.items():
+        by_name.setdefault(name.casefold(), set()).update(versions)
     for pipeline in root.iterdir():
         if not pipeline.is_dir():
             continue
-        if pipeline.name not in wanted:
+        kept = by_name.get(pipeline.name.casefold())
+        if kept is None:
             shutil.rmtree(pipeline, ignore_errors=True)
             continue
         for version in pipeline.iterdir():
-            if version.name not in wanted[pipeline.name]:
+            if version.name not in kept:
                 shutil.rmtree(version, ignore_errors=True) if version.is_dir() else version.unlink()
 
 

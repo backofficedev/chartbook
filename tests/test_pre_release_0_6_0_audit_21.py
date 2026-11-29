@@ -739,3 +739,28 @@ class TestAudit21TwoRepositoriesWithNoRemoteUnderOneId:
         _git(folder, "commit", "--quiet", "--allow-empty", "-m", "Another commit")
         third = CliRunner().invoke(main, ["snapshot", "--as-is", "--no-gc-reminder"])
         assert third.exit_code == 0 and "repositories now" not in third.output, third.output
+
+
+class TestAudit21TwoPipelinesWhoseIdsDifferOnlyInCase:
+    def test_pruning_compares_names_as_a_disk_that_ignores_case_does(self, tmp_path):
+        from chartbook import versions
+
+        # As on macOS and Windows: one folder, under the name made first, holds the versions of both
+        root = tmp_path / "versions"
+        for name in ("a409829-20261129T035127Z", "8b569d8-20261129T035127Z", "0000000-20200101T000000Z"):
+            (root / "Acme--Rates" / name).mkdir(parents=True)
+            (root / "Acme--Rates" / name / "index.html").write_text("", encoding="utf-8")
+        (root / "gone--pipeline" / "1111111-20200101T000000Z").mkdir(parents=True)
+        versions._prune(root, {"Acme--Rates": {"a409829-20261129T035127Z"}, "acme--rates": {"8b569d8-20261129T035127Z"}})
+        assert sorted(p.name for p in (root / "Acme--Rates").iterdir()) == ["8b569d8-20261129T035127Z", "a409829-20261129T035127Z"]
+        assert not (root / "gone--pipeline").exists()
+
+    def test_a_catalogs_build_says_that_the_two_share_their_pages(self, tmp_path, monkeypatch, capsys):
+        from chartbook import build_docs
+
+        monkeypatch.setattr("chartbook.versions.render_listed", lambda *a, **k: {})
+        built = {"records": [{"kind": "Pipeline", "id": "acme/rates"}, {"kind": "Pipeline", "id": "Acme/Rates"}, {"kind": "Pipeline", "id": "acme/other"}]}
+        build_docs._render_versions({"project": {"type": "catalog"}}, built)
+        said = " ".join(capsys.readouterr().err.split())
+        assert "warning: Acme/Rates and acme/rates differ only in letter case." in said and "acme/other" not in said
+        assert "chartbook catalog disable Acme/Rates" in said
