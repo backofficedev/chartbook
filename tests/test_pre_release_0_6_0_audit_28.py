@@ -57,3 +57,22 @@ class TestAudit28TheReadmesTestCommandPasses:
         assert result.returncode == 0, result.stdout + result.stderr
         assert "test_misc_tools.py" in result.stdout
 
+
+class TestAudit28TheRTasksNeedNoUncommenting:
+    """The README told a project with R to uncomment the RMarkdown task in dodo.py: it is there
+    and active whenever R is chosen."""
+
+    @pytest.mark.parametrize("manager", ["conda", "pixi"])
+    def test_r_project(self, tmp_path, manager):
+        project = _render(tmp_path, environment_manager=manager, include_r_scripts=True)
+        readme = (project / "README.md").read_text(encoding="utf-8")
+        dodo = (project / "dodo.py").read_text(encoding="utf-8")
+        assert "uncomment" not in readme.lower()
+        assert "uncomment" not in dodo.lower()
+        assert re.search(r"^def task_knit_RMarkdown_files\(\):", dodo, re.M)
+        assert "### Running R Code" in readme
+
+    def test_no_r_project(self, tmp_path):
+        project = _render(tmp_path, environment_manager="pip")
+        assert "task_knit_RMarkdown_files" not in (project / "dodo.py").read_text(encoding="utf-8")
+        assert "Running R Code" not in (project / "README.md").read_text(encoding="utf-8")

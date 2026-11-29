@@ -69,7 +69,7 @@ The `environment.yml` file includes R packages. After creating the conda environ
 {% elif cookiecutter.environment_manager == "pixi" %}
 The `pixi.toml` file includes R packages. After running `pixi install`, R will be available.
 {% endif %}
-Make sure to uncomment the RMarkdown task from the `dodo.py` file, then run `doit` as before.
+The R tasks in `dodo.py` run with the others, so the commands above run the R code too.
 {% endif %}
 
 ### Other commands
