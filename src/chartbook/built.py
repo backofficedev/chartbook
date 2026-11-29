@@ -413,18 +413,34 @@ def _made_again(path: Path, stat: os.stat_result, before: Optional[dict], began:
     Where it cannot be told, a file that a linked build may have made is
     taken for its, and one it made is not taken for made again: both lean
     towards refusing a snapshot, which a second build puts right.
+
+    A file that changed before this build began was not made by it,
+    whatever made it (the build tool run by hand while a link was still in
+    place, a ``touch``): it was made again only where its time is of this
+    build. A disk that keeps times by the whole second or two (FAT, exFAT,
+    told by a time with no fraction of a second) may give a file written
+    just after the start a time just before it, so there the time may be
+    up to :data:`COARSEST_TIMES` before the start. Deleting what the linked
+    build made and building again always makes it again.
     """
     time = int(stat.st_mtime)
+    coarse = stat.st_mtime_ns % 1_000_000_000 == 0
+    made_now = time >= began - (COARSEST_TIMES if coarse else 0)
     if not isinstance(before, dict):
-        return True if time >= began else None
+        return True if made_now else None
     if before.get("size") == stat.st_size and before.get("time") == time:
         return False if time < began else None
     if isinstance(before.get("hash"), str) and before.get("size") == stat.st_size and time < began:
         try:
-            return _hash(path) != before["hash"]
+            if _hash(path) == before["hash"]:
+                return False
         except OSError:
-            return True
-    return True
+            pass
+    return True if made_now else None
+
+
+#: How many seconds a disk's times of last change may lag a write: two, as FAT and exFAT keep them (:func:`_made_again`).
+COARSEST_TIMES = 2
 
 
 def began(directory: Union[str, Path], pipeline: str, links: tuple = ()) -> Optional[Building]:

@@ -462,6 +462,37 @@ class TestAudit20WhatALinkedBuildMadeIsNoSnapshotsUntilItIsMadeAgain:
         made = _snapshot()
         assert made.exit_code == 0, made.output
 
+    @pytest.mark.parametrize("how", ["by hand, the link still in place", "touched"])
+    def test_a_file_that_changed_before_the_next_build_began_stays_marked(self, work, store, monkeypatch, how):
+        """Found by a review of the fix: a change between two runs (the build tool run by hand while the link was
+        still in place, or a touch) was taken for "made again", and the snapshot was made of the linked data."""
+        import os
+        import subprocess
+        import sys
+        import time
+
+        demo = self._linked_then_what_the_refusal_says(work, store, monkeypatch)
+        out = demo / "out.csv"
+        time.sleep(1.1)  # the change is in a later second than the linked build
+        if how.startswith("by hand"):
+            # Undone, the pins update and links file removal of the helper: the tool run by hand with the link in place
+            assert _link("acme/up", str(work / "up")).exit_code == 0
+            (work / "up" / "out.csv").write_text("a,b\n888,888\n", encoding="utf-8", newline="\n")
+            out.unlink()
+            subprocess.run([sys.executable, "build.py"], cwd=demo, check=True, capture_output=True)
+            assert out.read_text(encoding="utf-8") == "a,b\n888,888\n"
+            (demo / links.NAME).unlink()
+        else:
+            os.utime(out, None)
+        time.sleep(1.1)  # the next build begins in a later second than the change
+        assert _run().exit_code == 0  # the tool finds out.csv up to date
+        assert _note(demo)["linked_outputs"] == {"out.csv": ["acme/up"]}
+        _committed(demo)
+        refused = _snapshot()
+        assert refused.exit_code == 1, refused.output
+        assert "no build since has made them again: out.csv" in refused.output
+        assert not [taken for taken in _snapshots(store) if taken.pipeline == "acme/demo"]
+
     def test_the_run_that_is_to_end_with_a_snapshot_makes_none_of_it(self, work, store, monkeypatch):
         demo = self._linked_then_what_the_refusal_says(work, store, monkeypatch)
         result = _run("--snapshot")
