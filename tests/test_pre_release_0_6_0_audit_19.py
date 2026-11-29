@@ -753,3 +753,35 @@ class TestAudit19AnUpdateLeftForAStoreAwayNamesTheWaysOn:
         lines = _run("pin", "--check", "--project-dir", str(from_a_colleague["consumer"])).output.splitlines()
         offered = lines.index("  To move the pin to a snapshot the store has: chartbook pin --update acme/prod")
         assert "cannot be reached" not in lines[offered + 1]
+
+
+class TestAudit19TheStoreIsToldByWhatTheDiskSaysNotByItsSpelling:
+    """The review of the fixes: ``store export --to`` into the store was let through when its folder was spelled in another letter case, on a disk that ignores case."""
+
+    @pytest.fixture
+    def spelled_otherwise(self, tmp_path, monkeypatch):
+        """A store with a snapshot, and its folder's name in capitals, on a disk where that is the same folder."""
+        root = tmp_path / "store"
+        monkeypatch.setenv("CHARTBOOK_STORE", str(root))
+        prod = _pipeline(tmp_path / "prod", "acme/prod", rows=11)
+        snapshot.make(prod, FolderStore(root), made_at=LONG_AGO)
+        other = tmp_path / "STORE"
+        if not other.exists():
+            pytest.skip("this disk tells letter case apart")
+        return root, other
+
+    @pytest.mark.parametrize("inside", ["sent", "snapshots/sent", ""])
+    def test_an_export_into_the_store_spelled_in_another_case_is_refused(self, spelled_otherwise, inside):
+        root, other = spelled_otherwise
+        held = sorted(path.relative_to(root).as_posix() for path in root.rglob("*"))
+        result = _run("store", "export", "acme/prod", "--to", str(other.joinpath(*inside.split("/")) if inside else other))
+        assert result.exit_code != 0, result.output
+        assert "is in the store it would be exported from" in result.output and "Exported" not in result.output
+        assert sorted(path.relative_to(root).as_posix() for path in root.rglob("*")) == held
+
+    @pytest.mark.parametrize("inside", ["", "snapshots", "snapshots/acme+prod"])
+    def test_an_import_from_the_store_spelled_in_another_case_is_refused(self, spelled_otherwise, inside):
+        root, other = spelled_otherwise
+        result = _run("store", "import", str(other.joinpath(*inside.split("/")) if inside else other))
+        assert result.exit_code != 0, result.output
+        assert "is in the store it would be imported into" in result.output
