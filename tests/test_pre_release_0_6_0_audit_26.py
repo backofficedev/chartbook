@@ -121,3 +121,42 @@ class TestALockfileOnAnotherBranchIsNotMissing:
         plan = lock.plan_gc(store, forget_missing=True, recent_seconds=0, keep_days=0)
         assert plan.forget == [forecast / lock.LOCK_FILE]
         assert (first.commit, first.made_at) in _removed(plan)
+
+
+class TestForgettingTheNoteOfALockfileThatIsHere:
+    """--forget-note lets go only of what the note kept beyond what its lockfile pins now."""
+
+    def test_the_lockfile_s_pin_stays_and_only_the_note_s_own_goes(self, store, tmp_path):
+        work = tmp_path.resolve()
+        first, second = _rates_twice(work, store)
+        rates = work / "rates"
+        _rates(rates, 4.3)
+        (rates / "notes.txt").write_text("third\n", encoding="utf-8", newline="\n")
+        _commit(rates, "Third")
+        third = snapshot.make(rates, store=store, made_at="2020-03-01T00:00:00.000000Z", complete=True).snapshot
+
+        forecast = _forecast(work / "forecast", {"acme/rates": {}})
+        _pin_lockfile(forecast, "acme/rates", second)
+        assert lock.note_this_machine(forecast / lock.LOCK_FILE, lock.read_lock(forecast), store)[0]
+        # The lockfile pins another snapshot now; its note still says the one before
+        _pin_lockfile(forecast, "acme/rates", first)
+        (note,) = store.roots()
+
+        dry = CliRunner().invoke(main, ["store", "gc", "--forget-note", note.note, "--dry-run", "--keep-days", "0"])
+        assert dry.exit_code == 0, dry.output
+        assert "is on this machine: what it pins now" in dry.output
+        assert "Only what the note kept beyond that goes." in dry.output
+
+        done = CliRunner().invoke(main, ["store", "gc", "--forget-note", note.note, "--yes", "--keep-days", "0"])
+        assert done.exit_code == 0, done.output
+        left = {record.made_at for record in store.records()}
+        assert first.made_at in left, "what the lockfile pins is kept"
+        assert second.made_at not in left, "what only the note kept goes"
+        assert third.made_at in left
+        assert store.roots() == []
+        assert lock.verify(forecast, store).problems == []
+
+    def test_the_help_says_so(self):
+        result = CliRunner().invoke(main, ["store", "gc", "--help"])
+        said = " ".join(result.output.split())
+        assert "what that pins now (on every branch and tag) stays kept" in said

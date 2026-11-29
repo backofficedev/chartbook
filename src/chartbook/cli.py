@@ -5821,7 +5821,7 @@ def _format_bytes(size):
     "--forget-note",
     metavar="NAME",
     default=None,
-    help="Forget one note under _chartbook/roots/ (this machine's only; another machine's: remove its file by hand), then plan as usual. --dry-run lists the note and leaves it in place",
+    help="Forget one note under _chartbook/roots/ (this machine's only; another machine's: remove its file by hand), then plan as usual. Where its lockfile is on this machine, what that pins now (on every branch and tag) stays kept: only what the note kept beyond that goes. --dry-run lists the note and leaves it in place",
 )
 @click.option(
     "--keep-days",
@@ -5894,7 +5894,9 @@ def store_gc(dry_run, yes, forget_missing, forget_note=None, keep_days=None, kee
     file under _chartbook/roots/, which you remove once no machine needs it.
     --forget-note NAME forgets one of this machine's notes (the name gc
     prints); another machine's note is refused here, and removed by hand
-    once no machine needs it. In your own store, under ~/.chartbook, a note
+    once no machine needs it. Where the note's lockfile is on this machine,
+    it is read as it is now, on every branch and tag, and what it pins
+    stays kept: only what the note kept beyond that goes. In your own store, under ~/.chartbook, a note
     from before notes named their machine is this machine's: its lockfile is
     read, and the note is removed once this machine has a note of that
     lockfile and the lockfile is read here, or with --forget-missing once
@@ -5939,6 +5941,12 @@ def store_gc(dry_run, yes, forget_missing, forget_note=None, keep_days=None, kee
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
         click.echo("Nothing was removed.", err=True)
         raise SystemExit(1)
+    if pending is not None and pending.lockfile in plan.forgotten_live:
+        click.echo(
+            f"Its lockfile, {_printable(pending.lockfile)}, is on this machine: what it pins now, on every branch "
+            f"and tag of its repository, is kept. Only what the note kept beyond that goes. The next "
+            f"`chartbook pin` or read through it notes it again."
+        )
 
     def _why_with_note(taken, why: str) -> str:
         """*why*, with which note under ``_chartbook/roots/`` holds the pin when the keep is by the note.

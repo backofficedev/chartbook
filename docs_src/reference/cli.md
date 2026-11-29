@@ -1630,7 +1630,7 @@ The size before the question is of everything that would go: the objects that no
 | `--dry-run` | List each snapshot and object that would be removed, with sizes, and remove nothing |
 | `--yes`, `-y` | Do not ask |
 | `--forget-missing` | Stop keeping the pins of a lockfile on this machine that cannot be found. Another machine's lockfiles are never forgotten from here |
-| `--forget-note NAME` | Forget one note under `_chartbook/roots/` (the name gc prints beside a pin it keeps), then plan as usual. This machine's notes only; another machine's is refused, and removed by hand once no machine needs it |
+| `--forget-note NAME` | Forget one note under `_chartbook/roots/` (the name gc prints beside a pin it keeps), then plan as usual. This machine's notes only; another machine's is refused, and removed by hand once no machine needs it. Where its lockfile is on this machine, `gc` reads it as it is now, on every branch and tag of its repository, and keeps what it pins: only what the note kept beyond that goes |
 | `--keep-days DAYS` | Keep an unpinned snapshot that is not the newest of its pipeline for this long. Default 7 |
 | `--keep-lineage` | Also keep every snapshot a kept snapshot was made from, as far up as it goes, so that `chartbook lineage` finds them all. By default a store keeps what work needs now and lets old lineage go |
 | `--aggressive` | Let names keep nothing: no snapshot is kept for a git tag or branch, or for a model label. What a lockfile pins (by its moment, or a version by its label), the newest of each pipeline, every version of an asset marked `keep = true`, what keeps a repository's snapshots one, and the last `--keep-days` days are still kept; `--keep-days 0` leaves only the first four |

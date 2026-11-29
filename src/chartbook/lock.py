@@ -4789,6 +4789,9 @@ class GcPlan:
     hashed: bool = False
     #: Note file names left out of this plan (``--forget-note``), so a dry run can say what would go once the note is gone
     without_notes: tuple = ()
+    #: The lockfiles of those notes that are on this machine (on disk, or on a branch or tag of their repository):
+    #: read as they are now, so what they pin stays kept and only what the note kept beyond that goes
+    forgotten_live: list = field(default_factory=list)
 
     @property
     def size_bytes(self) -> int:
@@ -4894,7 +4897,11 @@ def plan_gc(
         nothing. Whole-store ``store gc`` leaves it unset.
     :param without_notes: Note file names to leave out of the plan, as
         ``--forget-note`` does on a dry run: the note stays in the store,
-        and the plan says what would go once it is gone.
+        and the plan says what would go once it is gone. A note's lockfile
+        on this machine is read all the same, on disk and on every branch
+        and tag of its repository, and what it pins is kept
+        (:attr:`GcPlan.forgotten_live`): only what the note kept beyond
+        that goes.
     :returns: The plan, for :func:`run_gc`.
     :raises StoreError: If the store's notes cannot be read.
     :raises LockError: If a lockfile that is there cannot be read. Nothing
@@ -5037,7 +5044,24 @@ def _plan_gc(
     # named their machine can only be this machine's; elsewhere it may be any
     # machine's, and is kept with care
     own_store = _users_own_store(store)
-    roots = [root for root in store.roots() if root.note not in plan.without_notes]
+    every_root = store.roots()
+    roots = [root for root in every_root if root.note not in plan.without_notes]
+    # A note forgotten (--forget-note) lets go only of what it kept beyond its lockfile: one on this machine
+    # is read as it is now, on every branch and tag of its repository, and what that pins stays kept
+    for root in every_root:
+        if root.note not in plan.without_notes or root.copy or root.machine not in ("", here):
+            continue
+        if not _a_local_lockfile(root.lockfile):
+            continue
+        found = read_too(root.lockfile)
+        tips = pins_for_note(root.lockfile, found) if found is not None else pins_on_tips(root.lockfile)
+        if found is None and tips is None:
+            continue
+        plan.lockfiles.append((root.lockfile, found is not None))
+        if found is None:
+            plan.on_a_tip.append(root.lockfile)
+        keep_tips(tips)
+        plan.forgotten_live.append(root.lockfile)
     # The paths this machine has a note of: an old note of this user's own
     # store at one of them is superseded by it (a pin or a read writes this
     # machine's note in its place), and is removed
