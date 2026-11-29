@@ -5242,6 +5242,15 @@ def _code_changed_at(taken: Snapshot, store: Store) -> Optional[str]:
     return changed if isinstance(changed, str) else None
 
 
+def _identity(path: Path) -> Optional[tuple]:
+    """A file's device and number, by which it is known under another name; None where nothing is there, or the disk gives no number (some on Windows give 0)."""
+    try:
+        found = os.lstat(path)
+    except OSError:
+        return None
+    return (found.st_dev, found.st_ino) if found.st_ino else None
+
+
 def _copy_kept(kept, target: Path) -> Optional[bool]:
     """Copy an asset's files from where the store keeps them to a folder, under their paths inside the asset, writable: all of them, or none; nothing on disk is written over.
 
@@ -5342,21 +5351,21 @@ def _copy_kept(kept, target: Path) -> Optional[bool]:
                 pairs.append((temporary, destination))
         with _ends_held(ended):
             for file, destination in pairs:
+                # The file is known again by this under its new name, should an interruption come part way through
+                # the step that puts it there, before or after the temporary name is gone
+                written = _identity(file)
                 while True:
                     try:
                         made += _make_folder(destination.parent)
-                        if _put_in_place(file, destination):
+                        if _put_in_place(file, destination) or (written is not None and _identity(destination) == written):
                             placed.append(destination)
-                        else:
-                            # A file came to be there meanwhile, and stays; or this step put it there and was
-                            # interrupted before it had said so, and is asked again
-                            with contextlib.suppress(OSError):
-                                if os.path.samefile(file, destination):
-                                    placed.append(destination)
-                            _clear_arriving(file)
+                        # Else a file came to be there meanwhile, and stays
+                        _clear_arriving(file)
                         break
                     except (KeyboardInterrupt, SystemExit) as stop:
                         if held is not None:
+                            if written is not None and _identity(destination) == written:
+                                placed.append(destination)  # put there just before the interruption: taken back too
                             raise
                         held = stop
         _take_back(arriving=arriving)  # the folder they were staged in, where there was one

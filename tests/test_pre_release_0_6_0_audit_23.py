@@ -1047,3 +1047,46 @@ class TestAudit23AStagedFolderIsWrittenStraight:
             snapshot.restore(clone, ["file/shards"], store=store)
         monkeypatch.undo()
         assert not (clone / "_data" / "shards").exists() and _arriving_left(clone) == []
+
+
+class TestAudit23InterruptedTwiceJustAfterAFileIsPutInPlace:
+    """Ctrl-C a second time just after a file was put in place, before the step had said so, left that file: it was not among those taken back."""
+
+    def test_none_stays(self, clone, store, monkeypatch):
+        parts = clone / "_data" / "parts"
+        parts.mkdir(parents=True)
+        (parts / "notes.txt").write_bytes(b"mine")
+        real, seen = snapshot._put_in_place, []
+
+        def interrupted_just_after(temporary, target):
+            done = real(temporary, target)
+            if target not in seen:
+                seen.append(target)
+                if len(seen) in (2, 3):
+                    raise KeyboardInterrupt()  # the second and the third file are there, and this step has not said so
+            return done
+
+        monkeypatch.setattr(snapshot, "_put_in_place", interrupted_just_after)
+        with pytest.raises(KeyboardInterrupt):
+            snapshot.restore(clone, ["parts"], store=store)
+        monkeypatch.undo()
+        assert _files_under(parts) == {"notes.txt": b"mine"} and _arriving_left(clone) == []
+
+    def test_once_the_asset_is_whole(self, clone, store, monkeypatch):
+        parts = clone / "_data" / "parts"
+        parts.mkdir(parents=True)
+        real, seen = snapshot._put_in_place, []
+
+        def interrupted_just_after(temporary, target):
+            done = real(temporary, target)
+            if target not in seen:
+                seen.append(target)
+                if len(seen) == 2:
+                    raise KeyboardInterrupt()
+            return done
+
+        monkeypatch.setattr(snapshot, "_put_in_place", interrupted_just_after)
+        with pytest.raises(KeyboardInterrupt):
+            snapshot.restore(clone, ["parts"], store=store)
+        monkeypatch.undo()
+        assert _files_under(parts) == PARTS and _arriving_left(clone) == []
