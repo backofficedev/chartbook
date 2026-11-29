@@ -2051,12 +2051,10 @@ def _load_raw_catalog(catalog_toml_path):
     :rtype: dict
     :raises click.UsageError: If the file is not a catalog-type manifest.
     """
-    import tomli
-
+    from chartbook import tomlfile
     from chartbook.manifest import detect_v1_format, resolve_project_type
 
-    with open(catalog_toml_path, "rb") as f:
-        data = tomli.load(f)
+    data = tomlfile.read(catalog_toml_path)
     if detect_v1_format(data):
         from chartbook.missing import _quoted
 
@@ -2263,7 +2261,9 @@ def _set_pipeline_disabled(pipeline_id, catalog_path, disabled):
         from chartbook.identity import validate_pipeline_id
         try:
             validate_pipeline_id(pipeline_id)
-            document = tomlkit.parse(catalog_toml.read_text(encoding="utf-8"))
+            from chartbook import tomlfile
+
+            document = tomlkit.parse(tomlfile.read_text(catalog_toml))
             if disabled:
                 notes = document.setdefault("pipelines", tomlkit.table())
                 if not isinstance(notes, dict):
@@ -3461,9 +3461,9 @@ def _add_dependency(project_dir, pipeline, key=None, commit=None):
             itself = None
         with open(manifest_file, encoding="utf-8", newline="") as f:  # as it is, line endings included
             text = f.read()
-        import tomli
+        from chartbook import tomlfile
 
-        declared = tomli.loads(text).get("dependencies")
+        declared = tomlfile.loads(text).get("dependencies")
         declared = declared if isinstance(declared, dict) else {}
         stored = _StoredIds(project_dir)
         if not repository and "/" not in pipeline:
@@ -3486,7 +3486,7 @@ def _add_dependency(project_dir, pipeline, key=None, commit=None):
         if commit:
             entry["commit"] = commit
         changed = with_dependency(text, key, entry)
-        validate_dependencies(tomli.loads(changed).get("dependencies") or {}, project_dir)
+        validate_dependencies(tomlfile.loads(changed).get("dependencies") or {}, project_dir)
         # A bare name left by an older `chartbook add`, which code naming the bare name reads instead
         bare = pipeline.rsplit("/", 1)[-1]
         stale = _unpinnable_bare_name(declared, bare, stored) if bare != pipeline and bare != key else None
@@ -6108,13 +6108,12 @@ def init(use_git, use_github, public):
 
 def _project_table(project_dir) -> dict:
     """The raw ``[project]`` table of a folder's chartbook.toml; ``{}`` with none."""
-    import tomli
+    from chartbook import tomlfile
 
     manifest_path = project_dir / "chartbook.toml"
     if not manifest_path.is_file():
         return {}
-    with open(manifest_path, "rb") as f:
-        return tomli.load(f).get("project", {})
+    return tomlfile.read(manifest_path).get("project", {})
 
 
 def _trust_new_project(project_dir, repository=None) -> bool:
@@ -6545,9 +6544,7 @@ def install_agents(ctx, force):
     """
     import os
 
-    import tomli
-
-    from chartbook import agents
+    from chartbook import agents, tomlfile
     from chartbook.check import display_path
 
     def stop(said: str) -> None:
@@ -6592,7 +6589,9 @@ def install_agents(ctx, force):
         )
         raise SystemExit(1 if failed else 0)
     try:
-        tomli.loads((project / "chartbook.toml").read_bytes().decode("utf-8"))
+        tomlfile.read(project / "chartbook.toml")
+    except tomlfile.NotUtf8Error as e:
+        stop(f"{_said(e)} No AGENTS.md was written beside it.")
     except (OSError, ValueError) as e:
         stop(f"{display_path(project / 'chartbook.toml', relative_to=Path.cwd())} cannot be read as a manifest ({_said(e)}), so no AGENTS.md was written beside it.")
     file = project / agents.FILE

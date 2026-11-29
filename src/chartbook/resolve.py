@@ -55,8 +55,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import ClassVar, Iterable, Mapping, Optional, Union
 
-import tomli
-
+from chartbook import tomlfile
 from chartbook.config import get_default_catalog_path, make_default_catalog, said_catalog_made
 from chartbook.errors import (
     AssetNotDeclaredError,
@@ -520,8 +519,7 @@ def _read_raw_manifest(manifest_path: Path) -> dict:
     cached = _raw_manifest_cache.get(manifest_path)
     if cached is not None and cached[0] == stamp:
         return cached[1]
-    with open(manifest_path, "rb") as f:
-        raw = tomli.load(f)
+    raw = tomlfile.read(manifest_path)
     _raw_manifest_cache[manifest_path] = (stamp, raw)
     return raw
 

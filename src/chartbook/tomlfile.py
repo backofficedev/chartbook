@@ -1,0 +1,101 @@
+"""Reading a TOML or JSON file as a person's editor saved it.
+
+``chartbook.toml``, ``catalog.toml``, the settings files, ``chartbook.lock``
+and ``chartbook.links.toml`` are UTF-8 text, and are opened in editors. Two
+things an editor does to such a file, on Windows above all:
+
+- It begins the file with a byte-order mark ("UTF-8 with BOM", which
+  Windows PowerShell 5.1's ``-Encoding utf8`` and Visual Studio write). The
+  file is UTF-8, and is read: the mark is read past. A TOML parser takes it
+  for a character of the first line, and said ``Invalid statement (at line
+  1, column 1)`` of a file with nothing wrong in it.
+- It saves the file in another encoding (UTF-16 from PowerShell 5.1's ``>``,
+  a code page from an older editor). That is refused, in one line that
+  names the file and says to save it as UTF-8 (:class:`NotUtf8Error`):
+  ``'utf-8' codec can't decode byte 0xff`` names no file.
+
+Everything that reads one of these files reads it through here.
+"""
+
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any, BinaryIO, Optional, Union
+
+import tomli
+
+#: The byte-order mark, as text: what a UTF-8 file that begins with ``EF BB BF`` decodes to first.
+BOM = "﻿"
+
+#: What a file that is UTF-8 and not TOML raises, as ``tomli`` raises it.
+TOMLDecodeError = tomli.TOMLDecodeError
+
+
+class NotUtf8Error(ValueError):
+    """Raised when a file that is to be UTF-8 text is not: the message names the file and says how to save it.
+
+    Attributes:
+        path: The file, or None where what was read has no name.
+        reason: What decoding it raised.
+    """
+
+    def __init__(self, path: Optional[Union[str, Path]], reason: UnicodeError):
+        self.path = path
+        self.reason = reason
+        named = str(path) if path is not None else "The file"
+        super().__init__(
+            f"{named} is not UTF-8 text ({reason}). Save it as UTF-8: in Windows PowerShell 5.1, `>` and "
+            f"`Out-File` write UTF-16, and an editor's \"Save with Encoding\" writes UTF-8."
+        )
+
+
+def text_of(data: bytes, path: Optional[Union[str, Path]] = None) -> str:
+    """A file's bytes as its text, without the byte-order mark an editor may have begun it with.
+
+    :param path: The file, named in the error.
+    :raises NotUtf8Error: If the bytes are not UTF-8.
+    """
+    try:
+        text = data.decode("utf-8")
+    except UnicodeError as error:
+        raise NotUtf8Error(path, error) from None
+    return text[1:] if text.startswith(BOM) else text
+
+
+def read_text(path: Union[str, Path]) -> str:
+    """The text of the file at *path*, without a byte-order mark: for an edit that keeps its comments.
+
+    :raises OSError: If it cannot be opened.
+    :raises NotUtf8Error: If it is not UTF-8 text.
+    """
+    with open(path, "rb") as f:
+        return text_of(f.read(), path)
+
+
+def loads(text: str) -> dict[str, Any]:
+    """What a TOML text holds, a byte-order mark at its start read past.
+
+    :raises TOMLDecodeError: If it is not TOML.
+    """
+    return tomli.loads(text[1:] if text.startswith(BOM) else text)
+
+
+def load(stream: BinaryIO, path: Optional[Union[str, Path]] = None) -> dict[str, Any]:
+    """What a TOML file opened for reading bytes holds.
+
+    :param path: The file, named in the error; the stream's own name by default.
+    :raises NotUtf8Error: If it is not UTF-8 text.
+    :raises TOMLDecodeError: If it is not TOML.
+    """
+    return loads(text_of(stream.read(), path if path is not None else getattr(stream, "name", None)))
+
+
+def read(path: Union[str, Path]) -> dict[str, Any]:
+    """What the TOML file at *path* holds.
+
+    :raises OSError: If it cannot be opened.
+    :raises NotUtf8Error: If it is not UTF-8 text.
+    :raises TOMLDecodeError: If it is not TOML.
+    """
+    with open(path, "rb") as f:
+        return load(f, path)

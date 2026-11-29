@@ -24,8 +24,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Optional, Union
 
-import tomli
-
+from chartbook import tomlfile
 from chartbook.conf_validation import OUTPUT_FILE_TYPES, built_nothing, validate_source_files
 from chartbook.diagnostics import DOCS_FIELDS, build_diagnostics
 from chartbook.identity import strip_url_credentials
@@ -717,7 +716,7 @@ def _id_at(directory: Path) -> Optional[str]:
     try:
         from chartbook.identity import derive_pipeline_id
 
-        raw = tomli.loads((directory / "chartbook.toml").read_text(encoding="utf-8"))
+        raw = tomlfile.read(directory / "chartbook.toml")
         project = raw.get("project") or {}
         # A [project] that is not a table gives no ID: the manifest is broken there
         return derive_pipeline_id(project, directory) if isinstance(project, dict) else None

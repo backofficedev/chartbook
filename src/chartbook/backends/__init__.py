@@ -64,8 +64,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING, ClassVar, Optional, Union
 from urllib.parse import urlsplit
 
-import tomli
-
+from chartbook import tomlfile
 from chartbook.config import get_global_config_dir
 from chartbook.identity import strip_url_credentials
 
@@ -120,8 +119,7 @@ def machine_source_url(name: str) -> Optional[str]:
         return from_environment
     settings = get_global_config_dir() / SOURCES_FILE
     try:
-        with open(settings, "rb") as f:
-            table = tomli.load(f).get(name)
+        table = tomlfile.read(settings).get(name)
     except FileNotFoundError:
         table = None
     except (OSError, ValueError) as error:

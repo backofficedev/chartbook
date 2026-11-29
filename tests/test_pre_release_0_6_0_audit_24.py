@@ -183,3 +183,120 @@ class TestAudit24AStopNamesThePipelineItsCommandsAreFor:
         here = CliRunner().invoke(main, ["run", "--check"])
         assert "Nothing is built yet: `chartbook run` builds it." in here.output, here.output
         assert "`chartbook trust` here trusts it" in here.output, here.output
+
+
+BOM = b"\xef\xbb\xbf"
+
+PLAIN = """\
+[project]
+id = "acme/saved"
+name = "Saved"
+scratch = "./_tmp"
+
+[scripts]
+build = "python make.py"
+
+[dataframes.out]
+path = "./_data/out.csv"
+docs = "A table."
+"""
+
+
+def _pipeline(folder: Path, manifest: bytes) -> Path:
+    folder.mkdir(parents=True)
+    (folder / "chartbook.toml").write_bytes(manifest)
+    (folder / "README.md").write_text("# Saved\n", encoding="utf-8", newline="\n")
+    return folder
+
+
+class TestAudit24AFileAsAnEditorSavedIt:
+    """A byte-order mark at the start of a file that is UTF-8 is read past; a file that is not UTF-8 is said to be, by name."""
+
+    def test_a_manifest_that_begins_with_a_byte_order_mark_is_read(self, tmp_path, monkeypatch):
+        from chartbook import data
+        from chartbook.manifest import load_manifest
+        from chartbook.resolve import declared_assets
+
+        folder = _pipeline(tmp_path / "saved", BOM + PLAIN.replace("\n", "\r\n").encode("utf-8"))
+        assert load_manifest(folder)["project"]["id"] == "acme/saved"
+        assert declared_assets(folder)["dataframes"] == ["out"]
+        assert data.scratch(folder).name == "_tmp"  # was the default, silently: the file did not parse
+        monkeypatch.chdir(folder)
+        checked = CliRunner().invoke(main, ["run", "--check"])
+        assert "not valid TOML" not in checked.output and "chartbook.toml: OK" in checked.output, checked.output
+        assert CliRunner().invoke(main, ["path", "out"]).output.strip().endswith("out.csv")
+
+    def test_an_edit_of_such_a_manifest_keeps_the_mark_and_the_rest(self, tmp_path):
+        from chartbook import tomlfile
+        from chartbook.manifest import with_dependency, with_requires_chartbook
+
+        text = "﻿" + PLAIN.replace('name = "Saved"\n', 'name = "Saved"\nrequires_chartbook = ">=0.5.0"\n')
+        added = with_dependency(text, "acme/rates", {})
+        assert added.startswith("﻿[project]") and tomlfile.loads(added)["dependencies"] == {"acme/rates": {}}
+        raised = with_requires_chartbook(text, ">=0.6.0")
+        assert raised is not None and raised.startswith("﻿") and tomlfile.loads(raised)["project"]["requires_chartbook"] == ">=0.6.0"
+
+    def test_a_catalog_settings_a_lockfile_links_and_the_trust_record_with_the_mark_are_read(self, tmp_path, monkeypatch):
+        from chartbook import config, links, lock
+        from chartbook.multi_store import Stores
+
+        store = tmp_path / "store"
+        store.mkdir()
+        catalog = tmp_path / "catalog.toml"
+        catalog.write_bytes(BOM + f'# ours\n[project]\nname = "Team"\n\n[stores.team]\nurl = "{store.as_posix()}"\n'.encode("utf-8"))
+        assert [entry.name for entry in Stores.configured(catalog, ignore_env=True).entries] == ["team"]
+        # ...and an edit of it that keeps its comments reads it too
+        disabled = CliRunner().invoke(main, ["catalog", "disable", "acme/rates", "--catalog", str(catalog)])
+        assert disabled.exit_code == 0, disabled.output
+        assert b"# ours" in catalog.read_bytes()
+        assert Stores.configured(catalog, ignore_env=True).entries[0].name == "team"
+
+        home = config.get_global_config_dir()
+        home.mkdir(parents=True, exist_ok=True)
+        config.get_global_settings_path().write_bytes(BOM + b'[resolve]\ndefault_host = "https://example.com"\n')
+        assert config.read_global_settings()["resolve"]["default_host"] == "https://example.com"
+        config.get_trust_path().write_bytes(BOM + f'[[pipeline]]\npath = "{tmp_path.as_posix()}"\nlevel = "run"\n'.encode("utf-8"))
+        assert [entry["level"] for entry in config.read_trust()] == ["run"]
+
+        folder = _pipeline(tmp_path / "saved", PLAIN.encode("utf-8"))
+        other = _pipeline(tmp_path / "rates", b'[project]\nid = "acme/rates"\n')
+        (folder / links.NAME).write_bytes(BOM + b'"acme/rates" = "../rates"\n')
+        assert links.read(folder) == {"acme/rates": other.resolve()}
+
+        lock.write_lock(lock.Lock(root=folder.name), folder / lock.LOCK_FILE)
+        (folder / lock.LOCK_FILE).write_bytes(BOM + (folder / lock.LOCK_FILE).read_bytes())
+        assert lock.read_lock(folder).root == folder.name
+
+    @pytest.mark.parametrize("encoded", ["utf-16", "latin-1"])
+    def test_a_manifest_that_is_not_utf8_is_refused_in_one_line_that_names_it(self, tmp_path, monkeypatch, encoded):
+        folder = _pipeline(tmp_path / "saved", PLAIN.replace("Saved", "Zür").encode(encoded))
+        monkeypatch.chdir(folder)
+        for arguments in (["run", "--check"], ["run"], ["path", "out"], ["snapshot"], ["pin"], ["install", "agents"]):
+            result = CliRunner().invoke(main, arguments)
+            said = [line for line in result.output.splitlines() if "is not UTF-8 text" in line]
+            assert result.exit_code == 1 and len(said) == 1, (arguments, result.output)
+            assert str(folder / "chartbook.toml") in said[0] or str((folder / "chartbook.toml").resolve()) in said[0], (arguments, said)
+            assert "Save it as UTF-8" in said[0] and "Traceback" not in result.output, (arguments, result.output)
+
+    def test_the_other_files_that_are_not_utf8_say_so_by_name(self, tmp_path):
+        from chartbook import config, links, lock
+        from chartbook.multi_store import Stores
+
+        catalog = tmp_path / "catalog.toml"
+        catalog.write_bytes('[project]\nname = "Team"\n'.encode("utf-16"))
+        with pytest.raises(ValueError, match="catalog.toml is not UTF-8 text .* Save it as UTF-8"):
+            Stores.configured(catalog, ignore_env=True)
+
+        config.get_global_config_dir().mkdir(parents=True, exist_ok=True)
+        config.get_global_settings_path().write_bytes('[resolve]\ndefault_host = "x"\n'.encode("utf-16"))
+        with pytest.raises(ValueError, match="settings.toml is not UTF-8 text .* Save it as UTF-8"):
+            config.read_global_settings()
+
+        folder = _pipeline(tmp_path / "saved", PLAIN.encode("utf-8"))
+        (folder / links.NAME).write_bytes('"acme/rates" = "../rates"\n'.encode("utf-16"))
+        with pytest.raises(ValueError, match="chartbook.links.toml is not UTF-8 text .* Save it as UTF-8"):
+            links.read(folder)
+        (folder / lock.LOCK_FILE).write_bytes('{"schema": "x"}'.encode("utf-16"))
+        with pytest.raises(lock.LockError, match="chartbook.lock is not UTF-8 text .* Save it as UTF-8") as refused:
+            lock.read_lock(folder)
+        assert "Cannot read" not in str(refused.value)  # the file is named once

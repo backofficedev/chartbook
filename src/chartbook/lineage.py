@@ -37,9 +37,7 @@ from pathlib import Path
 import os
 from typing import Iterable, Optional, Union
 
-import tomli
-
-from chartbook import lock, snapshot
+from chartbook import lock, snapshot, tomlfile
 from chartbook.refs import AssetRef
 from chartbook.store import Store, StoreError, StoreNotAvailableError, default_store
 
@@ -417,7 +415,7 @@ class _Walker:
             manifest = kept.get("chartbook.toml")
             if manifest is None:
                 raise StoreError("its documents keep no chartbook.toml")
-            raw = tomli.loads(snapshot._read_regular_file(Path(manifest), MANIFEST_LIMIT).decode("utf-8"))
+            raw = tomlfile.loads(tomlfile.text_of(snapshot._read_regular_file(Path(manifest), MANIFEST_LIMIT)))
         except (OSError, ValueError, StoreError, UnicodeDecodeError, RecursionError) as error:
             return None, f"its manifest kept with it cannot be read ({error}), so whether its inputs are complete cannot be checked"
         dependencies = raw.get("dependencies")

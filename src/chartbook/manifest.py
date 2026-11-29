@@ -27,7 +27,7 @@ from typing import Optional, Union
 
 import tomli
 
-from chartbook import formats
+from chartbook import formats, tomlfile
 from chartbook.identity import (
     ID_COMPONENT_PATTERN,
     _git_environment,
@@ -429,7 +429,7 @@ def with_requires_chartbook(text: str, value: str) -> Optional[str]:
     :param value: The specifier to write.
     """
     try:
-        raw = tomli.loads(text)
+        raw = tomlfile.loads(text)
     except tomli.TOMLDecodeError:
         return None
     project = raw.get("project")
@@ -439,7 +439,7 @@ def with_requires_chartbook(text: str, value: str) -> Optional[str]:
 
     def gives_it(candidate: str) -> bool:
         try:
-            got = tomli.loads(candidate)
+            got = tomlfile.loads(candidate)
         except tomli.TOMLDecodeError:
             return False
         # As text, so that nan, which equals nothing, compares; keys in any order
@@ -550,8 +550,8 @@ def _read_manifest_file(base_dir: Path) -> dict:
 def _parse_toml_file(path: Path) -> dict:
     """What a TOML file holds; a syntax error is a ValueError that names the file."""
     try:
-        with open(path, "rb") as f:
-            return tomli.load(f)
+        # A byte-order mark at its start is read past, and a file that is not UTF-8 says so, by name
+        return tomlfile.read(path)
     except tomli.TOMLDecodeError as error:
         raise ValueError(f"{path} is not valid TOML: {error}.") from None
 
@@ -1261,7 +1261,7 @@ def with_dependency(text: str, key: str, entry: dict) -> str:
     :raises ValueError: If the key is in it already, or no edit gives the
         manifest with the entry added (the message has the line to add).
     """
-    raw = tomli.loads(text)
+    raw = tomlfile.loads(text)
     dependencies = raw.get("dependencies")
     if isinstance(dependencies, dict) and key in dependencies:
         raise ValueError(f"[dependencies] has {key!r} already.")
@@ -1271,7 +1271,7 @@ def with_dependency(text: str, key: str, entry: dict) -> str:
 
     def gives_it(candidate: str) -> bool:
         try:
-            got = tomli.loads(candidate)
+            got = tomlfile.loads(candidate)
         except tomli.TOMLDecodeError:
             return False
         # As text, so that nan, which equals nothing, compares; keys in any order

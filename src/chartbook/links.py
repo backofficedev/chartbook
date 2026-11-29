@@ -6,6 +6,8 @@ from pathlib import Path
 import tomli
 import tomli_w
 
+from chartbook import tomlfile
+
 NAME = "chartbook.links.toml"
 _warned = set()
 
@@ -22,7 +24,7 @@ def read(folder, *, active=True):
     if not path.exists():
         return {}
     try:
-        raw = tomli.loads(path.read_text(encoding="utf-8"))
+        raw = tomlfile.read(path)
     except tomli.TOMLDecodeError as error:
         raise ValueError(f"{path}: {error}") from None
     from chartbook.identity import validate_pipeline_id
@@ -44,7 +46,7 @@ def add(folder, pipeline, target):
     if actual != pipeline:
         raise ValueError(f"{target} declares {actual!r}, not {pipeline!r}")
     path = folder / NAME
-    raw = tomli.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+    raw = tomlfile.read(path) if path.exists() else {}
     try:
         # With / on every system, which Windows reads as well: ../rates, not ..\rates in the TOML
         raw[pipeline] = Path(os.path.relpath(target, folder)).as_posix()
@@ -62,7 +64,7 @@ def resolve(asset, folder):
     target = links.get(actual)
     if target is None:
         manifest = Path(folder) / "chartbook.toml"
-        raw = tomli.loads(manifest.read_text(encoding="utf-8"))
+        raw = tomlfile.read(manifest)
         deps = raw.get("dependencies")
         entry = deps.get(actual, {}) if isinstance(deps, dict) else {}
         if isinstance(entry, dict):
