@@ -142,13 +142,21 @@ def edit_store(name, spec=None, catalog=None):
     return path
 
 
-def route(pipeline, names, catalog):
-    """Set one pipeline's write destinations, preserving comments."""
-    import tempfile
+def _routed(pipeline, names, catalog):
+    """A catalog's text with one pipeline's write destinations set, its comments kept: the file, and the text to write. Nothing is written.
+
+    :raises OSError: If the catalog cannot be read.
+    :raises ValueError: If it is not UTF-8 text (a byte-order mark at its
+        start is read past), is not TOML that can be edited, or has no
+        ``[stores]`` table; the message names the file.
+    """
     import tomlkit
-    from chartbook.replacing import replace_when_let
+    from tomlkit.exceptions import TOMLKitError
     path = Path(catalog)
-    doc = tomlkit.parse(path.read_text(encoding="utf-8"))
+    try:
+        doc = tomlkit.parse(tomlfile.read_text(path))
+    except TOMLKitError as error:
+        raise ValueError(f"{path} is not TOML that can be edited: {error}.") from None
     stores = doc.get("stores")
     if not isinstance(stores, dict):
         raise ValueError(f"{path} has no [stores] table")
@@ -158,9 +166,37 @@ def route(pipeline, names, catalog):
             pipelines.append(pipeline)
         if pipelines or "pipelines" in table:
             table["pipelines"] = pipelines
+    return path, tomlkit.dumps(doc)
+
+
+def check_route(pipeline, names, catalog):
+    """Find out that :func:`route` can be done, and do none of it: the catalog is read, edited in memory, and seen to be one this user can write.
+
+    For a command that routes last, after work that is not undone
+    (`chartbook store move` copies, and then clears the store a pipeline
+    came from): a catalog that cannot be rewritten is said before any of
+    that work.
+
+    :raises OSError: If the catalog cannot be read.
+    :raises ValueError: As :func:`route` raises, or if the file, or its
+        folder (the new text is written beside it and moved over it),
+        cannot be written.
+    """
+    import os
+    path, _ = _routed(pipeline, names, catalog)
+    for place in (path, path.parent):
+        if not os.access(place, os.W_OK):
+            raise ValueError(f"{path} cannot be rewritten: {place} is read-only for you.")
+
+
+def route(pipeline, names, catalog):
+    """Set one pipeline's write destinations, preserving comments."""
+    import tempfile
+    from chartbook.replacing import replace_when_let
+    path, text = _routed(pipeline, names, catalog)
     with tempfile.NamedTemporaryFile(mode="w", suffix=".toml", dir=path.parent, delete=False, encoding="utf-8", newline="\n") as stream:
         staged = Path(stream.name)
-        stream.write(tomlkit.dumps(doc))
+        stream.write(text)
     try:
         replace_when_let(staged, path)
     finally:
