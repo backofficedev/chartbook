@@ -200,6 +200,7 @@ ChartBook's own.*
 | `increments/<pipeline>/<snapshot>/` | A snapshot kept as an increment | the same folder |
 | `_chartbook/roots/`, `_chartbook/origins/`, `_chartbook/tmp/` | The notes of the lockfiles that pin what is here, of the folders snapshots were made from, and what is being written | `roots/`, `origins/`, `tmp/` |
 | `_chartbook/unowned/` | An object no pipeline owns | `pipelines/+unowned/` |
+| `_chartbook/trash/` | What `store gc` removed, one folder for each run, for 30 days; `chartbook store gc --undo` puts the last run back. Nothing reads it | new in 0.6.0 (2026-11-29) |
 | `store.json` | Which layout this is: `chartbook/store/v3` | the same file, `v2` |
 | `README.txt` | What the folder is, in a few lines, for whoever opens it | new |
 
@@ -579,6 +580,22 @@ to Claude.* Three forms of a run that removes were broken before a line of them 
 **Nothing but `chartbook store gc` removes a snapshot. `chartbook snapshot` says what `store gc`
 could remove of its pipeline; `store gc` removes it, with its list, its question and its week,
 as today, and knows more.**
+
+*Decided 2026-11-29 by the maintainer, before 0.6.0: `store gc` removes nothing for good at once.*
+Every gc bug found before the release was a lockfile's note dropped or not counted, after which gc
+removed a snapshot still pinned, for good; and his stores are in a synced folder that machines
+share. So a gc run moves what it removes (a snapshot's folder, an increment's, an object no pipeline
+owns, a note it forgets) by rename into one folder of `_chartbook/trash/`, named by when it ran in
+UTC and six hex digits of its own, each thing at its path under the store's top, with a `gc.json`
+saying when, on which machine, by which command and what moved. A rename within the store is cheap
+on a disk and in a synced folder. Nothing that lists or reads the store looks there: not the
+records, the pins, the catalog, `store ls`, `store verify`, nor gc's own plan. Each later run (not a
+dry run) first empties for good the runs older than 30 days (`TRASH_DAYS`, beside `KEEP_DAYS`), and
+says what that freed. `chartbook store gc --undo` renames the newest run back and removes its
+folder, and refuses, putting nothing back, where a path is taken again. A run cut short has in its
+folder what it moved, and `--undo` goes by the folder, not by `gc.json`. The `CLEARED.txt` a run
+writes as it clears a record is the run's own: the sweep after removes it for good, and `--undo`
+removes one still beside a record it puts back, so the store is as it was before the run.
 
 *Settled 2026-11-20, by the maintainer's decision that a run no longer ends with a snapshot.*
 Clearing was wanted because every run left a snapshot behind and nobody had asked for them. Where

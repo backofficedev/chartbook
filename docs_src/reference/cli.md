@@ -1575,9 +1575,10 @@ Nothing puts a file back into a snapshot: its folder is not changed once its rec
 
 ```console
 chartbook store gc [--dry-run] [--yes] [--forget-missing] [--forget-note NAME] [--keep-days DAYS] [--keep-lineage] [OPTIONS] [--aggressive]
+chartbook store gc --undo [--dry-run] [OPTIONS]
 ```
 
-Remove from the store what nothing needs any more: old snapshots, and the objects that only they, or a pin that has since moved, named.
+Remove from the store what nothing needs any more: old snapshots, and the objects that only they, or a pin that has since moved, named. Nothing is removed for good at once: what `gc` removes goes to the store's trash for 30 days, and `chartbook store gc --undo` puts the last run back ({ref}`the trash <store-gc-trash>`).
 
 The store is shared by all your projects. Two things keep what is in it. Every `chartbook pin` and `chartbook pin --update`, and, where the store can be written, every `--frozen` and every read through a lockfile, notes its lockfile in the store with what it pins (its objects and its snapshots, and, in a git clone, what every local branch and tag of that project pins), and `gc` keeps whatever those notes and lockfiles name. And every {ref}`snapshot <chartbook-snapshot>` keeps what it names, for as long as the snapshot is kept.
 
@@ -1621,15 +1622,16 @@ Would remove 6 snapshot(s) and 5 object(s) that nothing names, 2.1 GB:
   ftsfr/fed_yield_curve at 2a9c01d, made 2026-08-02 06:00 UTC: nothing pins it, it is not the newest, and it is older than 7 days
   …
 Remove them? [y/N]: y
-Removed 6 snapshot(s) and 5 object(s), 2.1 GB.
+Moved 6 snapshot(s) and 5 object(s), 2.1 GB, to the store's trash for 30 days: `chartbook store gc --undo` puts them back.
 ```
 
-The size before the question is of everything that would go: the objects that nothing names, and each removed snapshot's own copy of a file that a kept snapshot has too. With no snapshot to remove the line is `Would remove 5 object(s), 2.1 GB, that nothing names.` The last line says what was removed and freed, after a line for each thing that was kept after all, with why: `Kept after all: ftsfr/fed_yield_curve at 2a9c01d, made 2026-08-02 06:00 UTC: a lockfile pins it`. A snapshot that `chartbook pin` made from a repository is listed, asked about and counted with the rest (`Would remove 1 snapshot(s) a pin made from a repository and 1 object(s) that nothing names, 4.1 KB:`). Before a snapshot that holds an asset a lockfile pins goes, the copy of that asset in the snapshot of its pipeline that stays is read and hashed, in the dry run too: where it has other bytes than its record says, nothing of that pipeline goes, and the lines above say which snapshot and which file.
+The size before the question is of everything that would go: the objects that nothing names, and each removed snapshot's own copy of a file that a kept snapshot has too. With no snapshot to remove the line is `Would remove 5 object(s), 2.1 GB, that nothing names.` The last line says what went to the trash, after a line for each thing that was kept after all, with why: `Kept after all: ftsfr/fed_yield_curve at 2a9c01d, made 2026-08-02 06:00 UTC: a lockfile pins it`. A snapshot that `chartbook pin` made from a repository is listed, asked about and counted with the rest (`Would remove 1 snapshot(s) a pin made from a repository and 1 object(s) that nothing names, 4.1 KB:`). Before a snapshot that holds an asset a lockfile pins goes, the copy of that asset in the snapshot of its pipeline that stays is read and hashed, in the dry run too: where it has other bytes than its record says, nothing of that pipeline goes, and the lines above say which snapshot and which file.
 
 | Option | Effect |
 |--------|--------|
-| `--dry-run` | List each snapshot and object that would be removed, with sizes, and remove nothing |
+| `--dry-run` | List each snapshot and object that would be removed, with sizes, and the trash runs a run would empty; move and remove nothing. With `--undo`, say what would be put back |
 | `--yes`, `-y` | Do not ask |
+| `--undo` | Put back what the last run of `gc` moved to the store's trash; a second `--undo` puts back the run before. Takes `--dry-run` and `--store`, and no option of the plan |
 | `--forget-missing` | Stop keeping the pins of a lockfile on this machine that cannot be found. Another machine's lockfiles are never forgotten from here |
 | `--forget-note NAME` | Forget one note under `_chartbook/roots/` (the name gc prints beside a pin it keeps), then plan as usual. This machine's notes only; another machine's is refused, and removed by hand once no machine needs it. Where its lockfile is on this machine, `gc` reads it as it is now, on every branch and tag of its repository, and keeps what it pins: only what the note kept beyond that goes |
 | `--keep-days DAYS` | Keep an unpinned snapshot that is not the newest of its pipeline for this long. Default 7 |
@@ -1650,6 +1652,17 @@ What it is careful about:
 - **What it cannot remove is said, and the rest goes.** In a store users share, an object or a record another user put there sits in a folder of theirs that you may not write. `gc` removes everything else in the plan, prints what it removed, lists each thing it could not remove with its path and what to do (its owner removes it, with `chartbook store gc` there or by hand, or gives you write permission on it and on the folder holding it), and exits `1`. What a record that stayed names stays with it, and an object that stayed is in the next run's list.
 
 A note only ever adds to what is kept. A lockfile on this machine is read as it is now, and what its note recorded at its last pin (the objects, and the snapshots) is kept as well: check out an older commit and run `gc` without pinning, and the pins of the commit you left are kept, by the note, until the next `chartbook pin`, `chartbook pin --update`, `--frozen` or read writes it again (a read, or `--frozen`, on the older commit writes it too, with that commit's pins). A note from before notes named their machine, in your own store, is read as it was then: its lockfile alone.
+
+(store-gc-trash)=
+**The trash, and `--undo`.** Nothing `gc` removes is removed for good at once. Each run moves what it removes (a snapshot's folder, an object no pipeline owns, a note it forgets with `--forget-missing` or `--forget-note`) by rename into one folder of the store's trash, `_chartbook/trash/<when it ran>-<six hex digits>/`, where each thing keeps its path under the store's top; a `gc.json` there says when it ran, on which machine, by which command, and what moved, with its bytes. A rename within the store is cheap on a local disk and in a synced folder, and so a mistake costs a restore, not data. Nothing reads from the trash: a snapshot in it is not listed by `store ls`, read, pinned, shown in a catalog or checked by `store verify`, and `gc` does not plan for it. The space is freed only once the trash is emptied: each run of `gc` (not a dry run) first empties for good the runs older than 30 days, and says what that freed; `--dry-run` says what it would empty. `store info` says what the trash holds.
+
+```console
+$ chartbook store gc --undo
+Put back the gc run of 2026-11-29 10:15 UTC on laptop (chartbook store gc --yes): 6 snapshot(s), 5 object(s) no pipeline owns and 0 note(s) of lockfiles; 214 file(s), 2.1 GB.
+1 earlier run(s) of gc are in the trash: `chartbook store gc --undo` again puts back the one before.
+```
+
+`--undo` puts back the newest run in the trash that has not been put back, every thing renamed to where it was, and the run's folder goes; a second `--undo` puts back the run before. Where something has been made since at a path the run would put back, it puts back nothing, and names the path: move that aside, or remove it, and run it again (the same bytes at the same place, such as a pipeline's `README.txt` written again, are no refusal). A run that a kill or a power cut stopped half-way is put back as well: what is in its folder is what moved, whatever `gc.json` says. With several stores in the catalog, `--undo` puts back each store's last run, and `--store NAME` that of one.
 
 
 
