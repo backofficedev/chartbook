@@ -74,13 +74,13 @@ Make sure to uncomment the RMarkdown task from the `dodo.py` file, then run `doi
 
 ### Other commands
 
-#### Unit Tests and Doc Tests
+#### Unit Tests
 
-You can run the unit test, including doctests, with the following command:
+You can run the unit tests with the following command:
 ```
-pytest --doctest-modules
+{% if cookiecutter.environment_manager == "pixi" %}pixi run test{% else %}pytest{% endif %}
 ```
-`doit run_pytest` runs the tests as a task, and saves the results in `_output`.
+`doit run_pytest` runs the same tests as a task, and saves the results in `_output`.
 A plain `doit` does not run them.
 {% if cookiecutter.include_chartbook %}
 You can render the documentation site, without running anything, with:
