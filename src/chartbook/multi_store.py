@@ -53,6 +53,35 @@ class NamedStore:
             return False
         return bool(self.pipelines) or not self.store.root.parent.is_dir() or _seen_here(self.store.root)
 
+    @property
+    def gone_from_here(self) -> bool:
+        """Whether nothing may be written to the store now: it is unreachable, or it is the catalog's first store, its folder is missing, and this machine has seen a store there (:func:`seen_and_missing`).
+
+        Asked by what would make the store's folder: a snapshot, a move into
+        it. The other signs that the first store is away (:attr:`away`)
+        are not asked here: a new user's first store, in a folder whose
+        parent is not made yet, or one a catalog from a colleague routes a
+        pipeline to, is made by the first snapshot written to it.
+        """
+        if not self.reachable:
+            return True
+        return self.create and seen_and_missing(self.store)
+
+
+def seen_and_missing(store) -> bool:
+    """Whether a store's folder is missing where this machine has seen a store (:func:`_remember`): its drive is not mounted, or its sync has not started, and a write would make it anew at that path."""
+    return isinstance(store, FolderStore) and not store.root.is_dir() and _seen_here(store.root)
+
+
+def seen_and_missing_said(name, store) -> str:
+    """Why nothing is written to a store whose folder is missing where this machine has seen one (:func:`seen_and_missing`), and what to do."""
+    named = f"The store {name!r} ({store})" if name else f"The store at {store}"
+    return (
+        f"{named} is not there, though this machine has seen a store there before: its drive may not be mounted, or "
+        f"its sync not started. Nothing was written, since a write would make the store anew in that place. Mount it "
+        f"and try again; if you mean to start the store again from nothing, make that folder and try again."
+    )
+
 
 def _seen_file(root: Path) -> Path:
     """Where this machine notes that it has seen a store in a folder: in its cache, by a hash of the folder's path."""
@@ -307,6 +336,8 @@ class Stores:
                 raise ReadOnlyStoreError(f"Store {entry.name!r} is read-only")
             if not entry.reachable:
                 raise StoreUnreachableError(f"Store {entry.name!r} is unreachable: {entry.store}")
+            if entry.gone_from_here:
+                raise StoreUnreachableError(seen_and_missing_said(entry.name, entry.store))
         return [e.store for e in chosen]
 
     def _available(self):
