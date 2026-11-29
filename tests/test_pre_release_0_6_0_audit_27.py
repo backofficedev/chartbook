@@ -126,6 +126,24 @@ class TestAudit27ACopyWithAnIdOfItsOwnHasNoSnapshotOfTheOriginals:
         assert entry["pinned_from"] == "acme/fork" and entry["snapshot"] == NOW
         assert data.load("acme/fork:treasury", project_dir=reader).collect().height == 7
 
+    def test_a_worktree_whose_id_comes_of_its_folders_name_reads_its_repositorys_snapshots(self, work, store):
+        """A repository with no remote and no `[project] id` takes its ID from its folder's name, which differs in a
+        worktree of another name: it is the same pipeline at the same commits, and its snapshots are the worktree's."""
+        import tomli
+        import tomli_w
+
+        plain = _pipeline(work / "plain", "acme/plain")
+        raw = tomli.loads((plain / "chartbook.toml").read_text(encoding="utf-8"))
+        raw["project"].pop("id")
+        (plain / "chartbook.toml").write_text(tomli_w.dumps(raw), encoding="utf-8", newline="\n")
+        _commit(plain, "No ID of its own: the folder's name")
+        taken = snapshot.make(plain, store=FolderStore(store.root), made_at=OLD).snapshot
+        assert taken.pipeline == "plain"
+        _git(plain, "worktree", "add", "--quiet", "--detach", str(work / "plain-agent"))
+        assert snapshot.pipeline_in(work / "plain-agent") == "plain_agent"
+        found, _ = snapshot.newest_for(work / "plain-agent", FolderStore(store.root))
+        assert found is not None and found.made_at == taken.made_at
+
     def test_a_copy_that_keeps_the_id_is_still_the_same_pipeline(self, rates, work, store):
         taken = snapshot.make(rates, store=FolderStore(store.root), made_at=OLD).snapshot
         same = _copy(rates, work / "same")
