@@ -364,7 +364,7 @@ The first store is the default destination. `pipelines` routes writes, including
 
 `[pipelines."ID"]` accepts only `disabled` and `repository`. There are no member globs or working-folder entries. A pipeline enters by snapshot; a store enters with `chartbook store add NAME URL`. Use `catalog migrate` for the old format. Diagnostics compare snapshots' indexes against the catalog policy.
 
-For local development, `chartbook.links.toml` in a consumer explicitly maps upstream IDs to working folders. Reads warn, the build records link provenance, and snapshots refuse until the file is removed and the build has run again without it. Frozen runs and CI ignore it. Never commit it.
+For local development, `chartbook.links.toml` in a consumer explicitly maps upstream IDs to working folders. Reads warn, the build records link provenance, and snapshots refuse until the file is removed and the build has made its files again without it (delete what the linked build made first: doit leaves a file that is there as it is). Frozen runs and CI ignore it. Never commit it.
 
 ## Required Fields
 

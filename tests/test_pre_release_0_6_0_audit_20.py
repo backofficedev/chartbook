@@ -213,7 +213,7 @@ class TestAudit20ARunHonorsALinkForADependencyWithNoSnapshot:
         assert f"1 link(s) in use (chartbook.links.toml): the build reads {key} from its working folder, not from its pin." in result.output
         assert "not used here" not in result.output and "cannot be built yet" not in result.output
         # Its last lines do not name a command that would be refused
-        assert "it is not a build to snapshot" in result.output
+        assert "is not a build to snapshot" in result.output
         assert "commit, then `chartbook snapshot`" not in result.output
         assert _note(demo)["links"] == ["acme/up"]
         _committed(demo)
@@ -398,3 +398,136 @@ class TestAudit20ARunAndAReadFindADependencysLinkTheSameWay:
         location = resolve("up:out", start_dirs=[demo])
         assert another not in location.path.parents
         assert location.path.read_text(encoding="utf-8") == "a,b\n1,2\n"
+
+
+#: The same build, as a tool that makes only what is out of date runs it (doit, make): with its target there, and its
+#: one script no newer, it has nothing to do
+READS_WHAT_IS_OUT_OF_DATE = (
+    "import os\nfrom chartbook import data\n"
+    "if os.path.exists('out.csv') and os.path.getmtime('out.csv') >= os.path.getmtime('build.py'):\n"
+    "    print('out.csv is up to date')\n"
+    "else:\n"
+    "    open('out.csv', 'w', newline='\\n').write(open(data.path('{ref}:out')).read())\n"
+)
+
+
+class TestAudit20WhatALinkedBuildMadeIsNoSnapshotsUntilItIsMadeAgain:
+    """A run after a linked one, with the links file deleted, may find nothing to do: its note is not a clean one over the linked build's files."""
+
+    def _linked_then_what_the_refusal_says(self, work, store, monkeypatch) -> Path:
+        """A build by a link, then the file deleted, the pins updated: as the refusal says, short of the build."""
+        upstream = _upstream(work, store)
+        demo = _consumer(work, {})
+        (demo / "build.py").write_text(READS_WHAT_IS_OUT_OF_DATE.format(ref="acme/up"), encoding="utf-8", newline="\n")
+        _committed(demo)
+        monkeypatch.chdir(demo)
+        (upstream / "out.csv").write_text("a,b\n777,777\n", encoding="utf-8", newline="\n")
+        assert _link("acme/up", str(upstream)).exit_code == 0
+        assert _run().exit_code == 0
+        assert (demo / "out.csv").read_text(encoding="utf-8") == "a,b\n777,777\n"
+        assert _note(demo)["linked_outputs"] == {"out.csv": ["acme/up"]}
+        _committed(demo)
+        (demo / links.NAME).unlink()
+        assert CliRunner().invoke(main, ["pin", "--update"]).exit_code == 0
+        return demo
+
+    def test_a_run_that_finds_nothing_to_do_leaves_the_mark_and_the_refusal_says_to_delete_the_file(self, work, store, monkeypatch):
+        demo = self._linked_then_what_the_refusal_says(work, store, monkeypatch)
+        first = _snapshot()
+        assert first.exit_code == 1 and "first delete what this build made" in first.output and "out.csv" in first.output
+        result = _run()  # "build again": the tool finds out.csv up to date
+        assert result.exit_code == 0, result.output
+        assert (demo / "out.csv").read_text(encoding="utf-8") == "a,b\n777,777\n"
+        note = _note(demo)
+        assert "links" not in note and note["linked_outputs"] == {"out.csv": ["acme/up"]}
+        # The run's last lines do not name a command that would be refused
+        assert "Not a build to snapshot: these were made by a build that read working files in place of pins" in result.output
+        assert "commit, then `chartbook snapshot`" not in result.output
+        _committed(demo)
+        refused = _snapshot()
+        assert refused.exit_code == 1, refused.output
+        assert (
+            "acme/demo: these were made by a build that read working files in place of pins, by chartbook.links.toml "
+            "(acme/up), and no build since has made them again: out.csv."
+        ) in refused.output
+        assert "Delete them, and build again: `chartbook run`." in refused.output and "--as-is" not in refused.output
+        assert not [taken for taken in _snapshots(store) if taken.pipeline == "acme/demo"]
+
+        # Deleted, it is made again from the pin, and is a snapshot's
+        (demo / "out.csv").unlink()
+        assert _run().exit_code == 0
+        assert (demo / "out.csv").read_text(encoding="utf-8") == "a,b\n1,2\n"
+        assert "linked_outputs" not in _note(demo)
+        made = _snapshot()
+        assert made.exit_code == 0, made.output
+
+    def test_the_run_that_is_to_end_with_a_snapshot_makes_none_of_it(self, work, store, monkeypatch):
+        demo = self._linked_then_what_the_refusal_says(work, store, monkeypatch)
+        result = _run("--snapshot")
+        assert result.exit_code == 1, result.output
+        assert (
+            "Error: acme/demo: these were made by a build that read working files in place of pins, by "
+            "chartbook.links.toml (acme/up), and no build since has made them again: out.csv, so no snapshot was made. "
+            "Delete them, and run this again:"
+        ) in result.output
+        assert not [taken for taken in _snapshots(store) if taken.pipeline == "acme/demo"]
+        assert (demo / "out.csv").read_text(encoding="utf-8") == "a,b\n777,777\n"
+
+    @staticmethod
+    def _two_tables(work: Path) -> Path:
+        demo = _folder(work / "two", {
+            "project": {"id": "acme/two"}, "scripts": {"build": "true"},
+            "dataframes": {"a": {"path": "./a.csv", "docs": "d"}, "b": {"path": "./b.csv", "docs": "d"}},
+        }, ignored="/a.csv\n/b.csv\n")
+        return _committed(demo)
+
+    @staticmethod
+    def _an_hour_ago(*files: Path) -> None:
+        """As a file left by a build before this second: what was written in the second a build begins in may be that build's."""
+        import os
+        import time
+
+        for file in files:
+            os.utime(file, (time.time() - 3600, time.time() - 3600))
+
+    def test_only_what_the_linked_build_made_is_marked_and_making_it_again_clears_it(self, work, store):
+        demo = self._two_tables(work)
+        (demo / "a.csv").write_text("a\n1\n", encoding="utf-8", newline="\n")
+        (demo / "b.csv").write_text("b\n1\n", encoding="utf-8", newline="\n")
+        self._an_hour_ago(demo / "a.csv", demo / "b.csv")
+        built.finished(built.began(demo, "acme/two"))
+
+        building = built.began(demo, "acme/two", links=("acme/up",))
+        (demo / "a.csv").write_text("a\n777\n", encoding="utf-8", newline="\n")  # the link fed this one alone
+        note = built.finished(building)
+        assert note["linked_outputs"] == {"a.csv": ["acme/up"]}
+        with pytest.raises(built.NotHeld) as refusal:
+            built.held(demo, note)
+        assert (refusal.value.why, refusal.value.outputs, refusal.value.detail) == ("links", ("a.csv",), "acme/up")
+
+        # A build with no link and nothing to do: a.csv is the linked build's still
+        note = built.finished(built.began(demo, "acme/two"))
+        assert "links" not in note and note["linked_outputs"] == {"a.csv": ["acme/up"]}
+        with pytest.raises(built.NotHeld) as refusal:
+            built.held(demo, note)
+        assert (refusal.value.why, refusal.value.outputs) == ("linked", ("a.csv",))
+        assert not built.would_hold(demo, "acme/two")
+
+        # And one that makes it again
+        building = built.began(demo, "acme/two")
+        (demo / "a.csv").write_text("a\n1\n", encoding="utf-8", newline="\n")
+        note = built.finished(building)
+        assert "linked_outputs" not in note
+        built.held(demo, note)
+
+    def test_a_linked_build_that_did_not_end_marks_what_is_there(self, work, store):
+        demo = self._two_tables(work)
+        built.began(demo, "acme/two", links=("acme/up",))  # its script wrote a.csv and b.csv, and then failed
+        (demo / "a.csv").write_text("a\n777\n", encoding="utf-8", newline="\n")
+        (demo / "b.csv").write_text("b\n1\n", encoding="utf-8", newline="\n")
+        self._an_hour_ago(demo / "a.csv", demo / "b.csv")
+        building = built.began(demo, "acme/two")
+        assert _note(demo)["linked_outputs"] == {"a.csv": ["acme/up"], "b.csv": ["acme/up"]}  # kept, should this one fail too
+        (demo / "b.csv").write_text("b\n2\n", encoding="utf-8", newline="\n")  # it makes this one again
+        note = built.finished(building)
+        assert note["linked_outputs"] == {"a.csv": ["acme/up"]}

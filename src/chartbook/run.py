@@ -387,11 +387,11 @@ class RunReport:
             with what :func:`chartbook.snapshot.code_of` says of it: the
             command that makes git trust it. A snapshot of one would be
             refused, so ``chartbook run`` ends by saying this instead.
-        linked: Of those, by ID, the ones whose build ran with
-            ``chartbook.links.toml`` in place, with the dependencies it
-            links (:mod:`chartbook.built`). A snapshot of one is refused
-            until it is built again without the file, and ``chartbook run``
-            ends by saying so.
+        linked: Of those, by ID, the ones whose build read a dependency
+            by ``chartbook.links.toml``, or left a file that an earlier
+            such build made, with why a snapshot of it is refused
+            (:func:`chartbook.built.linked`). ``chartbook run`` ends by
+            saying so, and what to do.
         not_in_store: Where the pipeline asked for could not be pinned for
             want of pipelines to build: what it reads that is not in the
             store, each after everything it reads
@@ -405,7 +405,7 @@ class RunReport:
     snapshots: list = field(default_factory=list)
     to_snapshot: list[Step] = field(default_factory=list)
     not_noted: dict[str, str] = field(default_factory=dict)
-    linked: dict[str, list] = field(default_factory=dict)
+    linked: dict = field(default_factory=dict)
     undeclared: list[str] = field(default_factory=list)
     not_in_store: Optional[object] = None
     failed: Optional[Step] = None
@@ -1915,8 +1915,9 @@ def run(
                 # command that makes one. One that declares nothing a snapshot could hold is told nothing
                 if _declares_what_a_snapshot_holds(step.directory):
                     report.to_snapshot.append(step)
-                    if noted is not None and noted.links:
-                        report.linked[step.id] = list(noted.links)
+                    refusal = built.linked(left) if left is not None else None
+                    if refusal is not None:
+                        report.linked[step.id] = refusal
                     if noted is None:
                         # No note was begun: which files are source could not be asked. In no git repository
                         # there is no snapshot to hold against one, and nothing to say. In one git does not
@@ -1956,6 +1957,15 @@ def run(
                         try:
                             built.held(step.directory, left)
                         except built.NotHeld as refusal:
+                            if refusal.why in ("links", "linked"):
+                                # Its build found files that a build which read a link had made, and did not
+                                # make them again. What to do is said, since building again is not it
+                                what, _ = built.linked_said(refusal)
+                                raise snapshots.SnapshotError(
+                                    f"{what}, so no snapshot was made. Delete them, and run this again: a build "
+                                    f"that makes only what is out of date (doit, make) leaves what is there as it "
+                                    f"is, and makes again what is not"
+                                ) from None
                             raise snapshots.SnapshotError(
                                 "; ".join(line.strip().rstrip(".") for line in built.said(refusal, step.id)[:-1])
                                 + ", so no snapshot was made"
