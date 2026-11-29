@@ -501,6 +501,36 @@ class TestAGcStillRunning:
         assert dry.exit_code == 0 and "(chartbook store gc --yes)" in dry.output, dry.output
 
 
+    def test_a_dry_run_counts_the_earlier_runs_as_the_undo_leaves_them(self, rates, store, monkeypatch):
+        monkeypatch.setattr(store_module, "TRASH_BUSY_SECONDS", 0)
+        _two(rates, store)
+        monkeypatch.setenv(config.MACHINE_ENV_VAR, "machine-b")
+        assert _gc("--yes").exit_code == 0
+        # Another machine's run, cut short before it moved anything, named two hours later
+        later = time.strftime("%Y-%m-%dT%H%M%S", time.gmtime(time.time() + 7200)) + ".000000Z-abcdef"
+        (store.root / TRASH_DIR / later).mkdir()
+        (store.root / TRASH_DIR / later / TRASH_RECORD).write_text(
+            json.dumps({"machine": "machine-a", "finished": False}), encoding="utf-8", newline="\n"
+        )
+        dry = FolderStore(store.root).undo_trash(dry_run=True)
+        assert dry.before == FolderStore(store.root).undo_trash().before == 0
+        assert _runs(store) == []
+
+    def test_a_file_dated_by_a_clock_ahead_does_not_make_a_run_look_busy(self, rates, store):
+        first, _ = _two(rates, store)
+        assert _gc("--yes").exit_code == 0
+        (run,) = _runs(store)
+        (run / TRASH_RECORD).unlink()  # cut short before it said it finished
+        ahead = time.time() + 6 * 3600
+        for folder, _, files in os.walk(run):
+            for name in files:
+                os.utime(Path(folder) / name, (ahead, ahead))
+        aged = time.time() - 3600
+        for folder, _, _ in os.walk(run):
+            os.utime(folder, (aged, aged))
+        assert _gc("--undo").exit_code == 0 and first.path.is_file()
+
+
 class TestARenameThatFails:
     """Found by a review of the trash: a rename into the trash that failed left the folders made for it in the run,
     and an undo cut short left the folders it had emptied; every later undo took them for places taken again."""
