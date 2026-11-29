@@ -1624,6 +1624,7 @@ def create_data_glimpses(no_samples, no_stats, output_dir, size_threshold, proje
     The report is data_glimpses.md in --output-dir, which is made if it does
     not exist. An --output-dir ending in .md is the report's own path.
 
+    \b
     Example usage:
         chartbook create-data-glimpses
         chartbook create-data-glimpses --no-samples

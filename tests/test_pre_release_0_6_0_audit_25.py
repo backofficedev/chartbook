@@ -19,7 +19,7 @@ def _commands(group: click.Group, above: tuple = ()):
 
 
 _WITH_EXAMPLES = [
-    words for words, command in _commands(main) if any(line.strip() in ("Examples:", "Example:") for line in (command.help or "").splitlines())
+    words for words, command in _commands(main) if any(line.strip() in ("Examples:", "Example:", "Example usage:") for line in (command.help or "").splitlines())
 ]
 
 
@@ -35,7 +35,7 @@ class TestAudit25EveryHelpKeepsItsExamplesOnTheirOwnLines:
         for word in words:
             command = command.commands[word]
         written = (command.help or "").replace("\b", "").splitlines()
-        start = next(index for index, line in enumerate(written) if line.strip() in ("Examples:", "Example:"))
+        start = next(index for index, line in enumerate(written) if line.strip() in ("Examples:", "Example:", "Example usage:"))
         examples = []
         for line in written[start + 1:]:
             if not line.strip():
