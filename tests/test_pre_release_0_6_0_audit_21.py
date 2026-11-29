@@ -1127,3 +1127,93 @@ class TestAudit21PublishKeepsAFileAddressTheOwnerWrote:
         project = create_pipeline_project(tmp_path / "pipeline")
         publish_pipeline(publish_dir=tmp_path / "out", base_dir=project)
         assert tomli.loads((tmp_path / "out" / "chartbook.toml").read_text(encoding="utf-8"))["project"]["site_url"] == ""
+
+
+class TestAudit21ASnapshotOfARepositoryTheCatalogDoesNotName:
+    """The catalog names a first commit; the first commit is amended again: that snapshot was made in silence, and nothing showed it."""
+
+    def test_it_is_said_with_the_new_line_and_the_line_brings_it_back(self, tmp_path, monkeypatch):
+        from tests.test_model_versions import _git
+        from tests.test_several_stores import pipeline
+
+        folder = pipeline(tmp_path)
+        monkeypatch.chdir(folder)
+        runner = CliRunner()
+        assert runner.invoke(main, ["snapshot", "--as-is", "--no-gc-reminder"]).exit_code == 0
+        _git(folder, "commit", "--quiet", "--amend", "-m", "The first commit, said better")
+        first = _git(folder, "rev-parse", "HEAD")
+        assert runner.invoke(main, ["snapshot", "--as-is", "--no-gc-reminder"]).exit_code == 0
+        catalog = config.get_default_catalog_path() or config.get_global_catalog_path()
+        text = catalog.read_text(encoding="utf-8")
+        catalog.write_text(text + f'\n[pipelines."acme/upstream"]\nfirst_commit = "{first}"\n', encoding="utf-8", newline="\n")
+        # Named by the catalog, a snapshot of that repository says nothing of repositories
+        _git(folder, "commit", "--quiet", "--allow-empty", "-m", "Another commit")
+        quiet = runner.invoke(main, ["snapshot", "--as-is", "--no-gc-reminder"])
+        assert quiet.exit_code == 0 and "repositor" not in quiet.output, quiet.output
+
+        # Amended a second time: another repository, which the catalog's line does not name
+        _git(folder, "reset", "--quiet", "--soft", "HEAD~1")
+        _git(folder, "commit", "--quiet", "--amend", "-m", "The first commit, said better still")
+        second = _git(folder, "rev-parse", "HEAD")
+        assert second != first
+        loud = runner.invoke(main, ["snapshot", "--as-is", "--no-gc-reminder"])
+        assert loud.exit_code == 0, loud.output
+        said = " ".join(loud.output.split())
+        assert f'says that acme/upstream is the repository named by first_commit = "{first}", and this snapshot was made in another' in said
+        assert "nothing shows it or takes it" in said and "stays on them at `chartbook pin --update`" in said
+        assert f'change the line under [pipelines."acme/upstream"] in {catalog} to: first_commit = "{second}"' in said
+        assert "[dependencies] entry of each pipeline that reads it by its ID" in said
+
+        from chartbook import index
+        from chartbook.manifest import load_manifest
+
+        def shown() -> list:
+            built = index.build_index(load_manifest(catalog.parent))
+            return [entry["commit"] for entry in next(r for r in built["records"] if r["kind"] == "Pipeline")["snapshots"]]
+
+        assert second not in shown()
+        catalog.write_text(text + f'\n[pipelines."acme/upstream"]\nfirst_commit = "{second}"\n', encoding="utf-8", newline="\n")
+        assert shown() == [second]
+        again = runner.invoke(main, ["snapshot", "--as-is", "--no-gc-reminder"])
+        assert again.exit_code == 0 and "repositor" not in again.output, again.output
+
+
+class TestAudit21TheSnapshotsNoteAsksTheStoreNothing:
+    """A store may be a synced folder, where a pass over every record after each snapshot was hundreds of slow questions (found by CI)."""
+
+    def test_no_pass_over_the_stores_records_is_made_to_say_it(self, tmp_path, monkeypatch):
+        from chartbook import snapshot
+        from tests.test_model_versions import _git
+        from tests.test_several_stores import pipeline
+
+        folder = pipeline(tmp_path)
+        monkeypatch.chdir(folder)
+        assert CliRunner().invoke(main, ["snapshot", "--as-is", "--no-gc-reminder"]).exit_code == 0
+        _git(folder, "commit", "--quiet", "--amend", "-m", "The first commit, said better")
+        monkeypatch.setattr(snapshot, "readable_snapshots", lambda *a, **k: (_ for _ in ()).throw(AssertionError("every record of the store was read")))
+        result = CliRunner().invoke(main, ["snapshot", "--as-is", "--no-gc-reminder"])
+        assert result.exit_code == 0, (result.output, result.exception)
+        assert "from 2 repositories now" in " ".join(result.output.split())
+
+    def test_the_report_says_the_repositories_from_the_records_the_making_listed(self, tmp_path, monkeypatch):
+        from chartbook import snapshot
+        from chartbook.store import FolderStore
+        from tests.test_model_versions import _git
+        from tests.test_several_stores import pipeline
+
+        folder = pipeline(tmp_path)
+        store = FolderStore(tmp_path / "store")
+        first = snapshot.make(folder, store, made_at="2026-01-01T00:00:00Z")
+        assert [one["first_commit"] for one in first.repositories] == [first.snapshot.first_commit]
+        _git(folder, "commit", "--quiet", "--amend", "-m", "The first commit, said better")
+        # Told from the records the making listed to decide how the snapshot is kept, each read once
+        handed = []
+        real = snapshot.repositories_under
+        monkeypatch.setattr(snapshot, "repositories_under", lambda taken, store, records=None: handed.append(records) or real(taken, store, records))
+        second = snapshot.make(folder, store, made_at="2026-01-02T00:00:00Z")
+        assert [[record.commit for record in records] for records in handed] == [[first.snapshot.commit]]
+        assert {one["first_commit"] for one in second.repositories} == {first.snapshot.first_commit, second.snapshot.first_commit}
+        assert all(one["line"] == f'first_commit = "{one["first_commit"]}"' for one in second.repositories)
+        # And a record keeps what names its repository from the one reading of it
+        (record,) = [r for r in store.records() if r.commit == first.snapshot.commit]
+        assert record.first_commit == first.snapshot.first_commit and record.repository == ""

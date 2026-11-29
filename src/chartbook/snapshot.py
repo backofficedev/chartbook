@@ -463,6 +463,11 @@ class SnapshotReport:
             one already there, where no new one was made.
         asked_complete: Whether a complete snapshot was asked for
             (``--complete``), and so where its folder is, is said.
+        repositories: For a snapshot that was made: every repository
+            that snapshots of this pipeline's ID were made in, this one's
+            among them, in the store it was written to
+            (:func:`repositories_under`). More than one is what
+            ``chartbook ls`` and a catalog stop on.
         kept_otherwise: For a snapshot that was made and sent to several
             stores: each other store that keeps it the other way (complete
             there and an increment here, or the reverse), by its name,
@@ -490,6 +495,7 @@ class SnapshotReport:
     kept: Optional["Kept"] = None
     asked_complete: bool = False
     kept_otherwise: list[tuple[str, "Kept"]] = field(default_factory=list)
+    repositories: list = field(default_factory=list)
 
 
 @dataclass(frozen=True)
@@ -1530,8 +1536,49 @@ def claiming(snapshots: list) -> list[dict]:
         listed.append({
             "line": f'repository = "{address}"' if address else f'first_commit = "{first}"',
             "repository": address, "first_commit": first, "count": len(group), "newest": newest,
+            # Every address and first commit its snapshots name: what a catalog's line is held against
+            "keys": set().union(*(identity_keys(taken) for taken in group)),
         })
     return sorted(listed, key=lambda one: one["newest"].made_at, reverse=True)
+
+
+def repositories_under(taken: "Snapshot", store: Store, records: Optional[list] = None) -> list[dict]:
+    """The repositories a pipeline's snapshots in a store were made in, with the one just made: :func:`claiming` of them.
+
+    For ``chartbook snapshot`` to say when a second repository begins
+    under an ID. A store may be a folder a sync service keeps, where each
+    question to the disk is slow, and a snapshot is made to ask little of
+    it. So nothing is read again: *records* are what the store read of
+    this pipeline's records as the snapshot was made (:func:`to_be_kept`
+    lists them to decide how it is kept), each of which says which
+    repository it is of (:attr:`chartbook.store.KeptRecord.repository`).
+    Where none were listed (``--complete``), the store is asked for this
+    one pipeline's records, and no other's. A store of another kind than
+    a folder is not asked.
+
+    Of the one store the snapshot is written to, where the second
+    repository begins: another store of the catalog is not asked, here or
+    of this. ``chartbook ls`` and a catalog's build read them all, and say
+    the same of an ID that two repositories claim in any of them.
+    """
+    from types import SimpleNamespace
+
+    from chartbook.store import pipeline_folder
+
+    if records is None:
+        listed, folder = getattr(store, "records_in", None), getattr(store, "pipelines_path", None)
+        try:
+            records = listed(folder() / pipeline_folder(taken.pipeline)) if listed is not None and folder is not None else []
+        except (StoreError, OSError, ValueError):
+            records = []
+    seen = {(taken.commit, taken.made_at): taken}
+    for record in records:
+        if record.readable and record.pipeline == taken.pipeline and record.made_by == "snapshot":
+            seen.setdefault((record.commit, record.made_at), SimpleNamespace(
+                pipeline=record.pipeline, commit=record.commit, made_at=record.made_at,
+                repository=web_link(record.repository), first_commit=_first_commit_in(record.first_commit),
+            ))
+    return claiming(list(seen.values()))
 
 
 def said_of_claiming(one: dict) -> str:
@@ -3060,7 +3107,7 @@ def _files_listed(taken: Snapshot) -> dict[str, tuple]:
     return listed
 
 
-def _to_build_on(store: Store, taken: Snapshot, now: Optional[datetime] = None) -> Optional[tuple]:
+def _to_build_on(store: Store, taken: Snapshot, now: Optional[datetime] = None, listed: Optional[dict] = None) -> Optional[tuple]:
     """The complete snapshot that a snapshot about to be written to a store would be an increment on, and what the increments on it have added up to: ``(its record there, bytes)``; None where there is none to build on.
 
     The newest complete snapshot of the pipeline in that store that its
@@ -3086,6 +3133,10 @@ def _to_build_on(store: Store, taken: Snapshot, now: Optional[datetime] = None) 
         record for record in store.records()
         if record.readable and record.pipeline == taken.pipeline and record.made_by == "snapshot"
     ]
+    if listed is not None:
+        # Handed back to what makes the snapshot, which tells the pipeline's repositories from them
+        # and asks the store nothing more (repositories_under)
+        listed["records"] = records
 
     def when(record) -> tuple:
         return (record.made_at, record.folder.name)
@@ -3107,7 +3158,9 @@ def _to_build_on(store: Store, taken: Snapshot, now: Optional[datetime] = None) 
     return None
 
 
-def to_be_kept(store: Store, taken: Snapshot, complete: bool = False, now: Optional[datetime] = None) -> Kept:
+def to_be_kept(
+    store: Store, taken: Snapshot, complete: bool = False, now: Optional[datetime] = None, listed: Optional[dict] = None
+) -> Kept:
     """How one store is to keep a snapshot that is about to be written to it: the rule of adding up.
 
     **A snapshot is kept as an increment until the increments since the
@@ -3135,7 +3188,7 @@ def to_be_kept(store: Store, taken: Snapshot, complete: bool = False, now: Optio
     whole = Kept(len(files), size, own_files=len(files), own_bytes=size)
     if complete or getattr(store, "increments_path", lambda: None)() is None:
         return whole
-    found = _to_build_on(store, taken, now)
+    found = _to_build_on(store, taken, now, listed)
     if found is None:
         return whole
     on, since = found
@@ -3689,7 +3742,8 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
     # Complete, or an increment: decided now that every file of it is listed, from the hashes and sizes
     # the record is about to carry. If the snapshot it would build on goes before the record is written,
     # or loses a file, the store writes this one complete (_FolderPending.write)
-    decided = to_be_kept(store, snapshot, complete)
+    listed: dict = {}  # this pipeline's records in the store, where deciding how it is kept lists them
+    decided = to_be_kept(store, snapshot, complete, listed=listed)
     if decided.increment and getattr(pending, "undecided", False):
         pending.keep_as_increment(decided.builds_on, decided.increments_bytes)
     path = pending.write(snapshot.to_document())
@@ -3717,6 +3771,7 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
         not_whole=not_whole,
         kept=kept,
         asked_complete=complete,
+        repositories=repositories_under(snapshot, store, listed.get("records")),
     )
 
 

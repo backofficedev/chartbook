@@ -668,7 +668,7 @@ A snapshot made by an earlier ChartBook carries neither; making one again at the
 first_commit = "8eab94c3ff00d92a2fe288f1dcd95eb371dfab2d"
 ```
 
-The same line in a `[dependencies]` entry says it to a pipeline that reads this one ({doc}`configuration`). Nothing is said once the catalog says which.
+The same line in a `[dependencies]` entry says it to a pipeline that reads this one ({doc}`configuration`). Once the catalog says which, nothing is said of a snapshot made in that repository. One made in another (the first commit amended again) is said louder: the catalog names a repository that is not this snapshot's, so nothing shows the snapshot or takes it, and the note prints the line to change the catalog's to.
 
 A snapshot with no index still holds every asset its record lists, and `chartbook pin --update` takes them from it. So a catalog and `chartbook ls` never say its assets are gone: they say that the newest snapshot's index was not recorded (or cannot be read here now, as while a synced folder has not delivered it), list its assets by ID, and show each asset's page as the newest snapshot whose index describes it records it.
 
