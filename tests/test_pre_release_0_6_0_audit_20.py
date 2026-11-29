@@ -338,3 +338,63 @@ class TestAudit20ALinkNoReadFollowsMarksNoBuild:
         _committed(demo)
         made = _snapshot()
         assert made.exit_code == 0, made.output
+
+
+class TestAudit20ARunAndAReadFindADependencysLinkTheSameWay:
+    """One rule says which link a dependency follows (``links.link_of``): a run cannot pass over a pin for a link its build's read then refuses."""
+
+    def _refused(self, demo: Path, ref: str) -> str:
+        from chartbook.resolve import resolve
+
+        with pytest.raises(ValueError) as refused:
+            resolve(ref, start_dirs=[demo])
+        return str(refused.value)
+
+    def test_a_line_under_the_key_of_a_folder_of_another_id_stops_the_run_before_its_build(self, work, store, monkeypatch):
+        upstream = _upstream(work, None, rows="5,6")
+        demo = _consumer(work, {"path": "../up"}, key="up")
+        monkeypatch.chdir(demo)
+        (demo / links.NAME).write_text('up = "../up"\n', encoding="utf-8", newline="\n")  # written by hand, under the key
+        with pytest.raises(ValueError, match="gives the ID acme/up, not up"):
+            links.followed(demo)
+        result = _run()
+        assert result.exit_code == 1, result.output
+        assert (
+            f"Error: acme/demo: chartbook.links.toml: up is linked to {upstream}, and that folder's chartbook.toml "
+            f"gives the ID acme/up, not up."
+        ) in result.output
+        assert "It was not built" in result.output and "Traceback" not in result.output
+        assert not (demo / "out.csv").exists() and not built.note_path(demo).exists()
+        # And a read says the same
+        assert "gives the ID acme/up, not up" in self._refused(demo, "up:out")
+
+    def test_a_link_whose_folder_is_gone_stops_the_run_before_its_build(self, work, store, monkeypatch):
+        import shutil
+
+        upstream = _upstream(work, None)
+        demo = _consumer(work, {})
+        monkeypatch.chdir(demo)
+        assert _link("acme/up", str(upstream)).exit_code == 0
+        shutil.rmtree(upstream)
+        result = _run()
+        assert result.exit_code == 1, result.output
+        assert "which holds no pipeline: there is no chartbook.toml there" in result.output and "Traceback" not in result.output
+        assert not (demo / "out.csv").exists()
+        assert "which holds no pipeline" in self._refused(demo, "acme/up:out")
+
+    def test_a_line_under_the_short_name_is_another_pipelines_and_no_read_of_this_one_follows_it(self, work, store, monkeypatch):
+        """``up:out`` is ``acme/up`` here. A line under ``up`` is of the pipeline whose ID is ``up``, and its files were read for it."""
+        from chartbook.resolve import resolve
+
+        _upstream(work, store)
+        another = _folder(work / "another", {**DEMO, "project": {"id": "up"}})
+        (another / "out.csv").write_text("a,b\n777,777\n", encoding="utf-8", newline="\n")
+        _committed(another)
+        demo = _consumer(work, {})
+        monkeypatch.chdir(demo)
+        assert CliRunner().invoke(main, ["pin"]).exit_code == 0
+        (demo / links.NAME).write_text(f'up = "{another.as_posix()}"\n', encoding="utf-8", newline="\n")
+        assert links.followed(demo) == {}
+        location = resolve("up:out", start_dirs=[demo])
+        assert another not in location.path.parents
+        assert location.path.read_text(encoding="utf-8") == "a,b\n1,2\n"

@@ -819,8 +819,10 @@ def _resolve_pinned(asset: AssetRef, manifest_dir: Path) -> Location:
             known=_known_ids(manifest_dir, dependencies),
         ) from None
 
+    # By the dependency's key, however the reference spells it (yield_curve:x for acme/yield_curve): the
+    # link a dependency follows is one thing, for a read and for what a run says before its build
     from chartbook.links import resolve as linked_location
-    linked = linked_location(asset, manifest_dir)
+    linked = linked_location(asset, manifest_dir, dependency.id)
     if linked is not None:
         return linked
 
@@ -833,11 +835,6 @@ def _resolve_pinned(asset: AssetRef, manifest_dir: Path) -> Location:
 
     # The lockfile knows the pipeline by its key in [dependencies]
     pinned = asset.in_pipeline(dependency.id)
-    if dependency.id != asset.pipeline_id:
-        # Named by less than its key (yield_curve:x for acme/yield_curve): a link is written under the key
-        linked = linked_location(pinned, manifest_dir)
-        if linked is not None:
-            return linked
     asset_id = str(pinned)
     locked = _read_lock(manifest_dir)
     of_dependency = locked.assets_of(dependency.id) if locked else {}

@@ -1704,6 +1704,21 @@ def run(
                     f"Take it out of the script."
                 )
 
+            # Which of what it depends on its build reads by a link (chartbook.links.toml), asked once, as a
+            # read asks it (chartbook.links.link_of). A line a read would be refused at, or a file that cannot
+            # be read, is said here: the build's own read would stop at it half-way, with a traceback. A
+            # frozen run reads no link
+            linked: dict = {}
+            if building and not frozen and step.source in ("asked", "upstream"):
+                from chartbook import links
+
+                try:
+                    linked = links.followed(step.directory)
+                except (ValueError, OSError) as error:
+                    report.failed, report.exit_code = step, 1
+                    report.reason = f"{str(error).rstrip('.')}. It was not built"
+                    break
+
             if building and frozen:
                 # Nothing is written but the store's note that this machine
                 # reads these pins, so that gc elsewhere keeps them. Either
@@ -1751,9 +1766,7 @@ def run(
                 # What its build reads by a link (chartbook.links.toml) is read from a working folder, and
                 # not from the store: what could not be pinned of it stops nothing. Its build is then no
                 # snapshot's (chartbook.built), and a run that is to end with one was refused above
-                from chartbook import links
-
-                pins.linked = links.followed(step.directory)
+                pins.linked = linked
                 problems = [event for event in pins.problems if event.dependency not in pins.linked]
                 if problems and step.source == "asked":
                     # What it reads that is not in the store, and what each of those reads: the
@@ -1801,14 +1814,12 @@ def run(
             noted = None
             if building and step.source in ("asked", "upstream"):
                 try:
-                    from chartbook import links
-
                     # The links a read of what it depends on follows, and no other line of the file: one
                     # for a pipeline it does not depend on is read by nothing (`chartbook link` wrote such
                     # lines before 0.6.0), and a build beside it read its pins
                     noted = built.began(
                         step.directory, built.pipeline_of(step.directory, step.id),
-                        links=tuple(sorted(set(links.followed(step.directory, frozen=frozen).values()))),
+                        links=tuple(sorted(set(linked.values()))),
                     )
                 except (OSError, ValueError):
                     noted = None  # a manifest that cannot be read is said by what reads it next
