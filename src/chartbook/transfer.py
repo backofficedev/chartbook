@@ -215,8 +215,10 @@ def move(pipeline, stores, to, *, keep=False, dry_run=False, route=True):
     # would say it had moved the pipeline, and send its next snapshots elsewhere, with those left behind. And a
     # move into one would make its folder anew where its drive is not mounted. The catalog's first store is away
     # too where its folder is missing and it is no store yet to be made (NamedStore.away). Said before anything
-    # is copied, routed or counted, in a dry run too
-    away = [entry for entry in stores.entries if entry.away]
+    # is copied, routed or counted, in a dry run too. The store moved into is away only where this machine has
+    # seen it (NamedStore.gone_from_here), as for a snapshot: a new store, in a folder whose parent is not made
+    # yet, is made by the move as by the first snapshot written to it
+    away = [entry for entry in stores.entries if (entry.gone_from_here if entry is target_entry else entry.away)]
     if away:
         one = len(away) == 1
         first = next((entry for entry in away if entry.reachable), None)  # the first store, whose folder is missing

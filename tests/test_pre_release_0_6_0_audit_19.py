@@ -861,3 +861,19 @@ class TestAudit19NothingMakesAFirstStoreSeenHereAnew:
         prod = _pipeline(tmp_path / "prod", "acme/prod", rows=11)
         made = snapshot.make(prod, made_at=LONG_AGO).snapshot
         assert made.path.is_relative_to(first)
+
+
+class TestAudit19AMoveIntoANewFirstStoreMakesIt:
+    """The second review: ``store move --to`` a first store never made was refused where its parent folder did not exist yet, though ``chartbook snapshot`` into it works."""
+
+    @pytest.mark.parametrize("options", [[], ["--dry-run"]])
+    def test_a_move_into_a_first_store_in_a_folder_not_made_yet_goes_on(self, tmp_path, monkeypatch, options):
+        first, team = tmp_path / "data" / "chartbook", tmp_path / "team"
+        team.mkdir()
+        _catalog(tmp_path, monkeypatch, {"mine": {"url": str(first)}, "team": {"url": str(team)}})
+        prod = _pipeline(tmp_path / "prod", "acme/prod", rows=11)
+        snapshot.make(prod, store_names=["team"], made_at=LONG_AGO)
+        result = _run("store", "move", "acme/prod", "--to", "mine", *options)
+        assert result.exit_code == 0, result.output
+        assert ("Would move 1 snapshot(s)" if options else "Moved 1 snapshot(s)") in result.output
+        assert first.is_dir() is not bool(options)
