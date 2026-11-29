@@ -90,7 +90,12 @@ chartbook restore model/forecaster
 
 `chartbook restore` copies an asset from the pipeline's newest snapshot that holds it, built and
 whole in the store, to the path the manifest declares, and says which commit and date it came from.
-It never writes over a file that is there: an asset on disk is left alone and said. It is the mirror
+It never writes over a file that is there: an asset on disk is left alone and said. An asset arrives
+whole or not at all: a file is copied beside its path under a name no asset counts
+(`._<name>.restoring`) and renamed into place once all of it is there, and a folder's or a glob's
+files arrive together, so a restore that is interrupted leaves no part of an asset for the next
+build or snapshot to take for the whole; what one that was killed left under that name, the next
+restore removes. It is the mirror
 of `chartbook snapshot`, which copies the folder into the store. A table or query dataframe has no
 file to put back, and is said so. With no argument it restores the kept assets that are missing;
 with arguments, those assets, marked or not, since any asset a snapshot holds can be put back.

@@ -4306,7 +4306,9 @@ def restore_command(names, project_dir):
     with its bytes in the store, and is written at the path the manifest
     declares now; the command says which commit and date it came from.
     Nothing on disk is written over: an asset that is there is left, and
-    said. This is the mirror of `chartbook snapshot`, which copies the
+    said. An asset arrives whole or not at all: interrupted, the command
+    leaves no part of one at its path, and is run again. This is the
+    mirror of `chartbook snapshot`, which copies the
     folder into the store. Whether your build tool then skips the step
     that makes the asset is its own rule; the guide on keeping costly
     outputs has the recipe for doit.
