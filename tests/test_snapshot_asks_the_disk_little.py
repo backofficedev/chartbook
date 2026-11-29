@@ -1848,7 +1848,7 @@ class TestTheLineIsAsItWas:
             swept.freed_bytes - swept.unused_bytes, swept.delete, swept.copies
         )
         assert _what_gc_would_clear(FolderStore(store.root)) == (
-            f"`chartbook store gc` would clear 1 snapshot(s), freeing {_format_bytes(plain.freed_bytes)}: older than "
+            f"`chartbook store gc` would move 1 snapshot(s) to the store's trash, {_format_bytes(plain.freed_bytes)} freed in 30 days: older than "
             f"{swept.keep_days:g} days, and neither pinned nor the newest of their pipeline."
         )
 
@@ -1856,7 +1856,7 @@ class TestTheLineIsAsItWas:
         _write_days(one_to_clear, 4, 1)
         result = CliRunner().invoke(main, ["snapshot", "--as-is", "--project-dir", str(one_to_clear)])
         assert result.exit_code == 0, result.output
-        assert "`chartbook store gc` would clear 1 snapshot(s) of acme/daily, freeing " in result.output.splitlines()[-1]
+        assert "`chartbook store gc` would move 1 snapshot(s) of acme/daily to the store's trash, " in result.output.splitlines()[-1]
         assert result.output.splitlines()[-1].endswith(
             " Nothing is removed unless you ask (`--no-gc-reminder` silences this line)."
         )
@@ -1940,8 +1940,8 @@ class TestTheReminderAsksNothingOfASnapshotsFiles:
                     self._asked(tmp_path.resolve() / f"{files}-{there}-{reminder}", monkeypatch, files, there, reminder)
                     for reminder in (True, False)
                 )
-                assert "`chartbook store gc` would clear " in said.output.splitlines()[-1], said.output
-                assert "would clear" not in silent.output
+                assert "`chartbook store gc` would move " in said.output.splitlines()[-1], said.output
+                assert "would move" not in silent.output
                 # No file of a snapshot is looked at for the line: every look is the snapshot's own
                 assert (sum(said.looks.values()), len(said.looks)) == (sum(silent.looks.values()), len(silent.looks))
                 # The line reads no file of the table: what is read with it is what is read without it. (That is nothing
@@ -1979,7 +1979,7 @@ class TestWhatTheReminderSaysByTheRecords:
         going = len(looked.snapshots_delete)
         assert going > 1 and [name for name in plain.copies if name.endswith("/_chartbook/INCREMENT.txt")]
         assert _what_gc_would_clear(FolderStore(store.root)) == (
-            f"`chartbook store gc` would clear {going} snapshot(s), freeing {_format_bytes(looked.freed_bytes)}: older than "
+            f"`chartbook store gc` would move {going} snapshot(s) to the store's trash, {_format_bytes(looked.freed_bytes)} freed in 30 days: older than "
             f"{looked.keep_days:g} days, and neither pinned nor the newest of their pipeline."
         )
 
@@ -1999,7 +1999,7 @@ class TestWhatTheReminderSaysByTheRecords:
         assert looked.snapshots_delete == [] and set(looked.held_back) == {"acme/daily"}
         assert [(taken.path, why) for taken, why in looked.snapshots_kept if why == lock.HELD_BACK] == [(old.snapshot.path, lock.HELD_BACK)]
         assert [taken.path for taken, _ in plain.snapshots_delete] == [old.snapshot.path] and plain.held_back == {}
-        assert _what_gc_would_clear(FolderStore(store.root)).startswith("`chartbook store gc` would clear 1 snapshot(s), freeing ")
+        assert _what_gc_would_clear(FolderStore(store.root)).startswith("`chartbook store gc` would move 1 snapshot(s) to the store's trash, ")
         # `store gc --dry-run` and the real one look, and are as exact as before
         dry = CliRunner().invoke(main, ["store", "gc", "--dry-run"])
         assert dry.exit_code == 0 and "Would remove" not in dry.output and "Nothing to remove." in dry.output, dry.output

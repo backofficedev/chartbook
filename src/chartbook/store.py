@@ -367,10 +367,20 @@ class TrashRun:
             self._begun = True
         target = self.folder / relative
         count, size = _size_on_disk(plain)
+        made = []
+        parent = target.parent
+        while parent != self.folder and not os.path.lexists(_any_length(parent)):
+            made.append(parent)
+            parent = parent.parent
         os.makedirs(_any_length(target.parent), exist_ok=True)
         try:
             _rename_into_trash(_any_length(plain), _any_length(target))
         except OSError as error:
+            # The folders made for it go again, emptiest first: an empty folder left in the run would be taken for one
+            # that moved, and put back over the one that stayed
+            for folder in made:
+                with contextlib.suppress(OSError):
+                    os.rmdir(_any_length(folder))
             if error.errno == errno.EXDEV:
                 raise OSError(
                     errno.EXDEV,
@@ -797,6 +807,15 @@ def _any_length(path: Union[str, Path]) -> str:
         absolute = os.path.abspath(text)
         text = "\\\\?\\UNC\\" + absolute[2:] if absolute.startswith("\\\\") else "\\\\?\\" + absolute
     return text
+
+
+def _long_form(path: Union[str, Path]) -> str:
+    """*path* in the ``\\\\?\\`` form on Windows whatever its length, so that what is walked below it may be of any length; as it is elsewhere."""
+    text = str(path)
+    if not _ON_WINDOWS or text.startswith("\\\\?\\"):
+        return text
+    absolute = os.path.abspath(text)
+    return "\\\\?\\UNC\\" + absolute[2:] if absolute.startswith("\\\\") else "\\\\?\\" + absolute
 
 
 def _exists(path: Union[str, Path]) -> bool:
@@ -2558,6 +2577,8 @@ class FolderStore(Store):
                 continue  # the run wrote it, as it cleared that record: the record put back is the snapshot
             on_disk = _any_length(target)
             if os.path.lexists(on_disk):
+                if os.path.isdir(_any_length(source)) and not os.path.islink(_any_length(source)) and os.path.isdir(on_disk):
+                    continue  # an empty folder of the run where a folder is: what it stood for is there
                 if (
                     os.path.isfile(on_disk) and not os.path.islink(on_disk)
                     and os.path.isfile(_any_length(source)) and not os.path.islink(_any_length(source))
@@ -2578,8 +2599,8 @@ class FolderStore(Store):
             raise TrashTakenError(
                 f"The gc run of {_trash_when(run.ran_at)} in the trash of the store at {self} is not put back: "
                 f"{self._shown(taken[0])}{more} is taken again, by something made since. Nothing was put back. Move what is "
-                f"there aside, or remove it, and run `chartbook store gc --undo` again; the run's files are under "
-                f"{self._shown(run.folder)} meanwhile."
+                f"there aside (out of the store, so that nothing is lost), and run `chartbook store gc --undo` again; the "
+                f"run's files are under {self._shown(run.folder)} meanwhile."
             )
         objects = set()
         for source, target in to_move:
@@ -2621,7 +2642,9 @@ class FolderStore(Store):
 
     def _moves_of(self, run: TrashRunFound) -> Iterator[tuple[Path, Path]]:
         """Each file in a trash run's folder, and an empty folder, with where it was in the store: the folder is a picture of what moved."""
-        top = _any_length(run.folder)
+        # In the form Windows takes whatever its length, from the top down: os.walk goes into each folder by the
+        # path it was given joined with the name, and one past the limit would be passed over without a word
+        top = _long_form(run.folder)
         for folder, names, files in os.walk(top):
             here = Path(folder)
             relative = _plain_path(here).relative_to(_plain_path(top))

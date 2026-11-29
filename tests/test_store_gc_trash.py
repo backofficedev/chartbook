@@ -431,6 +431,59 @@ class TestCutShort:
         assert not moved.exists() and not empty.exists()
 
 
+class TestARenameThatFails:
+    """Found by a review of the trash: a rename into the trash that failed left the folders made for it in the run,
+    and an undo cut short left the folders it had emptied; every later undo took them for places taken again."""
+
+    def _fails_at(self, monkeypatch, at: int, error=None) -> None:
+        rename = store_module._rename_into_trash
+        done = []
+
+        def renamed(source, target):
+            done.append(source)
+            if len(done) == at:
+                raise error or PermissionError(13, "held open by another program", str(source))
+            rename(source, target)
+
+        monkeypatch.setattr(store_module, "_rename_into_trash", renamed)
+
+    def test_a_file_gc_could_not_move_leaves_no_folder_in_the_run_and_undo_puts_back_the_rest(self, rates, store, monkeypatch):
+        _two(rates, store)
+        before = _tree(store.root)
+        with monkeypatch.context() as failing:
+            self._fails_at(failing, 4)
+            _gc("--yes")
+        (run,) = _runs(store)
+        for folder, names, files in os.walk(run):
+            assert names or files, f"an empty folder is left in the run: {folder}"
+        undone = _gc("--undo")
+        assert undone.exit_code == 0, undone.output
+        assert _tree(store.root) == before and _runs(store) == []
+        assert FolderStore(store.root).verify() == []
+
+    @pytest.mark.parametrize("at", [2, 4, 6])
+    def test_an_undo_cut_short_is_finished_by_the_next(self, rates, store, monkeypatch, at):
+        _two(rates, store)
+        before = _tree(store.root)
+        assert _gc("--yes").exit_code == 0
+        calls = []
+        real = store_module.replace_when_free
+
+        def cut(source, target, *args, **kwargs):
+            calls.append(source)
+            if len(calls) == at:
+                raise KeyboardInterrupt
+            return real(source, target, *args, **kwargs)
+
+        with monkeypatch.context() as cutting:
+            cutting.setattr(store_module, "replace_when_free", cut)
+            CliRunner().invoke(main, ["store", "gc", "--undo"])
+        assert len(calls) >= at, "the undo was not cut short"
+        undone = _gc("--undo")
+        assert undone.exit_code == 0, undone.output
+        assert _tree(store.root) == before and _runs(store) == []
+
+
 class TestSeveralStores:
     def test_gc_moves_into_each_store_s_own_trash_and_undo_follows_store(self, work, monkeypatch):
         from tests.test_several_stores import configure

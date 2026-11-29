@@ -633,7 +633,7 @@ class TestRemovingASnapshot:
         result = CliRunner().invoke(main, ["store", "info"])
         assert result.exit_code == 0, result.output
         assert result.output.splitlines()[-1] == (
-            f"`chartbook store gc` would clear 1 snapshot(s), freeing {_format_bytes(own)}: "
+            f"`chartbook store gc` would move 1 snapshot(s) to the store's trash, {_format_bytes(own)} freed in 30 days: "
             f"older than 7 days, and neither pinned nor the newest of their pipeline."
         )
 
