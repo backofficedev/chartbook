@@ -130,12 +130,14 @@ class TestTheSnapshotWritesTablesOut:
         )
         assert said in message and "could not be read: " in message
         assert "Nothing was put in the store." in message and f"({duckdb.__version__})" in message
-        assert "take the dataframe out of chartbook.toml" in message
+        assert "take the dataframe out of chartbook.toml" in message and "close it and snapshot again" in message
         assert [name for name, _ in stopped.value.unread] == ["acme/rates:broken"]
-        # And nothing was: no snapshot, and none of what was put in the one being made
+        assert isinstance(stopped.value.unread[0][1], snapshot.NotRead)
+        # And nothing was: no snapshot, and none of what was put in the one being made, which is written
+        # aside under names of its own until the snapshot is (found by review: looking for *.parquet saw none of it)
         store = snapshot.default_store()
         assert snapshot.readable_snapshots(store) == ([], [])
-        assert not [f for f in Path(store.root).rglob("*.parquet")]
+        assert sorted(f.name for f in Path(store.root).rglob("*") if f.is_file()) == ["README.txt", "store.json"]
         # With the dataframe put right, or taken out, the snapshot is made
         del config["dataframes"]["broken"]
         (rates / "chartbook.toml").write_text(tomli_w.dumps(config), encoding="utf-8", newline="\n")
@@ -164,6 +166,31 @@ class TestTheSnapshotWritesTablesOut:
         assert lines[2].startswith("  acme/rates:typo: query in source 'local': could not be read: ")
         assert "order by all" not in result.output  # the author's own SQL, not ChartBook's sort around it
         assert "Snapshot made" not in result.output and snapshot.readable_snapshots(snapshot.default_store()) == ([], [])
+        assert sorted(f.name for f in Path(snapshot.default_store().root).rglob("*") if f.is_file()) == ["README.txt", "store.json"]
+
+    @pytest.mark.parametrize(
+        "sources, declared, why",
+        [
+            ({"later": {"backend": "duckdb", "url": "duckdb:///./_data/later.duckdb"}},
+             {"source": "later", "table": "x: could not be read: y", "docs": "d"}, "the DuckDB file is not there"),
+            ({"memory": {"backend": "duckdb", "url": "duckdb:///:memory:"}},
+             {"source": "memory", "table": "x: could not be read: y", "docs": "d"}, "only a table in a DuckDB file"),
+        ],
+    )
+    def test_what_is_not_built_is_told_from_what_could_not_be_read_by_what_it_is(self, work, sources, declared, why):
+        """Found by review: the two were told apart by the reason's text, which holds the table's own name."""
+        import tomli
+
+        rates, _ = work
+        config = tomli.loads((rates / "chartbook.toml").read_text(encoding="utf-8"))
+        config["sources"].update(sources)
+        config["dataframes"]["odd"] = declared
+        (rates / "chartbook.toml").write_text(tomli_w.dumps(config), encoding="utf-8", newline="\n")
+        _commit(rates.parent)
+        report = snapshot.make(rates)
+        assert report.made is True
+        reason = dict(report.not_built)["acme/rates:odd"]
+        assert why in reason and not isinstance(reason, snapshot.NotRead)
 
 
 class TestAnotherPipelineReadsThem:
@@ -285,10 +312,10 @@ class TestWhatTheReviewFound:
             snapshot.make(rates)
         reasons = dict(stopped.value.unread)
         assert "acme/rates:spans" in reasons and "could not be read" in reasons["acme/rates:spans"]
-        # What only asks about a folder still has it as a reason, and goes on
+        # Asked by itself it gives the reason, as one that could not be read, and goes on to the next
         found = {str(local): reason for local, _, reason in snapshot.materialize_in_source(
             rates, "acme/rates", tomli.loads((rates / "chartbook.toml").read_text(encoding="utf-8")), snapshot.default_store())}
-        assert "could not be read" in found["spans"] and found["curve"] is None
+        assert isinstance(found["spans"], snapshot.NotRead) and "could not be read" in found["spans"] and found["curve"] is None
 
     def test_a_table_that_could_not_be_written_out_says_so_when_read(self, work, monkeypatch):
         """Found by a reviewer: the advice was "build it there", and building cannot help."""

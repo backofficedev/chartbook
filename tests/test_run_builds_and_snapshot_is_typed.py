@@ -425,7 +425,7 @@ class TestAPipelineThatDeclaresNothing:
         assert len(said) == 4
         assert said[1].startswith("  acme/tables:curve: table curve in source 'local': could not be read: ")
         assert said[2].endswith("Nothing was put in the store.")
-        assert said[3].endswith("Then build, commit, and snapshot again.")
+        assert said[3].endswith("then build, commit, and snapshot again.")
 
 
 class TestASnapshotIsTyped:

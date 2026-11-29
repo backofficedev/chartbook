@@ -148,8 +148,13 @@ class NotInARepository(SnapshotError):
     """A pipeline's folder is in no git repository (:func:`code_of`): a class of its own, as :class:`RepositoryNotTrusted` is, so that what has shorter words for it need not read the sentence."""
 
 
-#: What says, in the reason a table or a query was not written out, that its DuckDB file is there and the engine could not read it
-COULD_NOT_BE_READ = "could not be read"
+class NotRead(str):
+    """Why a table or a query was not written out, where its DuckDB file is there and the engine could not read it.
+
+    Text, as every such reason is, and told from the others by what it is
+    and not by what it says: a table or a source may be named anything, and
+    its name is in every reason.
+    """
 
 
 class SourceNotRead(SnapshotError):
@@ -791,9 +796,9 @@ def materialize_in_source(
     the parquet's. A table in ``:memory:``, one in a warehouse, or one whose
     DuckDB file is not there, is recorded without a hash, with the reason,
     as an asset that is not built is. So is one the engine cannot read, or
-    with a column Polars cannot import, with a reason that says
-    :data:`COULD_NOT_BE_READ`: a snapshot being made stops on that
-    (:class:`SourceNotRead`), and what only asks about a folder goes on. The file is read on
+    with a column Polars cannot import, with a reason that is a
+    :class:`NotRead`: a snapshot being made stops on that
+    (:class:`SourceNotRead`), and this goes on to the next. The file is read on
     one thread, and a query that has no ORDER BY of its own is written
     sorted on every column, so that the same rows give the same bytes
     whatever order the engine found them in; a query the author ordered
@@ -887,7 +892,7 @@ def materialize_in_source(
                 # (an INTERVAL column). It is said, with the engine's words, and never a crash: a snapshot
                 # being made stops on it (SourceNotRead), since the file is there and its rows are not had
                 found.append((local, source_record(ref, pipeline, entry, source, None, keep=keep, locked=locked),
-                              f"{where}: {COULD_NOT_BE_READ}: {error}"))
+                              NotRead(f"{where}: could not be read: {error}")))
                 continue
             finally:
                 try:
@@ -928,9 +933,10 @@ def _said_unread(pipeline: str, unread: list) -> str:
         f"a pipeline that pins {'it' if one else 'one'} would find nothing to read. Nothing was put in the store."
     )
     lines.append(
-        f"If the file was written by another version of DuckDB than this environment's ({duckdb.__version__}), build "
-        f"and snapshot in one environment. Otherwise put the table or the query right, or take the dataframe out of "
-        f"chartbook.toml. Then build, commit, and snapshot again."
+        f"The engine's words say why. Where another program has the file open, close it and snapshot again. Where the "
+        f"file was written by another version of DuckDB than this environment's ({duckdb.__version__}), build and "
+        f"snapshot in one environment. Where the table or the query is at fault, put it right, or take the dataframe "
+        f"out of chartbook.toml; then build, commit, and snapshot again."
     )
     return "\n".join(lines)
 
@@ -3428,7 +3434,7 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
             held[str(local)] = record.pop("stored")
         assets[str(local)] = record
         if reason is not None:
-            (unread if f": {COULD_NOT_BE_READ}: " in reason else not_built).append((record["id"], reason))
+            (unread if isinstance(reason, NotRead) else not_built).append((record["id"], reason))
     if unread:
         # Its DuckDB file is there, and the engine could not read the table or the query from it: no
         # snapshot is made of a build in which a dataframe it declares is missing

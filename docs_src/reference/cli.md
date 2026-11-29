@@ -526,7 +526,7 @@ $ chartbook snapshot
 Error: acme/rates cannot have a snapshot: a dataframe it declares is in a DuckDB file that is there, and could not be read from it.
   acme/rates:slopes: query in source 'local': could not be read: IO Error: Trying to read a database file with version number 69, but we can only read versions between 64 and 68. …
 A snapshot holds a table or a query's rows as a file, and would have none for it: a pipeline that pins it would find nothing to read. Nothing was put in the store.
-If the file was written by another version of DuckDB than this environment's (1.5.6), build and snapshot in one environment. Otherwise put the table or the query right, or take the dataframe out of chartbook.toml. Then build, commit, and snapshot again.
+The engine's words say why. Where another program has the file open, close it and snapshot again. Where the file was written by another version of DuckDB than this environment's (1.5.6), build and snapshot in one environment. Where the table or the query is at fault, put it right, or take the dataframe out of chartbook.toml; then build, commit, and snapshot again.
 ```
 
 A source whose DuckDB file is not there at all is not built yet, as a file that is not there is, and is listed as such; so is a table in memory or in a warehouse, which a snapshot does not hold.

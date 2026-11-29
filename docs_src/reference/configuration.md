@@ -380,7 +380,7 @@ Exactly one of `path`, `table` and `query`. A dataframe in a source has no file,
 **What it does not do.**
 
 - **DuckDB and Databricks.** Snowflake and Postgres are not built. A manifest that names one is refused.
-- **A table is pinned as parquet.** A snapshot holds files, so `chartbook snapshot` writes a table or query in a DuckDB file out as a parquet file into the store, and another pipeline reads that copy by name, as it reads any pinned dataframe. A query's rows are written sorted on every column, so that the same rows give the same bytes. A table in `:memory:`, or one that cannot be read, is recorded as not built, and the snapshot says why. A table or query in Databricks is recorded and not copied, and another pipeline cannot pin it yet.
+- **A table is pinned as parquet.** A snapshot holds files, so `chartbook snapshot` writes a table or query in a DuckDB file out as a parquet file into the store, and another pipeline reads that copy by name, as it reads any pinned dataframe. A query's rows are written sorted on every column, so that the same rows give the same bytes. A table in `:memory:`, or one whose DuckDB file is not there, is recorded as not built, and the snapshot says why. A table or a query that cannot be read from a DuckDB file that is there stops the snapshot ({ref}`chartbook snapshot <chartbook-snapshot>`). A table or query in Databricks is recorded and not copied, and another pipeline cannot pin it yet.
 - **One source per query.** `data.sql()` runs in one engine: the source its tables and queries are in, with any files it names read alongside, if the engine reads files; DuckDB does and a warehouse does not. A query that names two sources is refused.
 - A catalog has no `[sources]`.
 
