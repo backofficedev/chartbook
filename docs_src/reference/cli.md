@@ -1641,6 +1641,7 @@ every snapshot in it is complete, and `FOLDER` itself where one is an increment,
 in both of its folders. Only what
 a snapshot's record names goes: its data, its documents and its index, never anything that runs.
 A folder that holds an export or a store of ChartBook 0.5 is not added to: export into another.
+Nor is the store itself, or a folder inside it, written into: `--to` is a folder outside the store.
 
 With several stores in the catalog, the one that holds the pipeline is used, and `--store NAME` chooses when more than one does.
 

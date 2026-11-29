@@ -5270,7 +5270,9 @@ def store_export(pipeline, to, latest, snapshots):
     readable without ChartBook. Only what a snapshot's record names is
     written: its data, its documents and its index, never anything that
     runs. With several stores in the catalog, the one that holds the
-    pipeline is used; --store NAME chooses when more than one does.
+    pipeline is used; --store NAME chooses when more than one does. The
+    folder is one outside the store: the store itself, or a folder
+    inside it, is refused.
 
     \b
     Examples:

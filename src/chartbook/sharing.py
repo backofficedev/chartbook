@@ -348,8 +348,9 @@ def export(
         the newest; or a list of the ones to write, each a commit (or the
         start of one) or ``commit@made_at``.
     :raises SharingError: If the store has no snapshot of the pipeline, or
-        none of those asked for; or if the folder holds an export of the
-        pipeline already, or one laid out as ChartBook 0.5 laid one out.
+        none of those asked for; or if the folder is the store or inside
+        it, holds an export of the pipeline already, or holds one laid out
+        as ChartBook 0.5 laid one out.
     """
     folder = store.pipeline_path(pipeline)
     records = [r for r in store.records() if r.readable and r.made_by == "snapshot" and r.pipeline == pipeline]
@@ -367,6 +368,11 @@ def export(
             chosen += [r for r in matched if r not in chosen]
         records = chosen
     to = Path(to).expanduser().resolve()
+    # Not into the store it comes from, as an import refuses the store it goes into: a second store written
+    # under this one's folders is one that no command lists, checks or clears
+    inside = Path(os.path.realpath(store.root))
+    if to == inside or to.is_relative_to(inside):
+        raise SharingError(f"{to} is in the store it would be exported from, {store}: export into a folder outside it.")
     target = FolderStore(to)
     try:
         target.check_writable()

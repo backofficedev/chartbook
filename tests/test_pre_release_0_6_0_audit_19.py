@@ -370,3 +370,44 @@ class TestAudit19StoreAddReadsARelativeFolderFromWhereItIsTyped:
         result = _run("store", "add", "mine", "~/a-store")
         assert result.exit_code == 0, result.output
         assert tomli.loads(catalog.read_text(encoding="utf-8"))["stores"]["mine"]["url"] == "~/a-store"
+
+
+class TestAudit19StoreExportRefusesTheStoreItComesFrom:
+    """Finding 6: ``store export --to`` a folder inside the store wrote a second store there, which no command lists, verifies or clears."""
+
+    @pytest.mark.parametrize("inside", ["", "snapshots", "snapshots/acme+prod", "out", "_chartbook/sent"])
+    def test_a_folder_that_is_the_store_or_inside_it_is_refused(self, tmp_path, monkeypatch, inside):
+        root = tmp_path / "store"
+        monkeypatch.setenv("CHARTBOOK_STORE", str(root))
+        prod = _pipeline(tmp_path / "prod", "acme/prod", rows=11)
+        snapshot.make(prod, FolderStore(root), made_at=LONG_AGO)
+        held = sorted(path.relative_to(root).as_posix() for path in root.rglob("*"))
+        to = root.joinpath(*inside.split("/")) if inside else root
+        result = _run("store", "export", "acme/prod", "--to", str(to))
+        assert result.exit_code != 0, result.output
+        assert "is in the store it would be exported from" in result.output and "export into a folder outside it" in result.output
+        assert "Exported" not in result.output
+        assert sorted(path.relative_to(root).as_posix() for path in root.rglob("*")) == held
+
+    def test_a_folder_reached_through_a_link_into_the_store_is_refused(self, tmp_path, monkeypatch):
+        from tests.fixtures import symlinks_work
+
+        if not symlinks_work():
+            pytest.skip("no symlinks here")
+        root = tmp_path / "store"
+        monkeypatch.setenv("CHARTBOOK_STORE", str(root))
+        prod = _pipeline(tmp_path / "prod", "acme/prod", rows=11)
+        snapshot.make(prod, FolderStore(root), made_at=LONG_AGO)
+        os.symlink(root / "snapshots", tmp_path / "alias")
+        result = _run("store", "export", "acme/prod", "--to", str(tmp_path / "alias" / "sent"))
+        assert result.exit_code != 0 and "is in the store it would be exported from" in result.output
+        assert not (root / "snapshots" / "sent").exists()
+
+    def test_a_folder_outside_the_store_is_written_as_before(self, tmp_path, monkeypatch):
+        root = tmp_path / "store"
+        monkeypatch.setenv("CHARTBOOK_STORE", str(root))
+        prod = _pipeline(tmp_path / "prod", "acme/prod", rows=11)
+        snapshot.make(prod, FolderStore(root), made_at=LONG_AGO)
+        result = _run("store", "export", "acme/prod", "--to", str(tmp_path / "store-sent"))  # beside it, its name beginning alike
+        assert result.exit_code == 0, result.output
+        assert "Exported 1 snapshot(s)" in result.output
