@@ -2227,9 +2227,9 @@ def _say_another_repository_claims(taken) -> None:
             return
         catalog = _default_catalog_path()
         if catalog is not None and catalog.is_file() and catalog.name == "catalog.toml":
-            import tomli
+            from chartbook import tomlfile
 
-            notes = tomli.loads(catalog.read_text(encoding="utf-8")).get("pipelines")
+            notes = tomlfile.read(catalog).get("pipelines")
             if any(said_which(notes.get(taken.pipeline) if isinstance(notes, dict) else None).values()):
                 return  # the catalog says which already
     except (ValueError, OSError, StoreError, click.ClickException):

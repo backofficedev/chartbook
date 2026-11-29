@@ -243,9 +243,7 @@ def behind(catalog: Path) -> Behind:
     """
     import json
 
-    import tomli
-
-    from chartbook import index, snapshot
+    from chartbook import index, snapshot, tomlfile
     from chartbook.hubs import said_which, selected_snapshots
     from chartbook.multi_store import Stores
     from chartbook.store import FolderStore
@@ -253,8 +251,7 @@ def behind(catalog: Path) -> Behind:
     catalog = Path(catalog)
     site = catalog.parent / "docs"
     built = (site / "index.html").is_file()
-    with open(catalog, "rb") as f:
-        raw = tomli.load(f)
+    raw = tomlfile.read(catalog)
     notes = raw.get("pipelines") if isinstance(raw.get("pipelines"), dict) else {}
     stores = Stores.configured(catalog)
     found, unreadable = snapshot.readable_snapshots(stores)
