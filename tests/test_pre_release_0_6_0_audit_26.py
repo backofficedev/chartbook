@@ -160,3 +160,49 @@ class TestForgettingTheNoteOfALockfileThatIsHere:
         result = CliRunner().invoke(main, ["store", "gc", "--help"])
         said = " ".join(result.output.split())
         assert "what that pins now (on every branch and tag) stays kept" in said
+
+
+class TestASnapshotDatedALittleAheadUnderKeepDaysZero:
+    """A clock a quarter of an hour ahead: --keep-days 0 does not remove what was made a moment ago."""
+
+    def _two(self, work: Path, store: FolderStore, keep: bool):
+        import polars as pl
+        import tomli_w
+        from datetime import datetime, timedelta, timezone
+
+        up = work / "up"
+        (up / "_data").mkdir(parents=True)
+        table = {"path": "./_data/tab.parquet", "docs": "A table."}
+        if keep:
+            table["keep"] = True
+        (up / "chartbook.toml").write_text(
+            tomli_w.dumps({"project": {"id": "acme/up"}, "dataframes": {"tab": table}}), encoding="utf-8", newline="\n",
+        )
+        (up / "README.md").write_text("# up\n", encoding="utf-8", newline="\n")
+        (up / ".gitignore").write_text("_data/\n", encoding="utf-8", newline="\n")
+        _git(up, "init", "--quiet", "-b", "main")
+        pl.DataFrame({"x": [1]}).write_parquet(up / "_data" / "tab.parquet")
+        _commit(up)
+        old = snapshot.make(up, store=store, made_at=LONG_AGO).snapshot
+        pl.DataFrame({"x": [2]}).write_parquet(up / "_data" / "tab.parquet")
+        (up / "n.txt").write_text("2\n", encoding="utf-8", newline="\n")
+        _commit(up, "Two")
+        ahead = (datetime.now(timezone.utc) + timedelta(minutes=15)).strftime("%Y-%m-%dT%H:%M:%S.%fZ")
+        new = snapshot.make(up, store=store, made_at=ahead).snapshot
+        return old, new
+
+    def test_the_newest_is_kept(self, store, tmp_path):
+        _, new = self._two(tmp_path.resolve(), store, keep=False)
+        plan = snapshot.plan_removals(store, set(), set(), keep_days=0)
+        assert new.path not in [taken.path for taken, _ in plan.remove]
+        assert (new.path, "it is dated after now, by less than 7 days") in [(t.path, w) for t, w in plan.keep]
+
+    def test_the_only_holder_of_a_kept_version_is_kept_and_billed(self, store, tmp_path):
+        _, new = self._two(tmp_path.resolve(), store, keep=True)
+        plan = snapshot.plan_removals(store, set(), set(), keep_days=0)
+        assert new.path not in [taken.path for taken, _ in plan.remove]
+        assert new.assets["tab"]["content_hash"] in {kept.content_hash for kept in plan.kept_versions}
+
+        done = CliRunner().invoke(main, ["store", "gc", "--keep-days", "0", "--yes"])
+        assert done.exit_code == 0, done.output
+        assert any(record.made_at == new.made_at for record in store.records())

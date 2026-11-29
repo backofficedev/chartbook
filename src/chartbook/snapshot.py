@@ -2264,8 +2264,12 @@ def plan_removals(
        cost and not a name (``docs_src/design/keep.md``); each is in
        :attr:`SnapshotPlan.kept_versions`;
     5. it was made in the last *keep_days* days, or is dated after now by
-       less than that, as a snapshot made on a machine whose clock is ahead
-       is; one dated further ahead is removed if nothing pins it;
+       less than :data:`KEEP_DAYS` days, whatever *keep_days* is, as a
+       snapshot made on a machine whose clock is ahead is; one dated
+       further ahead is removed if nothing pins it. So a snapshot made a
+       moment ago on a machine whose clock is ahead, the newest or the
+       only holder of a version of an asset marked ``keep = true``, is
+       kept under ``--keep-days 0`` too;
     6. with *keep_lineage*: a snapshot kept for any of these reasons was
        made from it, or from a label pointing into it, and so on up, so
        that a kept snapshot's lineage stays whole (:func:`_keep_lineage`).
@@ -2368,9 +2372,14 @@ def plan_removals(
         if not marks:
             continue
         holders: dict[tuple[str, str], Snapshot] = {}
-        # Not one dated after now: a record written to win would otherwise be
-        # the holder for ever, and the genuine holder let go
-        for taken in sorted((t for t in group if not made_in_the_future(t, now)), key=lambda t: (t.made_at, _count(t.path, t.made_at))):
+        # Not one dated after now where another holds the version: a record
+        # written to win would otherwise be the holder for ever, and the
+        # genuine holder let go. One dated a little ahead (a clock ahead,
+        # within KEEP_DAYS) that alone holds a version is its holder, and on
+        # the bill; one further ahead is taken as made by no one
+        ordered = sorted(group, key=lambda t: (t.made_at, _count(t.path, t.made_at)))
+        ahead = [t for t in ordered if made_in_the_future(t, now) and _ahead(t, now) <= KEEP_DAYS * 86400]
+        for taken in ahead + [t for t in ordered if not made_in_the_future(t, now)]:
             for name in marks:
                 content_hash = (taken.assets.get(name) or {}).get("content_hash")
                 if content_hash:
@@ -2408,14 +2417,15 @@ def plan_removals(
                 for start in starts
             ):
                 why = "a label points at a version in it"
-            elif made_in_the_future(taken, now) and _ahead(taken, now) > keep_days * 86400:
+            elif made_in_the_future(taken, now) and _ahead(taken, now) > KEEP_DAYS * 86400:
                 plan.remove.append(
-                    (taken, f"nothing pins it, and it is dated more than {keep_days:g} days after now, so it is not taken as made")
+                    (taken, f"nothing pins it, and it is dated more than {KEEP_DAYS:g} days after now, so it is not taken as made")
                 )
                 continue
             elif made_in_the_future(taken, now):
-                # A clock behind this one's: kept as a new snapshot is
-                why = f"it is dated after now, by less than {keep_days:g} days"
+                # A clock behind the one that made it: kept as a new snapshot is, for a window of its own, since a
+                # --keep-days shorter than two clocks differ would remove what was made a moment ago
+                why = f"it is dated after now, by less than {KEEP_DAYS:g} days"
             elif (now - _made_at(taken)).total_seconds() < keep_days * 86400:
                 why = f"it was made in the last {keep_days:g} days"
             else:
