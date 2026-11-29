@@ -291,3 +291,107 @@ class TestOneRowIsARow:
         assert standins.said(four, record) == "the rows of 2020-01-01 to 2020-12-31, 2021-01-01 to 2021-12-31 and 2022-01-01 to 2022-12-31, and of 1 more period differ"
         five = rowhash.Compared(periods, 0, 0, 10)
         assert standins.said(five, record).endswith(", and of 2 more periods differ")
+
+
+def _keyed(folder: Path, values: list, ending: str = "parquet", own=None) -> Path:
+    """A folder with a part under ``k=<value>/`` for each value, of one row ``i``; *own* gives each part a column ``k`` of its own."""
+    for place, value in enumerate(values):
+        frame = pl.DataFrame({"i": [place]} if own is None else {"i": [place], "k": [own[place]]})
+        file = folder / f"k={value}" / f"part.{ending}"
+        file.parent.mkdir(parents=True, exist_ok=True)
+        frame.write_parquet(file) if ending == "parquet" else frame.write_ipc(file)
+    return folder
+
+
+class TestAKeyOfTimesOfDayIsTextUnderEveryPolars:
+    """Found by running the suite against polars 2.2: a Hive key of times of day (``k=10:00:00/``) read as text
+    under polars up to 2.1, which failed on it, and as a time under 2.2, which reads it. The rows hash of such a
+    table then differed between two machines by their polars, and a pin's rows made on one were met by no build on
+    the other. It is text under every polars, in every read: ``data.load``, ``data.sql``, the pandas form, and the
+    rows hash."""
+
+    #: The rows of ``i`` 0 and 1 beside ``k`` the text ``10:00:00`` and ``11:00:00``: one hash, on every machine.
+    ROWS = "sha256:00a3693b6ad0db6014336c5a06cb79d96d59cdb5e1b493a2ef073c27594aa99a"
+
+    @pytest.mark.parametrize("above", ["", "env=prod/"])
+    @pytest.mark.parametrize("beside", [False, True])
+    def test_its_rows_have_one_hash_whatever_polars_reads_them(self, tmp_path, above, beside):
+        folder = _keyed(tmp_path / f"{above}x", ["10:00:00", "11:00:00"])
+        if beside:
+            (folder / "_SUCCESS").write_bytes(b"")
+        for path in (folder, folder / "**" / "*.parquet"):
+            whole = formats.scan(str(path)).collect().sort("i")
+            assert whole.schema["k"] == pl.String and whole["k"].to_list() == ["10:00:00", "11:00:00"]
+            assert rowhash.hash_frame(whole) == self.ROWS
+            assert rowhash.hash_rows(Table(str(path))).rows == {rowhash.ALL: self.ROWS}
+
+    def test_what_polars_reads_of_such_a_key_is_not_asked(self, tmp_path, monkeypatch):
+        """Whatever the polars at hand makes of ``k=10:00:00``, here a time, as polars 2.2 does: the key is text, as written."""
+        scan = pl.scan_parquet
+
+        def as_polars_2_2(source, *arguments, **options):
+            frame = scan(source, *arguments, **options)
+            if options.get("hive_partitioning") and Path(str(source)) == tmp_path / "keys":
+                found = scan(source, *arguments, **{**options, "hive_partitioning": False}).collect()
+                return found.with_columns(k=pl.Series([dt.time(10), dt.time(11, 30)][: found.height], dtype=pl.Time)).lazy()
+            return frame
+
+        monkeypatch.setattr(pl, "scan_parquet", as_polars_2_2)
+        kind, values = formats._key_values("k", ["10%3A00", "11%3A30"], tmp_path / "keys")
+        assert kind == pl.String and values == {"10%3A00": "10:00", "11%3A30": "11:30"}
+
+    def test_polars_own_read_of_a_folder_is_not_taken_where_it_gives_a_key_as_a_time(self, tmp_path):
+        folder = _keyed(tmp_path / "x", ["10:00", "11:30"])
+        files = [str(file) for file in sorted(folder.rglob("*.parquet"))]
+        assert formats._a_key_is_a_time({"i": pl.Int64, "k": pl.Time}, files, folder)
+        assert not formats._a_key_is_a_time({"i": pl.Int64, "k": pl.String}, files, folder)
+        # A file's own column of times, in a folder whose key is another: polars' own read stands
+        assert not formats._a_key_is_a_time({"i": pl.Int64, "t": pl.Time, "k": pl.String}, files, folder)
+        # And where no column is a time, the folder's files are not listed to find its keys
+        assert not formats._a_key_is_a_time({"i": pl.Int64, "k": pl.Date}, lambda: pytest.fail("not asked"), folder)
+
+    @pytest.mark.parametrize("values, expected", [
+        (["10:00:00", "11:00:00"], ["10:00:00", "11:00:00"]),
+        (["10:00", "11:30"], ["10:00", "11:30"]),
+        (["10%3A00", "11%3A30"], ["10:00", "11:30"]),
+        (["10:00:00.123", "11:00:00.5"], ["10:00:00.123", "11:00:00.5"]),
+        (["1:2:3", "4:5:6"], ["1:2:3", "4:5:6"]),
+    ])
+    def test_every_read_gives_it_as_written(self, tmp_path, monkeypatch, values, expected):
+        import os
+
+        from chartbook import data
+
+        if os.name == "nt" and any(":" in value for value in values):
+            pytest.skip("no folder on Windows has a colon in its name")
+        monkeypatch.setenv(config.CACHE_ENV_VAR, str(tmp_path / "cache"))
+        directory = _pipeline(tmp_path / "rates", {
+            "project": {"id": "acme/rates"},
+            "dataframes": {
+                "x": {"path": "./_data/x", "docs": "d"}, "g": {"path": "./_data/x/**/*.parquet", "docs": "d"},
+                "ipc": {"path": "./_data/ipc", "format": "ipc", "docs": "d"},
+            },
+        })
+        _keyed(directory / "_data" / "x", values)
+        _keyed(directory / "_data" / "ipc", values, "arrow")
+        for name in ("x", "g", "ipc"):
+            loaded = data.load(name, project_dir=directory).collect().sort("i")
+            queried = data.sql(f"select * from {{{name}}} order by i", project_dir=directory).collect()
+            pandas = data.load(name, format="pandas", project_dir=directory).sort_values("i")
+            assert loaded.schema["k"] == pl.String and loaded["k"].to_list() == expected, name
+            assert queried.schema["k"] == pl.String and queried["k"].to_list() == expected, name
+            assert [str(value) for value in pandas["k"]] == expected, name
+
+    def test_a_key_that_is_a_files_own_column_of_times_keeps_the_columns_type(self, tmp_path):
+        """As any key that is a file's column too: the key's value, in the column's own type, under every polars."""
+        folder = _keyed(tmp_path / "x", ["10:00:00", "11:00:00"], own=[dt.time(9), dt.time(9)])
+        whole = _reader(folder).sort("i")
+        assert whole.schema["k"] == pl.Time and whole["k"].to_list() == [dt.time(10), dt.time(11)]
+        assert rowhash.hash_rows(Table(str(folder))).rows == {rowhash.ALL: rowhash.hash_frame(whole)}
+
+    def test_a_files_own_column_of_times_is_left_to_polars_own_read(self, tmp_path):
+        for day in (1, 2):
+            _written(tmp_path / "x" / f"d=2020-01-0{day}", [pl.DataFrame({"i": [day], "t": [dt.time(8 + day)]})], "part.parquet")
+        whole = _reader(tmp_path / "x").sort("i")
+        assert whole.schema["t"] == pl.Time and whole.schema["d"] == pl.Date
+        assert rowhash.hash_rows(Table(str(tmp_path / "x"))).rows == {rowhash.ALL: rowhash.hash_frame(whole)}

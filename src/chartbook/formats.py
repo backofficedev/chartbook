@@ -745,8 +745,11 @@ def _partitions(files: list[str], folder: Path, by_file: Optional[dict] = None, 
     one it is handed (``007`` is 7, ``k=`` null, a time with an offset in
     UTC, a number past Int64 an Int128). That is one file a value, and not
     one a folder: twenty years of months are 32 files, not 240.
-    A key polars cannot read, a time of day, or takes for no key, a value
-    with a ``*``, is text, and its column is kept.
+    A key polars takes for no key, a value with a ``*``, is text, and its
+    column is kept. So is a key of times of day (``k=10:00:00/``,
+    ``k=10:00/``), under every polars: polars up to 2.1 took one for a
+    type it then could not make, and polars 2.2 reads it as a time
+    (:func:`_key_values`).
 
     :param by_file: Each file's path inside its asset, for files the store
         keeps in several folders (:func:`_by_location`).
@@ -775,7 +778,17 @@ def _partitions(files: list[str], folder: Path, by_file: Optional[dict] = None, 
 
 
 def _key_values(key: str, values: list[str], scratch: Path) -> tuple:
-    """A Hive key's type, and what each of its values as written is, as polars reads them (:func:`_partitions`)."""
+    """A Hive key's type, and what each of its values as written is, as polars reads them (:func:`_partitions`).
+
+    But for times of day, which are text whatever polars makes of them.
+    Polars up to 2.1 failed on such a key, and ChartBook read it as text;
+    polars 2.2 reads it as a time. A table's rows are hashed as they are
+    read (:mod:`chartbook.rowhash`), and a time is no text there: left to
+    polars, the same folder would have one rows hash on one machine and
+    another on the next, by the polars each has, and a pin's rows made on
+    one would be met by no build on the other. So the type such a key had
+    when rows were first hashed is the one it keeps.
+    """
     import errno
     from urllib.parse import unquote
 
@@ -804,9 +817,22 @@ def _key_values(key: str, values: list[str], scratch: Path) -> tuple:
         read = pl.scan_parquet(scratch, hive_partitioning=True).collect()
     except READ_ERRORS:
         read = None
-    if read is not None and key in read.columns and read.height == len(values):
+    if read is not None and key in read.columns and read.height == len(values) and read.schema[key] != pl.Time:
         return read.schema[key], dict(zip(read[_FILE], read[key]))
     return as_text()
+
+
+def _a_key_is_a_time(schema, files, folder: Path, by_file: Optional[dict] = None) -> bool:
+    """Whether polars' own Hive read of a folder's files gives one of the folder's keys as a time of day: *schema* is that read's, and *files* gives the files where a key has to be told from a file's column.
+
+    Such a key is text (:func:`_key_values`), and polars' own read cannot
+    be told so for one key alone: the folder is then read with its keys
+    put on by each row's file (:func:`_by_file`), as it was when polars
+    failed on such a key.
+    """
+    if not any(kind == pl.Time for kind in schema.values()):
+        return False  # nearly every folder: no file is listed for it
+    return any(schema.get(key) == pl.Time for key in _key_names(files() if callable(files) else files, folder, by_file))
 
 
 #: How a folder's keys are read, said when they cannot be (:func:`_scratch`).
@@ -871,14 +897,14 @@ def _hive(scan, files: list[str], folder: Path, by_file: Optional[dict] = None):
     after the file's columns and in place of one of a key's name, as
     polars' own read puts them. A filter on them then opens every file,
     which is the price of a ``key=value`` above a folder; and of a folder
-    polars' own Hive read fails on, or passes a key of over (``tag=a*``)
-    (:func:`_by_file`).
+    polars' own Hive read fails on, passes a key of over (``tag=a*``), or
+    reads a key of as a time of day, which is text (:func:`_by_file`).
     """
     if not _keys_above(files, folder, by_file) and not _valued_with(files, folder, "*", by_file):
         frame = _scan_files(scan, files, hive_partitioning=True)
         try:
-            frame.collect_schema()
-            return frame
+            if not _a_key_is_a_time(frame.collect_schema(), files, folder, by_file):
+                return frame
         except READ_ERRORS:
             pass
     return _by_file(scan, files, folder, by_file)
@@ -890,7 +916,8 @@ def _by_file(scan, files: list[str], folder: Path, by_file: Optional[dict] = Non
     Also for a folder polars' Hive read fails on, as it does when a key is
     a file's column too with values a glob would read (``tag=[draft]`` and
     ``tag=a*``, as polars itself writes them with ``partition_by``), or a
-    key's values are times of day.
+    key's values are times of day, which polars up to 2.1 fails on and
+    polars 2.2 reads as times, and which are text (:func:`_key_values`).
     """
     import inspect
 
@@ -972,14 +999,17 @@ def _scan(read: Reading, sources, folder: Optional[Path], by_file: Optional[dict
                 return _hive(pl.scan_parquet, matched, hashing.split_glob(sources)[0])
         if folder is not None:
             # A folder handed whole: polars' keys start below it
-            frame = pl.scan_parquet(sources, hive_partitioning=True)
-            try:
-                frame.collect_schema()
-            except READ_ERRORS:
-                from chartbook.utils import directory_tables
+            from chartbook.utils import directory_tables
 
-                return _by_file(pl.scan_parquet, [str(file) for file in directory_tables(folder)], folder)
-            return frame
+            frame = pl.scan_parquet(sources, hive_partitioning=True)
+            tables = lambda: [str(file) for file in directory_tables(folder)]  # noqa: E731 - listed only where they are asked for
+            try:
+                # A key of times of day is text, which polars' own read of the folder does not give (_hive)
+                if not _a_key_is_a_time(frame.collect_schema(), tables, folder):
+                    return frame
+            except READ_ERRORS:
+                pass
+            return _by_file(pl.scan_parquet, tables(), folder)
         # A file. Its path gives no Hive column: DuckDB's default would take a key=value above it.
         return pl.scan_parquet(sources, hive_partitioning=False)
     if read.format == "ipc":
@@ -1384,7 +1414,8 @@ def _folder_sql(tables: list[str], folder: Path, by_file: Optional[dict] = None)
     text to it). Where polars cannot take those keys (a folder value that is
     not of the column's type, such as ``year=oops`` beside a part that stores
     ``year``), DuckDB would raise on the raw folder name, and the scan would
-    put null. SQL is then given each file's value, as it is when a key sits
+    put null. Nor does polars' own read give a key of times of day as the
+    text it is (:func:`_key_values`). SQL is then given each file's value, as it is when a key sits
     above the folder: DuckDB would take that key for a column and give a key
     above and below the folder the value above, in every row. So too with a
     ``?`` or a ``\\`` in a key's value, which DuckDB refuses or cuts short
@@ -1403,6 +1434,8 @@ def _folder_sql(tables: list[str], folder: Path, by_file: Optional[dict] = None)
             if not _valued_with(tables, folder, "*", by_file):
                 try:
                     hive = pl.scan_parquet(tables, hive_partitioning=True, glob=False).collect_schema()
+                    # A key of times of day is text (_key_values): DuckDB told polars' type of it would read times
+                    explicit = _a_key_is_a_time(hive, tables, folder, by_file)
                 except READ_ERRORS:
                     explicit = True
             if not explicit and not hive:
