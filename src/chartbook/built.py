@@ -16,6 +16,12 @@ The note has two halves, which stop two different slips:
   file the manifest declares as built, when the build had ended and each
   was found.
 
+It also says which dependencies the build read from working folders, by
+``chartbook.links.toml`` (:mod:`chartbook.links`), in place of their pins.
+Such a build is no snapshot's, with the file there or gone: its lockfile
+names pins it did not read, and that file is one git is told to ignore,
+so it is no source file here.
+
 **Where it is kept.** With ChartBook's own things, under the cache
 (``~/.chartbook/cache/built/``, moved by ``CHARTBOOK_CACHE``): one small
 file for each pipeline folder, named from the folder's path. Not in the
@@ -66,12 +72,15 @@ class NotHeld(Exception):
             are not the build's), ``not_committed`` (it has no ``build``
             script, and declares files that are not committed),
             ``unreadable`` (what the manifest says of its scripts cannot
-            be read, so whether anything builds it cannot be told).
+            be read, so whether anything builds it cannot be told),
+            ``links`` (the build read a dependency's working folder in
+            place of its pin, by ``chartbook.links.toml``).
         source: The source files that differ from what it was built
             from, each as it is said (``load.py``, ``notes.md (new)``).
         outputs: The built files that differ from what the build left.
         detail: For ``began``, when the build began; for ``another``,
-            whose note it is; for ``unreadable``, what is wrong.
+            whose note it is; for ``unreadable``, what is wrong; for
+            ``links``, the dependencies that were linked.
     """
 
     def __init__(self, why: str, source: tuple = (), outputs: tuple = (), detail: str = ""):
@@ -100,6 +109,8 @@ class Building:
             written keeps none, and the build runs all the same.
         before: The note that was there before this build began, to put
             back where its script is never started.
+        links: The dependencies it reads from working folders in place
+            of their pins, by their IDs (``chartbook.links.toml``).
     """
 
     directory: Path
@@ -110,6 +121,7 @@ class Building:
     source: dict = field(default_factory=dict)
     kept: bool = True
     before: Optional[dict] = None
+    links: tuple = ()
 
 
 def folder() -> Path:
@@ -344,12 +356,15 @@ def read(directory: Union[str, Path]) -> Optional[dict]:
     return None
 
 
-def began(directory: Union[str, Path], pipeline: str) -> Optional[Building]:
+def began(directory: Union[str, Path], pipeline: str, links: tuple = ()) -> Optional[Building]:
     """Note that a pipeline's build begins: hash what it runs on, and replace the note before it with one that says so.
 
     Called when the run has pinned and the script is about to start, so
     that a run that stops before its script leaves the note as it was.
 
+    :param links: The dependencies the build reads from working folders in
+        place of their pins (:func:`chartbook.links.in_use`). They are
+        noted, and no snapshot is made of what such a build left.
     :returns: The build, to hand to :func:`finished`; None where the
         folder's source cannot be asked (it is in no git repository, so it
         can have no snapshot either).
@@ -365,7 +380,7 @@ def began(directory: Union[str, Path], pipeline: str) -> Optional[Building]:
         return None
     building = Building(
         directory, pipeline, uuid.uuid4().hex, moment.strftime("%Y-%m-%dT%H:%M:%SZ"), int(moment.timestamp()),
-        before=earlier or None,
+        before=earlier or None, links=tuple(sorted(links)),
     )
     for name, path in sorted(source.items()):
         try:
@@ -403,7 +418,8 @@ def _note(building: Building, state: str, **more) -> dict:
     return {
         "schema": SCHEMA, "state": state, "token": building.token, "folder": str(building.directory),
         "pipeline": building.pipeline, "machine": _machine(), "began_at": building.began_at,
-        "hashed_at": building.hashed_at, "source": building.source, **more,
+        "hashed_at": building.hashed_at, "source": building.source,
+        **({"links": list(building.links)} if building.links else {}), **more,
     }
 
 
@@ -495,8 +511,13 @@ def _differences(directory: Path, note: dict) -> tuple[list, list]:
 def held(directory: Union[str, Path], note: dict) -> None:
     """Hold a pipeline's folder against a finished note, as a run does with the one it has just written.
 
-    :raises NotHeld: Where the source or the built files differ from it.
+    :raises NotHeld: Where the build read a dependency's working folder in
+        place of its pin, or the source or the built files differ from it.
     """
+    linked = note.get("links")
+    if linked:
+        # Whether chartbook.links.toml is still there or not: what the build left is not what its pins give
+        raise NotHeld("links", detail=", ".join(str(name) for name in linked) if isinstance(linked, list) else "")
     of_source, of_outputs = _differences(Path(os.path.abspath(directory)), note)
     if of_source or of_outputs:
         raise NotHeld("differ", of_source, of_outputs)
@@ -640,6 +661,15 @@ def said(refusal: NotHeld, pipeline: str, here: str = "", with_options: str = ""
         return [
             f"{pipeline} has not been built by `chartbook run` here: the note of a build of this folder is {refusal.detail}.",
             f"  Build it: `chartbook run{here}` (a build with nothing left to do takes a moment). Or, {as_is}",
+        ]
+    if refusal.why == "links":
+        # No `--as-is` is offered: the files would be labelled with pins the build did not read
+        named = f" ({refusal.detail})" if refusal.detail else ""
+        return [
+            f"{pipeline}: its last build here read working files in place of pins, by chartbook.links.toml{named}, "
+            f"so what it left is not what chartbook.lock says it read.",
+            f"  Delete chartbook.links.toml if it is still there, run `chartbook pin --update{here}`, and build again: "
+            f"`chartbook run{here}`. Then snapshot.",
         ]
     if refusal.why == "began":
         began_at = f" (it began {_when(refusal.detail)})" if refusal.detail else ""

@@ -1428,7 +1428,11 @@ def run(
     building = script == BUILD_SCRIPT
     snapshot = bool(snapshot)
     if snapshot and os.path.lexists(here / "chartbook.links.toml"):
-        raise RunError("Cannot snapshot while chartbook.links.toml exists. Delete it, run `chartbook pin --update`, then snapshot.")
+        # Before anything is built: a build made with a link is not one to snapshot, with the file there or gone
+        raise RunError(
+            "Cannot snapshot while chartbook.links.toml exists. Delete it, run `chartbook pin --update`, "
+            "then `chartbook run --snapshot` again, which builds without the link and then snapshots. Nothing was built."
+        )
     if frozen and snapshot:
         raise RunError(
             "--frozen pins nothing and writes no object, and --snapshot writes a snapshot. One or the other."
@@ -1486,7 +1490,8 @@ def run(
                 if os.path.lexists(step.directory / "chartbook.links.toml"):
                     raise RunError(
                         f"{step.id}: Cannot snapshot while chartbook.links.toml exists. Delete it, run "
-                        f"`chartbook pin --update`, then try again. Nothing was built."
+                        f"`chartbook pin --update` there, then run this again, which builds it without the link "
+                        f"and then snapshots. Nothing was built."
                     )
                 try:
                     code = snapshots.require_committed(
@@ -1754,7 +1759,12 @@ def run(
             noted = None
             if building and step.source in ("asked", "upstream"):
                 try:
-                    noted = built.began(step.directory, built.pipeline_of(step.directory, step.id))
+                    from chartbook import links
+
+                    noted = built.began(
+                        step.directory, built.pipeline_of(step.directory, step.id),
+                        links=tuple(links.in_use(step.directory, frozen=frozen)),
+                    )
                 except (OSError, ValueError):
                     noted = None  # a manifest that cannot be read is said by what reads it next
 

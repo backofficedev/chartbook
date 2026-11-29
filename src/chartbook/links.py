@@ -35,6 +35,21 @@ def read(folder, *, active=True):
     return result
 
 
+def in_use(folder, frozen=False):
+    """The dependencies a build in a folder reads from working folders in place of their pins, by their IDs.
+
+    None under CI or for a frozen run, which read pins alone, and none
+    where the file cannot be read: a read of another pipeline then fails,
+    so no build read through it.
+    """
+    if frozen:
+        return []
+    try:
+        return sorted(read(folder))
+    except (ValueError, OSError):
+        return []
+
+
 def add(folder, pipeline, target):
     from chartbook.resolve import _own_id
     from chartbook.identity import validate_pipeline_id
