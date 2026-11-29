@@ -391,3 +391,40 @@ class TestTheFirstStoreAway:
         gc = _run("store", "gc", "--dry-run")
         assert "Skipping store default" not in gc.output
         assert "Store default:" in gc.output
+
+
+class TestALockfileGitCannotBeAskedAbout:
+    """Found by round 3: where git could not run, gc said a branch or tag of the repository held a deleted project's
+    lockfile. What its note pins is kept, as before, and gc says that git could not be asked."""
+
+    def test_it_is_said_apart_from_one_a_branch_holds(self, tmp_path, monkeypatch):
+        import shutil
+
+        from chartbook import lock, snapshot
+        from chartbook.store import FolderStore
+        from tests.test_dependencies_by_id import _commit, _forecast, _rates
+        from tests.test_gc_notes_branches import _pin_lockfile
+        from tests.test_model_versions import _git
+
+        store = FolderStore(tmp_path / "store")
+        rates = tmp_path / "rates"
+        _rates(rates, 4.1)
+        _git(rates, "init", "--quiet", "-b", "main")
+        (rates / ".gitignore").write_text("_data/\n", encoding="utf-8")
+        _commit(rates)
+        first = snapshot.make(rates, store=store, made_at="2020-01-01T00:00:00.000000Z").snapshot
+        _rates(rates, 4.2)
+        (rates / "n.txt").write_text("2\n", encoding="utf-8")
+        _commit(rates, "2")
+        snapshot.make(rates, store=store, made_at="2020-02-01T00:00:00.000000Z", complete=True)
+        forecast = _forecast(tmp_path / "forecast", {"acme/rates": {}})
+        _git(forecast, "init", "--quiet", "-b", "main")
+        (forecast / ".gitignore").write_text("_data/\n", encoding="utf-8")
+        _pin_lockfile(forecast, "acme/rates", first)
+        _commit(forecast, "pin")
+        assert lock.note_this_machine(forecast / lock.LOCK_FILE, lock.read_lock(forecast), store)[0]
+        shutil.rmtree(forecast)
+        monkeypatch.setenv("PATH", str(tmp_path / "no-git-here"))
+        plan = lock.plan_gc(store, forget_missing=True, recent_seconds=0, keep_days=0)
+        assert plan.git_unanswered == [forecast / lock.LOCK_FILE] and plan.forget == []
+        assert (first.commit, first.made_at) not in {(t.commit, t.made_at) for t, _ in plan.snapshots_delete}

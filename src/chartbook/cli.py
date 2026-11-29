@@ -6082,6 +6082,12 @@ def store_gc(dry_run, yes, forget_missing, forget_note=None, keep_days=None, kee
     for lockfile, found in plan.lockfiles:
         if found:
             note = ""
+        elif lockfile in plan.git_unanswered:
+            # Git could not be asked (not there, or a repository it does not trust): neither held nor missing
+            note = (
+                "  (not on disk, and git could not say whether a branch or tag of its repository has it: what its "
+                "note pins is kept until git can be asked, and --forget-missing does not forget it)"
+            )
         elif lockfile in plan.on_a_tip:
             # A clone checked out on a branch with no chartbook.lock: not missing, and not forgotten
             note = (
@@ -7307,9 +7313,10 @@ def _store_selection(command, all_stores=False):
                     click.echo(f"Skipping store {entry.name}: read-only")
                     continue
                 raise click.ClickException(f"Store {entry.name!r} is read-only")
-            if entry.away:
-                # Unreachable, or the catalog's first store with its folder missing where a store was (a drive that
-                # is not mounted): it holds nothing that can be read, and is never taken for an empty store
+            if entry.gone_from_here:
+                # Unreachable, or the catalog's first store with its folder missing where this machine has seen a
+                # store (a drive that is not mounted): it holds nothing that can be read, and is never taken for an
+                # empty store
                 from chartbook.multi_store import away_said
 
                 if all_stores and not scoped and entry is not holding_note:

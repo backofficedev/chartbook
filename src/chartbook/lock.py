@@ -4824,6 +4824,9 @@ class GcPlan:
     #: Lockfiles of *lockfiles* that are not on disk while their folder's repository has them on a branch or tag
     #: (a clone checked out on a branch with none): not missing, and what each tip's pins is kept (:func:`pins_on_tips`)
     on_a_tip: list[Path] = field(default_factory=list)
+    #: Of those, the ones whose repository git could not be asked about (git not there, a repository it does not
+    #: trust): not known to be held on a tip, and not taken for missing either
+    git_unanswered: list[Path] = field(default_factory=list)
     not_read: list[Path] = field(default_factory=list)
     elsewhere: list = field(default_factory=list)
     read_here: list[Path] = field(default_factory=list)
@@ -5116,6 +5119,8 @@ def _plan_gc(
         plan.lockfiles.append((root.lockfile, found is not None))
         if found is None:
             plan.on_a_tip.append(root.lockfile)
+            if not tips.complete:
+                plan.git_unanswered.append(root.lockfile)
         keep_tips(tips)
         plan.forgotten_live.append(root.lockfile)
     # The paths this machine has a note of: an old note of this user's own
@@ -5179,6 +5184,8 @@ def _plan_gc(
                 keep_noted(root, "its lockfile's note, from its last pin, pins it", hashes_noted, set(root.hashes) - found.hashes())
         elif tips is not None:
             plan.on_a_tip.append(root.lockfile)
+            if not tips.complete:
+                plan.git_unanswered.append(root.lockfile)
             keep_tips(tips)
             keep_noted(root, "its lockfile's note, from its last pin, pins it", hashes_noted, set(root.hashes) - tips.hashes)
         elif forget_missing:

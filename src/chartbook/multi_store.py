@@ -362,10 +362,12 @@ class Stores:
         return [e.store for e in chosen]
 
     def _available(self):
-        # A store that is away is not read as empty: the catalog's first store with its folder missing where a
-        # store was (a drive that is not mounted) is warned of and passed over as an unreachable one is
+        # A store that is away is not read as empty: the catalog's first store with its folder missing where this
+        # machine has seen a store (a drive that is not mounted) is warned of and passed over as an unreachable one
+        # is. Only so: a first store not made yet, its folder's parent missing too or the catalog sending it
+        # pipelines, is a new user's, and is read as the empty store it is
         for entry in self.entries:
-            if not entry.away:
+            if not entry.gone_from_here:
                 yield entry
             elif entry.name not in self._warned:
                 self._warned.add(entry.name)
@@ -583,7 +585,9 @@ class Stores:
             if entry.read_only:
                 continue
             if entry is self.entries[0]:
-                # Not while it is away: the note would make its folder anew where its drive is not mounted
+                # Not while it is away: the note would make its folder anew where its drive is not mounted. A first
+                # store that is not there for any reason the update takes for away (NamedStore.away) holds nothing a
+                # note would keep, and is not made by one: a new user's is made by the first snapshot
                 if not entry.away:
                     targets.append(entry)
                 continue
