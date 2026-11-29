@@ -47,6 +47,8 @@ class MkDocsWriter(SphinxWriter):
 
     #: MkDocs would render the templates as pages: they stay out of the site tree.
     THEME_TEMPLATES_IN_SITE = False
+    #: Python-Markdown reads a pipe in code as text, and would show the backslash.
+    ESCAPE_PIPES_IN_CODE = False
     #: The pages the writer renders besides the records': the catalog's own, and the chart listing.
     CATALOG_PAGES = (
         "index.md", "cb/charts.md", "cb/dataframes.md", "cb/models.md", "cb/files.md", "cb/pipelines.md",

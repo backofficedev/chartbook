@@ -1,10 +1,13 @@
-"""Versions of a catalog's pipelines: each snapshot in the store rendered as its own site.
+"""Versions of a catalog's pipelines: a snapshot in the store rendered as its own site.
 
-A catalog shows every version of every pipeline it lists
-(``docs_src/design/versioned-catalog.md``): the **working version**, the
-pipeline's folder as it is, which is what the catalog's own pages show;
-and every **snapshot** of it in the store, each a version its owner
-declared ready. A snapshot holds what its site needs
+A catalog reads stores, and shows each pipeline as its newest snapshot
+records it: that is what the catalog's own pages are made from
+(:mod:`chartbook.hubs`). It lists every snapshot of every pipeline, each a
+version its owner declared ready, and renders a site of its own for the
+ones a reader is led to (:func:`wanted`): each pipeline's newest, any that
+a pipeline of the catalog pins or a model was trained from, and any that a
+git tag names. ``chartbook catalog build --all-versions`` renders one for
+every snapshot. A snapshot holds what its site needs
 (:func:`chartbook.snapshot.materialize`), so each is laid out from the
 store alone and built as the pipeline's own site, in a process of its own,
 with the site tool its manifest names.
@@ -27,7 +30,9 @@ that a change to ChartBook builds it again. A catalog build copies it into
 the site at :func:`site_path`. One that cannot
 be built gets a page that says why, so that a link to it never leads
 nowhere. The versions are separate sites, so the catalog's search finds the
-working versions only.
+catalog's own pages only. Each page of a version's site, as it is copied
+into a catalog's, is given a line at its top that leads back to the
+catalog's page of the same thing (:func:`_lead_back`).
 """
 
 from __future__ import annotations
@@ -509,8 +514,45 @@ def _placeholder(folder: Path, taken, why: str) -> None:
     )
 
 
-def render_listed(index: dict, store=None, echo=print, into=(), progress=None) -> dict:
-    """Build (or find kept) the site of every snapshot a catalog's index lists, and say on each entry whether it was built.
+def wanted(index: dict, all_versions: bool = False) -> set:
+    """The snapshots a catalog renders a site of, each as ``(pipeline, commit, made_at)``.
+
+    Each pipeline's newest, which its page and its assets' pages link;
+    any that a pipeline of the catalog pins, by its record's
+    ``dependencies``, or that a model of the catalog was trained from
+    (``trained_from``), which the pages of what reads it link; and any that
+    a git tag names, since a tag is how a person names a version to come
+    back to. Every other snapshot is listed and has no site: most differ
+    from the one before in nothing a page shows, and a site is twenty
+    megabytes of pages nobody is led to.
+
+    :param all_versions: Every snapshot the index lists, as
+        ``chartbook catalog build --all-versions`` asks.
+    """
+    chosen: set = set()
+    records = [record for record in index.get("records", []) if isinstance(record, dict)]
+    for record in records:
+        if record.get("kind") == "Pipeline":
+            listed = [entry for entry in record.get("snapshots") or [] if isinstance(entry, dict)]
+            for number, entry in enumerate(listed):
+                if all_versions or number == 0 or entry.get("tags"):
+                    chosen.add((record.get("id"), entry.get("commit"), entry.get("made_at")))
+            for dependency in record.get("dependencies") or []:
+                if isinstance(dependency, dict):
+                    commit = (dependency.get("location") or {}).get("commit") if isinstance(dependency.get("location"), dict) else None
+                    chosen.add((dependency.get("id"), commit, dependency.get("snapshot")))
+        elif record.get("kind") == "Model" and isinstance(record.get("trained_from"), dict):
+            for input_id, held in record["trained_from"].items():
+                if isinstance(input_id, str) and isinstance(held, dict):
+                    chosen.add((input_id.rpartition(":")[0], held.get("commit"), held.get("made_at")))
+    return chosen
+
+
+def render_listed(index: dict, store=None, echo=print, into=(), progress=None, all_versions: bool = False) -> dict:
+    """Build (or find kept) the site of every snapshot a catalog's index lists and :func:`wanted` chooses, and say on each entry whether it was built.
+
+    An entry whose snapshot is not chosen is marked ``site: False``, stays
+    listed, and is not built: the writers name it without a link.
 
     Called before the catalog's pages are written, so that a page links to
     a version's page only when its site was built, and otherwise to the
@@ -538,6 +580,7 @@ def render_listed(index: dict, store=None, echo=print, into=(), progress=None) -
     store = store if store is not None else default_store()
     found, _ = snapshots.readable_snapshots(store)
     by_moment = {(t.pipeline, t.commit, t.made_at): t for t in found}
+    chosen = wanted(index, all_versions)
     done: dict = {}
     to_build: dict = {}  # each version to be built now, by its moment, numbered from 1
     if progress is not None:
@@ -547,7 +590,7 @@ def render_listed(index: dict, store=None, echo=print, into=(), progress=None) -
             for entry in record.get("snapshots") or []:
                 moment = (record["id"], entry.get("commit"), entry.get("made_at"))
                 try:
-                    if moment in by_moment and _why_done(_kept(by_moment[moment])) is None:
+                    if moment in chosen and moment in by_moment and _why_done(_kept(by_moment[moment])) is None:
                         to_build.setdefault(moment, len(to_build) + 1)
                 except ValueError:
                     continue
@@ -565,6 +608,12 @@ def render_listed(index: dict, store=None, echo=print, into=(), progress=None) -
             taken = by_moment.get(moment)
             if taken is None:
                 continue  # gone from the store: nothing will link to it
+            if moment not in chosen:
+                entry["site"] = False  # listed, with no site of its own
+                entry.pop("rendered", None)
+                kept.append(entry)
+                continue
+            entry.pop("site", None)
             if moment in to_build:
                 progress(f"  {to_build[moment]}/{len(to_build)} {record['id']} at {taken.commit[:7]}")
             try:
@@ -621,8 +670,8 @@ def add_to_site(index: dict, html_dir: Path, store=None, echo=print, rendered_by
             continue
         for entry in record["snapshots"]:
             taken = by_moment.get((record["id"], entry.get("commit"), entry.get("made_at")))
-            if taken is None:
-                continue
+            if taken is None or entry.get("site") is False:
+                continue  # gone from the store, or listed with no site of its own: its folder, if one is here, is removed below
             # Where the index links it: named once, from every snapshot the store holds (name_of)
             name = entry.get("name")
             if not isinstance(name, str) or not _NAME.match(name):
@@ -638,6 +687,8 @@ def add_to_site(index: dict, html_dir: Path, store=None, echo=print, rendered_by
             target = html_dir / site_path(record["id"], name)
             shutil.rmtree(target, ignore_errors=True)
             not_copied = _copy_site(rendered, target)
+            if not not_copied and rendered.built:
+                _lead_back(target, html_dir, record["id"], taken, newest=entry is record["snapshots"][0])
             if not_copied:
                 # One version's pages that cannot be laid out here do not stop the catalog: its page says why
                 shutil.rmtree(target, ignore_errors=True)
@@ -680,6 +731,63 @@ def _copy_site(rendered: Rendered, target: Path) -> str:
     except (shutil.Error, OSError) as error:
         return f"its pages could not be copied into the catalog's site: {_one_line(error)}"
     return ""
+
+
+#: What marks the line a version's page is given at its top, so that it is given once
+_LED_BACK = "cb-version-of-a-catalog"
+
+
+def _lead_back(site: Path, catalog_site: Path, pipeline_id: str, taken, newest: bool) -> None:
+    """Give every page of a version's site, as copied into a catalog's, a line at its top that leads back to the catalog.
+
+    A version's site is the pipeline's own, with its own contents and
+    search, and nothing in it says it is one of several versions inside a
+    catalog. The line says which snapshot the page is of, and links the
+    catalog's page of the same asset where the catalog has one (the pages
+    are at the same paths in both), and the pipeline's page in the catalog
+    otherwise. The site kept in the cache is left as built: where a
+    version's site is, and what the catalog shows, are the catalog's to
+    say. A page that cannot be read or written is left as it is.
+    """
+    made = f"{taken.made_at[:10]} {taken.made_at[11:16]} UTC"
+    what = "the newest snapshot" if newest else "an earlier snapshot"
+    try:
+        pipeline_page = f"cb/pipelines/{slug(pipeline_id)}.html"
+    except ValueError:
+        return
+    for page in site.rglob("*.html"):
+        relative = page.relative_to(site).as_posix()
+        if relative.startswith(("_static/", "_downloads/", "_sources/", "_images/")):
+            continue  # a chart's own file, set into a page: not a page
+        try:
+            text = page.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        # The page's own body: past its head, where a script may hold the same letters
+        head = text.find("</head>")
+        opened = re.compile(r"<body\b[^>]*>").search(text, head if head > 0 else 0)
+        if opened is None or _LED_BACK in text:
+            continue
+        up = "../" * (relative.count("/") + 3)  # out of versions/<pipeline>/<version>/
+        same = relative if relative.startswith("cb/") and (catalog_site / relative).is_file() else pipeline_page
+        if not (catalog_site / same).is_file():
+            same = "index.html"
+        where = "this page in the catalog" if same == relative else "this pipeline in the catalog"
+        line = (
+            f'<div class="{_LED_BACK}" style="padding:.5rem 1rem;border-bottom:1px solid #c9c9c9;'
+            f'background:#fff8e1;color:#222;font:14px/1.4 system-ui,sans-serif;">'
+            f"This is {what} of <code>{html.escape(pipeline_id)}</code>: commit <code>{html.escape(taken.commit[:7])}</code>, "
+            f'made {html.escape(made)}. <a href="{up}{same}" style="color:#0b57d0;">Back to {where}</a>'
+            f"{'' if newest else ', which shows its newest snapshot'}.</div>"
+        )
+        try:
+            written = page.stat()
+            page.write_text(text[: opened.end()] + line + text[opened.end():], encoding="utf-8", newline="\n")
+            # As old as the page it was copied from: a build that changes nothing then writes none of them
+            # to the site again (the copy kept its time, and the output is compared by size and time)
+            os.utime(page, ns=(written.st_atime_ns, written.st_mtime_ns))
+        except OSError:
+            continue
 
 
 def _prune(root: Path, wanted: dict[str, set[str]]) -> None:

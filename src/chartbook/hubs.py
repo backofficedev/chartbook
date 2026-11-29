@@ -1,8 +1,76 @@
-"""Store-only catalog records. Stored text remains data, never templates."""
+"""Store-only catalog records. Stored text remains data, never templates.
+
+A catalog shows each asset as its pipeline's newest snapshot records it:
+the asset's record in a catalog's index (its "hub") carries that stored
+record (``stored``) and its write-up's text (``write_up``), for the page a
+writer makes of them, and its ``snapshots``, each with whether the asset's
+record differs from the snapshot before and the facts a history line
+gives. A stored record is whatever its owner put in the store: it is kept
+as plain JSON of bounded size (:func:`kept_for_a_page`) and never trusted
+for its shape; the writer sets every value into a page as text.
+"""
 from __future__ import annotations
 from chartbook import snapshot
 from chartbook.identity import plain_line
 from chartbook.refs import parse_asset_ref
+
+#: How much of a stored record a catalog's page is given: whoever can write to the store chose its size
+STORED_TEXT = 20_000
+STORED_ITEMS = 2_000
+STORED_DEPTH = 6
+#: Past this a number a record gives is no size, count or score: JSON allows any, and formatting one is not free
+BIGGEST = 2**63
+#: The longest write-up a catalog's page shows, in characters; a longer one is cut there
+WRITE_UP_LIMIT = 200_000
+
+
+def kept_for_a_page(value, depth: int = 0):
+    """A stored value as plain JSON of bounded size and depth: text, numbers, lists and tables of them; anything else is None."""
+    import math
+
+    if value is None or isinstance(value, bool):
+        return value
+    if isinstance(value, int):
+        return value if abs(value) < BIGGEST else None  # a size or a count: nothing a page can say is larger
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
+    if isinstance(value, str):
+        return value[:STORED_TEXT]
+    if depth >= STORED_DEPTH:
+        return None
+    if isinstance(value, list):
+        return [kept_for_a_page(item, depth + 1) for item in value[:STORED_ITEMS]]
+    if isinstance(value, dict):
+        return {
+            key[:200]: kept_for_a_page(item, depth + 1)
+            for key, item in list(value.items())[:STORED_ITEMS]
+            if isinstance(key, str)
+        }
+    return None
+
+
+def _write_up(record: dict, taken, stores) -> str:
+    """An asset's write-up as its snapshot holds it: the text its record gives, or the document it names; empty when there is none."""
+    docs = record.get("docs") if isinstance(record.get("docs"), dict) else {}
+    text = docs.get("text")
+    if not isinstance(text, str) or not text.strip():
+        text = snapshot.stored_document(taken, stores, docs.get("path"), WRITE_UP_LIMIT * 4) if isinstance(docs.get("path"), str) else None
+    return text[:WRITE_UP_LIMIT] if isinstance(text, str) else ""
+
+
+def _facts(record: dict) -> dict:
+    """What a line of an asset's history gives of one snapshot's record: its hash, size, rows and last date, where they read as such."""
+    facts = {}
+    for key in ("content_hash", "definition_hash"):
+        if isinstance(record.get(key), str):
+            facts[key] = record[key][:200]
+    for key in ("size_bytes", "row_count", "file_count"):
+        if isinstance(record.get(key), int) and not isinstance(record.get(key), bool) and 0 <= record[key] < BIGGEST:
+            facts[key] = record[key]
+    span = record.get("date_range") if isinstance(record.get("date_range"), dict) else {}
+    if isinstance(span.get("last"), str):
+        facts["last"] = span["last"][:40]
+    return facts
 
 
 def enrich(records, stores, notes=None):
@@ -28,8 +96,20 @@ def enrich(records, stores, notes=None):
                 expected = {"Dataframe": "dataframe", "Chart": "chart", "Model": "model", "File": "file"}[record["kind"]]
                 if ref.kind != expected:
                     continue
-                assets.setdefault(record["id"], []).append((taken, record))
+                assets.setdefault(record["id"], []).append((taken, record, listed))
         newest_records = {r.get("id"): r for r in indexes[0][1] if isinstance(r, dict) and isinstance(r.get("id"), str)}
+        # How many records of the pipeline differ from the snapshot before, on each of its snapshots:
+        # the versions page says a snapshot that changed nothing as that, and not as a version to read
+        by_moment = {(e.get("commit"), e.get("made_at")): e for e in pipeline.get("snapshots") or [] if isinstance(e, dict)}
+        for i, (taken, listed) in enumerate(indexes[:-1]):
+            listing = by_moment.get((taken.commit, taken.made_at))
+            if listing is None or not _records_of(listed) or not _records_of(indexes[i + 1][1]):
+                continue  # an index that is not there, or cannot be read, is not one that changed nothing
+            try:
+                found_diff = indexdiff.diff({"records": _records_of(indexes[i + 1][1])}, {"records": _records_of(listed)})
+                listing["changes"] = len(found_diff.added) + len(found_diff.removed) + len(found_diff.changed)
+            except (ValueError, TypeError, AttributeError, KeyError, RecursionError):
+                pass  # not said: a record that cannot be compared is not called unchanged
         for asset_id, history in assets.items():
             current = asset_id in newest_records
             latest = newest_records.get(asset_id) or history[0][1]
@@ -47,14 +127,35 @@ def enrich(records, stores, notes=None):
                 entry["store"] = stores.name_of(taken.path)
                 own = next((r for r in listed if isinstance(r, dict) and r.get("id") == asset_id), None)
                 entry["present"] = own is not None
-                if own is not None and i + 1 < len(indexes):
+                if own is not None:
+                    entry.update(_facts(own))
+                if own is not None and i + 1 < len(indexes) and _records_of(indexes[i + 1][1]):
+                    # (An index before that is not there, or cannot be read, says nothing of whether this was added)
                     before = [r for r in indexes[i + 1][1] if isinstance(r, dict) and r.get("id") == asset_id]
                     try:
                         diff = indexdiff.diff({"records": before}, {"records": [own]})
                         entry["changes"] = indexdiff.format_diff(diff)
-                    except (ValueError, TypeError, AttributeError, KeyError):
+                        # Whether this snapshot's record of the asset differs from the one before, and how, in a
+                        # reviewer's words: a history lists the changes, and counts the snapshots that made none
+                        entry["changed"] = not diff.empty
+                        if diff.changed:
+                            entry["words"] = "; ".join(diff.changed[0].words)[:500]
+                        elif diff.added:
+                            entry["words"] = "added"
+                    except (ValueError, TypeError, AttributeError, KeyError, RecursionError):
                         entry["changes"] = "The stored metadata could not be compared."
                 hub["snapshots"].append(entry)
+            # What the page is made of: the record as the newest snapshot that has the asset holds it, and its write-up
+            hub["stored"] = kept_for_a_page(latest)
+            if isinstance(latest.get("columns"), list):
+                hub["column_count"] = len(latest["columns"])  # all of them: a page lists the first, and says how many more
+            write_up = _write_up(latest, history[0][0], stores)
+            if write_up:
+                hub["write_up"] = write_up
+            hub["series"] = sum(
+                1 for r in history[0][2]
+                if isinstance(r, dict) and r.get("kind") == "Series" and r.get("dataframe") == asset_id
+            )
             if latest["kind"] == "Dataframe":
                 present = set(hub["metadata_present"])
                 current_records = indexes[0][1]
@@ -73,6 +174,12 @@ def enrich(records, stores, notes=None):
                         "frequency", "units", "category", "provider", "license_expiration", "maintainer"):
                 if key in latest:
                     hub[key] = latest[key]
+            # A page and a listing print these as numbers and as a hash: anything else a record says there is no fact
+            for field in ("row_count", "size_bytes"):
+                if field in hub and (not isinstance(hub[field], int) or isinstance(hub[field], bool) or not 0 <= hub[field] < BIGGEST):
+                    del hub[field]
+            if "content_hash" in hub and not isinstance(hub["content_hash"], str):
+                del hub["content_hash"]
             for field in ("inputs", "stale_inputs"):
                 value = hub.get(field)
                 if value is not None:
@@ -105,6 +212,11 @@ def enrich(records, stores, notes=None):
                        "reachable": entry.reachable, "pipelines": counts, "routing": list(entry.pipelines),
                        "newest": held[-1].made_at if held else None, "unreadable": len(unreadable)})
     return result
+
+
+def _records_of(listed) -> list:
+    """The records of a stored index that can be compared: each a table with a kind and an ID."""
+    return [r for r in listed if isinstance(r, dict) and isinstance(r.get("kind"), str) and isinstance(r.get("id"), str)]
 
 
 def selected_snapshots(found, pipeline, repository=None):

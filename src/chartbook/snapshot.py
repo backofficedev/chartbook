@@ -4519,6 +4519,33 @@ def stored_pipeline_record(taken: Snapshot, store: Store) -> dict:
     return {}
 
 
+def stored_document(taken: Snapshot, store: Store, path: object, limit: int = 1024 * 1024) -> Optional[str]:
+    """The text of one document a snapshot holds, a write-up say, by its path in the pipeline's folder.
+
+    For a catalog's page of an asset, whose write-up is in the store and
+    not in a folder here. The path is what a record's ``docs.path`` says,
+    and is judged as any path of a record is (:func:`safe_relative`); the
+    file is read as the stored index is, only a regular file and not
+    through a link.
+
+    :param limit: The most bytes read; a longer document is none.
+    :returns: Its text, or None when the snapshot has no documents, none at
+        that path, or one that cannot be read as UTF-8 text of that size.
+    """
+    plain = safe_relative(path)
+    if plain is None or not isinstance(taken.documents, dict) or not isinstance(taken.documents.get("content_hash"), str):
+        return None
+    listed = taken.documents.get("files")
+    if not isinstance(listed, list) or plain not in listed:
+        return None
+    try:
+        kept = store.files(taken.documents["content_hash"], taken.pipeline, snapshot=(taken.commit, taken.made_at)).by_relative()
+        held = kept.get(plain)
+        return _read_regular_file(held, limit).decode("utf-8") if held is not None else None
+    except (OSError, ValueError, KeyError, TypeError, StoreError):
+        return None
+
+
 #: How many of a pipeline's assets known from the store alone a page or ``chartbook ls`` lists,
 #: of each pipeline: anyone who can write to the store chose how many there are
 STORED_ASSETS_SHOWN = 100
@@ -4545,8 +4572,8 @@ def stored_assets(taken: Snapshot, store: Store) -> list[dict]:
 
     listed: dict[str, dict] = {}
     for record in _stored_records(taken, store):
-        if not isinstance(record, dict) or record.get("kind") not in _ASSET_KINDS:
-            continue
+        if not isinstance(record, dict) or not isinstance(record.get("kind"), str) or record["kind"] not in _ASSET_KINDS:
+            continue  # a kind that is no text is no kind: one that cannot be looked up is not looked up
         text = record.get("id")
         if not isinstance(text, str) or len(text) > 500:
             continue

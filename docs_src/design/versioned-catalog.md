@@ -5,6 +5,18 @@ A design document, written 2026-10-16 after the maintainer and the last person t
 talked through what an index is for and what a snapshot is for. The conclusion is here, with the
 plan it leads to. Status: **the self-sufficient snapshot (step 1) is built; the rest is proposed.**
 What the maintainer decided is marked *decided*.
+
+**Changed since, and where this page is history.** Since 0.4.0 a catalog reads stores and
+nothing else ({doc}`plan-0.4.0`): there is no "working version" of a folder in a catalog, and
+what this page says of one describes October 2026. **Changed 2026-11-28, by the maintainer's
+decision that day, for 0.6.0:** the catalog's page of an asset is the whole page, made from the
+newest snapshot's index and write-up, and not a short page that links into a version's site;
+its history lists the snapshots in which the asset changed and counts the rest; and a snapshot
+has a site of its own only when it is its pipeline's newest, or pinned, or tagged, with
+`chartbook catalog build --all-versions` for every one. He had opened a dataframe in his own
+catalog and found no metadata until he opened one snapshot's separate site, among 55 such sites
+taking 1.0 GB, under a list of versions that said "Nothing changed" four times. What "Pages per
+version" and "A version list on every pipeline page" say below is as it was planned then.
 ```
 
 ## The use cases this serves
