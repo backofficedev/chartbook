@@ -853,6 +853,7 @@ chartbook validates the manifest when running commands. Common errors:
 - A field of another type than its own: a `path`, `docs_path` or `docs` that is not a string; `tags`, `contributors`, `sources`, `providers`, `provider_links` or `os_compatibility` written as a bare string rather than a list; a `[policy.required]` list that is not a list of names; a `[notes.<id>]` with no `path`. The error names the file, the table and the key, and shows what to write
 - A file that is not valid TOML, named, a catalog member's included
 - A chart's `dataframe` key referencing a missing dataframe
+- Two names of one kind that differ only in the case of their letters, `[dataframes.Rates]` beside `[dataframes.rates]` (charts, notebooks, notes, models and files assets alike): a name is a file's in a snapshot and a page's in a site, and macOS and Windows tell no letter case apart. `chartbook snapshot` and `chartbook run --snapshot` refuse the pair too, on every system. Rename one
 - Explicit `type` contradicting the file's structure
 - Referenced files that don't exist (run `chartbook run --check`, or `chartbook docs build`)
 

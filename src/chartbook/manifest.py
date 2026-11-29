@@ -1850,6 +1850,42 @@ def section_that_is_no_table(manifest: dict, source: str) -> Optional[str]:
     return None
 
 
+def names_only_case_tells_apart(manifest: dict, source: str) -> Optional[str]:
+    """What is wrong with the first two names of one kind that differ only in the case of their letters, in a sentence; None if no two do.
+
+    ``[dataframes.Rates]`` beside ``[dataframes.rates]`` are two tables
+    of TOML, and one name wherever a name is a file's: a snapshot keeps a
+    table written out of a DuckDB file as ``<name>.parquet``, a site gives
+    each asset a page of its name, and a disk of macOS or of Windows tells
+    no letter case apart, so the second is written over the first, or
+    refused by the store as other bytes at a path it has. It is refused
+    on every system, since what is made on a disk that tells them apart is
+    read on one that does not. Two names of different kinds
+    (``[dataframes.rates]`` and ``[charts.rates]``) are apart by their
+    kind, and are no such pair.
+
+    Asked beside :func:`section_that_is_no_table`, by what loads a
+    manifest (:func:`_load_pipeline_manifest`) and by what walks its
+    tables as they are written (a snapshot).
+    """
+    for table, kind in _ENTITY_KINDS:
+        entries = manifest.get(table)
+        if not isinstance(entries, dict):
+            continue
+        seen: dict = {}
+        for key in entries:
+            folded = str(key).casefold()
+            if folded in seen:
+                return (
+                    f"{source}: [{table}.{seen[folded]}] and [{table}.{key}] are two {kind}s whose names differ "
+                    f"only in the case of their letters. A {kind}'s name is the name of a file in a snapshot and of "
+                    f"a page in a site, and macOS and Windows tell no letter case apart: there the two are one "
+                    f"name. Rename one of them."
+                )
+            seen[folded] = key
+    return None
+
+
 def _check_entity_fields(manifest: dict, source: str) -> None:
     """Refuse an entity table's field that is not of its type, before anything reads it.
 
@@ -1969,6 +2005,10 @@ def _load_pipeline_manifest(raw_manifest):
                     f"{Path(base_dir) / 'chartbook.toml'}: [{table}.{key}]: {key!r} is not a legal "
                     f"{kind} key. A key becomes part of an address, so it must match [A-Za-z0-9._-]+."
                 )
+    # And two keys of one kind are two names on every disk: not `Rates` beside `rates`
+    alike = names_only_case_tells_apart(manifest, str(Path(base_dir) / "chartbook.toml"))
+    if alike:
+        raise ValueError(alike)
 
     # Infer notebook name from the notebook's H1 heading when not explicitly set
     for notebook_id in manifest.get("notebooks", {}):

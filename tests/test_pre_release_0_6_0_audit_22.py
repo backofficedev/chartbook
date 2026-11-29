@@ -395,3 +395,113 @@ class TestAKeyOfTimesOfDayIsTextUnderEveryPolars:
         whole = _reader(tmp_path / "x").sort("i")
         assert whole.schema["t"] == pl.Time and whole.schema["d"] == pl.Date
         assert rowhash.hash_rows(Table(str(tmp_path / "x"))).rows == {rowhash.ALL: rowhash.hash_frame(whole)}
+
+
+ONE_NAME = (
+    "{source}: [{table}.{first}] and [{table}.{second}] are two {kind}s whose names differ only in the case of their "
+    "letters. A {kind}'s name is the name of a file in a snapshot and of a page in a site, and macOS and Windows tell "
+    "no letter case apart: there the two are one name. Rename one of them."
+)
+
+
+class TestTwoNamesThatOnlyLetterCaseTellsApart:
+    """Found by two reviewers of the nineteenth audit: ``[dataframes.Rates]`` beside ``[dataframes.rates]`` are one
+    file in a snapshot and one page in a site on a disk that tells no letter case apart. ``chartbook snapshot`` of
+    two such tables in a DuckDB file failed with the store's own words (``…tables/rates.parquet is in the store
+    already, with other bytes than …tmp/….part``), and the site wrote both to one page. The pair is refused where
+    the manifest is checked, and by the snapshot, on every system."""
+
+    @pytest.mark.parametrize("table, kind, entry", [
+        ("dataframes", "dataframe", {"path": "./_data/{}.parquet", "docs": "d"}),
+        ("charts", "chart", {"path": "./_output/{}.html", "docs": "d"}),
+        ("notebooks", "notebook", {"path": "./src/{}.ipynb", "docs": "d"}),
+        ("notes", "note", {"path": "./docs_src/{}.md"}),
+        ("models", "model", {"path": "./_models/{}.pkl", "docs": "d"}),
+        ("files", "files asset", {"path": "./_data/{}.zip", "docs": "d"}),
+    ])
+    def test_the_manifest_is_refused_naming_both_and_the_kind(self, tmp_path, table, kind, entry):
+        from chartbook.manifest import load_manifest, names_only_case_tells_apart
+
+        raw = {"project": {"id": "acme/rates"}, table: {
+            name: {key: value.format(place) for key, value in entry.items()} for place, name in enumerate(["Rates", "other", "rates"])
+        }}
+        directory = _pipeline(tmp_path / "rates", raw)
+        said = ONE_NAME.format(source=directory / "chartbook.toml", table=table, kind=kind, first="Rates", second="rates")
+        assert names_only_case_tells_apart(raw, str(directory / "chartbook.toml")) == said
+        with pytest.raises(ValueError) as refused:
+            load_manifest(directory)
+        assert str(refused.value) == said
+
+    def test_names_of_two_kinds_and_names_that_differ_otherwise_are_no_such_pair(self, tmp_path):
+        from chartbook.manifest import load_manifest, names_only_case_tells_apart
+
+        raw = {
+            "project": {"id": "acme/rates"},
+            "dataframes": {"rates": {"path": "./_data/a.parquet", "docs": "d"}, "rates_2": {"path": "./_data/b.parquet", "docs": "d"}},
+            "charts": {"Rates": {"path": "./_output/a.html", "dataframe": "rates", "docs": "d"}},
+            "notes": {"RATES": {"path": "./docs_src/a.md"}},
+        }
+        assert names_only_case_tells_apart(raw, "chartbook.toml") is None
+        assert set(load_manifest(_pipeline(tmp_path / "rates", raw))["dataframes"]) == {"rates", "rates_2"}
+        # A section that is no table of tables is said by what says that, and is not walked here
+        assert names_only_case_tells_apart({"dataframes": [{"x": 1}], "charts": "x"}, "chartbook.toml") is None
+
+    def test_run_check_and_a_docs_build_say_it(self, tmp_path, monkeypatch):
+        monkeypatch.setenv("CHARTBOOK_TRUST", "all")
+        directory = _pipeline(tmp_path / "rates", {
+            "project": {"id": "acme/rates"},
+            "dataframes": {"GDP": {"path": "./_data/a.parquet", "docs": "d"}, "gdp": {"path": "./_data/b.parquet", "docs": "d"}},
+        })
+        said = ONE_NAME.format(source=directory / "chartbook.toml", table="dataframes", kind="dataframe", first="GDP", second="gdp")
+        for command in (["run", "--check"], ["docs", "build", "-f"]):
+            result = CliRunner().invoke(main, [*command, "--project-dir", str(directory)])
+            assert result.exit_code != 0 and said in " ".join(result.output.split()), (command, result.output)
+        assert not (directory / "docs").exists() and not (directory / "_docs").exists()
+
+    def _two_tables(self, directory: Path, first: str = "Rates", second: str = "rates", scripts=None) -> Path:
+        import duckdb
+
+        _pipeline(directory, {
+            "project": {"id": "acme/prod"},
+            **({"scripts": scripts} if scripts else {}),
+            "sources": {"local": {"backend": "duckdb", "url": "duckdb:///./_data/local.duckdb"}},
+            "dataframes": {
+                first: {"source": "local", "table": "t_one", "docs": "One."},
+                second: {"source": "local", "table": "t_two", "docs": "Two."},
+            },
+        })
+        (directory / "_data").mkdir()
+        connection = duckdb.connect(str(directory / "_data" / "local.duckdb"))
+        connection.sql("create table t_one as select 1 as id, 'one' as which")
+        connection.sql("create table t_two as select 2 as id, 'two' as which")
+        connection.close()
+        return directory
+
+    def test_a_snapshot_refuses_the_pair_in_its_own_words_and_puts_nothing_in_the_store(self, work, store):
+        directory = self._two_tables(work / "prod")
+        result = _snapshot(directory)
+        said = " ".join(result.output.split())
+        assert result.exit_code == 1, result.output
+        assert (
+            "Error: acme/prod cannot have a snapshot: "
+            + ONE_NAME.format(source="chartbook.toml", table="dataframes", kind="dataframe", first="Rates", second="rates")
+            + " Then commit, and make the snapshot again."
+        ) in said
+        assert "is in the store already" not in said and ".part" not in said
+        assert not [file for file in store.rglob("*") if file.is_file() and file.suffix in (".parquet", ".part")]
+
+    def test_two_tables_whose_names_differ_otherwise_are_two_files(self, work, store):
+        directory = self._two_tables(work / "prod", "rates", "rates_2")
+        result = _snapshot(directory)
+        assert result.exit_code == 0, result.output
+        assert sorted(file.name for file in store.rglob("*.parquet")) == ["rates.parquet", "rates_2.parquet"]
+
+    def test_a_run_that_is_to_end_with_a_snapshot_says_it_before_it_builds(self, work, store, monkeypatch):
+        monkeypatch.setenv("CHARTBOOK_TRUST", "all")
+        directory = self._two_tables(work / "prod", scripts={"build": "python -c \"open('built.txt', 'w').close()\""})
+        commit_pipeline(directory)
+        result = CliRunner().invoke(main, ["run", "--snapshot", "--project-dir", str(directory)])
+        said = " ".join(result.output.split())
+        assert result.exit_code != 0, result.output
+        assert "acme/prod cannot have a snapshot: chartbook.toml: [dataframes.Rates] and [dataframes.rates] are two dataframes" in said
+        assert said.endswith("Rename one of them. Nothing was built.") and not (directory / "built.txt").exists()

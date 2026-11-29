@@ -3141,12 +3141,17 @@ def make(
     if os.path.lexists(directory / "chartbook.links.toml"):
         raise SnapshotError("Cannot snapshot while chartbook.links.toml exists. Delete it, run `chartbook pin --update`, then snapshot.")
     pipeline = pipeline_in(directory)
-    from chartbook.manifest import section_that_is_no_table
+    from chartbook.manifest import names_only_case_tells_apart, section_that_is_no_table
 
     no_table = section_that_is_no_table(_read_manifest_file(directory), MANIFEST_NAME)
     if no_table:
         # What walks the tables would stop on it, each in its own way: said once, in the manifest's words
         raise SnapshotError(f"{pipeline} cannot have a snapshot: {no_table} `chartbook run --check` says more.")
+    alike = names_only_case_tells_apart(_read_manifest_file(directory), MANIFEST_NAME)
+    if alike:
+        # Two assets that would be one file in the store, on a disk that tells no letter case apart: said
+        # before anything is put there, and on every system, since a snapshot is read on other machines
+        raise SnapshotError(f"{pipeline} cannot have a snapshot: {alike} Then commit, and make the snapshot again.")
     code = require_committed(directory, pipeline, ignoring)
     from chartbook.multi_store import Stores
     if store is None or isinstance(store, Stores):
