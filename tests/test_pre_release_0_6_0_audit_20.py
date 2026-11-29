@@ -196,3 +196,66 @@ class TestAudit20TheLinkCommandAReadPrintsCanBePasted:
         assert not (demo / links.NAME).exists()
         # One it depends on, under whatever key, is linked
         assert _link("acme/up", str(upstream)).exit_code == 0
+
+
+class TestAudit20ARunHonorsALinkForADependencyWithNoSnapshot:
+    """``chartbook run`` reads a linked dependency from its working folder, so nothing of it has to be in the store."""
+
+    @pytest.mark.parametrize("entry, key", [({}, "acme/up"), ({"path": "../up"}, "up"), ({"id": "acme/up"}, "rates")])
+    def test_it_builds_and_says_what_it_read_and_its_build_is_no_snapshots(self, work, store, monkeypatch, entry, key):
+        upstream = _upstream(work, None, rows="5,6")  # built, and never snapshotted
+        demo = _consumer(work, entry, key=key)
+        monkeypatch.chdir(demo)
+        assert _link("acme/up", str(upstream)).exit_code == 0
+        result = _run()
+        assert result.exit_code == 0, result.output
+        assert (demo / "out.csv").read_text(encoding="utf-8") == "a,b\n5,6\n"
+        assert f"1 link(s) in use (chartbook.links.toml): the build reads {key} from its working folder, not from its pin." in result.output
+        assert "not used here" not in result.output and "cannot be built yet" not in result.output
+        # Its last lines do not name a command that would be refused
+        assert "it is not a build to snapshot" in result.output
+        assert "commit, then `chartbook snapshot`" not in result.output
+        assert _note(demo)["links"] == ["acme/up"]
+        _committed(demo)
+        (demo / links.NAME).unlink()
+        refused = _snapshot()
+        assert refused.exit_code == 1 and "read working files in place of pins" in refused.output
+        assert _snapshots(store) == []
+
+    def test_a_frozen_run_and_ci_read_no_link_and_refuse_as_before(self, work, store, monkeypatch):
+        upstream = _upstream(work, None)
+        demo = _consumer(work, {})
+        monkeypatch.chdir(demo)
+        assert _link("acme/up", str(upstream)).exit_code == 0
+        frozen = _run("--frozen")
+        assert frozen.exit_code == 1 and "--frozen pins nothing" in frozen.output
+        monkeypatch.setenv("CI", "true")
+        in_ci = _run()
+        assert in_ci.exit_code == 1 and "acme/demo cannot be built yet" in in_ci.output
+        assert not (demo / "out.csv").exists()
+
+    def test_a_dependency_that_is_not_linked_still_stops_the_run(self, work, store, monkeypatch):
+        upstream = _upstream(work, None)
+        _committed(_folder(work / "other", {**DEMO, "project": {"id": "acme/other"}}))
+        demo = _consumer(work, {})
+        _write(demo, {
+            **DEMO, "scripts": {"build": f"{sys.executable} build.py"},
+            "dependencies": {"acme/up": {}, "other": {"path": "../other"}},
+        })
+        _committed(demo)
+        monkeypatch.chdir(demo)
+        assert _link("acme/up", str(upstream)).exit_code == 0
+        result = _run()
+        assert result.exit_code == 1, result.output
+        assert "acme/demo cannot be built yet: 1 pipeline it reads is not in the store" in result.output
+        assert "1. acme/other" in result.output and "acme/up    " not in result.output
+        assert not (demo / "out.csv").exists()
+
+    def test_a_pin_by_itself_goes_by_the_store_and_says_the_link_is_not_used(self, work, store, monkeypatch):
+        upstream = _upstream(work, None)
+        demo = _consumer(work, {})
+        monkeypatch.chdir(demo)
+        assert _link("acme/up", str(upstream)).exit_code == 0
+        result = CliRunner().invoke(main, ["pin"])
+        assert result.exit_code == 1
+        assert "1 link(s) in place, not used here." in result.output and "acme/demo cannot be pinned yet" in result.output

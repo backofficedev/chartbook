@@ -371,6 +371,11 @@ class RunReport:
             with what :func:`chartbook.snapshot.code_of` says of it: the
             command that makes git trust it. A snapshot of one would be
             refused, so ``chartbook run`` ends by saying this instead.
+        linked: Of those, by ID, the ones whose build ran with
+            ``chartbook.links.toml`` in place, with the dependencies it
+            links (:mod:`chartbook.built`). A snapshot of one is refused
+            until it is built again without the file, and ``chartbook run``
+            ends by saying so.
         not_in_store: Where the pipeline asked for could not be pinned for
             want of pipelines to build: what it reads that is not in the
             store, each after everything it reads
@@ -384,6 +389,7 @@ class RunReport:
     snapshots: list = field(default_factory=list)
     to_snapshot: list[Step] = field(default_factory=list)
     not_noted: dict[str, str] = field(default_factory=dict)
+    linked: dict[str, list] = field(default_factory=dict)
     undeclared: list[str] = field(default_factory=list)
     not_in_store: Optional[object] = None
     failed: Optional[Step] = None
@@ -1713,7 +1719,14 @@ def run(
                 would_be.pop(step.directory, None)  # written now: its file is what holds
                 wrote_lockfile = pins.written
                 no_order = None
-                if pins.problems and step.source == "asked":
+                # What its build reads by a link (chartbook.links.toml) is read from a working folder, and
+                # not from the store: what could not be pinned of it stops nothing. Its build is then no
+                # snapshot's (chartbook.built), and a run that is to end with one was refused above
+                from chartbook import links
+
+                pins.linked = links.followed(step.directory)
+                problems = [event for event in pins.problems if event.dependency not in pins.linked]
+                if problems and step.source == "asked":
                     # What it reads that is not in the store, and what each of those reads: the
                     # list, in the order to build it (docs_src/design/one-command.md)
                     from chartbook import missing
@@ -1729,11 +1742,11 @@ def run(
                     report.failed, report.exit_code = step, 1
                     report.reason = f"{no_order}\nIt was not built"
                     break
-                if pins.problems:
+                if problems:
                     report.failed, report.exit_code = step, 1
                     listed = pins.not_in_store.keys if pins.not_in_store is not None else set()
                     report.reason = (
-                        NOT_IN_STORE if listed and all(event.dependency in listed for event in pins.problems)
+                        NOT_IN_STORE if listed and all(event.dependency in listed for event in problems)
                         else "what it depends on could not be pinned"
                     )
                     break
@@ -1859,6 +1872,8 @@ def run(
                 # command that makes one. One that declares nothing a snapshot could hold is told nothing
                 if _declares_what_a_snapshot_holds(step.directory):
                     report.to_snapshot.append(step)
+                    if noted is not None and noted.links:
+                        report.linked[step.id] = list(noted.links)
                     if noted is None:
                         # No note was begun: which files are source could not be asked. In no git repository
                         # there is no snapshot to hold against one, and nothing to say. In one git does not

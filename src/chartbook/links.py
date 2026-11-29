@@ -50,6 +50,37 @@ def in_use(folder, frozen=False):
         return []
 
 
+def followed(folder, frozen=False):
+    """The dependencies of a pipeline whose reads follow a link, by their keys in ``[dependencies]``: each with the ID its link is written under.
+
+    As :func:`resolve` finds a link: under the key itself, or under the
+    dependency's own ID (its entry's ``id``, the one its folder gives, the
+    one it was pinned from). None under CI or for a frozen run, and none
+    where the links file or the manifest cannot be read: a read of another
+    pipeline then fails, and says so.
+    """
+    if frozen:
+        return {}
+    try:
+        linked = read(folder)
+        if not linked:
+            return {}
+        from chartbook.manifest import validate_dependencies
+        from chartbook.resolve import _dependency_ids, _read_raw_manifest
+
+        folder = Path(folder).resolve()
+        dependencies = validate_dependencies(_read_raw_manifest(folder / "chartbook.toml").get("dependencies") or {}, folder)
+        known = _dependency_ids(folder, dependencies)
+    except (ValueError, OSError):
+        return {}
+    found = {}
+    for key in dependencies:
+        under = key if key in linked else known.get(key)
+        if under in linked:
+            found[key] = under
+    return found
+
+
 def add(folder, pipeline, target):
     """Write a link into a pipeline's ``chartbook.links.toml``: one of its dependencies, by its own ID, to that pipeline's working folder.
 
