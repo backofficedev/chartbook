@@ -53,7 +53,8 @@ class TestPublishFromAnotherDirectory:
         publish_pipeline(publish_dir=publish_dir, base_dir=project)
 
         assert not (elsewhere / "chartbook.toml").exists()
-        assert (publish_dir / "README.md").is_file() and (publish_dir / "dodo.py").is_file()
+        assert (publish_dir / "README.md").is_file()
+        assert not (publish_dir / "dodo.py").exists()  # the project has none to stand in for
         assert (publish_dir / "notebooks" / "explore.ipynb").is_file()
         assert not (publish_dir / "notebooks" / "scratch.ipynb").exists()
         _is_the_revised_manifest(publish_dir / "chartbook.toml", project)

@@ -39,24 +39,51 @@ def convert_paths_to_strings(obj):
 
 INTERNAL_TOP_LEVEL_KEYS = ("base_dir", "pipeline_base_dir")
 
-#: How the ``dodo.py`` that stands in for the project's own begins: a folder
-#: that holds one was staged by an earlier publish
+#: How the ``dodo.py`` that stands in for the project's own begins
 STAND_IN_DODO = "## Contents censored."
 
+#: The file a publish leaves in a folder it made, or emptied, to stage
+#: into: the next publish empties the folder again
+PUBLISH_MARK = ".chartbook-publish"
+PUBLISH_MARK_TEXT = (
+    "This folder was staged by `chartbook publish`. The next publish into it empties it first, "
+    "so put nothing of your own here.\n"
+)
 
-def refuse_a_publish_dir_in_the_way(publish_dir: Path, base_dir: Path) -> None:
+
+def _staged_before(target: Path, in_project: bool) -> bool:
+    """Whether a publish staged into *target*: it holds the publish's mark.
+
+    Inside the project, a folder that holds the stand-in ``dodo.py`` of a
+    publish that left no mark was staged too.
+    """
+    if (target / PUBLISH_MARK).is_file():
+        return True
+    if not in_project:
+        return False
+    try:
+        with open(target / "dodo.py", encoding="utf-8", errors="replace") as f:
+            return f.read(len(STAND_IN_DODO)) == STAND_IN_DODO
+    except OSError:
+        return False
+
+
+def refuse_a_publish_dir_in_the_way(publish_dir: Path, base_dir: Path) -> bool:
     """Refuse to stage where staging would write over the project's own files, before anything is written.
 
-    Staging writes a ``dodo.py`` that stands in for the project's and a
-    revised ``chartbook.toml``, besides the files it copies. So the folder
+    Staging writes a revised ``chartbook.toml``, and a ``dodo.py`` that
+    stands in for the project's where it has one, besides the files it
+    copies. So the folder
     it stages into is never the project's folder, nor one that holds it;
     and inside the project it is a folder that is not there yet, an empty
-    one, or one an earlier publish staged into (it holds the stand-in
-    ``dodo.py``), as the default ``_output/to_be_published`` is.
+    one, or one an earlier publish staged into (it holds the publish's
+    mark), as the default ``_output/to_be_published`` is.
     ``chartbook publish --publish-dir FOLDER`` stages into
     ``FOLDER/<pipeline id>``, so ``--publish-dir ..`` in a pipeline whose
     ID is its folder's name named the project itself.
 
+    :returns: Whether an earlier publish staged into the folder, so this
+        one empties it first.
     :raises ValueError: If *publish_dir* is such a folder.
     """
     from chartbook.identity import _same_folder
@@ -75,25 +102,23 @@ def refuse_a_publish_dir_in_the_way(publish_dir: Path, base_dir: Path) -> None:
             f"a chartbook.toml and the project's files beside it. Nothing was changed. {option}: name a folder that "
             f"gives another, or leave the option out to stage into _output/to_be_published."
         )
-    if not any(_same_folder(project, parent) for parent in target.parents):
-        return
+    in_project = any(_same_folder(project, parent) for parent in target.parents)
+    if not in_project and not target.is_dir():
+        return False
     if target.exists() and not target.is_dir():
         raise ValueError(f"The publish directory, {target}, is a file of the project. Nothing was changed. {option}.")
     names = sorted(entry.name for entry in target.iterdir()) if target.is_dir() else []
     if not names:
-        return
-    try:
-        with open(target / "dodo.py", encoding="utf-8", errors="replace") as f:
-            staged_before = f.read(len(STAND_IN_DODO)) == STAND_IN_DODO
-    except OSError:
-        staged_before = False
-    if not staged_before:
+        return False
+    staged_before = _staged_before(target, in_project)
+    if in_project and not staged_before:
         shown = ", ".join(names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
         raise ValueError(
             f"The publish directory, {target}, is a folder of the project that no publish staged into ({shown}): "
             f"staging would write over what it holds. Nothing was changed. {option}: name a folder that gives "
             f"another, or leave the option out to stage into _output/to_be_published."
         )
+    return staged_before
 
 
 def strip_internal_keys(obj, _top_level=True):
@@ -119,7 +144,8 @@ def create_dodo_file_with_mod_date(date, dodo_path, publish_dir):
 
     :param date: The desired modification date for the file.
     :type date: datetime.datetime
-    :param dodo_path: The path to the original dodo file to reference in the content.
+    :param dodo_path: The path of the original dodo file, relative to the project, to
+        reference in the content: never a path of the publisher's disk.
     :type dodo_path: str
     :param publish_dir: The directory where the 'dodo.py' file will be created.
     :type publish_dir: str
@@ -132,7 +158,7 @@ def create_dodo_file_with_mod_date(date, dodo_path, publish_dir):
 
     ```python
     mod_date = datetime.datetime(2023, 11, 20, 14, 0)  # Example date
-    create_dodo_file_with_mod_date(mod_date, "path/to/original/dodo.py", "_output/to_be_published")
+    create_dodo_file_with_mod_date(mod_date, "dodo.py", "_output/to_be_published")
     ```
     """
 
@@ -213,11 +239,13 @@ def get_pipeline_publishing_plan(manifest, publish_dir):
         pipeline_manifest = get_pipeline_manifest(manifest, pipeline_id)
         pipeline_base_dir = Path(pipeline_manifest["pipeline_base_dir"])
 
-        # Add README and chartbook.toml files
+        # Add README and chartbook.toml files, and the site's logo and favicon
         _add_file_to_plan(
             pipeline_base_dir, pipeline_manifest["project"]["readme"]
         )
         _add_file_to_plan(pipeline_base_dir, "chartbook.toml")
+        for key in ("logo", "favicon"):
+            _add_file_to_plan(pipeline_base_dir, pipeline_manifest["project"].get(key))
 
         # Process dataframes
         for dataframe_id in pipeline_manifest["dataframes"]:
@@ -231,6 +259,9 @@ def get_pipeline_publishing_plan(manifest, publish_dir):
                 _add_file_to_plan(
                     pipeline_base_dir, dataframe_manifest.get("docs_path")
                 )
+            for series in (dataframe_manifest.get("series") or {}).values():
+                if isinstance(series, dict):
+                    _add_file_to_plan(pipeline_base_dir, series.get("docs_path"))
 
         # Process charts
         for chart_id in pipeline_manifest["charts"]:
@@ -248,6 +279,16 @@ def get_pipeline_publishing_plan(manifest, publish_dir):
             notebook_manifest = pipeline_manifest["notebooks"][notebook_id]
             if notebook_manifest.get("publishable") is True:
                 _add_file_to_plan(pipeline_base_dir, notebook_manifest["path"])
+
+        # Notes, models and files assets, with their write-ups and a model's
+        # scores: the staged chartbook.toml names them, so its check and its
+        # docs build find each
+        for note_manifest in (pipeline_manifest.get("notes") or {}).values():
+            _add_file_to_plan(pipeline_base_dir, note_manifest.get("path"))
+        for section, keys in (("models", ("path", "metrics_path", "docs_path")), ("files", ("path", "docs_path"))):
+            for entry in (pipeline_manifest.get(section) or {}).values():
+                for key in keys:
+                    _add_file_to_plan(pipeline_base_dir, entry.get(key))
 
     return publishing_plan
 
@@ -270,14 +311,18 @@ def copy_publishable_pipeline_files(manifest, base_dir, publish_dir, verbose=Fal
     )
     copy_according_to_plan(pipeline_publishing_plan, mkdir=True, verbose=verbose)
 
-    src_modification_date = find_latest_source_modification(base_dir=base_dir)
-    create_dodo_file_with_mod_date(
-        src_modification_date,
-        dodo_path=base_dir / "dodo.py",
-        publish_dir=publish_dir,
-    )
-    if verbose:
-        print(f"Copied to {publish_dir}/dodo.py")
+    # A dodo.py stands in for the project's own, where it has one, and names
+    # it as the project does: whoever is given the folder has no use for the
+    # path of the publisher's disk
+    if (Path(base_dir) / "dodo.py").is_file():
+        src_modification_date = find_latest_source_modification(base_dir=base_dir)
+        create_dodo_file_with_mod_date(
+            src_modification_date,
+            dodo_path="dodo.py",
+            publish_dir=publish_dir,
+        )
+        if verbose:
+            print(f"Wrote {publish_dir}/dodo.py, which stands in for the project's own")
 
 
 def revise_published_chartbook_toml(publish_dir: Path, base_dir: Path):
@@ -339,7 +384,30 @@ def publish_pipeline(publish_dir: Path, base_dir: Path, verbose=False):
     manifest = load_manifest(base_dir=base_dir)
     if manifest["project"]["type"] != "pipeline":
         raise ValueError("`chartbook publish` stages a pipeline, not a catalog.")
-    refuse_a_publish_dir_in_the_way(publish_dir, base_dir)
+    staged_before = refuse_a_publish_dir_in_the_way(publish_dir, base_dir)
+    publish_dir = Path(publish_dir)
+    # A folder an earlier publish staged into is emptied, so nothing that is
+    # no longer publishable is left in it. A folder no publish made is never
+    # emptied, nor marked: outside the project, the files are staged beside
+    # what it holds. The mark goes in before the files, so a publish cut
+    # short is known by the next
+    fresh = staged_before or not publish_dir.is_dir() or not any(publish_dir.iterdir())
+    if staged_before:
+        from chartbook.store import _remove_tree
+
+        # Everything of the earlier publish goes; what a person keeps at its top to share it stays (.git, a
+        # worktree's .git file, .gitignore, .gitattributes, CNAME), as a site's build keeps them
+        kept = {".git", ".gitignore", ".gitattributes", "CNAME"}
+        for entry in list(publish_dir.iterdir()):
+            if entry.name in kept:
+                continue
+            if entry.is_dir() and not entry.is_symlink():
+                _remove_tree(entry)
+            else:
+                entry.unlink()
+    if fresh:
+        publish_dir.mkdir(parents=True, exist_ok=True)
+        (publish_dir / PUBLISH_MARK).write_text(PUBLISH_MARK_TEXT, encoding="utf-8", newline="\n")
     copy_publishable_pipeline_files(manifest, base_dir, publish_dir, verbose=verbose)
     revise_published_chartbook_toml(publish_dir, base_dir=base_dir)
 

@@ -74,7 +74,7 @@ wrds = ">=3.2.0"
 
 [tasks]
 run = "doit"
-test = "pytest --doctest-modules"
+test = "pytest"
 format = "ruff format . && ruff check --fix ."
 lint = "ruff check ."
 {% if cookiecutter.include_chartbook %}

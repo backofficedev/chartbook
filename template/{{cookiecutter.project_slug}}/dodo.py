@@ -443,7 +443,7 @@ def task_compile_latex_docs():
 {%- if cookiecutter.include_r_scripts %}
 
 ##############################################################
-# R Tasks - Uncomment if you have R installed
+# R Tasks
 ##############################################################
 
 
