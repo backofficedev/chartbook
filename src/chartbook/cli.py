@@ -5882,7 +5882,10 @@ def store_gc(dry_run, yes, forget_missing, forget_note=None, keep_days=None, kee
 
     A lockfile that cannot be found, because its project was deleted or its
     drive is not plugged in, still keeps what it last pinned. Pass
-    --forget-missing to let those go. A note only ever adds to what is kept:
+    --forget-missing to let those go. One that is not on disk because its
+    clone is checked out on a branch that has none is not missing: what
+    the lockfile pins on each branch and tag of the repository is kept,
+    and it is never forgotten while one of them has it. A note only ever adds to what is kept:
     what a lockfile's note recorded at its last pin is kept even when the
     lockfile here says otherwise now. A note of a lockfile on another
     machine, which a store in a shared or synced folder has, is kept with
@@ -6032,6 +6035,12 @@ def store_gc(dry_run, yes, forget_missing, forget_note=None, keep_days=None, kee
     for lockfile, found in plan.lockfiles:
         if found:
             note = ""
+        elif lockfile in plan.on_a_tip:
+            # A clone checked out on a branch with no chartbook.lock: not missing, and not forgotten
+            note = (
+                "  (not on disk, as the branch checked out has none; a branch or tag of its repository has it, "
+                "and what it pins there is kept)"
+            )
         elif lockfile in plan.not_read:
             note = "  (not read: not a chartbook.lock on this machine; its pins are kept)"
         elif forget_missing:

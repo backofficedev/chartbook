@@ -2556,22 +2556,66 @@ def pins_for_note(lock_path: Path, locked: Lock) -> NotePins:
         pins.complete = False
         return pins
     relative = f"{code.subdirectory}/{LOCK_FILE}" if code.subdirectory else LOCK_FILE
+    _add_tips(code.top, relative, pins)
+    return pins
+
+
+def _add_tips(top: Path, relative: str, pins: NotePins) -> bool:
+    """Add to *pins* what the lockfile at *relative* pins on each local branch and tag of the repository at *top*; whether a tip holds one.
+
+    *pins* is marked partial where git could not answer for a tip, or for
+    the list of tips.
+    """
     try:
-        tips = snapshot._git(code.top, "for-each-ref", "--format=%(objectname)", "refs/heads", "refs/tags")
+        tips = snapshot._git(top, "for-each-ref", "--format=%(objectname)", "refs/heads", "refs/tags")
     except snapshot.SnapshotError:
         pins.complete = False
-        return pins
+        return False
+    held = False
     for tip in set(tips.split()):
-        found, status = _lockfile_at_tip(code.top, tip, relative)
+        found, status = _lockfile_at_tip(top, tip, relative)
         if status == "failed":
             pins.complete = False
             continue
         if found is None:
             continue  # clearly absent at that tip: answered
+        held = True
         pins.hashes |= found.hashes()
         pins.snapshots |= found.snapshots()
         pins.labelled |= found.labelled()
-    return pins
+    return held
+
+
+def pins_on_tips(lock_path: Path) -> Optional[NotePins]:
+    """What a lockfile that is not on disk pins on the local branches and tags of the repository its folder is in; None where it is missing.
+
+    A clone checked out on a branch that has no ``chartbook.lock`` (or no
+    such folder at all) has the lockfile still, on its other branches and
+    tags: it is not missing, and what each tip's lockfile pins is what a
+    pin there would note (:func:`pins_for_note`). It is missing where its
+    folder, or the nearest folder above it that is there, is in no git
+    repository, or where every tip answered and none holds it. Where git
+    could not answer, the pins are partial (``complete`` is False) and the
+    lockfile is not taken as missing: what cannot be told is kept.
+    """
+    lock_path = Path(lock_path)
+    folder, below = lock_path.parent, []
+    while not folder.is_dir():
+        if folder.parent == folder:
+            return None
+        below.insert(0, folder.name)
+        folder = folder.parent
+    try:
+        code = snapshot.code_of(folder)
+    except snapshot.NotInARepository:
+        return None
+    except snapshot.SnapshotError:
+        return NotePins(complete=False)
+    relative = "/".join([*([code.subdirectory] if code.subdirectory else []), *below, LOCK_FILE])
+    pins = NotePins()
+    if _add_tips(code.top, relative, pins) or not pins.complete:
+        return pins
+    return None
 
 
 def _lockfile_at_tip(top: Path, tip: str, relative: str) -> tuple[Optional[Lock], str]:
@@ -4721,6 +4765,9 @@ class GcPlan:
     recent: list[str] = field(default_factory=list)
     delete: list[tuple[str, int]] = field(default_factory=list)
     forget: list[Path] = field(default_factory=list)
+    #: Lockfiles of *lockfiles* that are not on disk while their folder's repository has them on a branch or tag
+    #: (a clone checked out on a branch with none): not missing, and what each tip's pins is kept (:func:`pins_on_tips`)
+    on_a_tip: list[Path] = field(default_factory=list)
     not_read: list[Path] = field(default_factory=list)
     elsewhere: list = field(default_factory=list)
     read_here: list[Path] = field(default_factory=list)
@@ -4799,7 +4846,10 @@ def plan_gc(
     as it is now as well, which adds what it pins after a pull or a switch
     of branch; one that cannot be found (a deleted project, a drive that is
     not plugged in) keeps what it named when it was last pinned, unless
-    *forget_missing* is set. A note of a lockfile on another machine, which
+    *forget_missing* is set. One that is not on disk while its folder's
+    repository has it on a branch or tag (a clone checked out on a branch
+    with none) is not missing: what each tip's lockfile pins is kept
+    (:func:`pins_on_tips`), and it is not forgotten. A note of a lockfile on another machine, which
     a store in a shared or synced folder has, keeps what it recorded and is
     never forgotten from here; so is a note from before notes named their
     machine, which may be another machine's, and a sync service's copy of
@@ -4944,6 +4994,14 @@ def _plan_gc(
             labelled.setdefault(version, "a lockfile pins a labelled version in it")
         return found
 
+    def keep_tips(pins: NotePins) -> None:
+        """Add what the lockfile pins on its repository's branches and tags to what is kept: each snapshot by its moment alone, as a note's."""
+        keep.update(pins.hashes)
+        for item in pins.snapshots:
+            noted.setdefault((item[1], item[2]), "a branch or tag of its lockfile's repository pins it")
+        for version in pins.labelled:
+            labelled.setdefault(version, "a branch or tag of its lockfile's repository pins a labelled version in it")
+
     noted: dict[tuple[str, str], str] = {}
     # Which note file under _chartbook/roots/ holds each noted pin, for the listing
     noted_by: dict[tuple[str, str], str] = {}
@@ -5027,6 +5085,11 @@ def _plan_gc(
             continue
         found = read_too(root.lockfile)
         plan.lockfiles.append((root.lockfile, found is not None))
+        # Not on disk, in a clone checked out on a branch that has none: the
+        # repository has it still, on its other branches and tags, and is
+        # asked for it as a pin there would ask; never missing, so never
+        # forgotten, while a tip holds it
+        tips = pins_on_tips(root.lockfile) if found is None else None
         if found is not None:
             # What the note recorded and the lockfile no longer names, a pull
             # or a switch of branch since its last pin, stays kept; a note
@@ -5034,6 +5097,10 @@ def _plan_gc(
             # alone, as it did then, until a pin or a read takes its place
             if not old_and_mine:
                 keep_noted(root, "its lockfile's note, from its last pin, pins it", hashes_noted, set(root.hashes) - found.hashes())
+        elif tips is not None:
+            plan.on_a_tip.append(root.lockfile)
+            keep_tips(tips)
+            keep_noted(root, "its lockfile's note, from its last pin, pins it", hashes_noted, set(root.hashes) - tips.hashes)
         elif forget_missing:
             (plan.forget_old if old_and_mine else plan.forget).append(root.lockfile)
         else:
