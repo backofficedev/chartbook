@@ -232,7 +232,7 @@ class TestAudit19AnUpdateDoesNotMoveAPinBackForAStoreThatIsAway:
         said = " ".join(result.output.split())
         assert "acme/prod: not moved: the store team could not be reached" in said
         assert f"at {older.commit[:7]}, is older, so the pin was left where it is" in said
-        assert "`chartbook pin --update acme/prod` moves it" in said and "`chartbook store remove team`" in said
+        assert f"`chartbook pin --update acme/prod --project-dir {consumer}` moves it" in said and "`chartbook store remove team`" in said
         assert "1 already pinned" in said and "moved," not in said
         # As for anything an update could not take: said, counted, and the command fails
         assert result.exit_code == 1 and "1 thing(s) could not be pinned." in said
@@ -683,7 +683,7 @@ class TestAudit19AnUpdateLeftForAStoreAwayNamesTheWaysOn:
         assert result.exit_code == 1, result.output
         assert "acme/prod: not moved: the store second could not be reached" in said
         assert "is in none of the stores that could: it may be in that one." in said
-        assert "Once that store can be reached (a drive to mount, a sync to start), `chartbook pin --update acme/prod` moves it." in said
+        assert f"Once that store can be reached (a drive to mount, a sync to start), `chartbook pin --update acme/prod --project-dir {consumer}` moves it." in said
         assert "`chartbook store remove second` takes a store that is gone for good out of the catalog, and the update then goes by the stores that are left." in said
         assert "To take that older snapshot while the store is away" in said and "CHARTBOOK_STORE" in said and "(first)" in said
 
@@ -697,9 +697,10 @@ class TestAudit19AnUpdateLeftForAStoreAwayNamesTheWaysOn:
         said = " ".join(_run("pin", "--update", "--project-dir", str(consumer)).output.split())
         (line,) = re.findall(r"`(CHARTBOOK_STORE=[^`]+)`", said)
         words = shlex.split(line)
-        assert words[0] == f"CHARTBOOK_STORE={from_a_colleague['first']}" and words[1:] == ["chartbook", "pin", "--update", "acme/prod"]
+        assert words[0] == f"CHARTBOOK_STORE={from_a_colleague['first']}"
+        assert words[1:] == ["chartbook", "pin", "--update", "acme/prod", "--project-dir", str(consumer)]
         monkeypatch.setenv("CHARTBOOK_STORE", words[0].partition("=")[2])
-        result = _run(*words[2:], "--project-dir", str(consumer))
+        result = _run(*words[2:])
         assert result.exit_code == 0, result.output
         assert _pinned(consumer, "acme/prod") == (older.commit, older.made_at)
 
@@ -877,3 +878,55 @@ class TestAudit19AMoveIntoANewFirstStoreMakesIt:
         assert result.exit_code == 0, result.output
         assert ("Would move 1 snapshot(s)" if options else "Moved 1 snapshot(s)") in result.output
         assert first.is_dir() is not bool(options)
+
+
+@pytest.mark.filterwarnings("ignore:Store .* is unreachable")
+class TestAudit19TheLineToPasteSaysWhatItLeaves:
+    """The second review: the ``CHARTBOOK_STORE=... chartbook pin --update KEY`` line a pin left for a store away prints exited 1, saying another dependency's pin lost, where that one is in a third store of the catalog; and it left out ``--project-dir``."""
+
+    @pytest.fixture
+    def with_a_third_store(self, tmp_path, monkeypatch):
+        one, two, three = tmp_path / "store one", tmp_path / "store two", tmp_path / "store three"
+        for folder in (one, two, three):
+            folder.mkdir()
+        _catalog(tmp_path, monkeypatch, {"first": {"url": str(one)}, "second": {"url": str(two)}, "third": {"url": str(three), "pipelines": ["acme/other"]}})
+        prod = _pipeline(tmp_path / "prod", "acme/prod", rows=11)
+        other = _pipeline(tmp_path / "other", "acme/other", rows=5)
+        held = snapshot.make(other, made_at=LONG_AGO).snapshot
+        older = snapshot.make(prod, store_names=["first"], made_at=LONG_AGO).snapshot
+        _built_again(prod, 21)
+        snapshot.make(prod, store_names=["second"], made_at=LATER)
+        consumer = _consumer(tmp_path / "cons", {"acme/prod": "", "acme/other": ""})
+        assert _run("pin", "--project-dir", str(consumer)).exit_code == 0
+        two.rename(tmp_path / "two.not-mounted")
+        return {"consumer": consumer, "older": older, "held": held, "one": one}
+
+    @pytest.mark.skipif(os.name == "nt", reason="said in words on Windows, where no one line sets a variable in every shell")
+    @pytest.mark.parametrize("typed", ["in its folder", "with --project-dir"])
+    def test_the_line_says_beside_it_what_it_leaves_and_names_the_folder(self, with_a_third_store, monkeypatch, tmp_path, typed):
+        import re
+        import shlex
+
+        there = with_a_third_store
+        consumer = there["consumer"]
+        if typed == "in its folder":
+            monkeypatch.chdir(consumer)
+            result = _run("pin", "--update", "acme/prod")
+        else:
+            monkeypatch.chdir(tmp_path)
+            result = _run("pin", "--update", "acme/prod", "--project-dir", str(consumer))
+        said = " ".join(result.output.split())
+        (line,) = re.findall(r"`(CHARTBOOK_STORE=[^`]+)`", said)
+        assert (
+            f"`{line}` reads the store that has it (first) alone; pins in the catalog's other stores are not looked at "
+            "by it, and are left as they are, though it says them lost"
+        ) in said
+        words = shlex.split(line)
+        assert words[1:] == ["chartbook", "pin", "--update", "acme/prod"] + (["--project-dir", str(consumer)] if typed != "in its folder" else [])
+        assert f"`chartbook pin --update acme/prod{'' if typed == 'in its folder' else ' --project-dir ' + shlex.quote(str(consumer))}` moves it" in said
+        # Pasted where it was typed: the pin asked for moves, and the other is left as it was
+        monkeypatch.setenv("CHARTBOOK_STORE", words[0].partition("=")[2])
+        before = _pinned(consumer, "acme/other")
+        _run(*words[2:])
+        assert _pinned(consumer, "acme/prod") == (there["older"].commit, there["older"].made_at)
+        assert _pinned(consumer, "acme/other") == before == (there["held"].commit, there["held"].made_at)

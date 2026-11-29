@@ -3431,7 +3431,9 @@ def _when_said(made_at: str) -> str:
     return f"{made_at[:10]} {made_at[11:16]} UTC"
 
 
-def _left_for_a_store_away(key: str, away: list, store: Store, newest: "snapshot.Snapshot", commit: str, made_at: str) -> str:
+def _left_for_a_store_away(
+    key: str, away: list, store: Store, newest: "snapshot.Snapshot", commit: str, made_at: str, lockfile: Optional[Path] = None
+) -> str:
     """What an update says of a pin it left because a store is away: why, and each way on.
 
     Three ways, since the store that is away need not be where the pinned
@@ -3440,17 +3442,31 @@ def _left_for_a_store_away(key: str, away: list, store: Store, newest: "snapshot
     snapshot all the same, which is an update with that store alone,
     ``CHARTBOOK_STORE`` naming its folder. That last is one line in a POSIX
     shell and none that ``cmd.exe`` and PowerShell both take, so on Windows
-    it is said in words.
+    it is said in words. Read alone, that store is all the update sees: a
+    pin of another dependency that is in another store of the catalog is
+    not looked at, and is left as it is, though the update says it lost,
+    and that is said beside the line.
+
+    :param lockfile: The lockfile's path: each command printed names its
+        folder with ``--project-dir`` where that is not the folder the
+        command was typed in.
     """
     from chartbook.missing import _quoted  # here: that module reads this one
 
+    where = ""
+    if lockfile is not None:
+        try:
+            if Path(lockfile).parent.resolve() != Path.cwd().resolve():
+                where = f" --project-dir {_quoted(Path(lockfile).parent)}"
+        except OSError:
+            where = f" --project-dir {_quoted(Path(lockfile).parent)}"
     one = len(away) == 1
     said = (
         f"the store{'' if one else 's'} {', '.join(away)} could not be reached, and the snapshot this is pinned to, made "
         f"{_when_said(made_at)} at {commit[:7]}, is in none of the stores that could: it may be in "
         f"{'that one' if one else 'one of those'}. The newest they have, made {_when_said(newest.made_at)} at "
         f"{newest.commit[:7]}, is older, so the pin was left where it is. Once {'that store' if one else 'those stores'} "
-        f"can be reached (a drive to mount, a sync to start), `chartbook pin --update {key}` moves it. `chartbook store "
+        f"can be reached (a drive to mount, a sync to start), `chartbook pin --update {key}{where}` moves it. `chartbook store "
         f"remove {away[0]}` takes a store that is gone for good out of the catalog, and the update then goes by the "
         f"stores that are left"
     )
@@ -3462,14 +3478,18 @@ def _left_for_a_store_away(key: str, away: list, store: Store, newest: "snapshot
         if os.name == "nt":
             said += (
                 f". To take that older snapshot while {'the store is' if one else 'they are'} away, run `chartbook pin "
-                f"--update {key}` with CHARTBOOK_STORE set to the folder of the store that has it, {root} ({name}): that "
-                f"store alone is then read"
+                f"--update {key}{where}` with CHARTBOOK_STORE set to the folder of the store that has it, {root} ({name}): "
+                f"that store alone is then read"
             )
         else:
             said += (
                 f". To take that older snapshot while {'the store is' if one else 'they are'} away, `CHARTBOOK_STORE="
-                f"{_quoted(root)} chartbook pin --update {key}` reads the store that has it ({name}) alone"
+                f"{_quoted(root)} chartbook pin --update {key}{where}` reads the store that has it ({name}) alone"
             )
+        said += (
+            "; pins in the catalog's other stores are not looked at by it, and are left as they are, though it says "
+            "them lost"
+        )
     for entry in entries.values():
         if entry.name in away and entry.reachable:
             # The catalog's first store, whose folder is missing: away by what is known of it, and perhaps a new one
@@ -3739,7 +3759,7 @@ def _sync_from_snapshots(
         for record in [*pinned, *(record for record in had_labels.values() if record.get("content_hash"))]:
             # Pinned as it was. Whether its bytes can be read is for the store that is away to say
             report.events.append(PinEvent("kept", key, record["id"], old=record["content_hash"], new=record["content_hash"]))
-        report.events.append(PinEvent("store_away", key, detail=_left_for_a_store_away(key, away, store, newest, locked_commit, locked_made)))
+        report.events.append(PinEvent("store_away", key, detail=_left_for_a_store_away(key, away, store, newest, locked_commit, locked_made, report.lockfile)))
         return {**had, **had_labels}, as_it_was()
 
     # A snapshot is taken whole or not at all. If the store has lost an
