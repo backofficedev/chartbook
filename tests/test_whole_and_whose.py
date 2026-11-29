@@ -688,8 +688,8 @@ class TestWhatGcSaysItFreed:
         _an_hour_on(monkeypatch)
         # The line a snapshot ends with says it too
         assert _what_gc_would_clear(FolderStore(store.root)) == (
-            f"`chartbook store gc` would clear 1 snapshot(s) a pin made from a repository, whose files no lockfile needs "
-            f"from them, freeing {freed}."
+            f"`chartbook store gc` would move 1 snapshot(s) a pin made from a repository, whose files no lockfile needs "
+            f"from them to the store's trash, {freed} freed in 30 days."
         )
         dry = CliRunner().invoke(main, ["store", "gc", "--dry-run"])
         assert dry.exit_code == 0 and first.exists(), dry.output
