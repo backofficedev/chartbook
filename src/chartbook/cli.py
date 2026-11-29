@@ -4454,11 +4454,14 @@ def _run_script(
             continue
         if step.id in report.linked:
             # A snapshot of it would be refused (chartbook.built): the command that makes one is not named
+            from chartbook import built
+
+            refusal = report.linked[step.id]
+            what, to_do = built.linked_said(refusal, _in_its_folder(step.directory))
+            click.echo(f"  It {what}, and is not a build to snapshot." if refusal.why == "links" else f"  Not a build to snapshot: {what}.")
             click.echo(
-                f"  It ran with chartbook.links.toml in place ({', '.join(report.linked[step.id])}), and read working "
-                f"files in place of pins, so it is not a build to snapshot. For other pipelines and the catalog: "
-                f"delete that file, `chartbook pin --update{_in_its_folder(step.directory)}`, build again, then "
-                f"commit and `chartbook snapshot{_in_its_folder(step.directory)}`."
+                f"  For other pipelines and the catalog: {to_do[0].lower()}{to_do[1:]} Then commit, and "
+                f"`chartbook snapshot{_in_its_folder(step.directory)}`."
             )
             continue
         click.echo(

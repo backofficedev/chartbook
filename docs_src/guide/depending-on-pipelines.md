@@ -70,7 +70,7 @@ If your script calls `data.load("acme/rates:treasury")` for a pipeline that's in
 | Declared, not yet pinned | Pins newest snapshot & tells you | `run` pins it before building |
 | Not in `[dependencies]` | Reads newest snapshot with a warning | Stops and offers to add & pin it |
 
-Need to iterate on an upstream and downstream pipeline simultaneously before snapshotting? Run `chartbook link acme/rates ../rates` to temporarily read the local working folder (delete `chartbook.links.toml` when you're done, then build again with `chartbook run` before you snapshot: a build that read a link is not snapshotted).
+Need to iterate on an upstream and downstream pipeline simultaneously before snapshotting? Run `chartbook link acme/rates ../rates` to temporarily read the local working folder (delete `chartbook.links.toml` when you're done, then delete what that build made and build again with `chartbook run` before you snapshot: a file made by a build that read a link is not snapshotted, and doit leaves a file that is there as it is).
 
 ## Inspecting upstream lineage in the catalog
 

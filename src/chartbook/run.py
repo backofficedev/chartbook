@@ -387,11 +387,11 @@ class RunReport:
             with what :func:`chartbook.snapshot.code_of` says of it: the
             command that makes git trust it. A snapshot of one would be
             refused, so ``chartbook run`` ends by saying this instead.
-        linked: Of those, by ID, the ones whose build ran with
-            ``chartbook.links.toml`` in place, with the dependencies it
-            links (:mod:`chartbook.built`). A snapshot of one is refused
-            until it is built again without the file, and ``chartbook run``
-            ends by saying so.
+        linked: Of those, by ID, the ones whose build read a dependency
+            by ``chartbook.links.toml``, or left a file that an earlier
+            such build made, with why a snapshot of it is refused
+            (:func:`chartbook.built.linked`). ``chartbook run`` ends by
+            saying so, and what to do.
         not_in_store: Where the pipeline asked for could not be pinned for
             want of pipelines to build: what it reads that is not in the
             store, each after everything it reads
@@ -405,7 +405,7 @@ class RunReport:
     snapshots: list = field(default_factory=list)
     to_snapshot: list[Step] = field(default_factory=list)
     not_noted: dict[str, str] = field(default_factory=dict)
-    linked: dict[str, list] = field(default_factory=dict)
+    linked: dict = field(default_factory=dict)
     undeclared: list[str] = field(default_factory=list)
     not_in_store: Optional[object] = None
     failed: Optional[Step] = None
@@ -1704,6 +1704,21 @@ def run(
                     f"Take it out of the script."
                 )
 
+            # Which of what it depends on its build reads by a link (chartbook.links.toml), asked once, as a
+            # read asks it (chartbook.links.link_of). A line a read would be refused at, or a file that cannot
+            # be read, is said here: the build's own read would stop at it half-way, with a traceback. A
+            # frozen run reads no link
+            linked: dict = {}
+            if building and not frozen and step.source in ("asked", "upstream"):
+                from chartbook import links
+
+                try:
+                    linked = links.followed(step.directory)
+                except (ValueError, OSError) as error:
+                    report.failed, report.exit_code = step, 1
+                    report.reason = f"{str(error).rstrip('.')}. It was not built"
+                    break
+
             if building and frozen:
                 # Nothing is written but the store's note that this machine
                 # reads these pins, so that gc elsewhere keeps them. Either
@@ -1751,9 +1766,7 @@ def run(
                 # What its build reads by a link (chartbook.links.toml) is read from a working folder, and
                 # not from the store: what could not be pinned of it stops nothing. Its build is then no
                 # snapshot's (chartbook.built), and a run that is to end with one was refused above
-                from chartbook import links
-
-                pins.linked = links.followed(step.directory)
+                pins.linked = linked
                 problems = [event for event in pins.problems if event.dependency not in pins.linked]
                 if problems and step.source == "asked":
                     # What it reads that is not in the store, and what each of those reads: the
@@ -1801,11 +1814,12 @@ def run(
             noted = None
             if building and step.source in ("asked", "upstream"):
                 try:
-                    from chartbook import links
-
+                    # The links a read of what it depends on follows, and no other line of the file: one
+                    # for a pipeline it does not depend on is read by nothing (`chartbook link` wrote such
+                    # lines before 0.6.0), and a build beside it read its pins
                     noted = built.began(
                         step.directory, built.pipeline_of(step.directory, step.id),
-                        links=tuple(links.in_use(step.directory, frozen=frozen)),
+                        links=tuple(sorted(set(linked.values()))),
                     )
                 except (OSError, ValueError):
                     noted = None  # a manifest that cannot be read is said by what reads it next
@@ -1901,8 +1915,9 @@ def run(
                 # command that makes one. One that declares nothing a snapshot could hold is told nothing
                 if _declares_what_a_snapshot_holds(step.directory):
                     report.to_snapshot.append(step)
-                    if noted is not None and noted.links:
-                        report.linked[step.id] = list(noted.links)
+                    refusal = built.linked(left) if left is not None else None
+                    if refusal is not None:
+                        report.linked[step.id] = refusal
                     if noted is None:
                         # No note was begun: which files are source could not be asked. In no git repository
                         # there is no snapshot to hold against one, and nothing to say. In one git does not
@@ -1942,6 +1957,15 @@ def run(
                         try:
                             built.held(step.directory, left)
                         except built.NotHeld as refusal:
+                            if refusal.why in ("links", "linked"):
+                                # Its build found files that a build which read a link had made, and did not
+                                # make them again. What to do is said, since building again is not it
+                                what, _ = built.linked_said(refusal)
+                                raise snapshots.SnapshotError(
+                                    f"{what}, so no snapshot was made. Delete them, and run this again: a build "
+                                    f"that makes only what is out of date (doit, make) leaves what is there as it "
+                                    f"is, and makes again what is not"
+                                ) from None
                             raise snapshots.SnapshotError(
                                 "; ".join(line.strip().rstrip(".") for line in built.said(refusal, step.id)[:-1])
                                 + ", so no snapshot was made"
