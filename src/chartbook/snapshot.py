@@ -1681,27 +1681,17 @@ def history(directory: Union[str, Path], store: Optional[Store] = None) -> list[
 
 
 def _its_own(directory: Union[str, Path]):
-    """What says whether a snapshot found by a folder's commits is of the folder's own pipeline: its ID, where the manifest names one.
+    """What says whether a snapshot found by a folder's commits is of the folder's own pipeline: its ID, as the manifest gives it now.
 
     A clone of a pipeline's repository that took ``[project] id`` of its
     own has its original's commits, and the original's snapshots are not
     its: what it reads, and what reads it, come from snapshots made in it.
-    Only an ID the manifest names counts so. One that comes of the folder's
-    name (a repository with no remote and no ``[project] id``) differs in
-    every worktree and every clone of another name, each of which is the
-    same pipeline at the same commits, and reads their snapshots as it
-    always did. Where the folder's ID cannot be read, every snapshot at
-    its commits is taken, as the commands that read the manifest then say
-    why.
+    Where the folder's ID cannot be read, every snapshot at its commits is
+    taken, as the commands that read the manifest then say why.
     """
-    from chartbook import tomlfile
-
     try:
-        named = (tomlfile.read(Path(directory) / "chartbook.toml").get("project") or {}).get("id")
-        if not isinstance(named, str) or not named.strip():
-            return lambda taken: True
         pipeline = pipeline_in(directory)
-    except (SnapshotError, OSError, ValueError, AttributeError):
+    except (SnapshotError, OSError, ValueError):
         return lambda taken: True
     return lambda taken: taken.pipeline == pipeline
 
