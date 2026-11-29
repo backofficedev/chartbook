@@ -2625,6 +2625,13 @@ def _put_note(store, lock_path: Path, pins: NotePins, machine: Optional[str], *,
     rule, and a store whose note already listed its snapshots is not given
     the rule. A complete answer replaces every target note.
 
+    A store that shows none of the pins now and holds the note keeps it,
+    with what the lockfile pins now: a record that a sync has brought part
+    of, or that is held open, shows nothing, and ``store gc`` there would
+    remove what the note kept. The note goes from a store only where the
+    store shows a pin that the note names and the lockfile holds no more
+    (:func:`chartbook.multi_store.lets_go_of_note`).
+
     :param if_changed: Whether a note that already says this is left as it is.
     :returns: Whether a note was written or removed.
     """
@@ -2661,13 +2668,21 @@ def _put_note(store, lock_path: Path, pins: NotePins, machine: Optional[str], *,
             raise first_error
         return wrote
     targets = {id(one) for one in _note_targets(store, merged_hashes, merged_snaps)}
+    from chartbook.multi_store import lets_go_of_note
+
     for one, before in pairs:
         if id(one) not in targets:
-            if pins.complete and before is not None:
+            if not pins.complete or before is None:
+                continue
+            # A store that shows none of these pins just now (a record a sync has brought part of, a file held
+            # open) may hold one all the same, and `store gc` there keeps what its note names: the note goes
+            # only where the store shows that what it was there for is pinned no more. Otherwise it stays,
+            # with what the lockfile pins now
+            if lets_go_of_note(one, before, merged_hashes, merged_snaps):
                 with contextlib.suppress(StoreError, OSError):
                     if one.remove_root(lock_path, machine=machine):
                         wrote = True
-            continue
+                continue
         # Only the note that had the rule keeps it. A complete answer replaces the note.
         this_newest = (
             not pins.complete and before is not None and before.keeps_newest()

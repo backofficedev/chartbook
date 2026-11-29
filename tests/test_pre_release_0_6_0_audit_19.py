@@ -1,0 +1,200 @@
+"""Regression tests for the nineteenth pre-release 0.6.0 audit: several stores at once.
+
+What a catalog of more than one store got wrong when one of them could not
+show what it holds (a record a sync has brought part of, a drive that is
+not mounted), and three slips of the ``store`` commands.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+
+import pytest
+import tomli
+import tomli_w
+from click.testing import CliRunner
+
+from chartbook import config, lock, snapshot
+from chartbook.cli import main
+from chartbook.multi_store import NamedStore, Stores
+from chartbook.store import FolderStore, this_machine
+from tests.fixtures import commit_pipeline, create_pipeline_project, create_sample_parquet
+
+LONG_AGO = "2020-01-01T00:00:00Z"
+LATER = "2020-02-01T00:00:00Z"
+
+
+def _catalog(tmp_path: Path, monkeypatch, definitions: dict) -> Path:
+    """A machine's catalog over these stores, with no ``CHARTBOOK_STORE`` to stand in for it."""
+    monkeypatch.delenv("CHARTBOOK_STORE", raising=False)
+    home = tmp_path / "home"
+    home.mkdir(exist_ok=True)
+    monkeypatch.setattr(config, "get_global_config_dir", lambda: home)
+    path = home / "catalog.toml"
+    path.write_text(tomli_w.dumps({"project": {"name": "Catalog"}, "stores": definitions}), encoding="utf-8", newline="\n")
+    return path
+
+
+def _manifest(folder: Path) -> dict:
+    return tomli.loads((folder / "chartbook.toml").read_text(encoding="utf-8"))
+
+
+def _write_manifest(folder: Path, raw: dict) -> None:
+    (folder / "chartbook.toml").write_bytes(tomli_w.dumps(raw).encode("utf-8"))
+
+
+def _pipeline(folder: Path, pipeline: str, rows: int) -> Path:
+    """A pipeline of one dataframe, committed; *rows* makes its bytes its own."""
+    name = pipeline.rpartition("/")[2]
+    create_pipeline_project(folder, pipeline_id=name, include_charts=False)
+    raw = _manifest(folder)
+    raw["project"]["id"] = pipeline
+    _write_manifest(folder, raw)
+    create_sample_parquet(folder / "_data" / name / "dataframe_0.parquet", rows=rows)
+    commit_pipeline(folder)
+    return folder
+
+
+def _built_again(folder: Path, rows: int) -> None:
+    """The pipeline's data changed, and a commit made of it."""
+    create_sample_parquet(next(folder.glob("_data/*/dataframe_0.parquet")), rows=rows)
+    raw = _manifest(folder)
+    raw["project"]["description"] = f"{rows} rows"
+    _write_manifest(folder, raw)
+    commit_pipeline(folder)
+
+
+def _consumer(folder: Path, dependencies: dict) -> Path:
+    create_pipeline_project(folder, pipeline_id="cons", include_charts=False)
+    raw = _manifest(folder)
+    raw["project"]["id"] = "acme/cons"
+    raw["dependencies"] = {pipeline: {"path": path} for pipeline, path in dependencies.items()}
+    _write_manifest(folder, raw)
+    commit_pipeline(folder)
+    return folder
+
+
+def _pinned(consumer: Path, dependency: str) -> tuple[str, str]:
+    """The commit and the time of the snapshot a lockfile pins of one dependency."""
+    locked = json.loads((consumer / "chartbook.lock").read_text(encoding="utf-8"))
+    (entry,) = [entry for entry in locked["records"][0]["dependencies"] if entry["id"] == dependency]
+    return entry["location"]["commit"], entry["snapshot"]
+
+
+def _run(*arguments: str):
+    return CliRunner().invoke(main, list(arguments))
+
+
+@pytest.fixture
+def two_stores(tmp_path, monkeypatch):
+    """A catalog of two stores; ``acme/prodb`` is kept in the second, and ``acme/cons`` pins an old snapshot of each pipeline.
+
+    As a team's store in a synced folder beside one's own: the consumer's
+    note is in both stores, and each pipeline has a newer snapshot since,
+    so that only the note keeps what the consumer pins.
+    """
+    local, team = tmp_path / "local", tmp_path / "team"
+    team.mkdir()
+    _catalog(tmp_path, monkeypatch, {"default": {"url": str(local)}, "team": {"url": str(team), "pipelines": ["acme/prodb"]}})
+    proda = _pipeline(tmp_path / "proda", "acme/proda", rows=11)
+    prodb = _pipeline(tmp_path / "prodb", "acme/prodb", rows=12)
+    snapshot.make(proda, made_at=LONG_AGO)
+    pinned = snapshot.make(prodb, made_at=LONG_AGO).snapshot
+    consumer = _consumer(tmp_path / "cons", {"acme/proda": "../proda", "acme/prodb": "../prodb"})
+    result = _run("pin", "--project-dir", str(consumer))
+    assert result.exit_code == 0, result.output
+    _built_again(proda, 21)
+    snapshot.make(proda, made_at=LATER)
+    _built_again(prodb, 22)
+    snapshot.make(prodb, made_at=LATER, complete=True)
+    lockfile = consumer / "chartbook.lock"
+    assert FolderStore(local).root_of(lockfile) is not None and FolderStore(team).root_of(lockfile) is not None
+    return {"local": FolderStore(local), "team": FolderStore(team), "consumer": consumer, "lockfile": lockfile, "pinned": pinned}
+
+
+class _NotShown:
+    """The team store's record of the pinned snapshot, made unreadable or taken away for a while, as a sync in progress leaves one."""
+
+    def __init__(self, record: Path, how: str):
+        self.record, self.how = Path(record), how
+        self.whole = self.record.read_bytes()
+
+    def __enter__(self):
+        os.chmod(self.record, 0o644)
+        if self.how == "half there":
+            self.record.write_bytes(self.whole[:300])
+        else:
+            self.record.unlink()
+        return self
+
+    def __exit__(self, *raised):
+        self.record.write_bytes(self.whole)
+
+
+class TestAudit19ANoteIsNotDroppedForAPinAStoreDoesNotShow:
+    """Finding 1 (data loss): a note went from a store whose record of the pin could not be read just then, and ``store gc`` removed the pinned snapshot."""
+
+    @pytest.mark.parametrize("how", ["half there", "not there"])
+    @pytest.mark.parametrize("command", ["pin", "path", "load"])
+    def test_a_pin_or_a_read_in_the_window_keeps_the_note_and_gc_keeps_the_pin(self, two_stores, monkeypatch, how, command):
+        consumer, lockfile, pinned = two_stores["consumer"], two_stores["lockfile"], two_stores["pinned"]
+        monkeypatch.chdir(consumer)
+        with _NotShown(pinned.path, how):
+            if command == "pin":
+                _run("pin")  # it says the other pipeline is not in the stores, and that is all it may do
+            elif command == "path":
+                assert _run("path", "proda:dataframe_0").exit_code == 0
+            else:
+                from chartbook import data
+
+                data.load("proda:dataframe_0")
+            assert two_stores["team"].root_of(lockfile) is not None, "the note that keeps the pin went from the team store"
+        # The sync has finished: the pin reads, and gc, as anyone who shares the store runs it, keeps it
+        assert _run("pin", "--check").exit_code == 0
+        cleared = _run("store", "gc", "--yes")
+        assert cleared.exit_code == 0, cleared.output
+        assert pinned.path.is_file(), cleared.output
+        checked = _run("pin", "--check")
+        assert checked.exit_code == 0, checked.output
+
+    def test_an_update_of_another_dependency_in_the_window_keeps_the_note(self, two_stores, monkeypatch):
+        """What the lockfile lets go of is in the other store: the team store shows no reason for its note to go."""
+        monkeypatch.chdir(two_stores["consumer"])
+        with _NotShown(two_stores["pinned"].path, "half there"):
+            _run("pin", "--update", "acme/proda")
+            assert two_stores["team"].root_of(two_stores["lockfile"]) is not None
+        assert _run("store", "gc", "--yes").exit_code == 0
+        assert two_stores["pinned"].path.is_file()
+
+    def test_the_note_goes_where_the_store_shows_the_pin_that_was_dropped(self, two_stores, monkeypatch):
+        """The removal that is right: the dependency is taken out, and the store shows the snapshot the note was there for."""
+        consumer, lockfile = two_stores["consumer"], two_stores["lockfile"]
+        raw = _manifest(consumer)
+        del raw["dependencies"]["acme/prodb"]
+        _write_manifest(consumer, raw)
+        commit_pipeline(consumer)
+        result = _run("pin", "--project-dir", str(consumer))
+        assert result.exit_code == 0, result.output
+        assert two_stores["team"].root_of(lockfile) is None
+        assert two_stores["local"].root_of(lockfile) is not None
+
+    def test_stores_add_root_keeps_a_note_the_store_shows_no_reason_to_drop(self, two_stores):
+        """``Stores.add_root`` had the same cleanup: asked of it directly, with the lockfile's pins unchanged."""
+        lockfile, pinned = two_stores["lockfile"], two_stores["pinned"]
+        stores = Stores.configured()
+        locked = lock.read_lock(lockfile)
+        hashes, snapshots = sorted(locked.hashes()), sorted(locked.snapshots())
+        machine = this_machine()
+        with _NotShown(pinned.path, "half there"):
+            stores.add_root(lockfile, hashes, snapshots, machine=machine)
+            assert two_stores["team"].root_of(lockfile, machine) is not None
+            # And what says whether the notes are as they should be agrees: nothing is to be written or removed
+            assert stores.note_matches(lockfile, hashes, snapshots, machine, sorted(locked.labelled()))
+        # A pin taken out, which the store shows: its note goes, as before
+        kept = [item for item in snapshots if item[0] != "acme/prodb"]
+        gone = {record["content_hash"] for record in pinned.assets.values() if record.get("content_hash")}
+        stores.add_root(lockfile, [h for h in hashes if h not in gone], kept, machine=machine)
+        assert two_stores["team"].root_of(lockfile, machine) is None
+        assert two_stores["local"].root_of(lockfile, machine) is not None
