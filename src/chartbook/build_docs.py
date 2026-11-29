@@ -877,8 +877,10 @@ def run_mkdocs_build(_docs_dir: Path) -> str:
     import sys
 
     result = subprocess.run(
-        [sys.executable, "-m", "mkdocs", "build", "-f", str(_docs_dir / "mkdocs.yml")],
+        [sys.executable, "-m", "mkdocs", "build", "-f", str(Path(_docs_dir).resolve() / "mkdocs.yml")],
         capture_output=True,
+        # In the build directory: mkdocs-jupyter keeps a .cache/ where it is run, which was the project's folder
+        cwd=str(Path(_docs_dir).resolve()),
         text=True, encoding="utf-8", errors="replace"
     )
     if result.returncode != 0:

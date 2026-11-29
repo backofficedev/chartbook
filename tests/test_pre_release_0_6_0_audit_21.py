@@ -807,3 +807,32 @@ class TestAudit21SmallThingsOnAPage:
         from chartbook.writers.sphinx import _in_a_table_cell
 
         assert _in_a_table_cell("CRSP | WRDS") == "CRSP \\| WRDS" and _in_a_table_cell("a\\|b") == "a\\|b" and _in_a_table_cell("plain") == "plain"
+
+    def test_a_mkdocs_build_with_a_notebook_leaves_no_cache_in_the_project(self, tmp_path, monkeypatch):
+        import tomli
+        import tomli_w
+
+        from chartbook.writers import mkdocs
+
+        if not mkdocs.is_installed():
+            pytest.skip("MkDocs is not installed")
+        project = create_pipeline_project(tmp_path / "pipeline")
+        notebook = {
+            "cells": [{"cell_type": "markdown", "metadata": {}, "source": ["# A notebook\n"]}],
+            "metadata": {"kernelspec": {"display_name": "Python 3", "language": "python", "name": "python3"}},
+            "nbformat": 4, "nbformat_minor": 5,
+        }
+        (project / "_output" / "nb.ipynb").write_text(json.dumps(notebook), encoding="utf-8", newline="\n")
+        manifest = tomli.loads((project / "chartbook.toml").read_text(encoding="utf-8"))
+        manifest["project"]["writer"] = "mkdocs"
+        manifest["notebooks"] = {"nb": {"name": "NB", "description": "A notebook", "path": "_output/nb.ipynb"}}
+        (project / "chartbook.toml").write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
+        elsewhere = tmp_path / "elsewhere"
+        elsewhere.mkdir()
+        for run_from in (project, elsewhere):
+            monkeypatch.chdir(run_from)
+            result = CliRunner().invoke(main, ["docs", "build", "-f", "--project-dir", str(project)])
+            assert result.exit_code == 0, result.output
+            # mkdocs-jupyter keeps a .cache/ where MkDocs is run: that is the build directory, which goes with the build
+            assert not (run_from / ".cache").exists()
+        assert (project / "docs" / "cb" / "notebooks").is_dir()
