@@ -565,3 +565,57 @@ class TestAudit24ALockfileAnEditorSaved:
 
         text = json.dumps(lock.Lock(root="saved").to_document())
         assert lock._lock_from_text("﻿" + text).root == lock._lock_from_text(text).root == "saved"
+
+
+class TestAudit24EveryReadOfAFileAnEditorSavesGoesThroughTomlfile:
+    """The source is read, as tests/test_text_files.py reads it, for a parse of one of these files that would stop on a byte-order mark."""
+
+    SOURCE = Path(chartbook.__file__).parent
+
+    def _calls(self):
+        import ast
+
+        for path in sorted(self.SOURCE.rglob("*.py")):
+            tree = ast.parse(path.read_text(encoding="utf-8"))
+            for function in [node for node in ast.walk(tree) if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))]:
+                for node in ast.walk(function):
+                    if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute) and isinstance(node.func.value, ast.Name):
+                        yield path.relative_to(self.SOURCE).as_posix(), function, node
+
+    def test_no_toml_is_parsed_but_through_tomlfile(self):
+        import ast
+
+        stray = []
+        for name, function, call in self._calls():
+            owner, attribute = call.func.value.id, call.func.attr
+            if owner in ("tomli", "tomllib") and attribute in ("load", "loads") and name != "tomlfile.py":
+                stray.append(f"{name}:{call.lineno}: {owner}.{attribute}(), where chartbook.tomlfile reads past a byte-order mark")
+            if owner == "tomlkit" and attribute == "parse":
+                # Its text is what tomlfile.read_text gave: tomlkit.parse(tomlfile.read_text(path))
+                given = call.args[0] if call.args else None
+                through = (
+                    isinstance(given, ast.Call) and isinstance(given.func, ast.Attribute)
+                    and isinstance(given.func.value, ast.Name) and given.func.value.id == "tomlfile"
+                )
+                if not through:
+                    stray.append(f"{name}:{call.lineno}: tomlkit.parse() of a text that tomlfile.read_text() did not read")
+        assert not stray, "\n".join(stray)
+
+    def test_a_lockfile_is_not_parsed_but_through_tomlfile(self):
+        """A function that names the lockfile and parses JSON parses what tomlfile decoded."""
+        import ast
+
+        stray = []
+        for name, function, call in self._calls():
+            if not (call.func.value.id == "json" and call.func.attr in ("load", "loads")):
+                continue
+            names_it = any(
+                (isinstance(node, ast.Name) and node.id == "LOCK_FILE")
+                or (isinstance(node, ast.Attribute) and node.attr == "LOCK_FILE")
+                or (isinstance(node, ast.Constant) and node.value == "chartbook.lock")
+                for node in ast.walk(function)
+            ) or function.name == "_lock_from_text"
+            through = any(isinstance(node, ast.Name) and node.id == "tomlfile" for node in ast.walk(call))
+            if names_it and not through:
+                stray.append(f"{name}:{call.lineno}: json.{call.func.attr}() of a lockfile in {function.name}(), not of what tomlfile decoded")
+        assert not stray, "\n".join(stray)
