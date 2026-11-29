@@ -1192,7 +1192,11 @@ def uncommitted(directory: Union[str, Path], ignoring: tuple = (), only: str = "
     A changed file, a staged one, and a new file that git does not ignore
     all count. What git ignores does not, which is how built data stays
     out of it. Only the pipeline's own folder is looked at, so other work
-    in the same repository does not hold a snapshot up.
+    in the same repository does not hold a snapshot up. What ``chartbook
+    restore`` is still writing, or left when it was killed, is no change,
+    whatever ``.gitignore`` says of it (:func:`chartbook.hashing.is_arriving`):
+    a ``.gitignore`` that names files (``*.bin``) and not their folder
+    does not name it.
 
     :param ignoring: File names that do not count, wherever they are. The
         lockfile that ``chartbook run`` writes before a build is one.
@@ -4140,38 +4144,144 @@ def _read_regular_file(path: Path, limit: int) -> bytes:
     return read
 
 
-#: How a file or a folder that is being put in place is named until it is whole (:func:`_arriving`).
-ARRIVING_SUFFIX = ".restoring"
+def _machine_mark() -> Optional[str]:
+    """Six hex digits that tell this machine from another, in the name of what a copy is still writing (:func:`_arriving`); None where the machine has no name to make them of."""
+    try:
+        from chartbook.store import this_machine
+
+        name = this_machine(create=False)
+    except Exception:  # noqa: BLE001 - no home folder, no name: nothing here is worth stopping a copy for
+        return None
+    return hashlib.sha256(str(name).encode("utf-8")).hexdigest()[:6] if name else None
+
+
+def _in_base_36(number: int) -> str:
+    digits = "0123456789abcdefghijklmnopqrstuvwxyz"
+    written = ""
+    while True:
+        number, last = divmod(number, 36)
+        written = digits[last] + written
+        if not number:
+            return written
+
+
+def _arriving_name(process: Optional[int] = None, machine: Optional[str] = None) -> str:
+    """A name for what this process is still writing, which no other process has: ``.cb-restoring-<machine>-<process>-<four at random>``.
+
+    The mark of this machine and the number of this process say whose it
+    is, so that what a process that is gone left can be told from what
+    one is writing now (:func:`_left_by_the_dead`); the four at random
+    make each one of a process its own. The name says nothing of the
+    file's own name, so it is as long for every file (30 characters or
+    so): the path of what is being written is longer than the file's own
+    only where the file's name is shorter than that.
+    """
+    import secrets
+
+    machine = machine or _machine_mark() or secrets.token_hex(3)
+    drawn = "".join(secrets.choice("0123456789abcdefghijklmnopqrstuvwxyz") for _ in range(4))
+    return f"{hashing.ARRIVING_PREFIX}{machine}-{_in_base_36(os.getpid() if process is None else process)}-{drawn}"
 
 
 def _arriving(target: Path) -> Path:
-    """Where a file, or a folder, is written until it is whole: beside where it goes, as ``._<its name>.restoring``.
+    """Where a file, or a folder, is written until it is whole: beside where it goes, under a name of this process's own (:func:`_arriving_name`), new each time.
 
-    A copy is written under this name and renamed into place once all of
-    it is there, so that what is at a declared path is never part of an
+    A copy is written under such a name and put in place once all of it
+    is there, so that what is at a declared path is never part of an
     asset: `chartbook restore` cut short (Ctrl-C, a kill, the power) left
     part of a file where the whole was expected, and every later command
-    took it for the file. The name is one no folder's and no glob's files
-    include (:func:`chartbook.hashing.is_ignored`), no glob walks into,
-    and no reader of a folder opens, and it is the same each time for the
-    same place: what a run that was killed left under it is the next
-    one's to remove. A name too long to add to is written by a hash of it.
+    took it for the file. No asset's files include what is so named, or
+    anything inside it, and it is no change in the pipeline's folder
+    (:func:`chartbook.hashing.is_arriving`). Two restores at once write
+    under two names, and neither touches the other's.
     """
-    name = target.name
-    if len(os.fsencode(name)) > 200:
-        name = hashlib.sha256(os.fsencode(name)).hexdigest()[:32]
-    return target.with_name(f"{hashing.IGNORED_PREFIX}{name}{ARRIVING_SUFFIX}")
+    return target.with_name(_arriving_name())
+
+
+def _process_is_there(number: int) -> bool:
+    """Whether this machine has a process of that number now. Where that cannot be told, it is taken to have one."""
+    import sys
+
+    if number <= 0:
+        return False
+    if number == os.getpid():
+        return True
+    if sys.platform == "win32":
+        # Asked of Windows itself: os.kill would end the process there
+        try:
+            import ctypes
+
+            kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+            handle = kernel.OpenProcess(0x1000, False, number)  # PROCESS_QUERY_LIMITED_INFORMATION
+            if not handle:
+                return ctypes.get_last_error() != 87  # ERROR_INVALID_PARAMETER: there is no such process
+            try:
+                code = ctypes.c_ulong()
+                return not kernel.GetExitCodeProcess(handle, ctypes.byref(code)) or code.value == 259  # STILL_ACTIVE
+            finally:
+                kernel.CloseHandle(handle)
+        except Exception:  # noqa: BLE001
+            return True
+    try:
+        os.kill(number, 0)
+    except ProcessLookupError:
+        return False
+    except OSError:
+        return True  # another user's process (PermissionError), or it cannot be asked
+    return True
+
+
+def _left_by_the_dead(path: Path) -> bool:
+    """Whether what is under a name of :func:`_arriving_name` was left by a process that is gone for certain: one of this machine, by the mark in its name, whose number no process has now.
+
+    Anything else may be being written this moment (by another restore
+    here, or by one on another machine that shares the folder, whose
+    processes cannot be asked about from here), and is left alone.
+    """
+    told = hashing.arriving_parts(path.name)
+    own = _machine_mark()
+    return told is not None and own is not None and told[0] == own and not _process_is_there(told[1])
 
 
 def _clear_arriving(path: Path) -> None:
-    """Remove what is under a name of :func:`_arriving`, a file or a folder with all in it: left by a copy that was cut short, or being taken back."""
+    """Remove what is under a name of :func:`_arriving_name`, a file or a folder with all in it: this process's own, taken back; or what a process that is gone left. Nothing under any other name is touched."""
     import shutil
 
+    if not hashing.is_arriving(path.name):
+        return
     with contextlib.suppress(OSError):
         if path.is_symlink() or not path.is_dir():
             path.unlink()
         else:
             shutil.rmtree(path)
+
+
+def _sweep_arriving(folder: Path, below: bool = False) -> list[Path]:
+    """Look in a folder for what a restore left there or is writing there (:func:`chartbook.hashing.is_arriving`): what a process that is gone left is removed, and the rest is returned, to be said.
+
+    :param below: Whether to look in the folders below it too.
+    """
+    found: list[Path] = []
+    pending = [folder]
+    while pending:
+        here = pending.pop()
+        try:
+            with os.scandir(here) as listing:
+                entries = list(listing)
+        except OSError:
+            continue
+        for entry in entries:
+            if hashing.is_arriving(entry.name):
+                found.append(Path(entry.path))
+            elif below and entry.is_dir(follow_symlinks=False):
+                pending.append(Path(entry.path))
+    staying = []
+    for path in sorted(found):
+        if _left_by_the_dead(path):
+            _clear_arriving(path)
+        if os.path.lexists(path):
+            staying.append(path)
+    return staying
 
 
 def _make_folder(folder: Path) -> list[Path]:
@@ -4186,11 +4296,7 @@ def _make_folder(folder: Path) -> list[Path]:
 
 
 def _take_back(files=(), folders=(), arriving=()) -> None:
-    """Undo a copy that did not finish: the files it put in place, then what it was still writing, then the folders it made, where they are empty.
-
-    In that order, so that for as long as any file it put in place is
-    there, so is something under a name of :func:`_arriving`.
-    """
+    """Undo a copy that did not finish: the files it put in place, what it was still writing, and the folders it made, where they are empty."""
     for file in files:
         with contextlib.suppress(OSError):
             file.unlink()
@@ -4202,16 +4308,15 @@ def _take_back(files=(), folders=(), arriving=()) -> None:
 
 
 def _copy_to_arriving(source: Path, target: Path) -> Optional[Path]:
-    """Copy a file to the name it has until it is whole (:func:`_arriving` of *target*); that name, or None where it was not copied.
+    """Copy a file to a name of this process's own beside *target* (:func:`_arriving`); that name, or None where it was not copied.
 
     Only a regular file is copied, not a link, and the very file that was
     looked at: it is looked at, then opened without following a final
     link, and the two must be one file (device and inode). A file swapped
     for a link, or a folder above it swapped for one, between the two is
-    not copied. The folder of *target* is there already. What a copy that
-    was cut short left under the name goes first; and where this one does
-    not finish, for an error or because it is interrupted, what it wrote
-    goes too.
+    not copied. The folder of *target* is there already. Where the copy
+    does not finish, for an error or because it is interrupted, what it
+    wrote goes.
     """
     import stat
 
@@ -4229,7 +4334,6 @@ def _copy_to_arriving(source: Path, target: Path) -> Optional[Path]:
         if not stat.S_ISREG(opened.st_mode) or (opened.st_dev, opened.st_ino) != (looked.st_dev, looked.st_ino):
             return None
         try:
-            _clear_arriving(temporary)
             with open(temporary, "xb") as writer:
                 while chunk := reader.read(1024 * 1024):
                     writer.write(chunk)
@@ -4242,17 +4346,69 @@ def _copy_to_arriving(source: Path, target: Path) -> Optional[Path]:
     return temporary
 
 
+def _put_in_place(temporary: Path, target: Path) -> bool:
+    """Give a file that is whole under its temporary name the name it is to have, and never in the place of one that is there; whether it was put there.
+
+    Looking first and renaming after would write over a file that came
+    to be there between the two (a build writing it, a second restore).
+    So the step itself refuses a name that is taken. On Windows a rename
+    does. Elsewhere a second name is made for the file (a hard link),
+    which the system refuses where the name is taken, and the temporary
+    name is then removed. Where a disk has no second names (exFAT, some
+    network and synced folders), the name is taken first, by making an
+    empty file that must not be there, and the whole file is then
+    renamed over that empty one of this process's own.
+
+    :returns: False where something is at *target*, which stays: the
+        file under its temporary name is the caller's to remove.
+    :raises OSError: Where it could not be put there for another reason.
+    """
+    import sys
+
+    from chartbook.replacing import rename_when_let
+
+    if sys.platform == "win32":
+        try:
+            rename_when_let(temporary, target)
+        except OSError:
+            if os.path.lexists(target):
+                return False
+            raise
+        return True
+    try:
+        os.link(temporary, target)
+    except FileExistsError:
+        return False
+    except (OSError, NotImplementedError, AttributeError):
+        # No second name can be made here: the name is taken first, then the whole file is moved over what took it
+        try:
+            descriptor = os.open(target, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o666)
+        except FileExistsError:
+            return False
+        try:
+            os.close(descriptor)
+            os.replace(temporary, target)
+        except BaseException:
+            with contextlib.suppress(OSError):
+                if os.path.getsize(target) == 0:
+                    os.unlink(target)  # this process's own, and empty: never left for the file
+            raise
+        return True
+    with contextlib.suppress(OSError):
+        os.unlink(temporary)
+    return True
+
+
 def _copy_regular_file(source: Path, target: Path) -> bool:
     """Copy a file only if it is a regular file, not a link, and the very file that was looked at; whole, or not at all.
 
-    It is written beside *target* under another name
-    (:func:`_copy_to_arriving`) and renamed into place once all of it is
-    there: a copy that is interrupted, or killed, leaves nothing at
-    *target*. Nothing is written over: a file that is there, or comes to
-    be there meanwhile, stays, and the copy is not made.
+    It is written beside *target* under a name of this process's own
+    (:func:`_copy_to_arriving`) and put in place once all of it is there
+    (:func:`_put_in_place`): a copy that is interrupted, or killed, leaves
+    nothing at *target*. Nothing is written over: a file that is there,
+    or comes to be there while this one is copied, stays, and the copy
+    is not made.
     """
-    from chartbook.replacing import replace_when_free
-
     if os.path.lexists(target):
         return False
     made: list[Path] = []
@@ -4260,12 +4416,12 @@ def _copy_regular_file(source: Path, target: Path) -> bool:
     try:
         made = _make_folder(target.parent)
         temporary = _copy_to_arriving(source, target)
-        if temporary is not None and replace_when_free(temporary, target):
+        if temporary is not None and _put_in_place(temporary, target):
             return True
     except OSError:
         pass
     except BaseException:
-        _take_back(folders=made, arriving=[_arriving(target)])
+        _take_back(folders=made, arriving=[temporary] if temporary is not None else [])
         raise
     _take_back(folders=made, arriving=[temporary] if temporary is not None else [])
     return False
@@ -4622,10 +4778,18 @@ class Restored:
             disk already, no snapshot of the pipeline holds it, the store
             does not have its bytes, it is a table or a query, or the
             manifest does not declare it.
+        arriving: What was found beside these assets under a name a
+            restore gives what it is still writing
+            (:func:`chartbook.hashing.is_arriving`) and was left alone,
+            since the process that wrote it may be writing it now:
+            another restore on this machine, or one on another machine
+            that shares the folder. What a process of this machine that
+            is gone left is removed, and is not listed.
     """
 
     put_back: list[tuple[str, str, Snapshot, int]] = field(default_factory=list)
     left: list[tuple[str, str]] = field(default_factory=list)
+    arriving: list[Path] = field(default_factory=list)
 
 
 def restore(
@@ -4641,12 +4805,16 @@ def restore(
     in the store and whole (:func:`newest_holder`), and is written at the
     path the manifest declares now. Nothing on disk is written over: an
     asset that is there is left, and said. An asset arrives whole or not
-    at all: a file is copied beside its path under another name and
-    renamed into place, a folder's or a glob's files together
-    (:func:`_copy_kept`), so a restore that is interrupted leaves no part
-    of an asset where the next command would take it for the asset, and
-    what one that was killed left under those names is removed by the
-    next. The mirror of :func:`make`,
+    at all: a file is copied beside its path under a name of this
+    process's own and put in place once whole, a folder's or a glob's
+    files together (:func:`_copy_kept`), so a restore that is
+    interrupted leaves no part of an asset where the next command would
+    take it for the asset. Two restores at once each write under their
+    own names: the first to put a file in place does, and the other is
+    told it is on disk. What a restore that was killed left under such a
+    name is removed by the next one on that machine, once no process has
+    its number; what may still be being written is left, and said
+    (:attr:`Restored.arriving`). The mirror of :func:`make`,
     which copies the folder into the store (``docs_src/design/keep.md``).
     The snapshots are found through the commits the clone has
     (:func:`history`): a shallow clone sees only its own.
@@ -4688,17 +4856,20 @@ def restore(
             report.left.append((name, f"not declared with a path in {MANIFEST_NAME}"))
             continue
         path, absolute = declared[name]
-        # What a restore that was killed left of it, under the name a copy has until it is whole: never the asset, and removed
+        # What a restore that was killed left beside it, under a name of its own: never the asset. Removed where the
+        # process that wrote it is gone for certain; and said where it may still be writing
         plain = safe_relative(path)
         goes = directory / (hashing.glob_root(plain) if is_glob_pattern(plain) else plain) if plain is not None else directory
         if goes != directory:
-            _clear_arriving(_arriving(goes))
+            _add_new(report.arriving, _sweep_arriving(goes.parent))
         found = hashing.find_files(absolute)
         if found is not None and found.files:
             if names is None:
                 continue  # a kept asset that is on disk needs nothing
             report.left.append((name, f"on disk at {path}; nothing is written over"))
             continue
+        if goes != directory and goes.is_dir():
+            _add_new(report.arriving, _sweep_arriving(goes, below=True))
         if snapshots is None:
             snapshots = history(directory, store)
         holder, why = newest_holder(snapshots, store, name)
@@ -4708,11 +4879,32 @@ def restore(
         record = holder.assets[name]
         placed = _place_asset(record, store, directory, holder, at=path)
         if placed is not None:
+            # A second restore, or a build, put it there while this one was copying: it is on disk, and that is said
+            now = hashing.find_files(absolute)
+            if now is not None and now.files:
+                placed = f"on disk at {path}; nothing is written over"
             report.left.append((name, placed))
             continue
         size = record.get("size_bytes")
         report.put_back.append((name, path, holder, size if type(size) is int else 0))
     return report
+
+
+def _add_new(listed: list, found: list) -> None:
+    listed += [path for path in found if path not in listed]
+
+
+def arriving_said(path: Path) -> str:
+    """What to say of a thing found under a name a restore gives what it is still writing, and left alone (:attr:`Restored.arriving`)."""
+    told = hashing.arriving_parts(path.name)
+    if told is not None and told[0] == _machine_mark():
+        whose = f"process {told[1]} of this machine began it, and a process of that number is running"
+    else:
+        whose = "a restore on another machine began it, and from here it cannot be told whether that one is still running"
+    return (
+        f"{path} is what a `chartbook restore` writes before it puts an asset in place: {whose}. It is no part of "
+        f"any asset, and is left alone. Where no restore is running, remove it."
+    )
 
 
 def _write_back(taken: Snapshot, folder: Path, report: Materialized) -> None:
@@ -4882,18 +5074,24 @@ def _copy_kept(kept, target: Path) -> bool:
     """Copy an asset's files from where the store keeps them to a folder, under their paths inside the asset, writable: all of them, or none; nothing on disk is written over.
 
     A file that is there already stays, and is not copied. The rest
-    arrive together. Where the folder is not there, or is empty, they are
-    copied into a folder beside it (:func:`_arriving`), which one rename
-    puts in its place. Where the folder holds something already (a
-    glob's folder with other files in it, a folder that is a link to
-    another disk), each is copied beside where it goes, under the name a
-    file has until it is whole, and only when every one is copied are
-    they renamed into place, one after another. A copy that fails, or is
-    interrupted, takes back what it began; one that is killed leaves only
-    what no asset counts, but for a kill between two of those last
-    renames, which take no time to speak of.
+    arrive together. Where there is no folder yet, they are copied into
+    a folder of this process's own beside it (:func:`_arriving`), which
+    one rename puts in its place. Where the folder is there, empty or
+    not (a folder its build made ahead, a glob's folder with other files
+    in it, a link to another disk, a place where another disk is
+    mounted), each is copied beside where it goes, under a name of this
+    process's own, and only when every one is copied are they put in
+    place, one after another (:func:`_put_in_place`): that takes no time
+    to speak of, so an interruption that arrives then is held until the
+    last is in place, and raised after. A file that came to be there
+    meanwhile stays (a second restore put it there, or a build did), and
+    the copy of it is dropped.
+
+    A copy that fails, or is interrupted while it copies, takes back
+    what it began. One that is killed leaves only what no asset counts,
+    but for a kill between two of those last steps.
     """
-    from chartbook.replacing import rename_when_let, replace_when_free
+    from chartbook.replacing import rename_when_let
 
     if not kept.files:
         return False
@@ -4909,40 +5107,77 @@ def _copy_kept(kept, target: Path) -> bool:
     made: list[Path] = []
     placed: list[Path] = []
     arriving: list[Path] = []
+    held = None  # an interruption that arrived as the files were being put in place
     try:
+        pairs: Optional[list] = None  # each file whole under a name of this process's own, and where it goes
         # An empty folder is no one's work: the whole one takes its place, as where there is none
         empty = not target.is_symlink() and target.is_dir() and not any(os.scandir(target))
         if empty or not os.path.lexists(target):
             staging = _arriving(target)
-            arriving.append(staging)
             made += _make_folder(target.parent)
-            _clear_arriving(staging)
+            arriving.append(staging)
+            os.mkdir(staging)
+            staged = []
             for location, parts in wanted:
                 if not _copy_regular_file(location, staging.joinpath(*parts)):
                     _take_back(folders=made, arriving=arriving)
                     return False
-            if os.path.lexists(target):
-                target.rmdir()  # refused where something has come to be in it meanwhile, and then nothing arrives
-            rename_when_let(staging, target)
-            return True
-        for location, parts in wanted:
-            destination = target.joinpath(*parts)
-            made += _make_folder(destination.parent)
-            temporary = _copy_to_arriving(location, destination)
-            if temporary is None:
+                staged.append((staging.joinpath(*parts), target.joinpath(*parts)))
+            # Every one is still there: a folder that something else removed part way is not put in place in part
+            if not all(file.is_file() and not file.is_symlink() for file, _ in staged):
                 _take_back(folders=made, arriving=arriving)
                 return False
-            arriving.append(temporary)
-        for (_, parts), temporary in zip(wanted, list(arriving)):
-            destination = target.joinpath(*parts)
-            if replace_when_free(temporary, destination):
-                placed.append(destination)
-            else:
-                _clear_arriving(temporary)  # a file came to be there meanwhile, and stays
+            try:
+                # Refused where a folder that holds something has come to be there, on every system; an empty one that
+                # has (which holds nothing to write over) gives way to the whole one where the system lets it
+                if empty:
+                    with contextlib.suppress(OSError):
+                        target.rmdir()
+                rename_when_let(staging, target)
+                return True
+            except OSError:
+                if not os.path.lexists(target):
+                    raise
+                pairs = staged  # a folder came to be there meanwhile: each file is put in beside what it holds
+        if pairs is None:
+            pairs = []
+            for folder in dict.fromkeys(target.joinpath(*parts).parent for _, parts in wanted):
+                if folder.is_dir():
+                    _sweep_arriving(folder)  # what a restore that is gone left where these go
+            for location, parts in wanted:
+                destination = target.joinpath(*parts)
+                made += _make_folder(destination.parent)
+                temporary = _copy_to_arriving(location, destination)
+                if temporary is None:
+                    _take_back(folders=made, arriving=arriving)
+                    return False
+                arriving.append(temporary)
+                pairs.append((temporary, destination))
+        for file, destination in pairs:
+            while True:
+                try:
+                    made += _make_folder(destination.parent)
+                    if _put_in_place(file, destination):
+                        placed.append(destination)
+                    else:
+                        # A file came to be there meanwhile, and stays; or this step put it there and was interrupted
+                        # before it had said so, and is asked again
+                        with contextlib.suppress(OSError):
+                            if os.path.samefile(file, destination):
+                                placed.append(destination)
+                        _clear_arriving(file)
+                    break
+                except (KeyboardInterrupt, SystemExit) as stop:
+                    if held is not None:
+                        raise
+                    held = stop
+        _take_back(arriving=arriving)  # the folder they were staged in, where there was one
     except OSError:
         _take_back(placed, made, arriving)
         return False
-    except BaseException:  # interrupted (Ctrl-C): the asset is as it was before, not part of it
+    except BaseException:  # interrupted (Ctrl-C) while it copied, or a second time: the asset is as it was before, not part of it
         _take_back(placed, made, arriving)
         raise
+    if held is not None:
+        raise held  # every file is in place: the asset is whole, and the interruption is passed on
     return True

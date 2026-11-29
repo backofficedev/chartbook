@@ -4516,6 +4516,8 @@ def restore_command(names, project_dir):
         )
     for name, why in report.left:
         click.echo(f"{name}: not put back: {_printable(why)}", err=True)
+    for path in report.arriving:
+        click.echo(_printable(snapshots.arriving_said(path)), err=True)
     if not names and not report.put_back and not report.left:
         click.echo("Nothing to restore: nothing marked `keep = true` is missing from disk.")
     # Asked for by name and not put back: an error. Found missing on its own

@@ -40,6 +40,7 @@ import glob
 import hashlib
 import json
 import os
+import re
 import stat
 import uuid
 from dataclasses import dataclass, field
@@ -67,6 +68,13 @@ IGNORED_NAMES = frozenset({".ds_store", "thumbs.db", "desktop.ini"})
 #: beside files on a disk that is not its own.
 IGNORED_PREFIX = "._"
 
+#: How ``chartbook restore`` names a file, or a folder, while it is writing it, beside where it goes
+#: (:func:`chartbook.snapshot._arriving`): this, a mark of the machine, the process's number and a
+#: few letters drawn at random, so that each restore's is its own. Never part of an asset, and never
+#: a change in a pipeline's folder (:func:`is_arriving`).
+ARRIVING_PREFIX = ".cb-restoring-"
+_ARRIVING_NAME = re.compile(r"\.cb-restoring-(?P<machine>[0-9a-f]{6})-(?P<process>[0-9a-z]{1,13})-[0-9a-z]{4}\Z")
+
 _CHUNK_SIZE = 1024 * 1024
 _GLOB_CHARACTERS = frozenset("*?[")
 
@@ -75,7 +83,8 @@ def is_ignored(name: Union[str, Path]) -> bool:
     """Whether a file is one of the few that are never part of an asset.
 
     These are ``.DS_Store``, ``Thumbs.db``, ``desktop.ini`` and anything
-    whose name starts with ``._``, compared without regard to case. The
+    whose name starts with ``._``, compared without regard to case; and
+    what ``chartbook restore`` is still writing (:func:`is_arriving`). The
     list is short and fixed on purpose. A hidden file is content unless it
     is on it: a Zarr dataset keeps its metadata in ``.zarray``.
 
@@ -85,7 +94,41 @@ def is_ignored(name: Union[str, Path]) -> bool:
     :param name: A file's name, or a path whose last component is one.
     """
     lowered = os.path.basename(str(name)).lower()
-    return lowered in IGNORED_NAMES or lowered.startswith(IGNORED_PREFIX)
+    return lowered in IGNORED_NAMES or lowered.startswith(IGNORED_PREFIX) or is_arriving(name)
+
+
+def arriving_parts(name: Union[str, Path]) -> Optional[tuple[str, int]]:
+    """Of a name ``chartbook restore`` gives what it is still writing: the mark of the machine that wrote it and the number of its process; None for any other name.
+
+    The whole name is asked, and its form is one nobody gives a file of
+    their own (:data:`ARRIVING_PREFIX`, six hex digits, the process's
+    number in base 36, four letters or digits).
+    """
+    found = _ARRIVING_NAME.match(os.path.basename(str(name)))
+    if found is None:
+        return None
+    return found.group("machine"), int(found.group("process"), 36)
+
+
+def is_arriving(name: Union[str, Path]) -> bool:
+    """Whether a file or a folder is one ``chartbook restore`` is still writing, or one that a restore which was killed left: by its name alone.
+
+    Such a one is beside where the asset goes, sometimes inside another
+    asset's folder, and is never content: no asset's files include it, or
+    anything in it (:func:`directory_files`, :func:`find_files`), and it
+    is no change in a pipeline's folder
+    (:func:`chartbook.snapshot.uncommitted`), whatever ``.gitignore`` says.
+    """
+    return arriving_parts(name) is not None
+
+
+def under_arriving(path: Union[str, Path], root: Union[str, Path, None] = None) -> bool:
+    """Whether a path is such a file or folder, or is inside such a folder: any of its parts, below *root* where one is given."""
+    path = Path(path)
+    if root is not None:
+        with contextlib.suppress(ValueError):
+            path = path.relative_to(root)
+    return any(is_arriving(part) for part in path.parts)
 
 
 def format_hash(hex_digest: str) -> str:
@@ -289,7 +332,9 @@ def directory_files(directory: Union[str, Path]) -> list[Path]:
     pipe or a socket, which hold no bytes: reading a pipe waits for a writer
     for ever, and a socket cannot be opened, so neither was ever part of a
     hash. Folders are walked as :func:`os.walk` walks them: one that cannot
-    be listed is passed over, and a link to a folder is not followed.
+    be listed is passed over, and a link to a folder is not followed. A
+    folder that ``chartbook restore`` is still writing, or left when it was
+    killed, is not walked (:func:`is_arriving`).
     """
     found = []
     pending = [os.fspath(directory)]
