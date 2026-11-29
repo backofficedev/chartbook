@@ -123,7 +123,7 @@ from pathlib import Path, PurePosixPath
 from typing import Iterable, Iterator, Optional, Union
 
 from chartbook import hashing
-from chartbook.replacing import rename_when_let, replace_when_let
+from chartbook.replacing import rename_when_let, replace_when_free, replace_when_let
 
 #: The ways the store can hold a file, cheapest first. The order is the
 #: design's ("Links, not copies").
@@ -188,6 +188,274 @@ def increment_note(pipeline_folder: str, builds_on: str) -> str:
 #: later snapshots use files in it. In this layout nothing does: one is there
 #: only where a removal was cut short, until the next ``store gc``.
 CLEARED_FILE = "CLEARED.txt"
+
+#: Where ``store gc`` puts what it removes, under the store's top: one folder for each run of it
+#: (:class:`TrashRun`), which holds each thing it moved at its path under the store's top. Nothing
+#: that lists or reads the store looks here; ``chartbook store gc --undo`` puts the last run back, and a
+#: run is emptied for good by the gc runs after :data:`chartbook.snapshot.TRASH_DAYS` days.
+TRASH_DIR = f"{OWN_DIR}/trash"
+
+#: The file in a run's folder of the trash that says when it ran, on which machine, by which command, and what it moved.
+TRASH_RECORD = "gc.json"
+
+#: What a trash run's :data:`TRASH_RECORD` says it is.
+TRASH_SCHEMA = "chartbook/trash/v1"
+
+#: A run's folder in the trash: when it ran, in UTC to the microsecond, and six hex digits of its own.
+_TRASH_RUN_NAME = re.compile(r"^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{6})\.([0-9]{6})Z-[0-9a-f]{6}\Z")
+
+
+def _trash_clock() -> float:
+    """The time a trash run is named by, and its age is told from: the time now (a test sets another)."""
+    return time.time()
+
+
+def trash_run_time(name: str) -> Optional[float]:
+    """When the trash run of this folder name ran, in seconds since the epoch; None for a name that is not a run's."""
+    matched = _TRASH_RUN_NAME.match(name)
+    if matched is None:
+        return None
+    try:
+        whole = time.strptime(matched.group(1), "%Y-%m-%dT%H%M%S")
+    except ValueError:
+        return None
+    import calendar
+
+    return calendar.timegm(whole) + int(matched.group(2)) / 1e6
+
+
+def _trash_when(ran_at: float) -> str:
+    """When a trash run ran, for a person: ``2026-11-29 10:15 UTC``."""
+    return time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(ran_at))
+
+
+def _plain_path(path: Union[str, Path]) -> Path:
+    """A path without the ``\\\\?\\`` form :func:`_any_length` gives it on Windows."""
+    text = str(path)
+    if text.startswith("\\\\?\\UNC\\"):
+        return Path("\\\\" + text[len("\\\\?\\UNC\\"):])
+    if text.startswith("\\\\?\\"):
+        return Path(text[len("\\\\?\\"):])
+    return Path(text)
+
+
+def _size_on_disk(path: Union[str, Path]) -> tuple[int, int]:
+    """How many files a file or a folder is, and their bytes, as the disk has them; a link not followed."""
+    text = _any_length(path)
+    if os.path.isdir(text) and not os.path.islink(text):
+        count = total = 0
+        for folder, _, names in os.walk(text):
+            for name in names:
+                try:
+                    seen = os.lstat(os.path.join(folder, name))
+                except OSError:
+                    continue
+                count += 1
+                total += seen.st_size if stat.S_ISREG(seen.st_mode) else 0
+        return count, total
+    try:
+        seen = os.lstat(text)
+    except OSError:
+        return 0, 0
+    return 1, seen.st_size if stat.S_ISREG(seen.st_mode) else 0
+
+
+def _rename_into_trash(source: str, target: str) -> None:
+    """Rename one file or folder of the store into the trash, as :func:`_remove_file` removes one: the folder that holds it is made writable for the rename where it is not, and given its permissions back after."""
+    try:
+        rename_when_let(source, target)
+        return
+    except PermissionError:
+        if sys.platform == "win32":
+            raise  # waited for already: whatever holds it has not let go
+    folder = os.path.dirname(source)
+    mode = stat.S_IMODE(os.stat(folder).st_mode)
+    os.chmod(folder, mode | stat.S_IRWXU)
+    try:
+        rename_when_let(source, target)
+    finally:
+        try:
+            os.chmod(folder, mode)
+        except OSError:
+            pass
+
+
+class TrashRun:
+    """One run of ``store gc``'s folder in the store's trash: what it removes is moved there, by rename, and not removed.
+
+    Each thing keeps its path under the store's top, under
+    ``_chartbook/trash/<when>-<six hex digits>/``, so the run's folder is a
+    picture of what went, and ``chartbook store gc --undo`` renames each
+    back. The folder is made at the first thing moved, with
+    :data:`TRASH_RECORD` saying when, on which machine and by which
+    command; at the end of the run it says what moved, each with its
+    bytes. A run cut short has the things it moved in its folder all the
+    same: what is in the folder is what moved, and ``--undo`` goes by that.
+
+    :param store: The store it is a run of.
+    :param command: The command, as the person typed it, for the record.
+    """
+
+    def __init__(self, store: "FolderStore", command: str = "chartbook store gc"):
+        self.store = store
+        self.command = command
+        now = _trash_clock()
+        self.made_at = now
+        self.name = (
+            time.strftime("%Y-%m-%dT%H%M%S", time.gmtime(now)) + f".{int(round(now * 1e6)) % 1_000_000:06d}Z-{uuid.uuid4().hex[:6]}"
+        )
+        self.folder = store.root / TRASH_DIR / self.name
+        #: Each thing moved, by its path under the store's top, with how many files it was and their bytes
+        self.moved: list[tuple[str, int, int]] = []
+        self._moved_paths: set[str] = set()
+        self._begun = False
+
+    @property
+    def files(self) -> int:
+        return sum(count for _, count, _ in self.moved)
+
+    @property
+    def size_bytes(self) -> int:
+        return sum(size for _, _, size in self.moved)
+
+    def _record(self, finished: bool) -> dict:
+        from chartbook.config import get_machine_id
+
+        try:
+            machine = get_machine_id(create=False)
+        except (OSError, RuntimeError, ValueError):
+            machine = ""
+        return {
+            "schema": TRASH_SCHEMA,
+            "made_at": time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(self.made_at)) + f".{int(round(self.made_at * 1e6)) % 1_000_000:06d}Z",
+            "machine": machine,
+            "host": this_host(),
+            "command": self.command,
+            "finished": finished,
+            "files": self.files,
+            "size_bytes": self.size_bytes,
+            "moved": [{"path": path, "files": count, "size_bytes": size} for path, count, size in self.moved],
+        }
+
+    def _write_record(self, finished: bool) -> None:
+        """Write :data:`TRASH_RECORD` whole, or leave the one there: it is for a person, and ``--undo`` goes by the folder."""
+        target = Path(_any_length(self.folder / TRASH_RECORD))
+        temporary = target.with_name(f"{TRASH_RECORD}.{uuid.uuid4().hex[:12]}.tmp")
+        try:
+            with open(temporary, "w", encoding="utf-8", newline="\n") as f:
+                json.dump(self._record(finished), f, indent=1)
+                f.write("\n")
+            replace_when_let(temporary, target)
+        except OSError:
+            with contextlib.suppress(OSError):
+                os.remove(temporary)
+
+    def take(self, path: Union[str, Path]) -> None:
+        """Move one file or folder of the store into this run's folder, at its path under the store's top.
+
+        :raises OSError: What the system said, where it could not be moved:
+            it is then where it was, as a removal that failed leaves it.
+        """
+        plain = _plain_path(path)
+        try:
+            relative = plain.relative_to(self.store.root)
+        except ValueError:
+            raise OSError(errno.EXDEV, f"{plain} is not in the store at {self.store}, and is not moved to its trash") from None
+        if not self._begun:
+            os.makedirs(_any_length(self.folder), exist_ok=True)
+            self._write_record(finished=False)
+            self._begun = True
+        target = self.folder / relative
+        count, size = _size_on_disk(plain)
+        os.makedirs(_any_length(target.parent), exist_ok=True)
+        try:
+            _rename_into_trash(_any_length(plain), _any_length(target))
+        except OSError as error:
+            if error.errno == errno.EXDEV:
+                raise OSError(
+                    errno.EXDEV,
+                    f"{self.store._shown(plain)} is on another disk than the store's trash ({self.store._shown(self.folder)}), "
+                    f"through a link, and is not moved there",
+                ) from None
+            raise
+        self.moved.append((relative.as_posix(), count, size))
+        self._moved_paths.add(relative.as_posix())
+
+    def moved_record_of(self, folder: Path) -> bool:
+        """Whether this run moved the record of the snapshot whose folder this is: the ``CLEARED.txt`` there is then this run's own."""
+        try:
+            relative = _plain_path(folder).relative_to(self.store.root)
+        except ValueError:
+            return False
+        return f"{relative.as_posix()}/{OWN_DIR}/{RECORD_FILE}" in self._moved_paths
+
+    def close(self) -> None:
+        """Say in the run's record what it moved; nothing where it moved nothing, and made no folder."""
+        if self._begun:
+            self._write_record(finished=True)
+
+
+@dataclass
+class TrashRunFound:
+    """A run of ``store gc`` in the store's trash, as :meth:`FolderStore.trash_runs` finds it.
+
+    Attributes:
+        name: Its folder's name under ``_chartbook/trash/``.
+        folder: Its folder.
+        ran_at: When it ran, in seconds since the epoch, from its folder's name.
+        record: What its :data:`TRASH_RECORD` says; empty where it has none, or one that cannot be read (a run cut short).
+    """
+
+    name: str
+    folder: Path
+    ran_at: float
+    record: dict
+
+    @property
+    def host(self) -> str:
+        host = self.record.get("host")
+        return host if isinstance(host, str) else ""
+
+    @property
+    def command(self) -> str:
+        command = self.record.get("command")
+        return command if isinstance(command, str) else ""
+
+    def size(self) -> tuple[int, int]:
+        """How many files it holds and their bytes: what its record says, where it finished; otherwise as the disk has them."""
+        record = self.record
+        if record.get("finished") is True and isinstance(record.get("files"), int) and isinstance(record.get("size_bytes"), int):
+            return record["files"], record["size_bytes"]
+        count, size = _size_on_disk(self.folder)
+        held = self.folder / TRASH_RECORD
+        if os.path.isfile(_any_length(held)):
+            count -= 1
+            size -= _size_on_disk(held)[1]
+        return max(count, 0), max(size, 0)
+
+
+@dataclass
+class PutBack:
+    """What ``chartbook store gc --undo`` put back of one trash run (:meth:`FolderStore.undo_trash`).
+
+    Attributes:
+        run: The run.
+        snapshots: How many snapshots' records it put back.
+        objects: How many objects no pipeline owns.
+        notes: How many notes of lockfiles.
+        files: How many files in all.
+        size_bytes: Their bytes.
+        before: How many trash runs are left before it.
+    """
+
+    run: TrashRunFound
+    snapshots: int = 0
+    objects: int = 0
+    notes: int = 0
+    files: int = 0
+    size_bytes: int = 0
+    before: int = 0
+
 
 #: Where a table or a query written out as parquet is, in a snapshot's folder.
 TABLES_DIR = "_chartbook/tables"
@@ -391,6 +659,10 @@ class BuiltOnGoneError(StoreError):
 
 class StoreNotAvailableError(StoreError):
     """Raised for a store of a kind this version of ChartBook does not open, with why and what to do: a store in a bucket, withdrawn in 0.6 until it is brought to this version's layout."""
+
+
+class TrashTakenError(StoreError):
+    """Raised by ``chartbook store gc --undo`` where a path it would put back is taken again: nothing is put back."""
 
 
 #: The command that moves a store to this version's layout, where it needs no store named (:func:`migrate_command`).
@@ -2138,9 +2410,231 @@ class FolderStore(Store):
         self._layout: Optional[Layout] = None
         self._memo: Optional[tuple] = None
         self._reading = 0
+        #: The run of ``store gc`` whose folder in the trash what is removed goes to, while one is open (:meth:`trashing`)
+        self._trash: Optional[TrashRun] = None
 
     def __repr__(self) -> str:
         return f"FolderStore({str(self)!r})"
+
+    # The trash: what `store gc` removes, for `store gc --undo` to put back
+
+    def trash_path(self) -> Path:
+        """The folder of the store's trash, ``_chartbook/trash/``: one folder in it for each run of ``store gc`` that moved something."""
+        return self.root / TRASH_DIR
+
+    @contextlib.contextmanager
+    def trashing(self, command: str = "chartbook store gc"):
+        """Move what is removed into one run's folder of the trash, until the block ends, instead of removing it for good.
+
+        What ``store gc`` removes goes through here: a snapshot's record and
+        files, an object no pipeline owns, a note of a lockfile, what a
+        writer that died left. A block inside another is the same run.
+        Nothing is made in the trash until something is moved.
+
+        :returns: The run (:class:`TrashRun`).
+        """
+        if self._trash is not None:
+            yield self._trash
+            return
+        run = TrashRun(self, command)
+        self._trash = run
+        try:
+            yield run
+        finally:
+            self._trash = None
+            run.close()
+
+    def _discard(self, path: Union[str, Path], tree: bool = False, own: bool = False) -> None:
+        """Remove a file (with *tree*, a folder) of the store: into the open trash run, where there is one (:meth:`trashing`), and for good otherwise.
+
+        :raises OSError: What the system said, where it could not be.
+        """
+        if self._trash is not None:
+            self._trash.take(path)
+        elif tree:
+            _remove_tree(Path(path), own=own)
+        else:
+            _remove_file(Path(path))
+
+    def trash_runs(self) -> list[TrashRunFound]:
+        """The runs of ``store gc`` in the trash, oldest first; a folder there not named as a run's is not one, and is left alone."""
+        folder = self.trash_path()
+        try:
+            names = os.listdir(_any_length(folder))
+        except (FileNotFoundError, NotADirectoryError):
+            return []
+        found = []
+        for name in names:
+            ran_at = trash_run_time(name)
+            path = folder / name
+            if ran_at is None or not os.path.isdir(_any_length(path)) or os.path.islink(_any_length(path)):
+                continue
+            try:
+                with open(_any_length(path / TRASH_RECORD), encoding="utf-8") as f:
+                    record = json.load(f)
+                record = record if isinstance(record, dict) else {}
+            except (OSError, ValueError):
+                record = {}  # cut short before its record was written, or half synced: the folder says what moved
+            found.append(TrashRunFound(name, path, ran_at, record))
+        return sorted(found, key=lambda run: (run.ran_at, run.name))
+
+    def empty_trash(self, dry_run: bool = False, days: Optional[float] = None, now: Optional[float] = None) -> list[tuple[TrashRunFound, int, int]]:
+        """Remove for good the trash runs older than *days* (:data:`chartbook.snapshot.TRASH_DAYS`), each with how many files and bytes it held.
+
+        A run is as old as its folder's name says: when it ran, on the clock
+        of the machine it ran on, which a sync does not change. One whose
+        name says a time to come is not old.
+
+        :param dry_run: Say what would be removed, and remove nothing.
+        :raises OSError: What the system said of a run that could not be
+            removed, once the others are.
+        """
+        if days is None:
+            from chartbook.snapshot import TRASH_DAYS
+
+            days = TRASH_DAYS
+        now = _trash_clock() if now is None else now
+        emptied = []
+        failed: Optional[OSError] = None
+        for run in self.trash_runs():
+            if now - run.ran_at < days * 86400:
+                continue
+            count, size = run.size()
+            if not dry_run:
+                try:
+                    _remove_tree(Path(_any_length(run.folder)), own=True)
+                except OSError as error:
+                    failed = failed or error
+                    continue
+            emptied.append((run, count, size))
+        if not dry_run:
+            with contextlib.suppress(OSError):
+                os.rmdir(_any_length(self.trash_path()))  # only where it is empty
+        if failed is not None:
+            raise failed
+        return emptied
+
+    def undo_trash(self, dry_run: bool = False) -> Optional[PutBack]:
+        """Put back the newest run of ``store gc`` in the trash: each thing renamed back to where it was; None where the trash holds no run.
+
+        What the run's folder holds is what moved, whatever its record says
+        (a run cut short may have none). A ``CLEARED.txt`` that the run
+        wrote, beside a snapshot's record it moved, is not put back, and
+        one still beside a record put back goes: the snapshot is as it was
+        before the run. A file at its place already with the same bytes (a
+        pipeline's ``README.txt`` written again by a later snapshot) is
+        taken for the one put back. Then the run's folder goes, and a
+        second call puts back the run before it.
+
+        :param dry_run: Say what would be put back, and move nothing.
+        :raises TrashTakenError: Where a path the run would put back is
+            taken again, naming it; nothing is then put back.
+        :raises EarlierLayoutError: In a store laid out as ChartBook 0.5 laid one out.
+        """
+        self.check_tidy()
+        import filecmp
+
+        runs = self.trash_runs()
+        run, moves = None, []
+        while runs:
+            candidate = runs.pop()
+            moves = list(self._moves_of(candidate))
+            if moves:
+                run = candidate
+                break
+            if not dry_run:
+                # Cut short before it moved anything: nothing to put back, and nothing of it to keep
+                with contextlib.suppress(OSError):
+                    _remove_tree(Path(_any_length(candidate.folder)), own=True)
+        if run is None:
+            return None
+        restored_records = {target for _, target in moves if target.name == RECORD_FILE and target.parent.name == OWN_DIR}
+        cleared_by_run = {target.parent.parent for target in restored_records}
+        done = PutBack(run, before=len(runs))
+        to_move = []
+        taken = []
+        for source, target in moves:
+            if target.name == CLEARED_FILE and target.parent.parent in cleared_by_run:
+                continue  # the run wrote it, as it cleared that record: the record put back is the snapshot
+            on_disk = _any_length(target)
+            if os.path.lexists(on_disk):
+                if (
+                    os.path.isfile(on_disk) and not os.path.islink(on_disk)
+                    and os.path.isfile(_any_length(source)) and not os.path.islink(_any_length(source))
+                    and filecmp.cmp(_any_length(source), on_disk, shallow=False)
+                ):
+                    continue  # the same bytes at the same place: what was there is there
+                taken.append(target)
+                continue
+            parent = target.parent
+            while parent != self.root and not os.path.lexists(_any_length(parent)):
+                parent = parent.parent
+            if parent != self.root and not os.path.isdir(_any_length(parent)):
+                taken.append(parent)
+                continue
+            to_move.append((source, target))
+        if taken:
+            more = f" (and {len(taken) - 1} more)" if len(taken) > 1 else ""
+            raise TrashTakenError(
+                f"The gc run of {_trash_when(run.ran_at)} in the trash of the store at {self} is not put back: "
+                f"{self._shown(taken[0])}{more} is taken again, by something made since. Nothing was put back. Move what is "
+                f"there aside, or remove it, and run `chartbook store gc --undo` again; the run's files are under "
+                f"{self._shown(run.folder)} meanwhile."
+            )
+        objects = set()
+        for source, target in to_move:
+            count, size = _size_on_disk(source)
+            done.files += count
+            done.size_bytes += size
+            parts = target.relative_to(self.root).parts
+            if target in restored_records:
+                done.snapshots += 1
+            elif "/".join(parts[:2]) == V3_LAYOUT.unowned and len(parts) >= 3:
+                objects.add(parts[2])  # an object is a folder named by its hash, of one file or several
+            elif "/".join(parts[:-1]) == V3_LAYOUT.roots:
+                done.notes += 1
+        done.objects = len(objects)
+        if dry_run:
+            return done
+        self._forget()
+        for source, target in to_move:
+            os.makedirs(_any_length(target.parent), exist_ok=True)
+            if not replace_when_free(_any_length(source), _any_length(target)):
+                raise TrashTakenError(
+                    f"{self._shown(target)} was taken while the gc run of {_trash_when(run.ran_at)} was put back: what was "
+                    f"put back before it stays put back, and the rest is still under {self._shown(run.folder)}. Move what is "
+                    f"at {self._shown(target)} aside, and run `chartbook store gc --undo` again."
+                )
+            if target in restored_records:
+                _forget_record(target)
+                # The run's own mark beside it, where the run was cut short before the folder went
+                with contextlib.suppress(OSError):
+                    cleared = target.parent / CLEARED_FILE
+                    if os.path.isfile(_any_length(cleared)):
+                        _remove_file(Path(_any_length(cleared)))
+        _found_whole.difference_update({seen for seen in _found_whole if seen[0] == str(self.root)})
+        self._forget()
+        _remove_tree(Path(_any_length(run.folder)), own=True)
+        with contextlib.suppress(OSError):
+            os.rmdir(_any_length(self.trash_path()))
+        return done
+
+    def _moves_of(self, run: TrashRunFound) -> Iterator[tuple[Path, Path]]:
+        """Each file in a trash run's folder, and an empty folder, with where it was in the store: the folder is a picture of what moved."""
+        top = _any_length(run.folder)
+        for folder, names, files in os.walk(top):
+            here = Path(folder)
+            relative = _plain_path(here).relative_to(_plain_path(top))
+            for name in files:
+                if relative == Path(".") and (name == TRASH_RECORD or name.startswith(TRASH_RECORD + ".")):
+                    continue  # the run's own record, and one being written when it was cut short
+                yield _plain_path(here / name), self.root / relative / name
+            for name in list(names):
+                if os.path.islink(os.path.join(folder, name)):
+                    names.remove(name)
+                    yield _plain_path(here / name), self.root / relative / name  # a link: moved as itself
+            if not names and not files and relative != Path("."):
+                yield _plain_path(here), self.root / relative
 
     def __str__(self) -> str:
         from chartbook.config import shown_store_url
@@ -2441,7 +2935,7 @@ class FolderStore(Store):
             )
         kept = read_kept_record(path)
         try:
-            _remove_file(on_disk)  # read-only, as the store keeps its files: Windows removes no such file as it is
+            self._discard(on_disk)  # read-only, as the store keeps its files: Windows removes no such file as it is
         except OSError as error:
             raise StoreError(
                 f"Cannot remove the snapshot record {self._shown(path)}: {error.strerror or error}. "
@@ -2468,7 +2962,7 @@ class FolderStore(Store):
             if not self.snapshot_files(kept.commit, name):
                 # The last of this pipeline at this commit: its note of origins goes too
                 try:
-                    self.origins_file(kept.commit, name).unlink()
+                    self._discard(self.origins_file(kept.commit, name))
                     self.origins_file(kept.commit, name).parent.rmdir()
                 except OSError:
                     pass
@@ -2615,7 +3109,7 @@ class FolderStore(Store):
         failed: list = []
         for file, size, _ in found:
             try:
-                _remove_file(Path(_any_length(file)))
+                self._discard(Path(_any_length(file)))
             except OSError as error:
                 if os.path.lexists(_any_length(file)):
                     failed.append((file, error.strerror or str(error)))
@@ -2636,7 +3130,10 @@ class FolderStore(Store):
                 Path(directory) / file_name != cleared for directory, _, files in os.walk(folder) for file_name in files
             ):
                 try:
-                    _remove_file(Path(_any_length(cleared)))
+                    if self._trash is not None and self._trash.moved_record_of(folder):
+                        _remove_file(Path(_any_length(cleared)))  # this run wrote it, as it moved the record: no part of the store before
+                    else:
+                        self._discard(Path(_any_length(cleared)))
                     emptied.add(str(cleared.parent))
                 except OSError:
                     pass
@@ -2656,7 +3153,7 @@ class FolderStore(Store):
             note = pipeline_path / README_FILE
             try:
                 if note.is_file() and not note.is_symlink():
-                    _remove_file(note)
+                    self._discard(note)
             except OSError:
                 pass
         try:
@@ -3209,8 +3706,11 @@ class FolderStore(Store):
 
     def _remove_old_note(self, lockfile: Union[str, Path]) -> bool:
         """Remove the note of a lockfile from before notes named their machine; True if there was one."""
+        old = self.roots_path() / root_name(lockfile)
+        if not old.is_file():
+            return False
         try:
-            (self.roots_path() / root_name(lockfile)).unlink()
+            self._discard(old)
         except FileNotFoundError:
             return False
         except OSError:
@@ -3234,7 +3734,7 @@ class FolderStore(Store):
         note = self._root_file(lockfile, this_machine(create=False) if machine is None else machine)
         if not note.is_file():
             return old
-        note.unlink()
+        self._discard(note)
         return True
 
     def _root_file(self, lockfile: Union[str, Path], machine: Optional[str] = None) -> Path:
@@ -3451,7 +3951,7 @@ class FolderStore(Store):
         if not path.is_dir() or path.is_symlink():
             return False
         try:
-            _remove_tree(path)
+            self._discard(path, tree=True)
         except OSError as error:
             raise StoreError(
                 f"Cannot remove the object {content_hash} at {self._shown(path)}: {error.strerror or error}. "
@@ -3662,9 +4162,9 @@ class FolderStore(Store):
                 if now - max(seen.st_mtime, seen.st_ctime) < 2 * PENDING_FOLDER_SECONDS:
                     continue
                 if entry.is_dir() and not entry.is_symlink():
-                    _remove_tree(entry, own=True)
+                    self._discard(entry, tree=True, own=True)
                 else:
-                    _remove_file(entry)
+                    self._discard(entry)
             except OSError:
                 continue
 

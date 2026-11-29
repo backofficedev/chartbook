@@ -19,7 +19,9 @@ cannot be made again at all. And data a person made by hand, labels or a curated
 someone's week.
 
 The store treats them all alike. A snapshot is kept or removed whole, by the rules `store gc` has
-({doc}`versioned-catalog`): pinned, newest, labelled, tagged, or made in the last seven days. So the
+({doc}`versioned-catalog`): pinned, newest, labelled, tagged, or made in the last seven days. (Since
+0.6.0 what gc removes waits 30 days in the store's trash, and `chartbook store gc --undo` puts a
+run back: a mistake of gc's is undone. That is no keeping: the trash is emptied after its days.) So the
 costly file lives only as long as some snapshot that happens to hold it, and a week of ordinary work
 lets every earlier version of it go. And a folder that loses the file, by a clean or a fresh clone,
 has a build tool that sees a target missing and makes it again, at the price.

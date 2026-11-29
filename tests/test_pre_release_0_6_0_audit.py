@@ -579,7 +579,8 @@ def test_gc_names_what_went_when_the_note_cannot_be_forgotten(tmp_path, monkeypa
     result = CliRunner().invoke(main, ["store", "gc", "--forget-note", note.note, "--yes", "--keep-days", "0"])
     assert result.exit_code == 1, result.output
     assert "Nothing was removed." not in result.output
-    assert "Removed 2 snapshot(s), 1 snapshot(s) a pin made from a repository and 1 object(s), 4.0 KB." in result.output
+    # carry_out_gc stands in, and moved nothing to the trash: the line is of what went, with no word of the trash
+    assert "Moved 2 snapshot(s), 1 snapshot(s) a pin made from a repository and 1 object(s), 4.0 KB." in result.output
     assert note.note in result.output
     assert "is still there" in result.output
     assert store.root_of(lockfile, machine) is not None

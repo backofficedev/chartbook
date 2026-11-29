@@ -86,7 +86,7 @@ To free disk space, **never delete snapshot folders manually**—use `chartbook 
 chartbook store gc
 ```
 
-`chartbook store gc` always previews what it will delete and asks before removing anything. It automatically protects:
+`chartbook store gc` always previews what it will delete and asks before removing anything. What it removes goes to the store's trash (`_chartbook/trash/`) for 30 days before the space is freed, and `chartbook store gc --undo` puts the last run back. It automatically protects:
 - The newest snapshot of every pipeline
 - Any snapshot pinned by a lockfile (across your local branches and tags)
 - Any snapshot referenced by a model alias or a kept increment
