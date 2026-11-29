@@ -180,7 +180,9 @@ def test_the_time_of_the_command_grows_with_the_files_and_not_with_their_square(
         print(f"\n{shape.__name__} {count:6d} files: the whole command {seconds[count]:6.2f} s")
     times, ratio = COMMAND_SIZES[-1] / COMMAND_SIZES[0], seconds[COMMAND_SIZES[-1]] / seconds[COMMAND_SIZES[0]]
     print(f"\n{times:g} times the files took {ratio:.1f} times the time")
-    assert ratio < 1.6 * times, f"{times:g} times the files took {ratio:.1f} times as long: {seconds}"
+    # Halfway between the files and their square, as one counts by multiplying: one run of each size is timed, and a
+    # Windows runner took 6.6 times the time for four times the files (2026-11-28); the square would be 16
+    assert ratio < times**1.5, f"{times:g} times the files took {ratio:.1f} times as long: {seconds}"
 
 
 # How often the disk is asked about a file (the third review of the mover, 2026-11-20): on a synced drive each question
