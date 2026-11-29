@@ -4378,17 +4378,12 @@ def _take_back(files=(), folders=(), arriving=()) -> None:
             folder.rmdir()
 
 
-def _copy_to_arriving(source: Path, target: Path) -> Optional[Path]:
-    """Copy a file to a name of this process's own beside *target* (:func:`_arriving`); that name, or None where it was not copied.
+def _opened_to_copy(source: Path):
+    """*source* opened to be read, only if it is a regular file, not a link, and the very file that was looked at; None where it is not.
 
-    Only a regular file is copied, not a link, and the very file that was
-    looked at: it is looked at, then opened without following a final
-    link, and the two must be one file (device and inode). A file swapped
-    for a link, or a folder above it swapped for one, between the two is
-    not copied. The folder of *target* is there already. A name that is
-    taken (another process's, or one drawn twice) is not written to, and
-    another is drawn. Where the copy does not finish, for an error or
-    because it is interrupted, what it wrote goes.
+    It is looked at, then opened without following a final link, and the
+    two must be one file (device and inode): a file swapped for a link, or
+    a folder above it swapped for one, between the two is not opened.
     """
     import stat
 
@@ -4400,10 +4395,34 @@ def _copy_to_arriving(source: Path, target: Path) -> Optional[Path]:
         descriptor = os.open(source, flags)
     except OSError:
         return None
-    with os.fdopen(descriptor, "rb") as reader:
-        opened = os.fstat(reader.fileno())
-        if not stat.S_ISREG(opened.st_mode) or (opened.st_dev, opened.st_ino) != (looked.st_dev, looked.st_ino):
-            return None
+    reader = os.fdopen(descriptor, "rb")
+    opened = os.fstat(reader.fileno())
+    if not stat.S_ISREG(opened.st_mode) or (opened.st_dev, opened.st_ino) != (looked.st_dev, looked.st_ino):
+        reader.close()
+        return None
+    return reader
+
+
+def _write_all(reader, writer) -> None:
+    """Write all that *reader* gives to *writer*, a file just made, and close it."""
+    with writer:
+        while chunk := reader.read(1024 * 1024):
+            writer.write(chunk)
+
+
+def _copy_to_arriving(source: Path, target: Path) -> Optional[Path]:
+    """Copy a file to a name of this process's own beside *target* (:func:`_arriving`); that name, or None where it was not copied.
+
+    Only a regular file is copied, not a link, and the very file that was
+    looked at (:func:`_opened_to_copy`). The folder of *target* is there
+    already. A name that is taken (another process's, or one drawn twice)
+    is not written to, and another is drawn. Where the copy does not
+    finish, for an error or because it is interrupted, what it wrote goes.
+    """
+    reader = _opened_to_copy(source)
+    if reader is None:
+        return None
+    with reader:
         for _ in range(_DRAWS):
             temporary = _arriving(target)
             try:
@@ -4413,9 +4432,7 @@ def _copy_to_arriving(source: Path, target: Path) -> Optional[Path]:
             except OSError:
                 return None
             try:
-                with writer:
-                    while chunk := reader.read(1024 * 1024):
-                        writer.write(chunk)
+                _write_all(reader, writer)
             except OSError:
                 _clear_arriving(temporary)
                 return None
@@ -4424,6 +4441,37 @@ def _copy_to_arriving(source: Path, target: Path) -> Optional[Path]:
                 raise
             return temporary
     return None
+
+
+def _copy_staged(source: Path, path: Path) -> bool:
+    """Copy a file into a staging folder of this process's own (:func:`_copy_kept`), straight to its name there; whether it was copied.
+
+    Nothing but this process writes in that folder, and nothing takes
+    what is in it for an asset until the whole folder is put in place, so
+    no file needs a name of its own on the way: a temporary, a hard link
+    and an unlink for every one of thousands of files made a restore, and
+    a version laid out for the catalog, take twice as long. Only a regular
+    file is copied, not a link, and the very file that was looked at
+    (:func:`_opened_to_copy`).
+    """
+    reader = _opened_to_copy(source)
+    if reader is None:
+        return False
+    with reader:
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            writer = open(path, "xb")
+        except OSError:
+            return False
+        try:
+            _write_all(reader, writer)
+        except BaseException as error:  # an error, or interrupted (Ctrl-C): nothing of it is left
+            with contextlib.suppress(OSError):
+                os.unlink(path)
+            if isinstance(error, OSError):
+                return False
+            raise
+    return True
 
 
 def _put_in_place(temporary: Path, target: Path) -> bool:
@@ -5205,8 +5253,9 @@ def _copy_kept(kept, target: Path) -> Optional[bool]:
 
     A file that is there already stays, and is not copied. The rest
     arrive together. Where there is no folder yet, they are copied into
-    a folder of this process's own beside it (:func:`_arriving`), which
-    one rename puts in its place. Where the folder is there, empty or
+    a folder of this process's own beside it (:func:`_arriving`), each
+    straight to its name there (:func:`_copy_staged`), and one rename
+    puts the folder in its place. Where the folder is there, empty or
     not (a folder its build made ahead, a glob's folder with other files
     in it, a link to another disk, a place where another disk is
     mounted), each is copied beside where it goes, under a name of this
@@ -5260,7 +5309,7 @@ def _copy_kept(kept, target: Path) -> Optional[bool]:
             arriving.append(staging)
             staged = []
             for location, parts in wanted:
-                if not _copy_regular_file(location, staging.joinpath(*parts)):
+                if not _copy_staged(location, staging.joinpath(*parts)):
                     _take_back(folders=made, arriving=arriving)
                     return False
                 staged.append((staging.joinpath(*parts), target.joinpath(*parts)))

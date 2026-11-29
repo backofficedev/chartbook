@@ -507,7 +507,7 @@ class TestAudit23TwoRestoresAtOnce:
 
     def test_a_second_restore_of_a_folder_while_the_first_copies_leaves_it_whole(self, clone, store, monkeypatch):
         """The first is part way through its copies when a second one begins and ends; then the first goes on."""
-        real = snapshot._copy_to_arriving
+        real = snapshot._copy_staged
         calls, between = [0], []
 
         def with_a_second_restore_part_way(source, target):
@@ -517,7 +517,7 @@ class TestAudit23TwoRestoresAtOnce:
                 between.append(snapshot.restore(clone, ["file/shards"], store=store))
             return real(source, target)
 
-        monkeypatch.setattr(snapshot, "_copy_to_arriving", with_a_second_restore_part_way)
+        monkeypatch.setattr(snapshot, "_copy_staged", with_a_second_restore_part_way)
         first = snapshot.restore(clone, ["file/shards"], store=store)
         monkeypatch.undo()
         second = between[1]
@@ -642,7 +642,7 @@ class TestAudit23TwoRestoresAtOnce:
     def test_a_staging_folder_that_something_removed_part_way_is_not_put_in_place_in_part(self, clone, store, monkeypatch):
         import shutil
 
-        real, calls = snapshot._copy_to_arriving, [0]
+        real, calls = snapshot._copy_staged, [0]
 
         def with_the_folder_removed_part_way(source, target):
             calls[0] += 1
@@ -651,7 +651,7 @@ class TestAudit23TwoRestoresAtOnce:
                     shutil.rmtree(clone / left, ignore_errors=True)
             return real(source, target)
 
-        monkeypatch.setattr(snapshot, "_copy_to_arriving", with_the_folder_removed_part_way)
+        monkeypatch.setattr(snapshot, "_copy_staged", with_the_folder_removed_part_way)
         said = snapshot.restore(clone, ["file/shards"], store=store)
         monkeypatch.undo()
         assert said.put_back == [] and said.left[0][0] == "file/shards"
@@ -989,7 +989,8 @@ class TestAudit23TheRestoreThatLosesIsToldItIsOnDisk:
         declared = {"file/shards": "./_data/shards", "parts": "./_data/parts/**/*.parquet"}[name]
         if there:
             (clone / "_data" / ("shards" if name == "file/shards" else "parts")).mkdir(parents=True)
-        real = snapshot._copy_to_arriving
+        copying = "_copy_to_arriving" if there else "_copy_staged"  # a file beside where it goes, or into the staged folder
+        real = getattr(snapshot, copying)
         calls, between = [0], []
 
         def with_a_second_restore_part_way(source, target):
@@ -999,9 +1000,50 @@ class TestAudit23TheRestoreThatLosesIsToldItIsOnDisk:
                 between.append(snapshot.restore(clone, [name], store=store))
             return real(source, target)
 
-        monkeypatch.setattr(snapshot, "_copy_to_arriving", with_a_second_restore_part_way)
+        monkeypatch.setattr(snapshot, copying, with_a_second_restore_part_way)
         first = snapshot.restore(clone, [name], store=store)
         monkeypatch.undo()
         assert [put for put, *_ in between[1].put_back] == [name]
         assert first.put_back == [] and first.left == [(name, f"on disk at {declared}; nothing is written over")]
         assert _arriving_left(clone) == []
+
+
+class TestAudit23AStagedFolderIsWrittenStraight:
+    """Inside the folder a restore stages a folder in, which is its own, each file still went through a temporary, a hard link and an unlink: a version laid out for the catalog, and a restore of thousands of shards, took twice as long."""
+
+    def test_only_the_staging_folder_has_a_name_of_its_own(self, clone, store, monkeypatch):
+        real, drawn = snapshot._arriving, []
+
+        def counted(target):
+            drawn.append(target)
+            return real(target)
+
+        monkeypatch.setattr(snapshot, "_arriving", counted)
+        said = snapshot.restore(clone, ["file/shards"], store=store)
+        monkeypatch.undo()
+        assert [name for name, *_ in said.put_back] == ["file/shards"]
+        assert drawn == [clone / "_data" / "shards"]
+        assert _files_under(clone / "_data" / "shards") == SHARDS and _arriving_left(clone) == []
+
+    def test_a_version_laid_out_makes_no_second_name_for_a_folders_files(self, clone, store, monkeypatch, tmp_path):
+        linked = []
+        real = os.link
+
+        def noted(source, target, *args, **kwargs):
+            linked.append(Path(target))
+            return real(source, target, *args, **kwargs)
+
+        taken = snapshot.history(clone, store)[-1]
+        monkeypatch.setattr(os, "link", noted)
+        laid = snapshot.materialize(taken, tmp_path / "version", store=store)
+        monkeypatch.undo()
+        assert {"file/shards", "parts"} <= {ref.split(":")[-1] for ref in laid.assets}
+        assert _files_under(tmp_path / "version" / "_data" / "shards") == SHARDS
+        assert not [path for path in linked if hashing.under_arriving(path, tmp_path)]  # none into a staged folder
+
+    def test_a_staged_copy_interrupted_leaves_nothing(self, clone, store, monkeypatch):
+        _interrupted_at(monkeypatch, 2)
+        with pytest.raises(KeyboardInterrupt):
+            snapshot.restore(clone, ["file/shards"], store=store)
+        monkeypatch.undo()
+        assert not (clone / "_data" / "shards").exists() and _arriving_left(clone) == []
