@@ -3139,7 +3139,10 @@ def make(
     """
     directory = Path(project_dir).resolve()
     if os.path.lexists(directory / "chartbook.links.toml"):
-        raise SnapshotError("Cannot snapshot while chartbook.links.toml exists. Delete it, run `chartbook pin --update`, then snapshot.")
+        raise SnapshotError(
+            "Cannot snapshot while chartbook.links.toml exists. Delete it, run `chartbook pin --update`, "
+            "build again with `chartbook run`, then snapshot."
+        )
     pipeline = pipeline_in(directory)
     from chartbook.manifest import section_that_is_no_table
 

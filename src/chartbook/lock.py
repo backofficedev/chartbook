@@ -1130,6 +1130,12 @@ class PinReport:
             (:class:`chartbook.missing.Listing`). Set by the commands that
             make the list, ``chartbook run`` and ``chartbook pin``; None
             otherwise.
+        linked: For a run's pin: the dependencies its build reads from
+            working folders, by ``chartbook.links.toml``, each by its key
+            with the ID its link is written under
+            (:func:`chartbook.links.followed`). What could not be pinned
+            of one of these does not stop the run. A pin by itself goes
+            by the store alone, and has none.
     """
 
     lockfile: Path
@@ -1152,6 +1158,7 @@ class PinReport:
     rows_now: list = field(default_factory=list)
     not_hashed_now: list = field(default_factory=list)
     not_in_store: Optional[object] = None
+    linked: dict = field(default_factory=dict)
 
     def count(self, *statuses: str) -> int:
         """How many events have one of these statuses."""

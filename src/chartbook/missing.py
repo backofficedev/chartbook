@@ -927,11 +927,16 @@ def after_pin(
 
     Asked only of the dependencies whose pin found no snapshot, or found
     its pinned bytes gone: with no such problem nothing is read here, and
-    nothing is fetched.
+    nothing is fetched. Not of one a run's build reads by a link
+    (``pins.linked``): its working folder is what is read, and nothing of
+    it has to be in the store.
 
     :raises NoOrder: As :func:`find`.
     """
-    keys = {event.dependency for event in pins.problems if event.status in ("no_snapshot", "lost")}
+    keys = {
+        event.dependency for event in pins.problems
+        if event.status in ("no_snapshot", "lost") and event.dependency not in pins.linked
+    }
     if not keys:
         return None
     try:

@@ -155,7 +155,7 @@ class TestCheckAndRunAudit10:
     def test_check_links_passes_clean_git_env(self, tmp_path):
         pipe = tmp_path / "pipe"
         pipe.mkdir()
-        (pipe / "chartbook.toml").write_text('[project]\nid = "acme/a"\n', encoding="utf-8")
+        (pipe / "chartbook.toml").write_text('[project]\nid = "acme/a"\n[dependencies]\n"acme/up" = {}\n', encoding="utf-8")
         up = tmp_path / "up"
         up.mkdir()
         (up / "chartbook.toml").write_text('[project]\nid = "acme/up"\n', encoding="utf-8")

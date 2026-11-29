@@ -49,6 +49,15 @@ pinned. A file in the copy says the build has finished (:func:`is_built`).
 A dependency that has a working copy is pinned from it, since it holds
 everything the checkout does and whatever was built besides. The checkout
 itself is never written to.
+
+**A checkout's bytes are the commit's, on every machine.** What is pinned
+of a ``git`` dependency is hashed from these files, and a lockfile made on
+one machine is met from the repository on another. So the cache's git
+changes no line ending as it writes a file, whatever this user's or this
+system's git configuration says (:data:`SAME_BYTES`): Git for Windows sets
+``core.autocrlf=true``, and a committed CSV then had other bytes there, and
+another hash. What the repository's own ``.gitattributes`` asks for is the
+repository's, the same for everyone, and is done.
 """
 
 from __future__ import annotations
@@ -91,10 +100,21 @@ DEFAULT_REF = "refs/chartbook/default"
 #: runs a command; a manifest must not be able to ask for it.
 ALLOWED_PROTOCOLS = "file:git:http:https:ssh"
 
+#: What keeps a checkout's bytes those of its commit, whatever this user's or this system's git
+#: configuration says: no line ending is changed for the system (``core.autocrlf``), and a file the
+#: repository's own ``.gitattributes`` marks as text gets ``\n``, not this system's line ending
+#: (``core.eol``, which is ``\r\n`` on Windows by default). A git configuration given on the command line
+#: comes before every file's and before ``GIT_CONFIG_*`` in the environment.
+SAME_BYTES = ("-c", "core.autocrlf=false", "-c", "core.eol=lf")
+
+#: A file under the cache's root that is never made, given as this user's file of git attributes
+#: (``core.attributesFile``): theirs may say ``*.csv text eol=crlf`` of every repository, and is not read.
+NO_ATTRIBUTES = "no-git-attributes"
+
 #: git as the cache runs it. A clone of a local repository is kept under a
 #: folder named after that repository's own path, so its files' paths can be
 #: longer than the 260 characters Windows otherwise allows a path.
-GIT = ("git", "-c", "core.longpaths=true") if os.name == "nt" else ("git",)
+GIT = ("git", *(("-c", "core.longpaths=true") if os.name == "nt" else ()), *SAME_BYTES)
 
 _FULL_COMMIT = re.compile(r"^[0-9a-f]{40}\Z")
 _HEX = re.compile(r"^[0-9a-f]{7,40}\Z")
@@ -381,12 +401,16 @@ class GitCache:
             # Fail, do not wait for someone to type a password
             "GIT_TERMINAL_PROMPT": "0",
             "GIT_ALLOW_PROTOCOL": ALLOWED_PROTOCOLS,
+            # Nor the system's file of git attributes: with this user's (below), what could change a
+            # committed file's bytes as it is checked out, and is not the repository's own to say
+            "GIT_ATTR_NOSYSTEM": "1",
             **(env or {}),
         }
         environment.setdefault("GIT_SSH_COMMAND", "ssh -o BatchMode=yes")
         try:
             result = subprocess.run(
-                [*GIT, *arguments], capture_output=True, text=True, env=environment, encoding="utf-8", errors="replace"
+                [*GIT, "-c", f"core.attributesFile={self.root / NO_ATTRIBUTES}", *arguments],
+                capture_output=True, text=True, env=environment, encoding="utf-8", errors="replace",
             )
         except FileNotFoundError:
             raise GitError(

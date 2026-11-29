@@ -56,7 +56,7 @@ from chartbook import data
 frame = data.load(pipeline="acme/rates", dataframe="rates")
 ```
 
-Outside a consumer pipeline, this reads the catalog's newest snapshot. Inside a consumer pipeline, declared dependencies read their pins. There is no implicit working-folder fallback. While fixing two pipelines together, use `chartbook link acme/rates ../rates`; delete `chartbook.links.toml` to restore pinned reads. A snapshot refuses while that file exists, and CI and frozen runs ignore it.
+Outside a consumer pipeline, this reads the catalog's newest snapshot. Inside a consumer pipeline, declared dependencies read their pins. There is no implicit working-folder fallback. While fixing two pipelines together, use `chartbook link acme/rates ../rates`; delete `chartbook.links.toml` to restore pinned reads. A snapshot refuses while that file exists, and of a build that ran while it did (run the build again once it is deleted); CI and frozen runs ignore it.
 
 ## Catalog pages
 

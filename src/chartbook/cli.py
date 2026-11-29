@@ -2783,7 +2783,15 @@ def _echo_pin_report(report, listed=()):
     except (ValueError, OSError) as error:
         click.echo(f"warning: {_said(error)}", err=True)
         linked = {}
-    if linked:
+    followed = sorted(getattr(report, "linked", None) or {})
+    if followed:
+        # A run's pin: its build reads these from their working folders, whatever is pinned of them
+        one = len(followed) == 1
+        click.echo(
+            f"{len(followed)} link(s) in use (chartbook.links.toml): the build reads {', '.join(followed)} from "
+            f"{'its working folder' if one else 'their working folders'}, not from {'its pin' if one else 'their pins'}."
+        )
+    elif linked:
         click.echo(f"{len(linked)} link(s) in place, not used here.")
 
     by_dependency = {}
@@ -4295,6 +4303,15 @@ def _run_script(
             # A snapshot of it would be refused, for git's trust and then for the note this build could
             # not leave: what to do first is said, and the run after it names the command that makes one
             click.echo(f"  No note of this build was kept: {report.not_noted[step.id]}.")
+            continue
+        if step.id in report.linked:
+            # A snapshot of it would be refused (chartbook.built): the command that makes one is not named
+            click.echo(
+                f"  It ran with chartbook.links.toml in place ({', '.join(report.linked[step.id])}), and read working "
+                f"files in place of pins, so it is not a build to snapshot. For other pipelines and the catalog: "
+                f"delete that file, `chartbook pin --update{_in_its_folder(step.directory)}`, build again, then "
+                f"commit and `chartbook snapshot{_in_its_folder(step.directory)}`."
+            )
             continue
         click.echo(
             f"  For other pipelines and the catalog: commit, then `chartbook snapshot{_in_its_folder(step.directory)}`."

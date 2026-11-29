@@ -144,7 +144,7 @@ def test_a_link_is_written_with_forward_slashes(tmp_path):
     upstream = pipeline(tmp_path)
     consumer = tmp_path / "work" / "consumer"
     consumer.mkdir(parents=True)
-    (consumer / "chartbook.toml").write_text('[project]\nid="acme/consumer"\n')
+    (consumer / "chartbook.toml").write_text('[project]\nid="acme/consumer"\n[dependencies]\n"acme/upstream"={}\n')
     links.add(consumer, "acme/upstream", upstream)
     assert (consumer / links.NAME).read_text(encoding="utf-8").strip() == '"acme/upstream" = "../../upstream"'
     assert links.read(consumer) == {"acme/upstream": upstream.resolve()}
@@ -155,7 +155,7 @@ def test_a_link_to_another_drive_is_written_whole(tmp_path, monkeypatch):
     upstream = pipeline(tmp_path)
     consumer = tmp_path / "consumer"
     consumer.mkdir()
-    (consumer / "chartbook.toml").write_text('[project]\nid="acme/consumer"\n')
+    (consumer / "chartbook.toml").write_text('[project]\nid="acme/consumer"\n[dependencies]\n"acme/upstream"={}\n')
 
     def across_drives(path, start=None):
         raise ValueError("path is on mount 'D:', start on mount 'C:'")
