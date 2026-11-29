@@ -41,6 +41,11 @@ Stopped part way (Ctrl-C, a kill), it left a cut-off file, or some of a folder's
 - **Two dataframes (or charts, notebooks, notes, models, files) in one `chartbook.toml` whose names differ only in letter case are refused,** naming both. On macOS and Windows they were one file in a snapshot and one page in a site: the snapshot failed with a message of the store's insides, and the site kept one of the two without a word. A snapshot already in a store with such a pair is read and built as before, with a warning.
 - `1 row before` and `1 more period`, where it said `1 rows` and `1 more periods`.
 
+### Fixed — reads that gave other bytes than the pin's, without a word
+
+- **`chartbook lineage --rehash` hashes the copy of each pinned file that a read opens:** each snapshot's own file, under the asset's own name. It passed when any intact copy of the same bytes was in the pipeline, an older snapshot's or a twin asset's in the same snapshot, while `data.load` returned the damaged bytes.
+- **A copy of a pipeline's repository that names an ID of its own in `[project] id` no longer takes the original's snapshots for its own.** A dependency on it was pinned to the original's snapshot and read the original's data, and `models.versions` in it listed the original's models. `chartbook pin` now says it has no snapshot yet and names `chartbook snapshot` in that folder, and reads say the same. A worktree whose ID comes of its folder's name (no remote, no `[project] id`) still reads its repository's snapshots.
+
 ### Fixed — the catalog and a pipeline's site
 
 - **A pipeline whose newest snapshot has no index no longer looks empty.** Where `chartbook snapshot` said `index not recorded`, or a synced folder had not brought the index yet, the catalog and `chartbook ls` said each asset was "not in its pipeline's newest snapshot" while `chartbook pin --update` took it from that snapshot. They now say that the index is missing, list the assets by ID, and show each from the newest snapshot that describes it.
