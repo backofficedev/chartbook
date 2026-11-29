@@ -858,4 +858,4 @@ chartbook validates the manifest when running commands. Common errors:
 - Explicit `type` contradicting the file's structure
 - Referenced files that don't exist (run `chartbook run --check`, or `chartbook docs build`)
 
-Warnings (unknown `[project]` keys, missing policy-required fields) appear during `chartbook docs build` and on the catalog's diagnostics page. `chartbook run --check` turns missing required fields, missing files that are kept in the repository (a write-up, a note, the README) and expiring licenses into a nonzero exit code for CI.
+Warnings (unknown `[project]` keys, missing policy-required fields) appear during `chartbook docs build` and on the catalog's diagnostics page. `chartbook run --check` turns missing required fields, a `[project]` name, maintainer or copyright that the site's configuration does not take, missing files that are kept in the repository (a write-up, a note, the README) and expiring licenses into a nonzero exit code for CI.

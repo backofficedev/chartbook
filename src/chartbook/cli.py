@@ -1295,9 +1295,10 @@ def _check_pipeline(project_dir, within_days, policy_path):
     """What `chartbook run --check` does: check a pipeline's manifest and folder, and exit nonzero on any problem.
 
     Nothing is run, pinned or built, and no data file is opened but to read
-    a parquet file's own description of its columns. Four things are
+    a parquet file's own description of its columns. Five things are
     reported, each naming the chartbook.toml and field to edit: fields the
-    policy requires that are missing or empty; declared paths kept in the
+    policy requires that are missing or empty; a [project] name, maintainer
+    or copyright that `chartbook docs build` would stop on; declared paths kept in the
     repository (a write-up, a note, the README) that point at no file;
     pipelines in [dependencies] that cannot be found where they are said
     to be, and training data they do not declare; and dataframe licenses
@@ -3919,13 +3920,14 @@ def run_command(script, project_dir, force, make_snapshot, frozen, remake, upstr
 
     --check runs nothing. It checks the manifest and the folder, in
     seconds, and exits 1 on any problem: a field the policy requires that
-    is missing, a write-up or a note that is not there, a dependency that
-    cannot be found, a license that has expired or will within --within
-    days. An output that is not built is listed and is no problem, since a
-    checkout that has not been built is no mistake. For CI: what a run
-    checks of its own build, a run checks; this asks for more (a policy,
-    a license's date) and builds nothing. Whether what is pinned is in the
-    store is `chartbook pin --check`.
+    is missing, a write-up or a note that is not there, a project name the
+    site does not take, a dependency that cannot be found, a license that
+    has expired or will within --within days. An output that is not built
+    is listed and is no problem, since a checkout that has not been built
+    is no mistake. For CI: what a run checks of its own build, a run
+    checks; this asks for more (a policy, a license's date) and builds
+    nothing. Whether what is pinned is in the store is `chartbook pin
+    --check`.
 
     --frozen pins nothing, and writes nothing before
     the build but, where the store can be written, its note that this

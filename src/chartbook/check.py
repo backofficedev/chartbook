@@ -1137,6 +1137,64 @@ def check_build_tool(manifest: dict, base_dir: Path) -> list[Problem]:
     return problems
 
 
+#: The keys of ``[project]`` that are written into the site's configuration, in the order they are checked.
+SITE_TEXT_KEYS = ("name", "maintainer", "copyright")
+
+
+def site_text_refused(project: dict) -> list:
+    """The ``[project]`` values the site's configuration does not take: each key, with the error `chartbook docs build` stops on.
+
+    ``name``, ``maintainer`` and ``copyright`` are written into the site's
+    configuration, and the docs build validates them first
+    (:func:`chartbook.conf_validation.validate_conf_py_values`). That
+    function is asked here, one key at a time, so that every one of them
+    is named, and so that what is said is the rule the build applies,
+    whatever it becomes. A key that is not there, or not a string (which
+    loading the manifest refuses), is passed over.
+
+    :param project: A ``[project]`` table, or values that are to become one.
+    :returns: ``[(key, ValidationError), ...]``; empty when the build would take them all.
+    """
+    from chartbook.conf_validation import validate_conf_py_values
+    from chartbook.errors import ValidationError
+
+    refused = []
+    for key in SITE_TEXT_KEYS:
+        value = project.get(key)
+        if not isinstance(value, str) or not value:
+            continue
+        try:
+            validate_conf_py_values({"project": {key: value}}, "pipeline")
+        except ValidationError as error:
+            refused.append((key, error))
+    return refused
+
+
+def check_site_text(manifest: dict, base_dir: Path) -> list[Problem]:
+    """Report a ``[project]`` name, maintainer or copyright that `chartbook docs build` stops on.
+
+    The check said OK of a manifest whose name held a parenthesis, and the
+    build then stopped on it: for a project `chartbook init` had just made,
+    at its first command. What is said is the build's own error and hint
+    (:func:`site_text_refused`).
+    """
+    problems = []
+    for pipeline_id in _working_pipeline_ids(manifest):
+        pipeline_manifest = get_pipeline_manifest(manifest, pipeline_id)
+        project = pipeline_manifest.get("project")
+        for key, error in site_text_refused(project if isinstance(project, dict) else {}):
+            hint = f" {error.hint}" if error.hint else ""
+            problems.append(
+                Problem(
+                    _manifest_file(manifest, pipeline_id, base_dir),
+                    "project",
+                    key,
+                    f"{project[key]!r}: {error}, and `chartbook docs build` stops on it.{hint}",
+                )
+            )
+    return problems
+
+
 def check_ids(manifest: dict, base_dir: Path) -> list[Problem]:
     """Warn where a pipeline is named by an ID its folder no longer gives itself, or will be named by another repository's.
 
@@ -1670,6 +1728,7 @@ def run_checks(
         *check_dependency_cycles(manifest, base_dir),
         *check_ids(manifest, base_dir),
         *check_build_tool(manifest, base_dir),
+        *check_site_text(manifest, base_dir),
         *check_model_metrics(manifest, base_dir),
         *check_model_lineage(manifest, base_dir),
         *check_model_labels(manifest, base_dir),

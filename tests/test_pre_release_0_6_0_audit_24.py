@@ -300,3 +300,82 @@ class TestAudit24AFileAsAnEditorSavedIt:
         with pytest.raises(lock.LockError, match="chartbook.lock is not UTF-8 text .* Save it as UTF-8") as refused:
             lock.read_lock(folder)
         assert "Cannot read" not in str(refused.value)  # the file is named once
+
+
+def _hint_of(value: str) -> str:
+    """The hint `chartbook docs build` gives for a [project] name it refuses, whatever the rule says today."""
+    from chartbook.conf_validation import validate_conf_py_values
+    from chartbook.errors import ValidationError
+
+    with pytest.raises(ValidationError) as refused:
+        validate_conf_py_values({"project": {"name": value}}, "pipeline")
+    return refused.value.hint
+
+
+class TestAudit24ANameTheSiteDoesNotTake:
+    """`chartbook init` made a project whose own `docs build` stopped on its name, and `run --check` said OK of it."""
+
+    REFUSED = "Fixed Income [Repo]; Study"  # a bracket and a semicolon: no rule for a line of Python takes them
+
+    def test_init_refuses_a_project_name_the_site_would_refuse_and_writes_nothing(self, tmp_path):
+        from chartbook import scaffold
+
+        with pytest.raises(scaffold.ScaffoldError) as refused:
+            scaffold.render(tmp_path, no_input=True, answers={"project_name": self.REFUSED, "project_slug": "repo_study"})
+        said = str(refused.value)
+        assert said.startswith(f"The project name {self.REFUSED!r} cannot be used: ")
+        assert _hint_of(self.REFUSED) in said  # the build's own hint
+        assert said.endswith("Nothing was created. Run `chartbook init` again and give another at the first question.")
+        assert list(tmp_path.iterdir()) == []
+
+    def test_init_refuses_an_authors_name_the_same_way(self, tmp_path):
+        from chartbook import scaffold
+
+        with pytest.raises(scaffold.ScaffoldError) as refused:
+            scaffold.render(tmp_path, no_input=True, answers={"project_name": "Rates Study", "author_name": "Jane Doe [Chicago];"})
+        said = str(refused.value)
+        assert said.startswith("The name 'Jane Doe [Chicago];' cannot be used: ") and said.endswith("at the fourth question.")
+        assert list(tmp_path.iterdir()) == []
+
+    def test_the_questions_named_are_the_templates(self):
+        import json
+
+        from chartbook import scaffold
+
+        asked = list(json.loads((scaffold.find_template() / "cookiecutter.json").read_text(encoding="utf-8")))
+        nth = {"first": 0, "second": 1, "third": 2, "fourth": 3}
+        for answer, _, _, question in scaffold.SITE_TEXT_ANSWERS:
+            assert asked.index(answer) == nth[question]
+
+    def test_the_command_says_it_in_one_error_and_exits_1(self, tmp_path, monkeypatch):
+        monkeypatch.chdir(tmp_path)
+        result = CliRunner().invoke(main, ["init"], input=f"{self.REFUSED}\nrepo_study\n" + "\n" * 17)
+        assert result.exit_code == 1, result.output
+        assert f"Error: The project name {self.REFUSED!r} cannot be used: " in result.output
+        assert "If the folder name was refused" not in result.output and "Traceback" not in result.output
+        assert list(tmp_path.iterdir()) == []
+
+    def test_a_name_the_site_takes_makes_a_project_whose_check_says_ok(self, tmp_path, monkeypatch):
+        from chartbook import scaffold
+
+        project = scaffold.render(tmp_path, no_input=True, answers={"project_name": "Zinsen für Österreich", "project_slug": "zinsen"}).project_dir
+        monkeypatch.chdir(project)
+        checked = CliRunner().invoke(main, ["run", "--check"])
+        assert checked.exit_code == 0 and "chartbook.toml: OK" in checked.output, checked.output
+
+    def test_the_check_reports_a_name_and_a_maintainer_that_docs_build_stops_on(self, tmp_path, monkeypatch):
+        folder = _pipeline(
+            tmp_path / "saved",
+            PLAIN.replace('name = "Saved"', f'name = "{self.REFUSED}"\nmaintainer = "Jane Doe [Chicago];"').encode("utf-8"),
+        )
+        monkeypatch.chdir(folder)
+        checked = CliRunner().invoke(main, ["run", "--check"])
+        assert checked.exit_code == 1 and "chartbook.toml: OK" not in checked.output, checked.output
+        lines = checked.output.splitlines()
+        named = [line for line in lines if line.startswith("chartbook.toml: [project] name: ")]
+        assert len(named) == 1 and repr(self.REFUSED) in named[0] and "`chartbook docs build` stops on it" in named[0], checked.output
+        assert _hint_of(self.REFUSED) in named[0]
+        assert any(line.startswith("chartbook.toml: [project] maintainer: 'Jane Doe [Chicago];'") for line in lines), checked.output
+        # ...as the build then does
+        built = CliRunner().invoke(main, ["docs", "build"])
+        assert built.exit_code == 1 and "project.name" in built.output, built.output
