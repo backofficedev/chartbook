@@ -338,3 +338,56 @@ class TestAnUpdateWhileTheStoreHoldingEverySnapshotIsAway:
         assert "the store default could not be reached, and none of the stores that could has a snapshot of acme/proda" in said
         assert "nothing to put it back from" not in said
         assert (consumer / "chartbook.lock").read_bytes() == before
+
+
+class TestTheFirstStoreAway:
+    """The catalog's first store, its folder missing where this machine has seen it: warned of and passed over, never read as empty."""
+
+    def _away(self, two_stores):
+        local = two_stores["local"]
+        from chartbook import multi_store
+
+        multi_store._remember(local.root)  # this machine has seen it, as any command that read it notes
+        local.root.rename(local.root.with_name("local.away"))
+        return local
+
+    def test_what_reads_the_stores_warns_and_passes_it_over(self, two_stores, monkeypatch):
+        from chartbook.multi_store import Stores
+
+        local = self._away(two_stores)
+        try:
+            stores = Stores.configured()
+            with pytest.warns(UserWarning, match=r"Store 'default' is unreachable: its folder, .* is not there"):
+                names = [entry.name for entry in stores._available()]
+        finally:
+            local.root.with_name("local.away").rename(local.root)
+        assert names == ["team"]
+
+    def test_gc_skips_it_and_plans_nothing_there(self, two_stores, monkeypatch):
+        local = self._away(two_stores)
+        try:
+            result = _run("store", "gc", "--dry-run")
+            alone = _run("store", "gc", "--dry-run", "--store", "default")
+        finally:
+            local.root.with_name("local.away").rename(local.root)
+        assert result.exit_code == 0, result.output
+        assert "Skipping store default: unreachable" in result.output
+        assert "Store default:" not in result.output
+        assert "Store team:" in result.output
+        assert alone.exit_code != 0
+        assert "Store 'default' is unreachable" in alone.output
+        assert not local.root.with_name("local.away").exists() and local.root.is_dir()
+
+    def test_a_new_first_store_is_no_store_away(self, tmp_path, monkeypatch):
+        """Never seen, nothing sent to it, its parent there: a store yet to be made, as before."""
+        from tests.test_pre_release_0_6_0_audit_19 import _catalog
+
+        team = tmp_path / "team"
+        team.mkdir()
+        _catalog(tmp_path, monkeypatch, {"default": {"url": str(tmp_path / "local")}, "team": {"url": str(team)}})
+        from chartbook.multi_store import Stores
+
+        assert [entry.name for entry in Stores.configured()._available()] == ["default", "team"]
+        gc = _run("store", "gc", "--dry-run")
+        assert "Skipping store default" not in gc.output
+        assert "Store default:" in gc.output

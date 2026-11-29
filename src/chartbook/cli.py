@@ -7306,11 +7306,15 @@ def _store_selection(command, all_stores=False):
                     click.echo(f"Skipping store {entry.name}: read-only")
                     continue
                 raise click.ClickException(f"Store {entry.name!r} is read-only")
-            if not entry.reachable:
+            if entry.away:
+                # Unreachable, or the catalog's first store with its folder missing where a store was (a drive that
+                # is not mounted): it holds nothing that can be read, and is never taken for an empty store
+                from chartbook.multi_store import away_said
+
                 if all_stores and not scoped and entry is not holding_note:
-                    click.echo(f"Skipping store {entry.name}: unreachable")
+                    click.echo(f"Skipping store {entry.name}: unreachable" + ("" if not entry.reachable else f" ({entry.store} is not there)"))
                     continue
-                raise click.ClickException(f"Store {entry.name!r} is unreachable")
+                raise click.ClickException(away_said(entry))
             if len(configured.entries) > 1:
                 click.echo(f"Store {entry.name}: {entry.store}")
             token = selected_store.set(entry.store)

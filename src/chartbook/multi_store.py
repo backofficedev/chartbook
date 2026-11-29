@@ -73,6 +73,16 @@ def seen_and_missing(store) -> bool:
     return isinstance(store, FolderStore) and not store.root.is_dir() and _seen_here(store.root)
 
 
+def away_said(entry) -> str:
+    """A store that is away (:attr:`NamedStore.away`), as a warning or a refusal says it: unreachable, and, for the catalog's first store whose folder is missing, that the folder is not there."""
+    if not entry.reachable:
+        return f"Store {entry.name!r} is unreachable: {entry.store}"
+    return (
+        f"Store {entry.name!r} is unreachable: its folder, {entry.store}, is not there (a drive that is not "
+        f"mounted, a sync not started)"
+    )
+
+
 def seen_and_missing_said(name, store) -> str:
     """Why nothing is written to a store whose folder is missing where this machine has seen one (:func:`seen_and_missing`), and what to do."""
     named = f"The store {name!r} ({store})" if name else f"The store at {store}"
@@ -352,12 +362,14 @@ class Stores:
         return [e.store for e in chosen]
 
     def _available(self):
+        # A store that is away is not read as empty: the catalog's first store with its folder missing where a
+        # store was (a drive that is not mounted) is warned of and passed over as an unreachable one is
         for entry in self.entries:
-            if entry.reachable:
+            if not entry.away:
                 yield entry
             elif entry.name not in self._warned:
                 self._warned.add(entry.name)
-                warnings.warn(f"Store {entry.name!r} is unreachable: {entry.store}", stacklevel=3)
+                warnings.warn(away_said(entry), stacklevel=3)
 
     def not_reached(self):
         """The names of the catalog's stores that are away now (:attr:`NamedStore.away`): a folder that is not there (a drive that is not mounted), the first store's among them where it is no store yet to be made, or a store that failed when it was last asked."""
