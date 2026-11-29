@@ -389,6 +389,8 @@ The catalog reads snapshots from its stores. It runs no member code and needs no
 
 **What the site shows.** Each pipeline as its newest snapshot records it. The page of a dataframe, a chart, a model or a files asset is the whole page, in the catalog's own site and found by its search: the description, the write-up, the columns and first rows (or the chart, the scores, the files), the provenance panel, the asset's manifest and its pipeline's. A write-up is someone else's Markdown, from a store others may write to, so it is shown with its headings, lists, tables and code, and with nothing a site tool would act on: no raw HTML, no directive, no picture, and a link only to a plain web address. Under it, **History** lists the snapshots in which that asset changed, newest first, with its rows, its last date and its size then; a later snapshot that left it as it was is counted on that line and has no line of its own. The Versions page lists every snapshot the same way, with the ones that changed nothing on the line of the one they match.
 
+**A newest snapshot with no index.** A snapshot is made without an index where a site's build would refuse its manifest (`chartbook snapshot` says `index not recorded`, and why), and an index in a synced folder may not have arrived yet. The pipeline's page then says so; each asset's page says that the newest snapshot holds the asset, and which earlier snapshot the page shows it from; its History line of that snapshot gives the rows and size the snapshot's own record has, and says the index is missing. An asset is called "not in its pipeline's newest snapshot" only when that snapshot's own record does not list it.
+
 **Which snapshots have a site of their own.** A pipeline's newest snapshot; any that a pipeline of the catalog pins, or that a model of the catalog was trained from; and any that a git tag names. Each is the pipeline's own site as it was then, with its notebooks and its own pages, under `versions/`, and every page of it has a line at the top that leads back to the catalog's page of the same thing. Every other snapshot is listed with no link. `--all-versions` renders a site for every snapshot, in that build: the next build without it takes them out again. Each site is built once on a machine and kept, so the option costs a build per snapshot the first time and a copy after that.
 
 After the build, one line on stderr says what `chartbook store gc` would clear, if anything: snapshots older than seven days that are neither pinned nor the newest of their pipeline, and how much their removal would free. Nothing is removed unless you ask: `--gc` runs gc then, as `chartbook store gc --yes` would, and `--no-gc-reminder` silences the line. The line goes by the snapshots' records and looks at no file of theirs, so it may count a snapshot that `chartbook store gc` holds back because a snapshot of its pipeline that stays has lost a file; `chartbook store gc --dry-run` looks, and says exactly what would go. With `--gc`, something gc could not remove (another user's, in a store users share) exits `1` after the site was built, as `store gc` itself does.
@@ -451,7 +453,7 @@ Catalog: /data/my-catalog/chartbook.toml
   [chart] acme/yield_curve:chart/yield_spread: Yield Spread Chart
 ```
 
-Each asset is written as its reference, `pipeline:name`. A pipeline the catalog shows from the store alone is listed as store only, with the dataframes and charts its newest snapshot lists.
+Each asset is written as its reference, `pipeline:name`. A pipeline the catalog shows from the store alone is listed as store only, with the dataframes and charts its newest snapshot lists. Where that snapshot has no index (`chartbook snapshot` said `index not recorded`, or a synced folder has not delivered it), its assets are listed all the same, by ID and with no names, from the snapshot's own record, and a note on stderr says so.
 
 `--json` prints the listing as JSON, for a script or an agent: a list with one record per pipeline and per asset, of every kind (models, files assets, notes and notebooks too, which the tree leaves out), none cut off. Each record has `kind` (`pipeline`, `dataframe`, `chart`, `model`, `file`, `note`, `notebook`), `id`, `name` and `description`, and an asset's has its `pipeline`. The `id` is what {ref}`chartbook get-docs <chartbook-get-docs>` and `data.load` take. Each listing takes `--json` as well, and `chartbook ls --json charts` is `chartbook ls charts --json`.
 
@@ -658,6 +660,8 @@ A pipeline that depends on this one gets it with `chartbook pin --update`.
 ```
 
 A snapshot made by an earlier ChartBook carries neither; making one again at the same commit adds them, even when the bytes have not changed.
+
+A snapshot with no index still holds every asset its record lists, and `chartbook pin --update` takes them from it. So a catalog and `chartbook ls` never say its assets are gone: they say that the newest snapshot's index was not recorded (or cannot be read here now, as while a synced folder has not delivered it), list its assets by ID, and show each asset's page as the newest snapshot whose index describes it records it.
 
 (run-then-snapshot)=
 (snapshot-held-against-a-run)=

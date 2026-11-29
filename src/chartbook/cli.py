@@ -1779,6 +1779,28 @@ def _newest_stored(manifest):
     return store, newest
 
 
+def _say_no_index(pipeline_id, taken, store) -> None:
+    """Say, on stderr, that a pipeline's newest snapshot has no index that can be read, and what the listing gives of it then.
+
+    Its assets are listed all the same, from the snapshot's own record,
+    which has their IDs and no names: a snapshot with no index still holds
+    what it holds, and a listing that left them out said they were gone.
+    """
+    from chartbook import snapshot
+
+    if taken is None:
+        return
+    why = snapshot.stored_index(taken, store)[1]
+    if why:
+        made = f"{taken.made_at[:10]} {taken.made_at[11:16]} UTC"
+        click.echo(
+            f"Note: the index of the newest snapshot of {pipeline_id} ({taken.commit[:7]}, made {made}) {why}, so its "
+            f"assets are listed by ID, with no names or descriptions. `chartbook run --check` in the pipeline's folder "
+            f"says what keeps an index from being recorded.",
+            err=True,
+        )
+
+
 def _from_the_store(manifest, kinds=("Dataframe", "Chart")):
     """The dataframes and charts of each pipeline a catalog names with no folder here, by pipeline ID.
 
@@ -1794,6 +1816,7 @@ def _from_the_store(manifest, kinds=("Dataframe", "Chart")):
     store, newest = _newest_stored(manifest)
     listed = {}
     for pipeline_id, taken in newest.items():
+        _say_no_index(pipeline_id, taken, store)
         assets = snapshot.stored_assets(taken, store) if taken is not None else []
         shown = sorted((a for a in assets if a["kind"] in kinds), key=lambda a: (kinds.index(a["kind"]), a["id"]))
         rows = [(a["kind"], a["id"], a["name"] or "Unknown") for a in shown]
@@ -1841,6 +1864,7 @@ def _ls_records(manifest, kinds=None):
                 declared(pipeline_id, manifest["pipelines"][pipeline_id])
                 continue
             taken = newest[pipeline_id]
+            _say_no_index(pipeline_id, taken, store)
             own = snapshot.stored_pipeline_record(taken, store) if taken is not None else {}
             records.append({
                 "kind": "pipeline", "id": pipeline_id,

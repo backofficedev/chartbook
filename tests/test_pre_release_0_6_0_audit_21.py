@@ -273,3 +273,132 @@ class TestAudit21PublishNeverStagesOverTheProject:
         (public / "LICENSE").write_text("MIT\n", encoding="utf-8", newline="\n")
         publish_pipeline(publish_dir=public, base_dir=project)
         assert (public / "LICENSE").is_file() and (public / "chartbook.toml").is_file()
+
+
+def _a_newest_snapshot_with_no_index(tmp_path, monkeypatch, keep=lambda name: True):
+    """A pipeline with a snapshot, and a newer one with no index whose own record lists the assets *keep* takes; the catalog over them."""
+    import dataclasses
+
+    from chartbook import snapshot
+    from chartbook.store import FolderStore
+    from tests.test_several_stores import configure, pipeline
+
+    folder = pipeline(tmp_path)
+    store = FolderStore(tmp_path / "store")
+    first = snapshot.make(folder, store, made_at="2026-01-01T00:00:00Z").snapshot
+    later = dataclasses.replace(
+        first, made_at="2026-01-02T00:00:00Z", index=None, path=None,
+        assets={name: record for name, record in first.assets.items() if keep(name)},
+    )
+    snapshot._write(later, store)
+    return configure(tmp_path, monkeypatch, {"mine": {"url": str(store)}}), first, later
+
+
+class TestAudit21ANewestSnapshotWithNoIndexHoldsWhatItHolds:
+    """`chartbook snapshot` makes a snapshot without an index where a site's build would refuse the manifest."""
+
+    def test_the_index_says_which_snapshot_has_no_index_and_never_that_its_assets_are_gone(self, tmp_path, monkeypatch):
+        from chartbook import index, snapshot
+        from chartbook.manifest import load_manifest
+
+        path, first, later = _a_newest_snapshot_with_no_index(tmp_path, monkeypatch)
+        built = index.build_index(load_manifest(path.parent))
+        own = next(r for r in built["records"] if r["kind"] == "Pipeline")
+        assert own["snapshots"][0]["no_index"] == snapshot.INDEX_NOT_RECORDED and "no_index" not in own["snapshots"][1]
+        # Its assets, from the snapshot's own record
+        assert {"acme/upstream:dataframe_0", "acme/upstream:chart/chart_0_0"} <= set(own["assets"])
+        for kind in ("Dataframe", "Chart"):
+            record = next(r for r in built["records"] if r["kind"] == kind)
+            assert record["current"] is True
+            newest, before = record["snapshots"]
+            assert newest["present"] is True and newest["no_index"] == snapshot.INDEX_NOT_RECORDED
+            assert newest["content_hash"] == before["content_hash"] and "changed" not in newest
+            assert record["shown_from"] == {"commit": first.commit, "made_at": first.made_at}
+
+    @pytest.mark.parametrize("writer", ["sphinx", "mkdocs"])
+    def test_the_pages_say_the_index_is_missing(self, tmp_path, monkeypatch, writer):
+        import html
+
+        from chartbook import index
+        from chartbook.manifest import load_manifest
+        from chartbook.writers.mkdocs import MkDocsWriter
+        from chartbook.writers.sphinx import SphinxWriter
+
+        path, first, later = _a_newest_snapshot_with_no_index(tmp_path, monkeypatch)
+        built = index.build_index(load_manifest(path.parent))
+        made = (MkDocsWriter if writer == "mkdocs" else SphinxWriter)(built, theme="catalog")
+        record = next(r for r in built["records"] if r["kind"] == "Dataframe")
+        page = html.unescape(made.page(record))
+        assert "is not in its pipeline’s newest snapshot" not in page and "not in the snapshot" not in page
+        assert "holds this dataframe, and that snapshot’s index was not recorded when the snapshot was made" in page
+        assert "The page shows it as the newest snapshot whose index describes it records it" in page
+        history = [line for line in page.split("## History", 1)[1].splitlines() if line.startswith("- ")]
+        assert len(history) == 2 and "its snapshot’s index was not recorded when the snapshot was made" in history[0]
+        assert "the first snapshot with it" in history[1]
+        own = next(r for r in built["records"] if r["kind"] == "Pipeline")
+        pipeline_page = html.unescape(made.pipeline_page(own["id"]))
+        assert "That snapshot’s index was not recorded when the snapshot was made" in pipeline_page
+        assert "What its newest snapshot holds" in pipeline_page and "acme/upstream:dataframe_0" in pipeline_page
+        # And the lists of the catalog have it: it is in the newest snapshot
+        assert "acme--upstream/dataframe_0" in made.catalog_page("cb/dataframes.md")
+        assert "its index was not recorded when the snapshot was made" in html.unescape(made.catalog_page("cb/versions.md"))
+
+    def test_an_asset_the_newest_snapshots_own_record_does_not_list_is_gone(self, tmp_path, monkeypatch):
+        import html
+
+        from chartbook import index
+        from chartbook.manifest import load_manifest
+        from chartbook.writers.sphinx import SphinxWriter
+
+        path, first, later = _a_newest_snapshot_with_no_index(tmp_path, monkeypatch, keep=lambda name: not name.startswith("chart/"))
+        built = index.build_index(load_manifest(path.parent))
+        chart = next(r for r in built["records"] if r["kind"] == "Chart")
+        assert chart["current"] is False and chart["snapshots"][0]["present"] is False and "no_index" not in chart["snapshots"][0]
+        page = html.unescape(SphinxWriter(built, theme="catalog").page(chart))
+        assert "**This chart is not in its pipeline’s newest snapshot.**" in page and "not in the snapshot" in page
+        assert next(r for r in built["records"] if r["kind"] == "Dataframe")["current"] is True
+
+    def test_an_index_that_cannot_be_read_is_said_to_be_that(self, tmp_path, monkeypatch):
+        import os
+        import stat
+
+        from chartbook import index, snapshot
+        from chartbook.manifest import load_manifest
+        from chartbook.store import FolderStore
+        from tests.test_model_versions import _git
+        from tests.test_several_stores import configure, pipeline
+
+        folder = pipeline(tmp_path)
+        store = FolderStore(tmp_path / "store")
+        snapshot.make(folder, store, made_at="2026-01-01T00:00:00Z")
+        # A commit that changes the README, so that the second index is a file of its own in the store
+        (folder / "README.md").write_text("# Upstream\n\nSaid differently.\n", encoding="utf-8", newline="\n")
+        _git(folder, "commit", "--quiet", "-am", "Another README")
+        second = snapshot.make(folder, store, made_at="2026-01-02T00:00:00Z", complete=True).snapshot
+        assert snapshot.stored_index(second, store)[1] == ""
+        # As in a synced folder that has delivered the record and not yet the whole index
+        held = store.files(second.index["content_hash"], second.pipeline, name="index.json", snapshot=(second.commit, second.made_at)).one.location
+        os.chmod(held, stat.S_IWRITE | stat.S_IREAD)
+        held.write_text(held.read_text(encoding="utf-8")[:200], encoding="utf-8")
+        assert snapshot.stored_index(second, store) == ([], snapshot.INDEX_NOT_READ)
+        path = configure(tmp_path, monkeypatch, {"mine": {"url": str(store)}})
+        built = index.build_index(load_manifest(path.parent))
+        record = next(r for r in built["records"] if r["kind"] == "Dataframe")
+        assert record["current"] is True and record["snapshots"][0]["no_index"] == snapshot.INDEX_NOT_READ
+
+    def test_ls_lists_its_assets_and_says_so(self, tmp_path, monkeypatch):
+        _a_newest_snapshot_with_no_index(tmp_path, monkeypatch)
+        result = CliRunner().invoke(main, ["ls"])
+        assert result.exit_code == 0, result.output
+        assert "[dataframe] acme/upstream:dataframe_0" in result.output and "[chart] acme/upstream:chart/chart_0_0" in result.output
+        note = " ".join(result.output.split())
+        assert "Note: the index of the newest snapshot of acme/upstream" in note
+        assert "was not recorded when the snapshot was made, so its assets are listed by ID" in note
+        try:
+            apart = CliRunner(mix_stderr=False)
+        except TypeError:  # click 8.2 and later keep stderr apart always
+            apart = CliRunner()
+        listed = apart.invoke(main, ["ls", "--json"])
+        assert listed.exit_code == 0, listed.output
+        assert {"acme/upstream:dataframe_0", "acme/upstream:chart/chart_0_0"} <= {r["id"] for r in json.loads(listed.stdout)}
+        assert "Note: the index of the newest snapshot" in listed.stderr
