@@ -855,8 +855,8 @@ class TestThePromise:
         real = snapshot.to_be_kept
         decided = []
 
-        def deciding(store, taken, complete=False, now=None):
-            kept = real(store, taken, complete, now)
+        def deciding(store, taken, complete=False, now=None, **more):
+            kept = real(store, taken, complete, now, **more)
             if kept.increment:
                 damage(store.root / "snapshots" / "acme+rates" / kept.builds_on)
                 store_module._found_whole.clear()
@@ -1174,9 +1174,9 @@ class TestSeveralStores:
         asked = []
         real = snapshot.to_be_kept
 
-        def watching(store, taken, complete=False, now=None):
+        def watching(store, taken, complete=False, now=None, **more):
             asked.append(store.root.name)
-            return real(store, taken, complete, now)
+            return real(store, taken, complete, now, **more)
 
         monkeypatch.setattr(snapshot, "to_be_kept", watching)
         snapshot.make(rates, store=two(), store_names=["here", "there"], made_at=_at(0))
