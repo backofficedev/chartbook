@@ -80,22 +80,90 @@ class TestTheSnapshotWritesTablesOut:
         # Nothing changed: the next snapshot is the same one
         assert snapshot.make(rates).made is False
 
-    def test_a_table_the_machine_cannot_read_is_recorded_as_not_built(self, work):
+    def test_a_table_that_is_not_written_out_by_design_is_recorded_as_not_built(self, work):
+        """One in memory, or one whose DuckDB file is not there: not built, as a file that is not there is."""
         rates, _ = work
         import tomli
 
         config = tomli.loads((rates / "chartbook.toml").read_text(encoding="utf-8"))
         config["sources"]["memory"] = {"backend": "duckdb", "url": "duckdb:///:memory:"}
-        config["dataframes"]["gone"] = {"source": "local", "table": "nope", "docs": "Not there."}
+        config["sources"]["later"] = {"backend": "duckdb", "url": "duckdb:///./_data/later.duckdb"}
         config["dataframes"]["fleeting"] = {"source": "memory", "table": "t", "docs": "In memory."}
+        config["dataframes"]["unbuilt"] = {"source": "later", "table": "t", "docs": "Its file is not built yet."}
         (rates / "chartbook.toml").write_text(tomli_w.dumps(config), encoding="utf-8", newline="\n")
         _commit(rates.parent)
         report = snapshot.make(rates)
         reasons = dict(report.not_built)
-        assert "could not be read" in reasons["acme/rates:gone"]
         assert "only a table in a DuckDB file" in reasons["acme/rates:fleeting"]
-        assert "content_hash" not in report.snapshot.assets["gone"]
+        assert "the DuckDB file is not there" in reasons["acme/rates:unbuilt"]
+        assert "content_hash" not in report.snapshot.assets["unbuilt"]
         assert report.snapshot.assets["curve"]["content_hash"]
+
+    @pytest.mark.parametrize(
+        "declared, said",
+        [
+            ({"source": "local", "table": "nope", "docs": "No such table."}, "nope"),
+            ({"source": "local", "query": "selec d from curve", "docs": "A typo."}, "selec"),
+            ({"source": "other", "table": "t", "docs": "In a file no DuckDB here can open."}, "other"),
+        ],
+    )
+    def test_a_snapshot_stops_on_a_table_or_a_query_its_engine_could_not_read(self, work, declared, said):
+        """The maintainer, 2026-11-28, asked whether `chartbook snapshot` should stop when a declared query cannot
+        be read, instead of making a snapshot without it: "Yes". He had met two snapshots of a pipeline made in an
+        environment whose DuckDB could not open the file a newer DuckDB had written: each was made, with one line
+        among others that a dataframe was not built, and the catalog then showed that dataframe with no rows."""
+        import tomli
+
+        rates, _ = work
+        (rates / "_data" / "other.duckdb").write_bytes(b"written by a DuckDB this one cannot read" * 200)
+        config = tomli.loads((rates / "chartbook.toml").read_text(encoding="utf-8"))
+        config["sources"]["other"] = {"backend": "duckdb", "url": "duckdb:///./_data/other.duckdb"}
+        config["dataframes"]["broken"] = declared
+        (rates / "chartbook.toml").write_text(tomli_w.dumps(config), encoding="utf-8", newline="\n")
+        _commit(rates.parent)
+        with pytest.raises(snapshot.SourceNotRead) as stopped:
+            snapshot.make(rates)
+        message = str(stopped.value)
+        assert message.startswith(
+            "acme/rates cannot have a snapshot: a dataframe it declares is in a DuckDB file that is there, and could not be read from it.\n"
+            "  acme/rates:broken: "
+        )
+        assert said in message and "could not be read: " in message
+        assert "Nothing was put in the store." in message and f"({duckdb.__version__})" in message
+        assert "take the dataframe out of chartbook.toml" in message
+        assert [name for name, _ in stopped.value.unread] == ["acme/rates:broken"]
+        # And nothing was: no snapshot, and none of what was put in the one being made
+        store = snapshot.default_store()
+        assert snapshot.readable_snapshots(store) == ([], [])
+        assert not [f for f in Path(store.root).rglob("*.parquet")]
+        # With the dataframe put right, or taken out, the snapshot is made
+        del config["dataframes"]["broken"]
+        (rates / "chartbook.toml").write_text(tomli_w.dumps(config), encoding="utf-8", newline="\n")
+        _commit(rates.parent)
+        assert snapshot.make(rates).made is True
+
+    def test_the_command_says_so_and_as_is_does_not_pass_it_over(self, work, monkeypatch):
+        """`--as-is` takes what is on disk as it is: a table that cannot be read from a file that is there is not that."""
+        import tomli
+
+        rates, _ = work
+        config = tomli.loads((rates / "chartbook.toml").read_text(encoding="utf-8"))
+        config["dataframes"]["typo"] = {"source": "local", "query": "selec d from curve", "docs": "A typo."}
+        config["dataframes"]["gone"] = {"source": "local", "table": "nope", "docs": "No such table."}
+        (rates / "chartbook.toml").write_text(tomli_w.dumps(config), encoding="utf-8", newline="\n")
+        _commit(rates.parent)
+        monkeypatch.chdir(rates)
+        result = CliRunner().invoke(main, ["snapshot", "--as-is"])
+        assert result.exit_code == 1
+        lines = result.output.splitlines()
+        assert lines[0] == (
+            "Error: acme/rates cannot have a snapshot: 2 dataframes it declares are in a DuckDB file that is there, "
+            "and could not be read from it."
+        )
+        assert lines[1].startswith("  acme/rates:gone: table nope in source 'local': could not be read: ")
+        assert lines[2].startswith("  acme/rates:typo: query in source 'local': could not be read: ")
+        assert "order by all" not in result.output  # the author's own SQL, not ChartBook's sort around it
+        assert "Snapshot made" not in result.output and snapshot.readable_snapshots(snapshot.default_store()) == ([], [])
 
 
 class TestAnotherPipelineReadsThem:
@@ -198,9 +266,11 @@ class TestWhatTheReviewFound:
         held = snapshot.default_store().files(first.snapshot.assets["agg"]["content_hash"], name="agg.parquet").one.location
         assert pl.read_parquet(held)["k"].to_list() == list(range(7))  # sorted on every column
 
-    def test_a_column_polars_cannot_import_does_not_stop_the_snapshot(self, work):
+    def test_a_column_polars_cannot_import_is_said_and_is_no_crash(self, work):
         """Found by a reviewer: an INTERVAL column made Polars panic, which is not an Exception,
-        and the whole snapshot died with it. The table is recorded as not built, with the reason."""
+        and the whole snapshot died with it, in a traceback. It is said, with the reason: since
+        2026-11-28 as what stops the snapshot (a table that is there and could not be read), where
+        it had been recorded as not built."""
         import tomli
 
         rates, _ = work
@@ -211,11 +281,14 @@ class TestWhatTheReviewFound:
         config["dataframes"]["spans"] = {"source": "local", "table": "spans", "docs": "Intervals."}
         (rates / "chartbook.toml").write_text(tomli_w.dumps(config), encoding="utf-8", newline="\n")
         _commit(rates.parent)
-        report = snapshot.make(rates)
-        reasons = dict(report.not_built)
+        with pytest.raises(snapshot.SourceNotRead) as stopped:
+            snapshot.make(rates)
+        reasons = dict(stopped.value.unread)
         assert "acme/rates:spans" in reasons and "could not be read" in reasons["acme/rates:spans"]
-        assert "content_hash" not in report.snapshot.assets["spans"]
-        assert report.snapshot.assets["curve"]["content_hash"]  # the rest is there
+        # What only asks about a folder still has it as a reason, and goes on
+        found = {str(local): reason for local, _, reason in snapshot.materialize_in_source(
+            rates, "acme/rates", tomli.loads((rates / "chartbook.toml").read_text(encoding="utf-8")), snapshot.default_store())}
+        assert "could not be read" in found["spans"] and found["curve"] is None
 
     def test_a_table_that_could_not_be_written_out_says_so_when_read(self, work, monkeypatch):
         """Found by a reviewer: the advice was "build it there", and building cannot help."""
@@ -282,6 +355,8 @@ class TestWhatTheReviewFound:
         config["dataframes"]["typo"] = {"source": "local", "query": "selec d from curve", "docs": "A typo."}
         (rates / "chartbook.toml").write_text(tomli_w.dumps(config), encoding="utf-8", newline="\n")
         _commit(rates.parent)
-        reasons = dict(snapshot.make(rates).not_built)
+        with pytest.raises(snapshot.SourceNotRead) as stopped:
+            snapshot.make(rates)
+        reasons = dict(stopped.value.unread)
         assert "could not be read" in reasons["acme/rates:typo"]
         assert "order by all" not in reasons["acme/rates:typo"]

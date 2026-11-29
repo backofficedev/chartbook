@@ -519,6 +519,18 @@ chartbook snapshot [OPTIONS] [--project-dir PATH] [--deep] [--store NAME] [--com
 
 Declare this pipeline's build ready for the pipelines that depend on it. Every asset the pipeline declares and has built is copied into the store, labelled with the commit the pipeline is at; a dataframe that is a table or a query in a DuckDB file is written out as a parquet file there, so that it can be pinned and read like any other. That is a **snapshot**.
 
+**A table or a query that cannot be read stops the snapshot.** Where the DuckDB file is there and the engine cannot read a table or a query the pipeline declares from it (no such table, SQL that does not parse, a column type that cannot be written out, a file written by a newer DuckDB than this environment's), no snapshot is made and nothing is put in the store, with or without `--as-is`:
+
+```text
+$ chartbook snapshot
+Error: acme/rates cannot have a snapshot: a dataframe it declares is in a DuckDB file that is there, and could not be read from it.
+  acme/rates:slopes: query in source 'local': could not be read: IO Error: Trying to read a database file with version number 69, but we can only read versions between 64 and 68. …
+A snapshot holds a table or a query's rows as a file, and would have none for it: a pipeline that pins it would find nothing to read. Nothing was put in the store.
+If the file was written by another version of DuckDB than this environment's (1.5.6), build and snapshot in one environment. Otherwise put the table or the query right, or take the dataframe out of chartbook.toml. Then build, commit, and snapshot again.
+```
+
+A source whose DuckDB file is not there at all is not built yet, as a file that is not there is, and is listed as such; so is a table in memory or in a warehouse, which a snapshot does not hold.
+
 **You type this when a build is one that others should read.** {ref}`chartbook run <run-makes-no-snapshot>` builds and makes no snapshot, and its last lines name this command. `chartbook snapshot` does not run the build: it takes what is on disk, and {ref}`holds it against what the last run built <snapshot-held-against-a-run>`.
 
 ```console
