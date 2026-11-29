@@ -220,7 +220,7 @@ def _write_sphinx_project(
         site_config = validate_conf_py_values(manifest, pipeline_theme)
     except ValidationError as e:
         # Handle with user-friendly CLI output
-        handle_validation_error(e, config_path=project_dir / "chartbook.toml")
+        handle_validation_error(e, config_path=_manifest_file(project_dir))
 
     # Render conf.py from the package's own template, never from the build
     # tree, where a site page could stand in for it and Sphinx runs conf.py
@@ -281,6 +281,12 @@ def setup(app):
         _chartbook_template_setup(app)
     app.connect("doctree-read", _chartbook_keep_inside, priority=100)
 """
+
+
+def _manifest_file(project_dir) -> Path:
+    """The file a project's ``[project]`` table is in, for an error that names it: a catalog's ``catalog.toml``, else ``chartbook.toml``."""
+    project_dir = Path(project_dir)
+    return project_dir / ("catalog.toml" if (project_dir / "catalog.toml").is_file() else "chartbook.toml")
 
 
 def _not_shown_from_the_index(missing_files: list, project_dir) -> list:
@@ -496,6 +502,13 @@ def generate_docs(
         )
     # Read where a catalog's versions are rendered (_render_versions), whichever way the site is built
     manifest["all_versions"] = bool(all_versions)
+
+    # The site's name, maintainer and copyright line are written into its configuration. One that a
+    # build refuses is said now: a catalog otherwise built the site of every version first
+    try:
+        validate_conf_py_values(manifest, pipeline_theme)
+    except ValidationError as e:
+        handle_validation_error(e, config_path=_manifest_file(project_dir))
 
     # Validate that all source files exist
     from chartbook.config import untrusted_source
@@ -799,7 +812,7 @@ def _generate_docs_mkdocs(
         try:
             site_config = validate_conf_py_values(manifest, pipeline_theme)
         except ValidationError as e:
-            handle_validation_error(e, config_path=project_dir / "chartbook.toml")
+            handle_validation_error(e, config_path=_manifest_file(project_dir))
         writer = mkdocs_writer.MkDocsWriter(built, theme=pipeline_theme, docs_src_dir=temp_docs_src_dir)
         configuration = writer.config(
             site_name=manifest["project"].get("name", ""),

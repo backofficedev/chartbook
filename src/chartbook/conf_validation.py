@@ -61,6 +61,29 @@ class SiteConfig:
         r"^[a-zA-Z0-9\s\-_.,!?&:'\u00C0-\u00FF]+$"
     )
 
+    # What a value may hold besides what the pattern takes: the copyright
+    # sign, which a copyright line is written with. And, by its Unicode
+    # category, a letter of any script (Jiří, Łukasz, 金利), a mark that
+    # makes one of a letter and an accent written apart, and a decimal
+    # digit of any script. None of them can end the Python string the value
+    # is rendered into, or begin markup: what does (a quotation mark, a
+    # backslash, a bracket of any kind, a semicolon, a control or format
+    # character) is in none of these categories, and stays refused.
+    ALSO_SAFE: ClassVar[frozenset[str]] = frozenset("©")
+    SAFE_CATEGORIES: ClassVar[frozenset[str]] = frozenset({"Lu", "Ll", "Lt", "Lm", "Lo", "Mn", "Mc", "Nd"})
+
+    @classmethod
+    def first_unsafe(cls, value: str) -> str:
+        """The first character of a value that a name, a title or a copyright line may not hold; empty when there is none."""
+        import unicodedata
+
+        for character in value:
+            if cls.SAFE_TEXT_PATTERN.match(character) or character in cls.ALSO_SAFE:
+                continue
+            if unicodedata.category(character) not in cls.SAFE_CATEGORIES:
+                return character
+        return ""
+
     # Maximum length for any text field
     MAX_TEXT_LENGTH: ClassVar[int] = 200
 
@@ -130,14 +153,16 @@ class SiteConfig:
         if not value.strip():
             return
 
-        if not self.SAFE_TEXT_PATTERN.match(value):
+        unsafe = self.first_unsafe(value)
+        if unsafe:
             raise ValidationError(
                 message="Field contains invalid characters",
                 field_name=toml_key,
                 invalid_value=value,
                 hint=(
-                    "Only alphanumeric characters, spaces, accented letters "
-                    "(e.g., e, n, u), and basic punctuation (-_.,!?&:') are allowed. "
+                    "Letters of any script (é, ñ, ü, ř, Ł, 金), digits, spaces, the punctuation -_.,!?&:' "
+                    "and the copyright sign © are allowed: the value is written into the site's configuration. "
+                    f"The first character that is not is {unsafe!r}. "
                     "Remove quotes, semicolons, parentheses, or other special characters."
                 ),
             )

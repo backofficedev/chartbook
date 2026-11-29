@@ -418,8 +418,7 @@ def render(taken, store=None, timeout: float = BUILD_TIMEOUT) -> Rendered:
                     why = f"its site took longer than {int(timeout)} seconds to build and was stopped"
                 else:
                     if result.returncode != 0 or not (staging / "site" / "index.html").is_file():
-                        said = (result.stderr or result.stdout).strip().splitlines()
-                        why = f"its site could not be built: {said[-1] if said else 'the build failed'}"
+                        why = f"its site could not be built: {_what_the_build_said(result.stderr or result.stdout, laid.folder)}"
         if why:
             shutil.rmtree(staging / "site", ignore_errors=True)
             _placeholder(staging / "site", taken, why)
@@ -500,10 +499,43 @@ def _one_line(error: BaseException) -> str:
     return said.splitlines()[0] if said else type(error).__name__
 
 
+def _what_the_build_said(output: str, folder: Path) -> str:
+    """Why a version's build stopped, in one line: its error, with the field and the file it names, and not the advice under it.
+
+    A build's error is ``Error: <what>`` and, for a value of the manifest
+    it refuses, indented lines that name the file, the field and the
+    value, then a hint. The last line of all, which this once took, is
+    the hint: "Remove quotes, …" says nothing of which field, in which
+    file. The file is named as the snapshot's own: the folder it was laid
+    out in for the build is a temporary one, gone by now.
+    """
+    lines = [line for line in output.strip().splitlines() if line.strip()]
+    starts = [number for number, line in enumerate(lines) if line.startswith("Error:")]
+    if not starts:
+        return lines[-1].strip() if lines else "the build failed"
+    said = lines[starts[-1]][len("Error:"):].strip() or "the build failed"
+    named = {}
+    for line in lines[starts[-1] + 1:]:
+        if not line.startswith("  "):
+            break
+        key, _, value = line.strip().partition(": ")
+        named[key] = value
+    where = [f"{key.lower()} {named[key]}" for key in ("Field", "Value") if named.get(key)]
+    if named.get("File"):
+        where.append(f"in {named['File']}")
+    said = said.rstrip(".") + (": " + ", ".join(where) if where else "")
+    # Its own folder, wherever it was laid out, is "its": resolved or as given (macOS names /var two ways)
+    for spelling in {str(folder), os.path.realpath(folder)}:
+        said = said.replace(spelling + os.sep, "its ").replace(spelling, "its folder")
+    return said
+
+
 def _placeholder(folder: Path, taken, why: str) -> None:
     """The page a version that could not be built gets, so that a link to it says why."""
     folder.mkdir(parents=True, exist_ok=True)
     title = f"{taken.pipeline} at {taken.commit[:7]}"
+    # Said once: the reason of a build that stopped begins with the words the page opens with
+    why = why.removeprefix("its site could not be built: ")
     (folder / "index.html").write_text(
         "<!doctype html><html><head><meta charset='utf-8'>"
         f"<title>{html.escape(title)}</title></head><body>"

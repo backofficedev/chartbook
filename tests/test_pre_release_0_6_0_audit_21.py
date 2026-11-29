@@ -485,3 +485,123 @@ class TestAudit21ANoteIsNotNamedAsOneOfTheSitesOwnPages:
         assert note_names_taken() == ("charts",)
         for name in ("models", "dataframes", "versions"):
             assert f"NOTE-ABOUT-{name.upper()}" in (project / "docs" / "cb" / f"{name}.html").read_text(encoding="utf-8")
+
+
+class TestAudit21TheSitesNameMaintainerAndCopyright:
+    """They are written into the site's configuration, so the build checks them: letters of any script are letters."""
+
+    @pytest.mark.parametrize(
+        "title, author, copyright",
+        [
+            ("Rates", "Jiří Novák", "2026"),
+            ("Rates", "Łukasz Kowalski", "2026"),
+            ("Ставки и 金利", "José Müller", "2026"),
+            ("Rates", "Jeremy", "© 2026 Acme"),
+            ("Jose\u0301 rates", "O'Brien & Sons", "٢٠٢٦"),  # an accent written apart, and digits of another script
+        ],
+    )
+    def test_letters_of_any_script_and_the_copyright_sign_are_taken(self, title, author, copyright):
+        from chartbook.conf_validation import SiteConfig
+
+        made = SiteConfig(title=title, author=author, copyright=copyright, sphinx_theme="sphinx_book_theme")
+        assert (made.title, made.author, made.copyright) == (title, author, copyright)
+
+    @pytest.mark.parametrize(
+        "value, first",
+        [
+            ('Rates "x"', '"'), ("Rates; import os", ";"), ("Rates (daily)", "("), ("Rates [x]", "["), ("{{ 7*7 }}", "{"),
+            ("a\\b", "\\"), ("<b>Rates</b>", "<"), ("Rates `x`", "`"), ("Rates\u202e", "\u202e"), ("Rates\x00", "\x00"),
+            ("Rates\u200b", "\u200b"), ("Rates ＂x＂", "＂"), ("Rates 50%", "%"), ("Jiří (Novák)", "("),
+        ],
+    )
+    def test_what_ends_a_string_or_begins_markup_is_still_refused_and_named(self, value, first):
+        from chartbook.conf_validation import SiteConfig
+        from chartbook.errors import ValidationError
+
+        for field in ("title", "author", "copyright"):
+            given = {"title": "Rates", "author": "A", "copyright": "2026", field: value}
+            with pytest.raises(ValidationError, match="invalid characters") as refused:
+                SiteConfig(sphinx_theme="sphinx_book_theme", **given)
+            hint = refused.value.hint
+            assert f"The first character that is not is {first!r}" in hint
+            # Its examples of accented letters have their accents
+            assert "é, ñ, ü" in hint and "e, n, u" not in hint and "©" in hint
+
+    def test_a_site_of_such_names_is_built(self, tmp_path, monkeypatch):
+        import tomli
+        import tomli_w
+
+        project = create_pipeline_project(tmp_path / "pipeline", pipeline_name="Łódź 金利 rates")
+        manifest = tomli.loads((project / "chartbook.toml").read_text(encoding="utf-8"))
+        manifest["project"].update(maintainer="Jiří Novák", copyright="© 2026 Jiří Novák")
+        (project / "chartbook.toml").write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
+        monkeypatch.chdir(project)
+        result = CliRunner().invoke(main, ["docs", "build"])
+        assert result.exit_code == 0, result.output
+        page = (project / "docs" / "index.html").read_text(encoding="utf-8")
+        assert "Łódź 金利 rates" in page and "Jiří Novák" in page
+
+    def test_catalog_init_checks_its_title_with_the_builds_rule(self, tmp_path):
+        refused = CliRunner().invoke(main, ["catalog", "init", "--title", "Rates (team)"])
+        assert refused.exit_code == 2, refused.output
+        said = " ".join(refused.output.split())
+        assert "'--title'" in said and "Field contains invalid characters: 'Rates (team)'" in said and "is '('" in said
+        assert not config.get_global_catalog_path().exists()
+        made = CliRunner().invoke(main, ["catalog", "init", "--title", "Zürich & Łódź: rates"])
+        assert made.exit_code == 0, made.output
+        assert 'name = "Zürich & Łódź: rates"' in config.get_global_catalog_path().read_text(encoding="utf-8")
+
+    def test_a_catalogs_name_is_refused_before_any_versions_site_is_built_and_its_file_is_named(self, tmp_path, monkeypatch):
+        from chartbook import versions
+
+        team = tmp_path / "team"
+        path = _catalog_beside(team, tmp_path / "store")
+        path.write_text(path.read_text(encoding="utf-8").replace('name = "Team"', 'name = "Rates (team)"'), encoding="utf-8", newline="\n")
+        monkeypatch.setattr(versions, "render_listed", lambda *a, **k: (_ for _ in ()).throw(AssertionError("the versions were built first")))
+        result = CliRunner().invoke(main, ["catalog", "build"])
+        assert result.exit_code == 1, result.output
+        said = " ".join(result.output.split())
+        assert "Field contains invalid characters" in said and "Field: project.name" in said
+        assert f"File: {path}" in said and "chartbook.toml" not in said
+
+
+class TestAudit21WhyAVersionsSiteCouldNotBeBuilt:
+    OUTPUT = (
+        "Warning: something earlier\n"
+        "Error: Field contains invalid characters\n"
+        "  File: {folder}/chartbook.toml\n"
+        "  Field: project.name\n"
+        "  Value: 'Evil <b>name</b>'\n"
+        "\n"
+        "Hint: Letters of any script are allowed. Remove quotes, semicolons, parentheses, or other special characters.\n"
+    )
+
+    def test_it_is_the_error_with_its_field_and_file_and_not_the_hint(self, tmp_path):
+        from chartbook import versions
+
+        said = versions._what_the_build_said(self.OUTPUT.format(folder=tmp_path), tmp_path)
+        assert said == "Field contains invalid characters: field project.name, value 'Evil <b>name</b>', in its chartbook.toml"
+        assert "Hint" not in said and str(tmp_path) not in said
+
+    def test_an_error_of_one_line_and_no_error_at_all(self, tmp_path):
+        from chartbook import versions
+
+        assert versions._what_the_build_said("Error: dataframe 'extra' must have either docs_path or docs.\n", tmp_path) == (
+            "dataframe 'extra' must have either docs_path or docs"
+        )
+        assert versions._what_the_build_said("Traceback\n  somewhere\nKeyError: 'x'\n", tmp_path) == "KeyError: 'x'"
+        assert versions._what_the_build_said("", tmp_path) == "the build failed"
+
+    def test_the_page_says_it_once(self, tmp_path):
+        from types import SimpleNamespace
+
+        from chartbook import versions
+
+        taken = SimpleNamespace(pipeline="acme/evil", commit="d441acb" + "0" * 33, made_at="2026-11-29T03:45:48.000000Z")
+        versions._placeholder(tmp_path / "site", taken, "its site could not be built: Field contains invalid characters: field project.name")
+        page = (tmp_path / "site" / "index.html").read_text(encoding="utf-8")
+        assert page.count("its site could not be built") == 1
+        assert "and its site could not be built: Field contains invalid characters: field project.name." in page
+        # Another reason is said after the page's own words, as before
+        versions._placeholder(tmp_path / "other", taken, "it is not all in the store yet: one object")
+        assert "its site could not be built: it is not all in the store yet: one object." in (tmp_path / "other" / "index.html").read_text(encoding="utf-8")

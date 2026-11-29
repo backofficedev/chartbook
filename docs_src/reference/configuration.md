@@ -65,7 +65,7 @@ Each field has the one type the table gives, and a value of another type does no
 
 Unknown keys in `[project]` produce a warning naming the closest known key, so typos don't silently become dead metadata.
 
-`name`, `maintainer` and `copyright` are written into the site's Sphinx configuration, so each is one line of letters, digits, spaces, accented letters and the punctuation `-_.,!?&:'`, at most 200 characters. `chartbook docs build` refuses anything else, a line break or a quotation mark included, and names the field.
+`name`, `maintainer` and `copyright` are written into the site's Sphinx configuration, so each is one line of letters of any script (`Jiří Novák`, `Łukasz`, `金利`), digits, spaces, the punctuation `-_.,!?&:'` and the copyright sign `©`, at most 200 characters. `chartbook docs build` refuses anything else, a line break, a quotation mark or a parenthesis included, before it builds anything, and names the file, the field and the first character it does not take. A catalog's `name` is held to the same rule, and so is `chartbook catalog init --title`.
 
 A fully populated pipeline:
 
