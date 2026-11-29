@@ -281,3 +281,27 @@ class TestAudit28TheStandInDodoNamesNoPathOfThePublishersDisk:
 
         page = (Path(__file__).parent.parent / "docs_src" / "reference" / "cli.md").read_text(encoding="utf-8")
         assert "where the project has a `dodo.py`, a `dodo.py` that stands in for it" in " ".join(page.split())
+
+
+class TestAudit28ASecondPublishKeepsWhatShareTheFolder:
+    """A second publish empties what the first staged, and keeps a .git kept at its top to share it."""
+
+    def test_git_and_cname_stay(self, tmp_path, monkeypatch):
+        from click.testing import CliRunner
+
+        from chartbook import publish
+        from chartbook.cli import main
+        from tests.fixtures import create_pipeline_project
+
+        project = create_pipeline_project(tmp_path / "pipeline")
+        monkeypatch.chdir(project)
+        out = tmp_path / "out"
+        assert CliRunner().invoke(main, ["publish", "--publish-dir", str(out)]).exit_code == 0
+        staged = next(p.parent for p in out.rglob(publish.PUBLISH_MARK))
+        (staged / ".git").mkdir()
+        (staged / ".git" / "HEAD").write_text("ref: refs/heads/main\n", encoding="utf-8")
+        (staged / "CNAME").write_text("example.org\n", encoding="utf-8")
+        (staged / "left_over.txt").write_text("old\n", encoding="utf-8")
+        assert CliRunner().invoke(main, ["publish", "--publish-dir", str(out)]).exit_code == 0
+        assert (staged / ".git" / "HEAD").is_file() and (staged / "CNAME").is_file()
+        assert not (staged / "left_over.txt").exists() and (staged / "chartbook.toml").is_file()

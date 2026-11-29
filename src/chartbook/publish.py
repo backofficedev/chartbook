@@ -395,7 +395,16 @@ def publish_pipeline(publish_dir: Path, base_dir: Path, verbose=False):
     if staged_before:
         from chartbook.store import _remove_tree
 
-        _remove_tree(publish_dir)
+        # Everything of the earlier publish goes; what a person keeps at its top to share it stays (.git, a
+        # worktree's .git file, .gitignore, .gitattributes, CNAME), as a site's build keeps them
+        kept = {".git", ".gitignore", ".gitattributes", "CNAME"}
+        for entry in list(publish_dir.iterdir()):
+            if entry.name in kept:
+                continue
+            if entry.is_dir() and not entry.is_symlink():
+                _remove_tree(entry)
+            else:
+                entry.unlink()
     if fresh:
         publish_dir.mkdir(parents=True, exist_ok=True)
         (publish_dir / PUBLISH_MARK).write_text(PUBLISH_MARK_TEXT, encoding="utf-8", newline="\n")
