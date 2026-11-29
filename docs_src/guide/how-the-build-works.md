@@ -95,6 +95,10 @@ _docs/_build` with the Python that is running ChartBook. The HTML is copied to `
 `.nojekyll` file for GitHub Pages. `_docs/` and `_docs_src/` are deleted afterwards unless
 `--keep-build-dirs` keeps them, which is what you want when a build fails.
 
+The three folders are the build's own: it replaces the site and empties the other two. It leaves
+a file named `.chartbook-built` in each, and a build that finds one of them holding files that
+ChartBook did not write stops before it changes anything and names the folder.
+
 ## Incremental builds and watch mode
 
 `chartbook docs build --incremental` keeps `_docs/` and makes the next build do less: a pipeline

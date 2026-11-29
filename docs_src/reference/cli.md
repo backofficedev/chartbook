@@ -115,7 +115,7 @@ Beside the HTML it writes `index.json`: one record for every pipeline, dataframe
 
 | Option | Default | Effect |
 |--------|---------|--------|
-| `-f, --force-write` | off | Delete and recreate an existing output directory |
+| `-f, --force-write` | off | Replace the site in the output directory without asking. A directory that holds anything but a ChartBook site is refused, with or without it (below) |
 | `--project-dir PATH` | `.` | The project whose site is rendered |
 | `--strict / --no-strict` | `--strict` | Strict: a `path`/`docs_path` pointing at a missing file fails the build, naming the file and the manifest entry, unless the pipeline has built nothing yet (above) and `--strict` was not given. `--no-strict` warns and skips the affected pipeline of a catalog (a single pipeline still fails: there would be nothing left to build, and its error does not suggest `--no-strict`) |
 | `--size-threshold FLOAT` | `50` | File size (MB) above which a dataframe page does not read the file for its date range ("N/A (large file)"); the glimpse reads only the first rows at any size |
@@ -127,6 +127,14 @@ Beside the HTML it writes `index.json`: one record for every pipeline, dataframe
 | `--docs-build-dir PATH` | `./_docs` | Intermediate build directory |
 | `--temp-docs-src-dir PATH` | `./_docs_src` | Intermediate template directory |
 | `--publish-dir PATH` | `./_output/to_be_published/` | Publish staging directory |
+
+**A build removes no file that ChartBook did not write.** It replaces the site in its output directory and empties its two working folders, `_docs/` and `_docs_src/`, so each of the three must be empty, absent, or ChartBook's own: a build leaves a file named `.chartbook-built` in each, and a site or a build directory of an earlier ChartBook is known by what it holds (the `index.json` beside the site, for one). A folder that holds anything else, a hand-written `docs/` for one, stops the build before it reads or changes anything:
+
+```text
+Error: /work/rates_study/docs holds files that ChartBook did not write (handbook.md, img): it is not a ChartBook site, and a build replaces the site in its output directory. Nothing was changed. Move them elsewhere, or build the site in another folder: `chartbook docs build SOME_OTHER_FOLDER`.
+```
+
+For the working folders it names `--docs-build-dir` and `--temp-docs-src-dir`.
 
 ```console
 chartbook docs build             # the first time
@@ -368,6 +376,8 @@ Render the catalog's site into `~/.chartbook/docs/` (or the configured catalog's
 ```console
 chartbook catalog build [-f] [--strict/--no-strict] [--clean] [--watch [OPTIONS] [--watch-interval SECONDS]] [--gc] [--no-gc-reminder] [--all-versions]
 ```
+
+The site in `docs/` beside the catalog's `catalog.toml` is replaced without a question, with or without `-f`: the folder is the catalog's own, and so are `_docs/` and `_docs_src/` beside it. Where one of the three holds files that ChartBook did not write (a `catalog.toml` kept in a repository that has a hand-written `docs/`), the build stops before it changes anything, names the folder and what it found there, and says to keep the catalog's `catalog.toml` in a folder of its own: this command has no option that names another folder. `-f` is for a catalog built with MkDocs, whose site it replaces whole where the build otherwise writes over the one there.
 
 A catalog build is **incremental by default**. Its working files are kept beside the catalog, in `_docs/`, and the next build reads them and redoes only the pipelines whose files have changed since — in a large catalog, usually a handful or none. Nothing runs between builds: there is no server or background process, only that directory. See [Incremental builds](#chartbook-docs).
 

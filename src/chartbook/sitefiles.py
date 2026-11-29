@@ -18,6 +18,7 @@ from pathlib import Path
 from typing import Iterable, Optional
 
 from chartbook.config import untrusted_source
+from chartbook.incremental import OWN_FILE
 
 #: Files of the theme that are not copied to the root of the Sphinx tree:
 #: generated folders and pages the writer renders, and the theme's charts
@@ -314,6 +315,8 @@ def copy_theme_files(docs_src_dir: Path, docs_build_dir: Path, charts: bool = Tr
         relative = source.relative_to(docs_src_dir)
         if any(part in THEME_FILES_NOT_AT_ROOT for part in relative.parts) or not source.is_file():
             continue
+        if relative.name == OWN_FILE:
+            continue  # the build's own mark on the copy of the theme: no file of the theme's
         if not templates and relative.parts[0] == "_templates":
             continue
         destination = docs_build_dir / relative

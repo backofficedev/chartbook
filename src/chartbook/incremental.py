@@ -57,6 +57,19 @@ SPHINX_BUILD_DIR = "_build"
 #: having to list it in its own ``.gitignore``.
 GITIGNORE_FILE = ".gitignore"
 
+#: The file a build leaves in each folder it fills and later replaces: the
+#: site, the build directory and the copy of the theme. The next build knows
+#: the folder as ChartBook's own by it.
+OWN_FILE = ".chartbook-built"
+
+_OWN_TEXT = (
+    "ChartBook made this folder, and a later build replaces what is in it.\n"
+    "Keep no file of your own here.\n"
+)
+
+# What an operating system leaves in any folder someone opens: no file of anyone's
+_NOBODYS_FILES = frozenset({".DS_Store", "Thumbs.db", "desktop.ini"})
+
 # Trees inside a pipeline whose every file can end up on a page
 _SOURCE_TREES = ("src", "docs_src")
 
@@ -474,12 +487,128 @@ def plan_build(
     )
 
 
-def looks_like_build_tree(directory: Path) -> bool:
-    """Tell whether a directory was written by a ChartBook build."""
+def mark_own(directory: Path) -> None:
+    """Leave :data:`OWN_FILE` in a folder a build has made or filled, so that the next build knows it."""
     directory = Path(directory)
-    return (directory / STATE_FILE).is_file() or (
-        (directory / "conf.py").is_file() and (directory / "index.md").is_file()
+    directory.mkdir(parents=True, exist_ok=True)
+    marker = directory / OWN_FILE
+    if not marker.is_file():
+        marker.write_text(_OWN_TEXT, encoding="utf-8", newline="\n")
+
+
+def held(directory: Path) -> list[str]:
+    """The names of what a folder holds, in order; nothing for a folder that is not there, or holds only what a system leaves."""
+    directory = Path(directory)
+    if not directory.is_dir():
+        return []
+    return sorted(entry.name for entry in directory.iterdir() if entry.name not in _NOBODYS_FILES)
+
+
+def looks_like_build_tree(directory: Path) -> bool:
+    """Tell whether a directory was written by a ChartBook build.
+
+    By the file a build leaves there (:data:`OWN_FILE`), or by what a
+    build of an earlier ChartBook left: the state of an incremental build,
+    the hash cache every build opens first, a Sphinx project (``conf.py``
+    and ``index.md``), or a MkDocs one (``mkdocs.yml``).
+    """
+    from chartbook import hashing
+
+    directory = Path(directory)
+    return (
+        (directory / OWN_FILE).is_file()
+        or (directory / STATE_FILE).is_file()
+        or (directory / hashing.CACHE_FILE).is_file()
+        or ((directory / "conf.py").is_file() and (directory / "index.md").is_file())
+        or (directory / "mkdocs.yml").is_file()
     )
+
+
+def looks_like_site(directory: Path) -> bool:
+    """Tell whether a directory is a site a ChartBook build wrote.
+
+    By the file a build leaves there (:data:`OWN_FILE`), or by what every
+    site of an earlier ChartBook has, with either site tool: the
+    ``index.json`` a build writes beside the site, or the front page,
+    ``.nojekyll`` and the ``cb`` folder of the pages ChartBook writes.
+    """
+    from chartbook import index
+
+    directory = Path(directory)
+    if (directory / OWN_FILE).is_file():
+        return True
+    try:
+        with open(directory / index.INDEX_FILE, encoding="utf-8", errors="replace") as f:
+            if '"chartbook/index/' in f.read(4096):
+                return True
+    except OSError:
+        pass
+    return (directory / "index.html").is_file() and (directory / ".nojekyll").is_file() and (directory / "cb").is_dir()
+
+
+def looks_like_theme_copy(directory: Path) -> bool:
+    """Tell whether a directory is the copy of the theme a ChartBook build works from.
+
+    By the file a build leaves there (:data:`OWN_FILE`), or by what the
+    copy of an earlier ChartBook has, for either site tool: the theme's
+    ``_templates`` folder and its front page.
+    """
+    directory = Path(directory)
+    return (directory / OWN_FILE).is_file() or ((directory / "_templates").is_dir() and (directory / "index.md").is_file())
+
+
+#: Each folder a build is given: what one that holds someone else's files is
+#: not, what a build does with it, and how one of ChartBook's own is known.
+_FOLDERS = {
+    "site": ("a ChartBook site", "replaces the site in its output directory", looks_like_site),
+    "build": ("a ChartBook build directory", "empties its build directory", looks_like_build_tree),
+    "theme": ("the copy of the theme a ChartBook build works from", "empties that folder", looks_like_theme_copy),
+}
+
+#: What to do about it, for `chartbook docs build`, which takes each folder as an option
+DOCS_BUILD_ADVICE = {
+    "site": "build the site in another folder: `chartbook docs build SOME_OTHER_FOLDER`",
+    "build": "name another folder with --docs-build-dir",
+    "theme": "name another folder with --temp-docs-src-dir",
+}
+
+
+def refuse_files_not_chartbooks(site: Path, build: Path, theme: Path, advice: Optional[dict] = None) -> None:
+    """Refuse a build whose folders hold files that no ChartBook build wrote, before anything is written or removed.
+
+    A build replaces the site in its output directory and empties its
+    build directory and the folder it copies the theme into. A folder that
+    is not there, or holds nothing, is the build's to make. One that holds
+    something must be known as ChartBook's own (:func:`looks_like_site`,
+    :func:`looks_like_build_tree`, :func:`looks_like_theme_copy`):
+    otherwise the files in it are someone's, a hand-written ``docs/``
+    beside a catalog's ``catalog.toml`` for one, and a build would remove
+    them.
+
+    :param advice: What to do other than move the files, by ``"site"``,
+        ``"build"`` and ``"theme"``; :data:`DOCS_BUILD_ADVICE` by default.
+    :raises ValueError: If one of them holds someone else's files, naming
+        the folder, some of what it holds, and what to do.
+    """
+    advice = DOCS_BUILD_ADVICE if advice is None else advice
+    for kind, folder in (("site", site), ("build", build), ("theme", theme)):
+        if folder is None:
+            continue
+        folder = Path(folder)
+        is_not, what_happens, known = _FOLDERS[kind]
+        if folder.exists() and not folder.is_dir():
+            raise ValueError(
+                f"{folder} is a file, and a build {what_happens}. Nothing was changed. "
+                f"Move it elsewhere, or {advice[kind]}."
+            )
+        names = held(folder)
+        if not names or known(folder):
+            continue
+        shown = ", ".join(names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
+        raise ValueError(
+            f"{folder} holds files that ChartBook did not write ({shown}): it is not {is_not}, and a build "
+            f"{what_happens}. Nothing was changed. Move them elsewhere, or {advice[kind]}."
+        )
 
 
 def check_build_tree(build_dir: Path) -> None:
@@ -494,8 +623,8 @@ def check_build_tree(build_dir: Path) -> None:
     if build_dir.exists() and any(build_dir.iterdir()) and not looks_like_build_tree(build_dir):
         raise ValueError(
             f"{build_dir} exists and is not a ChartBook build directory, "
-            f"so an incremental build will not write into it. Point "
-            f"--docs-build-dir at an empty or new directory."
+            f"so an incremental build will not write into it. Move what it holds elsewhere, "
+            f"or give the build an empty or new directory to build in."
         )
 
 
@@ -513,6 +642,7 @@ def prepare_build_tree(build_dir: Path, fresh: bool) -> None:
         if fresh:
             shutil.rmtree(build_dir)
     build_dir.mkdir(parents=True, exist_ok=True)
+    mark_own(build_dir)
     gitignore = build_dir / GITIGNORE_FILE
     if not gitignore.is_file():
         gitignore.write_text("*\n", encoding="utf-8", newline="\n")

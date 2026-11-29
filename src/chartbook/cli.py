@@ -426,7 +426,8 @@ def _site_options(command):
             "-f",
             is_flag=True,
             default=False,
-            help="Overwrite existing output directory by deleting it first",
+            help="Replace the site in the output directory without asking. A directory that holds "
+            "anything but a ChartBook site is refused, with or without this, and never emptied",
         ),
         click.option(
             "--size-threshold",
@@ -656,6 +657,16 @@ def _render_site(
             raise click.UsageError(
                 f"{label} '{target}' exists and is not a directory"
             )
+
+    # Before anyone is asked, and before anything is read: a build replaces the site and empties its
+    # two working folders, so one that holds files ChartBook did not write is refused, never emptied
+    from chartbook.incremental import refuse_files_not_chartbooks
+
+    try:
+        refuse_files_not_chartbooks(output_dir, docs_build_dir, temp_docs_src_dir)
+    except (ValueError, OSError) as e:
+        click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
+        raise SystemExit(1)
 
     # Check if output directory exists and prompt for confirmation
     try:
@@ -2329,7 +2340,8 @@ def catalog_enable(pipeline_id, catalog_path):
     "--force-write",
     is_flag=True,
     default=False,
-    help="Overwrite existing docs without prompting",
+    help="For a catalog built with MkDocs: replace the site whole, where the build otherwise writes over the one "
+    "there. A Sphinx build brings the site in line with the stores by itself. Neither asks",
 )
 @click.option(
     "--strict/--no-strict",
@@ -2377,6 +2389,13 @@ def catalog_generate(ctx, force_write, strict, clean, watch, watch_interval, run
     snapshot, in this build: the next build without it takes them out
     again. Each is built once on this machine and kept.
 
+    The site in docs/ is replaced without a question: the folder is the
+    catalog's own. So are _docs/ and _docs_src/ beside it, which hold the
+    build's working files. Where one of the three holds files that
+    ChartBook did not write, a hand-written docs/ in a repository that
+    keeps its catalog.toml for one, the build stops before it changes
+    anything, and names the folder and what it found there.
+
     The build is incremental. Its working files are kept next to the catalog
     (in ``_docs/``), and the next build redoes only the pipelines whose files
     changed since: for most of a large catalog, most of the time, nothing.
@@ -2413,6 +2432,20 @@ def catalog_generate(ctx, force_write, strict, clean, watch, watch_interval, run
     # folder: that renders as `chartbook docs build` there would, trusted
     # or not
     untrusted = False if (project_dir / "catalog.toml").is_file() else _require_trust_to_render(project_dir)
+
+    # Before --clean and before anything is read: the three folders are the catalog's own or empty, or
+    # the build stops. This command has no option that names another, so the advice is where they are
+    from chartbook.incremental import refuse_files_not_chartbooks
+
+    beside = (
+        f"keep the catalog's catalog.toml in a folder of its own: `chartbook catalog build` writes the site to docs/ "
+        f"and keeps its working files in _docs/ and _docs_src/, all beside {catalog_path}"
+    )
+    try:
+        refuse_files_not_chartbooks(output_dir, _docs_dir, temp_docs_src_dir, advice=dict.fromkeys(("site", "build", "theme"), beside))
+    except (ValueError, OSError) as e:
+        click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
+        raise SystemExit(1)
 
     if clean:
         from chartbook.incremental import looks_like_build_tree

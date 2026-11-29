@@ -205,8 +205,11 @@ class TestGenerateDocsEndToEnd:
         # Change to project directory
         monkeypatch.chdir(pipeline_project)
 
-        # Create existing output with marker file
-        output_dir.mkdir()
+        # An existing site of ChartBook's own (the file a build leaves says so), with a page of an earlier build
+        # in it: a folder that holds someone else's files is refused, and never replaced
+        from chartbook.incremental import mark_own
+
+        mark_own(output_dir)
         marker_file = output_dir / "old_marker.txt"
         marker_file.write_text("old content", encoding="utf-8", newline="\n")
 

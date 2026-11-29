@@ -1,0 +1,213 @@
+"""Regression tests for the catalog and site findings of the nineteenth pre-release 0.6.0 audit."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+from click.testing import CliRunner
+
+from chartbook import config, incremental
+from chartbook.build_docs import generate_docs
+from chartbook.cli import main
+from tests.fixtures import create_pipeline_project
+
+
+def _catalog_beside(folder: Path, store: Path) -> Path:
+    """A catalog.toml in *folder* over an empty store, named as this user's catalog."""
+    folder.mkdir(parents=True, exist_ok=True)
+    store.mkdir(parents=True, exist_ok=True)
+    path = folder / "catalog.toml"
+    path.write_text(
+        f'[project]\ntype = "catalog"\nname = "Team"\n\n[stores.team]\nurl = "{store.as_posix()}"\n',
+        encoding="utf-8", newline="\n",
+    )
+    config.set_default_catalog_path(path)
+    return path
+
+
+class TestAudit21ABuildRemovesNoFileOfSomeoneElses:
+    """A build replaces the site and empties its two working folders: only where they are ChartBook's own."""
+
+    def test_catalog_build_refuses_a_hand_written_docs_folder(self, tmp_path):
+        team = tmp_path / "team"
+        _catalog_beside(team, tmp_path / "store")
+        (team / "docs" / "img").mkdir(parents=True)
+        (team / "docs" / "handbook.md").write_text("# Ours\n", encoding="utf-8", newline="\n")
+        (team / "docs" / "img" / "logo.svg").write_text("<svg/>", encoding="utf-8", newline="\n")
+
+        for arguments in (["catalog", "build"], ["catalog", "build", "-f"], ["catalog", "build", "--clean"]):
+            result = CliRunner().invoke(main, arguments)
+            assert result.exit_code == 1, result.output
+            assert "holds files that ChartBook did not write (handbook.md, img)" in result.output
+            assert "is not a ChartBook site" in result.output
+            # The command has no option that names another folder: none is named
+            assert "--docs-build-dir" not in result.output and "catalog.toml in a folder of its own" in result.output
+        assert (team / "docs" / "handbook.md").read_text(encoding="utf-8") == "# Ours\n"
+        assert (team / "docs" / "img" / "logo.svg").is_file()
+        assert not (team / "_docs").exists() and not (team / "_docs_src").exists()
+
+    def test_catalog_build_refuses_working_folders_that_hold_someone_elses_files(self, tmp_path):
+        team = tmp_path / "team"
+        _catalog_beside(team, tmp_path / "store")
+        for folder, is_not in (("_docs_src", "the copy of the theme"), ("_docs", "is not a ChartBook build directory")):
+            (team / folder / "drafts").mkdir(parents=True)
+            (team / folder / "drafts" / "notes.md").write_text("mine\n", encoding="utf-8", newline="\n")
+            result = CliRunner().invoke(main, ["catalog", "build"])
+            assert result.exit_code == 1, result.output
+            assert is_not in result.output and "--docs-build-dir" not in result.output and "--temp-docs-src-dir" not in result.output
+            assert (team / folder / "drafts" / "notes.md").read_text(encoding="utf-8") == "mine\n"
+            assert not (team / "docs").exists()
+
+    def test_docs_build_refuses_each_folder_and_names_the_option_that_moves_it(self, tmp_path, monkeypatch):
+        project = create_pipeline_project(tmp_path / "pipeline")
+        monkeypatch.chdir(project)
+        for folder, advice in (
+            ("docs", "chartbook docs build SOME_OTHER_FOLDER"),
+            ("_docs", "--docs-build-dir"),
+            ("_docs_src", "--temp-docs-src-dir"),
+        ):
+            (project / folder).mkdir()
+            (project / folder / "mine.txt").write_text("mine\n", encoding="utf-8", newline="\n")
+            # With -f too: it replaces a site without asking, and never a folder that is not one
+            for arguments in (["docs", "build"], ["docs", "build", "-f"], ["docs", "build", "-f", "--incremental"]):
+                result = CliRunner().invoke(main, arguments)
+                assert result.exit_code == 1, result.output
+                assert f"{folder} holds files that ChartBook did not write (mine.txt)" in result.output.replace("\n", "")
+                assert advice in result.output and "Nothing was changed" in result.output
+                assert "Do you want to overwrite it" not in result.output
+            assert (project / folder / "mine.txt").read_text(encoding="utf-8") == "mine\n"
+            (project / folder / "mine.txt").unlink()
+            (project / folder).rmdir()
+
+    def test_generate_docs_refuses_before_it_reads_the_project(self, tmp_path, monkeypatch):
+        project = create_pipeline_project(tmp_path / "pipeline")
+        (project / "docs").mkdir()
+        (project / "docs" / "thesis.tex").write_text("years of work", encoding="utf-8", newline="\n")
+        from chartbook import build_docs
+
+        monkeypatch.setattr(build_docs, "load_manifest", lambda *a, **k: (_ for _ in ()).throw(AssertionError("the project was read first")))
+        for should_remove_existing in (True, False):
+            with pytest.raises(ValueError, match="holds files that ChartBook did not write"):
+                generate_docs(
+                    output_dir=project / "docs", project_dir=project, _docs_dir=project / "_docs",
+                    temp_docs_src_dir=project / "_docs_src", should_remove_existing=should_remove_existing,
+                )
+        assert (project / "docs" / "thesis.tex").read_text(encoding="utf-8") == "years of work"
+
+    @pytest.mark.parametrize(
+        "files",
+        [
+            # The file a build leaves from now on
+            [incremental.OWN_FILE],
+            # What a site of 0.5, or of 0.6.0 as it was, has: the index beside it
+            ["index.json"],
+            # And one whose build stopped before the index was written, with either site tool
+            ["index.html", ".nojekyll", "cb/charts.html"],
+        ],
+    )
+    def test_a_site_an_earlier_chartbook_built_is_known_as_chartbooks(self, tmp_path, files):
+        site = tmp_path / "docs"
+        for name in files:
+            (site / name).parent.mkdir(parents=True, exist_ok=True)
+            (site / name).write_text('{"schema": "chartbook/index/v1", "records": []}' if name == "index.json" else "", encoding="utf-8")
+        (site / "a_page_of_a_snapshot_that_is_gone.html").write_text("old", encoding="utf-8")
+        assert incremental.looks_like_site(site)
+        incremental.refuse_files_not_chartbooks(site, tmp_path / "_docs", tmp_path / "_docs_src")
+
+    @pytest.mark.parametrize(
+        "files",
+        [["index.html"], ["index.html", ".nojekyll"], ["index.json"], ["cb/notes.md", "index.html"], ["conf.py", "index.md"]],
+    )
+    def test_a_folder_of_someone_elses_is_no_site(self, tmp_path, files):
+        site = tmp_path / "docs"
+        for name in files:
+            (site / name).parent.mkdir(parents=True, exist_ok=True)
+            (site / name).write_text('{"records": []}' if name == "index.json" else "", encoding="utf-8")
+        assert not incremental.looks_like_site(site)
+        with pytest.raises(ValueError, match="is not a ChartBook site"):
+            incremental.refuse_files_not_chartbooks(site, None, None)
+
+    def test_build_trees_and_theme_copies_of_earlier_builds_are_known(self, tmp_path):
+        from chartbook import hashing
+
+        for number, files in enumerate(
+            [[incremental.OWN_FILE], [incremental.STATE_FILE], [hashing.CACHE_FILE], ["conf.py", "index.md"], ["mkdocs.yml", "pages/index.md"]]
+        ):
+            tree = tmp_path / f"_docs{number}"
+            for name in files:
+                (tree / name).parent.mkdir(parents=True, exist_ok=True)
+                (tree / name).write_text("", encoding="utf-8")
+            assert incremental.looks_like_build_tree(tree), files
+        copy = tmp_path / "_docs_src"
+        (copy / "_templates").mkdir(parents=True)
+        (copy / "index.md").write_text("", encoding="utf-8")
+        assert incremental.looks_like_theme_copy(copy)
+        incremental.refuse_files_not_chartbooks(None, tmp_path / "_docs0", copy)
+
+    def test_what_a_system_leaves_in_a_folder_makes_it_nobodys(self, tmp_path):
+        for name in (".DS_Store", "Thumbs.db", "desktop.ini"):
+            (tmp_path / "docs").mkdir(exist_ok=True)
+            (tmp_path / "docs" / name).write_text("", encoding="utf-8")
+        incremental.refuse_files_not_chartbooks(tmp_path / "docs", tmp_path / "absent", None)
+
+    def test_a_build_marks_its_folders_and_the_next_one_replaces_them(self, tmp_path, monkeypatch):
+        project = create_pipeline_project(tmp_path / "pipeline")
+        monkeypatch.chdir(project)
+        first = CliRunner().invoke(main, ["docs", "build", "--keep-build-dirs"])
+        assert first.exit_code == 0, first.output
+        for folder in ("docs", "_docs", "_docs_src"):
+            assert (project / folder / incremental.OWN_FILE).is_file(), folder
+        # Nothing of the mark is a page or a file of the theme's
+        assert not (project / "docs" / "_static" / incremental.OWN_FILE).exists()
+        assert sorted(p.name for p in (project / "docs").rglob(incremental.OWN_FILE)) == [incremental.OWN_FILE]
+        (project / "docs" / "a_page_that_is_gone.html").write_text("old", encoding="utf-8")
+        second = CliRunner().invoke(main, ["docs", "build", "-f"])
+        assert second.exit_code == 0, second.output
+        assert not (project / "docs" / "a_page_that_is_gone.html").exists()
+        assert (project / "docs" / "index.html").is_file() and (project / "docs" / incremental.OWN_FILE).is_file()
+        # The working folders are gone again, the mark with them
+        assert not (project / "_docs").exists() and not (project / "_docs_src").exists()
+
+    @pytest.mark.parametrize("arguments", [["docs", "build"], ["docs", "build", "--incremental"]])
+    def test_a_build_stopped_while_it_filled_the_site_is_followed_by_one_that_knows_the_folder(self, tmp_path, monkeypatch, arguments):
+        from chartbook import build_docs, utils
+
+        project = create_pipeline_project(tmp_path / "pipeline")
+        monkeypatch.chdir(project)
+        real_copyfile = build_docs.shutil.copyfile
+        copied = []
+
+        def stops_after_a_few(source, destination, *a, **k):
+            if (project / "docs") in Path(destination).parents:
+                copied.append(destination)
+                if len(copied) > 3:
+                    raise KeyboardInterrupt
+            return real_copyfile(source, destination, *a, **k)
+
+        monkeypatch.setattr(build_docs.shutil, "copyfile", stops_after_a_few)
+        monkeypatch.setattr(utils, "copy_file", stops_after_a_few)
+        stopped = CliRunner().invoke(main, arguments)
+        assert stopped.exit_code != 0 and (project / "docs").is_dir() and not (project / "docs" / "index.json").exists()
+        monkeypatch.undo()
+        monkeypatch.chdir(project)
+        again = CliRunner().invoke(main, [*arguments, "-f"])
+        assert again.exit_code == 0, again.output
+        assert (project / "docs" / "index.html").is_file()
+
+    def test_an_incremental_build_keeps_its_marks(self, tmp_path, monkeypatch):
+        project = create_pipeline_project(tmp_path / "pipeline")
+        monkeypatch.chdir(project)
+        for _ in range(2):
+            result = CliRunner().invoke(main, ["docs", "build", "-f", "--incremental"])
+            assert result.exit_code == 0, result.output
+            assert (project / "docs" / incremental.OWN_FILE).is_file() and (project / "_docs" / incremental.OWN_FILE).is_file()
+        assert "0 source file(s) changed" in result.output
+
+    def test_the_help_says_what_force_does(self):
+        for arguments in (["docs", "build", "--help"], ["catalog", "build", "--help"]):
+            shown = " ".join(CliRunner().invoke(main, arguments, terminal_width=200).output.split())
+            assert "by deleting it first" not in shown and "without prompting" not in shown
+        shown = " ".join(CliRunner().invoke(main, ["docs", "build", "--help"], terminal_width=200).output.split())
+        assert "anything but a ChartBook site is refused" in shown
