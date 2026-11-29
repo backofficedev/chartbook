@@ -855,6 +855,16 @@ chartbook.lock is unchanged.
 1 thing(s) could not be pinned.
 ```
 
+With several stores in the catalog, `pin --update` never moves a pin back because one of them cannot be reached (a drive that is not mounted, a synced folder that is not there). Where the snapshot a pin names is in none of the stores that could be read, and the newest snapshot they have is older than it, the pin is left where it is, the store is named, and the command exits `1`. A snapshot newer than the pin is taken as always:
+
+```console
+$ chartbook pin --update
+acme/rates: not moved: the store team could not be reached, and the snapshot this is pinned to, made 2026-11-20 14:02 UTC at 9c1d2e3, is in none of the stores that could. The newest they have, made 2026-11-12 09:30 UTC at 4f2a91c, is older, so the pin was left where it is. Once that store can be reached (a drive to mount, a sync to start), `chartbook pin --update acme/rates` moves it; `chartbook store remove team` takes a store that is gone for good out of the catalog; 1 already pinned
+chartbook.lock is unchanged.
+
+1 thing(s) could not be pinned.
+```
+
 When a pin moves, `pin --update` says under the two hashes what the dataframe's rows are beside the pin it had: `24 new rows, through 2026-11-11; earlier rows unchanged`, or `earlier rows changed: the rows of 2025-09-26 to 2025-12-31 differ`, so a revision by the source is seen when the pin is moved, and the lockfile's diff shows which periods changed.
 
 `pin --check` and a read (`data.load`, `data.path`) say the same of a pin whose object is not whole. An object that is not in the store at all is `lost`, and in a store that machines share through a synced folder the likeliest cause is a sync that has not finished, on this machine or on the one that put it there: the message says what to do on each side.
@@ -1631,6 +1641,7 @@ every snapshot in it is complete, and `FOLDER` itself where one is an increment,
 in both of its folders. Only what
 a snapshot's record names goes: its data, its documents and its index, never anything that runs.
 A folder that holds an export or a store of ChartBook 0.5 is not added to: export into another.
+Nor is the store itself, or a folder inside it, written into: `--to` is a folder outside the store.
 
 With several stores in the catalog, the one that holds the pipeline is used, and `--store NAME` chooses when more than one does.
 
@@ -1738,7 +1749,7 @@ Nothing was moved (--dry-run).
 chartbook store add NAME URL [OPTIONS]
 ```
 
-Read a store and add it to `catalog.toml`. `--pipelines ID` may be repeated to route new snapshots there. `--read-only` prevents writes. `--catalog PATH` selects the catalog. Comments are preserved and duplicate locations are refused.
+Read a store and add it to `catalog.toml`. `URL` is the store's folder, or a `file://` URL. A relative folder (`./store`, `../shared/store`) is read from the folder the command is typed in, and is written to the catalog absolute; one that begins with `~` is written as typed. (A relative folder written into `catalog.toml` by hand is read against the catalog's own folder.) `--pipelines ID` may be repeated to route new snapshots there. `--read-only` prevents writes. `--catalog PATH` selects the catalog. Comments are preserved and duplicate locations are refused.
 
 ### store remove
 
@@ -1754,7 +1765,7 @@ Remove a store definition, leaving its files untouched. `--catalog PATH` selects
 chartbook store move PIPELINE --to NAME [OPTIONS]
 ```
 
-Copy every snapshot to `--to NAME`, checking hashes and copying retention and origin notes before removing source snapshots. Once the copies are verified, the moved pipeline's files are removed from each source, as `store gc` would, and no other pipeline's folder is looked in; a source that refuses a removal is reported after routing, saying the snapshots moved and which files stayed. Two names for one store (a folder in another letter case, or reached through a link) are refused before anything is touched. `--dry-run` reports the count and bytes. `--keep` keeps the source copies; `--no-route` leaves catalog routing unchanged. Otherwise future snapshots are routed to the destination. Previously resolved paths may disappear; resolve them again.
+Copy every snapshot to `--to NAME`, checking hashes and copying retention and origin notes before removing source snapshots. Once the copies are verified, the moved pipeline's files are removed from each source, as `store gc` would, and no other pipeline's folder is looked in; a source that refuses a removal is reported after routing, saying the snapshots moved and which files stayed. Two names for one store (a folder in another letter case, or reached through a link) are refused before anything is touched. So is a move while another store of the catalog cannot be reached (a drive that is not mounted): that store may hold snapshots of the pipeline, its newest among them, so the command names it, moves nothing and leaves the routing as it was, in a dry run too; mount it and move again, or take a store that is gone for good out of the catalog with `chartbook store remove NAME`. `--dry-run` reports the count and bytes: each snapshot once, and each object's bytes once, however many of the stores hold a copy. `--keep` keeps the source copies; `--no-route` leaves catalog routing unchanged. Otherwise future snapshots are routed to the destination. Previously resolved paths may disappear; resolve them again.
 
 ## chartbook config
 

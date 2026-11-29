@@ -2845,6 +2845,9 @@ def _echo_pin_report(report, listed=()):
             elif event.status in ("unreachable", "unfetched", "no_snapshot"):
                 note = f"cannot be pinned: {event.detail}"
                 summary = f"{note}; {summary}" if summary else note
+            elif event.status == "store_away":
+                note = f"not moved: {event.detail}"
+                summary = f"{note}; {summary}" if summary else note
         click.echo(f"{dependency}: {summary or 'declares nothing to pin'}")
         for event in whole:
             if event.status == "relocated":
@@ -3187,6 +3190,13 @@ def pin(names, project_dir, moving, check_only):
     off when only one has that name. Each pin that changes is printed with
     its old and new hash, and chartbook.lock is rewritten. Nothing is
     rebuilt: this pipeline's own outputs are as they were.
+
+    With several stores in the catalog, an update never moves a pin back
+    because one of them cannot be reached (a drive that is not mounted).
+    Where the snapshot a pin names is in none of the stores that could be
+    read, and the newest they have is older, the pin is left where it is,
+    the store is named, and the command exits 1. A snapshot newer than
+    the pin is taken as always.
 
     A dependency that is a git repository is fetched, and pinned from a
     clean copy of the commit.
@@ -5260,7 +5270,9 @@ def store_export(pipeline, to, latest, snapshots):
     readable without ChartBook. Only what a snapshot's record names is
     written: its data, its documents and its index, never anything that
     runs. With several stores in the catalog, the one that holds the
-    pipeline is used; --store NAME chooses when more than one does.
+    pipeline is used; --store NAME chooses when more than one does. The
+    folder is one outside the store: the store itself, or a folder
+    inside it, is refused.
 
     \b
     Examples:
@@ -5348,6 +5360,7 @@ def store_verify():
     A record that cannot be read is named on a line of its own, with why:
     nothing of its snapshot is checked.
 
+    \b
     Examples:
         chartbook store verify
         CHARTBOOK_STORE=/shared/store chartbook store verify
@@ -6780,17 +6793,29 @@ def link_command(pipeline, folder, project_dir):
 @click.option("--read-only", is_flag=True)
 @click.option("--catalog", "catalog_path", type=click.Path())
 def store_add(name, url, pipelines, read_only, catalog_path):
-    """Add a store to the catalog; keep comments and list what it holds."""
+    """Add a store to the catalog; keep comments and list what it holds.
+
+    URL is the store's folder (or a file:// URL). A relative folder is
+    read from the folder the command is typed in, and written to the
+    catalog absolute; one that begins with ~ is written as typed.
+    """
     from chartbook.catalog_config import edit_store
     from chartbook.store import StoreError, store_for_url
     from chartbook.snapshot import readable_snapshots
     if catalog_path is None:
         _catalog_or_make_one()  # the machine's own store is listed first, before the one added
     try:
-        from chartbook.config import get_default_catalog_path, get_global_catalog_path, _absolute_if_folder
+        from chartbook.config import get_default_catalog_path, get_global_catalog_path, _absolute_if_folder, store_kind
         catalog_file = Path(catalog_path) if catalog_path else (get_default_catalog_path() or get_global_catalog_path())
         if catalog_file.is_dir():
             catalog_file /= "catalog.toml"
+        typed = url.strip()
+        if store_kind(typed) == "folder" and not typed.lower().startswith("file://") and not typed.startswith("~") and not Path(typed).is_absolute():
+            # A relative folder typed here is the working directory's, as any path typed at a command is, and
+            # is written absolute: in catalog.toml a relative folder is read against the catalog's own folder
+            import os
+
+            url = os.path.abspath(typed)
         candidate = store_for_url(_absolute_if_folder(url, catalog_file))
         from chartbook.store import FolderStore
         if isinstance(candidate, FolderStore) and not candidate.root.is_dir():

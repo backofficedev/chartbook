@@ -1,0 +1,446 @@
+"""Regression tests for the nineteenth pre-release 0.6.0 audit: several stores at once.
+
+What a catalog of more than one store got wrong when one of them could not
+show what it holds (a record a sync has brought part of, a drive that is
+not mounted), and three slips of the ``store`` commands.
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from pathlib import Path
+
+import pytest
+import tomli
+import tomli_w
+from click.testing import CliRunner
+
+from chartbook import config, lock, snapshot
+from chartbook.cli import main
+from chartbook.multi_store import NamedStore, Stores
+from chartbook.store import FolderStore, this_machine
+from tests.fixtures import commit_pipeline, create_pipeline_project, create_sample_parquet
+
+LONG_AGO = "2020-01-01T00:00:00Z"
+LATER = "2020-02-01T00:00:00Z"
+
+
+def _catalog(tmp_path: Path, monkeypatch, definitions: dict) -> Path:
+    """A machine's catalog over these stores, with no ``CHARTBOOK_STORE`` to stand in for it."""
+    monkeypatch.delenv("CHARTBOOK_STORE", raising=False)
+    home = tmp_path / "home"
+    home.mkdir(exist_ok=True)
+    monkeypatch.setattr(config, "get_global_config_dir", lambda: home)
+    path = home / "catalog.toml"
+    path.write_text(tomli_w.dumps({"project": {"name": "Catalog"}, "stores": definitions}), encoding="utf-8", newline="\n")
+    return path
+
+
+def _manifest(folder: Path) -> dict:
+    return tomli.loads((folder / "chartbook.toml").read_text(encoding="utf-8"))
+
+
+def _write_manifest(folder: Path, raw: dict) -> None:
+    (folder / "chartbook.toml").write_bytes(tomli_w.dumps(raw).encode("utf-8"))
+
+
+def _pipeline(folder: Path, pipeline: str, rows: int) -> Path:
+    """A pipeline of one dataframe, committed; *rows* makes its bytes its own."""
+    name = pipeline.rpartition("/")[2]
+    create_pipeline_project(folder, pipeline_id=name, include_charts=False)
+    raw = _manifest(folder)
+    raw["project"]["id"] = pipeline
+    _write_manifest(folder, raw)
+    create_sample_parquet(folder / "_data" / name / "dataframe_0.parquet", rows=rows)
+    commit_pipeline(folder)
+    return folder
+
+
+def _built_again(folder: Path, rows: int) -> None:
+    """The pipeline's data changed, and a commit made of it."""
+    create_sample_parquet(next(folder.glob("_data/*/dataframe_0.parquet")), rows=rows)
+    raw = _manifest(folder)
+    raw["project"]["description"] = f"{rows} rows"
+    _write_manifest(folder, raw)
+    commit_pipeline(folder)
+
+
+def _consumer(folder: Path, dependencies: dict) -> Path:
+    create_pipeline_project(folder, pipeline_id="cons", include_charts=False)
+    raw = _manifest(folder)
+    raw["project"]["id"] = "acme/cons"
+    # A folder for a ``path`` dependency; an empty entry for one named by its ID, read from the stores alone
+    raw["dependencies"] = {pipeline: {"path": path} if path else {} for pipeline, path in dependencies.items()}
+    _write_manifest(folder, raw)
+    commit_pipeline(folder)
+    return folder
+
+
+def _pinned(consumer: Path, dependency: str) -> tuple[str, str]:
+    """The commit and the time of the snapshot a lockfile pins of one dependency."""
+    locked = json.loads((consumer / "chartbook.lock").read_text(encoding="utf-8"))
+    (entry,) = [entry for entry in locked["records"][0]["dependencies"] if entry["id"] == dependency]
+    return entry["location"]["commit"], entry["snapshot"]
+
+
+def _run(*arguments: str):
+    return CliRunner().invoke(main, list(arguments))
+
+
+@pytest.fixture
+def two_stores(tmp_path, monkeypatch):
+    """A catalog of two stores; ``acme/prodb`` is kept in the second, and ``acme/cons`` pins an old snapshot of each pipeline.
+
+    As a team's store in a synced folder beside one's own: the consumer's
+    note is in both stores, and each pipeline has a newer snapshot since,
+    so that only the note keeps what the consumer pins.
+    """
+    local, team = tmp_path / "local", tmp_path / "team"
+    team.mkdir()
+    _catalog(tmp_path, monkeypatch, {"default": {"url": str(local)}, "team": {"url": str(team), "pipelines": ["acme/prodb"]}})
+    proda = _pipeline(tmp_path / "proda", "acme/proda", rows=11)
+    prodb = _pipeline(tmp_path / "prodb", "acme/prodb", rows=12)
+    snapshot.make(proda, made_at=LONG_AGO)
+    pinned = snapshot.make(prodb, made_at=LONG_AGO).snapshot
+    consumer = _consumer(tmp_path / "cons", {"acme/proda": "../proda", "acme/prodb": "../prodb"})
+    result = _run("pin", "--project-dir", str(consumer))
+    assert result.exit_code == 0, result.output
+    _built_again(proda, 21)
+    snapshot.make(proda, made_at=LATER)
+    _built_again(prodb, 22)
+    snapshot.make(prodb, made_at=LATER, complete=True)
+    lockfile = consumer / "chartbook.lock"
+    assert FolderStore(local).root_of(lockfile) is not None and FolderStore(team).root_of(lockfile) is not None
+    return {"local": FolderStore(local), "team": FolderStore(team), "consumer": consumer, "lockfile": lockfile, "pinned": pinned}
+
+
+class _NotShown:
+    """The team store's record of the pinned snapshot, made unreadable or taken away for a while, as a sync in progress leaves one."""
+
+    def __init__(self, record: Path, how: str):
+        self.record, self.how = Path(record), how
+        self.whole = self.record.read_bytes()
+
+    def __enter__(self):
+        os.chmod(self.record, 0o644)
+        if self.how == "half there":
+            self.record.write_bytes(self.whole[:300])
+        else:
+            self.record.unlink()
+        return self
+
+    def __exit__(self, *raised):
+        self.record.write_bytes(self.whole)
+
+
+class TestAudit19ANoteIsNotDroppedForAPinAStoreDoesNotShow:
+    """Finding 1 (data loss): a note went from a store whose record of the pin could not be read just then, and ``store gc`` removed the pinned snapshot."""
+
+    @pytest.mark.parametrize("how", ["half there", "not there"])
+    @pytest.mark.parametrize("command", ["pin", "path", "load"])
+    def test_a_pin_or_a_read_in_the_window_keeps_the_note_and_gc_keeps_the_pin(self, two_stores, monkeypatch, how, command):
+        consumer, lockfile, pinned = two_stores["consumer"], two_stores["lockfile"], two_stores["pinned"]
+        monkeypatch.chdir(consumer)
+        with _NotShown(pinned.path, how):
+            if command == "pin":
+                _run("pin")  # it says the other pipeline is not in the stores, and that is all it may do
+            elif command == "path":
+                assert _run("path", "proda:dataframe_0").exit_code == 0
+            else:
+                from chartbook import data
+
+                data.load("proda:dataframe_0")
+            assert two_stores["team"].root_of(lockfile) is not None, "the note that keeps the pin went from the team store"
+        # The sync has finished: the pin reads, and gc, as anyone who shares the store runs it, keeps it
+        assert _run("pin", "--check").exit_code == 0
+        cleared = _run("store", "gc", "--yes")
+        assert cleared.exit_code == 0, cleared.output
+        assert pinned.path.is_file(), cleared.output
+        checked = _run("pin", "--check")
+        assert checked.exit_code == 0, checked.output
+
+    def test_an_update_of_another_dependency_in_the_window_keeps_the_note(self, two_stores, monkeypatch):
+        """What the lockfile lets go of is in the other store: the team store shows no reason for its note to go."""
+        monkeypatch.chdir(two_stores["consumer"])
+        with _NotShown(two_stores["pinned"].path, "half there"):
+            _run("pin", "--update", "acme/proda")
+            assert two_stores["team"].root_of(two_stores["lockfile"]) is not None
+        assert _run("store", "gc", "--yes").exit_code == 0
+        assert two_stores["pinned"].path.is_file()
+
+    def test_the_note_goes_where_the_store_shows_the_pin_that_was_dropped(self, two_stores, monkeypatch):
+        """The removal that is right: the dependency is taken out, and the store shows the snapshot the note was there for."""
+        consumer, lockfile = two_stores["consumer"], two_stores["lockfile"]
+        raw = _manifest(consumer)
+        del raw["dependencies"]["acme/prodb"]
+        _write_manifest(consumer, raw)
+        commit_pipeline(consumer)
+        result = _run("pin", "--project-dir", str(consumer))
+        assert result.exit_code == 0, result.output
+        assert two_stores["team"].root_of(lockfile) is None
+        assert two_stores["local"].root_of(lockfile) is not None
+
+    def test_stores_add_root_keeps_a_note_the_store_shows_no_reason_to_drop(self, two_stores):
+        """``Stores.add_root`` had the same cleanup: asked of it directly, with the lockfile's pins unchanged."""
+        lockfile, pinned = two_stores["lockfile"], two_stores["pinned"]
+        stores = Stores.configured()
+        locked = lock.read_lock(lockfile)
+        hashes, snapshots = sorted(locked.hashes()), sorted(locked.snapshots())
+        machine = this_machine()
+        with _NotShown(pinned.path, "half there"):
+            stores.add_root(lockfile, hashes, snapshots, machine=machine)
+            assert two_stores["team"].root_of(lockfile, machine) is not None
+            # And what says whether the notes are as they should be agrees: nothing is to be written or removed
+            assert stores.note_matches(lockfile, hashes, snapshots, machine, sorted(locked.labelled()))
+        # A pin taken out, which the store shows: its note goes, as before
+        kept = [item for item in snapshots if item[0] != "acme/prodb"]
+        gone = {record["content_hash"] for record in pinned.assets.values() if record.get("content_hash")}
+        stores.add_root(lockfile, [h for h in hashes if h not in gone], kept, machine=machine)
+        assert two_stores["team"].root_of(lockfile, machine) is None
+        assert two_stores["local"].root_of(lockfile, machine) is not None
+
+
+@pytest.fixture(params=["by its folder", "by its ID"])
+def pinned_in_a_store_that_goes_away(request, tmp_path, monkeypatch):
+    """``acme/cons`` pins the newest snapshot of ``acme/prod``, which is in the team store; the local store has an older one. Then the team store's drive is not mounted."""
+    local, team = tmp_path / "local", tmp_path / "team"
+    team.mkdir()
+    _catalog(tmp_path, monkeypatch, {"default": {"url": str(local)}, "team": {"url": str(team)}})
+    prod = _pipeline(tmp_path / "prod", "acme/prod", rows=11)
+    older = snapshot.make(prod, store_names=["default"], made_at=LONG_AGO).snapshot
+    _built_again(prod, 21)
+    newest = snapshot.make(prod, store_names=["team"], made_at=LATER).snapshot
+    consumer = _consumer(tmp_path / "cons", {"acme/prod": "../prod" if request.param == "by its folder" else ""})
+    result = _run("pin", "--project-dir", str(consumer))
+    assert result.exit_code == 0, result.output
+    assert _pinned(consumer, "acme/prod") == (newest.commit, newest.made_at)
+    team.rename(tmp_path / "team.not-mounted")
+    return {"consumer": consumer, "prod": prod, "older": older, "newest": newest, "team": team, "away": tmp_path / "team.not-mounted"}
+
+
+@pytest.mark.filterwarnings("ignore:Store 'team' is unreachable")
+class TestAudit19AnUpdateDoesNotMoveAPinBackForAStoreThatIsAway:
+    """Finding 2: ``chartbook pin --update`` took the newest snapshot of the stores it could reach, which was older than the pin."""
+
+    def test_the_pin_is_left_and_the_store_is_named(self, pinned_in_a_store_that_goes_away):
+        consumer, newest, older = (pinned_in_a_store_that_goes_away[name] for name in ("consumer", "newest", "older"))
+        before = (consumer / "chartbook.lock").read_bytes()
+        result = _run("pin", "--update", "--project-dir", str(consumer))
+        assert _pinned(consumer, "acme/prod") == (newest.commit, newest.made_at), result.output
+        assert (consumer / "chartbook.lock").read_bytes() == before
+        said = " ".join(result.output.split())
+        assert "acme/prod: not moved: the store team could not be reached" in said
+        assert f"at {older.commit[:7]}, is older, so the pin was left where it is" in said
+        assert "`chartbook pin --update acme/prod` moves it" in said and "`chartbook store remove team`" in said
+        assert "1 already pinned" in said and "moved," not in said
+        # As for anything an update could not take: said, counted, and the command fails
+        assert result.exit_code == 1 and "1 thing(s) could not be pinned." in said
+
+    def test_a_snapshot_newer_than_the_pin_is_still_taken(self, pinned_in_a_store_that_goes_away):
+        consumer, prod = pinned_in_a_store_that_goes_away["consumer"], pinned_in_a_store_that_goes_away["prod"]
+        _built_again(prod, 31)
+        newer = snapshot.make(prod, store_names=["default"], made_at="2020-03-01T00:00:00Z").snapshot
+        result = _run("pin", "--update", "--project-dir", str(consumer))
+        assert result.exit_code == 0, result.output
+        assert _pinned(consumer, "acme/prod") == (newer.commit, newer.made_at)
+        assert "not moved" not in result.output
+
+    def test_the_update_moves_it_once_the_store_is_back(self, pinned_in_a_store_that_goes_away):
+        """And nothing is left behind by the update that was not taken: with the store back, the pin is where the newest is."""
+        there = pinned_in_a_store_that_goes_away
+        assert _run("pin", "--update", "--project-dir", str(there["consumer"])).exit_code == 1
+        there["away"].rename(there["team"])
+        result = _run("pin", "--update", "--project-dir", str(there["consumer"]))
+        assert result.exit_code == 0, result.output
+        assert _pinned(there["consumer"], "acme/prod") == (there["newest"].commit, there["newest"].made_at)
+
+    def test_a_pin_the_stores_reached_do_show_moves_as_before(self, tmp_path, monkeypatch):
+        """A store that is away holds nothing back where the pinned snapshot is in a store that can be read: the folder went back to an earlier commit, and the update follows it."""
+        local, team = tmp_path / "local", tmp_path / "team"
+        _catalog(tmp_path, monkeypatch, {"default": {"url": str(local)}, "team": {"url": str(team)}})
+        prod = _pipeline(tmp_path / "prod", "acme/prod", rows=11)
+        older = snapshot.make(prod, store_names=["default"], made_at=LONG_AGO).snapshot
+        _built_again(prod, 21)
+        newest = snapshot.make(prod, store_names=["default"], made_at=LATER).snapshot
+        consumer = _consumer(tmp_path / "cons", {"acme/prod": "../prod"})
+        assert _run("pin", "--project-dir", str(consumer)).exit_code == 0
+        assert _pinned(consumer, "acme/prod") == (newest.commit, newest.made_at)
+        from tests.fixtures import _git
+
+        _git(prod, "checkout", "--quiet", older.commit)  # the team store's folder was never there
+        result = _run("pin", "--update", "--project-dir", str(consumer))
+        assert result.exit_code == 0, result.output
+        assert _pinned(consumer, "acme/prod") == (older.commit, older.made_at)
+
+
+class TestAudit19StoreMoveRefusesWhileAStoreIsAway:
+    """Finding 3: ``store move`` passed over a source it could not reach, said "Moved 0 snapshot(s)", and sent the pipeline's next snapshots to the target."""
+
+    @pytest.mark.parametrize("options", [[], ["--dry-run"], ["--keep"]])
+    def test_an_unreachable_store_is_named_and_nothing_moves_or_is_rerouted(self, tmp_path, monkeypatch, options):
+        local, team = tmp_path / "local", tmp_path / "team"
+        team.mkdir()
+        catalog = _catalog(tmp_path, monkeypatch, {"default": {"url": str(local)}, "team": {"url": str(team), "pipelines": ["acme/prod"]}})
+        prod = _pipeline(tmp_path / "prod", "acme/prod", rows=11)
+        snapshot.make(prod, store_names=["default"], made_at=LONG_AGO)
+        _built_again(prod, 21)
+        newest = snapshot.make(prod, made_at=LATER).snapshot  # where the catalog sends it: the team store
+        before = catalog.read_text(encoding="utf-8")
+        held = sorted(path.relative_to(local).as_posix() for path in local.rglob("*") if path.is_file())
+        team.rename(tmp_path / "team.not-mounted")
+        result = _run("store", "move", "acme/prod", "--to", "default", *options)
+        said = " ".join(result.output.split())
+        assert result.exit_code != 0, result.output
+        assert "The store 'team'" in said and "is unreachable, and may hold snapshots of acme/prod" in said
+        assert "nothing was moved, and the catalog's routing is as it was" in said
+        assert "`chartbook store remove team`" in said
+        assert "Moved" not in said and "Would move" not in said and "Copied" not in said
+        assert catalog.read_text(encoding="utf-8") == before
+        assert sorted(path.relative_to(local).as_posix() for path in local.rglob("*") if path.is_file()) == held
+        # With the store back the move is whole: its newest snapshot comes too
+        (tmp_path / "team.not-mounted").rename(team)
+        moved = _run("store", "move", "acme/prod", "--to", "default")
+        assert moved.exit_code == 0, moved.output
+        assert "Moved 1 snapshot(s)" in moved.output
+        assert any(taken.same_moment(newest.commit, newest.made_at) for taken in snapshot.all_snapshots(FolderStore(local)))
+
+    def test_a_snapshot_that_several_stores_hold_is_counted_once(self, tmp_path, monkeypatch):
+        """Two snapshots, each in two stores, moved to a third: two snapshots, not four, and their bytes once."""
+        from chartbook import transfer
+
+        one, two, three = tmp_path / "one", tmp_path / "two", tmp_path / "three"
+        for folder in (two, three):
+            folder.mkdir()
+        _catalog(tmp_path, monkeypatch, {"one": {"url": str(one)}, "two": {"url": str(two)}, "three": {"url": str(three)}})
+        prod = _pipeline(tmp_path / "prod", "acme/prod", rows=11)
+        first = snapshot.make(prod, store_names=["one", "two"], made_at=LONG_AGO, complete=True).snapshot
+        _built_again(prod, 21)
+        second = snapshot.make(prod, store_names=["one", "two"], made_at=LATER, complete=True).snapshot
+        source = FolderStore(one)
+        size = sum(source.size_of(content_hash) for content_hash in first.hashes() | second.hashes())
+        assert transfer.move("acme/prod", Stores.configured(), "three", dry_run=True) == (2, size)
+        result = _run("store", "move", "acme/prod", "--to", "three")
+        assert result.exit_code == 0, result.output
+        assert "Moved 2 snapshot(s)" in result.output
+        assert len(snapshot.all_snapshots(FolderStore(three))) == 2
+        assert not snapshot.all_snapshots(FolderStore(one)) and not snapshot.all_snapshots(FolderStore(two))
+
+
+class TestAudit19StoreAddReadsARelativeFolderFromWhereItIsTyped:
+    """Finding 5: ``chartbook store add NAME ./folder`` read the folder against the catalog's own, ``~/.chartbook``."""
+
+    @pytest.fixture
+    def typed_in(self, tmp_path, monkeypatch):
+        """A folder to type the command in, with a store ``./teamstore`` that holds a snapshot; and an empty folder of the same name beside the catalog."""
+        catalog = _catalog(tmp_path, monkeypatch, {"default": {"url": str(tmp_path / "local")}})
+        here = tmp_path / "work"
+        here.mkdir()
+        prod = _pipeline(tmp_path / "prod", "acme/prod", rows=11)
+        snapshot.make(prod, FolderStore(here / "teamstore"), made_at=LONG_AGO)
+        (catalog.parent / "teamstore").mkdir()
+        monkeypatch.chdir(here)
+        return here, catalog
+
+    @pytest.mark.parametrize("typed", ["./teamstore", "teamstore", "../work/teamstore"])
+    def test_the_folder_is_the_working_directorys_and_is_written_absolute(self, typed_in, typed):
+        here, catalog = typed_in
+        result = _run("store", "add", "team", typed)
+        assert result.exit_code == 0, result.output
+        assert "acme/prod" in result.output.splitlines()  # the store that was meant, with what it holds
+        url = tomli.loads(catalog.read_text(encoding="utf-8"))["stores"]["team"]["url"]
+        assert Path(url).is_absolute() and Path(url).resolve() == (here / "teamstore").resolve()
+        assert Stores.configured().named("team").store.root.resolve() == (here / "teamstore").resolve()
+
+    def test_a_relative_folder_that_is_not_there_is_said_by_where_it_was_looked_for(self, typed_in):
+        here, catalog = typed_in
+        result = _run("store", "add", "team", "./nonesuch")
+        assert result.exit_code != 0
+        assert "Store folder does not exist" in result.output and str(Path("nonesuch").resolve()) in result.output
+        assert "team" not in tomli.loads(catalog.read_text(encoding="utf-8"))["stores"]
+
+    def test_a_folder_under_the_home_folder_is_written_as_typed(self, typed_in, tmp_path, monkeypatch):
+        """``~/Google Drive/store`` in the guide: the same line works for every user of the catalog."""
+        here, catalog = typed_in
+        # A home folder of the test's own: nothing is made in the real one
+        for variable in ("HOME", "USERPROFILE"):
+            monkeypatch.setenv(variable, str(tmp_path / "their home"))
+        (tmp_path / "their home" / "a-store").mkdir(parents=True)
+        assert Path("~/a-store").expanduser() == tmp_path / "their home" / "a-store"
+        result = _run("store", "add", "mine", "~/a-store")
+        assert result.exit_code == 0, result.output
+        assert tomli.loads(catalog.read_text(encoding="utf-8"))["stores"]["mine"]["url"] == "~/a-store"
+
+
+class TestAudit19StoreExportRefusesTheStoreItComesFrom:
+    """Finding 6: ``store export --to`` a folder inside the store wrote a second store there, which no command lists, verifies or clears."""
+
+    @pytest.mark.parametrize("inside", ["", "snapshots", "snapshots/acme+prod", "out", "_chartbook/sent"])
+    def test_a_folder_that_is_the_store_or_inside_it_is_refused(self, tmp_path, monkeypatch, inside):
+        root = tmp_path / "store"
+        monkeypatch.setenv("CHARTBOOK_STORE", str(root))
+        prod = _pipeline(tmp_path / "prod", "acme/prod", rows=11)
+        snapshot.make(prod, FolderStore(root), made_at=LONG_AGO)
+        held = sorted(path.relative_to(root).as_posix() for path in root.rglob("*"))
+        to = root.joinpath(*inside.split("/")) if inside else root
+        result = _run("store", "export", "acme/prod", "--to", str(to))
+        assert result.exit_code != 0, result.output
+        assert "is in the store it would be exported from" in result.output and "export into a folder outside it" in result.output
+        assert "Exported" not in result.output
+        assert sorted(path.relative_to(root).as_posix() for path in root.rglob("*")) == held
+
+    def test_a_folder_reached_through_a_link_into_the_store_is_refused(self, tmp_path, monkeypatch):
+        from tests.fixtures import symlinks_work
+
+        if not symlinks_work():
+            pytest.skip("no symlinks here")
+        root = tmp_path / "store"
+        monkeypatch.setenv("CHARTBOOK_STORE", str(root))
+        prod = _pipeline(tmp_path / "prod", "acme/prod", rows=11)
+        snapshot.make(prod, FolderStore(root), made_at=LONG_AGO)
+        os.symlink(root / "snapshots", tmp_path / "alias")
+        result = _run("store", "export", "acme/prod", "--to", str(tmp_path / "alias" / "sent"))
+        assert result.exit_code != 0 and "is in the store it would be exported from" in result.output
+        assert not (root / "snapshots" / "sent").exists()
+
+    def test_a_folder_outside_the_store_is_written_as_before(self, tmp_path, monkeypatch):
+        root = tmp_path / "store"
+        monkeypatch.setenv("CHARTBOOK_STORE", str(root))
+        prod = _pipeline(tmp_path / "prod", "acme/prod", rows=11)
+        snapshot.make(prod, FolderStore(root), made_at=LONG_AGO)
+        result = _run("store", "export", "acme/prod", "--to", str(tmp_path / "store-sent"))  # beside it, its name beginning alike
+        assert result.exit_code == 0, result.output
+        assert "Exported 1 snapshot(s)" in result.output
+
+
+def _store_commands() -> list:
+    return sorted(main.commands["store"].commands)
+
+
+class TestAudit19StoreHelpKeepsItsExamplesOnTheirOwnLines:
+    """Finding 7: ``chartbook store verify --help`` ran its two examples together into one wrapped paragraph."""
+
+    @pytest.mark.parametrize("name", _store_commands())
+    def test_each_example_of_a_store_command_is_a_line_of_its_help(self, name):
+        command = main.commands["store"].commands[name]
+        written = (command.help or "").replace("\b", "").splitlines()
+        if not any(line.strip() == "Examples:" for line in written):
+            return  # a command with no examples has none to run together
+        start = next(index for index, line in enumerate(written) if line.strip() == "Examples:")
+        examples = []
+        for line in written[start + 1:]:
+            if not line.strip():
+                break
+            examples.append(line.strip())
+        assert examples, f"`chartbook store {name}` says Examples: and gives none"
+        result = _run("store", name, "--help")
+        assert result.exit_code == 0, result.output
+        shown = [line.strip() for line in result.output.splitlines()]
+        assert "Examples:" in shown
+        for example in examples:
+            assert example in shown, f"`chartbook store {name} --help` does not show {example!r} on a line of its own"
+
+    def test_store_verify_shows_its_two_examples(self):
+        shown = [line.strip() for line in _run("store", "verify", "--help").output.splitlines()]
+        assert "chartbook store verify" in shown
+        assert "CHARTBOOK_STORE=/shared/store chartbook store verify" in shown

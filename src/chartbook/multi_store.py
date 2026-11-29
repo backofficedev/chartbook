@@ -35,6 +35,50 @@ class NamedStore:
         return not self.unavailable and (not isinstance(self.store, FolderStore) or self.store.root.is_dir() or (self.create and not self.read_only))
 
 
+def shows_a_pin(store, hashes, snapshots) -> bool:
+    """Whether a store shows one of these pins now: it holds one of the objects, or a snapshot at one of the commits.
+
+    By the records it can read now. A record that cannot be read (a sync
+    that has not finished, a file held open), or one that has not arrived,
+    shows nothing: so "shows none of them" never says that the store holds
+    none of them.
+    """
+    from chartbook.store import _snapshot_triple
+
+    if any(store.has(content_hash) for content_hash in hashes):
+        return True
+    commits = {_snapshot_triple(item)[1] for item in snapshots}
+    return bool(commits) and bool(commits & set(store.snapshot_commits()))
+
+
+def lets_go_of_note(store, before, hashes, snapshots) -> bool:
+    """Whether the note a store holds of a lockfile may be removed, now that the store shows none of what the lockfile pins.
+
+    Only where the store shows why the note was there, and that it is so no
+    more: it holds an object, or a snapshot, that the note names and the
+    lockfile pins no longer (a dependency taken out, a pin moved to a
+    snapshot in another store). A store that shows nothing of the kind is
+    in doubt: what the note keeps there may be in a record that cannot be
+    read just now, or one a sync has not brought back, and ``store gc``
+    would remove it once the note had gone. Its note stays, with what the
+    lockfile pins now.
+
+    :param before: The note the store holds (:class:`chartbook.store.Root`).
+    :param hashes, snapshots: What the lockfile pins now.
+    """
+    from chartbook.store import StoreError, _snapshot_triple
+
+    held = {_snapshot_triple(item)[1:] for item in snapshots}
+    gone_hashes = set(before.hashes) - set(hashes)
+    gone_snapshots = [item for item in (before.snapshots or ()) if _snapshot_triple(item)[1:] not in held]
+    if not gone_hashes and not gone_snapshots:
+        return False
+    try:
+        return shows_a_pin(store, gone_hashes, gone_snapshots)
+    except (StoreError, OSError):
+        return False  # a store that cannot say is in doubt
+
+
 class Stores:
     """Ordered stores; reads fan in, writes use explicit catalog routing.
 
@@ -167,6 +211,10 @@ class Stores:
             elif entry.name not in self._warned:
                 self._warned.add(entry.name)
                 warnings.warn(f"Store {entry.name!r} is unreachable: {entry.store}", stacklevel=3)
+
+    def not_reached(self):
+        """The names of the catalog's stores that cannot be reached now: a folder that is not there (a drive that is not mounted), or one that failed when it was last asked."""
+        return [entry.name for entry in self.entries if not entry.reachable]
 
     def name_of(self, path):
         path = Path(path)
@@ -371,8 +419,6 @@ class Stores:
         return self.default().put(*args, **kwargs)
 
     def _root_entries(self, hashes, snapshots):
-        from chartbook.store import _snapshot_triple
-
         targets = []
         for entry in self._available():
             if entry.read_only:
@@ -381,20 +427,39 @@ class Stores:
                 targets.append(entry)
                 continue
             try:
-                if any(entry.store.has(h) for h in hashes) or any(
-                    _snapshot_triple(item)[1] in entry.store.snapshot_commits() for item in snapshots
-                ):
+                if shows_a_pin(entry.store, hashes, snapshots):
                     targets.append(entry)
             except (StoreUnreachableError, OSError) as error:
                 self._unreachable(entry, error)
         return targets
+
+    def _noted_in_doubt(self, lockfile, machine, hashes, snapshots, target_ids):
+        """The writable stores that show none of these pins and hold a note of this lockfile: those whose note stays, and those whose note goes (:func:`lets_go_of_note`)."""
+        stay, go = [], []
+        for entry in self._available():
+            if entry.read_only or id(entry) in target_ids:
+                continue
+            try:
+                before = entry.store.root_of(lockfile, machine)
+            except (StoreError, OSError):
+                continue  # a note that cannot be read is left as it is
+            if before is None:
+                continue
+            (go if lets_go_of_note(entry.store, before, hashes, snapshots) else stay).append(entry)
+        return stay, go
 
     def writable_stores(self):
         """Every writable store a note may be written to."""
         return [entry.store for entry in self._available() if not entry.read_only]
 
     def note_targets(self, hashes, snapshots=()):
-        """The writable stores a note of these pins is written to: the default, and any that already hold the objects or the commits."""
+        """The writable stores a note of these pins is written to: the default, and any that already hold the objects or the commits.
+
+        A store that shows none of them and holds a note of the lockfile
+        already keeps it unless it shows why the note may go
+        (:func:`lets_go_of_note`): whoever writes the note asks that of
+        each such store (:meth:`add_root`, :func:`chartbook.lock._put_note`).
+        """
         return [
             entry.store
             for entry in self._root_entries(hashes, () if snapshots is None else snapshots)
@@ -404,9 +469,12 @@ class Stores:
         hashes, labelled = list(hashes), list(labelled)
         snap_list = None if snapshots is None else list(snapshots)
         targets = self._root_entries(hashes, () if snap_list is None else snap_list)
-        target_ids = {id(entry) for entry in targets}
+        # A note is never taken out of a store because the store does not show the pin just now (a record a sync
+        # has brought part of, a file held open): only where it shows that what the note was there for is pinned
+        # no more. Any other store that holds the note keeps it, with what the lockfile pins now
+        stay, go = self._noted_in_doubt(lockfile, machine, hashes, () if snap_list is None else snap_list, {id(entry) for entry in targets})
         first_error = None
-        for entry in targets:
+        for entry in targets + stay:
             try:
                 entry.store.add_root(
                     lockfile, hashes, snap_list, machine, labelled, host=host, node=node, keep_newest=keep_newest,
@@ -414,10 +482,9 @@ class Stores:
             except (StoreError, OSError) as error:
                 if first_error is None:
                     first_error = error
-        for entry in self._available():
-            if not entry.read_only and id(entry) not in target_ids:
-                with contextlib.suppress(StoreError, OSError):
-                    entry.store.remove_root(lockfile, machine)
+        for entry in go:
+            with contextlib.suppress(StoreError, OSError):
+                entry.store.remove_root(lockfile, machine)
         if first_error is not None:
             raise first_error
 
@@ -461,10 +528,14 @@ class Stores:
         snap_list = None if snapshots is None else list(snapshots)
         labelled_set = set(labelled or ())
         targets = self._root_entries(hashes, () if snap_list is None else snap_list)
-        target_ids = {id(entry) for entry in targets}
+        # A store that shows none of the pins and holds the note keeps it (add_root), and so must say the same;
+        # one whose note is to go does not match
+        stay, go = self._noted_in_doubt(lockfile, machine, hashes, () if snap_list is None else snap_list, {id(entry) for entry in targets})
+        if go:
+            return False
         wanted = set() if snap_list is None else set(snap_list)
         hashes_set = set(hashes)
-        for entry in targets:
+        for entry in targets + stay:
             try:
                 root = entry.store.root_of(lockfile, machine)
             except (StoreUnreachableError, OSError) as error:
@@ -479,13 +550,6 @@ class Stores:
                 or set(root.labelled or ()) != labelled_set
             ):
                 return False
-        for entry in self._available():
-            if not entry.read_only and id(entry) not in target_ids:
-                try:
-                    if entry.store.root_of(lockfile, machine) is not None:
-                        return False
-                except (StoreUnreachableError, OSError) as error:
-                    self._unreachable(entry, error)
         return True
 
     def remove_root(self, lockfile, machine=None):

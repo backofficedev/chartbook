@@ -25,11 +25,11 @@ read_only = true
 disabled = true
 ```
 
-Store locations can be folders, `file://` URLs, or schemes supplied by a store plugin. A store in an S3 bucket is not available in ChartBook 0.6.0: a command that meets one stops and says so, and `chartbook store remove NAME` takes it out of the catalog. Relative folders are relative to the catalog file. Platform-specific locations use `{ unix = "…", windows = "…" }`. Store names are single ID components. Two names for the same location are rejected.
+Store locations can be folders, `file://` URLs, or schemes supplied by a store plugin. A store in an S3 bucket is not available in ChartBook 0.6.0: a command that meets one stops and says so, and `chartbook store remove NAME` takes it out of the catalog. Relative folders are relative to the catalog file; `chartbook store add` reads a relative folder typed on its command line from the working directory, and writes it absolute. Platform-specific locations use `{ unix = "…", windows = "…" }`. Store names are single ID components. Two names for the same location are rejected.
 
 The first store is the default. New snapshots go there unless a store's `pipelines` list routes the pipeline elsewhere. Listing a pipeline in several stores writes it to all of them, with verified copies. `chartbook snapshot --store NAME` overrides routing once; repeat the option for several destinations. At a terminal, the first snapshot asks where to route an unassigned pipeline if several writable stores exist. In batch mode the default applies. Read-only stores are never written.
 
-A missing named folder is unreachable: reads warn and continue with the remaining stores, and writes fail. The default folder may be created on first use.
+A missing named folder is unreachable: reads warn and continue with the remaining stores, and writes fail. `chartbook pin --update` does not move a pin back to an older snapshot for it: where the pinned snapshot is in none of the stores it could read, it leaves the pin, names the store and exits 1. The default folder may be created on first use.
 
 ## The machine's catalog
 
@@ -42,7 +42,7 @@ chartbook catalog build
 chartbook catalog open
 ```
 
-`store add` lists the pipelines it discovers and preserves catalog comments. `store remove NAME` removes the definition and leaves the files untouched. `store move ID --to NAME --dry-run` previews a move; without the dry run it verifies the destination, copies retention notes, removes source snapshots, and changes future routing. `--keep` retains the sources; `--no-route` retains the routing.
+`store add` lists the pipelines it discovers and preserves catalog comments. `store remove NAME` removes the definition and leaves the files untouched. `store move ID --to NAME --dry-run` previews a move; without the dry run it verifies the destination, copies retention notes, removes source snapshots, and changes future routing. `--keep` retains the sources; `--no-route` retains the routing. While another store of the catalog is unreachable, which may hold snapshots of the pipeline, a move is refused, in a dry run too: it names the store, and moves and reroutes nothing.
 
 With no configured stores, `[store] url` in settings remains the fallback, then `~/.chartbook/store`. `CHARTBOOK_STORE` isolates a process to exactly one store, including tests and CI.
 
