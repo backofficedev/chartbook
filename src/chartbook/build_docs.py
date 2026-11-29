@@ -729,6 +729,8 @@ def _install_site(html_build_dir: Path, output_dir: Path, should_remove_existing
             # CNAME, a placeholder), and the folder with it: the new site is then copied in beside it
             remove_own(output_dir, keep=KEPT_IN_A_SITE, ignore_errors=False)
             if output_dir.exists():
+                # Marked first: a copy stopped part-way leaves a folder the next build knows as its own
+                mark_own(output_dir)
                 copy_tree(temp_output_dir, output_dir)
                 shutil.rmtree(temp_output_dir, ignore_errors=True)
             else:

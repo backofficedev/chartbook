@@ -854,14 +854,14 @@ KNOWN = [
     # (the owner's) finm33200/gdelt_news_analysis/docs: with the pipeline's own pages at its top
     ("site", 2, ".buildinfo .nojekyll _images/ _sources/ _sphinx_design_static/ _static/ cb/ genindex.html index.html objects.inv "
                 "project_overview.html project_overview/ search.html searchindex.js"),
-    # (stopped) a first build's copy into docs/, killed part-way
-    ("site", 2, ".buildinfo _downloads/ _sources/ _static/ genindex.html index.html"),
+    # (stopped) a first build's copy into docs/, killed part-way, once a page of ChartBook's had arrived
+    ("site", 2, ".buildinfo _downloads/ _sources/ _static/ cb/ genindex.html index.html"),
     # (stopped) a MkDocs site's copy, killed before index.json
-    ("site", 3, "404.html assets/ index.html search/search_index.json sitemap.xml sitemap.xml.gz"),
+    ("site", 3, "404.html assets/ cb/ index.html search/search_index.json sitemap.xml sitemap.xml.gz llms.txt"),
     # (stopped) the removal of a site with pages of its own, part-way
     ("site", 4, "_images/ cb/charts.html cb/dataframes/ project_overview.html"),
     # (stopped) the top of a Sphinx site before .buildinfo arrived, or after it went
-    ("site", 5, "_static/custom.css genindex.html search.html searchindex.js"),
+    ("site", 5, "_static/custom.css genindex.html llms.txt search.html searchindex.js"),
     ("site", 6, "_static/ cb/"),
     # --- a build directory
     ("build", 0, ".chartbook-built conf.py index.md my_page.md"),
@@ -965,10 +965,56 @@ class TestAudit21WhichFoldersAreChartBooksOwn:
             folder = _lay(tmp_path / kind, names)
             with pytest.raises(ValueError) as refused:
                 incremental.refuse_files_not_chartbooks(*(folder if kind == k else None for k in ("site", "build", "theme")))
-            assert "If a build that was stopped left this folder, and nothing in it is yours, delete the folder and build again." in str(refused.value)
+            assert (
+                "If a build that was stopped left this folder, and nothing in it is yours, delete what is in it and build "
+                "again (keep .git and CNAME, if they are there)."
+            ) in str(refused.value)
         with pytest.raises(ValueError) as refused:
             incremental.refuse_files_not_chartbooks(_lay(tmp_path / "mine", "handbook.md img/logo.svg"), None, None)
-        assert "delete the folder" not in str(refused.value)
+        assert "delete what is in it" not in str(refused.value)
+
+    @pytest.mark.parametrize("names", [
+        # sphinx-build -b html handbook docs, for GitHub Pages: a site of one's own
+        ".buildinfo .doctrees/ .nojekyll _sources/ _static/ genindex.html index.html objects.inv search.html searchindex.js",
+        # the same in a fresh clone of a repository that ignores .buildinfo
+        ".nojekyll _sources/ _static/ genindex.html index.html objects.inv search.html searchindex.js",
+        # mkdocs build with site_dir: docs
+        "404.html assets/ index.html search/search_index.json sitemap.xml sitemap.xml.gz",
+        # what an earlier ChartBook's first copy, stopped before a page of its own arrived, looks like: the same as one's own
+        ".buildinfo _downloads/ _sources/ _static/ genindex.html index.html",
+    ])
+    def test_a_site_of_ones_own_tool_is_not_taken_for_chartbooks(self, tmp_path, names):
+        """Found by a review of the fix: what Sphinx or MkDocs write in every site was enough, and `chartbook docs build -f`
+        replaced a person's own Sphinx site kept in docs/ for GitHub Pages. A site is ChartBook's where something only
+        ChartBook writes is beside it."""
+        folder = _lay(tmp_path / "docs", names)
+        assert incremental.known_as("site", folder) == ""
+        with pytest.raises(ValueError, match="holds files that ChartBook did not write"):
+            incremental.refuse_files_not_chartbooks(folder, None, None)
+
+    def test_a_copy_into_a_site_that_keeps_git_stopped_part_way_is_known_by_the_next_build(self, tmp_path, monkeypatch):
+        """Found by a review of the fix: with .git or CNAME kept at the top of docs/, the folder was emptied and the new site
+        copied in with its mark among the rest; stopped early, the next build refused the folder. It is marked first."""
+        from chartbook import build_docs
+
+        project = create_pipeline_project(tmp_path / "pipeline")
+        monkeypatch.chdir(project)
+        assert CliRunner().invoke(main, ["docs", "build", "-f"]).exit_code == 0
+        (project / "docs" / "CNAME").write_text("example.org\n", encoding="utf-8", newline="\n")
+        real = build_docs.copy_tree
+
+        def stopped(source, target, *args, **kwargs):
+            if Path(target) == project / "docs":
+                raise KeyboardInterrupt
+            return real(source, target, *args, **kwargs)
+
+        monkeypatch.setattr(build_docs, "copy_tree", stopped)
+        CliRunner().invoke(main, ["docs", "build", "-f"])
+        monkeypatch.setattr(build_docs, "copy_tree", real)
+        assert (project / "docs" / "CNAME").is_file()
+        result = CliRunner().invoke(main, ["docs", "build", "-f"])
+        assert result.exit_code == 0, result.output
+        assert (project / "docs" / "CNAME").read_text(encoding="utf-8") == "example.org\n"
 
     def test_a_site_of_0_0_11_is_built_over(self, tmp_path, monkeypatch):
         project = create_pipeline_project(tmp_path / "pipeline")

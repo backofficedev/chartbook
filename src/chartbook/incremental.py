@@ -684,6 +684,18 @@ def _left_of_a_tree(folder: Path) -> bool:
     return True
 
 
+def _of_chartbook(folder: Path) -> bool:
+    """Whether a site holds what only ChartBook puts in one, beside what Sphinx or MkDocs write in every site.
+
+    ``cb/`` (0.0.12 and later), the ``charts.html``, ``charts/`` and
+    ``dataframes/`` of 0.0.11 and earlier, and ``llms.txt``. Sphinx's
+    ``.buildinfo`` and MkDocs's ``sitemap.xml.gz`` alone are in a person's
+    own site as well (``sphinx-build -b html handbook docs`` for GitHub
+    Pages), which is no build's of ChartBook's to replace.
+    """
+    return any((folder / name).exists() for name in ("cb", "charts.html", "charts", "dataframes", "llms.txt"))
+
+
 def _left_of_a_site(folder: Path) -> bool:
     """Whether a folder holds only what a Sphinx site is left with when its copy, or its removal, is stopped.
 
@@ -707,14 +719,14 @@ EVIDENCE: dict = {
          lambda folder: _is_our_index(folder / "index.json")),
         ("every version's Sphinx site since 0.0.1 (cb/ came after 0.0.11), finished, or stopped once its top was "
          "copied: .buildinfo, which Sphinx writes in every HTML build and no hand-written folder has",
-         lambda folder: (folder / ".buildinfo").is_file()),
+         lambda folder: (folder / ".buildinfo").is_file() and _of_chartbook(folder)),
         ("a MkDocs site stopped before its index.json was written: what MkDocs alone writes",
-         lambda folder: (folder / "sitemap.xml.gz").is_file() or (folder / "search" / "search_index.json").is_file()),
+         lambda folder: ((folder / "sitemap.xml.gz").is_file() or (folder / "search" / "search_index.json").is_file()) and _of_chartbook(folder)),
         ("0.0.12 and later, a copy or a removal stopped part-way: cb/ holding the pages ChartBook writes there",
          lambda folder: _our_pages_in(folder / "cb")),
         ("any version, a copy or a removal of a Sphinx site stopped part-way: nothing at its top but what a build "
-         "writes there, some of it Sphinx's alone",
-         _left_of_a_site),
+         "writes there, some of it Sphinx's alone, and some ChartBook's",
+         lambda folder: _left_of_a_site(folder) and _of_chartbook(folder)),
         ("a build stopped as it began: folders and no file",
          _holds_no_file),
     ),
@@ -830,7 +842,8 @@ def refuse_files_not_chartbooks(site: Path, build: Path, theme: Path, advice: Op
         shown = ", ".join(names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
         # Not one of the shapes a build is known to leave, and yet all of it is named as a build names things
         leftover = (
-            " If a build that was stopped left this folder, and nothing in it is yours, delete the folder and build again."
+            " If a build that was stopped left this folder, and nothing in it is yours, delete what is in it and build "
+            "again (keep .git and CNAME, if they are there)."
             if all(name in a_build_writes for name in names) else ""
         )
         raise ValueError(
