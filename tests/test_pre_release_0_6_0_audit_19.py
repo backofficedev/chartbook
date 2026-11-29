@@ -18,6 +18,7 @@ from click.testing import CliRunner
 
 from chartbook import config, lock, snapshot
 from chartbook.cli import main
+from chartbook.missing import _quoted
 from chartbook.multi_store import NamedStore, Stores
 from chartbook.store import FolderStore, StoreError, this_machine
 from tests.fixtures import commit_pipeline, create_pipeline_project, create_sample_parquet
@@ -232,7 +233,7 @@ class TestAudit19AnUpdateDoesNotMoveAPinBackForAStoreThatIsAway:
         said = " ".join(result.output.split())
         assert "acme/prod: not moved: the store team could not be reached" in said
         assert f"at {older.commit[:7]}, is older, so the pin was left where it is" in said
-        assert f"`chartbook pin --update acme/prod --project-dir {consumer}` moves it" in said and "`chartbook store remove team`" in said
+        assert f"`chartbook pin --update acme/prod --project-dir {_quoted(consumer)}` moves it" in said and "`chartbook store remove team`" in said
         assert "1 already pinned" in said and "moved," not in said
         # As for anything an update could not take: said, counted, and the command fails
         assert result.exit_code == 1 and "1 thing(s) could not be pinned." in said
@@ -683,7 +684,7 @@ class TestAudit19AnUpdateLeftForAStoreAwayNamesTheWaysOn:
         assert result.exit_code == 1, result.output
         assert "acme/prod: not moved: the store second could not be reached" in said
         assert "is in none of the stores that could: it may be in that one." in said
-        assert f"Once that store can be reached (a drive to mount, a sync to start), `chartbook pin --update acme/prod --project-dir {consumer}` moves it." in said
+        assert f"Once that store can be reached (a drive to mount, a sync to start), `chartbook pin --update acme/prod --project-dir {_quoted(consumer)}` moves it." in said
         assert "`chartbook store remove second` takes a store that is gone for good out of the catalog, and the update then goes by the stores that are left." in said
         assert "To take that older snapshot while the store is away" in said and "CHARTBOOK_STORE" in said and "(first)" in said
 
