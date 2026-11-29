@@ -2417,6 +2417,9 @@ def not_in_store_said(
     )
     if movable:
         lines.append(f"  To move the pin to a snapshot the store has: chartbook pin --update {key}")
+        away = _while_a_store_is_away(store)
+        if away:
+            lines.append(f"    ({away[0].upper()}{away[1:]}.)")
     return lines
 
 
@@ -2644,7 +2647,9 @@ def _put_note(store, lock_path: Path, pins: NotePins, machine: Optional[str], *,
     with what the lockfile pins now: a record that a sync has brought part
     of, or that is held open, shows nothing, and ``store gc`` there would
     remove what the note kept. The note goes from a store only where the
-    store shows a pin that the note names and the lockfile holds no more
+    store shows a pin that the note names and the lockfile holds no more,
+    every record of that store can be read, and every pin the lockfile
+    holds now is shown by some store that can be read
     (:func:`chartbook.multi_store.lets_go_of_note`).
 
     :param if_changed: Whether a note that already says this is left as it is.
@@ -2689,11 +2694,12 @@ def _put_note(store, lock_path: Path, pins: NotePins, machine: Optional[str], *,
         if id(one) not in targets:
             if not pins.complete or before is None:
                 continue
-            # A store that shows none of these pins just now (a record a sync has brought part of, a file held
-            # open) may hold one all the same, and `store gc` there keeps what its note names: the note goes
-            # only where the store shows that what it was there for is pinned no more. Otherwise it stays,
-            # with what the lockfile pins now
-            if lets_go_of_note(one, before, merged_hashes, merged_snaps):
+            # A store that shows none of these pins just now (a record a sync has brought part of, or has not
+            # brought yet; a file held open) may hold one all the same, and `store gc` there keeps what its note
+            # names: the note goes only where the store shows that what it was there for is pinned no more, and
+            # every pin the lockfile holds now is shown by some store. Otherwise it stays, with what the
+            # lockfile pins now
+            if lets_go_of_note(one, before, merged_hashes, merged_snaps, among=store):
                 with contextlib.suppress(StoreError, OSError):
                     if one.remove_root(lock_path, machine=machine):
                         wrote = True
@@ -2921,7 +2927,8 @@ def verify(project_dir: Union[str, Path] = ".", store: Optional[Store] = None, n
                     # A build of yours stands in only where the store does not have the snapshot pinned
                     named_here = has_named(entry, snapshots_in_store(), dependencies[key].get("_resolved_path"))
                     build = "" if named_here else build_it_said(entry)
-                    remedy = f"`chartbook pin --update {key}` moves to a snapshot the store has" + (
+                    away = "" if named_here else _while_a_store_is_away(store)
+                    remedy = f"`chartbook pin --update {key}` moves to a snapshot the store has" + (f" ({away})" if away else "") + (
                         ", or `chartbook snapshot` in its folder at that commit makes it again" if named_here
                         else f"; or build it yourself, {build}" if build else ""
                     )
@@ -3424,6 +3431,64 @@ def _when_said(made_at: str) -> str:
     return f"{made_at[:10]} {made_at[11:16]} UTC"
 
 
+def _left_for_a_store_away(key: str, away: list, store: Store, newest: "snapshot.Snapshot", commit: str, made_at: str) -> str:
+    """What an update says of a pin it left because a store is away: why, and each way on.
+
+    Three ways, since the store that is away need not be where the pinned
+    snapshot is (a lockfile from a colleague names one no store here ever
+    had): wait for the store; take it out of the catalog; or take the older
+    snapshot all the same, which is an update with that store alone,
+    ``CHARTBOOK_STORE`` naming its folder. That last is one line in a POSIX
+    shell and none that ``cmd.exe`` and PowerShell both take, so on Windows
+    it is said in words.
+    """
+    from chartbook.missing import _quoted  # here: that module reads this one
+
+    one = len(away) == 1
+    said = (
+        f"the store{'' if one else 's'} {', '.join(away)} could not be reached, and the snapshot this is pinned to, made "
+        f"{_when_said(made_at)} at {commit[:7]}, is in none of the stores that could: it may be in "
+        f"{'that one' if one else 'one of those'}. The newest they have, made {_when_said(newest.made_at)} at "
+        f"{newest.commit[:7]}, is older, so the pin was left where it is. Once {'that store' if one else 'those stores'} "
+        f"can be reached (a drive to mount, a sync to start), `chartbook pin --update {key}` moves it. `chartbook store "
+        f"remove {away[0]}` takes a store that is gone for good out of the catalog, and the update then goes by the "
+        f"stores that are left"
+    )
+    # The store that has the older snapshot, by its folder: read alone, it is all an update sees
+    entries = {entry.name: entry for entry in getattr(store, "entries", ())}
+    name = getattr(store, "name_of", lambda path: None)(newest.path) if newest.path is not None else None
+    root = getattr(getattr(entries.get(name), "store", None), "root", None)
+    if isinstance(root, Path):
+        if os.name == "nt":
+            said += (
+                f". To take that older snapshot while {'the store is' if one else 'they are'} away, run `chartbook pin "
+                f"--update {key}` with CHARTBOOK_STORE set to the folder of the store that has it, {root} ({name}): that "
+                f"store alone is then read"
+            )
+        else:
+            said += (
+                f". To take that older snapshot while {'the store is' if one else 'they are'} away, `CHARTBOOK_STORE="
+                f"{_quoted(root)} chartbook pin --update {key}` reads the store that has it ({name}) alone"
+            )
+    for entry in entries.values():
+        if entry.name in away and entry.reachable:
+            # The catalog's first store, whose folder is missing: away by what is known of it, and perhaps a new one
+            said += f". If {entry.name} is a new store that has never been made, make its folder ({entry.store}) and update again"
+    return said
+
+
+def _while_a_store_is_away(store: Store) -> str:
+    """What is said beside `chartbook pin --update` where it is offered while a store of the catalog is away, so that the advice does not lead into a refusal unannounced; empty with none away."""
+    away = getattr(store, "not_reached", lambda: [])()
+    if not away:
+        return ""
+    one = len(away) == 1
+    return (
+        f"the store{'' if one else 's'} {', '.join(away)} cannot be reached now: while {'it' if one else 'they'} cannot, "
+        f"the update moves a pin only to a snapshot newer than it, and otherwise leaves it and says the ways on"
+    )
+
+
 def _made_before(taken: "snapshot.Snapshot", made_at: str) -> bool:
     """Whether a snapshot was made before a time a lockfile records; False where either is no time."""
     from datetime import datetime, timezone
@@ -3567,7 +3632,8 @@ def _sync_from_snapshots(
                 store.has(asset["content_hash"], newest.pipeline) and not _incomplete(store, asset, newest.pipeline)
                 for asset in newest.assets.values() if asset.get("content_hash")
             ):
-                ways.append("`chartbook pin --update` moves to the newest one")
+                away = "" if has_named(was, every(), directory) else _while_a_store_is_away(store)
+                ways.append("`chartbook pin --update` moves to the newest one" + (f" ({away})" if away else ""))
             if has_named(was, every(), directory):
                 ways.append("`chartbook snapshot` in its folder at that commit makes it again")
             said = f" Otherwise a snapshot puts it there: {', or '.join(ways)}" if ways else ""
@@ -3673,20 +3739,7 @@ def _sync_from_snapshots(
         for record in [*pinned, *(record for record in had_labels.values() if record.get("content_hash"))]:
             # Pinned as it was. Whether its bytes can be read is for the store that is away to say
             report.events.append(PinEvent("kept", key, record["id"], old=record["content_hash"], new=record["content_hash"]))
-        one = len(away) == 1
-        report.events.append(
-            PinEvent(
-                "store_away", key,
-                detail=(
-                    f"the store{'' if one else 's'} {', '.join(away)} could not be reached, and the snapshot this is "
-                    f"pinned to, made {_when_said(locked_made)} at {locked_commit[:7]}, is in none of the stores that "
-                    f"could. The newest they have, made {_when_said(newest.made_at)} at {newest.commit[:7]}, is older, "
-                    f"so the pin was left where it is. Once {'that store' if one else 'those stores'} can be reached "
-                    f"(a drive to mount, a sync to start), `chartbook pin --update {key}` moves it; `chartbook store "
-                    f"remove {away[0]}` takes a store that is gone for good out of the catalog"
-                ),
-            )
-        )
+        report.events.append(PinEvent("store_away", key, detail=_left_for_a_store_away(key, away, store, newest, locked_commit, locked_made)))
         return {**had, **had_labels}, as_it_was()
 
     # A snapshot is taken whole or not at all. If the store has lost an
