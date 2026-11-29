@@ -217,13 +217,14 @@ def built_files(directory: Union[str, Path]) -> dict:
 
 
 def _listed_by_git(directory: Path, *how: str) -> Optional[list]:
-    from chartbook import snapshot
+    from chartbook import hashing, snapshot
 
     try:
         listed = snapshot._git(directory, "ls-files", "-z", *how, "--", ".")
     except snapshot.SnapshotError:
         return None
-    return [name for name in listed.split("\0") if name]
+    # What `chartbook restore` is still writing, or left when it was killed, is no file of the pipeline's
+    return [name for name in listed.split("\0") if name and not hashing.under_arriving(name)]
 
 
 def _same_file(a: Path, b: Path) -> bool:
