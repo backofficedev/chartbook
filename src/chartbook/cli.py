@@ -5067,18 +5067,20 @@ def _what_gc_would_clear(the_store, pipeline: "str | None" = None) -> "str | Non
     cleared, pinned = len(plan.snapshots_delete), len(plan.pinned_delete)
     if not cleared and not pinned and not plan.delete:
         return None
+    from chartbook.snapshot import TRASH_DAYS
+
     of = f" of {pipeline}" if pipeline else ""
     by_pins = f"{pinned} snapshot(s) a pin made from a repository, whose files no lockfile needs from them"
     if cleared:
         # With the snapshots' own copies of files that objects which stay have too: each snapshot is complete
         return (
-            f"`chartbook store gc` would clear {cleared} snapshot(s){of}, freeing {_format_bytes(plan.freed_bytes)}: "
+            f"`chartbook store gc` would move {cleared} snapshot(s){of} to the store's trash, {_format_bytes(plan.freed_bytes)} freed in {TRASH_DAYS} days: "
             f"older than {plan.keep_days:g} days, and neither pinned nor the newest of their pipeline"
             f"{f'; and {by_pins}' if pinned else ''}."
         )
     if pinned:
-        return f"`chartbook store gc` would clear {by_pins}, freeing {_format_bytes(plan.freed_bytes)}."
-    return f"`chartbook store gc` would clear {len(plan.delete)} object(s) nothing names, freeing {_format_bytes(plan.size_bytes)}."
+        return f"`chartbook store gc` would move {by_pins} to the store's trash, {_format_bytes(plan.freed_bytes)} freed in {TRASH_DAYS} days."
+    return f"`chartbook store gc` would move {len(plan.delete)} object(s) nothing names to the store's trash, {_format_bytes(plan.size_bytes)} freed in {TRASH_DAYS} days."
 
 
 def _say_how_long_paths_are(folder) -> None:
