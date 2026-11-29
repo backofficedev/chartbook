@@ -283,3 +283,23 @@ class TestASnapshotTypedIntoTheBuildThatRunRuns:
         folder = self._pipeline(tmp_path.resolve() / "mk", "make", {"Makefile": makefile})
         self._said_what_to_change(self._run(folder))
         assert not list(store.records())
+
+
+class TestANoteNamesThePipelineByItsId:
+    def test_a_dependency_under_another_key_is_noted_by_its_pipeline_s_id(self):
+        commit = "a" * 40
+        locked = lock.Lock(root="acme/forecast")
+        locked.dependencies = [{
+            "id": "rates",
+            "via": "store",
+            "location": {"kind": "store", "pipeline": "acme/rates", "commit": commit},
+            "snapshot": LONG_AGO,
+            "pinned_from": "acme/rates",
+        }]
+        assert locked.snapshots() == {("acme/rates", commit, LONG_AGO)}
+
+    def test_a_pin_from_before_pinned_from_is_noted_by_its_key(self):
+        commit = "b" * 40
+        locked = lock.Lock(root="acme/forecast")
+        locked.dependencies = [{"id": "rates", "via": "store", "location": {"kind": "store", "commit": commit}, "snapshot": LONG_AGO}]
+        assert locked.snapshots() == {("rates", commit, LONG_AGO)}

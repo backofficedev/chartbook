@@ -316,14 +316,20 @@ class Lock:
     def snapshots(self) -> set[tuple[str, str, str]]:
         """The snapshots it pins, each ``(pipeline, commit, made_at)``: what a note of it records for ``store gc``.
 
-        The pipeline is the dependency's ID. Only a full commit names one: a
-        commit cut short or in capitals (a lockfile edited by hand) names no
-        snapshot a store keeps.
+        The pipeline is the one the pins came from, by its own ID
+        (``pinned_from``); for a pin made before that was recorded, the
+        dependency's key. Only a full commit names one: a commit cut short
+        or in capitals (a lockfile edited by hand) names no snapshot a store
+        keeps.
         """
         from chartbook.store import _FULL_COMMIT
 
         return {
-            (entry["id"], entry["location"]["commit"], entry["snapshot"])
+            (
+                entry["pinned_from"] if isinstance(entry.get("pinned_from"), str) and entry["pinned_from"] else entry["id"],
+                entry["location"]["commit"],
+                entry["snapshot"],
+            )
             for entry in self.dependencies
             if isinstance(entry.get("id"), str)
             and isinstance(entry.get("location"), dict)
