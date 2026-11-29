@@ -2674,6 +2674,7 @@ class FolderStore(Store):
             laid one out, where no snapshot is made: nothing is noted there.
         """
         self.check_writable()
+        self._refuse_where_seen()
         note = self.origins_file(commit, name)
         _check_length(note)
         note.parent.mkdir(parents=True, exist_ok=True)
@@ -2899,6 +2900,17 @@ class FolderStore(Store):
             entries=content.files,
         )
 
+    def _refuse_where_seen(self) -> None:
+        """Refuse to make the store's folder where it is missing and this machine has seen a store there: its drive is not mounted, and a store made now would be a new one at that path, which hides from every other command that the store is away.
+
+        :raises StoreUnreachableError: Saying so, and to mount it or make the
+            folder (:func:`chartbook.multi_store.seen_and_missing_said`).
+        """
+        from chartbook.multi_store import seen_and_missing, seen_and_missing_said
+
+        if seen_and_missing(self):
+            raise StoreUnreachableError(seen_and_missing_said(getattr(self, "catalog_name", None), self))
+
     def layout(self) -> Optional[str]:
         """The layout the store's marker names; None if it has none yet."""
         try:
@@ -2974,6 +2986,7 @@ class FolderStore(Store):
                 )
             if not create:
                 return  # nothing here yet; nothing to misread
+            self._refuse_where_seen()
             if holds_v1(self.root):
                 raise StoreError(
                     f"The store at {self} has no store.json, and holds the folders of a store of ChartBook 0.2 "

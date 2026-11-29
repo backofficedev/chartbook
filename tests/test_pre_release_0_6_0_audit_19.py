@@ -19,7 +19,7 @@ from click.testing import CliRunner
 from chartbook import config, lock, snapshot
 from chartbook.cli import main
 from chartbook.multi_store import NamedStore, Stores
-from chartbook.store import FolderStore, this_machine
+from chartbook.store import FolderStore, StoreError, this_machine
 from tests.fixtures import commit_pipeline, create_pipeline_project, create_sample_parquet
 
 LONG_AGO = "2020-01-01T00:00:00Z"
@@ -232,7 +232,7 @@ class TestAudit19AnUpdateDoesNotMoveAPinBackForAStoreThatIsAway:
         said = " ".join(result.output.split())
         assert "acme/prod: not moved: the store team could not be reached" in said
         assert f"at {older.commit[:7]}, is older, so the pin was left where it is" in said
-        assert "`chartbook pin --update acme/prod` moves it" in said and "`chartbook store remove team`" in said
+        assert f"`chartbook pin --update acme/prod --project-dir {consumer}` moves it" in said and "`chartbook store remove team`" in said
         assert "1 already pinned" in said and "moved," not in said
         # As for anything an update could not take: said, counted, and the command fails
         assert result.exit_code == 1 and "1 thing(s) could not be pinned." in said
@@ -617,11 +617,14 @@ class TestAudit19TheFirstStoreCanBeAwayToo:
         assert "Moved" not in said and "Would move" not in said
         assert there["catalog"].read_text(encoding="utf-8") == before and not there["first"].exists()
 
-    def test_a_move_into_it_is_refused(self, pinned_in_the_first_store_which_goes_away):
+    def test_a_move_into_it_is_refused_where_this_machine_has_seen_it(self, pinned_in_the_first_store_which_goes_away, request):
+        """Only by what this machine has seen (the second review): a store that the catalog routes to, or one in a folder not made yet, is made by a move into it as by a snapshot."""
         there = pinned_in_the_first_store_which_goes_away
+        if request.node.callspec.params["pinned_in_the_first_store_which_goes_away"] != "seen here before":
+            pytest.skip("a move into a store this machine has not seen makes it: TestAudit19AMoveIntoANewFirstStoreMakesIt")
         result = _run("store", "move", "acme/prod", "--to", "first")
         said = " ".join(result.output.split())
-        assert result.exit_code != 0 and "The store 'first'" in said and "acme/prod is to be moved there" in said
+        assert result.exit_code != 0 and "The store 'first'" in said and "this machine has seen a store there before" in said
         assert not there["first"].exists()
         assert snapshot.all_snapshots(FolderStore(there["second"]))  # and nothing left the store it is in
 
@@ -680,7 +683,7 @@ class TestAudit19AnUpdateLeftForAStoreAwayNamesTheWaysOn:
         assert result.exit_code == 1, result.output
         assert "acme/prod: not moved: the store second could not be reached" in said
         assert "is in none of the stores that could: it may be in that one." in said
-        assert "Once that store can be reached (a drive to mount, a sync to start), `chartbook pin --update acme/prod` moves it." in said
+        assert f"Once that store can be reached (a drive to mount, a sync to start), `chartbook pin --update acme/prod --project-dir {consumer}` moves it." in said
         assert "`chartbook store remove second` takes a store that is gone for good out of the catalog, and the update then goes by the stores that are left." in said
         assert "To take that older snapshot while the store is away" in said and "CHARTBOOK_STORE" in said and "(first)" in said
 
@@ -694,9 +697,10 @@ class TestAudit19AnUpdateLeftForAStoreAwayNamesTheWaysOn:
         said = " ".join(_run("pin", "--update", "--project-dir", str(consumer)).output.split())
         (line,) = re.findall(r"`(CHARTBOOK_STORE=[^`]+)`", said)
         words = shlex.split(line)
-        assert words[0] == f"CHARTBOOK_STORE={from_a_colleague['first']}" and words[1:] == ["chartbook", "pin", "--update", "acme/prod"]
+        assert words[0] == f"CHARTBOOK_STORE={from_a_colleague['first']}"
+        assert words[1:] == ["chartbook", "pin", "--update", "acme/prod", "--project-dir", str(consumer)]
         monkeypatch.setenv("CHARTBOOK_STORE", words[0].partition("=")[2])
-        result = _run(*words[2:], "--project-dir", str(consumer))
+        result = _run(*words[2:])
         assert result.exit_code == 0, result.output
         assert _pinned(consumer, "acme/prod") == (older.commit, older.made_at)
 
@@ -785,3 +789,191 @@ class TestAudit19TheStoreIsToldByWhatTheDiskSaysNotByItsSpelling:
         result = _run("store", "import", str(other.joinpath(*inside.split("/")) if inside else other))
         assert result.exit_code != 0, result.output
         assert "is in the store it would be imported into" in result.output
+
+
+@pytest.fixture
+def the_first_store_seen_and_away(tmp_path, monkeypatch):
+    """A catalog's first store, seen on this machine, with the newest snapshot of ``acme/prod`` in it, and an older one in the second store; then its drive is not mounted."""
+    first, second = tmp_path / "drive" / "first", tmp_path / "second"
+    first.parent.mkdir()
+    second.mkdir()
+    _catalog(tmp_path, monkeypatch, {"first": {"url": str(first)}, "second": {"url": str(second)}})
+    prod = _pipeline(tmp_path / "prod", "acme/prod", rows=11)
+    older = snapshot.make(prod, store_names=["second"], made_at=LONG_AGO).snapshot
+    _built_again(prod, 21)
+    newest = snapshot.make(prod, store_names=["first"], made_at=LATER).snapshot
+    consumer = _consumer(tmp_path / "cons", {"acme/prod": ""})
+    assert _run("pin", "--project-dir", str(consumer)).exit_code == 0
+    assert _pinned(consumer, "acme/prod") == (newest.commit, newest.made_at)
+    first.rename(tmp_path / "drive" / "first.not-mounted")
+    return {"first": first, "second": second, "consumer": consumer, "older": older, "newest": newest}
+
+
+class TestAudit19NothingMakesAFirstStoreSeenHereAnew:
+    """The second review: a snapshot written while the first store was away made its folder anew at the unmounted path, after which nothing was away, and ``pin --update`` moved the pin back to an older snapshot."""
+
+    def test_a_snapshot_is_refused_and_the_pin_stays(self, the_first_store_seen_and_away, tmp_path):
+        there = the_first_store_seen_and_away
+        other = _pipeline(tmp_path / "other", "acme/other", rows=15)  # the catalog sends it nowhere by name
+        with pytest.raises(StoreError) as refused:
+            snapshot.make(other, made_at=LATER)
+        said = " ".join(str(refused.value).split())
+        assert f"The store 'first' ({there['first']}) is not there, though this machine has seen a store there before" in said
+        assert "Mount it and try again; if you mean to start the store again from nothing, make that folder and try again." in said
+        assert not there["first"].exists(), "a snapshot made the first store's folder anew where its drive is not mounted"
+        result = _run("pin", "--update", "--project-dir", str(there["consumer"]))
+        assert result.exit_code == 1 and "not moved" in result.output, result.output
+        assert _pinned(there["consumer"], "acme/prod") == (there["newest"].commit, there["newest"].made_at)
+
+    def test_the_command_says_it(self, the_first_store_seen_and_away, tmp_path, monkeypatch):
+        there = the_first_store_seen_and_away
+        other = _pipeline(tmp_path / "other", "acme/other", rows=15)
+        monkeypatch.chdir(other)
+        result = _run("snapshot", "--as-is", "--no-gc-reminder")
+        assert result.exit_code != 0 and "this machine has seen a store there before" in result.output, result.output
+        assert not there["first"].exists()
+
+    def test_the_store_opened_alone_is_not_made_anew_either(self, the_first_store_seen_and_away, tmp_path):
+        """As ``CHARTBOOK_STORE`` naming that folder opens it: what a pin of a git dependency and an import write by."""
+        there = the_first_store_seen_and_away
+        other = _pipeline(tmp_path / "other", "acme/other", rows=15)
+        with pytest.raises(StoreError, match="this machine has seen a store there before"):
+            snapshot.make(other, FolderStore(there["first"]), made_at=LATER)
+        with pytest.raises(StoreError, match="this machine has seen a store there before"):
+            FolderStore(there["first"]).note_origin("0" * 40, "chartbook", str(other))
+        assert not there["first"].exists()
+
+    def test_its_folder_made_again_by_hand_is_written_to(self, the_first_store_seen_and_away, tmp_path):
+        """The way out the refusal names, to start the store again from nothing."""
+        there = the_first_store_seen_and_away
+        there["first"].mkdir()
+        other = _pipeline(tmp_path / "other", "acme/other", rows=15)
+        made = snapshot.make(other, made_at=LATER).snapshot
+        assert made.path.is_relative_to(there["first"])
+
+    @pytest.mark.parametrize("where", ["a folder whose parent is not made yet", "a folder the catalog routes to"])
+    def test_a_new_users_first_store_is_made_by_the_first_snapshot(self, tmp_path, monkeypatch, where):
+        """Only what this machine has seen refuses: a store at ``~/data/chartbook`` with no ``~/data`` yet is made, as one a colleague's catalog routes to."""
+        first = tmp_path / "data" / "chartbook"
+        if where == "a folder the catalog routes to":
+            first.parent.mkdir()
+        routed = {"pipelines": ["acme/prod"]} if where == "a folder the catalog routes to" else {}
+        _catalog(tmp_path, monkeypatch, {"mine": {"url": str(first), **routed}})
+        prod = _pipeline(tmp_path / "prod", "acme/prod", rows=11)
+        made = snapshot.make(prod, made_at=LONG_AGO).snapshot
+        assert made.path.is_relative_to(first)
+
+
+class TestAudit19AMoveIntoANewFirstStoreMakesIt:
+    """The second review: ``store move --to`` a first store never made was refused where its parent folder did not exist yet, though ``chartbook snapshot`` into it works."""
+
+    @pytest.mark.parametrize("options", [[], ["--dry-run"]])
+    def test_a_move_into_a_first_store_in_a_folder_not_made_yet_goes_on(self, tmp_path, monkeypatch, options):
+        first, team = tmp_path / "data" / "chartbook", tmp_path / "team"
+        team.mkdir()
+        _catalog(tmp_path, monkeypatch, {"mine": {"url": str(first)}, "team": {"url": str(team)}})
+        prod = _pipeline(tmp_path / "prod", "acme/prod", rows=11)
+        snapshot.make(prod, store_names=["team"], made_at=LONG_AGO)
+        result = _run("store", "move", "acme/prod", "--to", "mine", *options)
+        assert result.exit_code == 0, result.output
+        assert ("Would move 1 snapshot(s)" if options else "Moved 1 snapshot(s)") in result.output
+        assert first.is_dir() is not bool(options)
+
+
+@pytest.mark.filterwarnings("ignore:Store .* is unreachable")
+class TestAudit19TheLineToPasteSaysWhatItLeaves:
+    """The second review: the ``CHARTBOOK_STORE=... chartbook pin --update KEY`` line a pin left for a store away prints exited 1, saying another dependency's pin lost, where that one is in a third store of the catalog; and it left out ``--project-dir``."""
+
+    @pytest.fixture
+    def with_a_third_store(self, tmp_path, monkeypatch):
+        one, two, three = tmp_path / "store one", tmp_path / "store two", tmp_path / "store three"
+        for folder in (one, two, three):
+            folder.mkdir()
+        _catalog(tmp_path, monkeypatch, {"first": {"url": str(one)}, "second": {"url": str(two)}, "third": {"url": str(three), "pipelines": ["acme/other"]}})
+        prod = _pipeline(tmp_path / "prod", "acme/prod", rows=11)
+        other = _pipeline(tmp_path / "other", "acme/other", rows=5)
+        held = snapshot.make(other, made_at=LONG_AGO).snapshot
+        older = snapshot.make(prod, store_names=["first"], made_at=LONG_AGO).snapshot
+        _built_again(prod, 21)
+        snapshot.make(prod, store_names=["second"], made_at=LATER)
+        consumer = _consumer(tmp_path / "cons", {"acme/prod": "", "acme/other": ""})
+        assert _run("pin", "--project-dir", str(consumer)).exit_code == 0
+        two.rename(tmp_path / "two.not-mounted")
+        return {"consumer": consumer, "older": older, "held": held, "one": one}
+
+    @pytest.mark.skipif(os.name == "nt", reason="said in words on Windows, where no one line sets a variable in every shell")
+    @pytest.mark.parametrize("typed", ["in its folder", "with --project-dir"])
+    def test_the_line_says_beside_it_what_it_leaves_and_names_the_folder(self, with_a_third_store, monkeypatch, tmp_path, typed):
+        import re
+        import shlex
+
+        there = with_a_third_store
+        consumer = there["consumer"]
+        if typed == "in its folder":
+            monkeypatch.chdir(consumer)
+            result = _run("pin", "--update", "acme/prod")
+        else:
+            monkeypatch.chdir(tmp_path)
+            result = _run("pin", "--update", "acme/prod", "--project-dir", str(consumer))
+        said = " ".join(result.output.split())
+        (line,) = re.findall(r"`(CHARTBOOK_STORE=[^`]+)`", said)
+        assert (
+            f"`{line}` reads the store that has it (first) alone; pins in the catalog's other stores are not looked at "
+            "by it, and are left as they are, though it says them lost"
+        ) in said
+        words = shlex.split(line)
+        assert words[1:] == ["chartbook", "pin", "--update", "acme/prod"] + (["--project-dir", str(consumer)] if typed != "in its folder" else [])
+        assert f"`chartbook pin --update acme/prod{'' if typed == 'in its folder' else ' --project-dir ' + shlex.quote(str(consumer))}` moves it" in said
+        # Pasted where it was typed: the pin asked for moves, and the other is left as it was
+        monkeypatch.setenv("CHARTBOOK_STORE", words[0].partition("=")[2])
+        before = _pinned(consumer, "acme/other")
+        _run(*words[2:])
+        assert _pinned(consumer, "acme/prod") == (there["older"].commit, there["older"].made_at)
+        assert _pinned(consumer, "acme/other") == before == (there["held"].commit, there["held"].made_at)
+
+
+class TestAudit19APinShownOnlyByAStoreThatMayOnlyBeReadKeepsTheNote:
+    """The second review: "every pin the lockfile holds is shown by some store" counted a store that is read-only here, where no note of this lockfile can be written; the note left the writable store whose copy had not arrived, and gc there removed that copy."""
+
+    def test_the_writable_stores_note_stays_and_gc_there_keeps_the_copy(self, tmp_path, monkeypatch):
+        own, other, team = tmp_path / "own", tmp_path / "class", tmp_path / "team"
+        other.mkdir()
+        team.mkdir()
+
+        def catalog(read_only):
+            _catalog(tmp_path, monkeypatch, {
+                "own": {"url": str(own)},
+                "class": {"url": str(other), "pipelines": ["acme/prodb"], **({"read_only": True} if read_only else {})},
+                "team": {"url": str(team), "pipelines": ["acme/prodb"]},
+            })
+
+        catalog(False)
+        proda = _pipeline(tmp_path / "proda", "acme/proda", rows=11)
+        prodb = _pipeline(tmp_path / "prodb", "acme/prodb", rows=12)
+        snapshot.make(proda, made_at=LONG_AGO)
+        snapshot.make(prodb, made_at=LONG_AGO, complete=True)  # in class and in team
+        consumer = _consumer(tmp_path / "cons", {"acme/proda": "", "acme/prodb": ""})
+        lockfile = consumer / "chartbook.lock"
+        assert _run("pin", "--project-dir", str(consumer)).exit_code == 0
+        at_first = lockfile.read_bytes()
+        _built_again(prodb, 22)
+        snapshot.make(prodb, made_at=LATER, complete=True)
+        assert _run("pin", "--update", "--project-dir", str(consumer)).exit_code == 0
+        at_second = lockfile.read_bytes()  # what a colleague commits
+        lockfile.write_bytes(at_first)
+        assert _run("pin", "--project-dir", str(consumer)).exit_code == 0
+        _built_again(prodb, 32)
+        snapshot.make(prodb, made_at=LATEST, complete=True)  # and the pipeline has moved on since
+        (second_in_team,) = [taken for taken in snapshot.all_snapshots(FolderStore(team)) if taken.made_at == LATER]
+        FolderStore(other).remove_root(lockfile)  # this machine never could write a note there
+        catalog(True)
+        assert _run("pin", "--project-dir", str(consumer)).exit_code == 0
+        assert _note_in(team, lockfile) and not _note_in(other, lockfile)
+        monkeypatch.chdir(consumer)
+        lockfile.write_bytes(at_second)  # git pull
+        with _NotShown(second_in_team.path, "not there"):  # team's sync has not brought it yet; class's has
+            assert _run("path", "proda:dataframe_0").exit_code == 0
+            assert _note_in(team, lockfile), "the note left the team store, kept by a store where no note can be written"
+        cleared = _run("store", "gc", "--yes", "--store", "team")
+        assert cleared.exit_code == 0, cleared.output
+        assert second_in_team.path.is_file(), cleared.output
