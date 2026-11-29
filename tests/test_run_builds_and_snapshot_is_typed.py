@@ -395,7 +395,11 @@ class TestAPipelineThatDeclaresNothing:
         assert run.unwritten("sources") == [] and run.unwritten(directory) == []
 
     def test_one_whose_tables_are_in_a_source_declares_something_a_snapshot_holds(self, work, store, monkeypatch):
-        """Its source's file is there, and holds no such table. The run is told what makes a snapshot, and the snapshot says what is missing."""
+        """Its source's file is there, and holds no such table. The run is told what makes a snapshot, and the snapshot says what is missing.
+
+        Since 2026-11-28 in the words of a table that is there to be read and could not be
+        (`snapshot.SourceNotRead`), where it had said that nothing was built and to run the build, which had
+        just run: the maintainer's "Yes" to a snapshot stopping on a declared table or query it cannot read."""
         import duckdb
 
         directory = _folder(work / "tables", {
@@ -414,12 +418,14 @@ class TestAPipelineThatDeclaresNothing:
         assert typed.exit_code == 1 and _snapshots(store) == []
         said = typed.output.splitlines()
         assert said[0] == (
-            "Error: acme/tables has built nothing it declares, so there is nothing to take a snapshot of. "
-            "Build it first: `chartbook run`."
+            "Error: acme/tables cannot have a snapshot: a dataframe it declares is in a DuckDB file that is there, "
+            "and could not be read from it."
         )
-        # One line for the table, whatever the engine's own message runs to
-        assert len(said) == 2 and said[1].endswith(")")
-        assert said[1].startswith("  not built: acme/tables:curve (table curve in source 'local'")
+        # One line for the table, whatever the engine's own message runs to; then what it means, and what to do
+        assert len(said) == 4
+        assert said[1].startswith("  acme/tables:curve: table curve in source 'local': could not be read: ")
+        assert said[2].endswith("Nothing was put in the store.")
+        assert said[3].endswith("then build, commit, and snapshot again.")
 
 
 class TestASnapshotIsTyped:

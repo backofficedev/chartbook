@@ -148,6 +148,36 @@ class NotInARepository(SnapshotError):
     """A pipeline's folder is in no git repository (:func:`code_of`): a class of its own, as :class:`RepositoryNotTrusted` is, so that what has shorter words for it need not read the sentence."""
 
 
+class NotRead(str):
+    """Why a table or a query was not written out, where its DuckDB file is there and the engine could not read it.
+
+    Text, as every such reason is, and told from the others by what it is
+    and not by what it says: a table or a source may be named anything, and
+    its name is in every reason.
+    """
+
+
+class SourceNotRead(SnapshotError):
+    """A table or a query the pipeline declares is in a DuckDB file that is there, and the engine could not read it.
+
+    No snapshot is made. A snapshot holds a table or a query's rows as a
+    file; made without one, it would declare ready a build in which that
+    dataframe is missing, and say so only in a line of what is not built.
+    The maintainer met two such snapshots on 2026-11-28, made in an
+    environment whose DuckDB could not open a file a newer one had written,
+    and asked for this. A source whose file is not there at all is another
+    matter: not built yet, as a file that is not there is.
+
+    Attributes:
+        unread: Each such dataframe's ID, with why, as
+            :attr:`SnapshotReport.not_built` has them.
+    """
+
+    def __init__(self, message: str, unread: Optional[list] = None):
+        super().__init__(message)
+        self.unread = list(unread or [])
+
+
 class NothingToSnapshot(SnapshotError):
     """A pipeline with nothing to take a snapshot of: it declares nothing with a path, or has built none of what it declares.
 
@@ -763,9 +793,12 @@ def materialize_in_source(
     A table in a DuckDB file is what the pipeline made, as much as a parquet
     file is; a snapshot holds files, so the table is written out as one.
     The record's location stays the source's, and its ``content_hash`` is
-    the parquet's. A table in ``:memory:``, one in a warehouse, one the
-    engine cannot read, or one with a column Polars cannot import, is recorded without a hash,
-    with the reason, as an asset that is not built is. The file is read on
+    the parquet's. A table in ``:memory:``, one in a warehouse, or one whose
+    DuckDB file is not there, is recorded without a hash, with the reason,
+    as an asset that is not built is. So is one the engine cannot read, or
+    with a column Polars cannot import, with a reason that is a
+    :class:`NotRead`: a snapshot being made stops on that
+    (:class:`SourceNotRead`), and this goes on to the next. The file is read on
     one thread, and a query that has no ORDER BY of its own is written
     sorted on every column, so that the same rows give the same bytes
     whatever order the engine found them in; a query the author ordered
@@ -856,9 +889,10 @@ def materialize_in_source(
             except (Exception, pl.exceptions.PanicException) as error:  # noqa: BLE001
                 # The engine's own error, whatever it is; and Polars panics,
                 # which are not Exceptions, for a type it cannot import
-                # (an INTERVAL column). One such table must not stop the snapshot
+                # (an INTERVAL column). It is said, with the engine's words, and never a crash: a snapshot
+                # being made stops on it (SourceNotRead), since the file is there and its rows are not had
                 found.append((local, source_record(ref, pipeline, entry, source, None, keep=keep, locked=locked),
-                              f"{where}: could not be read: {error}"))
+                              NotRead(f"{where}: could not be read: {error}")))
                 continue
             finally:
                 try:
@@ -878,6 +912,33 @@ def materialize_in_source(
             record["stored"] = stored.stored  # where it is kept, which make() takes off the record
         found.append((local, record, None))
     return found
+
+
+def _said_unread(pipeline: str, unread: list) -> str:
+    """What a snapshot that stops on a source it could not read says: each dataframe and the engine's words, then what to do."""
+    import duckdb
+
+    one = len(unread) == 1
+    lines = [
+        f"{pipeline} cannot have a snapshot: {'a dataframe' if one else f'{len(unread)} dataframes'} it declares "
+        f"{'is' if one else 'are'} in a DuckDB file that is there, and could not be read from it."
+    ]
+    for asset_id, reason in unread[:10]:
+        # An engine's message may run to several lines: one line of it here
+        lines.append(f"  {asset_id}: {' '.join(str(reason).split())[:600]}")
+    if len(unread) > 10:
+        lines.append(f"  and {len(unread) - 10} more")
+    lines.append(
+        f"A snapshot holds a table or a query's rows as a file, and would have none for {'it' if one else 'them'}: "
+        f"a pipeline that pins {'it' if one else 'one'} would find nothing to read. Nothing was put in the store."
+    )
+    lines.append(
+        f"The engine's words say why. Where another program has the file open, close it and snapshot again. Where the "
+        f"file was written by another version of DuckDB than this environment's ({duckdb.__version__}), build and "
+        f"snapshot in one environment. Where the table or the query is at fault, put it right, or take the dataframe "
+        f"out of chartbook.toml; then build, commit, and snapshot again."
+    )
+    return "\n".join(lines)
 
 
 def renamed(record: dict, pipeline: str) -> dict:
@@ -3367,12 +3428,17 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
     # A dataframe that is a table or a query in a DuckDB file has no file of
     # its own: it is written out as parquet into the store, so that a pin
     # copies it like any file and another pipeline reads it by name
+    unread = []
     for local, record, reason in materialize_in_source(directory, pipeline, raw, pending, rows=rows, staging=staging):
         if "stored" in record:
             held[str(local)] = record.pop("stored")
         assets[str(local)] = record
         if reason is not None:
-            not_built.append((record["id"], reason))
+            (unread if isinstance(reason, NotRead) else not_built).append((record["id"], reason))
+    if unread:
+        # Its DuckDB file is there, and the engine could not read the table or the query from it: no
+        # snapshot is made of a build in which a dataframe it declares is missing
+        raise SourceNotRead(_said_unread(pipeline, unread), unread)
 
     # What each model was trained on: the hashes staleness is later judged
     # against. A version keeps the inputs it was first made with, so a later
