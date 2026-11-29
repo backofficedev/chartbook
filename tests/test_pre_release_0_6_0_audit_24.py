@@ -67,3 +67,32 @@ class TestAudit24AnEnvFileThatIsNotUtf8:
         asked = _python("from chartbook import env; print(env.get('FRED_API_KEY'), env.get('OTHER'))", project)
         assert asked.returncode == 0, asked.stderr
         assert asked.stdout.split() == ["abc", "1"]
+
+
+class TestAudit24ANameThatIsNotThereIsSaidInItsOwnWords:
+    """A KeyError's string is the repr of its message, the whole of it in quotes: the commands print the message."""
+
+    def test_said_gives_a_key_errors_message_unquoted(self):
+        from chartbook.cli import _said
+
+        assert _said(KeyError("Pipeline 'nosuch' not found in catalog.")) == "Pipeline 'nosuch' not found in catalog."
+        assert _said(KeyError("https://user:secret@host/x is not there")) == "https://host/x is not there"
+        assert _said(ValueError("as it was")) == "as it was"
+        assert _said(KeyError(("a", "tuple"))) == str(KeyError(("a", "tuple")))  # no message of its own: as Python says it
+
+    @pytest.mark.parametrize(
+        "arguments",
+        [
+            ["get-docs", "nosuch"],
+            ["get-docs", "nosuch:walks"],
+            ["data", "get-path", "--pipeline", "nosuch", "--dataframe", "walks"],
+            ["data", "get-docs", "--pipeline", "nosuch", "--dataframe", "walks"],
+            ["data", "get-docs-path", "--pipeline", "nosuch", "--dataframe", "walks"],
+        ],
+    )
+    def test_a_pipeline_the_catalog_has_not_is_said_without_quotes_around_the_message(self, tmp_path, monkeypatch, arguments):
+        monkeypatch.chdir(tmp_path)
+        result = CliRunner().invoke(main, arguments)
+        assert result.exit_code == 1, result.output
+        said = [line for line in result.output.splitlines() if line.startswith("Error: ")]
+        assert said and said[-1].startswith("Error: Pipeline 'nosuch' not found"), result.output

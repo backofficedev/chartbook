@@ -2582,7 +2582,7 @@ def data_get_path(pipeline, dataframe, catalog):
         path = get_data_path(pipeline, dataframe, catalog_path=catalog, project_dir=Path.cwd())
         click.echo(str(path))
     except (LookupError, OSError, ValueError, StoreError, LockError) as e:
-        click.echo(f"Error: {e}", err=True)
+        click.echo(f"Error: {_said(e)}", err=True)
         raise SystemExit(1)
 
 
@@ -3235,9 +3235,15 @@ def pin(names, project_dir, moving, check_only):
 
 
 def _said(error) -> str:
-    """An error as it may be printed: with no password that a path or URL in it carried (``//user:pw@host``)."""
+    """An error as it may be printed: with no password that a path or URL in it carried (``//user:pw@host``).
+
+    A ``KeyError`` is said in its own words: as a string it is the repr of
+    what it was raised with, the whole message in quotes.
+    """
     from chartbook.config import without_credentials
 
+    if isinstance(error, KeyError) and len(error.args) == 1 and isinstance(error.args[0], str):
+        return without_credentials(error.args[0])
     return without_credentials(str(error))
 
 
