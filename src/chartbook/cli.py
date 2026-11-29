@@ -1186,7 +1186,7 @@ def _run_docs_build(manifest_dir, incremental, watch, watch_interval, **build_kw
     "--publish-dir",
     type=click.Path(),
     default=None,
-    help="Directory where files will be published",
+    help="Stage into this directory's <pipeline id> folder (default: _output/to_be_published in the project)",
 )
 @click.option("--project-dir", type=click.Path(), help="Path to project directory")
 @click.option(
@@ -1199,7 +1199,11 @@ def _run_docs_build(manifest_dir, incremental, watch, watch_interval, **build_kw
 def publish(publish_dir: Path | str | None, project_dir: Path | str, verbose: bool):
     """Stage a pipeline's publishable files into a directory.
 
-    If no publish directory is provided, a default local directory will be used.
+    With --publish-dir FOLDER the files are staged into FOLDER/<pipeline
+    id>; without it, into _output/to_be_published in the project. The
+    folder staged into is never the project's own or one that holds it,
+    and inside the project it is a new or empty folder or one an earlier
+    publish staged into: anything else is refused before a file is written.
 
     Publishing copies files and does nothing else: no network, no registry.
     Sending a pipeline to a registry is a different act with a different

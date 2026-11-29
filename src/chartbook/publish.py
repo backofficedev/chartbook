@@ -39,6 +39,62 @@ def convert_paths_to_strings(obj):
 
 INTERNAL_TOP_LEVEL_KEYS = ("base_dir", "pipeline_base_dir")
 
+#: How the ``dodo.py`` that stands in for the project's own begins: a folder
+#: that holds one was staged by an earlier publish
+STAND_IN_DODO = "## Contents censored."
+
+
+def refuse_a_publish_dir_in_the_way(publish_dir: Path, base_dir: Path) -> None:
+    """Refuse to stage where staging would write over the project's own files, before anything is written.
+
+    Staging writes a ``dodo.py`` that stands in for the project's and a
+    revised ``chartbook.toml``, besides the files it copies. So the folder
+    it stages into is never the project's folder, nor one that holds it;
+    and inside the project it is a folder that is not there yet, an empty
+    one, or one an earlier publish staged into (it holds the stand-in
+    ``dodo.py``), as the default ``_output/to_be_published`` is.
+    ``chartbook publish --publish-dir FOLDER`` stages into
+    ``FOLDER/<pipeline id>``, so ``--publish-dir ..`` in a pipeline whose
+    ID is its folder's name named the project itself.
+
+    :raises ValueError: If *publish_dir* is such a folder.
+    """
+    from chartbook.identity import _same_folder
+
+    target, project = Path(publish_dir).resolve(), Path(base_dir).resolve()
+    option = "`chartbook publish --publish-dir FOLDER` stages into FOLDER/<pipeline id>"
+    if _same_folder(target, project):
+        raise ValueError(
+            f"The publish directory, {target}, is the project's own folder: staging would write its stand-in dodo.py "
+            f"and a revised chartbook.toml over the project's. Nothing was changed. {option}: name a folder that gives "
+            f"another, or leave the option out to stage into _output/to_be_published."
+        )
+    if any(_same_folder(target, parent) for parent in project.parents):
+        raise ValueError(
+            f"The publish directory, {target}, holds the project's folder, {project}: staging would write a dodo.py, "
+            f"a chartbook.toml and the project's files beside it. Nothing was changed. {option}: name a folder that "
+            f"gives another, or leave the option out to stage into _output/to_be_published."
+        )
+    if not any(_same_folder(project, parent) for parent in target.parents):
+        return
+    if target.exists() and not target.is_dir():
+        raise ValueError(f"The publish directory, {target}, is a file of the project. Nothing was changed. {option}.")
+    names = sorted(entry.name for entry in target.iterdir()) if target.is_dir() else []
+    if not names:
+        return
+    try:
+        with open(target / "dodo.py", encoding="utf-8", errors="replace") as f:
+            staged_before = f.read(len(STAND_IN_DODO)) == STAND_IN_DODO
+    except OSError:
+        staged_before = False
+    if not staged_before:
+        shown = ", ".join(names[:3]) + (f" and {len(names) - 3} more" if len(names) > 3 else "")
+        raise ValueError(
+            f"The publish directory, {target}, is a folder of the project that no publish staged into ({shown}): "
+            f"staging would write over what it holds. Nothing was changed. {option}: name a folder that gives "
+            f"another, or leave the option out to stage into _output/to_be_published."
+        )
+
 
 def strip_internal_keys(obj, _top_level=True):
     """Recursively drop loader-derived keys (underscore-prefixed, machine paths).
@@ -82,7 +138,7 @@ def create_dodo_file_with_mod_date(date, dodo_path, publish_dir):
 
     # Define the filename and content
     filename = "dodo.py"
-    content = f"## Contents censored. See original file here: {dodo_path}"
+    content = f"{STAND_IN_DODO} See original file here: {dodo_path}"
 
     # Create the publish directory if it doesn't exist
     Path(publish_dir).mkdir(parents=True, exist_ok=True)
@@ -266,6 +322,7 @@ def publish_pipeline(publish_dir: Path, base_dir: Path, verbose=False):
     manifest = load_manifest(base_dir=base_dir)
     if manifest["project"]["type"] != "pipeline":
         raise ValueError("`chartbook publish` stages a pipeline, not a catalog.")
+    refuse_a_publish_dir_in_the_way(publish_dir, base_dir)
     copy_publishable_pipeline_files(manifest, base_dir, publish_dir, verbose=verbose)
     revise_published_chartbook_toml(publish_dir, base_dir=base_dir)
 

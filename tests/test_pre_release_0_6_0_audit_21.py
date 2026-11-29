@@ -211,3 +211,65 @@ class TestAudit21ABuildRemovesNoFileOfSomeoneElses:
             assert "by deleting it first" not in shown and "without prompting" not in shown
         shown = " ".join(CliRunner().invoke(main, ["docs", "build", "--help"], terminal_width=200).output.split())
         assert "anything but a ChartBook site is refused" in shown
+
+
+def _solo(tmp_path: Path) -> Path:
+    """A pipeline with a bare ID that is its folder's name, as one with no remote and no `id` has, and a dodo.py of its own."""
+    project = create_pipeline_project(tmp_path / "solo", pipeline_id="solo")
+    (project / "dodo.py").write_text("# my real dodo\n", encoding="utf-8", newline="\n")
+    return project
+
+
+class TestAudit21PublishNeverStagesOverTheProject:
+    def test_a_publish_dir_that_names_the_project_itself_is_refused(self, tmp_path, monkeypatch):
+        project = _solo(tmp_path)
+        manifest = (project / "chartbook.toml").read_bytes()
+        monkeypatch.chdir(project)
+        # FOLDER/<pipeline id> is the project's own folder, written three ways
+        for folder in ("..", str(tmp_path), "../solo/.."):
+            result = CliRunner().invoke(main, ["publish", "--publish-dir", folder])
+            assert result.exit_code == 1, result.output
+            said = " ".join(result.output.split())
+            assert "is the project's own folder" in said and "Nothing was changed" in said
+            assert "stages into FOLDER/<pipeline id>" in said
+        assert (project / "dodo.py").read_text(encoding="utf-8") == "# my real dodo\n"
+        assert (project / "chartbook.toml").read_bytes() == manifest
+
+    def test_a_publish_dir_that_holds_the_project_is_refused(self, tmp_path):
+        from chartbook.publish import publish_pipeline
+
+        project = create_pipeline_project(tmp_path / "work" / "solo", pipeline_id="solo")
+        with pytest.raises(ValueError, match="holds the project's folder"):
+            publish_pipeline(publish_dir=tmp_path / "work", base_dir=project)
+        assert not (tmp_path / "work" / "dodo.py").exists() and not (tmp_path / "work" / "chartbook.toml").exists()
+
+    def test_a_folder_of_the_project_that_no_publish_staged_into_is_refused(self, tmp_path, monkeypatch):
+        project = create_pipeline_project(tmp_path / "pipeline", pipeline_id="src")
+        (project / "src" / "dodo.py").write_text("# tasks of my own\n", encoding="utf-8", newline="\n")
+        monkeypatch.chdir(project)
+        result = CliRunner().invoke(main, ["publish", "--publish-dir", "."])  # ./src, the project's code
+        assert result.exit_code == 1, result.output
+        assert "is a folder of the project that no publish staged into (dodo.py, dummy.py)" in " ".join(result.output.split())
+        assert (project / "src" / "dodo.py").read_text(encoding="utf-8") == "# tasks of my own\n"
+        assert not (project / "src" / "chartbook.toml").exists()
+
+    def test_the_default_and_a_new_folder_in_the_project_are_staged_into_again_and_again(self, tmp_path, monkeypatch):
+        project = _solo(tmp_path)
+        monkeypatch.chdir(project)
+        for arguments in (["publish"], ["publish"], ["publish", "--publish-dir", "staged"], ["publish", "--publish-dir", "staged"]):
+            result = CliRunner().invoke(main, arguments)
+            assert result.exit_code == 0, result.output
+        for staged in (project / "_output" / "to_be_published", project / "staged" / "solo"):
+            assert (staged / "dodo.py").read_text(encoding="utf-8").startswith("## Contents censored.")
+            assert (staged / "chartbook.toml").is_file() and (staged / "README.md").is_file()
+        assert (project / "dodo.py").read_text(encoding="utf-8") == "# my real dodo\n"
+
+    def test_a_folder_outside_the_project_is_staged_into_whatever_it_holds(self, tmp_path):
+        from chartbook.publish import publish_pipeline
+
+        project = _solo(tmp_path)
+        public = tmp_path / "public"
+        public.mkdir()
+        (public / "LICENSE").write_text("MIT\n", encoding="utf-8", newline="\n")
+        publish_pipeline(publish_dir=public, base_dir=project)
+        assert (public / "LICENSE").is_file() and (public / "chartbook.toml").is_file()
