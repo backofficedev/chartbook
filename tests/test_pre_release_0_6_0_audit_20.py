@@ -315,3 +315,26 @@ class TestAudit20AGitDependencysCheckoutHasItsCommitsBytesOnEveryMachine:
         assert second.count("restored") == 1 and second.count("lost") == 0
         assert (demo / lock.LOCK_FILE).read_bytes() == pinned
         assert not lock.verify(demo, FolderStore(work / "store-b")).problems
+
+
+class TestAudit20ALinkNoReadFollowsMarksNoBuild:
+    """``chartbook link`` wrote a line for any pipeline before 0.6.0: one for a pipeline this one does not depend on is read by nothing."""
+
+    def test_a_build_beside_a_link_to_no_dependency_read_its_pins_and_is_a_snapshots(self, work, store, monkeypatch):
+        _upstream(work, store)
+        other = _committed(_folder(work / "other", {**DEMO, "project": {"id": "acme/other"}}))
+        demo = _consumer(work, {})
+        monkeypatch.chdir(demo)
+        (demo / links.NAME).write_text(f'"acme/other" = "{other.as_posix()}"\n', encoding="utf-8", newline="\n")
+        result = _run()
+        assert result.exit_code == 0, result.output
+        assert (demo / "out.csv").read_text(encoding="utf-8") == "a,b\n1,2\n"
+        assert "links" not in _note(demo)
+        # What it says of the link is one thing, and true
+        assert "1 link(s) in place, not used here." in result.output
+        assert "read working files" not in result.output and "not a build to snapshot" not in result.output
+        assert "commit, then `chartbook snapshot`" in result.output
+        (demo / links.NAME).unlink()
+        _committed(demo)
+        made = _snapshot()
+        assert made.exit_code == 0, made.output

@@ -363,7 +363,8 @@ def began(directory: Union[str, Path], pipeline: str, links: tuple = ()) -> Opti
     that a run that stops before its script leaves the note as it was.
 
     :param links: The dependencies the build reads from working folders in
-        place of their pins (:func:`chartbook.links.in_use`). They are
+        place of their pins, by the IDs their links are written under
+        (:func:`chartbook.links.followed`). They are
         noted, and no snapshot is made of what such a build left.
     :returns: The build, to hand to :func:`finished`; None where the
         folder's source cannot be asked (it is in no git repository, so it

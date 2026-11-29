@@ -1803,9 +1803,12 @@ def run(
                 try:
                     from chartbook import links
 
+                    # The links a read of what it depends on follows, and no other line of the file: one
+                    # for a pipeline it does not depend on is read by nothing (`chartbook link` wrote such
+                    # lines before 0.6.0), and a build beside it read its pins
                     noted = built.began(
                         step.directory, built.pipeline_of(step.directory, step.id),
-                        links=tuple(links.in_use(step.directory, frozen=frozen)),
+                        links=tuple(sorted(set(links.followed(step.directory, frozen=frozen).values()))),
                     )
                 except (OSError, ValueError):
                     noted = None  # a manifest that cannot be read is said by what reads it next

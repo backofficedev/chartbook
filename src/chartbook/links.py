@@ -37,21 +37,6 @@ def read(folder, *, active=True):
     return result
 
 
-def in_use(folder, frozen=False):
-    """The dependencies a build in a folder reads from working folders in place of their pins, by their IDs.
-
-    None under CI or for a frozen run, which read pins alone, and none
-    where the file cannot be read: a read of another pipeline then fails,
-    so no build read through it.
-    """
-    if frozen:
-        return []
-    try:
-        return sorted(read(folder))
-    except (ValueError, OSError):
-        return []
-
-
 def followed(folder, frozen=False):
     """The dependencies of a pipeline whose reads follow a link, by their keys in ``[dependencies]``: each with the ID its link is written under.
 
