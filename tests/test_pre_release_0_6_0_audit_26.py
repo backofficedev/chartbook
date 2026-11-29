@@ -22,6 +22,7 @@ from chartbook.store import FolderStore
 from tests.test_dependencies_by_id import _commit, _forecast, _rates
 from tests.test_gc_notes_branches import _pin_lockfile
 from tests.test_model_versions import _git
+from tests.test_pre_release_0_6_0_audit_19 import _run, two_stores  # noqa: F401 - a fixture
 
 LONG_AGO = "2020-01-01T00:00:00.000000Z"
 ALSO_AGO = "2020-02-01T00:00:00.000000Z"
@@ -303,3 +304,37 @@ class TestANoteNamesThePipelineByItsId:
         locked = lock.Lock(root="acme/forecast")
         locked.dependencies = [{"id": "rates", "via": "store", "location": {"kind": "store", "commit": commit}, "snapshot": LONG_AGO}]
         assert locked.snapshots() == {("rates", commit, LONG_AGO)}
+
+
+class TestAnUpdateWhileTheStoreHoldingEverySnapshotIsAway:
+    """The store that is away holds every snapshot of a dependency: said so, never "moved" or "lost"."""
+
+    def test_the_team_store_away(self, two_stores, monkeypatch):
+        consumer, team = two_stores["consumer"], two_stores["team"]
+        monkeypatch.chdir(consumer)
+        before = (consumer / "chartbook.lock").read_bytes()
+        team.root.rename(team.root.with_name("team.away"))
+        try:
+            result = _run("pin", "--update", "acme/prodb")
+        finally:
+            team.root.with_name("team.away").rename(team.root)
+        said = " ".join(result.output.split())
+        assert "the store team could not be reached, and none of the stores that could has a snapshot of acme/prodb" in said
+        assert "The pins were left as they are" in said
+        assert "repository = " not in said
+        assert "nothing to put it back from" not in said
+        assert (consumer / "chartbook.lock").read_bytes() == before
+
+    def test_the_first_store_away(self, two_stores, monkeypatch):
+        consumer, local = two_stores["consumer"], two_stores["local"]
+        monkeypatch.chdir(consumer)
+        before = (consumer / "chartbook.lock").read_bytes()
+        local.root.rename(local.root.with_name("local.away"))
+        try:
+            result = _run("pin", "--update", "acme/proda")
+        finally:
+            local.root.with_name("local.away").rename(local.root)
+        said = " ".join(result.output.split())
+        assert "the store default could not be reached, and none of the stores that could has a snapshot of acme/proda" in said
+        assert "nothing to put it back from" not in said
+        assert (consumer / "chartbook.lock").read_bytes() == before

@@ -3547,6 +3547,39 @@ def _left_for_a_store_away(
     return said
 
 
+def _none_where_a_store_is_away(
+    key: str, pipeline: str, away: list, store: Store, pinned: bool, lockfile: Optional[Path] = None
+) -> str:
+    """What a pin or an update says where a store of the catalog is away and no store that can be reached has a snapshot of the pipeline: its snapshots may all be in the one that is away.
+
+    Never that the repository may have moved, nor that a pin is lost: the
+    pins stay as they are, and the store is named, with the ways on.
+    """
+    from chartbook.missing import _quoted  # here: that module reads this one
+
+    where = ""
+    if lockfile is not None:
+        try:
+            if Path(lockfile).parent.resolve() != Path.cwd().resolve():
+                where = f" --project-dir {_quoted(Path(lockfile).parent)}"
+        except OSError:
+            where = f" --project-dir {_quoted(Path(lockfile).parent)}"
+    one = len(away) == 1
+    command = f"chartbook pin --update {key}{where}" if pinned else f"chartbook pin{where}"
+    said = (
+        f"the store{'' if one else 's'} {', '.join(away)} could not be reached, and none of the stores that could has a "
+        f"snapshot of {pipeline}: its snapshots may all be in {'that one' if one else 'one of those'}. "
+        f"{'The pins were left as they are' if pinned else 'Nothing of it was pinned'}. Once "
+        f"{'that store' if one else 'those stores'} can be reached (a drive to mount, a sync to start), `{command}` "
+        f"goes on. `chartbook store remove {away[0]}` takes a store that is gone for good out of the catalog"
+    )
+    for entry in getattr(store, "entries", ()):
+        if entry.name in away and entry.reachable:
+            # The catalog's first store, whose folder is missing: away by what is known of it, and perhaps a new one
+            said += f". If {entry.name} is a new store that has never been made, make its folder ({entry.store}) and try again"
+    return said
+
+
 def _while_a_store_is_away(store: Store) -> str:
     """What is said beside `chartbook pin --update` where it is offered while a store of the catalog is away, so that the advice does not lead into a refusal unannounced; empty with none away."""
     away = getattr(store, "not_reached", lambda: [])()
@@ -3774,6 +3807,23 @@ def _sync_from_snapshots(
                     PinEvent("not_built", key, asset_id, detail=record.get("missing") or "the label was pinned without its bytes")
                 )
         return {**had, **had_labels}, as_it_was()
+
+    away = getattr(store, "not_reached", lambda: [])()
+    if newest is None and away:
+        # A store of the catalog is away, and none that can be reached has a snapshot of the pipeline at all: its
+        # snapshots are most likely all in the one that is away. Not "moved", and nothing is lost
+        of = (declared or {}).get("_store") or (was or {}).get("pinned_from") or report.pipelines.get(key)
+        readable = (found if found is not None else (lambda: snapshot.readable_snapshots(store)[0]))()
+        if isinstance(of, str) and of and not any(taken.pipeline == of for taken in readable):
+            said = _none_where_a_store_is_away(key, of, away, store, is_pinned, report.lockfile)
+            if not is_pinned:
+                report.events.append(PinEvent("no_snapshot", key, detail=said))
+                return {}, as_it_was()
+            for record in [*pinned, *(record for record in had_labels.values() if record.get("content_hash"))]:
+                # Pinned as it was. Whether its bytes can be read is for the store that is away to say
+                report.events.append(PinEvent("kept", key, record["id"], old=record["content_hash"], new=record["content_hash"]))
+            report.events.append(PinEvent("store_away", key, detail=said))
+            return {**had, **had_labels}, as_it_was()
 
     if newest is None:
         # Nothing to pin from, or nothing to move to. What is pinned stays.
