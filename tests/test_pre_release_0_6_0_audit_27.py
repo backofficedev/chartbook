@@ -7,21 +7,25 @@ import shutil
 import stat
 from pathlib import Path
 
-import tomli_w
+import pytest
 from click.testing import CliRunner
 
-from chartbook import data, lineage, lock
+from chartbook import data, lineage, lock, snapshot
 from chartbook import store as store_module
 from chartbook.cli import main
+from chartbook.errors import AssetNotPinnedError
 from chartbook.store import FolderStore
+from tests.fixtures import _git
 from tests.test_whole_and_whose import (  # noqa: F401 - fixtures among them
     NOW,
     OLD,
+    _chart,
     _commit,
     _complete,
     _folder_of,
     _pipeline,
     _reader,
+    _table,
     rates,
     store,
     work,
@@ -81,3 +85,49 @@ class TestAudit27RehashHashesTheCopyAReadIsHanded:
         gaps = _rehashed(reader, store)
         assert len(gaps) == 1 and "as copy, which is not what its name says: _data/copy.parquet" in gaps[0][1], gaps
         assert Path(data.path("acme/twin:treasury", project_dir=reader)).read_bytes()[:4] == b"PAR1"  # the other is intact
+
+
+def _copy(rates: Path, folder: Path, pipeline: str = "") -> Path:
+    """A clone of rates's repository, built with other rows; with *pipeline*, given that ID of its own and committed."""
+    _git(rates.parent, "clone", "--quiet", str(rates), str(folder))
+    if pipeline:
+        manifest = (folder / "chartbook.toml").read_text(encoding="utf-8")
+        (folder / "chartbook.toml").write_text(manifest.replace('"acme/rates"', f'"{pipeline}"'), encoding="utf-8", newline="\n")
+        _commit(folder, "An ID of its own")
+    (folder / "_data").mkdir()
+    (folder / "_output").mkdir()
+    _table(folder, 7)
+    _chart(folder, "the copy")
+    return folder
+
+
+class TestAudit27ACopyWithAnIdOfItsOwnHasNoSnapshotOfTheOriginals:
+    """A clone that took `[project] id` of its own shares its original's commits; the original's snapshots are not its."""
+
+    def test_a_dependency_on_it_is_not_pinned_to_the_originals_snapshot_and_a_read_says_to_snapshot_it(self, rates, work, store):
+        snapshot.make(rates, store=FolderStore(store.root), made_at=OLD)
+        fork = _copy(rates, work / "fork", "acme/fork")
+        assert snapshot.newest_for(fork, FolderStore(store.root))[0] is None
+        assert snapshot.history(fork, FolderStore(store.root)) == []
+        assert snapshot.versions_of(fork, "treasury", FolderStore(store.root)) == []
+
+        reader = _reader(work / "reader", "acme/fork", "../fork")
+        problems = lock.pin(reader, FolderStore(store.root)).problems
+        assert [problem.status for problem in problems] == ["no_snapshot"], problems
+        assert "`chartbook snapshot`" in problems[0].detail and "../fork" in problems[0].detail
+        with pytest.raises(AssetNotPinnedError, match="has no snapshot"):
+            data.load("acme/fork:treasury", project_dir=reader)
+
+        # Once one is made in it, that is what is pinned and read
+        made = snapshot.make(fork, store=FolderStore(store.root), made_at=NOW).snapshot
+        assert made.pipeline == "acme/fork"
+        assert lock.pin(reader, FolderStore(store.root)).problems == []
+        entry = lock.read_lock(reader).dependencies[0]
+        assert entry["pinned_from"] == "acme/fork" and entry["snapshot"] == NOW
+        assert data.load("acme/fork:treasury", project_dir=reader).collect().height == 7
+
+    def test_a_copy_that_keeps_the_id_is_still_the_same_pipeline(self, rates, work, store):
+        taken = snapshot.make(rates, store=FolderStore(store.root), made_at=OLD).snapshot
+        same = _copy(rates, work / "same")
+        found, _ = snapshot.newest_for(same, FolderStore(store.root))
+        assert found is not None and found.pipeline == "acme/rates" and found.made_at == taken.made_at

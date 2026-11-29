@@ -1618,7 +1618,12 @@ def newest_for(
     declared ready, and a pipeline that depends on the folder still gets
     that build. A snapshot made on another branch is not found.
 
-    Nothing in the folder is read but where it is in git.
+    Only a snapshot of the folder's own pipeline, by the ID its manifest
+    gives now, is its (:func:`_its_own`): a copy of a repository that took
+    an ID of its own shares its original's commits, and has no snapshot
+    until one is made in it.
+
+    Nothing in the folder is read but where it is in git, and its ID.
 
     :param directory: The pipeline's folder.
     :param store: The store; this user's by default.
@@ -1633,10 +1638,11 @@ def newest_for(
     prefixes = store.snapshot_commit_prefixes() - {commit[:12] for commit in commits}
     if not commits and not prefixes:
         return None, code
+    ours = _its_own(directory)
     # Newest first, and the commit the folder is on comes first of all
     for commit in _git(code.top, "rev-list", "HEAD").split():
         if commit in commits or commit[:12] in prefixes:
-            found = [t for t in find(store, commit, code.subdirectory) if not made_in_the_future(t)]
+            found = [t for t in find(store, commit, code.subdirectory) if not made_in_the_future(t) and ours(t)]
             if found:
                 return found[0], code
     return None, code
@@ -1649,7 +1655,8 @@ def history(directory: Union[str, Path], store: Optional[Store] = None) -> list[
     snapshot made on a branch that was never merged, or at a commit that
     was then amended away, is still something that was built. Only a
     commit git has pruned is gone, and so are its snapshots to this
-    repository.
+    repository. Of the folder's own pipeline alone, by its ID now, as
+    for :func:`newest_for`.
 
     :raises SnapshotError: If the folder is not in a git repository.
     """
@@ -1668,8 +1675,25 @@ def history(directory: Union[str, Path], store: Optional[Store] = None) -> list[
     ours = {
         line.split()[0] for line in answers.splitlines() if line.endswith(" commit")
     }
-    found = [taken for commit in ours for taken in find(store, commit, code.subdirectory)]
+    its = _its_own(directory)
+    found = [taken for commit in ours for taken in find(store, commit, code.subdirectory) if its(taken)]
     return sorted(found, key=lambda taken: (taken.made_at, _count(taken.path, taken.made_at)))
+
+
+def _its_own(directory: Union[str, Path]):
+    """What says whether a snapshot found by a folder's commits is of the folder's own pipeline: its ID, as the manifest gives it now.
+
+    A clone of a pipeline's repository that took ``[project] id`` of its
+    own has its original's commits, and the original's snapshots are not
+    its: what it reads, and what reads it, come from snapshots made in it.
+    Where the folder's ID cannot be read, every snapshot at its commits is
+    taken, as the commands that read the manifest then say why.
+    """
+    try:
+        pipeline = pipeline_in(directory)
+    except (SnapshotError, OSError, ValueError):
+        return lambda taken: True
+    return lambda taken: taken.pipeline == pipeline
 
 
 def versions_of(
