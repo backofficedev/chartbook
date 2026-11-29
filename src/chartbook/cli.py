@@ -2541,13 +2541,11 @@ def catalog_generate(ctx, force_write, strict, clean, watch, watch_interval, run
         raise SystemExit(1)
 
     if clean:
-        from chartbook.incremental import looks_like_build_tree
+        from chartbook.incremental import KEPT_IN_A_TREE, looks_like_build_tree, remove_own
 
         if looks_like_build_tree(_docs_dir):
-            import shutil
-
             try:
-                shutil.rmtree(_docs_dir)
+                remove_own(_docs_dir, keep=KEPT_IN_A_TREE, ignore_errors=False)
             except OSError as e:
                 click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
                 raise SystemExit(1)

@@ -128,13 +128,13 @@ Beside the HTML it writes `index.json`: one record for every pipeline, dataframe
 | `--temp-docs-src-dir PATH` | `./_docs_src` | Intermediate template directory |
 | `--publish-dir PATH` | `./_output/to_be_published/` | Publish staging directory |
 
-**A build removes no file that ChartBook did not write.** It replaces the site in its output directory and empties its two working folders, `_docs/` and `_docs_src/`, so each of the three must be empty, absent, or ChartBook's own: a build leaves a file named `.chartbook-built` in each, and a site or a build directory of an earlier ChartBook is known by what it holds (the `index.json` beside the site, for one). A folder that holds anything else, a hand-written `docs/` for one, stops the build before it reads or changes anything:
+**A build removes no file that ChartBook did not write.** It replaces the site in its output directory and empties its two working folders, `_docs/` and `_docs_src/`, so each of the three must be empty, absent, or ChartBook's own. A build leaves a file named `.chartbook-built` in each. A folder that an earlier ChartBook wrote, of any version, whether its build finished or was stopped part-way, is known by something only a build leaves: `.buildinfo`, which Sphinx writes in every site it builds, or what MkDocs alone writes; in a working folder, the theme's own page templates, the build's hash cache, or the pages under `cb/`. `conf.py`, `index.md`, `mkdocs.yml` or a `_templates/` folder prove nothing by their names, since a hand-written documentation folder has them too. At the top of the site's folder, `.git`, `.gitkeep`, `.gitignore`, `.gitattributes` and `CNAME` are yours: they are no reason to refuse the folder, and every build leaves them where they are (a `.gitkeep` in a working folder likewise). Anything else in a site's folder goes with the site when it is replaced, as it always has. A folder that holds something else and is not known, a hand-written `docs/` for one, stops the build before it reads or changes anything:
 
 ```text
 Error: /work/rates_study/docs holds files that ChartBook did not write (handbook.md, img): it is not a ChartBook site, and a build replaces the site in its output directory. Nothing was changed. Move them elsewhere, or build the site in another folder: `chartbook docs build SOME_OTHER_FOLDER`.
 ```
 
-For the working folders it names `--docs-build-dir` and `--temp-docs-src-dir`.
+For the working folders it names `--docs-build-dir` and `--temp-docs-src-dir`. Where every name in the folder is one a build writes and it is still not known (what a stopped build left, in a shape nobody listed), the message adds that deleting the folder is safe if nothing in it is yours. The cleanup at the end of a build removes each folder's `.chartbook-built` last, so Ctrl-C there leaves folders the next build still knows.
 
 ```console
 chartbook docs build             # the first time

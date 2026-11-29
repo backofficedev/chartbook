@@ -432,8 +432,12 @@ class TestPrepareBuildTree:
     def test_fresh_build_empties_an_old_build_tree(self, tmp_path):
         build_dir = tmp_path / "_docs"
         build_dir.mkdir()
+        # As a clean build left it with --keep-build-dirs: conf.py and index.md, which a hand-written Sphinx
+        # folder has too and so prove nothing, and the theme's page templates, which only a build copies in
         (build_dir / "conf.py").write_text("", encoding="utf-8", newline="\n")
         (build_dir / "index.md").write_text("", encoding="utf-8", newline="\n")
+        (build_dir / "_templates").mkdir()
+        (build_dir / "_templates" / "pipeline_manifest.md").write_text("", encoding="utf-8", newline="\n")
         (build_dir / "stale.md").write_text("", encoding="utf-8", newline="\n")
         prepare_build_tree(build_dir, fresh=True)
         assert not (build_dir / "stale.md").exists()

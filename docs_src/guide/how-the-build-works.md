@@ -99,7 +99,11 @@ _docs/_build` with the Python that is running ChartBook. The HTML is copied to `
 
 The three folders are the build's own: it replaces the site and empties the other two. It leaves
 a file named `.chartbook-built` in each, and a build that finds one of them holding files that
-ChartBook did not write stops before it changes anything and names the folder.
+ChartBook did not write stops before it changes anything and names the folder. A folder of any
+earlier version is known by what only a build leaves there (Sphinx's `.buildinfo` in a site, the
+theme's page templates in a working folder), never by `conf.py` or `index.md`, which a hand-written
+folder has too. `.git`, `.gitkeep`, `.gitignore`, `.gitattributes` and `CNAME` at the top of the
+site's folder are yours, and every build leaves them there.
 
 ## Incremental builds and watch mode
 
