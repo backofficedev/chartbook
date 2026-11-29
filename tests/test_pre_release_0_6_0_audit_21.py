@@ -566,6 +566,20 @@ class TestAudit21WhyAVersionsSiteCouldNotBeBuilt:
         assert said == "Field contains invalid characters: field project.name, value 'Evil <b>name</b>', in its chartbook.toml"
         assert "Hint" not in said and str(tmp_path) not in said
 
+    def test_a_missing_file_is_named(self, tmp_path):
+        from chartbook import versions
+
+        output = (
+            "Error: Missing source files referenced in chartbook.toml\n\n"
+            "The following files were not found:\n"
+            f"  - Readme: {tmp_path}/README.md\n"
+            "    Referenced by: readmes.. in pipeline news\n"
+            f"  - Chart: {tmp_path}/_output/c.html\n"
+            "    Referenced by: charts.c in pipeline news\n"
+        )
+        said = versions._what_the_build_said(output, tmp_path)
+        assert said == "Missing source files referenced in chartbook.toml: its README.md is not there (and 1 more)"
+
     def test_an_error_of_one_line_and_no_error_at_all(self, tmp_path):
         from chartbook import versions
 

@@ -263,6 +263,8 @@ class TestRestore:
         assert [(name, path, t) for name, path, t, _ in report.put_back] == [("model/m", "./_models/m", taken)]
         assert (costly / "_models" / "m" / "weights.bin").read_bytes() == b"w"
         assert (costly / "_models" / "m" / "config.json").read_bytes() == b"{}"
+        # Named bare, as a dataframe is: the name it goes by is said, as `chartbook path` says it
+        assert snapshot.restore(costly, ["m"]).left == [("m", "not a dataframe: it is declared as model; name it model/m")]
 
     def test_what_cannot_be_put_back_is_said(self, costly, work):
         (costly / "_data" / "embeddings.parquet").unlink()

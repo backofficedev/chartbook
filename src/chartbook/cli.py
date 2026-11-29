@@ -6319,7 +6319,7 @@ def _moved_to_trash(snapshots: int, objects: int, pinned: int, size: int, run) -
     from chartbook.snapshot import TRASH_DAYS
 
     by_pins = f", {pinned} snapshot(s) a pin made from a repository" if pinned else ""
-    said = f"Moved {snapshots} snapshot(s){by_pins} and {objects} object(s), {_format_bytes(size)}"
+    said =f"Moved {snapshots} snapshot(s){by_pins} and {objects} object(s), {_format_bytes(size)}"
     if run is None or not run.moved:
         return said + "."
     return f"{said}, to the store's trash for {TRASH_DAYS} days: `chartbook store gc --undo` puts them back."

@@ -369,6 +369,11 @@ class TestNothingReadsTheTrash:
 
 
 class TestCutShort:
+    @pytest.fixture(autouse=True)
+    def _a_while_ago(self, monkeypatch):
+        """Each run here was cut short a while ago, not one a gc is still moving things into (see TestAGcStillRunning)."""
+        monkeypatch.setattr(store_module, "TRASH_BUSY_SECONDS", 0)
+
     def _cut_after(self, monkeypatch, moves: int) -> None:
         """Make the rename into the trash stop the process after *moves* renames, as a kill would."""
         rename = store_module._rename_into_trash
@@ -429,6 +434,71 @@ class TestCutShort:
         undone = _gc("--undo")
         assert undone.exit_code == 0 and undone.output.startswith("Put back the gc run of "), undone.output
         assert not moved.exists() and not empty.exists()
+
+
+class TestAGcStillRunning:
+    """A gc on another machine, or in another terminal, may be moving things into the run an undo would put back."""
+
+    def _snapshot_files(self, taken: snapshot.Snapshot) -> list[Path]:
+        folder = taken.path.parent.parent
+        return [taken.path] + sorted(path for path in folder.rglob("*") if path.is_file() and path != taken.path)
+
+    def test_an_undo_refuses_a_run_that_has_not_finished_and_changed_lately(self, rates, store):
+        first, _ = _two(rates, store)
+        before = _tree(store.root)
+        other = FolderStore(store.root)
+        with other.trashing("chartbook store gc --yes"):
+            other._discard(self._snapshot_files(first)[0])
+            undone = _gc("--undo")
+            assert undone.exit_code == 1, undone.output
+            assert "has not finished" in undone.output and "Nothing was put back" in undone.output
+            assert "stays put back" not in undone.output
+        assert _gc("--undo").exit_code == 0
+        assert _tree(store.root) == before
+
+    def test_what_a_gc_moves_in_after_the_undo_looked_stays_in_the_trash(self, work, store, monkeypatch):
+        rates = _rates(work / "rates")
+        first = snapshot.make(rates, store=store, made_at=OLDER, complete=True).snapshot
+        second = _again(rates, 4, OLD, store)
+        _again(rates, 5, NOW, store)
+        later = self._snapshot_files(second)
+        monkeypatch.setattr(store_module, "TRASH_BUSY_SECONDS", 0)  # the check passed: the other gc looked idle
+        replace = store_module.replace_when_free
+        other = FolderStore(store.root)
+        state = {"moved": False}
+
+        def and_the_other_gc_moves_more(source, target):
+            done = replace(source, target)
+            if not state["moved"]:
+                state["moved"] = True
+                for path in later:
+                    other._discard(path)
+            return done
+
+        with other.trashing("chartbook store gc --yes"):
+            for path in self._snapshot_files(first):
+                other._discard(path)
+            monkeypatch.setattr(store_module, "replace_when_free", and_the_other_gc_moves_more)
+            put = FolderStore(store.root).undo_trash()
+            monkeypatch.setattr(store_module, "replace_when_free", replace)
+        assert put.snapshots == 1 and first.path.is_file()
+        (run,) = _runs(store)
+        held = _in_run(run)
+        assert all(path.relative_to(store.root).as_posix() in held for path in later)
+        assert FolderStore(store.root).undo_trash().snapshots == 1
+        assert second.path.is_file() and _runs(store) == []
+
+    def test_this_machines_run_is_put_back_first_whatever_the_other_clock_said(self, rates, store, monkeypatch):
+        _two(rates, store)
+        monkeypatch.setenv(config.MACHINE_ENV_VAR, "machine-a")
+        monkeypatch.setattr(store_module, "_trash_clock", lambda: time.time() + 7200)  # A's clock is ahead
+        with FolderStore(store.root).trashing("chartbook store gc --on-a") as run_a:
+            run_a.take(_a_file(store.root / "_chartbook" / "a", "left.txt", "a"))
+        monkeypatch.setattr(store_module, "_trash_clock", time.time)
+        monkeypatch.setenv(config.MACHINE_ENV_VAR, "machine-b")
+        assert _gc("--yes").exit_code == 0
+        dry = _gc("--undo", "--dry-run")
+        assert dry.exit_code == 0 and "(chartbook store gc --yes)" in dry.output, dry.output
 
 
 class TestARenameThatFails:
