@@ -21,10 +21,9 @@ What a review found before 0.6.0 was published, and fixed. Three of these could 
 - **`--forget-note` on the note of a lockfile on this machine** keeps what that lockfile pins on every branch and tag, and lets go only of what the note kept beyond that; it removed the pinned snapshot.
 - **`--keep-days 0` keeps a snapshot made on a machine whose clock is ahead,** up to 7 days ahead, the only copy of a `keep = true` version among them; the tolerance had shrunk to ten minutes.
 
-### Fixed — `chartbook snapshot` in a build script, and after `chartbook restore`
+### Fixed — `chartbook snapshot` in a build script
 
 - **A `chartbook snapshot` that a `dodo.py` or a Makefile runs inside `chartbook run`'s build is refused, with what to change:** take it out of the script and use `chartbook run --snapshot`, or make it `chartbook snapshot --as-is` there. It said "Build again: `chartbook run`", the command already running, on every run.
-- **After `chartbook restore`, `chartbook snapshot` takes the file put back** as the one the last run left, where it is of the same size; it said the file differed from what the build left.
 
 ### Fixed — `chartbook restore` puts an asset back whole or not at all
 
@@ -56,7 +55,6 @@ Stopped part way (Ctrl-C, a kill), it left a cut-off file, or some of a folder's
 ### Fixed — reads that gave other bytes than the pin's, without a word
 
 - **`chartbook lineage --rehash` hashes the copy of each pinned file that a read opens:** each snapshot's own file, under the asset's own name. It passed when any intact copy of the same bytes was in the pipeline, an older snapshot's or a twin asset's in the same snapshot, while `data.load` returned the damaged bytes.
-- **A copy of a pipeline's repository that names an ID of its own in `[project] id` no longer takes the original's snapshots for its own.** A dependency on it was pinned to the original's snapshot and read the original's data, and `models.versions` in it listed the original's models. `chartbook pin` now says it has no snapshot yet and names `chartbook snapshot` in that folder, and reads say the same. A worktree whose ID comes of its folder's name (no remote, no `[project] id`) still reads its repository's snapshots.
 
 ### Fixed — the catalog and a pipeline's site
 
