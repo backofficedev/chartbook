@@ -261,3 +261,33 @@ class TestASnapshotSaysATableIsNotReadAsOne:
         third = _snapshot(directory)
         assert third.exit_code == 0, third.output
         assert "rows not hashed: acme/prices:prices" in third.output and "the same rows" not in third.output
+
+
+class TestOneRowIsARow:
+    """Found by the nineteenth audit: ``its rows changed (1 rows before, 1 now)``, of a table of one row with no ``date_col``; and ``and of 1 more periods``."""
+
+    def _record(self, frame: pl.DataFrame, content_hash: str, date_col=None) -> dict:
+        import tempfile
+
+        with tempfile.TemporaryDirectory() as scratch:
+            frame.write_parquet(Path(scratch) / "t.parquet")
+            return {"content_hash": content_hash, **rowhash.hash_rows(Table(str(Path(scratch) / "t.parquet")), date_col).fields()}
+
+    @pytest.mark.parametrize("before, now, said", [
+        (1, 1, "its rows changed (1 row before, 1 now); it has no date column to tell new rows by"),
+        (1, 3, "its rows changed (1 row before, 3 now); it has no date column to tell new rows by"),
+        (2, 1, "its rows changed (2 rows before, 1 now); it has no date column to tell new rows by"),
+        (1_000, 1_001, "its rows changed (1,000 rows before, 1,001 now); it has no date column to tell new rows by"),
+    ])
+    def test_a_table_with_no_date_column(self, before, now, said):
+        was = self._record(pl.DataFrame({"x": list(range(before))}), "sha256:" + "a" * 64)
+        is_now = self._record(pl.DataFrame({"x": list(range(100, 100 + now))}), "sha256:" + "b" * 64)
+        assert standins.since(was, is_now, None, None, read=False) == said
+
+    def test_one_more_period_is_a_period(self):
+        periods = [f"{year}-01-01/{year}-12-31" for year in range(2020, 2025)]
+        record = {"date_col": "d", "as_of": "2024-12-31"}
+        four = rowhash.Compared(periods[:4], 0, 0, 10)
+        assert standins.said(four, record) == "the rows of 2020-01-01 to 2020-12-31, 2021-01-01 to 2021-12-31 and 2022-01-01 to 2022-12-31, and of 1 more period differ"
+        five = rowhash.Compared(periods, 0, 0, 10)
+        assert standins.said(five, record).endswith(", and of 2 more periods differ")

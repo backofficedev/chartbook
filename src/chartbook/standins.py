@@ -272,7 +272,8 @@ def said(compared: "rowhash.Compared", record: Mapping, than: str = "the pin", y
         shown = periods[:3]
         more = len(periods) - len(shown)
         listed = ", ".join(shown[:-1]) + (" and " if len(shown) > 1 else "") + shown[-1]
-        parts.append(f"the rows of {listed}{f', and of {more} more periods' if more else ''} differ")
+        further = f", and of {more} more period{'' if more == 1 else 's'}" if more else ""
+        parts.append(f"the rows of {listed}{further} differ")
     if rowhash.NO_DATE in compared.differ:
         parts.append("the rows with no date differ")
     if compared.outside:
@@ -348,7 +349,7 @@ def _since(before: Mapping, after: Mapping, taken, store, read: bool, at_hand=No
         return None  # one of them says nothing of its rows: pinned before rows were hashed, or not hashed
     rows_then, rows_now = before.get("row_count"), after.get("row_count")
     counted = (
-        f" ({rows_then:,} rows before, {rows_now:,} now)"
+        f" ({rows_then:,} row{'' if rows_then == 1 else 's'} before, {rows_now:,} now)"
         if type(rows_then) is int and type(rows_now) is int else ""
     )
     if not was:
