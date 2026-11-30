@@ -393,13 +393,14 @@ class TestResolveLocal:
     def test_manifest_is_parsed_once_while_unchanged(self, project, monkeypatch):
         resolve_module._raw_manifest_cache.clear()
         calls = []
-        real_load = tomli.load
+        real_read = resolve_module.tomlfile.read
 
-        def counting_load(f):
-            calls.append(f.name)
-            return real_load(f)
+        def counting_read(path):
+            calls.append(path)
+            return real_read(path)
 
-        monkeypatch.setattr(resolve_module.tomli, "load", counting_load)
+        # Read through chartbook.tomlfile, which reads past a byte-order mark (audit 24)
+        monkeypatch.setattr(resolve_module.tomlfile, "read", counting_read)
         for ref in ("dataframe_0", "chart/chart_0_0", "note/note1", "dataframe_0"):
             resolve(ref, start_dirs=[project])
         assert len(calls) == 1

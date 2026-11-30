@@ -149,7 +149,19 @@ def hook(monkeypatch):
     for role in ("AUTHOR", "COMMITTER"):
         monkeypatch.setenv(f"GIT_{role}_NAME", "Test Author")
         monkeypatch.setenv(f"GIT_{role}_EMAIL", "test@example.com")
-    return _hook_module(monkeypatch)
+    module = _hook_module(monkeypatch)
+    # npm stands aside: the shell it would build is the files the hook requires (tested on its own below)
+    built_shells = []
+
+    def build_shell(root, out):
+        built_shells.append(Path(root))
+        for name in module.SHELL_FILES:
+            (Path(out) / name).parent.mkdir(parents=True, exist_ok=True)
+            (Path(out) / name).write_text("built\n", encoding="utf-8", newline="\n")
+
+    monkeypatch.setattr(module, "build_shell", build_shell)
+    module.built_shells = built_shells
+    return module
 
 
 def _git(folder, *arguments):
@@ -264,16 +276,20 @@ def test_a_wheel_built_from_the_sdist_ships_the_sdists_commit(hook, tmp_path):
     (unpacked / "PKG-INFO").write_text("Metadata-Version: 2.4\nName: chartbook\nVersion: 0.2.0\n", encoding="utf-8", newline="\n")
     for source, shipped in build_data["force_include"].items():
         (unpacked / shipped).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(source, unpacked / shipped)
+        if Path(source).is_dir():
+            shutil.copytree(source, unpacked / shipped)
+        else:
+            shutil.copy2(source, unpacked / shipped)
     built.finalize("standard", build_data, "")
     assert (unpacked / "src" / "chartbook" / "built_from.txt").read_text(encoding="utf-8").strip() == head
 
     built, build_data = _run(hook, unpacked, "wheel")
-    # Its own file goes in with the package; the hook adds only the sdist's template
+    # Its own file goes in with the package; the hook adds only the sdist's template, and its shell
     assert sorted(build_data["force_include"].values()) == [
         "chartbook/template/cookiecutter.json",
         "chartbook/template/{{cookiecutter.project_slug}}/.gitignore",
         "chartbook/template/{{cookiecutter.project_slug}}/README.md",
+        "chartbook/web",
     ]
     assert (unpacked / "src" / "chartbook" / "built_from.txt").read_text(encoding="utf-8").strip() == head
     built.finalize("standard", build_data, "")
@@ -287,6 +303,9 @@ def _sdist(folder, commit):
         (folder / "src" / "chartbook" / "built_from.txt").write_text(commit + "\n", encoding="utf-8", newline="\n")
     (folder / "template").mkdir()
     (folder / "template" / "cookiecutter.json").write_text("{}\n", encoding="utf-8", newline="\n")
+    for name in ("index.html", "vendor/myst.js", "vendor/plotly.min.js"):  # the React shell, built, as an sdist carries it
+        (folder / "shell" / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / "shell" / name).write_text("built\n", encoding="utf-8", newline="\n")
     return folder
 
 
@@ -303,7 +322,8 @@ def test_a_build_from_an_sdist_with_its_commit_goes_on(hook, tmp_path):
     root = _sdist(tmp_path / "chartbook-0.2.0", "a" * 40)
     built, build_data = _run(hook, root, "wheel")
     assert built.app.warnings == []
-    assert sorted(build_data["force_include"].values()) == ["chartbook/template/cookiecutter.json"]
+    assert sorted(build_data["force_include"].values()) == ["chartbook/template/cookiecutter.json", "chartbook/web"]
+    assert hook.built_shells == []  # the sdist's shell: no npm
 
 
 @needs_git
@@ -314,7 +334,7 @@ def test_an_sdist_unpacked_into_a_repository_of_its_own_is_the_sdist(hook, tmp_p
         subprocess.run(["git", "-C", str(root), *command], check=True, capture_output=True)
     built, build_data = _run(hook, root, "wheel")
     assert built.app.warnings == []
-    assert list(build_data["force_include"].values()) == ["chartbook/template/cookiecutter.json"]
+    assert list(build_data["force_include"].values()) == ["chartbook/template/cookiecutter.json", "chartbook/web"]
 
 
 @needs_git
@@ -380,6 +400,92 @@ def test_a_copy_that_is_neither_a_checkout_nor_an_sdist_stops_the_build(hook, tm
         _run(hook, root, "wheel")
 
 
+@needs_git
+@pytest.mark.parametrize("target, shipped", [("wheel", "chartbook/web"), ("sdist", "shell")])
+def test_a_build_from_a_checkout_builds_the_shell_aside_and_ships_it(hook, tmp_path, target, shipped):
+    """The React shell is built from web/ every time, never taken from the tree, and goes in once:
+    under the package in a wheel, beside it in an sdist (whose package files would carry a second copy)."""
+    root = tmp_path / "checkout"
+    _checkout(root)
+    built, build_data = _run(hook, root, target)
+    (source,) = [s for s, where in build_data["force_include"].items() if where == shipped]
+    assert hook.built_shells == [root]
+    assert not Path(source).is_relative_to(root) and (Path(source) / "index.html").is_file()
+    built.finalize("standard", build_data, "")
+    assert not Path(source).exists()
+
+
+def test_an_sdist_without_the_shell_builds_with_a_warning(hook, tmp_path):
+    """ChartBook works without the shell; only a site with writer = "react" needs it, and says so then."""
+    root = _sdist(tmp_path / "chartbook-0.2.0", "a" * 40)
+    (root / "shell" / "vendor" / "myst.js").unlink()
+    built, build_data = _run(hook, root, "wheel")
+    assert "chartbook/web" not in build_data["force_include"].values()
+    assert any("an sdist without the React shell (vendor/myst.js missing" in w for w in built.app.warnings)
+
+
+@needs_git
+def test_a_checkout_without_npm_builds_without_the_shell_with_a_warning(hook, tmp_path, monkeypatch):
+    """`pip install git+https://…` on a machine without Node still installs ChartBook."""
+    root = tmp_path / "checkout"
+    _checkout(root)
+
+    def no_npm(root, out):
+        raise hook.NpmMissing("npm, which is not installed")
+
+    monkeypatch.setattr(hook, "build_shell", no_npm)
+    built, build_data = _run(hook, root, "wheel")
+    assert "chartbook/web" not in build_data["force_include"].values()
+    assert built.app.warnings == ["npm, which is not installed"]
+    built.finalize("standard", build_data, "")
+
+
+@needs_git
+def test_a_shell_that_fails_to_build_stops_the_build_and_leaves_no_folder(hook, tmp_path, monkeypatch):
+    root = tmp_path / "checkout"
+    _checkout(root)
+    made = []
+
+    def fails(root, out):
+        made.append(Path(out).parent)
+        raise RuntimeError("`npm run build` in web/ failed")
+
+    monkeypatch.setattr(hook, "build_shell", fails)
+    with pytest.raises(RuntimeError, match="npm run build"):
+        _run(hook, root, "wheel")
+    assert made and not made[0].exists()  # finalize is not called when initialize raises
+
+
+@needs_git
+def test_a_shell_built_without_a_file_it_needs_stops_the_build(hook, tmp_path, monkeypatch):
+    root = tmp_path / "checkout"
+    _checkout(root)
+    monkeypatch.setattr(hook, "build_shell", lambda root, out: Path(out, "index.html").parent.mkdir(parents=True) or Path(out, "index.html").write_text("x", encoding="utf-8"))
+    with pytest.raises(RuntimeError, match="built without vendor/myst.js, vendor/plotly.min.js"):
+        _run(hook, root, "wheel")
+
+
+def test_building_the_shell_without_npm_says_what_to_install(monkeypatch, tmp_path):
+    module = _hook_module(monkeypatch)
+    monkeypatch.setattr(module.shutil, "which", lambda name: None)
+    with pytest.raises(module.NpmMissing, match="with npm, which is not installed: .*Install Node 24 or later"):
+        module.build_shell(tmp_path, tmp_path / "out")
+
+
+def test_the_shell_the_hook_requires_is_the_one_the_writer_requires(monkeypatch):
+    from chartbook.writers import react
+
+    assert _hook_module(monkeypatch).SHELL_FILES == react.SHELL_FILES
+
+
+def test_git_ignores_the_shell_built_into_the_package():
+    """`npm run build` in web/ builds into src/chartbook/web for development; git never takes it, the hook ships a fresh one."""
+    ignored = subprocess.run(
+        ["git", "check-ignore", "-q", "src/chartbook/web/index.html"], cwd=PYPROJECT.parent, capture_output=True
+    )
+    assert ignored.returncode == 0
+
+
 def _dodo(relative="dodo.py"):
     import importlib.util
 
@@ -434,6 +540,137 @@ def test_the_examples_dodo_builds_every_member_of_its_catalog():
     assert set(examples.PIPELINE_DIRS) == expected
 
 
+class TestTheExamplesKeepToTheirOwnStore:
+    """The maintainer, 2026-11-28, on finding the examples at every commit of this repository in his own
+    catalog: "Those are supposed to be test pipelines anyway and I don't want those ending up in my real
+    catalog." `uv run doit` had made their snapshots in the store his machine's catalog names."""
+
+    def test_every_command_is_given_the_examples_store(self, monkeypatch):
+        """Whatever store the machine names, even `CHARTBOOK_STORE` itself."""
+        from doit.action import CmdAction
+
+        monkeypatch.setenv("CHARTBOOK_STORE", "/somewhere/a/person/keeps/real/pipelines")
+        examples = _dodo("examples/dodo.py")
+        actions = [action for task in _tasks(examples) for action in task.get("actions") or []]
+        typed_bare = [action for action in actions if isinstance(action, str)]
+        assert not typed_bare, f"typed with whatever store the machine names: {typed_bare}"
+        commands = [action for action in actions if isinstance(action, CmdAction)]
+        assert len(commands) >= 9
+        for command in commands:
+            assert command.pkwargs["env"]["CHARTBOOK_STORE"] == str(examples.STORE_DIR), command._action
+
+    def test_no_command_makes_the_machines_catalog_over_the_examples_store(self, tmp_path, monkeypatch):
+        """A snapshot on a machine with no catalog makes `~/.chartbook/catalog.toml` over the store in use
+        (found by review, 2026-11-28): given only the examples' store, the first `uv run doit` of a new
+        contributor would have made their own catalog over `examples/_store`, for every later command of
+        theirs. Every command is given settings that name the examples' catalog, so none is made."""
+        from doit.action import CmdAction
+
+        from chartbook import config
+
+        examples = _dodo("examples/dodo.py")
+        commands = [a for task in _tasks(examples) for a in task.get("actions") or [] if isinstance(a, CmdAction)]
+        assert commands and all(c.pkwargs["env"]["CHARTBOOK_SYSTEM_SETTINGS"] == str(examples.SETTINGS_FILE) for c in commands)
+        assert subprocess.run(["git", "ls-files", "--error-unmatch", "settings.toml"], cwd=examples.BASE_DIR, capture_output=True).returncode == 0
+        # As such a command finds it, on a machine whose home has no catalog and no settings
+        monkeypatch.setenv("CHARTBOOK_STORE", str(examples.STORE_DIR))
+        monkeypatch.setenv("CHARTBOOK_SYSTEM_SETTINGS", str(examples.SETTINGS_FILE))
+        assert not config.get_global_catalog_path().exists()
+        assert config.get_default_catalog_path() == examples.CATALOG_DIR / "catalog.toml"
+        path, made = config.make_default_catalog()
+        assert (path, made) == (examples.CATALOG_DIR / "catalog.toml", False)
+        assert not config.get_global_catalog_path().exists()
+
+    def test_a_lockfile_that_is_not_as_chartbook_writes_one_is_left_to_the_run(self, tmp_path, monkeypatch):
+        import json
+
+        examples = _dodo("examples/dodo.py")
+        monkeypatch.setattr(examples, "STORE_DIR", tmp_path / "_store")
+        for pin in ({"id": "a/b", "snapshot": ["x"]}, {"id": "a/b", "snapshot": "2026-11-18T09:22:20Z", "location": {"commit": {}}}):
+            (tmp_path / "chartbook.lock").write_text(json.dumps({"records": [{"kind": "Pipeline", "dependencies": [pin]}]}), encoding="utf-8")
+            assert examples.pinned_elsewhere(tmp_path) is None
+
+    def test_the_store_is_in_the_examples_folder_and_git_ignores_it(self):
+        examples = _dodo("examples/dodo.py")
+        assert examples.STORE_DIR == examples.BASE_DIR / "_store"
+        ignored = subprocess.run(
+            ["git", "check-ignore", "-q", str(examples.STORE_DIR / "store.json")], cwd=examples.BASE_DIR
+        )
+        assert ignored.returncode == 0, "a snapshot of an example would be a source of the examples' build"
+
+    def test_loading_the_dodo_leaves_this_process_its_own_store(self, monkeypatch):
+        """The project's dodo and the tests load the file into their own process: nothing is set there."""
+        import os
+
+        monkeypatch.delenv("CHARTBOOK_STORE", raising=False)
+        _dodo("examples/dodo.py")
+        assert "CHARTBOOK_STORE" not in os.environ
+
+    def test_what_is_in_the_store_is_read_from_the_examples_store(self, tmp_path, monkeypatch):
+        """The check that brings a snapshot task back reads the examples' store, and no other."""
+        elsewhere = tmp_path / "real"
+        monkeypatch.setenv("CHARTBOOK_STORE", str(elsewhere))
+        examples = _dodo("examples/dodo.py")
+        assert examples.store_and_snapshots().splitlines()[0] == str(examples.STORE_DIR)
+        assert not elsewhere.exists()
+
+    def test_a_lockfile_that_pins_what_the_store_has_not_is_removed(self, tmp_path, monkeypatch, capsys):
+        """An example's lockfile is ignored by git and written by its build. One from when the examples'
+        snapshots were made in the machine's own store pins a snapshot the examples' store has not: the
+        run would build and the snapshot after it stop, on every machine that built the examples before."""
+        import json
+
+        examples = _dodo("examples/dodo.py")
+        monkeypatch.setattr(examples, "STORE_DIR", tmp_path / "_store")
+        folder = tmp_path / "rate_forecast"
+        folder.mkdir()
+        pin = {"id": "backofficedev/yield_curve", "location": {"kind": "path", "commit": "5" * 40},
+               "snapshot": "2026-11-18T09:22:20.469286Z", "pinned_from": "backofficedev/yield_curve"}
+        lockfile = folder / "chartbook.lock"
+        lockfile.write_text(json.dumps({"records": [{"kind": "Pipeline", "dependencies": [pin]}]}), encoding="utf-8")
+        # Its build is not up to date, whatever its files say: the run that removes the lockfile is typed
+        assert examples.pins_are_in_the_store(folder)(None, {}) is False
+        assert any(
+            getattr(check, "__qualname__", "").startswith("pins_are_in_the_store")
+            for check in examples.task_build_rate_forecast()["uptodate"]
+        )
+        examples.forget_a_pin_of_another_store(folder)
+        assert not lockfile.exists()
+        assert "does not hold" in capsys.readouterr().out
+        assert examples.pins_are_in_the_store(folder)(None, {}) is True  # none now: a first run pins
+
+    def test_a_lockfile_whose_pins_are_in_the_store_is_left(self, tmp_path, monkeypatch, capsys):
+        import json
+        from types import SimpleNamespace
+
+        from chartbook import snapshot
+
+        examples = _dodo("examples/dodo.py")
+        monkeypatch.setattr(examples, "STORE_DIR", tmp_path / "_store")
+        held = SimpleNamespace(pipeline="backofficedev/yield_curve", commit="5" * 40, made_at="2026-11-18T09:22:20.469286Z")
+        monkeypatch.setattr(snapshot, "readable_snapshots", lambda store: ([held], []))
+        folder = tmp_path / "rate_forecast"
+        folder.mkdir()
+        pin = {"id": "backofficedev/yield_curve", "location": {"kind": "path", "commit": "5" * 40},
+               "snapshot": "2026-11-18T09:22:20.469286Z", "pinned_from": "backofficedev/yield_curve"}
+        lockfile = folder / "chartbook.lock"
+        text = json.dumps({"records": [{"kind": "Pipeline", "dependencies": [pin]}]})
+        lockfile.write_text(text, encoding="utf-8")
+        assert examples.pins_are_in_the_store(folder)(None, {}) is True
+        examples.forget_a_pin_of_another_store(folder)
+        assert lockfile.read_text(encoding="utf-8") == text
+        assert capsys.readouterr().out == ""
+        (folder / "none").mkdir()
+        examples.forget_a_pin_of_another_store(folder / "none")  # no lockfile yet: a first build
+
+    def test_the_examples_catalog_names_the_same_store(self):
+        from chartbook.multi_store import Stores
+
+        examples = _dodo("examples/dodo.py")
+        stores = Stores.configured(examples.CATALOG_DIR / "catalog.toml", ignore_env=True)
+        assert [Path(entry.url) for entry in stores.entries] == [examples.STORE_DIR.resolve()]
+
+
 def test_unchanged_compares_with_what_the_task_left():
     """`unchanged` takes its fingerprint when the task is looked at and again after the task ran: a
     lockfile the build itself writes is up to date on the next run, and one moved by hand runs the
@@ -450,7 +687,7 @@ def test_unchanged_compares_with_what_the_task_left():
         saved.update(saver())
     assert saved == {"lock": "written by the build"}
     assert check(task, saved) is True
-    state["lock"] = "moved by chartbook update"
+    state["lock"] = "moved by chartbook pin --update"
     assert check(task, saved) is False
 
 
@@ -469,7 +706,29 @@ def test_the_dev_group_gives_the_suite_what_the_matrix_gives_it():
     matrix = names(document["tool"]["hatch"]["envs"]["hatch-test"]["extra-dependencies"])
     dev = names(document["dependency-groups"]["dev"])
     assert matrix <= dev, f"missing from the dev group: {sorted(matrix - dev)}"
-    assert {"doit", "hatch", "pytest"} <= dev
+    # And what `uv run pytest -n …` needs, which the page and the CI workflow type: one of hatch's own
+    # defaults for its test environments, so no extra dependency there names it
+    assert {"doit", "hatch", "pytest", "pytest-xdist"} <= dev
+
+
+def test_on_windows_a_runs_folder_is_short_and_no_longer_for_a_run_on_several_cores(tmp_path):
+    """Found on a hosted Windows runner, 2026-11-21, the first time the suite ran on several cores there:
+    each worker's folders are one level deeper (`popen-gw0`, ten characters), and `git add -A` in one
+    test's catalog ended 128, git keeping to 260 characters whatever Windows is set to. pytest's own
+    folder there is 30 characters before a worker's; the short one was made only where long paths are off."""
+    import os
+
+    from tests.fixtures import short_base_folder
+
+    assert short_base_folder(False, False, str(tmp_path)) is None and short_base_folder(False, True, str(tmp_path)) is None
+    assert list(tmp_path.iterdir()) == []  # elsewhere pytest's own does, and nothing is made
+    one = Path(short_base_folder(True, False, str(tmp_path)))
+    several = Path(short_base_folder(True, True, str(tmp_path)))
+    assert one.is_dir() and one.parent == tmp_path and one.name.startswith("cbt-") and len(one.name) == 12
+    assert several.is_dir() and several.parent == tmp_path and len(several.name) == 4
+    # A test's folder under a worker is then within two characters of one under a run of one process
+    assert len(os.path.join(several.name, "popen-gw0")) <= len(one.name) + 2
+    assert Path(short_base_folder(True, True, str(tmp_path))) != several  # and each run has its own
 
 
 def test_the_hook_and_init_name_the_file_alike(hook):

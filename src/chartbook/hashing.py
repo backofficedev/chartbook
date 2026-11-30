@@ -23,6 +23,9 @@ A hash is written ``"<algorithm>:<hex>"``, e.g. ``"sha256:7f3a9c..."``.
   The ``grep`` leaves out the few files that operating systems create by
   themselves (:func:`is_ignored`). Every other file counts, hidden or not.
 
+A table has a second hash, of its rows and not of its file's bytes, for
+when the same rows come in other bytes: :mod:`chartbook.rowhash`.
+
 Hashing reads every byte, and data files are large, so a
 :class:`HashCache` remembers each file's hash against its size and
 modification time. A file whose size and time are unchanged is not read
@@ -32,10 +35,12 @@ file rewritten with identical size and identical timestamp.
 
 from __future__ import annotations
 
+import contextlib
 import glob
 import hashlib
 import json
 import os
+import re
 import stat
 import uuid
 from dataclasses import dataclass, field
@@ -63,6 +68,13 @@ IGNORED_NAMES = frozenset({".ds_store", "thumbs.db", "desktop.ini"})
 #: beside files on a disk that is not its own.
 IGNORED_PREFIX = "._"
 
+#: How ``chartbook restore`` names a file, or a folder, while it is writing it, beside where it goes
+#: (:func:`chartbook.snapshot._arriving`): this, a mark of the machine, the process's number and
+#: twelve hex digits drawn at random, so that each restore's is its own. Never part of an asset, and never
+#: a change in a pipeline's folder (:func:`is_arriving`).
+ARRIVING_PREFIX = ".cb-restoring-"
+_ARRIVING_NAME = re.compile(r"\.cb-restoring-(?P<machine>[0-9a-f]{6})-(?P<process>[0-9a-z]{1,13})-[0-9a-f]{12}\Z")
+
 _CHUNK_SIZE = 1024 * 1024
 _GLOB_CHARACTERS = frozenset("*?[")
 
@@ -71,7 +83,8 @@ def is_ignored(name: Union[str, Path]) -> bool:
     """Whether a file is one of the few that are never part of an asset.
 
     These are ``.DS_Store``, ``Thumbs.db``, ``desktop.ini`` and anything
-    whose name starts with ``._``, compared without regard to case. The
+    whose name starts with ``._``, compared without regard to case; and
+    what ``chartbook restore`` is still writing (:func:`is_arriving`). The
     list is short and fixed on purpose. A hidden file is content unless it
     is on it: a Zarr dataset keeps its metadata in ``.zarray``.
 
@@ -81,7 +94,41 @@ def is_ignored(name: Union[str, Path]) -> bool:
     :param name: A file's name, or a path whose last component is one.
     """
     lowered = os.path.basename(str(name)).lower()
-    return lowered in IGNORED_NAMES or lowered.startswith(IGNORED_PREFIX)
+    return lowered in IGNORED_NAMES or lowered.startswith(IGNORED_PREFIX) or is_arriving(name)
+
+
+def arriving_parts(name: Union[str, Path]) -> Optional[tuple[str, int]]:
+    """Of a name ``chartbook restore`` gives what it is still writing: the mark of the machine that wrote it and the number of its process; None for any other name.
+
+    The whole name is asked, and its form is one nobody gives a file of
+    their own (:data:`ARRIVING_PREFIX`, six hex digits, the process's
+    number in base 36, twelve hex digits).
+    """
+    found = _ARRIVING_NAME.match(os.path.basename(str(name)))
+    if found is None:
+        return None
+    return found.group("machine"), int(found.group("process"), 36)
+
+
+def is_arriving(name: Union[str, Path]) -> bool:
+    """Whether a file or a folder is one ``chartbook restore`` is still writing, or one that a restore which was killed left: by its name alone.
+
+    Such a one is beside where the asset goes, sometimes inside another
+    asset's folder, and is never content: no asset's files include it, or
+    anything in it (:func:`directory_files`, :func:`find_files`), and it
+    is no change in a pipeline's folder
+    (:func:`chartbook.snapshot.uncommitted`), whatever ``.gitignore`` says.
+    """
+    return arriving_parts(name) is not None
+
+
+def under_arriving(path: Union[str, Path], root: Union[str, Path, None] = None) -> bool:
+    """Whether a path is such a file or folder, or is inside such a folder: any of its parts, below *root* where one is given."""
+    path = Path(path)
+    if root is not None:
+        with contextlib.suppress(ValueError):
+            path = path.relative_to(root)
+    return any(is_arriving(part) for part in path.parts)
 
 
 def format_hash(hex_digest: str) -> str:
@@ -157,15 +204,20 @@ class HashCache:
             return  # nothing to add or drop; leave the file as it is
         self.path.parent.mkdir(parents=True, exist_ok=True)
         temporary = self.path.with_name(f"{self.path.name}.{uuid.uuid4().hex}.tmp")
-        with open(temporary, "w", encoding="utf-8", newline="\n") as f:
-            json.dump(
-                {"version": CACHE_VERSION, "files": self._used},
-                f,
-                indent=1,
-                sort_keys=True,
-            )
-            f.write("\n")
-        replace_when_let(temporary, self.path)
+        try:
+            with open(temporary, "w", encoding="utf-8", newline="\n") as f:
+                json.dump(
+                    {"version": CACHE_VERSION, "files": self._used},
+                    f,
+                    indent=1,
+                    sort_keys=True,
+                )
+                f.write("\n")
+            replace_when_let(temporary, self.path)
+        except BaseException:
+            with contextlib.suppress(OSError):
+                temporary.unlink(missing_ok=True)
+            raise
 
 
 @dataclass(frozen=True)
@@ -280,7 +332,9 @@ def directory_files(directory: Union[str, Path]) -> list[Path]:
     pipe or a socket, which hold no bytes: reading a pipe waits for a writer
     for ever, and a socket cannot be opened, so neither was ever part of a
     hash. Folders are walked as :func:`os.walk` walks them: one that cannot
-    be listed is passed over, and a link to a folder is not followed.
+    be listed is passed over, and a link to a folder is not followed. A
+    folder that ``chartbook restore`` is still writing, or left when it was
+    killed, is not walked (:func:`is_arriving`).
     """
     found = []
     pending = [os.fspath(directory)]
@@ -298,7 +352,7 @@ def directory_files(directory: Union[str, Path]) -> list[Path]:
             except OSError:
                 is_folder = False
             if is_folder:
-                if not entry.is_symlink():
+                if not entry.is_symlink() and not is_arriving(entry.name):
                     folders.append(entry.path)
             elif not is_ignored(entry.name) and not _holds_no_bytes(entry):
                 found.append(Path(entry.path))
@@ -419,7 +473,7 @@ def find_files(path: Union[str, Path]) -> Optional[PathFiles]:
         matches = tuple(
             Path(match)
             for match in glob.glob(pattern, recursive=True)
-            if os.path.isfile(match) and not is_ignored(match)
+            if os.path.isfile(match) and not is_ignored(match) and not under_arriving(match, root)
         )
         if not matches:
             return None
@@ -428,6 +482,52 @@ def find_files(path: Union[str, Path]) -> Optional[PathFiles]:
         return PathFiles(Path(text), tuple(directory_files(text)), single=False)
     if os.path.isfile(text):
         return PathFiles(Path(text).parent, (Path(text),), single=True)
+    return None
+
+
+def cut_short(path: Union[str, Path]) -> Optional[Path]:
+    """What ``chartbook restore`` is still writing, or left when it was cut short, where a declared ``path``'s files go: the first found, or None.
+
+    A folder's files, or a glob's, are put in place one after another, and
+    a restore killed between two (a kill, the power, a closed terminal)
+    leaves some of them with its temporaries beside them
+    (:func:`is_arriving`). So a folder that holds one anywhere inside it,
+    and a folder a glob's files could be in that holds one, is not the
+    whole asset, whatever files are there. That may name another asset's
+    temporary where two share a folder: the next restore removes it, or
+    says whose it is. A single file is put in place in one step, so there
+    is none for it.
+
+    :param path: An absolute path, as :func:`find_files` takes it.
+    """
+    text = str(path)
+    if is_pattern(text):
+        _, pattern = split_glob(text)
+        folders, last = os.path.split(pattern)
+        if "**" in last:
+            folders = os.path.join(folders, "**")
+        for match in sorted(glob.glob(os.path.join(folders, glob.escape(ARRIVING_PREFIX) + "*"), recursive=True)):
+            if is_arriving(match):
+                return Path(match)
+        return None
+    if not os.path.isdir(text):
+        return None
+    pending = [text]
+    while pending:
+        here = pending.pop()
+        try:
+            with os.scandir(here) as listing:
+                entries = sorted(listing, key=lambda entry: entry.name)
+        except OSError:
+            continue
+        for entry in entries:
+            if is_arriving(entry.name):
+                return Path(entry.path)
+            try:
+                if entry.is_dir(follow_symlinks=False):
+                    pending.append(entry.path)
+            except OSError:
+                pass
     return None
 
 
@@ -446,13 +546,13 @@ def escapes(path: Union[str, Path], root: Union[str, Path]) -> Optional[Path]:
     :returns: The real path of the first file outside *root*, or None if
         every file is inside it or there are no files.
     """
-    inside = os.path.realpath(root)
+    inside = Path(os.path.realpath(root))
 
     def outside(candidate) -> Optional[Path]:
-        real = os.path.realpath(candidate)
-        if real == inside or real.startswith(inside + os.sep):
+        real = Path(os.path.realpath(candidate))
+        if real.is_relative_to(inside):
             return None
-        return Path(real)
+        return real
 
     text = str(path)
     if not is_pattern(text):

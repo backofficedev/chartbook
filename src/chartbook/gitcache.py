@@ -49,6 +49,15 @@ pinned. A file in the copy says the build has finished (:func:`is_built`).
 A dependency that has a working copy is pinned from it, since it holds
 everything the checkout does and whatever was built besides. The checkout
 itself is never written to.
+
+**A checkout's bytes are the commit's, on every machine.** What is pinned
+of a ``git`` dependency is hashed from these files, and a lockfile made on
+one machine is met from the repository on another. So the cache's git
+changes no line ending as it writes a file, whatever this user's or this
+system's git configuration says (:data:`SAME_BYTES`): Git for Windows sets
+``core.autocrlf=true``, and a committed CSV then had other bytes there, and
+another hash. What the repository's own ``.gitattributes`` asks for is the
+repository's, the same for everyone, and is done.
 """
 
 from __future__ import annotations
@@ -91,19 +100,30 @@ DEFAULT_REF = "refs/chartbook/default"
 #: runs a command; a manifest must not be able to ask for it.
 ALLOWED_PROTOCOLS = "file:git:http:https:ssh"
 
+#: What keeps a checkout's bytes those of its commit, whatever this user's or this system's git
+#: configuration says: no line ending is changed for the system (``core.autocrlf``), and a file the
+#: repository's own ``.gitattributes`` marks as text gets ``\n``, not this system's line ending
+#: (``core.eol``, which is ``\r\n`` on Windows by default). A git configuration given on the command line
+#: comes before every file's and before ``GIT_CONFIG_*`` in the environment.
+SAME_BYTES = ("-c", "core.autocrlf=false", "-c", "core.eol=lf")
+
+#: A file under the cache's root that is never made, given as this user's file of git attributes
+#: (``core.attributesFile``): theirs may say ``*.csv text eol=crlf`` of every repository, and is not read.
+NO_ATTRIBUTES = "no-git-attributes"
+
 #: git as the cache runs it. A clone of a local repository is kept under a
 #: folder named after that repository's own path, so its files' paths can be
 #: longer than the 260 characters Windows otherwise allows a path.
-GIT = ("git", "-c", "core.longpaths=true") if os.name == "nt" else ("git",)
+GIT = ("git", *(("-c", "core.longpaths=true") if os.name == "nt" else ()), *SAME_BYTES)
 
-_FULL_COMMIT = re.compile(r"^[0-9a-f]{40}$")
-_HEX = re.compile(r"^[0-9a-f]{7,40}$")
+_FULL_COMMIT = re.compile(r"^[0-9a-f]{40}\Z")
+_HEX = re.compile(r"^[0-9a-f]{7,40}\Z")
 # What a revision may be: a branch, a tag or a commit. It is handed to git
 # as an argument, so it must never be able to read as an option.
-_REV = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]*$")
+_REV = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]*\Z")
 _READ_ONLY = stat.S_IRUSR | stat.S_IRGRP | stat.S_IROTH
 # git@host:owner/name, or host:owner/name. Not C:\repo, which is a path.
-_SCP_LIKE = re.compile(r"^(?:[^@/\s]+@)?([^:/\s]{2,}):(?![/\\])(.+)$")
+_SCP_LIKE = re.compile(r"^(?:[^@/\s]+@)?([^:/\s]{2,}):(?![/\\])(.+)\Z")
 
 
 #: What git takes from the environment about which repository it is in. A
@@ -246,7 +266,7 @@ def repository_slug(url: str) -> Path:
         host, path = scp_like.group(1), scp_like.group(2)
     else:
         host, path = "local", re.sub(r"^file://", "", text)
-    path = re.sub(r"\.git/?$", "", path.rstrip("/"))
+    path = re.sub(r"\.git/?$", "", path.rstrip("/"), flags=re.IGNORECASE)
     if host == "local":
         # One folder: its name, and a hash of the whole path written one
         # way: with /, so that C:\\repos\\x, C:/repos/x and file:///C:/repos/x
@@ -359,11 +379,24 @@ class GitCache:
                 _remove_staging(staging)
         return final
 
-    def _git(self, *arguments: str, url: Optional[str] = None, env=None) -> str:
-        """Run git, and return what it printed. Never shows a URL's credentials."""
+    def _git(self, *arguments: str, url: Optional[str] = None, env=None, timeout: Optional[float] = None) -> str:
+        """Run git, and return what it printed. Never shows a URL's credentials.
+
+        With a *timeout*, git that has not finished by then is stopped (a
+        :class:`GitError`), and no credential helper may wait for a person.
+        """
 
         def shown(text: str) -> str:
-            return text.replace(url, strip_url_credentials(url)) if url else text
+            if url:
+                text = text.replace(url, strip_url_credentials(url))
+                stripped = url.strip()
+                if stripped != url:
+                    text = text.replace(stripped, strip_url_credentials(stripped))
+            return re.sub(
+                r"[A-Za-z][A-Za-z0-9+.-]*://[^@/\s'\"]+@",
+                lambda m: strip_url_credentials(m.group(0)),
+                text,
+            )
 
         environment = {
             # Not where a git hook's environment says the repository is: this
@@ -372,13 +405,23 @@ class GitCache:
             # Fail, do not wait for someone to type a password
             "GIT_TERMINAL_PROMPT": "0",
             "GIT_ALLOW_PROTOCOL": ALLOWED_PROTOCOLS,
+            # Nor the system's file of git attributes: with this user's (below), what could change a
+            # committed file's bytes as it is checked out, and is not the repository's own to say
+            "GIT_ATTR_NOSYSTEM": "1",
             **(env or {}),
         }
         environment.setdefault("GIT_SSH_COMMAND", "ssh -o BatchMode=yes")
+        unattended = ["-c", "credential.interactive=never"] if timeout is not None else []
+        if timeout is not None:
+            environment["GCM_INTERACTIVE"] = "never"
         try:
             result = subprocess.run(
-                [*GIT, *arguments], capture_output=True, text=True, env=environment, encoding="utf-8", errors="replace"
+                [*GIT, "-c", f"core.attributesFile={self.root / NO_ATTRIBUTES}", *unattended, *arguments],
+                capture_output=True, text=True, env=environment, encoding="utf-8", errors="replace",
+                timeout=timeout,
             )
+        except subprocess.TimeoutExpired:
+            raise GitError(f"git {shown(arguments[0])} did not finish in {timeout:g} seconds") from None
         except FileNotFoundError:
             raise GitError(
                 "git is not installed, or is not on the PATH. A git dependency "
@@ -389,13 +432,14 @@ class GitCache:
             raise GitError(message or f"git {shown(arguments[0])} failed")
         return result.stdout
 
-    def fetch(self, url: str) -> Path:
+    def fetch(self, url: str, timeout: Optional[float] = None) -> Path:
         """Bring the clone of a repository up to date. This uses the network.
 
         The first time, the clone is made. Every branch and tag is fetched,
         and the repository's default branch is noted.
 
         :param url: The repository, as ``[dependencies]`` writes it.
+        :param timeout: Seconds each git command may take; none by default.
         :returns: The bare clone's directory.
         :raises GitError: If the repository cannot be reached.
         :raises ValueError: If the URL is one git could misread.
@@ -405,7 +449,20 @@ class GitCache:
         if not (repo / "HEAD").is_file():
             repo.parent.mkdir(parents=True, exist_ok=True)
             staging = repo.with_name(_staging_name())
-            self._git("init", "--quiet", "--bare", str(staging))
+            try:
+                self._git("init", "--quiet", "--bare", str(staging), timeout=timeout)
+            except BaseException:
+                _remove_staging(staging)
+                raise
+            if repo.exists() and not (repo / "HEAD").is_file():
+                # Partial or corrupt bare directory left without HEAD: move aside and remove
+                corrupt = repo.with_name(_staging_name())
+                try:
+                    os.replace(repo, corrupt)
+                except OSError:
+                    _remove_staging(repo)
+                else:
+                    _remove_staging(corrupt)
             try:
                 rename_when_let(staging, repo)
             except OSError:
@@ -424,8 +481,32 @@ class GitCache:
             "+refs/tags/*:refs/tags/*",
             f"+HEAD:{DEFAULT_REF}",
             url=url,
+            timeout=timeout,
         )
         return repo
+
+    def fetch_commit(self, url: str, commit: str) -> None:
+        """Make sure the clone has one commit, fetching it by its hash if need be.
+
+        :meth:`fetch` brings branches, tags and HEAD. A commit on none of
+        them (a branch since deleted, a force-push, a pin of a hash) is
+        asked for by itself, as :meth:`get` does when a revision is a hash.
+
+        :param commit: A full commit hash.
+        :raises GitError: If the repository cannot be reached, or has no such commit.
+        :raises ValueError: If the URL or *commit* is one git could misread.
+        """
+        check_git_url(url)
+        if not _FULL_COMMIT.match(commit):
+            raise ValueError(f"{commit!r} is not a full commit hash.")
+        self.fetch(url)
+        try:
+            self.resolve(url, commit)
+        except GitError:
+            self._git(
+                f"--git-dir={self.repo_path(url)}", "fetch", "--quiet", url, commit, url=url
+            )
+            self.resolve(url, commit)
 
     def resolve(self, url: str, rev: Optional[str] = None) -> str:
         """Turn a revision into the full hash of a commit, from the clone.
@@ -501,6 +582,33 @@ class GitCache:
             if staging.exists():
                 _remove_staging(staging)
         return final
+
+    def paths_at(self, url: str, commit: str, named: str) -> list[str]:
+        """Where the files of one name are at a commit, from the clone as it is: each path from the top, with ``/`` between its parts.
+
+        Nothing is fetched and nothing is checked out: this is for reading
+        a file or two of a commit (:meth:`text_at`), not for building it.
+
+        :raises GitError: If the clone does not have the commit.
+        :raises ValueError: If *commit* is not a full commit hash.
+        """
+        if not _FULL_COMMIT.match(commit):
+            raise ValueError(f"{commit!r} is not a full commit hash.")
+        listed = self._git(f"--git-dir={self.repo_path(url)}", "ls-tree", "-r", "-z", "--name-only", commit)
+        return [path for path in listed.split("\0") if path == named or path.endswith(f"/{named}")]
+
+    def text_at(self, url: str, commit: str, path: str) -> Optional[str]:
+        """A file's text at a commit, from the clone as it is; None if the commit has no such file.
+
+        :param path: The file's path from the top, as :meth:`paths_at` gives it.
+        :raises ValueError: If *commit* is not a full commit hash.
+        """
+        if not _FULL_COMMIT.match(commit):
+            raise ValueError(f"{commit!r} is not a full commit hash.")
+        try:
+            return self._git(f"--git-dir={self.repo_path(url)}", "show", f"{commit}:{path}")
+        except GitError:
+            return None
 
     def get(self, url: str, rev: Optional[str] = None, fetch: bool = True) -> Checkout:
         """Fetch a repository, resolve a revision and check it out.

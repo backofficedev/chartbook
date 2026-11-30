@@ -171,7 +171,7 @@ def _docs(entry: dict, base_dir: Optional[Path] = None, cache: Optional[hashing.
             try:
                 docs["content_hash"] = hashing.hash_file(Path(base_dir) / entry["docs_path"], cache).content_hash
             except OSError:
-                pass  # a write-up that is not there: `chartbook check` reports it
+                pass  # a write-up that is not there: `chartbook run --check` reports it
         return docs
     if entry.get("docs"):
         import hashlib
@@ -227,9 +227,10 @@ def _date_range(resolved: str, date_col: str, entry: Optional[dict] = None) -> O
     try:
         frame = formats.scan(resolved, entry.get("format"), entry.get("read_options"))
         schema = frame.collect_schema()
-        if date_col not in schema.names():
+        names = schema.names()
+        if date_col not in names:
             return None
-        column = pl.col(date_col)
+        column = pl.nth(names.index(date_col))
         if schema[date_col] == pl.String:
             column = column.str.to_datetime(strict=False)
         elif not schema[date_col].is_temporal():
@@ -338,9 +339,7 @@ def _listed_files(content: hashing.ContentHash, resolved: str, rows: bool = Fals
 
 def _names_one_file(resolved: str) -> bool:
     """Whether a declared path names one file, hashed as its bytes, and not a folder or a glob (:func:`chartbook.hashing.find_files`)."""
-    from chartbook.utils import is_glob_pattern
-
-    return not is_glob_pattern(resolved) and os.path.isfile(resolved)
+    return not hashing.is_pattern(resolved) and os.path.isfile(resolved)
 
 
 def _parquet_rows(file: Path) -> Optional[int]:
@@ -392,7 +391,7 @@ def _describe_in_source(entry: dict, where: str) -> Optional[tuple[list[dict], i
     """A table or query's columns and row count, asked of its engine.
 
     None, with a warning, when the engine cannot answer: the DuckDB file is
-    not built yet (which ``chartbook check`` also reports), the table is
+    not built yet (which ``chartbook run --check`` also reports), the table is
     not there, or the query does not bind.
     """
     from chartbook.backends import BackendError, open_backend
@@ -774,7 +773,7 @@ def stored_modified_at(was: object) -> Optional[str]:
 
 
 #: How the last dates a page shows are written: a date and time, or N/A.
-_LAST_DATE = re.compile(r"^(\d{4}-\d{2}-\d{2}([ T]\d{2}:\d{2}:\d{2}(\.\d+)?)?|N/A( \(large file\))?)$")
+_LAST_DATE = re.compile(r"^(\d{4}-\d{2}-\d{2}([ T]\d{2}:\d{2}:\d{2}(\.\d+)?(Z|[+-]\d{2}:\d{2})?)?|N/A( \(large file\))?)\Z")
 
 
 def _well_formed(key: str, value: object) -> bool:
@@ -1189,12 +1188,14 @@ def _add_snapshots(records: list[dict], store=None, notes=None) -> None:
     if not pipelines:
         return
     from chartbook import snapshot as snapshots
-    from chartbook.store import StoreError, default_store
+    from chartbook.store import StoreError, StoreNotAvailableError, default_store
     from chartbook.versions import name_of
 
     try:
         store = store if store is not None else default_store()
         found, unreadable = snapshots.readable_snapshots(store)
+    except StoreNotAvailableError:
+        raise
     except (StoreError, ValueError, OSError) as error:
         warnings.warn(f"The snapshots in the store are not in the index: {error}", stacklevel=3)
         return
@@ -1209,8 +1210,8 @@ def _add_snapshots(records: list[dict], store=None, notes=None) -> None:
         by_pipeline.setdefault(taken.pipeline, []).append(taken)
     for record in pipelines:
         listed = []
-        from chartbook.hubs import selected_snapshots
-        own = selected_snapshots(found, record["id"], (notes or {}).get(record["id"], {}).get("repository")) if notes is not None else by_pipeline.get(record["id"], [])
+        from chartbook.hubs import said_which, selected_snapshots
+        own = selected_snapshots(found, record["id"], **said_which((notes or {}).get(record["id"]))) if notes is not None else by_pipeline.get(record["id"], [])
         for taken in sorted(own, key=lambda t: t.made_at, reverse=True):
             entry = {"commit": taken.commit, "made_at": taken.made_at, "name": name_of(taken, found)}
             if hasattr(store, "name_of"):
@@ -1270,6 +1271,19 @@ def _describe_from_the_store(records: list[dict], store=None) -> None:
         for key in ("repo_url", "site_url"):
             if web_link(own.get(key)):
                 record[key] = web_link(own[key])
+        # What an asset's page says of its pipeline besides: who else wrote it, where it runs, what builds it
+        for key in ("contributors", "os_compatibility"):
+            said = own.get(key)
+            said = [said] if isinstance(said, str) else said if isinstance(said, list) else []
+            said = [text for text in (plain_line(item, 200) for item in said[:50]) if text]
+            if said:
+                record[key] = said
+        build = plain_line((own.get("scripts") or {}).get("build") if isinstance(own.get("scripts"), dict) else None, 500)
+        if build:
+            record["scripts"] = {"build": build}
+        changed = own.get("code_changed_at")
+        if isinstance(changed, str) and re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)", changed):
+            record["code_changed_at"] = changed
 
 
 def _add_trained_from(records: list[dict], by_pipeline: dict) -> None:
@@ -1342,8 +1356,14 @@ def _site_pages(project: dict, base_dir: Path) -> Optional[tuple[dict, list[str]
     resolved = project.get("_resolved_site_dir")
     if not resolved:
         return None
+    from chartbook.sitefiles import _a_site_page
+
     folder = Path(resolved)
-    pages = sorted(page.relative_to(folder).as_posix() for page in folder.rglob("*.md") if page.is_file())
+    pages = sorted(
+        page.relative_to(folder).as_posix()
+        for page in folder.rglob("*.md")
+        if page.is_file() and _a_site_page(page.relative_to(folder))
+    )
     try:
         shown = Path(os.path.relpath(folder, base_dir)).as_posix()
     except ValueError:  # on another drive (Windows), where no relative path reaches it
@@ -1408,7 +1428,7 @@ def build_index(
 
     A declared asset whose file does not exist still has a record; it has
     no ``content_hash``. The index says what the manifest declares, and
-    ``chartbook check`` is what complains about missing files.
+    ``chartbook run --check`` is what complains about missing files.
 
     :param manifest: The manifest, from :func:`chartbook.manifest.load_manifest`.
     :param cache: A hash cache, so unchanged files are not read again.
@@ -1520,6 +1540,11 @@ def published(index: dict) -> dict:
     included, is unchanged.
     """
     public = copy.deepcopy(index)
+    for record in public.get("records", []):
+        # What a catalog's page of an asset is made of, the stored record and its write-up's text:
+        # the published index says of an asset what its own record says, and the snapshot's index has the rest
+        record.pop("stored", None)
+        record.pop("write_up", None)
     for entry in public.get("stores", []):
         from chartbook.config import store_kind
         if store_kind(entry.get("url", "")) == "folder":

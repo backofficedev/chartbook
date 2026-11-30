@@ -163,7 +163,7 @@ class TestTheManifest:
 
     def test_chartbook_check_says_it(self, tmp_path):
         directory = _pipeline(tmp_path / "rates", {"x": {"path": "./_data/x.xlsx", "format": "excel"}})
-        result = CliRunner().invoke(main, ["check", "--project-dir", str(directory)])
+        result = CliRunner().invoke(main, ["run", "--check", "--project-dir", str(directory)])
         assert result.exit_code != 0
         assert "format = 'excel' is not a format a dataframe is read in" in result.output
         assert "[files]" in result.output
@@ -350,6 +350,102 @@ class TestLoad:
         assert data.sql("select count(*) n, max(year) y from {parts}", project_dir=directory).collect().row(0) == (3, 2025)
         # As pandas reads a folder: its Hive keys as categories
         assert isinstance(data.load("parts", format="pandas", project_dir=directory)["year"].dtype, pd.CategoricalDtype)
+
+    def test_pandas_reads_a_hive_folder_as_the_scan_does(self, tmp_path):
+        """A key the part also stores used to crash pandas, and a key that is only a folder name came back as text.
+
+        ``partition_by`` leaves the key in each part. PyArrow's dictionary Hive
+        type will not merge with that column. ``flag=true`` and ``day=2024-01-05``
+        with the key only in the folder name are a boolean and a date in the
+        scan, and were the strings ``'true'`` and ``'2024-01-05'`` in pandas.
+        """
+        from datetime import date
+
+        directory = _pipeline(
+            tmp_path / "rates",
+            {
+                "kept": {"path": "./_data/kept"},
+                "plain": {"path": "./_data/plain"},
+                "flags": {"path": "./_data/flags"},
+                "days": {"path": "./_data/days"},
+                "times": {"path": "./_data/times"},
+            },
+        )
+        pl.DataFrame({"year": [2024, 2025], "v": [1, 3]}).write_parquet(directory / "_data" / "plain", partition_by="year")
+        pl.DataFrame({"year": [2024, 2024, 2025], "v": [1, 2, 3]}).write_parquet(directory / "_data" / "kept", partition_by="year")
+        (directory / "_data" / "kept" / "_SUCCESS").write_bytes(b"")
+        for label, bit in (("true", True), ("false", False)):
+            _write(pl.DataFrame({"v": [1 if bit else 0]}), directory / "_data" / "flags" / f"flag={label}" / "p.parquet")
+        for day, value in ((date(2024, 1, 5), 1), (date(2024, 1, 6), 2)):
+            _write(pl.DataFrame({"v": [value]}), directory / "_data" / "days" / f"day={day.isoformat()}" / "p.parquet")
+        if os.name != "nt":
+            # Colons are illegal in Windows folder names
+            for stamp, value in (("2024-01-05 15:00:00", 1), ("2024-01-05 16:00:00", 2)):
+                _write(pl.DataFrame({"v": [value]}), directory / "_data" / "times" / f"t={stamp}" / "p.parquet")
+
+        def same(name, key):
+            scanned = data.load(name, project_dir=directory).collect().to_pandas()
+            loaded = data.load(name, format="pandas", project_dir=directory)
+            assert isinstance(loaded[key].dtype, pd.CategoricalDtype), name
+            assert not pd.api.types.is_string_dtype(loaded[key].cat.categories), name
+            assert loaded[key].tolist() == scanned[key].tolist(), name
+            return loaded
+
+        plain = same("plain", "year")
+        assert sorted(plain["year"].tolist()) == [2024, 2025]
+        kept = same("kept", "year")
+        assert sorted(kept["year"].tolist()) == [2024, 2024, 2025]
+        flags = same("flags", "flag")
+        assert flags.loc[flags["flag"].eq(True), "v"].tolist() == [1]
+        days = same("days", "day")
+        assert days.loc[days["day"] == pd.Timestamp("2024-01-05"), "v"].tolist() == [1]
+        if os.name != "nt":
+            times = same("times", "t")
+            assert times.loc[times["t"] == pd.Timestamp("2024-01-05 15:00:00"), "v"].tolist() == [1]
+
+    def test_a_partition_value_of_another_type_is_null_in_sql_too(self, tmp_path):
+        """``partition_by`` leaves the key in the part, so the column's type is the file's.
+
+        A folder value that is not of that type is null in the scan. DuckDB's own
+        Hive read raises on the raw name (``year=oops``, ``flag=maybe``), which
+        used to make ``data.sql`` raise where ``data.load`` returned null.
+        """
+        directory = _pipeline(
+            tmp_path / "rates",
+            {"years": {"path": "./_data/years"}, "flags": {"path": "./_data/flags"}},
+        )
+        _write(pl.DataFrame({"year": [2024], "v": [1]}), directory / "_data" / "years" / "year=2024" / "a.parquet")
+        _write(pl.DataFrame({"year": [2024], "v": [2]}), directory / "_data" / "years" / "year=oops" / "a.parquet")
+        _write(pl.DataFrame({"flag": [True], "v": [1]}), directory / "_data" / "flags" / "flag=true" / "a.parquet")
+        _write(pl.DataFrame({"flag": [True], "v": [2]}), directory / "_data" / "flags" / "flag=maybe" / "a.parquet")
+
+        def same(name):
+            loaded = data.load(name, project_dir=directory).collect().sort("v")
+            queried = data.sql(f"select * from {{{name}}}", project_dir=directory).collect().sort("v")
+            assert queried.equals(loaded), name
+            return loaded
+
+        years = same("years")
+        assert years["year"].to_list() == [2024, None]
+        flags = same("flags")
+        assert flags["flag"].to_list() == [True, None]
+
+    def test_pandas_reads_a_wide_hive_key_of_a_glob(self, tmp_path):
+        """A partition key past 64 bits is an Int128, which pandas cannot hold.
+
+        A folder is read as text. A glob used to raise ``ArrowInvalid`` on the way to pandas.
+        """
+        wide = "99999999999999999999"
+        directory = _pipeline(tmp_path / "rates", {"parts": {"path": "./_data/parts/**/*.parquet"}})
+        _write(pl.DataFrame({"v": [1]}), directory / "_data" / "parts" / f"id={wide}" / "a.parquet")
+        try:
+            scanned = data.load("parts", project_dir=directory).collect()
+        except UnreadableTableError:
+            # Polars 1.33's Hive parser fails on >64-bit integer folder names instead of returning Int128
+            pytest.skip("Polars on this floor does not parse >64-bit Hive partition keys")
+        loaded = data.load("parts", format="pandas", project_dir=directory)
+        assert loaded["id"].tolist() == [wide]
+        assert scanned["id"].to_list() in ([int(wide)], [wide])
 
     @pytest.mark.parametrize("declared", ["./env=prod/data", "./_data/prices/year=2024"])
     @pytest.mark.parametrize("junk", [False, True])
@@ -1016,6 +1112,23 @@ class TestSql:
         assert loaded["b"].to_list() == [True, False, True, False, None]
         assert data.sql("select * from {b}", project_dir=directory).collect().equals(loaded)
 
+    def test_a_boolean_override_trims_a_word_and_an_unknown_one_is_null(self, tmp_path):
+        """A space around yes is still true, in both engines. maybe is null, and is not false, and does not stop the read."""
+        directory = _pipeline(tmp_path / "rates", {"b": {"path": "./_data/b.csv", "read_options": {"schema_overrides": {"b": "Boolean"}}}})
+        (directory / "_data" / "b.csv").write_text("b\n YES \nmaybe\n \nno\n", encoding="utf-8", newline="\n")
+        loaded = data.load("b", project_dir=directory).collect()
+        assert loaded["b"].to_list() == [True, None, None, False]
+        assert data.sql("select * from {b}", project_dir=directory).collect().equals(loaded)
+
+    def test_a_json_boolean_override_trims_and_an_unknown_word_is_null(self, tmp_path):
+        """The same words as a CSV override, after the read: padding is ignored, and maybe is null in data.sql too."""
+        directory = _pipeline(tmp_path / "rates", {"b": {"path": "./_data/b.jsonl", "read_options": {"schema_overrides": {"b": "Boolean"}}}})
+        lines = "".join(json.dumps({"b": word}) + "\n" for word in (" YES ", "maybe", "", "no"))
+        (directory / "_data" / "b.jsonl").write_text(lines, encoding="utf-8", newline="\n")
+        loaded = data.load("b", project_dir=directory).collect()
+        assert loaded["b"].to_list() == [True, None, None, False]
+        assert data.sql("select * from {b}", project_dir=directory).collect().equals(loaded)
+
     @pytest.mark.parametrize(
         "query",
         [
@@ -1034,6 +1147,35 @@ class TestSql:
             directory / "_data" / "cats.arrow",
         )
         assert data.sql(query, project_dir=directory).collect().height in (2, 5)
+
+    def test_a_boolean_override_of_a_column_named_as_a_regex_is_that_column(self, tmp_path):
+        """``pl.col('^b$')`` is a regular expression for ``b``. The override is of the column named that."""
+        directory = _pipeline(tmp_path / "rates", {"t": {
+            "path": "./_data/t.csv", "read_options": {"schema_overrides": {"^b$": "Boolean"}},
+        }})
+        (directory / "_data" / "t.csv").write_text("b,^b$\nhello, yes \n", encoding="utf-8", newline="\n")
+        loaded = data.load("t", project_dir=directory).collect()
+        assert loaded.columns == ["b", "^b$"]
+        assert loaded.rows() == [("hello", True)]
+        assert data.sql("select * from {t}", project_dir=directory).collect().rows() == [("hello", True)]
+
+    def test_parquet_under_a_key_has_no_key_from_above_it(self, tmp_path):
+        """A folder was already read so. A file and a glob were not: ``env=prod`` above them became a column, in both readers."""
+        parent = tmp_path / "env=prod"
+        one = _pipeline(parent / "one", {"flat": {"path": "./_data/flat.parquet"}})
+        _write(pl.DataFrame({"d": ["2024-01-01"], "r": [1.0]}), one / "_data" / "flat.parquet")
+        assert data.load("flat", project_dir=one).collect().columns == ["d", "r"]
+        assert data.sql("select * from {flat}", project_dir=one).collect().columns == ["d", "r"]
+
+        globbed = _pipeline(parent / "globbed", {"parts": {"path": "./_data/parts/**/*.parquet"}})
+        _write(pl.DataFrame({"v": [1]}), globbed / "_data" / "parts" / "year=2024" / "a.parquet")
+        _write(pl.DataFrame({"v": [2]}), globbed / "_data" / "parts" / "year=2025" / "a.parquet")
+        loaded = data.load("parts", project_dir=globbed).collect()
+        assert loaded.columns == ["v", "year"]
+        assert sorted(loaded.rows()) == [(1, 2024), (2, 2025)]
+        queried = data.sql("select * from {parts}", project_dir=globbed).collect()
+        assert queried.columns == ["v", "year"]
+        assert sorted(queried.rows()) == [(1, 2024), (2, 2025)]
 
     def test_arrow_ipc_under_a_key_has_the_keys_below_it_in_both(self, tmp_path):
         """Found by a second review: a file under `env=prod/` gained `env` in data.load and not in data.sql."""

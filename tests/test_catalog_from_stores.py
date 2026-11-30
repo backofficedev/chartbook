@@ -107,8 +107,8 @@ def test_catalog_reads_no_working_members_and_needs_no_member_trust(tmp_path, mo
     result = CliRunner().invoke(main, ["catalog", "build", "-f"])
     assert result.exit_code == 0, result.output
     assert "Trust" not in result.output and config.read_trust() == []
-    for words, hint in ((["run"], "stored snapshots"), (["check"], "Diagnostics"), (["trust", "--members"], "no working members")):
-        result = CliRunner().invoke(main, [*words, "--project-dir", str(path.parent)] if words[0] != "trust" else words)
+    for words, hint in ((["run"], "stored snapshots"), (["run", "--check"], "Diagnostics")):
+        result = CliRunner().invoke(main, [*words, "--project-dir", str(path.parent)])
         assert result.exit_code != 0
         assert hint in result.output
     assert config.read_trust() == []
@@ -187,7 +187,9 @@ def test_pipeline_hub_lists_tags_and_who_pins_each_version(tmp_path, monkeypatch
 
 
 @pytest.mark.parametrize("backend", ["sphinx", "mkdocs"])
-def test_dataframe_hub_keeps_versions_and_changes_out_of_the_dictionary(tmp_path, monkeypatch, backend):
+def test_dataframe_page_keeps_its_history_out_of_its_columns(tmp_path, monkeypatch, backend):
+    """The page of a dataframe is the whole page since 0.6.0 (tests/test_catalog_full_pages.py): its columns in
+    one section, and in another its history, which lists the snapshots that changed it and counts the rest."""
     import html
     import re
     from chartbook.writers.sphinx import SphinxWriter
@@ -205,18 +207,15 @@ def test_dataframe_hub_keeps_versions_and_changes_out_of_the_dictionary(tmp_path
     writer = (SphinxWriter if backend == "sphinx" else MkDocsWriter)(built, theme="catalog")
     page = html.unescape(writer.page(record))
     sections = dict(re.findall(r"^## ([^\n]+)\n(.*?)(?=^## |\Z)", page, re.M | re.S))
-    dictionary = sections["Current data dictionary"]
-    versions = sections["Versions"]
-    assert "| Column | Type |" in dictionary
-    assert "versions/" not in dictionary and "Nothing changed" not in dictionary
+    columns = sections["Columns"]
+    history = sections["History"]
+    assert "| Column | Type |" in columns
+    assert "versions/" not in columns and "Nothing changed" not in page
     assert len(record["snapshots"]) == 2
     for entry in record["snapshots"]:
-        assert entry["made_at"] in versions
-        assert entry["commit"][:7] in versions
-        if entry.get("changes"):
-            assert entry["changes"] in versions
-    assert versions.count('<a href="') == 2
-    assert "## Snapshot history" not in page
+        assert entry["commit"][:7] in history
+    assert history.count('<a href="') == 2
+    assert len([line for line in history.splitlines() if line.startswith("- ")]) == 1
 
 
 def test_chart_hub_front_matter_and_embed(tmp_path, monkeypatch):

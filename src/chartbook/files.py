@@ -21,7 +21,7 @@ opening any. Both work for every asset with files, a dataframe's too.
 :func:`path` here is :func:`chartbook.assets.path` with the kind fixed, as
 :func:`chartbook.models.path` is for models.
 
-A snapshot, a pin, ``chartbook update``, ``restore``, ``lineage`` and
+A snapshot, a pin, ``chartbook pin --update``, ``restore``, ``lineage`` and
 ``store gc`` treat a files asset as any other: its hash is the hash of
 its file, or of the listing of its files (:mod:`chartbook.hashing`).
 """
@@ -201,7 +201,7 @@ def _bounded(file: Path) -> tuple[bytes, bool]:
             out += inflate.decompress(more, PREVIEW_BYTES - len(out))
         # Whole only if the stream ended, and nothing follows it: a file of
         # several gzip members (two files joined with `cat`) has more to show
-        whole = inflate.eof and len(out) < PREVIEW_BYTES and not inflate.unused_data and not f.read(1)
+        whole = inflate.eof and len(out) <= PREVIEW_BYTES and not inflate.unconsumed_tail and not inflate.unused_data and not f.read(1)
         return out, whole
 
 
@@ -302,19 +302,21 @@ def preview_of(listed: list, root: Union[str, Path]) -> Optional[dict]:
 
 def _inside(relative: object) -> bool:
     """Whether a path a record lists stays inside its asset on every system: parts joined by ``/``, none empty, ``.`` or ``..``, no ``\\`` and no drive."""
-    if not isinstance(relative, str) or "\\" in relative or "\0" in relative or re.match(r"[A-Za-z]:", relative):
+    if not isinstance(relative, str) or "\\" in relative or "\0" in relative:
         return False
-    return all(part not in ("", ".", "..") for part in relative.split("/"))
+    return all(
+        part not in ("", ".", "..") and not re.match(r"[A-Za-z]:", part)
+        for part in relative.split("/")
+    )
 
 
 def listing_root(declared: Union[str, Path]) -> Path:
     """The folder an asset's files are listed from: a folder itself, a glob's fixed prefix, a file's own folder."""
     from chartbook import hashing
-    from chartbook.utils import is_glob_pattern
 
     declared = str(declared)
-    if is_glob_pattern(declared):
-        return hashing.glob_root(declared)
+    if hashing.is_pattern(declared):
+        return hashing.split_glob(declared)[0]
     if os.path.isdir(declared):
         return Path(declared)
     return Path(declared).parent

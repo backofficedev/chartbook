@@ -94,10 +94,17 @@ def path(
     ``chartbook.lock`` pins, in the store, not the other pipeline's working
     directory; see :func:`chartbook.assets.path`. Read it; never write to it.
     Another pipeline's dataframe of several files, a Hive folder or a glob,
-    has no one path: the store keeps each file once, so its files may sit
-    in several snapshot folders. Asking raises
+    has no one path: a store may keep each file once (a bucket does, a
+    store that ChartBook 0.5 laid out, and a snapshot kept as an
+    increment), so its files may sit in several snapshot folders. Asking raises
     :class:`~chartbook.errors.NoSinglePathError`; :func:`load` and
     :func:`sql` read it where it is, and :func:`files` lists the files.
+
+    Where the store does not have the pinned file and a build of yours
+    stands in for it, the path is that build's file as it is, newer rows
+    and all. :func:`load` and :func:`sql` leave the rows after the pin's
+    last date out; a reader of your own keeps them up to :func:`as_of`.
+    Stderr says so once per dataframe in the process.
 
     The rest of the reference grammar, ``asset#part`` and ``@rev``, is
     reserved and raises "not yet supported".
@@ -147,12 +154,15 @@ def files(
     This is :func:`chartbook.assets.files` with ``kind="dataframe"``. Of
     your own pipeline's dataframe, the files at its declared path. Of
     another pipeline's, the files of the pinned copy in the store, each
-    where the store keeps it: the store keeps each file once, so a dataset
-    that grew over several snapshots has files in several snapshot folders,
-    and no one folder (:func:`path` says so). Where a file is kept need
-    not say its Hive keys: the store keeps each file once, so a partition's
-    file may sit at another partition's path, and an S3 store names its
-    copies by their hashes. Read the dataset with :func:`load` or
+    where the store keeps it: a store may keep each file once (a bucket
+    does, a store that ChartBook 0.5 laid out, and a snapshot kept as an
+    increment, which keeps an unchanged file in the complete snapshot it
+    builds on), so a dataset that grew over several snapshots may have
+    files in several snapshot folders, and no one folder (:func:`path`
+    says so). Where a file is kept need not say its Hive keys or its
+    name: a partition's file may sit at another partition's path, a file
+    renamed with the same bytes under the name it had, and an S3 store
+    names its copies by their hashes. Read the dataset with :func:`load` or
     :func:`sql`, which take each file's keys from its path inside the
     dataset. A ``dodo.py`` names the files as ``file_dep``.
 
@@ -189,12 +199,11 @@ def _scratch_declared(root: Path) -> Path:
     path inside the pipeline (``../tmp``, an absolute path, the root itself)
     is refused by name.
     """
-    import tomli
-
+    from chartbook import tomlfile
     from chartbook.snapshot import safe_relative
 
     try:
-        raw = tomli.loads((root / "chartbook.toml").read_text(encoding="utf-8"))
+        raw = tomlfile.read(root / "chartbook.toml")
     except (OSError, ValueError):
         return SCRATCH_DIR
     declared = (raw.get("project") or {}).get("scratch") if isinstance(raw.get("project"), dict) else None
@@ -211,12 +220,11 @@ def _scratch_declared(root: Path) -> Path:
 
 def _scratch_in_no_asset(root: Path, relative: Path) -> None:
     """Refuse the scratch folder, the default too, where it would join a declared asset (:func:`chartbook.manifest._refuse_scratch_in_an_asset`)."""
-    import tomli
-
+    from chartbook import tomlfile
     from chartbook.manifest import _refuse_scratch_in_an_asset
 
     try:
-        raw = tomli.loads((root / "chartbook.toml").read_text(encoding="utf-8"))
+        raw = tomlfile.read(root / "chartbook.toml")
     except (OSError, ValueError):
         return
     _refuse_scratch_in_an_asset(raw, root, relative.as_posix())
@@ -304,8 +312,6 @@ def get_data_path(
     :raises NoSinglePathError: If the dataframe is several files read from
         the store, a Hive folder or a glob, which have no one path: read it
         with :func:`load`, or list the files with :func:`files`.
-    :raises CatalogNotConfiguredError: If no catalog is configured, and the
-        store has no snapshot of the pipeline.
     :raises AssetNotPinnedError: If the dataframe has no copy to read: no
         pin in a batch run, a batch run outside any pipeline, and otherwise
         no snapshot and no folder here.
@@ -315,7 +321,13 @@ def get_data_path(
     start_dirs = caller_start_dirs(project_dir, sys._getframe(1))
     location = resolve(dataframe, pipeline=pipeline, catalog_path=catalog_path, start_dirs=start_dirs)
     # A dataset of several files read from the store has no one path (as data.path says)
-    return require_single_path(location, f"Dataframe {dataframe!r}", f"{pipeline}:{dataframe}", "dataframe")
+    found = require_single_path(location, f"Dataframe {dataframe!r}", f"{pipeline}:{dataframe}", "dataframe")
+    try:
+        shown_ref = _assets.parse(f"{pipeline}:{dataframe}", kind="dataframe")
+    except ValueError:
+        shown_ref = f"{pipeline}:{dataframe}"
+    _assets._say_newer_rows(shown_ref, location)
+    return found
 
 
 def get_docs_path(
@@ -341,7 +353,6 @@ def get_docs_path(
     :type catalog_path: Optional[Union[str, Path]]
     :returns: The resolved path to the documentation source file.
     :rtype: Path
-    :raises CatalogNotConfiguredError: If no catalog is configured.
     :raises KeyError: If the pipeline or dataframe is not found.
     """
     return _assets.get_docs_path(pipeline, _assets.parse(dataframe, kind="dataframe"), catalog_path)
@@ -372,7 +383,6 @@ def get_docs(
     :type catalog_path: Optional[Union[str, Path]]
     :returns: The documentation content as a string.
     :rtype: str
-    :raises CatalogNotConfiguredError: If no catalog is configured.
     :raises KeyError: If the pipeline or dataframe is not found.
     """
     return _assets.get_docs(pipeline, _assets.parse(dataframe, kind="dataframe"), catalog_path)
@@ -395,7 +405,7 @@ def load(
     runs it and the frame is fetched whole when it is collected. A
     dataframe of another pipeline is loaded from the copy that
     ``chartbook.lock`` pins, so it does not change until you run
-    ``chartbook update``:
+    ``chartbook pin --update``:
 
     >>> from chartbook import data
     >>> mine = data.load("term_premium")  # doctest: +SKIP
@@ -456,8 +466,6 @@ def load(
     :raises AssetNotPinnedError: If another pipeline's dataframe has no
         copy to read: no pin in a batch run, a batch run outside any
         pipeline, and otherwise no snapshot and no folder here.
-    :raises CatalogNotConfiguredError: If a catalog is needed and none is
-        configured, and the store has no snapshot of the pipeline.
     :raises KeyError: If the pipeline or dataframe is in neither the store
         nor the catalog.
     :raises TypeError: If the arguments are neither one reference nor a
@@ -540,6 +548,17 @@ def load(
             ) from None
         location = resolve(asset, start_dirs=start_dirs)
         dataframe = str(asset)
+    if format not in ("polars", "polars_eager", "pandas", "polars-lazyframe"):
+        raise ValueError(_invalid_format(format))
+    if format == "polars-lazyframe":
+        import warnings
+
+        warnings.warn(
+            "format='polars-lazyframe' is deprecated. Use format='polars' instead "
+            "(polars format now returns LazyFrame by default).",
+            DeprecationWarning,
+            stacklevel=2,
+        )
     if not isinstance(location, FileLocation):
         # A table or a query in a source: the backend binds it now, runs it
         # when the frame is collected, Arrow comes back, Polars wraps it.
@@ -550,29 +569,88 @@ def load(
             return frame
         if format == "polars_eager":
             return frame.collect()
-        if format == "pandas":
-            return frame.collect().to_pandas()
-        raise ValueError(_invalid_format(format))
-    if format not in ("polars", "polars_eager", "pandas", "polars-lazyframe"):
-        raise ValueError(_invalid_format(format))
+        return frame.collect().to_pandas()
     # A file, read as its format is: parquet, CSV, JSON lines or Arrow IPC
     from chartbook import formats
 
     where = f"Dataframe {dataframe!r}"
+    cut = _cut(location)
     if format == "pandas":
-        return formats.to_pandas(location, where)
+        frame = formats.to_pandas(location, where)
+        if cut is None:
+            return frame
+        kept = _cut_pandas(frame, *cut)
+        if kept is None:
+            # The date column is nowhere pandas put it: the rows as polars tells them, never the whole frame
+            kept = formats._pandas_of(_pinned(formats.scan_location(location, where), cut))
+        return kept
     if format == "polars_eager":
-        return formats.scan_location(location, where).collect()
-    if format == "polars-lazyframe":
-        import warnings
+        return _pinned(formats.scan_location(location, where), cut).collect()
+    return _pinned(formats.scan_location(location, where), cut)
 
-        warnings.warn(
-            "format='polars-lazyframe' is deprecated. Use format='polars' instead "
-            "(polars format now returns LazyFrame by default).",
-            DeprecationWarning,
-            stacklevel=2,
-        )
-    return formats.scan_location(location, where)
+
+def _cut(location) -> Optional[tuple]:
+    """Where a read of a pinned dataframe stops: the column its rows are dated by and the pin's last date, when what is read is a build of yours that stands in for the pin; else None.
+
+    A build that stands in holds the pinned rows and whatever has come
+    since (``docs_src/design/pins-and-rebuilds.md``, "Reads"). A read
+    through a pin gives the pinned rows, on every machine, so the rows
+    after the pin's last date are left out; only ``chartbook pin --update``
+    brings later rows. The pinned file itself is read as it is.
+    """
+    if not getattr(location, "stands_in", False) or not getattr(location, "date_col", None):
+        return None
+    return location.date_col, location.as_of
+
+
+def _pinned(frame, cut: Optional[tuple]):
+    """A scan of a build that stands in, without the rows after the pin's last date."""
+    if cut is None:
+        return frame
+    from chartbook import rowhash
+
+    return rowhash.pinned_rows(frame, *cut)
+
+
+def _cut_pandas(frame, date_col: str, as_of: Optional[str]):
+    """A pandas frame of a build that stands in, without the rows after the pin's last date.
+
+    The rows are told as a rows hash tells them, by polars, from the date
+    column wherever pandas put it: a column, or the index, or one level of
+    it, by its name or, for a level with no name, by its place (the file's
+    ``__index_level_1__`` is the index's second level). The frame keeps
+    its own types and its index.
+
+    :returns: The frame's pinned rows; None where the column is nowhere
+        pandas put it, so that the caller cuts the table another way and
+        never hands over the whole of it.
+    """
+    import polars as pl
+
+    from chartbook import rowhash
+
+    names = list(frame.index.names or [])
+    unnamed = re.fullmatch(r"__index_level_(\d+)__", date_col)
+    if date_col in frame.columns:
+        dates = frame[date_col]
+    elif names.count(date_col) == 1:
+        dates = frame.index.get_level_values(names.index(date_col)).to_series()
+    elif unnamed and int(unnamed.group(1)) < len(names) and date_col not in names:
+        # What pandas makes of an index, or a level of one, with no name: told by its place
+        dates = frame.index.get_level_values(int(unnamed.group(1))).to_series()
+    else:
+        return None  # nowhere, or under a name two levels share
+    if getattr(dates, "ndim", 1) != 1:
+        return None  # two columns of one name
+    held = pl.from_pandas(dates.reset_index(drop=True)).alias("when")
+    if held.dtype == pl.Categorical or held.dtype == pl.Enum or isinstance(held.dtype, (pl.Categorical, pl.Enum)):
+        held = held.cast(pl.String)  # a folder's key, which pandas reads as a category
+    dated = pl.DataFrame({"when": held})
+    try:
+        kept = dated.select(rowhash.up_to(dated.schema, "when", as_of)).to_series()
+    except rowhash.NotHashed:
+        return None  # what pandas has there holds no dates: a range's positions, say
+    return frame[kept.to_numpy()]
 
 
 def _invalid_format(format) -> str:
@@ -589,6 +667,86 @@ def _invalid_format(format) -> str:
             f'is said in its entry in [dataframes]: format = "{format}".'
         )
     return said
+
+
+def as_of(
+    ref: Union[str, AssetRef],
+    project_dir: Optional[Union[str, Path]] = None,
+):
+    """The last date of another pipeline's dataframe as ``chartbook.lock`` pins it.
+
+    >>> from chartbook import data
+    >>> data.as_of("fed_yield_curve:treasury_yields")  # doctest: +SKIP
+    datetime.date(2026, 10, 30)
+
+    A pin of a dataframe records the last timestamp in its date column
+    when it was pinned: the data's own last date, never the clock's.
+    :func:`load` and :func:`sql` give the pinned rows, so they need
+    nothing of this. It is for a reader of your own, given :func:`path`:
+    where the store does not have the pinned file and a build of yours
+    stands in for it, that file holds the pinned rows and whatever has come
+    since, and this is where the pinned rows end:
+
+    >>> frame = pd.read_parquet(data.path("fed_yield_curve:treasury_yields"))  # doctest: +SKIP
+    >>> frame = frame[frame["ds"] <= data.as_of("fed_yield_curve:treasury_yields")]  # doctest: +SKIP
+
+    The same on every machine that has the lockfile, whichever file is
+    read. That comparison is yours, and :func:`load` is exact where it is
+    not: it drops a row with no date, which the pin holds (keep them with
+    ``frame["ds"].isna() | ...``); a column of text has to be read as dates
+    before it compares with one; and in a column of nanoseconds, rows
+    within the microsecond after the pin's last one come in too.
+
+    :param ref: ``"pipeline:name"``, a dataframe of a pipeline declared in
+        ``[dependencies]``.
+    :param project_dir: Where to look for the pipeline, as for :func:`path`.
+    :returns: A ``datetime.date`` where the column holds dates, and a
+        ``datetime.datetime`` where it holds times: in the column's own
+        time zone where it has one, and in UTC with no zone where it has
+        none, so that it compares with the column as it is. A timestamp
+        finer than a microsecond is given as the next microsecond, so that
+        no pinned row is after it. ``None`` for a dataframe with no ``date_col``, with no
+        dated row, pinned before pins recorded their rows, or whose rows
+        are not hashed; and for a dataframe of the pipeline you are in,
+        which has no pin.
+    :raises AssetNotPinnedError: As for :func:`path`, and the rest of its errors.
+    """
+    start_dirs = caller_start_dirs(project_dir, sys._getframe(1))
+    asset = _assets.parse(ref, kind="dataframe")
+    location = resolve(asset, start_dirs=start_dirs)
+    text = getattr(location, "as_of", None)
+    if not text or not getattr(location, "date_col", None):
+        return None
+    return _moment(text, location)
+
+
+def _moment(text: str, location):
+    """A pin's last timestamp, as a record writes it, as the date or the time a reader compares its date column with."""
+    from datetime import datetime, timedelta, timezone
+
+    import polars as pl
+
+    from chartbook import rowhash
+
+    micro, left = rowhash.stamp_of(text)
+    try:
+        kind = rowhash.Table.at(location).schema()[location.date_col]
+    except Exception:  # noqa: BLE001 - a file that cannot be read now: told by how the record wrote it
+        kind = None
+    of_dates = kind == pl.Date or (not isinstance(kind, pl.Datetime) and "T" not in text)
+    moment = datetime(1970, 1, 1) + timedelta(microseconds=micro + (1 if left else 0))
+    if of_dates:
+        return moment.date()
+    if isinstance(kind, pl.Datetime) and kind.time_zone:
+        # In the column's own zone: polars compares a time only with one of the same zone
+        aware = moment.replace(tzinfo=timezone.utc)
+        try:
+            from zoneinfo import ZoneInfo
+
+            return aware.astimezone(ZoneInfo(kind.time_zone))
+        except Exception:  # noqa: BLE001 - a zone this machine has no rules for: the same instant, in UTC
+            return aware
+    return moment
 
 
 # A {reference} in SQL: anything between braces that is not itself a brace.
@@ -636,7 +794,18 @@ def ref(
     start_dirs = caller_start_dirs(project_dir, sys._getframe(1))
     asset = _assets.parse(reference, kind="dataframe")
     location = resolve(asset, start_dirs=start_dirs)
-    return backend_for(location).ref(location)
+    cut = _cut(location) if location.kind == "file" else None
+    if cut is None:
+        return backend_for(location).ref(location)
+    # A build of yours that stands in for the pin: its rows up to the pin's last date
+    kept = _sql_up_to(location, *cut)
+    if kept is None:
+        raise ValueError(
+            f"{str(asset)!r} is read from a build of yours that stands in for its pin, without the rows after "
+            f"the pin's last date, and there is no text for that in SQL for this file. data.sql() hands DuckDB "
+            f"those rows; or load them with data.load()."
+        )
+    return f"(select * from {backend_for(location).ref(location)} where {kept})"
 
 
 def sql(
@@ -721,9 +890,27 @@ def sql(
                 f"Load them apart with data.load() and join the frames in Polars."
             )
     arrow = {}
+    replacements = {}
     for text, location in locations.items():
         handed = formats.handed(location) if location.kind == "file" else None
-        if handed is not None:
+        cut = _cut(location) if location.kind == "file" else None
+        kept = _sql_up_to(location, *cut) if cut is not None and handed is None else None
+        if cut is not None and kept is None:
+            # A build of yours that stands in for the pin, and no text in SQL for its
+            # rows up to the pin's last date: DuckDB is handed what data.load() gives
+            if not _takes_arrow(engine):
+                raise ValueError(
+                    f"The query names {text.strip()}, which DuckDB is handed rather than given a "
+                    f"reader of, and runs in the source {engine.source!r}, a {engine.name} engine, "
+                    f"which ChartBook cannot hand one to. Load it with data.load() and join the frames in Polars."
+                )
+            import hashlib
+
+            col_hash = hashlib.sha256(str(cut[0]).encode("utf-8")).hexdigest()[:8]
+            name = f"{formats.handed_name(location)}_{col_hash}_to_{re.sub(r'[^0-9]', '', cut[1] or 'none') or 'none'}"
+            arrow[name] = _pinned(formats.scan_location(location), cut)
+            replacement = quote_identifier(name)
+        elif handed is not None:
             # An Arrow IPC file, or a JSON lines file with overrides: DuckDB is
             # handed it, under a name of its own, the same each call, so a
             # :memory: source keeps one view of it and not one a call
@@ -738,11 +925,79 @@ def sql(
             replacement = quote_identifier(name)
         elif location.kind == "file":
             replacement = backend_for(location).ref(location)
+            if kept is not None:
+                replacement = f"(select * from {replacement} where {kept})"
         else:
             replacement = engine.ref(location)
-        query = query.replace("{" + text + "}", replacement)
+        replacements[text] = replacement
+    query = _REFERENCE_IN_SQL.sub(lambda match: replacements.get(match.group(1), match.group(0)), query)
     query = query.replace(_LITERAL_OPEN, "{").replace(_LITERAL_CLOSE, "}")
     return engine.sql(query, arrow=arrow) if arrow else engine.sql(query)
+
+
+def _sql_up_to(location, date_col: str, as_of: Optional[str]) -> Optional[str]:
+    """What keeps a table's rows up to a pin's last date in DuckDB's SQL, and its rows with no date; None where SQL has no sure way to say it.
+
+    For a parquet file whose date column is a column of the files
+    themselves, of dates or of times: there DuckDB reads the type the file
+    says, and a comparison with a date or a timestamp is exact. Left to
+    polars, which tells a row's date as a rows hash does
+    (:func:`chartbook.rowhash.up_to`), are: text that is read as dates
+    (its rows with no date are text, not null); a column a folder's name
+    makes; a column beside another whose name differs only by case, which
+    DuckDB cannot tell apart; times written as INT96, which DuckDB reads
+    to the microsecond and polars to the nanosecond; and any other format.
+    """
+    import polars as pl
+
+    from chartbook import formats, rowhash
+
+    try:
+        read = formats.reading_of(location)
+        if read.format != "parquet":
+            return None
+        files = formats.files_of(location.path, read, location.files, location.listed, getattr(location, "inside", None))
+        import pyarrow.parquet as pq
+
+        if not files:
+            return None
+        for file in files:
+            written = pq.read_metadata(str(file)).schema
+            names = list(written.names)
+            if date_col not in names or sum(name.lower() == date_col.lower() for name in names) != 1:
+                return None
+            if written.column(names.index(date_col)).physical_type == "INT96":
+                return None
+        schema = rowhash.Table.at(location).schema()
+        if sum(name.lower() == date_col.lower() for name in schema.names()) != 1:
+            return None
+        kind = schema[date_col]
+    except Exception:  # noqa: BLE001 - whatever cannot be told of the files: left to polars
+        return None
+    if kind != pl.Date and not isinstance(kind, pl.Datetime):
+        return None
+    # The column itself, whatever is in its name: a dot there is no table's name
+    column = '"' + date_col.replace('"', '""') + '"'
+    if as_of is None:
+        return f"{column} is null"
+    micro, left = rowhash.stamp_of(as_of)
+    day, within = divmod(micro, 86_400_000_000)
+    from datetime import date, timedelta
+
+    said = (date(1970, 1, 1) + timedelta(days=day)).isoformat()
+    seconds, fraction = divmod(within, 1_000_000)
+    clock = f"{seconds // 3600:02d}:{seconds % 3600 // 60:02d}:{seconds % 60:02d}.{fraction:06d}"
+    if kind == pl.Date:
+        last = f"DATE '{said}'"
+    elif kind.time_zone and kind.time_unit == "ns":
+        return None  # DuckDB holds a time with a zone to the microsecond
+    elif kind.time_zone:
+        last = f"TIMESTAMPTZ '{said} {clock}+00'"
+    elif kind.time_unit == "ns":
+        last = f"TIMESTAMP_NS '{said} {clock}{left:03d}'"
+    else:
+        last = f"TIMESTAMP '{said} {clock}'"
+    return f"({column} is null or {column} <= {last})"
 
 
 def _takes_arrow(engine) -> bool:

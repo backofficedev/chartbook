@@ -27,7 +27,7 @@ from typing import Optional, Union
 
 import tomli
 
-from chartbook import formats
+from chartbook import formats, tomlfile
 from chartbook.identity import (
     ID_COMPONENT_PATTERN,
     _git_environment,
@@ -79,7 +79,7 @@ PROJECT_DEFAULTS = {
 }
 
 #: The site tools a manifest may name in ``[project] writer``; each is a module of :mod:`chartbook.writers`.
-WRITERS = ("sphinx", "mkdocs")
+WRITERS = ("sphinx", "mkdocs", "react")
 
 #: Entity sections that mark a manifest as pipeline-shaped.
 ENTITY_SECTIONS = ("charts", "dataframes", "notebooks", "notes", "models", "files")
@@ -178,6 +178,286 @@ def require_chartbook(raw_manifest: dict, source: str = "chartbook.toml") -> Non
         )
 
 
+def later_form_said(found, reads: str) -> str:
+    """What to add where a file is in a later form than this ChartBook reads: that a later one wrote it, and how to get one.
+
+    ``chartbook/lock/v3`` beside the ``chartbook/lock/v2`` this one reads
+    is a later one's file. Anything else (another kind of file, an earlier
+    form no longer read, no form at all) gets no advice: empty.
+    """
+    from chartbook.__about__ import __version__
+
+    is_form = re.compile(r"(chartbook/[a-z_]+/v)([0-9]{1,9})")
+    theirs = is_form.fullmatch(found) if isinstance(found, str) else None
+    ours = is_form.fullmatch(reads)
+    if not theirs or not ours or theirs.group(1) != ours.group(1) or int(theirs.group(2)) <= int(ours.group(2)):
+        return ""
+    return (
+        f". A later ChartBook than this one ({__version__}) wrote it. Install it: `pip install -U chartbook`, or "
+        f"`uv sync --upgrade-package chartbook` in a uv project"
+    )
+
+
+def _versions_before(since: str) -> list:
+    """Versions to ask a specifier of, to learn whether it admits one below *since*: in each release line before it, the first and one past any last.
+
+    For ``0.6.0``: ``0.0.0`` and ``0.0.99999``, ``0.1.0`` and ``0.1.99999``,
+    and so on through ``0.5.99999``. A specifier that shuts out a whole
+    line by a wildcard (``!=0.5.*``) is then still asked of the lines
+    before it. Lines are counted up to 99 a place, far past any ChartBook
+    has had.
+    """
+    from packaging.version import Version
+
+    major, minor, patch = (list(Version(since).release) + [0, 0, 0])[:3]
+    lines = [(m, n) for m in range(min(major, 99) + 1) for n in range(100 if m < major else min(minor, 100))]
+    probes = [Version(f"{m}.{n}.{p}") for m, n in lines for p in (0, 99999)]
+    probes += [Version(f"{major}.{minor}.{p}") for p in sorted({0, patch - 1} & set(range(patch)))]
+    return probes
+
+
+def admits_before(value: str, since: str) -> bool:
+    """Whether a ``requires_chartbook`` admits a release of ChartBook earlier than *since*.
+
+    Asked of the versions that tell: each one the specifier names, the
+    first and a last of every release line before *since*
+    (:func:`_versions_before`), and any other final release on those lines
+    (:func:`_final_release_before`). So ``">=0.5.0"``, ``">0.5.1"``, ``"<1"``,
+    ``"!=0.5.3"``, ``"!=0.5.*"`` and ``">0.5.0,!=0.5.99999"`` admit one before
+    ``0.6.0``, and ``">=0.6.0"``, ``">=0.6,<1"`` and ``"==0.6.*"`` do not. A
+    release candidate of *since* itself is not counted as before it, however
+    the specifier names it (``">=0.6.0rc1"``, as ``"==0.6.*"``).
+
+    :raises Exception: packaging's, where the value is not a specifier.
+    """
+    from packaging.specifiers import SpecifierSet
+    from packaging.version import InvalidVersion, Version
+
+    wanted, floor = SpecifierSet(value), Version(since)
+    probes = _versions_before(since)
+    for clause in wanted:
+        try:
+            probes.append(Version(clause.version.removesuffix(".*")))
+        except InvalidVersion:
+            continue  # an arbitrary one (===): it names no version to ask of
+    if any(Version(probe.base_version) < floor and wanted.contains(probe, prereleases=True) for probe in probes):
+        return True
+    # The ends of a line can both be shut out while a release between them is let in:
+    # ``>0.5.0,!=0.5.99999`` admits 0.5.1, and neither end is a version the probes ask
+    return _final_release_before(wanted, floor)
+
+
+def _final_release_before(wanted, floor) -> bool:
+    """Whether *wanted* contains a final release earlier than *floor*.
+
+    The probes in :func:`_versions_before` are the ends of each release line.
+    A specifier can shut both ends out and still admit a release between them
+    (``>0.5.0,!=0.5.99999`` admits ``0.5.1``). On each line the clauses that
+    are not ``!=`` leave one stretch of patch numbers, and each ``!=`` cuts a
+    stretch out of it. A patch left in the stretch is such a release.
+
+    :param wanted: A :class:`packaging.specifiers.SpecifierSet`.
+    :param floor: A :class:`packaging.version.Version`.
+    """
+    from packaging.specifiers import InvalidSpecifier, SpecifierSet
+
+    if floor.epoch or floor.is_prerelease or floor.is_postrelease or floor.is_devrelease:
+        return False  # the probes cover an unusual floor; this pass is final releases before a final one
+    major, minor, patch = (list(floor.release) + [0, 0, 0])[:3]
+    allowing = [(clause, SpecifierSet(str(clause))) for clause in wanted if clause.operator != "!="]
+    excluding = []
+    for clause in wanted:
+        if clause.operator != "!=":
+            continue
+        try:
+            excluding.append((clause, SpecifierSet("==" + clause.version)))
+        except InvalidSpecifier:  # a != this packaging will not read as ==: the probes asked it
+            continue
+    lines = [(m, n, 99999) for m in range(min(major, 99) + 1) for n in range(100 if m < major else min(minor, 100))]
+    if patch:
+        lines.append((major, minor, patch - 1))
+    return any(_line_has_a_release(allowing, excluding, m, n, last) for m, n, last in lines)
+
+
+def _line_has_a_release(allowing, excluding, major: int, minor: int, last: int) -> bool:
+    """Whether some final ``major.minor.patch`` with patch from 0 to *last* satisfies the clauses."""
+    intervals = [(0, last)]
+    for clause, spec in allowing:
+        span = _patch_span(clause, spec, major, minor, last)
+        if span is None:
+            return False
+        intervals = _overlap(intervals, span)
+        if not intervals:
+            return False
+    for clause, spec in excluding:
+        span = _patch_span(clause, spec, major, minor, last)
+        if span is not None:
+            intervals = _cut(intervals, span)
+            if not intervals:
+                return False
+    return True
+
+
+def _patch_span(clause, spec, major: int, minor: int, last: int):
+    """The inclusive patch numbers on release line ``major.minor`` that one clause admits, or None if none.
+
+    One clause admits a single stretch of final releases on a line. *spec* is that clause as ``==`` when the
+    clause itself is ``!=``, so the stretch is what the exclusion removes.
+    """
+    def admits(number: int) -> bool:
+        return spec.contains(f"{major}.{minor}.{number}", prereleases=False)
+
+    if admits(0):
+        return (0, last) if admits(last) else (0, _last_admitted(admits, 0, last))
+    if admits(last):
+        return (_first_admitted(admits, 0, last), last)
+    named = _named_patch(clause, major, minor)
+    if named is None or not 0 <= named <= last or not admits(named):
+        return None
+    return (_first_admitted(admits, 0, named), _last_admitted(admits, named, last))
+
+
+def _named_patch(clause, major: int, minor: int):
+    """The final patch a clause names on release line ``major.minor``, or None when it names none there."""
+    from packaging.version import InvalidVersion, Version
+
+    text = clause.version[:-2] if clause.version.endswith(".*") else clause.version
+    try:
+        version = Version(text)
+    except InvalidVersion:
+        return None
+    if version.epoch or version.is_prerelease or version.is_postrelease or version.is_devrelease or version.local:
+        return None
+    if len(version.release) > 3:
+        return None
+    release = list(version.release) + [0, 0]
+    if (release[0], release[1]) != (major, minor):
+        return None
+    return release[2]
+
+
+def _last_admitted(admits, start: int, end: int) -> int:
+    """The greatest patch from *start* to *end* that *admits*, and *start* does."""
+    found = start
+    low, high = start + 1, end
+    while low <= high:
+        mid = (low + high) // 2
+        if admits(mid):
+            found = mid
+            low = mid + 1
+        else:
+            high = mid - 1
+    return found
+
+
+def _first_admitted(admits, start: int, end: int) -> int:
+    """The least patch from *start* to *end* that *admits*, and *end* does."""
+    found = end
+    low, high = start, end - 1
+    while low <= high:
+        mid = (low + high) // 2
+        if admits(mid):
+            found = mid
+            high = mid - 1
+        else:
+            low = mid + 1
+    return found
+
+
+def _overlap(intervals, span):
+    """The stretches in *intervals* that also lie in *span*, each inclusive."""
+    start, end = span
+    kept = []
+    for low, high in intervals:
+        low, high = max(low, start), min(high, end)
+        if low <= high:
+            kept.append((low, high))
+    return kept
+
+
+def _cut(intervals, span):
+    """*intervals* with *span* taken out of each stretch. Both ends of a stretch are inclusive."""
+    start, end = span
+    kept = []
+    for low, high in intervals:
+        if high < start or low > end:
+            kept.append((low, high))
+            continue
+        if low < start:
+            kept.append((low, start - 1))
+        if high > end:
+            kept.append((end + 1, high))
+    return kept
+
+
+def raised_to(value: str, since: str) -> str:
+    """A ``requires_chartbook`` with *since* as the earliest ChartBook it admits, and the rest of what it says kept.
+
+    ``">=0.5.0"`` gives ``">=0.6.0"``, and ``">=0.5,<0.7"`` gives
+    ``">=0.6.0,<0.7"``: a lower bound under *since* goes, since the new one
+    says more, and every other clause stays as it was written.
+    """
+    from packaging.specifiers import InvalidSpecifier, Specifier
+    from packaging.version import InvalidVersion, Version
+
+    floor, kept = Version(since), []
+    for written in value.split(","):
+        written = written.strip()
+        if not written:
+            continue
+        try:
+            clause = Specifier(written)
+            if clause.operator in (">=", ">") and Version(clause.version) < floor:
+                continue
+        except (InvalidSpecifier, InvalidVersion):
+            pass
+        kept.append(written)
+    return ",".join([f">={since}", *kept])
+
+
+def with_requires_chartbook(text: str, value: str) -> Optional[str]:
+    """A manifest's text with ``[project] requires_chartbook`` set to *value*, all else as it was; None where no line can be rewritten to give that.
+
+    Edited as text, as :func:`with_dependency` edits it, so comments,
+    order, spacing, quotes and line endings stay. Only a line that holds the key
+    and a string, the whole of it on that line, is rewritten, and the edit
+    is kept only if the result parses to the manifest as it was with that
+    one value changed: a line that looks like the key inside a string, or
+    under another table, is never written into.
+
+    :param text: The ``chartbook.toml`` as it is, which has the key.
+    :param value: The specifier to write.
+    """
+    try:
+        raw = tomlfile.loads(text)
+    except tomli.TOMLDecodeError:
+        return None
+    project = raw.get("project")
+    if not isinstance(project, dict) or not isinstance(project.get("requires_chartbook"), str):
+        return None
+    wanted = {**raw, "project": {**project, "requires_chartbook": value}}
+
+    def gives_it(candidate: str) -> bool:
+        try:
+            got = tomlfile.loads(candidate)
+        except tomli.TOMLDecodeError:
+            return False
+        # As text, so that nan, which equals nothing, compares; keys in any order
+        return json.dumps(got, sort_keys=True, default=str) == json.dumps(wanted, sort_keys=True, default=str)
+
+    is_the_line = (
+        r"""(?m)^([ \t]*(?:project[ \t]*\.[ \t]*)?requires_chartbook[ \t]*=[ \t]*)"""
+        r"""(?:"[^"\\\r\n]*"|'[^'\r\n]*')"""
+    )
+    for line in re.finditer(is_the_line, text):
+        # In the quotes it had, where they can hold it: a specifier has no quote of either kind
+        literal = text[line.end(1)] == "'" and "'" not in value
+        candidate = text[:line.end(1)] + (f"'{value}'" if literal else json.dumps(value)) + text[line.end():]
+        if gives_it(candidate):
+            return candidate
+    return None
+
+
 def resolve_project_type(raw_manifest: dict, source: str = "chartbook.toml") -> str:
     """Resolve a manifest's project type, inferring from structure when unset.
 
@@ -270,8 +550,8 @@ def _read_manifest_file(base_dir: Path) -> dict:
 def _parse_toml_file(path: Path) -> dict:
     """What a TOML file holds; a syntax error is a ValueError that names the file."""
     try:
-        with open(path, "rb") as f:
-            return tomli.load(f)
+        # A byte-order mark at its start is read past, and a file that is not UTF-8 says so, by name
+        return tomlfile.read(path)
     except tomli.TOMLDecodeError as error:
         raise ValueError(f"{path} is not valid TOML: {error}.") from None
 
@@ -348,13 +628,14 @@ def validate_manifest_file(path: Path = BASE_DIR) -> bool:
         has an unresolvable project type.
     """
     path = Path(path)
+    manifest_name = "catalog.toml" if (path / "catalog.toml").is_file() else "chartbook.toml"
     try:
         raw_manifest = _read_manifest_file(path)
-        resolve_project_type(raw_manifest, source=str(path / "chartbook.toml"))
+        resolve_project_type(raw_manifest, source=str(path / manifest_name))
     except (V1FormatError, ValueError, FileNotFoundError):
         raise
     except Exception as e:
-        raise ValueError(f"Error loading chartbook.toml: {e}")
+        raise ValueError(f"Error loading {manifest_name}: {e}")
     return True
 
 
@@ -565,6 +846,10 @@ def validate_series(dataframe_manifest: dict, dataframe_id: str) -> dict:
             raise ValueError(
                 f"{where}: {key!r} has both docs_path and docs. Only one is allowed."
             )
+        if "docs_path" in entry and not isinstance(entry["docs_path"], str):
+            raise ValueError(
+                f"{where}: {key!r} has a 'docs_path' that is not a string."
+            )
     return series
 
 
@@ -773,7 +1058,10 @@ def validate_dataframe_location(entry: dict, dataframe_id: str, sources: dict) -
 
 
 #: The keys an entry of ``[dependencies]`` may have.
-DEPENDENCY_KEYS = ("path", "git", "rev", "id", "commit", "repository", "store")
+DEPENDENCY_KEYS = ("path", "git", "rev", "id", "commit", "repository", "first_commit", "store")
+
+#: A commit in full, as a snapshot records its repository's first commit
+_FULL_COMMIT = re.compile(r"[0-9a-f]{40}")
 
 _DEPENDENCY_EXAMPLE = (
     '"ftsfr/fed_yield_curve" = {} (its snapshots in the store, by its ID), '
@@ -803,8 +1091,10 @@ def validate_dependencies(dependencies, base_dir: Union[str, Path]) -> dict:
     alone (the key, or ``id``), and is pinned from its snapshots in the
     store, with no folder of it and no clone: the newest, or the newest at
     the commit ``commit`` starts; ``repository`` keeps to the snapshots made
-    in that repository, when more than one claims the ID. Such an entry
-    gains ``_store``, the pipeline's ID, and ``_repository``.
+    in that repository, when more than one claims the ID, and
+    ``first_commit`` does the same for a repository with no remote, which
+    only its first commit tells from another. Such an entry gains
+    ``_store``, the pipeline's ID, and ``_repository``.
 
     Identity and location are kept apart on purpose. Code, lineage and the
     index say ``ftsfr/fed_yield_curve``; only this table says where that
@@ -812,7 +1102,7 @@ def validate_dependencies(dependencies, base_dir: Union[str, Path]) -> dict:
     location" in ``docs_src/design/asset-graph.md``.
 
     Only the table's shape is checked. Whether a ``path`` holds a pipeline
-    is ``chartbook check``'s business: a manifest has to load on a machine
+    is ``chartbook run --check``'s business: a manifest has to load on a machine
     where a dependency is not there yet.
 
     Each ``path`` entry gains ``_resolved_path``, the directory made
@@ -893,7 +1183,7 @@ def validate_dependencies(dependencies, base_dir: Union[str, Path]) -> dict:
                 raise ValueError(f"{where}: {error}") from None
         by_id = "path" not in entry and "git" not in entry
         if not by_id:
-            for name in ("id", "commit", "repository"):
+            for name in ("id", "commit", "repository", "first_commit"):
                 if name in entry:
                     raise ValueError(
                         f"{where} has '{name}' beside a '{'path' if 'path' in entry else 'git'}'. "
@@ -931,7 +1221,21 @@ def validate_dependencies(dependencies, base_dir: Union[str, Path]) -> dict:
                 if not web_link(remote_to_web_url(entry["repository"])):
                     raise ValueError(
                         f"{where}: repository {entry['repository']!r} is not a repository's address: "
-                        f"its web address or its git remote, e.g. https://github.com/acme/rates."
+                        f"its web address or its git remote, e.g. https://github.com/acme/rates. "
+                        f"A repository with no remote is named by its first commit: first_commit = "
+                        f'"<the commit, in full>".'
+                    )
+            if "first_commit" in entry:
+                if not _FULL_COMMIT.fullmatch(entry["first_commit"]):
+                    raise ValueError(
+                        f"{where}: first_commit {entry['first_commit']!r} is not a commit in full, 40 of 0-9 and "
+                        f"a-f: the first commit of the pipeline's repository, as `git rev-list --max-parents=0 "
+                        f"HEAD` prints it in its folder."
+                    )
+                if "repository" in entry:
+                    raise ValueError(
+                        f"{where} has both 'repository' and 'first_commit'. Either says which repository the ID "
+                        f"means: give one of them (first_commit is for a repository with no remote)."
                     )
         if "path" in entry and "rev" in entry:
             raise ValueError(
@@ -976,7 +1280,7 @@ def with_dependency(text: str, key: str, entry: dict) -> str:
     :raises ValueError: If the key is in it already, or no edit gives the
         manifest with the entry added (the message has the line to add).
     """
-    raw = tomli.loads(text)
+    raw = tomlfile.loads(text)
     dependencies = raw.get("dependencies")
     if isinstance(dependencies, dict) and key in dependencies:
         raise ValueError(f"[dependencies] has {key!r} already.")
@@ -986,7 +1290,7 @@ def with_dependency(text: str, key: str, entry: dict) -> str:
 
     def gives_it(candidate: str) -> bool:
         try:
-            got = tomli.loads(candidate)
+            got = tomlfile.loads(candidate)
         except tomli.TOMLDecodeError:
             return False
         # As text, so that nan, which equals nothing, compares; keys in any order
@@ -1013,11 +1317,11 @@ def with_dependency(text: str, key: str, entry: dict) -> str:
 #: the twelve digits a version is shown with, with or without the algorithm
 #: in front. A label is in a committed file and is read for years, so it is
 #: not allowed to be shorter than the name it was copied from.
-VERSION_PATTERN = re.compile(r"^(sha256:)?[0-9a-f]{12,64}$")
+VERSION_PATTERN = re.compile(r"^(sha256:)?[0-9a-f]{12,64}\Z")
 
 #: A label that could be taken for the start of a hash: four or more hex
 #: digits and nothing else, which is what a typed version may be.
-_LOOKS_LIKE_A_VERSION = re.compile(r"^[0-9a-f]{4,64}$")
+_LOOKS_LIKE_A_VERSION = re.compile(r"^[0-9a-f]{4,64}\Z")
 
 
 def validate_aliases(aliases, where: str) -> dict:
@@ -1032,7 +1336,7 @@ def validate_aliases(aliases, where: str) -> dict:
 
     A version is named by the start of its content hash, which is the same
     on every machine and every branch. Whether the version a label points
-    at is on this machine is for ``chartbook check`` to say.
+    at is on this machine is for ``chartbook run --check`` to say.
 
     :param aliases: The table as parsed.
     :param where: The model's table, for messages: ``[models.x]``.
@@ -1079,7 +1383,7 @@ def validate_models(manifest: dict, base_dir: Path) -> dict:
     (``"treasury_rates"``) or to another (``"ftsfr/rates:treasury_rates"``).
     One of this pipeline's must be declared here. Another pipeline's must be
     in a pipeline that ``[dependencies]`` declares. Whether that pipeline
-    has such a dataframe is for ``chartbook check`` to say.
+    has such a dataframe is for ``chartbook run --check`` to say.
 
     Each entry gains ``_resolved_path`` and ``_trained_on``, the parsed
     references to the dataframes it was trained on.
@@ -1255,7 +1559,9 @@ def _resolve_project(raw_manifest: dict, base_dir: Path, project_type: str) -> d
     :param project_type: The resolved project type.
     :returns: A dict with every PROJECT_DEFAULTS key present and resolved.
     """
-    source = str(Path(base_dir) / "chartbook.toml")
+    base_path = Path(base_dir)
+    manifest_name = "catalog.toml" if (base_path / "catalog.toml").is_file() else "chartbook.toml"
+    source = str(base_path / manifest_name)
     project_raw = raw_manifest.get("project", {})
     _warn_unknown_project_keys(project_raw, source)
 
@@ -1295,7 +1601,7 @@ def _resolve_project(raw_manifest: dict, base_dir: Path, project_type: str) -> d
         )
 
     if not project["name"]:
-        project["name"] = Path(base_dir).name
+        project["name"] = Path(base_dir).resolve().name
     if not project["copyright"]:
         project["copyright"] = str(datetime.now().year)
     if not project["maintainer"] and project["contributors"]:
@@ -1392,17 +1698,32 @@ def _refuse_paths_outside(raw_manifest: dict, base_dir: Path) -> None:
 
     source = base_dir / "chartbook.toml"
     named: list[tuple[str, object]] = []
-    project = raw_manifest.get("project") or {}
-    for key in _PROJECT_PATH_KEYS:
-        if key in project:
-            named.append((f"[project] {key}", project[key]))
+    project = raw_manifest.get("project")
+    if isinstance(project, dict):
+        for key in _PROJECT_PATH_KEYS:
+            if key in project:
+                named.append((f"[project] {key}", project[key]))
+    if not isinstance(project, dict) or not (isinstance(project.get("readme"), str) and project["readme"].strip()):
+        named.append(("[project] readme", "./README.md"))
+    if not isinstance(project, dict) or not (isinstance(project.get("site_dir"), str) and project["site_dir"].strip()):
+        named.append(("[project] site_dir", "./docs_src/site"))
     for table in ASSET_TABLES:
-        for name, entry in (raw_manifest.get(table) or {}).items():
+        entries = raw_manifest.get(table)
+        if not isinstance(entries, dict):
+            continue
+        for name, entry in entries.items():
             if not isinstance(entry, dict):
                 continue
             for key, value in entry.items():
                 if key == "path" or key.endswith("_path"):
                     named.append((f"[{table}.{name}] {key}", value))
+            series = entry.get("series")
+            if isinstance(series, dict):
+                for s_name, s_entry in series.items():
+                    if isinstance(s_entry, dict):
+                        for s_key, s_value in s_entry.items():
+                            if s_key == "path" or s_key.endswith("_path"):
+                                named.append((f"[{table}.{name}.series.{s_name}] {s_key}", s_value))
     for where, value in named:
         if not isinstance(value, str) or not value.strip():
             continue
@@ -1530,6 +1851,109 @@ _OTHER_PATH_EXAMPLES = {
 }
 
 
+def section_that_is_no_table(manifest: dict, source: str) -> Optional[str]:
+    """What is wrong with the first entity table of a manifest that is not a table of tables, in a sentence; None if each is one.
+
+    ``[[dataframes]]`` and ``dataframes = "x"`` parse, and declare
+    nothing: what walks the tables (a snapshot, a run that looks for what
+    was built) asks this first, and says it, where a docs build is told by
+    :func:`_check_entity_fields`.
+    """
+    for table, kind in _ENTITY_KINDS:
+        entries = manifest.get(table)
+        if entries is not None and not isinstance(entries, dict):
+            return (
+                f"{source}: [{table}] must be a table of tables, one per {kind}, e.g. [{table}.<name>] "
+                f"with a path = \"...\" under it; it is {_toml_word(entries)}."
+            )
+    return None
+
+
+def names_only_case_tells_apart(manifest: dict, source: str) -> Optional[str]:
+    """What is wrong with the first two names of one kind that differ only in the case of their letters, in a sentence; None if no two do.
+
+    ``[dataframes.Rates]`` beside ``[dataframes.rates]`` are two tables
+    of TOML, and one name wherever a name is a file's: a snapshot keeps a
+    table written out of a DuckDB file as ``<name>.parquet``, a site gives
+    each asset a page of its name, and a disk of macOS or of Windows tells
+    no letter case apart, so the second is written over the first, or
+    refused by the store as other bytes at a path it has. It is refused
+    on every system, since what is made on a disk that tells them apart is
+    read on one that does not. Two names of different kinds
+    (``[dataframes.rates]`` and ``[charts.rates]``) are apart by their
+    kind, and are no such pair.
+
+    Asked beside :func:`section_that_is_no_table`, by what loads a
+    manifest (:func:`_load_pipeline_manifest`) and by what walks its
+    tables as they are written (a snapshot).
+    """
+    for table, kind in _ENTITY_KINDS:
+        entries = manifest.get(table)
+        if not isinstance(entries, dict):
+            continue
+        seen: dict = {}
+        for key in entries:
+            folded = str(key).casefold()
+            if folded in seen:
+                return (
+                    f"{source}: [{table}.{seen[folded]}] and [{table}.{key}] are two {kind}s whose names differ "
+                    f"only in the case of their letters. A {kind}'s name is the name of a file in a snapshot and of "
+                    f"a page in a site, and macOS and Windows tell no letter case apart: there the two are one "
+                    f"name. Rename one of them."
+                )
+            seen[folded] = key
+    return None
+
+
+#: How a build begins what it says of a version laid out from a snapshot in a store, where the
+#: manifest that snapshot holds has what a manifest is now refused for: such a version is built
+#: as it was before, and a catalog's build repeats the line (:func:`chartbook.versions.render`).
+OF_A_STORED_VERSION = "In this version, as its snapshot holds it"
+
+#: What a laid-out version's manifest is called in what is said of it: its folder is a temporary one
+MANIFEST_OF_A_VERSION = "its chartbook.toml"
+
+
+def _as_a_stored_version_has_it(manifest: dict, base_dir: Path) -> bool:
+    """For a version laid out from a snapshot in a store: build what a manifest is now refused for as it was built before, and say so.
+
+    The refusals of a note named as one of the site's own pages, and of
+    two names that differ only in letter case, are for a manifest a
+    person is working on, who can rename one. A snapshot in a store was
+    made before, and nobody can change it: refused, its version lost its
+    site in every catalog. So such a note is left out of the site, as it
+    always was (its page was written over), and such a pair of names is
+    built as it was; each is said in one line, as a warning.
+
+    :returns: Whether the folder is a laid-out version, whose manifest is
+        then not refused for either.
+    """
+    from chartbook.identity import read_version_file
+    from chartbook.writers import note_names_taken
+
+    if not read_version_file(base_dir):
+        return False
+    notes = manifest.get("notes")
+    if isinstance(notes, dict):
+        taken = [key for key in notes if str(key).casefold() in note_names_taken()]
+        for key in taken:
+            warnings.warn(
+                f"{OF_A_STORED_VERSION}: the note [notes.{key}] is left out of the site. Its page would be "
+                f"cb/{str(key).casefold()}.md, which the site writes itself.",
+                stacklevel=2,
+            )
+        if taken:
+            manifest["notes"] = {key: entry for key, entry in notes.items() if key not in taken}
+    alike = names_only_case_tells_apart(manifest, MANIFEST_OF_A_VERSION)
+    if alike:
+        warnings.warn(
+            f"{OF_A_STORED_VERSION}: {alike.removeprefix(MANIFEST_OF_A_VERSION + ': ').removesuffix(' Rename one of them.')} "
+            f"On such a disk one of the two has the other's page.",
+            stacklevel=2,
+        )
+    return True
+
+
 def _check_entity_fields(manifest: dict, source: str) -> None:
     """Refuse an entity table's field that is not of its type, before anything reads it.
 
@@ -1539,7 +1963,8 @@ def _check_entity_fields(manifest: dict, source: str) -> None:
     dataframe, ``sources``, ``providers`` and ``provider_links`` too) is a
     list of strings: a bare string is refused, not read as a list of one,
     since what reads the list would otherwise read the string's letters.
-    ``keep`` is ``true`` or left out (``docs_src/design/keep.md``). A
+    ``keep`` is ``true`` or left out (``docs_src/design/keep.md``), and so
+    is ``lock`` (``docs_src/design/pins-and-rebuilds.md``). A
     note has a ``path``, which is where its page comes from. A model's
     paths are :func:`validate_models`'s to check.
 
@@ -1553,10 +1978,7 @@ def _check_entity_fields(manifest: dict, source: str) -> None:
         if entries is None:
             continue
         if not isinstance(entries, dict):
-            raise ValueError(
-                f"{source}: [{table}] must be a table of tables, one per {kind}, e.g. [{table}.<name>] "
-                f"with a path = \"...\" under it; it is {_toml_word(entries)}."
-            )
+            raise ValueError(section_that_is_no_table({table: entries}, source))
         for key, entry in entries.items():
             where = f"{source}: [{table}.{key}]"
             if not isinstance(entry, dict):
@@ -1582,6 +2004,19 @@ def _check_entity_fields(manifest: dict, source: str) -> None:
                     f"left out. Write keep = true to keep every version of the {kind} in the store, "
                     f"or take the key out."
                 )
+            if "lock" in entry and entry["lock"] is not True:
+                # A dataframe or a model is in a lockfile whatever this says,
+                # and any other asset only when it says so: `false` says nothing
+                advice = (
+                    f"A {kind} is pinned by a pipeline that depends on this one whatever lock says: take the key out."
+                    if table in ("dataframes", "models") else
+                    f"Write lock = true to have a pipeline that depends on this one pin the {kind} in its "
+                    f"chartbook.lock, or take the key out."
+                )
+                raise ValueError(
+                    f"{where}: lock = {entry['lock']!r} is {_toml_word(entry['lock'])}, and lock is true, or "
+                    f"left out. {advice}"
+                )
             for field in _ENTITY_LIST_KEYS[table]:
                 if field in entry:
                     _require_list_of_strings(entry[field], where, field, _LIST_EXAMPLES[field])
@@ -1590,6 +2025,17 @@ def _check_entity_fields(manifest: dict, source: str) -> None:
                     f"{where} has no 'path'. Say where the note's markdown file is: "
                     f'path = "./docs_src/{key}.md".'
                 )
+            if table == "notes":
+                from chartbook.writers import note_names_taken
+
+                # In any letter case: on a disk that ignores case, cb/Charts.md is cb/charts.md
+                if str(key).casefold() in note_names_taken():
+                    raise ValueError(
+                        f"{where}: a note's page in the site is cb/<its name>.md, and cb/{str(key).casefold()}.md is a "
+                        f"page the site writes itself, so the note would be left out of the site. Give the note "
+                        f"another name, such as [notes.about_{str(key).casefold()}]. The names taken are: "
+                        f"{', '.join(note_names_taken())}."
+                    )
 
 
 def _load_pipeline_manifest(raw_manifest):
@@ -1622,6 +2068,9 @@ def _load_pipeline_manifest(raw_manifest):
     manifest.setdefault("notebooks", {})
     manifest.setdefault("models", {})
 
+    # A version laid out from a snapshot in a store is built as it was: no new refusal of a name stops it
+    stored_version = _as_a_stored_version_has_it(manifest, Path(base_dir))
+
     # Every field as its type, before anything below reads one
     _check_entity_fields(manifest, str(Path(base_dir) / "chartbook.toml"))
     _refuse_scratch_in_an_asset(manifest, Path(base_dir))
@@ -1638,14 +2087,22 @@ def _load_pipeline_manifest(raw_manifest):
                     f"{Path(base_dir) / 'chartbook.toml'}: [{table}.{key}]: {key!r} is not a legal "
                     f"{kind} key. A key becomes part of an address, so it must match [A-Za-z0-9._-]+."
                 )
+    # And two keys of one kind are two names on every disk: not `Rates` beside `rates`
+    alike = names_only_case_tells_apart(manifest, str(Path(base_dir) / "chartbook.toml"))
+    if alike and not stored_version:
+        raise ValueError(alike)
 
     # Infer notebook name from the notebook's H1 heading when not explicitly set
     for notebook_id in manifest.get("notebooks", {}):
         nb_manifest = manifest["notebooks"][notebook_id]
         if "name" not in nb_manifest:
-            nb_path = base_dir / nb_manifest.get("path", "")
-            if nb_path.exists():
-                title = extract_notebook_title(nb_path)
+            nb_rel = nb_manifest.get("path", "")
+            nb_path = base_dir / nb_rel if isinstance(nb_rel, str) and nb_rel else None
+            if nb_path is not None and nb_path.is_file():
+                try:
+                    title = extract_notebook_title(nb_path)
+                except (OSError, ValueError):
+                    title = None
                 if title:
                     nb_manifest["name"] = title
 
@@ -1719,6 +2176,11 @@ def _load_pipeline_manifest(raw_manifest):
                     raise ValueError(
                         f"Chart '{chart_id}' has no 'dataframe' key linking it "
                         f"to a dataframe in the [dataframes] section."
+                    )
+                if not isinstance(dataframe_id, str):
+                    raise ValueError(
+                        f"Chart '{chart_id}' has a 'dataframe' key that must be a string, "
+                        f"got {type(dataframe_id).__name__}."
                     )
                 if dataframe_id in dataframe_to_charts:
                     dataframe_to_charts[dataframe_id].append(chart_id)
@@ -1924,11 +2386,13 @@ def _discover_member_pipelines(
                 raise ValueError(f"{source}: catalog member {error}") from None
 
             if detect_v1_format(member_raw):
+                from chartbook.missing import _quoted  # here: that module reads this one's
+
                 raise ValueError(
                     f"{source}: catalog member {member_dir} uses the old v1 "
                     f"chartbook.toml format.\n"
                     f"To fix, do one of:\n"
-                    f"  - migrate it: python scripts/migrate_toml_v2.py {member_dir}\n"
+                    f"  - migrate it: python scripts/migrate_toml_v2.py {_quoted(member_dir)}\n"
                     f"    (script lives in the chartbook repo)\n"
                     f"  - exclude it from this catalog: add "
                     f"\"{pattern if not is_glob else member_dir}\" to pipelines.exclude"
@@ -2147,9 +2611,12 @@ def catalog_member_dirs(base_dir) -> dict:
     """
     base_dir = Path(base_dir)
     raw_manifest = _read_manifest_file(base_dir)
-    source = str(base_dir / "chartbook.toml")
+    is_store_catalog = (base_dir / "catalog.toml").is_file()
+    source = str(base_dir / ("catalog.toml" if is_store_catalog else "chartbook.toml"))
     if resolve_project_type(raw_manifest, source=source) != "catalog":
         raise ValueError(f"{source} is a pipeline's manifest, not a catalog's: it has no [pipelines].")
+    if is_store_catalog:
+        return {}
     found = {}
     for pipeline_id, entry in _catalog_entries(raw_manifest, base_dir, source).items():
         if entry.get("path") is None:
@@ -2176,6 +2643,11 @@ def _load_catalog_manifest(raw_manifest):
     manifest = raw_manifest.copy()
     base_dir = manifest["base_dir"]
     source = str(Path(base_dir) / "catalog.toml")
+
+    from chartbook.config import untrusted_source
+
+    if untrusted_source():
+        _refuse_paths_outside(raw_manifest, Path(base_dir))
 
     manifest["project"] = _resolve_project(raw_manifest, base_dir, "catalog")
     manifest["project"]["_resolved_site_dir"] = None
@@ -2207,12 +2679,29 @@ def _load_catalog_manifest(raw_manifest):
             validate_pipeline_id(key)
         except ValueError as error:
             raise type(error)(f"{source}: [pipelines] {key!r}: {error}") from None
-        if not isinstance(note, dict) or set(note) - {"disabled", "repository"}:
-            raise ValueError(f"[pipelines.{key}] accepts only disabled and repository; run `chartbook catalog migrate`.")
+        if not isinstance(note, dict) or set(note) - {"disabled", "repository", "first_commit"}:
+            raise ValueError(
+                f"[pipelines.{key}] accepts only disabled, repository and first_commit; run `chartbook catalog migrate`."
+            )
         if "repository" in note:
             from chartbook.identity import web_link, remote_to_web_url
             if not isinstance(note["repository"], str) or not web_link(remote_to_web_url(note["repository"])):
-                raise ValueError(f"[pipelines.{key}] repository must be a repository URL")
+                raise ValueError(
+                    f"[pipelines.{key}] repository must be a repository URL. A repository with no remote is "
+                    f'named by its first commit: first_commit = "<the commit, in full>", as `git rev-list '
+                    f"--max-parents=0 HEAD` prints it in the pipeline's folder."
+                )
+        if "first_commit" in note:
+            if not isinstance(note["first_commit"], str) or not _FULL_COMMIT.fullmatch(note["first_commit"]):
+                raise ValueError(
+                    f"[pipelines.{key}] first_commit must be a commit in full, 40 of 0-9 and a-f: the first commit "
+                    f"of the pipeline's repository, as `git rev-list --max-parents=0 HEAD` prints it in its folder."
+                )
+            if "repository" in note:
+                raise ValueError(
+                    f"[pipelines.{key}] has both repository and first_commit. Either says which repository the ID "
+                    f"means: give one of them (first_commit is for a repository with no remote)."
+                )
         if "disabled" in note and not isinstance(note["disabled"], bool):
             raise ValueError(f"[pipelines.{key}] disabled must be a boolean")
     stores = Stores.configured(Path(base_dir) / "catalog.toml")
@@ -2238,9 +2727,10 @@ def load_manifest(base_dir=BASE_DIR):
     :rtype: dict
     """
     base_dir = Path(base_dir)
+    manifest_name = "catalog.toml" if (base_dir / "catalog.toml").is_file() else "chartbook.toml"
     raw_manifest = _read_manifest_file(base_dir)
     project_type = resolve_project_type(
-        raw_manifest, source=str(base_dir / "chartbook.toml")
+        raw_manifest, source=str(base_dir / manifest_name)
     )
     raw_manifest["base_dir"] = base_dir
 
@@ -2257,6 +2747,10 @@ def find_latest_source_modification(
 ) -> datetime:
     """Find the most recent modification datetime across pipeline source files.
 
+    A file under ``src`` or ``docs_src`` that cannot be stat'd is skipped:
+    a dangling symlink, or a file this user cannot read. The manifest
+    itself is not skipped.
+
     :param base_dir: The base directory of the pipeline.
     :type base_dir: Union[str, Path]
     :returns: The most recent modification datetime.
@@ -2271,7 +2765,10 @@ def find_latest_source_modification(
         for root, _, files in os.walk(directory):
             for file in files:
                 file_path = Path(root) / file
-                mod_time = get_file_modified_datetime(file_path)
+                try:
+                    mod_time = get_file_modified_datetime(file_path)
+                except OSError:
+                    continue  # a dangling symlink, or a file this user cannot stat
                 if mod_time > latest_time:
                     latest_time = mod_time
         return latest_time

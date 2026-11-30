@@ -1,5 +1,5 @@
 """Tests for pinning: ``chartbook.lock``, ``chartbook.lock`` the file,
-``chartbook pin``, ``chartbook update`` and ``chartbook store gc``.
+``chartbook pin``, ``chartbook pin --update`` and ``chartbook store gc``.
 
 Pinning is the third part of step 3 of ``docs_src/design/overview.md``. A
 pipeline freezes what its dependencies have: their files go in the store
@@ -113,7 +113,12 @@ def store(work):
 
 @pytest.fixture
 def rates(work):
-    """An upstream pipeline: a file, a partitioned dataset, a chart, an unbuilt model."""
+    """An upstream pipeline: a file, a partitioned dataset, a chart, an unbuilt model.
+
+    Its owner marks the chart ``lock = true``, so a pipeline that depends
+    on it pins all four: what a pin does with a chart that is not marked is
+    in ``tests/test_lock_by_kind.py``.
+    """
     directory = work / "rates"
     _write_manifest(
         directory,
@@ -128,6 +133,7 @@ def rates(work):
                     "path": "./_output/curve.html",
                     "dataframe": "treasury",
                     "docs": "d",
+                    "lock": True,
                 }
             },
             "models": {"ar1": {"path": "./_models/ar1"}},
@@ -213,12 +219,12 @@ class TestFrozen:
         from chartbook.cli import main
 
         monkeypatch.setenv("CHARTBOOK_STORE", str(store.root))
-        result = CliRunner().invoke(main, ["pin", "--frozen", "--project-dir", str(downstream)])
+        result = CliRunner().invoke(main, ["pin", "--check", "--project-dir", str(downstream)])
         assert result.exit_code == 1 and "does not exist" in result.output
         assert "Nothing written" in result.output and not (downstream / lock.LOCK_FILE).exists()
         _train(rates)
         pin_from_snapshots(downstream, store)
-        result = CliRunner().invoke(main, ["pin", "--frozen", "--project-dir", str(downstream)])
+        result = CliRunner().invoke(main, ["pin", "--check", "--project-dir", str(downstream)])
         assert result.exit_code == 0, result.output
         assert "4 pin(s) of 1 dependency, all in the store. Nothing written." in result.output
 
@@ -237,7 +243,7 @@ class TestFrozen:
         monkeypatch.setattr(json, "dump", full)
         with pytest.raises(lock.LockError, match="was written, and the store's note.*No space left"):
             pin_from_snapshots(downstream, store)
-        assert not list((store.root / "roots").glob("*.tmp"))
+        assert not list((store.root / "_chartbook" / "roots").glob("*.tmp"))
         assert (downstream / lock.LOCK_FILE).exists()
 
     def test_a_lockfile_entry_without_an_id_is_a_lock_error(self, downstream, rates, store):
@@ -257,17 +263,32 @@ class TestFrozen:
         _train(rates)
         pin_from_snapshots(downstream, store)
         store.delete(HELLO)
-        (problem,) = lock.verify(downstream, store).problems
-        # Pinned from a snapshot: one the store has, or that snapshot made again
+        checked = lock.verify(downstream, store)
+        (problem,) = checked.problems
+        # Pinned from a snapshot, which the store has: one the store has, or that snapshot made again.
+        # No build of another's stands in for a snapshot that is here (tests/test_standins.py)
+        commit = lock.read_lock(downstream).dependencies[0]["location"]["commit"][:7]
+        assert problem.kind == "not_in_store"
         assert (
-            "`chartbook update acme/rates` moves to a snapshot the store has, or `chartbook snapshot` "
+            "`chartbook pin --update acme/rates` moves to a snapshot the store has, or `chartbook snapshot` "
             "in its folder at that commit makes it again" in problem.message
+        )
+        assert "build it yourself" not in problem.message
+        # And said once for the dependency, with each way on in a line
+        header, wait, lost = checked.not_in_store["acme/rates"]
+        assert header.startswith("1 of its 4 pins is not in the store at ") and header.endswith(
+            ", which has the snapshot it is of: treasury"
+        )
+        assert wait == "  In a synced folder, wait for the sync to finish, here and on the machine that made the snapshot."
+        assert lost == (
+            f"  Otherwise it is lost from the store: `chartbook snapshot` in its folder at {commit} puts back a file "
+            f"that builds to the same bytes."
         )
         # A pin that names no commit, as one in a lockfile changed by hand
         name_no_snapshot(downstream, "acme/rates")
         (problem,) = lock.verify(downstream, store).problems
         assert (
-            "or its owner's `chartbook snapshot` puts it back, then `chartbook update acme/rates` pins it."
+            "or its owner's `chartbook snapshot` puts it back, then `chartbook pin --update acme/rates` pins it."
             in problem.message
         )
         # ...which is what puts it back
@@ -283,7 +304,7 @@ class TestFrozen:
         pin_from_snapshots(downstream, store)  # the objects get into the store
         (downstream / lock.LOCK_FILE).unlink()
         store.remove_root(downstream / lock.LOCK_FILE)
-        roots = store.root / "roots"
+        roots = store.root / "_chartbook" / "roots"
         mode = roots.stat().st_mode
         os.chmod(roots, 0o555)
         try:
@@ -342,7 +363,7 @@ class TestPin:
         listing = f"{HELLO.split(':')[1]}  acme/rates:treasury\n"
         overall = "sha256:" + hashlib.sha256(listing.encode()).hexdigest()
         assert json.loads((downstream / LOCK_FILE).read_text(encoding="utf-8")) == {
-            "schema": "chartbook/lock/v1",
+            "schema": "chartbook/lock/v2",
             "root": "downstream",
             "records": [
                 {
@@ -431,7 +452,7 @@ class TestPin:
         assert [e.detail for e in lock.pin(downstream, store).events if e.status == "not_built"] == ["./_models/ar1"]
         _train(rates)  # an asset that was declared and not built
         (event,) = [e for e in pin_from_snapshots(downstream, store).events if e.asset == "acme/rates:model/ar1"]
-        assert (event.status, event.detail) == ("not_built", "a newer snapshot has it: `chartbook update` pins it")
+        assert (event.status, event.detail) == ("not_built", "a newer snapshot has it: `chartbook pin --update` pins it")
         report = update_from_snapshots(downstream, store=store)
         assert _statuses(report) == {
             "treasury": "kept",
@@ -480,10 +501,12 @@ class TestPin:
 
         report = pin_from_snapshots(downstream, store)
         (problem,) = report.problems
+        # The store has the snapshot that was pinned: its owner's new snapshot of that commit does not stand in
         assert problem.status == "lost" and problem.asset == "acme/rates:treasury"
         assert problem.old == HELLO
         assert "it is not in the store at " in problem.detail and "a sync that has not finished" in problem.detail
-        assert "Otherwise a snapshot puts it there: `chartbook update`" in problem.detail
+        assert "Otherwise a snapshot puts it there: `chartbook pin --update`" in problem.detail
+        assert "build it yourself" not in problem.detail
         # The pin is not quietly moved to what the newest snapshot has
         assert (downstream / LOCK_FILE).read_bytes() == before
 
@@ -792,7 +815,7 @@ class TestReadingAndWriting:
         (work / LOCK_FILE).write_text(
             '{"schema": "chartbook/lock/v9", "root": "x", "records": []}', encoding="utf-8", newline="\n"
         )
-        with pytest.raises(LockError, match="reads 'chartbook/lock/v1'"):
+        with pytest.raises(LockError, match="reads 'chartbook/lock/v2'"):
             lock.read_lock(work)
 
     def test_write_lock_leaves_an_identical_file_alone(self, work):
@@ -874,7 +897,7 @@ class TestStoreRoots:
 
     def test_a_note_that_cannot_be_read_stops_everything(self, store, work):
         store.add_root(work / LOCK_FILE, [HELLO])
-        (note,) = (store.root / "roots").glob("*.json")
+        (note,) = (store.root / "_chartbook" / "roots").glob("*.json")
         note.write_text("not json", encoding="utf-8", newline="\n")
         with pytest.raises(StoreError, match="Cannot read"):
             store.roots()
@@ -1028,7 +1051,7 @@ class TestCommands:
         return FolderStore(work / "store")
 
     def _run(self, *args, **kwargs):
-        if args and args[0] in ("pin", "update"):
+        if args and args[0] == "pin":
             # What the other pipeline's owner does first
             project = Path(args[args.index("--project-dir") + 1]) if "--project-dir" in args else Path.cwd()
             snapshot_dependencies(project)
@@ -1058,7 +1081,7 @@ class TestCommands:
         )
         assert "  changed upstream: acme/rates:treasury" in result.output
         assert "chartbook.lock is unchanged." in result.output
-        assert "1 pinned asset(s) have changed upstream. `chartbook update` moves the pins." in (
+        assert "1 pinned asset(s) have changed upstream. `chartbook pin --update` moves the pins." in (
             result.output
         )
 
@@ -1066,7 +1089,7 @@ class TestCommands:
         self._run("pin")
         _replace(rates / "_data" / "treasury.parquet", b"new numbers")
         now = hashing.hash_file(rates / "_data" / "treasury.parquet").content_hash
-        result = self._run("update", "rates")
+        result = self._run("pin", "--update", "rates")
         assert result.exit_code == 0, result.output
         assert "acme/rates: 1 moved, 2 already pinned, 1 not built" in result.output
         # Found by a new user: 64 digits a line, where the docs show the start of each
@@ -1077,7 +1100,7 @@ class TestCommands:
         assert now in (downstream / LOCK_FILE).read_text(encoding="utf-8")
 
     def test_update_of_something_that_is_not_a_dependency(self, here):
-        result = self._run("update", "nope")
+        result = self._run("pin", "--update", "nope")
         assert result.exit_code == 1
         assert result.output.startswith("Error: Pipeline 'nope' not found.")
 
@@ -1111,31 +1134,38 @@ class TestCommands:
     @pytest.fixture
     def garbage(self, here, downstream, rates, monkeypatch):
         """A store with one object that an update left behind, an hour old."""
-        _pin_then_update(downstream, rates, lambda: self._run("pin"), lambda: self._run("update"))
+        _pin_then_update(downstream, rates, lambda: self._run("pin"), lambda: self._run("pin", "--update"))
         _age(here, monkeypatch)
         return here
 
     def test_gc_dry_run_removes_nothing(self, garbage, downstream):
         result = self._run("store", "gc", "--dry-run")
         assert result.exit_code == 0, result.output
-        assert result.output.splitlines() == [
+        said = result.output.splitlines()
+        assert said[:3] == [
             "Kept: 3 object(s), named by 1 lockfile(s)",
             f"  {downstream / LOCK_FILE}",
-            "Would remove 1 object(s), 5 bytes, that nothing names:",
+            "Would remove 1 snapshot(s) a pin made from a repository and 1 object(s) that nothing names, 33 bytes:",
+        ]
+        # The folder the earlier pin kept them in is named, as any snapshot that goes is
+        assert ", which a pin made " in said[3] and said[3].endswith(": no lockfile pins what it alone holds")
+        assert said[4:] == [
             f"  {HELLO}  5 bytes",
+            # With that folder: its own copies of the files the newer pin holds too
+            "  and the removed snapshots' own copies of files a kept snapshot has too  28 bytes",
         ]
         assert garbage.has(HELLO)
 
     def test_gc_asks_first(self, garbage):
         result = self._run("store", "gc", input="n\n")
         assert result.exit_code == 0, result.output
-        assert "Would remove 1 object(s), 5 bytes, that nothing names." in result.output
+        assert "Would remove 1 snapshot(s) a pin made from a repository and 1 object(s) that nothing names, 33 bytes:" in result.output
         assert "Remove them? [y/N]" in result.output
         assert "Nothing was removed." in result.output
         assert garbage.has(HELLO)
 
         result = self._run("store", "gc", input="y\n")
-        assert "Removed 0 snapshot(s) and 1 object(s), 5 bytes." in result.output
+        assert "Moved 0 snapshot(s), 1 snapshot(s) a pin made from a repository and 1 object(s), 33 bytes, to the store's trash for 30 days: `chartbook store gc --undo` puts them back." in result.output
         assert not garbage.has(HELLO)
 
     def test_gc_with_no_answer_removes_nothing(self, garbage):
@@ -1147,12 +1177,12 @@ class TestCommands:
         result = self._run("store", "gc", "--yes")
         assert result.exit_code == 0, result.output
         assert "Remove them?" not in result.output
-        assert "Removed 0 snapshot(s) and 1 object(s), 5 bytes." in result.output
+        assert "Moved 0 snapshot(s), 1 snapshot(s) a pin made from a repository and 1 object(s), 33 bytes, to the store's trash for 30 days: `chartbook store gc --undo` puts them back." in result.output
         assert not garbage.has(HELLO)
         assert "Nothing to remove." in self._run("store", "gc").output
 
     def test_gc_says_what_it_spared_for_being_new(self, here, downstream, rates):
-        _pin_then_update(downstream, rates, lambda: self._run("pin"), lambda: self._run("update"))
+        _pin_then_update(downstream, rates, lambda: self._run("pin"), lambda: self._run("pin", "--update"))
         result = self._run("store", "gc", "--yes")
         assert "Kept: 1 object(s) nothing names, stored in the last hour" in result.output
         assert "Nothing to remove." in result.output
@@ -1166,7 +1196,7 @@ class TestCommands:
 
         result = self._run("store", "gc", "--yes", "--forget-missing")
         assert f"  {downstream / LOCK_FILE}  (not found; forgotten)" in result.output
-        assert "Removed 0 snapshot(s) and 3 object(s)" in result.output
+        assert "Moved 0 snapshot(s), 1 snapshot(s) a pin made from a repository and 3 object(s)" in result.output
         assert list(garbage.hashes()) == [] and garbage.roots() == []
 
     def test_gc_stops_at_a_lockfile_it_cannot_read(self, garbage, downstream):
@@ -1179,8 +1209,8 @@ class TestCommands:
 
     def test_there_is_no_pinning_from_a_folder(self, here, downstream):
         """Decided 2026-10-16: a lockfile never records a read of another pipeline's working folder."""
-        for command in ("pin", "update"):
-            result = CliRunner().invoke(main, [command, "--from-folder"])
+        for command in (["pin"], ["pin", "--update"]):
+            result = CliRunner().invoke(main, [*command, "--from-folder"])
             # Click words it "No such option: --from-folder" or "No such option '--from-folder'", by version
             assert result.exit_code == 2 and re.search(r"No such option:? '?--from-folder", result.output)
         with pytest.raises(TypeError, match="from_folder"):

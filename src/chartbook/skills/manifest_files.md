@@ -19,6 +19,10 @@ uv sync
 
 - All project metadata lives in a single `[project]` table. **Every key is
   optional** with a sensible default — there are no required project fields.
+- Two names of one kind may not differ only in letter case (`[dataframes.Rates]`
+  beside `[dataframes.rates]`; charts, notebooks, notes, models, files alike):
+  the loader and `chartbook snapshot` refuse the pair, since macOS and Windows
+  would keep the two as one file and one page. Rename one.
 - There is **no format version key**. (Legacy v1 files — recognizable by a
   top-level `config` section — are rejected by the loader with a pointer to
   the migration script. Never write the old v1 section names or prefixed
@@ -56,10 +60,10 @@ All keys are optional:
 | `favicon` | string (path) | bundled default asset |
 | `os_compatibility` | array of strings | `[]` |
 | `build` | string (multi-line allowed); the same as `[scripts] build` | `""` |
-| `requires_chartbook` | a version specifier, as a pip requirement has it after the name (`">=0.5.0"`); every command that acts on the manifest stops first, saying how to install a ChartBook that meets it; a bare version, or the name with it, is refused with the specifier to write | `""` (any) |
+| `requires_chartbook` | a version specifier, as a pip requirement has it after the name (`">=0.5.0"`); every command that acts on the manifest stops first, saying how to install a ChartBook that meets it; a bare version, or the name with it, is refused with the specifier to write. `chartbook pin` and `pin --update` raise it in place (`">=0.5.0"` to `">=0.6.0"`) when they leave a `chartbook.lock` an earlier ChartBook cannot read, and say so: commit both files (`chartbook run` writes no manifest, and says that `chartbook pin` does) | `""` (any) |
 | `site_dir` | string (path) | `"./docs_src/site/"` when that directory exists, else disabled |
 | `enable_data_download` | bool | `false` |
-| `writer` | `"sphinx"` or `"mkdocs"`: the site tool (MkDocs needs `pip install chartbook[mkdocs]`) | `"sphinx"` |
+| `writer` | `"sphinx"`, `"mkdocs"` or `"react"`: the site tool (MkDocs needs `pip install chartbook[mkdocs]`; `"react"` needs nothing more) | `"sphinx"` |
 | `scratch` | string (path inside the pipeline): where `data.scratch()` puts throwaway files; refused inside, holding, or where a glob reaches, a declared asset | `"./_data/_scratch"` |
 
 ### Scripts
@@ -212,7 +216,7 @@ says which repository when more than one claims the ID). `path` is a directory
 holding that pipeline's `chartbook.toml`, for two pipelines in one repository.
 `git` is a repository URL, optionally with `rev`. Never `path` and `git` both.
 
-- `chartbook check` reports a `path` that is missing, has no `chartbook.toml`, is
+- `chartbook run --check` reports a `path` that is missing, has no `chartbook.toml`, is
   a catalog, or is the pipeline itself, and a model whose `trained_on` names a
   dataframe the dependency does not declare.
 - `index.json` lists them under `dependencies` in the pipeline's record.
@@ -221,11 +225,12 @@ holding that pipeline's `chartbook.toml`, for two pipelines in one repository.
   not, the manifest does not load, and the error shows the line to add.
 - A `path` dependency is read through **snapshots**, never through its folder
   (people and agents work on different pipelines at the same time, and a folder
-  may be half-way through a change). In the OTHER pipeline, its owner runs
-  `chartbook run --snapshot` (build, then snapshot; or `chartbook snapshot`
-  alone after a build): everything in that folder must be committed, and its
-  built assets are copied to the store, labelled with the commit. It is made on
-  purpose, not by every build. A snapshot never contains anything from `.env`,
+  may be half-way through a change). In the OTHER pipeline, its owner builds
+  (`chartbook run`), commits, and runs `chartbook snapshot`: everything in that
+  folder must be committed, `chartbook.lock` too, and its built assets are
+  copied to the store, labelled with the commit. It is made on purpose, not by
+  every build. (`chartbook run --snapshot` is the build and the snapshot in one command.)
+  A snapshot never contains anything from `.env`,
   so a setting that changes results (a data window, a cutoff date) lives in a
   committed file, never in `.env`: two people with different `.env` files who
   build the same commit must get the same bytes.
@@ -233,10 +238,10 @@ holding that pipeline's `chartbook.toml`, for two pipelines in one repository.
   commit its folder is on, else at the nearest earlier commit that has one) and
   writes the content hashes and the commit to `chartbook.lock`, which is
   committed. With no snapshot it fails and says so. It never moves an existing
-  pin; `chartbook update [dep...]` does, to the newest snapshot. A rebuild with
+  pin; `chartbook pin --update [dep...]` does, to the newest snapshot. A rebuild with
   no new snapshot is not seen at all.
 - To see a change in a pipeline you are changing too: commit it, run
-  `chartbook snapshot` there, then `chartbook update` here. A lockfile never
+  `chartbook snapshot` there, then `chartbook pin --update` here. A lockfile never
   records a read of a working folder. For local development, `chartbook link ID FOLDER` makes
   reads follow an explicit working copy and warn that pins are not in use.
   Snapshots refuse links; CI and `--frozen` ignore them.
@@ -245,21 +250,22 @@ holding that pipeline's `chartbook.toml`, for two pipelines in one repository.
   or `chartbook path fed_yield_curve:treasury_rates` from a shell. It never
   resolves to the other pipeline's working directory, and is read-only. An asset of
   several files (a Hive folder, a glob, a model that is a folder) has no one path there,
-  since the store keeps each file once: `data.files(...)`, `assets.files(...)` and
+  since a store may keep each file once (a bucket, a store ChartBook 0.5 laid out):
+  `data.files(...)`, `assets.files(...)` and
   `chartbook path REF --files` list the files where they are kept, `data.load`/`data.sql`
   read them, and `assets.gathered(...)` lays them out in a temporary folder for a loader.
 - A `git` dependency (`{ git = "https://…", rev = "v1.2" }`; `rev` optional) is
   cloned by `chartbook pin` into `~/.chartbook/git/` and pinned like a directory.
   It has ONLY what its repository commits: git-ignored, built data is "not built".
-  The lockfile records the commit; `chartbook update` re-fetches and follows a branch.
+  The lockfile records the commit; `chartbook pin --update` re-fetches and follows a branch.
   A catalog cannot have this table.
 - `chartbook run` pins whatever has no pin yet and then runs THIS pipeline's
-  `build`. It never moves a pin (`chartbook update` does). It NEVER builds in a
+  `build`. It never moves a pin (`chartbook pin --update` does). It NEVER builds in a
   `path` dependency's folder: that folder is somebody's work, and is its owner's
   to build (run `chartbook run` there). It builds a `git` dependency once per
   commit, in a clean writable copy of its checkout (`~/.chartbook/git/work/`),
   so its built data can be pinned; `chartbook run --force` builds it again.
-  To move a git dependency to a newer commit: `chartbook update`, then
+  To move a git dependency to a newer commit: `chartbook pin --update`, then
   `chartbook run` (update lets go of data built at the old commit).
 
 A minimal — but complete and valid — pipeline manifest:
@@ -295,13 +301,13 @@ and spaces, however the remote is written (`https://`, `ssh://`,
 `user@host:path`); write references in lowercase too (`acme/rates`, not
 `Acme/rates`). A clone of a folder on disk (a path remote) takes its own
 folder's name. An SSH host alias (`git@github.com-work:acme/rates.git`) gives
-the same ID and counts as another repository's address. `repo_url` comes before the remote, and `chartbook check` warns
+the same ID and counts as another repository's address. `repo_url` comes before the remote, and `chartbook run --check` warns
 when the two name different repositories. Adding a remote to a pipeline that
 had none changes its ID (`first_pipeline` becomes `testorg/first_pipeline`),
-and its snapshots are made under the new one; `chartbook pin`/`update` say
+and its snapshots are made under the new one; `chartbook pin`/`pin --update` say
 when a dependency named by the old ID has newer snapshots of the same
 repository under another, and name the entry to write
-(`"first_pipeline" = { id = "testorg/first_pipeline" }`); `chartbook check`
+(`"first_pipeline" = { id = "testorg/first_pipeline" }`); `chartbook run --check`
 warns when a catalog key or such a dependency no longer matches what the
 folder calls itself. Two checkouts of one repository (a worktree, a second
 clone) are one pipeline: a catalog lists it once. Set `[project] id` to pin
@@ -340,7 +346,7 @@ name = "Company Analytics Catalog"
 url = "~/data/chartbook"
 
 [stores.team]
-url = "s3://team-data/chartbook"
+url = "~/team-drive/chartbook"
 pipelines = ["acme/rates"]
 
 [stores.shared]
@@ -358,7 +364,7 @@ The first store is the default destination. `pipelines` routes writes, including
 
 `[pipelines."ID"]` accepts only `disabled` and `repository`. There are no member globs or working-folder entries. A pipeline enters by snapshot; a store enters with `chartbook store add NAME URL`. Use `catalog migrate` for the old format. Diagnostics compare snapshots' indexes against the catalog policy.
 
-For local development, `chartbook.links.toml` in a consumer explicitly maps upstream IDs to working folders. Reads warn, the build records link provenance, and snapshots refuse until the file is removed. Frozen runs and CI ignore it. Never commit it.
+For local development, `chartbook.links.toml` in a consumer explicitly maps upstream IDs to working folders. Reads warn, the build records link provenance, and snapshots refuse until the file is removed and the build has made its files again without it (delete what the linked build made first: doit leaves a file that is there as it is). Frozen runs and CI ignore it. Never commit it.
 
 ## Required Fields
 
@@ -494,8 +500,8 @@ Its address is `file/<name>` (another pipeline's: `<dep>:file/<name>`).
 files, sorted; `assets.index("file/x")` a LazyFrame of them (`path`,
 `size_bytes`, `sha256`, and a column per `key=value` folder). Both work for a
 dataframe of many parts too. `chartbook path file/x --files` prints the
-files. `chartbook check` fails when the path matches no file (not with
-`--skip-outputs`).
+files. `chartbook run` fails when its build leaves the path matching no file;
+`chartbook run --check` lists it as `not built yet`, which is no problem there.
 
 ## Site Directory (Custom Pages)
 

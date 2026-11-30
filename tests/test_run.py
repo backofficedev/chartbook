@@ -18,7 +18,7 @@ import pytest
 import tomli_w
 from click.testing import CliRunner
 
-from chartbook import index, lock, run, snapshot
+from chartbook import config, index, lock, run, snapshot
 from chartbook.cli import main
 from chartbook.gitcache import GitCache, forget_built, is_built, mark_built
 from chartbook.manifest import load_manifest, read_scripts
@@ -458,7 +458,7 @@ class TestPinning:
         # So there is no snapshot to pin, and the reader is not built
         assert pinned[0].count("no_snapshot") == 1
         assert report.failed.id == "reader"
-        assert report.reason == "what it depends on could not be pinned"
+        assert report.reason == run.NOT_IN_STORE
         assert not (reader / "_output").exists()
 
     def test_a_build_that_is_not_declared_ready_cannot_be_pinned(self, reader, work):
@@ -467,7 +467,10 @@ class TestPinning:
         assert (work / "upstream" / "_data" / "x.parquet").exists()
         report = run.run(reader, echo=_quiet)
         assert report.failed.id == "reader"
-        assert report.reason == "what it depends on could not be pinned"
+        assert report.reason == run.NOT_IN_STORE
+        # Its files are there, and a snapshot is all it lacks: the list says to make one, not to build again
+        (line,) = report.not_in_store.wanted
+        assert line.built and line.folder == work / "upstream"
 
     def test_what_a_pipeline_depends_on_is_pinned_before_it_is_built(self, reader, work):
         """So that its code can read it: here, with `chartbook path upstream:x`."""
@@ -515,7 +518,7 @@ class TestPinning:
         assert (reader / lock.LOCK_FILE).read_bytes() == before
         assert pinned[0].count("stale") == 1
 
-        # `chartbook update` is what moves it
+        # `chartbook pin --update` is what moves it
         lock.update(reader)
         run.run(reader, echo=_quiet)
         assert (reader / "_output" / "read.txt").read_text(encoding="utf-8") != first
@@ -627,7 +630,7 @@ class TestRunThenSnapshot:
         assert report.reason == (
             "its build left changes that are not committed, so no snapshot was made"
         )
-        assert "upstream: its build changed files that are committed:" in said
+        assert "upstream: its build left files that are not committed:" in said
         assert "   M upstream/x.parquet" in said
         assert snapshot.newest_for(directory)[0] is None
 
@@ -656,13 +659,19 @@ class TestRunThenSnapshot:
         monkeypatch.chdir(work / "upstream")
         result = CliRunner().invoke(main, ["run", "--snapshot"])
         assert result.exit_code == 0, result.output
+        from chartbook.cli import _format_bytes
+
+        (record,) = default_store().records()
+        files = [file for asset in record.assets for file in asset.files]
         assert result.output.splitlines() == [
             "upstream: build",
             f"upstream at {commit[:7]}: 1 asset(s) in the store",
-            "Snapshot made. A pipeline that depends on this one gets it with "
-            "`chartbook update`.",
-            "Stores: default",
+            # The first snapshot of a pipeline is complete: every file its record lists, and their size
+            f"Snapshot made: {len(files)} files, {_format_bytes(sum(file.size_bytes for file in files))}.",
+            "A pipeline that depends on this one gets it with `chartbook pin --update`.",
             "Ran build in 1 pipeline(s).",
+            f"Made {config.get_global_catalog_path()}: a catalog over your store at {config.get_store_url()}.",
+            "`chartbook catalog build` renders its site, and `chartbook catalog open` opens it.",
         ]
         result = CliRunner().invoke(main, ["run", "--snapshot", "--no-gc-reminder"])
         assert result.exit_code == 0, result.output
@@ -934,7 +943,7 @@ class TestGitDependencies:
         assert cache.find_work(str(repository), second) is None
         assert (downstream / "_output" / "read.txt").read_text(encoding="utf-8") == "built-by-its-build\n"
 
-        # `chartbook update` moves to the new commit. What was built at the
+        # `chartbook pin --update` moves to the new commit. What was built at the
         # old one is let go: it did not come from the commit now named.
         moved = lock.update(downstream)
         statuses = {e.asset.split(":")[1]: e.status for e in moved.events if e.asset}
@@ -962,7 +971,7 @@ class TestGitDependencies:
         (repository / "data" / "committed.parquet").write_bytes(b"hello again")
         _git(repository, "commit", "--quiet", "-am", "New data")
         monkeypatch.chdir(downstream)
-        result = CliRunner().invoke(main, ["update"])
+        result = CliRunner().invoke(main, ["pin", "--update"])
         assert result.exit_code == 0, result.output
         lines = result.output.splitlines()
         assert "acme/upstream: 1 moved, 1 let go" in lines
@@ -1019,6 +1028,22 @@ class TestGitDependencies:
         assert missing.missing.startswith("could not fetch https://localhost:1/x.git: ")
         assert "s3cret" not in missing.missing
         assert itself.id == "top"
+
+    def test_a_pinned_commit_no_branch_leads_to_still_gets_a_working_copy(
+        self, downstream, repository, work, cache
+    ):
+        """A pin names a commit. Fetching branches does not bring one no branch or tag leads to."""
+        first = _git(repository, "rev-parse", "HEAD")
+        (repository / "data" / "committed.parquet").write_bytes(b"later")
+        _git(repository, "add", "-A")
+        _git(repository, "commit", "--quiet", "-m", "later")
+        lock.pin(downstream, git_cache=cache)
+        _git(repository, "reset", "--quiet", "--hard", first)
+        fresh = GitCache(work / "fresh")
+        git_step, itself = plan(downstream, git_cache=fresh)
+        assert git_step.source == "git" and git_step.directory is not None and git_step.missing == ""
+        assert (git_step.directory / "data" / "committed.parquet").read_bytes() == b"later"
+        assert itself.id == "downstream"
 
 
 @posix
@@ -1080,7 +1105,7 @@ class TestCommand:
         second = self._run()
         assert "upstream: 1 changed upstream since it was pinned" in second.output
         assert "chartbook.lock is unchanged." in second.output
-        assert "1 pinned asset(s) have changed upstream. `chartbook update` moves the pins." in (
+        assert "1 pinned asset(s) have changed upstream. `chartbook pin --update` moves the pins." in (
             second.output
         )
         assert (work / "upstream_runs.log").read_text(encoding="utf-8").split() == ["ran", "ran"]
@@ -1100,14 +1125,29 @@ class TestCommand:
     ):
         commit = _git(work, "rev-parse", "HEAD")
         monkeypatch.chdir(reader)
+        import shlex
+
+        from chartbook.store import default_store
+
+        def typed(path) -> str:
+            """A word of a command, as this system's shells take it."""
+            return f'"{path}"' if os.name == "nt" else shlex.quote(str(path))
+
         result = self._run()
-        assert result.exit_code == 1
-        assert (
-            f"upstream: cannot be pinned: it has no snapshot at or before {commit[:7]}, "
-            f"the commit its folder is on. In ../upstream: commit, then run "
-            f"`chartbook snapshot`"
-        ) in result.output.splitlines()
-        assert "Error: reader: what it depends on could not be pinned." in result.output
+        assert result.exit_code == 1 and commit
+        # The list of what is not in the store (tests/test_not_in_your_store.py), in the pin's place
+        assert result.output.splitlines()[2:] == [
+            f"reader cannot be built yet: 1 pipeline it reads is not in the store at {default_store()}.",
+            "Build it first, with the commands below, one at a time. They end with a snapshot, which is what this one reads.",
+            "",
+            f"1. upstream    {os.path.join('..', 'upstream')} (a folder on this machine)",
+            f"     chartbook run --snapshot --project-dir {typed(work / 'upstream')}",
+            "",
+            "Then here again:",
+            f"     chartbook run --project-dir {typed(reader)}",
+            f"Or `chartbook run --upstream --project-dir {typed(reader)}`, which builds and snapshots this folder itself.",
+            "Where a store is shared, nothing has to be built: point CHARTBOOK_STORE at the one that has it, or wait for its sync to finish.",
+        ]
         assert not (work / "upstream_runs.log").exists()
 
     def test_force_is_passed_on(self, work, monkeypatch):

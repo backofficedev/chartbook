@@ -1,0 +1,234 @@
+import { Link } from "@tanstack/react-router";
+import { Check, ChevronRight, Copy } from "lucide-react";
+import { useState, type ReactNode } from "react";
+import { linkOf, pipelineColor, pipelineOf, type Rec } from "../data";
+
+export const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(" ");
+
+export function RecLink({ r, className, children }: { r: Rec; className?: string; children?: ReactNode }) {
+  const l = linkOf(r);
+  return (
+    <Link to={l.to as any} params={l.params as any} className={className}>
+      {children ?? r.name}
+    </Link>
+  );
+}
+
+export function Tag({ children }: { children: ReactNode }) {
+  return (
+    <span className="inline-flex items-center rounded-full border border-line bg-surface px-2.5 py-0.5 text-[12px] font-medium text-ink-2">
+      {children}
+    </span>
+  );
+}
+
+export function Badge({ tone = "neutral", icon, children }: { tone?: "neutral" | "good" | "warn" | "accent"; icon?: ReactNode; children: ReactNode }) {
+  const tones = {
+    neutral: "bg-surface-2 text-ink-2 border-line",
+    good: "bg-good-soft text-good border-transparent",
+    warn: "bg-warn-soft text-warn border-transparent",
+    accent: "bg-accent-soft text-accent-ink border-transparent",
+  };
+  return (
+    <span className={cx("inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[11.5px] font-medium", tones[tone])}>
+      {icon}
+      {children}
+    </span>
+  );
+}
+
+export function PipelineChip({ r }: { r: Rec }) {
+  const p = pipelineOf(r);
+  if (!p) return null;
+  return (
+    <RecLink r={p} className="inline-flex items-center gap-1.5 text-[12.5px] font-medium text-ink-2 hover:text-ink">
+      <span className="size-2 rounded-full" style={{ background: pipelineColor(p.id) }} />
+      {p.name}
+    </RecLink>
+  );
+}
+
+export function Card({ className, children }: { className?: string; children: ReactNode }) {
+  return <div className={cx("rounded-xl border border-line bg-surface shadow-card", className)}>{children}</div>;
+}
+
+export function SectionTitle({ children, aside, id }: { children: ReactNode; aside?: ReactNode; id?: string }) {
+  return (
+    <div id={id} className="mb-3 flex items-baseline justify-between gap-4 scroll-mt-20">
+      <h2 className="text-[13px] font-semibold uppercase tracking-[0.08em] text-ink-3">{children}</h2>
+      {aside && <div className="text-[13px] text-ink-3">{aside}</div>}
+    </div>
+  );
+}
+
+export function Stat({ label, value, sub }: { label: string; value: ReactNode; sub?: ReactNode }) {
+  return (
+    <div className="min-w-0">
+      <div className="text-[12px] font-medium text-ink-3">{label}</div>
+      <div className="tnum mt-1 truncate text-[22px] font-semibold tracking-tight text-ink">{value}</div>
+      {sub && <div className="tnum mt-0.5 truncate text-[12px] text-ink-3">{sub}</div>}
+    </div>
+  );
+}
+
+export function KV({ rows }: { rows: [string, ReactNode][] }) {
+  return (
+    <dl className="divide-y divide-line text-[13.5px]">
+      {rows
+        .filter(([, v]) => v != null && v !== "" && !(Array.isArray(v) && !v.length))
+        .map(([k, v]) => (
+          <div key={k} className="grid grid-cols-[minmax(110px,38%)_1fr] gap-3 py-2.5">
+            <dt className="text-ink-3">{k}</dt>
+            <dd className="min-w-0 break-words text-ink">{v}</dd>
+          </div>
+        ))}
+    </dl>
+  );
+}
+
+export function Crumbs({ items }: { items: { label: string; to?: string; params?: any }[] }) {
+  return (
+    <nav className="mb-5 flex flex-wrap items-center gap-1 text-[13px] text-ink-3">
+      {items.map((it, i) => (
+        <span key={i} className="flex items-center gap-1">
+          {i > 0 && <ChevronRight className="size-3.5 opacity-60" />}
+          {it.to ? (
+            <Link to={it.to as any} params={it.params} className="hover:text-ink">
+              {it.label}
+            </Link>
+          ) : (
+            <span className="text-ink-2">{it.label}</span>
+          )}
+        </span>
+      ))}
+    </nav>
+  );
+}
+
+export function PageHeader({ eyebrow, title, description, children, aside }: { eyebrow?: ReactNode; title: ReactNode; description?: ReactNode; children?: ReactNode; aside?: ReactNode }) {
+  return (
+    <header className="mb-10 flex flex-col gap-6 md:flex-row md:items-end md:justify-between">
+      <div className="min-w-0 max-w-3xl">
+        {eyebrow && <div className="mb-3 flex flex-wrap items-center gap-3">{eyebrow}</div>}
+        <h1 className="title-serif text-[34px] leading-[1.1] text-ink md:text-[42px]">{title}</h1>
+        {description && <p className="mt-3 text-[16.5px] leading-relaxed text-ink-2">{description}</p>}
+        {children && <div className="mt-4 flex flex-wrap items-center gap-2">{children}</div>}
+      </div>
+      {aside && <div className="shrink-0">{aside}</div>}
+    </header>
+  );
+}
+
+export function Tabs<T extends string>({ tabs, value, onChange }: { tabs: { id: T; label: string; count?: number }[]; value: T; onChange: (t: T) => void }) {
+  return (
+    <div className="mb-6 flex gap-1 overflow-x-auto border-b border-line scrollbar-thin" role="tablist">
+      {tabs.map((t) => (
+        <button
+          key={t.id}
+          role="tab"
+          aria-selected={value === t.id}
+          onClick={() => onChange(t.id)}
+          className={cx(
+            "relative -mb-px whitespace-nowrap px-3 pb-2.5 pt-1 text-[14px] font-medium transition-colors",
+            value === t.id ? "text-ink" : "text-ink-3 hover:text-ink-2",
+          )}
+        >
+          {t.label}
+          {t.count != null && <span className="tnum ml-1.5 text-[12px] text-ink-3">{t.count}</span>}
+          {value === t.id && <span className="absolute inset-x-2 bottom-0 h-[2px] rounded-full bg-ink" />}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function CopyButton({ text, className }: { text: string; className?: string }) {
+  const [done, setDone] = useState(false);
+  return (
+    <button
+      aria-label="Copy"
+      onClick={() => {
+        navigator.clipboard?.writeText(text);
+        setDone(true);
+        setTimeout(() => setDone(false), 1400);
+      }}
+      className={cx("rounded-md p-1.5 text-ink-3 transition hover:bg-surface-3 hover:text-ink", className)}
+    >
+      {done ? <Check className="size-3.5 text-good" /> : <Copy className="size-3.5" />}
+    </button>
+  );
+}
+
+// ---- code -----------------------------------------------------------------
+
+const PY_KW = /\b(import|from|as|def|return|if|else|elif|for|in|while|with|class|try|except|finally|lambda|and|or|not|is|None|True|False|pass|yield|raise|global|assert)\b/;
+
+/** A small highlighter for Python, shell and TOML: enough to read, nothing to load. */
+export function highlight(code: string, lang = "python"): ReactNode[] {
+  const rules: [RegExp, string][] =
+    lang === "toml"
+      ? [
+          [/#[^\n]*/, "c"],
+          [/"(?:[^"\\\n]|\\.)*"|'[^'\n]*'/, "s"],
+          [/^\s*\[[^\]\n]+\]/m, "k"],
+          [/\b\d+(?:\.\d+)?\b|\btrue\b|\bfalse\b/, "n"],
+          [/^[\w."-]+(?=\s*=)/m, "f"],
+        ]
+      : lang === "bash" || lang === "shell" || lang === "sh"
+        ? [
+            [/#[^\n]*/, "c"],
+            [/"(?:[^"\\\n]|\\.)*"|'[^'\n]*'/, "s"],
+            [/(?<=^|\n|\$ )[\w.-]+/, "f"],
+            [/\s--?[\w-]+/, "k"],
+          ]
+        : [
+            [/#[^\n]*/, "c"],
+            [/"""[\s\S]*?"""|'''[\s\S]*?'''|[rfb]?"(?:[^"\\\n]|\\.)*"|[rfb]?'(?:[^'\\\n]|\\.)*'/, "s"],
+            [PY_KW, "k"],
+            [/\b\d+(?:\.\d+)?(?:e-?\d+)?\b/, "n"],
+            [/\b[A-Za-z_]\w*(?=\()/, "f"],
+          ];
+  const out: ReactNode[] = [];
+  let rest = code;
+  let n = 0;
+  while (rest) {
+    let best: { i: number; len: number; cls: string } | null = null;
+    for (const [re, cls] of rules) {
+      const m = re.exec(rest);
+      if (m && m[0].length && (!best || m.index < best.i)) best = { i: m.index, len: m[0].length, cls };
+    }
+    if (!best) {
+      out.push(rest);
+      break;
+    }
+    if (best.i) out.push(rest.slice(0, best.i));
+    out.push(
+      <span key={n++} className={`tok-${best.cls}`}>
+        {rest.slice(best.i, best.i + best.len)}
+      </span>,
+    );
+    rest = rest.slice(best.i + best.len);
+  }
+  return out;
+}
+
+export function CodeBlock({ code, lang = "python", title, className }: { code: string; lang?: string; title?: string; className?: string }) {
+  return (
+    <div className={cx("group relative overflow-hidden rounded-lg border border-line bg-surface-2", className)}>
+      {title && (
+        <div className="flex items-center justify-between border-b border-line px-3.5 py-1.5 text-[12px] font-medium text-ink-3">
+          <span>{title}</span>
+          <CopyButton text={code} />
+        </div>
+      )}
+      {!title && <CopyButton text={code} className="absolute right-1.5 top-1.5 opacity-0 group-hover:opacity-100 focus:opacity-100" />}
+      <pre className="overflow-x-auto px-4 py-3 font-mono text-[12.5px] leading-[1.65] text-ink scrollbar-thin">
+        <code>{highlight(code.replace(/\n$/, ""), lang)}</code>
+      </pre>
+    </div>
+  );
+}
+
+export function Empty({ children }: { children: ReactNode }) {
+  return <div className="rounded-xl border border-dashed border-line-strong px-6 py-10 text-center text-[14px] text-ink-3">{children}</div>;
+}

@@ -543,8 +543,9 @@ def _by_location(inside) -> dict:
 def _kept_apart(sources, inside) -> list:
     """The store's files as ``(where it is, its path inside the asset)``, when where they are does not say their keys; else empty.
 
-    The store keeps each file once, by its bytes: a partition's file can sit
-    at another partition's path, of the same bytes (polars drops the key's
+    A store may keep each file once, by its bytes (a bucket does, and a
+    store that ChartBook 0.5 laid out): a partition's file can then sit at
+    another partition's path, of the same bytes (polars drops the key's
     column when it writes, so two partitions can be one file), and an S3
     store's copy here is named by its hash. A reader that takes a Hive key
     from where a file is would then take the wrong one, or none, and would
@@ -553,12 +554,69 @@ def _kept_apart(sources, inside) -> list:
     """
     if not inside or not isinstance(sources, list):
         return []
+    from chartbook.resolve import NOT_TABLES
+
     opened = set(sources)
-    pairs = [(str(location), relative) for relative, location in sorted(inside.items()) if str(location) in opened]
+    pairs = [
+        (str(location), relative)
+        for relative, location in sorted(inside.items())
+        if str(location) in opened
+        and _visible(relative.split("/"))
+        and not relative.lower().endswith(NOT_TABLES)
+    ]
     whole = len({location for location, _ in pairs}) == len(pairs) and all(
         Path(location).parts[-len(Path(relative).parts):] == Path(relative).parts for location, relative in pairs
     )
     return [] if whole else pairs
+
+
+def _coerced_key_values(kind, values: list, written: list[str], target) -> list:
+    """A Hive key's values cast to the file's own column type *target*, preserving written text for strings and categories and avoiding Polars Utf8->Boolean/Time/Datetime(tz) pitfalls."""
+    from urllib.parse import unquote
+
+    if target == kind:
+        return list(values)
+    text = [None if value == "__HIVE_DEFAULT_PARTITION__" else unquote(value) for value in written]
+    if target == pl.String:
+        return text
+    if isinstance(target, (pl.Categorical, pl.Enum)):
+        return pl.Series(text, dtype=pl.String).cast(target, strict=False).to_list()
+    if target == pl.Boolean:
+        if kind != pl.String:
+            return pl.Series(values, dtype=kind).cast(pl.Boolean, strict=False).to_list()
+        # The same words a JSON lines cast takes (:data:`_BOOLEANS`), whatever their capitals.
+        # "yes" and "t" are true. A word that is not one of them is null, and is not false.
+        return [None if item is None else _BOOLEANS.get(item.strip().lower()) for item in text]
+    if target == pl.Time:
+        if kind != pl.String:
+            return pl.Series(values, dtype=kind).cast(pl.Time, strict=False).to_list()
+        return pl.Series(text, dtype=pl.String).str.to_time(strict=False).to_list()
+    if target == pl.Date:
+        if isinstance(kind, (pl.Date, pl.Datetime)):
+            return pl.Series(values, dtype=kind).cast(pl.Date, strict=False).to_list()
+        return pl.Series(text, dtype=pl.String).str.to_date(strict=False).to_list()
+    if isinstance(target, pl.Datetime):
+        if isinstance(kind, pl.Date):
+            return pl.Series(values, dtype=kind).cast(target, strict=False).to_list()
+        if isinstance(kind, pl.Datetime):
+            s = pl.Series(values, dtype=kind)
+            if kind.time_zone and not target.time_zone:
+                s = s.dt.replace_time_zone(None)
+            elif not kind.time_zone and target.time_zone:
+                s = s.dt.replace_time_zone(target.time_zone)
+            elif kind.time_zone and target.time_zone and kind.time_zone != target.time_zone:
+                s = s.dt.convert_time_zone(target.time_zone)
+            return s.cast(target, strict=False).to_list()
+        return pl.Series(text, dtype=pl.String).str.to_datetime(
+            time_unit=target.time_unit, time_zone=target.time_zone, strict=False,
+        ).to_list()
+    try:
+        series = pl.Series(values, dtype=kind).cast(target, strict=False)
+        if series.null_count() <= sum(item is None for item in values):
+            return series.to_list()
+    except pl.exceptions.PolarsError:
+        pass
+    return pl.Series(text, dtype=pl.String).cast(target, strict=False).to_list()
 
 
 def _keys_of_pairs(pairs: list, own: Optional[Mapping] = None) -> dict:
@@ -568,19 +626,12 @@ def _keys_of_pairs(pairs: list, own: Optional[Mapping] = None) -> dict:
     schema) is of the column's type, as in polars' Hive read: its value as
     written, cast to it.
     """
-    from urllib.parse import unquote
-
     relatives = [relative for _, relative in pairs]
-    keys = _partitions(relatives, Path("."), {relative: relative for relative in relatives})
-    found = {}
-    for key, (kind, values) in keys.items():
-        if own is not None and key in own:
-            written = [dict(_keys_of(Path(relative).parent))[key] for relative in relatives]
-            text = [None if value == "__HIVE_DEFAULT_PARTITION__" else unquote(value) for value in written]
-            found[key] = (own[key], pl.Series(text, dtype=pl.String).cast(own[key], strict=False).to_list())
-        else:
-            found[key] = (kind, [values[relative] for relative in relatives])
-    return found
+    keys = _partitions(relatives, Path("."), {relative: relative for relative in relatives}, own=own)
+    return {
+        key: (kind, [values[relative] for relative in relatives])
+        for key, (kind, values) in keys.items()
+    }
 
 
 def _joined_to_keys(scan, pairs: list):
@@ -656,7 +707,32 @@ def _valued_with(files, folder: Path, characters: str, by_file: Optional[dict] =
     return any(character in value for parent in parents for _, value in _keys_of(parent) for character in characters)
 
 
-def _partitions(files: list[str], folder: Path, by_file: Optional[dict] = None) -> dict:
+def _agreed(files: list[str], folder: Path, by_file: Optional[dict] = None) -> tuple:
+    """The Hive keys every file of a folder names, and where each file sits.
+
+    The keys are those the first file's path names, in that order. Folders
+    that name different keys (``a=1/b=x/`` beside ``a=2/``), or the same key
+    twice, have none, as polars reads none of them.
+
+    :returns: ``(keys, {file: its folders}, {folders: [(key, value as written)]})``;
+        three empties when there is no key.
+    """
+    if not files:
+        return [], {}, {}
+    relative = {file: _below(file, folder, by_file) for file in files}
+    named = {parent: _keys_of(parent) for parent in set(relative.values())}
+    keys = [key for key, _ in named[relative[files[0]]]]
+    if not keys or len(set(keys)) < len(keys) or any(sorted(key for key, _ in each) != sorted(keys) for each in named.values()):
+        return [], {}, {}
+    return keys, relative, named
+
+
+def _key_names(files: list[str], folder: Path, by_file: Optional[dict] = None) -> list:
+    """The Hive key names of a folder's files (:func:`_agreed`); none when the files do not share them."""
+    return _agreed(files, folder, by_file)[0]
+
+
+def _partitions(files: list[str], folder: Path, by_file: Optional[dict] = None, own: Optional[Mapping] = None) -> dict:
     """The Hive keys of a folder's files, from the folders below it and none above: ``year`` of ``year=2024/a.parquet``.
 
     The keys are those every folder below names, once each, in the order
@@ -669,45 +745,94 @@ def _partitions(files: list[str], folder: Path, by_file: Optional[dict] = None) 
     one it is handed (``007`` is 7, ``k=`` null, a time with an offset in
     UTC, a number past Int64 an Int128). That is one file a value, and not
     one a folder: twenty years of months are 32 files, not 240.
-    A key polars cannot read, a time of day, or takes for no key, a value
-    with a ``*``, is text, and its column is kept.
+    A key polars takes for no key, a value with a ``*``, is text, and its
+    column is kept. So is a key of times of day (``k=10:00:00/``,
+    ``k=10:00/``), under every polars: polars up to 2.1 took one for a
+    type it then could not make, and polars 2.2 reads it as a time
+    (:func:`_key_values`).
 
     :param by_file: Each file's path inside its asset, for files the store
         keeps in several folders (:func:`_by_location`).
+    :param own: Optional schema mapping of the files' own columns; when a
+        key is also in *own*, its type and values are coerced to ``own[key]``.
     :returns: ``{key: (polars type, {file: value})}``; empty when there is no key.
     :raises RuntimeError: If no scratch file can be written (:func:`_scratch`).
     """
-    relative = {file: _below(file, folder, by_file) for file in files}
-    named = {parent: _keys_of(parent) for parent in set(relative.values())}
-    keys = [key for key, _ in named[relative[files[0]]]] if files else []
-    if not keys or len(set(keys)) < len(keys) or any(sorted(key for key, _ in each) != sorted(keys) for each in named.values()):
+    keys, relative, named = _agreed(files, folder, by_file)
+    if not keys:
         return {}
     with _scratch() as scratch:
         read = {
             key: _key_values(key, sorted({dict(each)[key] for each in named.values()}), Path(scratch) / str(i))
             for i, key in enumerate(keys)
         }
-    return {
-        key: (kind, {file: values[dict(named[parent])[key]] for file, parent in relative.items()})
-        for key, (kind, values) in read.items()
-    }
+    found = {}
+    for key, (kind, values) in read.items():
+        if own is not None and key in own and own[key] != kind:
+            written = list(values.keys())
+            coerced = _coerced_key_values(kind, [values[w] for w in written], written, own[key])
+            values = dict(zip(written, coerced))
+            kind = own[key]
+        found[key] = (kind, {file: values[dict(named[parent])[key]] for file, parent in relative.items()})
+    return found
 
 
 def _key_values(key: str, values: list[str], scratch: Path) -> tuple:
-    """A Hive key's type, and what each of its values as written is, as polars reads them (:func:`_partitions`)."""
+    """A Hive key's type, and what each of its values as written is, as polars reads them (:func:`_partitions`).
+
+    But for times of day, which are text whatever polars makes of them.
+    Polars up to 2.1 failed on such a key, and ChartBook read it as text;
+    polars 2.2 reads it as a time. A table's rows are hashed as they are
+    read (:mod:`chartbook.rowhash`), and a time is no text there: left to
+    polars, the same folder would have one rows hash on one machine and
+    another on the next, by the polars each has, and a pin's rows made on
+    one would be met by no build on the other. So the type such a key had
+    when rows were first hashed is the one it keeps.
+    """
+    import errno
+    from urllib.parse import unquote
+
+    def as_text() -> tuple:
+        # Text, as polars reads a key's value it is told is text: unescaped, and Hive's null
+        return pl.String, {value: None if value == "__HIVE_DEFAULT_PARTITION__" else unquote(value) for value in values}
+
+    bad_chars = set('<>:"|?*') if os.name == "nt" else {"*"}
+    for value in values:
+        part = f"{key}={value}"
+        if any(ch in bad_chars for ch in part) or len(part.encode("utf-8")) > 255:
+            return as_text()
     for i, value in enumerate(values):
         # A folder each, so that two values are not one folder on a disk that ignores case
-        _written(pl.DataFrame({_FILE: [value]}), scratch / str(i) / f"{key}={value}" / "part.parquet")
+        try:
+            _written(pl.DataFrame({_FILE: [value]}), scratch / str(i) / f"{key}={value}" / "part.parquet")
+        except RuntimeError as error:
+            cause = error.__cause__
+            if isinstance(cause, OSError) and (
+                cause.errno in (errno.EINVAL, errno.ENAMETOOLONG)
+                or getattr(cause, "winerror", None) in (123, 206)
+            ):
+                return as_text()
+            raise
     try:
         read = pl.scan_parquet(scratch, hive_partitioning=True).collect()
     except READ_ERRORS:
         read = None
-    if read is not None and key in read.columns and read.height == len(values):
+    if read is not None and key in read.columns and read.height == len(values) and read.schema[key] != pl.Time:
         return read.schema[key], dict(zip(read[_FILE], read[key]))
-    # Text, as polars reads a key's value it is told is text: unescaped, and Hive's null
-    from urllib.parse import unquote
+    return as_text()
 
-    return pl.String, {value: None if value == "__HIVE_DEFAULT_PARTITION__" else unquote(value) for value in values}
+
+def _a_key_is_a_time(schema, files, folder: Path, by_file: Optional[dict] = None) -> bool:
+    """Whether polars' own Hive read of a folder's files gives one of the folder's keys as a time of day: *schema* is that read's, and *files* gives the files where a key has to be told from a file's column.
+
+    Such a key is text (:func:`_key_values`), and polars' own read cannot
+    be told so for one key alone: the folder is then read with its keys
+    put on by each row's file (:func:`_by_file`), as it was when polars
+    failed on such a key.
+    """
+    if not any(kind == pl.Time for kind in schema.values()):
+        return False  # nearly every folder: no file is listed for it
+    return any(schema.get(key) == pl.Time for key in _key_names(files() if callable(files) else files, folder, by_file))
 
 
 #: How a folder's keys are read, said when they cannot be (:func:`_scratch`).
@@ -772,14 +897,14 @@ def _hive(scan, files: list[str], folder: Path, by_file: Optional[dict] = None):
     after the file's columns and in place of one of a key's name, as
     polars' own read puts them. A filter on them then opens every file,
     which is the price of a ``key=value`` above a folder; and of a folder
-    polars' own Hive read fails on, or passes a key of over (``tag=a*``)
-    (:func:`_by_file`).
+    polars' own Hive read fails on, passes a key of over (``tag=a*``), or
+    reads a key of as a time of day, which is text (:func:`_by_file`).
     """
     if not _keys_above(files, folder, by_file) and not _valued_with(files, folder, "*", by_file):
         frame = _scan_files(scan, files, hive_partitioning=True)
         try:
-            frame.collect_schema()
-            return frame
+            if not _a_key_is_a_time(frame.collect_schema(), files, folder, by_file):
+                return frame
         except READ_ERRORS:
             pass
     return _by_file(scan, files, folder, by_file)
@@ -791,20 +916,21 @@ def _by_file(scan, files: list[str], folder: Path, by_file: Optional[dict] = Non
     Also for a folder polars' Hive read fails on, as it does when a key is
     a file's column too with values a glob would read (``tag=[draft]`` and
     ``tag=a*``, as polars itself writes them with ``partition_by``), or a
-    key's values are times of day.
+    key's values are times of day, which polars up to 2.1 fails on and
+    polars 2.2 reads as times, and which are text (:func:`_key_values`).
     """
     import inspect
 
-    keys = _partitions(files, folder, by_file)
+    takes = inspect.signature(scan).parameters
+    first = _scan_files(scan, files[:1], hive_partitioning=False).collect_schema() if "schema" in takes and files else None
+    keys = _partitions(files, folder, by_file, own=first)
     if not keys:
         return _scan_files(scan, files, hive_partitioning=False)
     given = {}
-    takes = inspect.signature(scan).parameters
-    if "schema" in takes:
+    if first is not None:
         # A file's own column of a key's name is the key's, so one file may
         # have it and another not, as in polars' own Hive read: each is in
         # the schema, and is never read
-        first = _scan_files(scan, files[:1], hive_partitioning=False).collect_schema()
         given["schema"] = {**first, **{key: kind for key, (kind, _) in keys.items() if key not in first}}
         if "missing_columns" in takes:
             # Which polars 1 looks for in every file, read or not: a column a file has not is nulls
@@ -862,17 +988,30 @@ def _scan(read: Reading, sources, folder: Optional[Path], by_file: Optional[dict
         if isinstance(sources, list) and folder is not None:
             return _hive(pl.scan_parquet, sources, folder, by_file)
         if isinstance(sources, list):
-            return _scan_files(pl.scan_parquet, sources, hive_partitioning=True)
-        # A file, a glob, or a folder handed whole: as parquet always was
-        frame = pl.scan_parquet(_pattern(sources) if is_glob_pattern(sources) and not os.path.exists(sources) else sources, hive_partitioning=True)
-        if folder is not None:
-            try:
-                frame.collect_schema()
-            except READ_ERRORS:
-                from chartbook.utils import directory_tables
+            # A file whose name a glob would read: itself, and a key=value above it is no column
+            return _scan_files(pl.scan_parquet, sources, hive_partitioning=False)
+        if isinstance(sources, str) and is_glob_pattern(sources) and not os.path.exists(sources):
+            # Keys below the glob's own root, and none above it, as a folder's are
+            matched = _files(sources)
+            if matched:
+                from chartbook import hashing
 
-                return _by_file(pl.scan_parquet, [str(file) for file in directory_tables(folder)], folder)
-        return frame
+                return _hive(pl.scan_parquet, matched, hashing.split_glob(sources)[0])
+        if folder is not None:
+            # A folder handed whole: polars' keys start below it
+            from chartbook.utils import directory_tables
+
+            frame = pl.scan_parquet(sources, hive_partitioning=True)
+            tables = lambda: [str(file) for file in directory_tables(folder)]  # noqa: E731 - listed only where they are asked for
+            try:
+                # A key of times of day is text, which polars' own read of the folder does not give (_hive)
+                if not _a_key_is_a_time(frame.collect_schema(), tables, folder):
+                    return frame
+            except READ_ERRORS:
+                pass
+            return _by_file(pl.scan_parquet, tables(), folder)
+        # A file. Its path gives no Hive column: DuckDB's default would take a key=value above it.
+        return pl.scan_parquet(sources, hive_partitioning=False)
     if read.format == "ipc":
         # A glob's or a folder's keys, below it, as DuckDB is given them
         # (arrow_dataset); a file's path gives none
@@ -919,22 +1058,32 @@ def _csv(read: Reading, sources, named=None) -> tuple:
         sources = _pattern(sources)
     polars_names = pl.scan_csv(sources, **{**options, "infer_schema_length": 0}).collect_schema().names()
     if options.get("has_header", True):
-        names = [name if name != "" else f"column_{i}" for i, name in enumerate(polars_names, start=1)]
+        used = {name for name in polars_names if name != ""}
+        names = []
+        for i, name in enumerate(polars_names, start=1):
+            if name != "":
+                names.append(name)
+            else:
+                k = i
+                while f"column_{k}" in used:
+                    k += 1
+                chosen = f"column_{k}"
+                used.add(chosen)
+                names.append(chosen)
     else:
         names = [f"column_{i}" for i in range(1, len(polars_names) + 1)]
     named = dict(zip(names, polars_names))
     # True or false is read as text and then as one of the words DuckDB
-    # takes for one (yes, t, 1...), where polars would take true and false alone
-    truths = [named.get(column, column) for column, kind in overrides.items() if kind == pl.Boolean]
+    # takes for one (yes, t, 1...), whatever the capitals and the spaces
+    # around them. A word that is not one of them is null, and is not false.
+    truths = [named[column] for column, kind in overrides.items() if kind == pl.Boolean and column in named]
     if overrides:
         options["schema_overrides"] = {
             named.get(column, column): pl.String if kind == pl.Boolean else kind for column, kind in overrides.items()
         }
     frame = pl.scan_csv(sources, **options)
     if truths:
-        frame = frame.with_columns(
-            pl.col(column).str.to_lowercase().replace_strict(_BOOLEANS, return_dtype=pl.Boolean) for column in truths
-        )
+        frame = frame.with_columns(_as_boolean(_this_column(column)).alias(column) for column in truths)
     return frame, (polars_names, names)
 
 
@@ -1027,11 +1176,34 @@ def scan(
     return frame
 
 
-#: The words a cast of text to Boolean takes, whatever their capitals.
+#: The words a cast of text to Boolean takes, whatever their capitals and the spaces around them.
 _BOOLEANS = {
     "true": True, "false": False, "t": True, "f": False, "yes": True, "no": False,
     "y": True, "n": False, "1": True, "0": False,
 }
+
+
+def _this_column(name: str):
+    """The column of this name.
+
+    ``pl.col`` reads a name that starts with ``^`` and ends with ``$`` as a
+    regular expression, so a column named ``^b$`` would be read as ``b``.
+    Escaping it as ``^\\^b\\$$`` matches only the literal name in both
+    Polars 1.33 and Polars 2.x (``cs.by_name`` still treats ``^...$`` as a
+    regex on Polars 1.33).
+    """
+    if name == "*" or (len(name) >= 2 and name.startswith("^") and name.endswith("$")):
+        return pl.col("^" + re.escape(name) + "$")
+    return pl.col(name)
+
+
+def _as_boolean(value):
+    """Text as true or false: trimmed, one of :data:`_BOOLEANS`, and null where the word is not one of them.
+
+    The same words in a CSV file, a JSON lines file and a Hive key. A word
+    that is not one of them is null, and is not false.
+    """
+    return value.str.strip_chars().str.to_lowercase().replace_strict(_BOOLEANS, default=None, return_dtype=pl.Boolean)
 
 
 def _cast(frame, schema, overrides: dict, shown: str, path):
@@ -1042,12 +1214,13 @@ def _cast(frame, schema, overrides: dict, shown: str, path):
     otherwise than polars' do. Text is trimmed; a number in it is read
     whole or refused; a date is ``YYYY-MM-DD``, as both engines write one,
     and not a guess between day and month; a time with a date is ISO 8601,
-    an offset made UTC; true or false is one of :data:`_BOOLEANS`. A struct
-    or a list is no one type, and is refused.
+    an offset made UTC; true or false is one of :data:`_BOOLEANS`, and a word
+    that is not one of them is null. A struct or a list is no one type, and
+    is refused.
     """
     given = []
     for column, kind in overrides.items():
-        value, was = pl.col(column), schema[column]
+        value, was = _this_column(column), schema[column]
         if was.is_nested():
             raise UnreadableTableError(
                 path,
@@ -1064,7 +1237,7 @@ def _cast(frame, schema, overrides: dict, shown: str, path):
             elif kind == pl.Time:
                 value = value.str.to_time()
             elif kind == pl.Boolean:
-                value = value.str.to_lowercase().replace_strict(_BOOLEANS, return_dtype=pl.Boolean)
+                value = _as_boolean(value)
             else:
                 value = value.cast(kind)
         else:
@@ -1086,33 +1259,63 @@ def scan_location(location, where: Optional[str] = None):
     )
 
 
+def _pandas_of(frame):
+    """A scan collected as pandas.
+
+    A 128-bit integer, which a Hive key past 64 bits is, has no pandas type.
+    It is text, so its digits survive: ``99999999999999999999`` is that, and
+    not a number pandas cannot hold.
+    """
+    collected = frame.collect()
+    wide_kinds = tuple(kind for kind in (getattr(pl, "Int128", None), getattr(pl, "UInt128", None)) if kind is not None)
+    wide = [name for name, kind in collected.schema.items() if kind in wide_kinds]
+    if wide:
+        collected = collected.with_columns(_this_column(name).cast(pl.String) for name in wide)
+    return collected.to_pandas()
+
+
 def to_pandas(location, where: Optional[str] = None):
     """A file location as a pandas DataFrame.
 
-    A parquet file or folder is read as pandas reads one, with a folder's
-    Hive keys, from below it, as categories, and the folder as the parts
-    :func:`scan` reads of it. Everything else, a glob among them, is read as
-    :func:`scan` reads it and collected.
+    A parquet folder is the rows :func:`scan` reads of it. Its Hive keys,
+    from below it, are categories, which is how pandas reads a folder, and
+    they are the values the scan gives them: a key the part file also stores
+    (what ``partition_by`` writes) is that column, and a key that is only a
+    folder name is a boolean, a date or a time when the scan reads it so.
+    PyArrow's dictionary Hive types are not used. They will not merge with a
+    key the part also stores, and they leave a key that is only a folder
+    name as text. A glob, and the files a store keeps in several folders,
+    are collected from :func:`scan`. A parquet file is read as pandas reads
+    one, which keeps an index.
     """
     frame = scan_location(location, where)  # says now if it cannot be read
     read = reading_of(location, where)
     if read.format != "parquet":
-        return frame.collect().to_pandas()
+        return _pandas_of(frame)
     inside = getattr(location, "inside", None)
     sources, folder = _sources(Path(location.path), read, location.files, location.listed, inside)
     if isinstance(sources, str) and is_glob_pattern(sources):
-        return frame.collect().to_pandas()
+        return _pandas_of(frame)
     if isinstance(sources, list) and inside:
         # Files the store keeps in several folders have no one base for pyarrow to read keys below
-        return frame.collect().to_pandas()
-    if isinstance(sources, list) and folder is not None:
-        import pyarrow.dataset as ds
+        return _pandas_of(frame)
+    if folder is not None:
+        if isinstance(sources, list):
+            files = sources
+        else:
+            from chartbook.utils import directory_tables
 
-        # As pandas reads a folder: hive partitions as categories
-        partitioning = ds.HivePartitioning.discover(infer_dictionary=True)
-        # Each path with `/`, as pyarrow writes a file's and not the folder it is told keys start below
-        posix = [Path(source).as_posix() for source in sources]
-        return ds.dataset(posix, format="parquet", partitioning=partitioning, partition_base_dir=Path(folder).as_posix()).to_table().to_pandas()
+            files = [str(file) for file in directory_tables(folder)]
+        keys = _key_names(files, folder)
+        # A folder with keys, or one read as its parts: the scan's rows. A
+        # folder of files and nothing else, with no key, stays pandas' own
+        # read, which keeps an index the scan would leave as a column.
+        if keys or isinstance(sources, list):
+            collected = _pandas_of(frame)
+            for key in keys:
+                if key in collected.columns:
+                    collected[key] = collected[key].astype("category")
+            return collected
     import pandas as pd
 
     return pd.read_parquet(location.path)
@@ -1175,9 +1378,13 @@ def _duckdb_type(kind) -> str:
         zone = getattr(kind, "time_zone", None)
         unit = getattr(kind, "time_unit", "us")
         return "TIMESTAMPTZ" if zone else {"ns": "TIMESTAMP_NS", "ms": "TIMESTAMP_MS"}.get(unit, "TIMESTAMP")
+    if isinstance(kind, pl.Decimal) or kind == pl.Decimal:
+        precision = getattr(kind, "precision", None) or 38
+        scale = getattr(kind, "scale", 0) or 0
+        return f"DECIMAL({precision}, {scale})"
     names = {
         "Int8": "TINYINT", "Int16": "SMALLINT", "Int32": "INTEGER", "Int64": "BIGINT", "Int128": "HUGEINT",
-        "UInt8": "UTINYINT", "UInt16": "USMALLINT", "UInt32": "UINTEGER", "UInt64": "UBIGINT",
+        "UInt8": "UTINYINT", "UInt16": "USMALLINT", "UInt32": "UINTEGER", "UInt64": "UBIGINT", "UInt128": "UHUGEINT",
         "Float32": "FLOAT", "Float64": "DOUBLE", "Boolean": "BOOLEAN", "Date": "DATE", "Time": "TIME",
     }
     return names.get(kind.base_type().__name__, "VARCHAR")
@@ -1204,15 +1411,21 @@ def _folder_sql(tables: list[str], folder: Path, by_file: Optional[dict] = None)
     With no ``key=value`` in the folder's own path, DuckDB reads its keys
     itself, keeping its partition pruning, and is told the types polars
     gives them (``hive_types``), which it would infer otherwise (``007`` is
-    text to it). With one above, DuckDB would take that key for a column and
-    give a key above and below the folder the value above, in every row; so
-    it reads the files with no keys, and is given each file's. So too with a
+    text to it). Where polars cannot take those keys (a folder value that is
+    not of the column's type, such as ``year=oops`` beside a part that stores
+    ``year``), DuckDB would raise on the raw folder name, and the scan would
+    put null. Nor does polars' own read give a key of times of day as the
+    text it is (:func:`_key_values`). SQL is then given each file's value, as it is when a key sits
+    above the folder: DuckDB would take that key for a column and give a key
+    above and below the folder the value above, in every row. So too with a
     ``?`` or a ``\\`` in a key's value, which DuckDB refuses or cuts short
     (``tag=q?``, ``tag=a\\b`` read as ``a``).
     """
     from chartbook.backends import quote_literal
 
-    if not _keys_above(tables, folder, by_file) and not _valued_with(tables, folder, "?\\", by_file):
+    # True once the raw folder names cannot be handed to DuckDB's own Hive read
+    explicit = _keys_above(tables, folder, by_file) or _valued_with(tables, folder, "?\\", by_file)
+    if not explicit:
         # The keys every file's path has below the folder, of polars' types
         named = [{key for key, _ in _keys_of(_below(file, folder, by_file))} for file in tables]
         hive = {}
@@ -1221,23 +1434,28 @@ def _folder_sql(tables: list[str], folder: Path, by_file: Optional[dict] = None)
             if not _valued_with(tables, folder, "*", by_file):
                 try:
                     hive = pl.scan_parquet(tables, hive_partitioning=True, glob=False).collect_schema()
+                    # A key of times of day is text (_key_values): DuckDB told polars' type of it would read times
+                    explicit = _a_key_is_a_time(hive, tables, folder, by_file)
                 except READ_ERRORS:
-                    pass
-            if not hive:
+                    explicit = True
+            if not explicit and not hive:
                 # Polars cannot read these files with their keys (a key that
                 # is a file's column too, say, or a time of day): its types
                 # of the keys alone, text where it has none
-                hive = {key: kind for key, (kind, _) in _partitions(tables, folder, by_file).items()}
-        keys = {key: kind for key, kind in hive.items() if all(key in each for each in named)}
-        if not keys:
-            return f"read_parquet({_listed(tables)}, hive_partitioning = false)"
-        types = ", ".join(f"{quote_literal(key)}: {quote_literal(_duckdb_type(kind))}" for key, kind in keys.items())
-        return f"read_parquet({_listed(tables)}, hive_partitioning = true, hive_types = {{{types}}})"
-    keys = _partitions(tables, folder, by_file)
+                first = pl.scan_parquet(tables[0], hive_partitioning=False, glob=False).collect_schema()
+                hive = {key: kind for key, (kind, _) in _partitions(tables, folder, by_file, own=first).items()}
+        if not explicit:
+            keys = {key: kind for key, kind in hive.items() if all(key in each for each in named)}
+            if not keys:
+                return f"read_parquet({_listed(tables)}, hive_partitioning = false)"
+            types = ", ".join(f"{quote_literal(key)}: {quote_literal(_duckdb_type(kind))}" for key, kind in keys.items())
+            return f"read_parquet({_listed(tables)}, hive_partitioning = true, hive_types = {{{types}}})"
+    first = pl.scan_parquet(tables[0], hive_partitioning=False, glob=False).collect_schema()
+    keys = _partitions(tables, folder, by_file, own=first)
     read_parquet = f"read_parquet({_listed(tables)}, hive_partitioning = false"
     if not keys:
         return read_parquet + ")"
-    own = set(pl.scan_parquet(tables[0], hive_partitioning=False, glob=False).collect_schema().names())
+    own = set(first.names())
     rows = ", ".join(
         "(" + ", ".join([quote_literal(Path(file).as_posix())] + [_literal(values[file], kind) for kind, values in keys.values()]) + ")"
         for file in tables
@@ -1330,10 +1548,25 @@ def sql(location) -> str:
                 return _joined_sql(kept_apart)
             return _folder_sql(tables, folder, _by_location(inside))
         if isinstance(sources, list):
-            return f"read_parquet({quote_literal(_escaped(path.as_posix()))})"  # a file named as a glob would be
+            # A file named as a glob would be. A key=value above it is no column.
+            quoted = quote_literal(_escaped(path.as_posix()))
+            if _above(path.parent):
+                return f"read_parquet({quoted}, hive_partitioning = false)"
+            return f"read_parquet({quoted})"
         if is_glob_pattern(sources):
+            from chartbook import hashing
+
+            prefix = hashing.split_glob(sources)[0]
+            matched = _files(sources)
+            # DuckDB takes a key=value above the glob for a column, and disagrees with polars on
+            # Hive types and mismatched keys. The keys below the glob's root, only, as _scan reads them.
+            if matched:
+                return _folder_sql(matched, prefix)
             return f"read_parquet({quote_literal(Path(_pattern(sources)).as_posix())}, hive_partitioning = true)"
-        return f"read_parquet({quote_literal(path.as_posix())})"
+        quoted = quote_literal(path.as_posix())
+        if _above(path.parent):
+            return f"read_parquet({quoted}, hive_partitioning = false)"
+        return f"read_parquet({quoted})"
     many = isinstance(sources, list) and folder is not None or isinstance(sources, str) and is_glob_pattern(sources)
     text = _listed(sources) if isinstance(sources, list) else quote_literal(Path(_pattern(sources) if is_glob_pattern(sources) else sources).as_posix())
     options = read.options
@@ -1363,15 +1596,26 @@ def sql(location) -> str:
     if names != polars_names or not options.get("has_header", True) or any("_duplicated_" in name for name in names):
         # The names as polars gives them, which DuckDB gives otherwise
         given.append("names = [" + ", ".join(quote_literal(name) for name in names) + "]")
-    overrides = {column: TYPES[_type(name)] for column, name in (options.get("schema_overrides") or {}).items()}
+    written = list((options.get("schema_overrides") or {}).items())
+    overrides = {column: TYPES[_type(name)] for column, name in written}
+    # Boolean is read as text and cast with the same words polars uses. DuckDB's
+    # own BOOLEAN refuses a space around a word and refuses a word it does not know.
+    booleans = [column for column, name in written if _type(name) == "Boolean"]
     if overrides:
-        given.append("types = {" + ", ".join(f"{quote_literal(c)}: {quote_literal(t)}" for c, t in overrides.items()) + "}")
+        typed = {column: "VARCHAR" if column in booleans else kind for column, kind in overrides.items()}
+        given.append("types = {" + ", ".join(f"{quote_literal(c)}: {quote_literal(t)}" for c, t in typed.items()) + "}")
     if "skip_lines" in options:
         given.append(f"skip = {options['skip_lines']}")
     if options.get("decimal_comma"):
         given.append("decimal_separator = ','")
     given.append("hive_partitioning = false")
-    return f"read_csv({text}, {', '.join(given)})"
+    read_csv = f"read_csv({text}, {', '.join(given)})"
+    if not booleans:
+        return read_csv
+    replaced = ", ".join(
+        f"try_cast(trim(lower({_identifier(column)})) as boolean) as {_identifier(column)}" for column in booleans
+    )
+    return f"(select * replace ({replaced}) from {read_csv})"
 
 
 def handed(location):
@@ -1402,8 +1646,10 @@ def handed_name(location) -> str:
     import json
 
     read = reading_of(location)
-    files = [str(file) for file in files_of(location.path, read, location.files, location.listed, getattr(location, "inside", None))]
-    said = json.dumps([read.format, read.options, sorted(files)], sort_keys=True, default=str)
+    inside = getattr(location, "inside", None)
+    files = [str(file) for file in files_of(location.path, read, location.files, location.listed, inside)]
+    inside_key = sorted((str(k), str(v)) for k, v in inside.items()) if inside else None
+    said = json.dumps([read.format, read.options, sorted(files), inside_key], sort_keys=True, default=str)
     return f"chartbook_{read.format}_" + hashlib.sha256(said.encode("utf-8")).hexdigest()[:16]
 
 
@@ -1443,10 +1689,12 @@ def arrow_dataset(location):
         schema = ds.dataset(found, format="ipc").schema
         plain = pa.schema([column.with_type(_plain(column.type)) for column in schema], metadata=schema.metadata)
         return ds.dataset(found, format="ipc", schema=plain)
+    if by_file and root is not None and _keys_above(found, Path(root), by_file):
+        return _arrow_kept_apart(location, [(file, by_file[file]) for file in found])
     # The keys of polars' types, as Arrow names them, text plain. A dataset
     # gives a key's value where a file has a column of its name too
     loaded = scan_location(location).collect_schema()
-    arrow = {key: _plain(pl.Series([], dtype=loaded[key]).to_arrow(compat_level=pl.CompatLevel.oldest()).type) for key in keys}
+    arrow = {key: _arrow_key_type(loaded[key]) for key in keys}
     # Each path with `/`, as pyarrow writes a file's and not the folder it is told keys start below
     found = [Path(file).as_posix() for file in found]
     given = {"partitioning": ds.partitioning(pa.schema(list(arrow.items())), flavor="hive")}
@@ -1468,7 +1716,7 @@ def _arrow_kept_apart(location, pairs: list):
 
     keys = _keys_of_pairs(pairs, _scan_files(pl.scan_ipc, [pairs[0][0]], hive_partitioning=False).collect_schema())
     loaded = scan_location(location).collect_schema()
-    arrow = {key: _plain(pl.Series([], dtype=loaded[key]).to_arrow(compat_level=pl.CompatLevel.oldest()).type) for key in keys}
+    arrow = {key: _arrow_key_type(loaded[key]) for key in keys}
     first = ds.dataset([Path(pairs[0][0]).as_posix()], format="ipc").schema
     fields = {column.name: column.with_type(_plain(column.type)) for column in first}
     fields.update((key, pa.field(key, kind)) for key, kind in arrow.items())
@@ -1479,13 +1727,30 @@ def _arrow_kept_apart(location, pairs: list):
         for key, (_, values) in keys.items():
             value = values[i]
             field = ds.field(key)
-            said = said & (field.is_null() if value is None else field == pa.scalar(value, type=arrow[key]))
+            if value is None:
+                said = said & field.is_null()
+            else:
+                scalar_val = str(value) if arrow[key] == pa.string() else value
+                said = said & (field == pa.scalar(scalar_val, type=arrow[key]))
         partitions.append(said)
     return ds.FileSystemDataset.from_paths(
         # Each path with `/`, as pyarrow writes a file's (arrow_dataset)
         [Path(location).as_posix() for location, _ in pairs], schema=plain, format=ds.IpcFileFormat(),
         filesystem=fs.LocalFileSystem(), partitions=partitions,
     )
+
+
+def _arrow_key_type(dtype):
+    """Arrow type for a Hive partition key; wide 128-bit Polars ints and dictionary/categorical types fall back to string."""
+    import pyarrow as pa
+
+    wide_kinds = tuple(k for k in (getattr(pl, "Int128", None), getattr(pl, "UInt128", None)) if k is not None)
+    if dtype in wide_kinds:
+        return pa.string()
+    kind = _plain(pl.Series([], dtype=dtype).to_arrow(compat_level=pl.CompatLevel.oldest()).type)
+    if pa.types.is_dictionary(kind) or pa.types.is_decimal(kind):
+        return pa.string()
+    return kind
 
 
 def _plain(kind):

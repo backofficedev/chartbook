@@ -1,6 +1,6 @@
 """The CI gate: metadata and path checks over a loaded manifest.
 
-``chartbook check`` runs everything here and exits nonzero when any problem
+``chartbook run --check`` runs everything here and exits nonzero when any problem
 is found. It looks at *metadata and paths* only — required fields under the
 active policy, the files a manifest points at, the pipelines it depends on,
 and license expiration dates. It never opens a data file; data-quality
@@ -24,8 +24,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Any, Optional, Union
 
-import tomli
-
+from chartbook import tomlfile
 from chartbook.conf_validation import OUTPUT_FILE_TYPES, built_nothing, validate_source_files
 from chartbook.diagnostics import DOCS_FIELDS, build_diagnostics
 from chartbook.identity import strip_url_credentials
@@ -43,6 +42,14 @@ from chartbook.utils import is_glob_pattern
 
 #: Default window, in days, inside which an unexpired license still fails.
 DEFAULT_WITHIN_DAYS = 30
+
+
+def _withdrawn(error: BaseException) -> None:
+    """A store this version does not open stops the command. Every other failure is the caller's to say."""
+    from chartbook.store import StoreNotAvailableError
+
+    if isinstance(error, StoreNotAvailableError):
+        raise error
 
 #: ``license_expiration`` values that mean "this license does not expire".
 #: Compared case-insensitively. Anything else must parse as a date.
@@ -79,18 +86,21 @@ def _kept(manifest: dict, missing) -> bool:
     return isinstance(entry, dict) and entry.get("keep") is True
 
 
-def not_built_hint(manifest: dict) -> str:
+def not_built_hint(manifest: dict, there: str = "") -> str:
     """What to run when :func:`check_paths` found a lone pipeline that has built nothing yet.
 
     `chartbook run` is named only when there is a build script for it to
     run, as `chartbook docs build` names it.
+
+    :param there: `` --project-dir FOLDER`` where the pipeline is not in the
+        folder the check was typed in (:func:`chartbook.run.in_its_folder`).
     """
     build = (
-        "`chartbook run` builds it"
+        f"`chartbook run{there}` builds it"
         if manifest["project"].get("build")
         else "build its outputs (it has no build script for `chartbook run` to run)"
     )
-    return f"Nothing is built yet: {build}, and the same check with --skip-outputs checks the rest without it."
+    return f"Nothing is built yet: {build}."
 
 
 @dataclass(frozen=True)
@@ -157,7 +167,7 @@ def read_policy(path: Union[str, Path]) -> tuple[dict, bool]:
 
     A file with no ``[policy]`` table resolves to the default lists, as
     :func:`load_policy` gives them; the second value says it had none, so
-    that ``chartbook check --policy`` on a catalog that sets no policy
+    that ``chartbook run --check --policy`` on a catalog that sets no policy
     gives none.
 
     :param path: A catalog ``catalog.toml`` or the directory holding one.
@@ -245,7 +255,7 @@ def check_required_fields(
 
 
 def check_paths(
-    manifest: dict, base_dir: Path, skip_outputs: bool = False
+    manifest: dict, base_dir: Path, skip_outputs: bool = False, not_built: Optional[list] = None
 ) -> list[Problem]:
     """Report every declared file that does not exist on disk.
 
@@ -253,19 +263,26 @@ def check_paths(
         or notebooks. These are what a pipeline builds, so a checkout that
         has not run it has none of them. Files kept in the repository are
         still checked: write-ups, notes, the README, the logo and favicon.
+    :param not_built: A list that each output that is not there is added
+        to, as a :class:`Problem` whose message begins :data:`NOT_BUILT_YET`,
+        and not reported: what ``chartbook run --check`` lists, and does not
+        count. The files kept in the repository are checked as ever.
     """
     problems = []
     missing_files = validate_source_files(manifest, base_dir)
+    gathered = not_built is not None
     # A lone pipeline that has built nothing yet (a project just made, a
     # fresh clone) lacks every output, which is not a mistake in its
     # manifest; told as `chartbook docs build` tells it
     unbuilt = (
         not skip_outputs
+        and not gathered
         and manifest["project"].get("type") == "pipeline"
         and built_nothing(manifest, missing_files)
     )
     for missing in missing_files:
-        if skip_outputs and missing.file_type in OUTPUT_FILE_TYPES:
+        output = missing.file_type in OUTPUT_FILE_TYPES
+        if output and skip_outputs and not gathered:
             continue
         if missing.file_type in ("logo", "favicon"):
             toml_file = Path(base_dir) / "chartbook.toml"
@@ -278,18 +295,48 @@ def check_paths(
             toml_file = _manifest_file(manifest, missing.pipeline_id, base_dir)
             table = f"{section}.{missing.item_id}"
 
-        if unbuilt:
+        try:
+            rel_missing = str(Path(missing.file_path).relative_to(toml_file.parent))
+        except ValueError:
+            rel_missing = str(missing.file_path)
+
+        if unbuilt or (output and gathered):
             message = f"{NOT_BUILT_YET}: {missing.file_path}"
-        elif is_glob_pattern(str(missing.file_path)):
+        elif is_glob_pattern(rel_missing):
             message = f"no files match {missing.file_path}"
-        elif missing.file_type == "file" and Path(missing.file_path).is_dir():
+        elif Path(missing.file_path).is_dir() and missing.file_type != "model_metrics":
+            # A directory of scores is not the scores file. Every other output directory is empty of files that count
             message = f"the folder holds no file: {missing.file_path}"
         else:
             message = f"file not found: {missing.file_path}"
         if field == "path" and missing.file_type in _FILE_TYPE_FIELDS and _kept(manifest, missing):
             # A costly output: the store may have it (docs_src/design/keep.md)
-            message += "; it is marked keep = true, and `chartbook restore` puts it back from the store"
-        problems.append(Problem(toml_file, table, field, message))
+            message += "; it is marked keep = true, and `chartbook restore` puts it back where the store has a version of it"
+        (not_built if output and gathered else problems).append(Problem(toml_file, table, field, message))
+
+    # A kept output where a `chartbook restore` was cut short, or is running now: the files there may not be all of
+    # it, and it is not on disk, as `chartbook run` and `chartbook snapshot` count it
+    if not skip_outputs or gathered:
+        from chartbook.hashing import cut_short
+        from chartbook.snapshot import cut_short_said
+
+        listed = {(missing.pipeline_id, _FILE_TYPE_FIELDS[missing.file_type][0], missing.item_id)
+                  for missing in missing_files if missing.file_type in _FILE_TYPE_FIELDS}
+        for pipeline_id in _working_pipeline_ids(manifest):
+            pipeline_manifest = get_pipeline_manifest(manifest, pipeline_id)
+            pipeline_dir = Path(pipeline_manifest.get("pipeline_base_dir", base_dir))
+            for section in ("dataframes", "models", "files", "charts", "notebooks"):
+                for item_id, entry in (pipeline_manifest.get(section) or {}).items():
+                    declared = entry.get("path") if isinstance(entry, dict) and entry.get("keep") is True else None
+                    if not isinstance(declared, str) or not declared.strip() or (pipeline_id, section, item_id) in listed:
+                        continue
+                    full_path = Path(os.path.normpath(pipeline_dir / declared))
+                    left = cut_short(full_path)
+                    if left is not None:
+                        (not_built if gathered else problems).append(Problem(
+                            _manifest_file(manifest, pipeline_id, base_dir), f"{section}.{item_id}", "path",
+                            (f"{NOT_BUILT_YET}: " if gathered else "") + cut_short_said(str(full_path), left),
+                        ))
 
     # A series' write-up. The build does not render these yet, so nothing
     # else notices when one is missing.
@@ -367,13 +414,54 @@ def check_glob_names(manifest: dict, base_dir: Path) -> list[Problem]:
     return problems
 
 
+def check_index_columns(manifest: dict, base_dir: Path, skip_outputs: bool = False) -> list[Problem]:
+    """Warn of a dataframe whose parquet file has the column pandas makes of an index, or a level of one, with no name.
+
+    pandas writes a frame's index into a parquet file, and one with no name
+    becomes the column ``__index_level_0__``. Where it holds row positions
+    left from an earlier step, they shift when a pull has more rows, and
+    the rows a pin of the dataframe names are then in no rebuild
+    (``docs_src/design/pins-and-rebuilds.md``, "The pandas index column").
+    It cannot be left out by its name: a frame indexed by date writes its
+    dates there. So this is a warning and no problem, with the two ways
+    out. A file that is not built, or cannot be read, is passed over:
+    other checks say that. So is every file when *skip_outputs* is set: a
+    check that is not to look at what a build writes opens none of it.
+    """
+    from chartbook import formats, rowhash
+
+    if skip_outputs:
+        return []
+    for pipeline_id, pipeline_dir in get_pipeline_dirs(manifest).items():
+        pipeline_manifest = get_pipeline_manifest(manifest, pipeline_id)
+        for name, entry in (pipeline_manifest.get("dataframes") or {}).items():
+            path = entry.get("path") if isinstance(entry, dict) else None
+            if not isinstance(path, str) or not path.strip():
+                continue
+            try:
+                reading = formats.declared(entry)
+                table = rowhash.Table(
+                    os.path.normpath(os.path.join(pipeline_dir, path)), reading.get("format"), reading.get("read_options")
+                )
+                found = rowhash.index_columns_of(table)
+            except Exception:  # noqa: BLE001 - whatever a file that is no table raises: said elsewhere
+                continue
+            if found:
+                warnings.warn(
+                    f"{pipeline_dir / 'chartbook.toml'}: [dataframes.{name}] path: {rowhash.index_column_said(found)}.",
+                    UserWarning,
+                    stacklevel=2,
+                )
+    return []
+
+
 #: A run of digits, or a date with ``-`` or ``_`` between its parts
 #: (``2026``, ``2026-10``, ``20261027``, ``2026_10``): what tells one file
 #: of a set from the others
 _NUMBER_OR_DATE = re.compile(r"[0-9]+(?:[-_][0-9]+)*")
 
 #: The sections and fields whose files belong to an asset already
-_DECLARING = ("dataframes", "charts", "notebooks", "notes", "models")
+_DECLARING = ("dataframes", "charts", "notebooks", "notes", "models", "files")
 _DECLARING_FIELDS = ("path", "docs_path", "metrics_path", "excel_path")
 
 
@@ -652,7 +740,7 @@ def _id_at(directory: Path) -> Optional[str]:
     try:
         from chartbook.identity import derive_pipeline_id
 
-        raw = tomli.loads((directory / "chartbook.toml").read_text(encoding="utf-8"))
+        raw = tomlfile.read(directory / "chartbook.toml")
         project = raw.get("project") or {}
         # A [project] that is not a table gives no ID: the manifest is broken there
         return derive_pipeline_id(project, directory) if isinstance(project, dict) else None
@@ -693,6 +781,40 @@ def _pinned_keys(pipeline_dir: Path) -> Optional[set[str]]:
     return {listed["id"] for listed in locked.dependencies if listed.get("id")}
 
 
+def _asks_for_too_little(pipeline_dir: Path, toml_file: Path) -> Optional[Problem]:
+    """A manifest whose ``requires_chartbook`` admits a ChartBook that cannot read the pipeline's lockfile; None where it does not.
+
+    A lockfile of this version (:data:`chartbook.lock.SCHEMA`) is read
+    by ChartBook :data:`chartbook.lock.SINCE` and later. An earlier one
+    says only which version it reads, unless the manifest tells it that it
+    is too old: then it says what to install. ``chartbook pin`` raises the
+    line when it writes such a lockfile; this is for one that was put back,
+    merged, or could not be written. A manifest without the key says
+    nothing of versions, and is not held to any; nor is one whose lockfile
+    git ignores, which reaches no one else.
+    """
+    from chartbook import lock
+
+    try:
+        locked = lock.read_lock(pipeline_dir)
+    except lock.LockError:
+        return None  # said already, by _pinned_keys
+    if locked is None or locked.read_as != lock.SCHEMA:
+        return None
+    found = lock.floor_wanted(pipeline_dir)
+    if found is None:
+        return None
+    text, was, now = found
+    # Only where `chartbook pin` can: a line it cannot rewrite in place, or a file it cannot write, is the user's
+    by_pin = "" if lock.cannot_be_raised(toml_file, text, now) else " (`chartbook pin` does)"
+    return Problem(
+        toml_file, "project", "requires_chartbook",
+        f'"{was}" admits a ChartBook that cannot read {lock.LOCK_FILE}, which is of a version that began with '
+        f'{lock.SINCE}: such a one says only which version it reads. Write "{now}"{by_pin}, and it '
+        f"is told to upgrade, and how",
+    )
+
+
 def _not_on_this_machine(pipeline_dir: Path, key: str, entry: dict, directory: Path) -> tuple[str, bool]:
     """What to say of a ``path`` dependency whose folder is not here, and whether the pipeline builds without it.
 
@@ -700,7 +822,7 @@ def _not_on_this_machine(pipeline_dir: Path, key: str, entry: dict, directory: P
     every pin whole (``chartbook run --frozen`` reads nothing else). The
     store is looked in only when it is a folder: a check uses no network,
     and with a bucket the lockfile is taken at its word, which ``chartbook
-    pin --frozen`` checks.
+    pin --check`` checks.
     """
     from chartbook import lock, snapshot
     from chartbook.config import without_credentials
@@ -710,15 +832,39 @@ def _not_on_this_machine(pipeline_dir: Path, key: str, entry: dict, directory: P
         locked = lock.read_lock(pipeline_dir)
     except lock.LockError:
         locked = None  # said already, by _pinned_keys
+    from chartbook import standins
+
+    from chartbook.multi_store import with_dependencies
+
     pinned = next((e for e in (locked.dependencies if locked else []) if e.get("id") == key), None)
     try:
-        store, unopened = default_store(), None
-    except (ValueError, StoreError) as error:  # a URL no store is made from
+        store, unopened = with_dependencies(pipeline_dir, default_store()), None
+    except (OSError, ValueError, StoreError) as error:  # a URL no store is made from
+        _withdrawn(error)
         store, unopened = None, error
-    folder = store if isinstance(store, FolderStore) else None
+    folder = store if standins.reads_here(store) else None
     advice = lock.name_it_by_its_id(key, pinned, lambda: snapshot.readable_snapshots(folder)[0] if folder else [])
     records = [r for r in locked.assets_of(key).values() if r.get("content_hash")] if pinned else []
-    if not records or lock._declared_elsewhere(pinned, lock._dependency_entry(key, entry)):
+    if pinned and locked.earlier and folder is not None:
+        # What a lockfile of an earlier version held of it, and still pins where it is written again
+        try:
+            records += list(
+                lock.still_pinned(locked.earlier_of(key), pinned, folder, lambda: snapshot.readable_snapshots(folder)[0]).values()
+            )
+        except (StoreError, OSError, ValueError, snapshot.SnapshotError) as error:
+            _withdrawn(error)
+    # A record kept of an earlier lockfile is a pin only where its bytes are (lock.still_pinned)
+    try:
+        records = [r for r in records if lock.in_lockfile(r) or folder is None or folder.has(r["content_hash"], lock.pinned_pipeline(pinned))]
+    except (StoreError, OSError, ValueError, snapshot.SnapshotError) as error:
+        _withdrawn(error)
+        return (
+            f"directory not found: {directory}, and the store cannot be read "
+            f"({without_credentials(str(error))}). {advice}",
+            False,
+        )
+    # Pinned, too, by the snapshot its entry names, with none of its assets in the lockfile
+    if not (records or lock.names_a_snapshot(pinned)) or lock._declared_elsewhere(pinned, lock._dependency_entry(key, entry)):
         return (
             f"directory not found: {directory}. Nothing of it is pinned from there, so nothing of it "
             f"can be read on this machine. {advice}",
@@ -731,8 +877,16 @@ def _not_on_this_machine(pipeline_dir: Path, key: str, entry: dict, directory: P
             False,
         )
     try:
-        whole = folder is None or all(folder.has(r["content_hash"]) and not lock._incomplete(folder, r) for r in records)
-    except (StoreError, OSError, ValueError) as error:  # a store that cannot be read, a half-synced store.json
+        whole = folder is None or all(folder.has(r["content_hash"], lock.pinned_pipeline(pinned)) and not lock._incomplete(folder, r, lock.pinned_pipeline(pinned)) for r in records)
+        if whole and folder is not None and not records:
+            # Pinned by its entry alone: what is read of it is read from a snapshot, as a read finds one
+            whole = bool(lock.read_from(pinned, snapshot.readable_snapshots(folder)[0]))
+        elif not whole:
+            # A snapshot of yours of the pinned commit that meets every pin stands in, as for `pin --check`
+            stood = lock.your_build(pinned, {r["id"]: r for r in records}, folder, lambda: snapshot.readable_snapshots(folder)[0])
+            whole = stood is not None and stood.stands_in
+    except (StoreError, OSError, ValueError, snapshot.SnapshotError) as error:  # a store that cannot be read, a half-synced store.json
+        _withdrawn(error)
         # What the system says names the store's path, which may carry a password (//user:pw@host)
         return (
             f"directory not found: {directory}, and the store cannot be read "
@@ -742,13 +896,13 @@ def _not_on_this_machine(pipeline_dir: Path, key: str, entry: dict, directory: P
     if not whole:
         return (
             f"directory not found: {directory}, and the store does not have all that the lockfile "
-            f"pins of it (`chartbook pin --frozen` says what). {advice}",
+            f"pins of it (`chartbook pin --check` says what). {advice}",
             False,
         )
     return (
         f"there is no folder at {directory} on this machine (another machine's folder, or one that has "
         f"moved). It is pinned from there, with its pins in the store, so this pipeline builds here "
-        f"(`chartbook run --frozen`), and only `chartbook update` needs the folder. {advice}",
+        f"(`chartbook run --frozen`), and only `chartbook pin --update` needs the folder. {advice}",
         True,
     )
 
@@ -772,7 +926,7 @@ def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
     yet, and ``chartbook pin`` (or ``chartbook run``) pins its newest
     snapshot, as the first read of it does. That is a warning and not a
     problem because a fresh clone is in that state on purpose, and
-    ``--frozen`` is the gate that fails on it.
+    ``pin --check`` and ``run --frozen`` are the gates that fail on it.
     """
     problems = []
     in_build = get_pipeline_dirs(manifest)
@@ -781,6 +935,9 @@ def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
         pipeline_manifest = get_pipeline_manifest(manifest, pipeline_id)
         toml_file = pipeline_dir / "chartbook.toml"
         pinned = _pinned_keys(pipeline_dir)
+        too_little = _asks_for_too_little(pipeline_dir, toml_file)
+        if too_little is not None:
+            problems.append(too_little)
         for key, entry in (pipeline_manifest.get("dependencies") or {}).items():
             table = _dependency_table(key)
             location = locate_pipeline(key, dependencies={key: entry})
@@ -899,11 +1056,14 @@ def check_dependency_cycles(manifest: dict, base_dir: Path) -> list[Problem]:
     store: list = []  # the user's store, read once some pipeline here has dependencies
 
     def folder_store():
+        from chartbook import standins
+
         if not store:
             try:
                 found = default_store()
-                store.append(found if isinstance(found, FolderStore) else None)
-            except (StoreError, OSError, ValueError):
+                store.append(found if standins.reads_here(found) else None)
+            except (StoreError, OSError, ValueError) as error:
+                _withdrawn(error)
                 store.append(None)
         return store[0]
 
@@ -929,7 +1089,8 @@ def check_dependency_cycles(manifest: dict, base_dir: Path) -> list[Problem]:
         entry = dependencies.get(first.key) or {}
         if len(found.edges) == 1 and not found.way_in:
             there = Path(entry["_resolved_path"]) if entry.get("_resolved_path") else None
-            if entry.get("_store") or (there is not None and there.exists() and there.samefile(pipeline_dir)):
+            own_ids = (pipeline_id, get_pipeline_manifest(manifest, pipeline_id)["project"].get("id"))
+            if entry.get("_store") in own_ids or (there is not None and there.exists() and there.samefile(pipeline_dir)):
                 continue  # its own folder or its own ID: check_dependencies says so
         if found.way_in:
             lead = (
@@ -1000,6 +1161,64 @@ def check_build_tool(manifest: dict, base_dir: Path) -> list[Problem]:
     return problems
 
 
+#: The keys of ``[project]`` that are written into the site's configuration, in the order they are checked.
+SITE_TEXT_KEYS = ("name", "maintainer", "copyright")
+
+
+def site_text_refused(project: dict) -> list:
+    """The ``[project]`` values the site's configuration does not take: each key, with the error `chartbook docs build` stops on.
+
+    ``name``, ``maintainer`` and ``copyright`` are written into the site's
+    configuration, and the docs build validates them first
+    (:func:`chartbook.conf_validation.validate_conf_py_values`). That
+    function is asked here, one key at a time, so that every one of them
+    is named, and so that what is said is the rule the build applies,
+    whatever it becomes. A key that is not there, or not a string (which
+    loading the manifest refuses), is passed over.
+
+    :param project: A ``[project]`` table, or values that are to become one.
+    :returns: ``[(key, ValidationError), ...]``; empty when the build would take them all.
+    """
+    from chartbook.conf_validation import validate_conf_py_values
+    from chartbook.errors import ValidationError
+
+    refused = []
+    for key in SITE_TEXT_KEYS:
+        value = project.get(key)
+        if not isinstance(value, str) or not value:
+            continue
+        try:
+            validate_conf_py_values({"project": {key: value}}, "pipeline")
+        except ValidationError as error:
+            refused.append((key, error))
+    return refused
+
+
+def check_site_text(manifest: dict, base_dir: Path) -> list[Problem]:
+    """Report a ``[project]`` name, maintainer or copyright that `chartbook docs build` stops on.
+
+    The check said OK of a manifest whose name held a parenthesis, and the
+    build then stopped on it: for a project `chartbook init` had just made,
+    at its first command. What is said is the build's own error and hint
+    (:func:`site_text_refused`).
+    """
+    problems = []
+    for pipeline_id in _working_pipeline_ids(manifest):
+        pipeline_manifest = get_pipeline_manifest(manifest, pipeline_id)
+        project = pipeline_manifest.get("project")
+        for key, error in site_text_refused(project if isinstance(project, dict) else {}):
+            hint = f" {error.hint}" if error.hint else ""
+            problems.append(
+                Problem(
+                    _manifest_file(manifest, pipeline_id, base_dir),
+                    "project",
+                    key,
+                    f"{project[key]!r}: {error}, and `chartbook docs build` stops on it.{hint}",
+                )
+            )
+    return problems
+
+
 def check_ids(manifest: dict, base_dir: Path) -> list[Problem]:
     """Warn where a pipeline is named by an ID its folder no longer gives itself, or will be named by another repository's.
 
@@ -1061,7 +1280,7 @@ def check_ids(manifest: dict, base_dir: Path) -> list[Problem]:
                 f"{pipeline_dir / 'chartbook.toml'}: [{_dependency_table(key)}] {named} is the pipeline in "
                 f"{folder}, which calls itself {current} now: its new snapshots are made under that ID, and "
                 f"this dependency stays at the last one made as {named}. Write {line} to follow it, then "
-                f"`chartbook update {key}`.",
+                f"`chartbook pin --update {key}`.",
                 UserWarning,
                 stacklevel=2,
             )
@@ -1127,11 +1346,14 @@ def _snapshot_folders():
     read: list = []
 
     def folders(pipeline_id: str) -> list:
+        from chartbook import standins
+
         if not read:
             try:
                 store = default_store()
-                found = snapshot.readable_snapshots(store)[0] if isinstance(store, FolderStore) else []
-            except (StoreError, OSError, ValueError):
+                found = snapshot.readable_snapshots(store)[0] if standins.reads_here(store) else []
+            except (StoreError, OSError, ValueError) as error:
+                _withdrawn(error)
                 store, found = None, []
             read.append((store, found))
         store, found = read[0]
@@ -1145,7 +1367,8 @@ def _snapshot_folders():
                 break
             try:
                 tops = snapshot.origins(store, taken)
-            except (StoreError, OSError):
+            except (StoreError, OSError) as error:
+                _withdrawn(error)
                 continue
             recorded = repository_key(taken.repository)
             now = {top: repository_key(get_git_remote_url(top)) for top in tops}
@@ -1309,36 +1532,72 @@ def check_licenses(
     return problems
 
 
-def check_sources(manifest: dict, base_dir: Path, skip_outputs: bool = False) -> list[Problem]:
+def check_sources(
+    manifest: dict, base_dir: Path, skip_outputs: bool = False, not_built: Optional[list] = None
+) -> list[Problem]:
     """Report a source that is not there: a DuckDB file that does not exist.
 
     A source's file is something the pipeline builds, so with
-    *skip_outputs* it is not reported. Whether the engine *connects* is not
-    checked, as the data-access design says: a source has to resolve, and
-    whether a table or query in it runs is found out when it is read.
+    *skip_outputs* it is not reported, and with *not_built* it is added to
+    that list and not reported (:func:`check_paths`). Whether the engine
+    *connects* is not checked, as the data-access design says: a source has
+    to resolve, and whether a table or query in it runs is found out when
+    it is read.
     """
-    from chartbook.backends import duckdb_path
-
-    if skip_outputs:
+    if skip_outputs and not_built is None:
         return []
     problems = []
+    for toml_file, name, path in duckdb_files(manifest):
+        if Path(path).is_file():
+            continue
+        if not_built is not None:
+            not_built.append(Problem(toml_file, f"sources.{name}", "url", f"{NOT_BUILT_YET}: {path}"))
+            continue
+        problems.append(
+            Problem(
+                toml_file,
+                f"sources.{name}",
+                "url",
+                f"the DuckDB file is not there: {path}. The pipeline builds it.",
+            )
+        )
+    return problems
+
+
+def duckdb_files(manifest: dict) -> list[tuple[Path, str, str]]:
+    """Each DuckDB source of a manifest that is a file: the chartbook.toml that declares it, its name, and the file's path."""
+    from chartbook.backends import duckdb_path
+
+    found = []
     for pipeline_id, pipeline_dir in get_pipeline_dirs(manifest).items():
         pipeline_manifest = get_pipeline_manifest(manifest, pipeline_id)
-        toml_file = Path(pipeline_dir) / "chartbook.toml"
         for name, source in (pipeline_manifest.get("sources") or {}).items():
             if source.get("backend") != "duckdb":
                 continue
             path = duckdb_path(source["_resolved_url"], pipeline_dir)
-            if path != ":memory:" and not Path(path).is_file():
-                problems.append(
-                    Problem(
-                        toml_file,
-                        f"sources.{name}",
-                        "url",
-                        f"the DuckDB file is not there: {path}. The pipeline builds it.",
-                    )
-                )
-    return problems
+            if path != ":memory:":
+                found.append((Path(pipeline_dir) / "chartbook.toml", name, path))
+    return found
+
+
+def nothing_is_built(manifest: dict, base_dir: Path) -> bool:
+    """Whether a lone pipeline has built none of what a build of it writes: no output with a path, and no DuckDB source's file.
+
+    A project just made, a fresh clone. One that declares no such thing
+    has nothing to build, and is not this.
+    """
+    from chartbook.conf_validation import declared_outputs
+
+    if manifest["project"].get("type") != "pipeline":
+        return False
+    sources = duckdb_files(manifest)
+    if any(Path(path).is_file() for _, _, path in sources):
+        return False
+    declared = sum(declared_outputs(get_pipeline_manifest(manifest, pid)) for pid in _working_pipeline_ids(manifest))
+    if not declared:
+        return bool(sources)
+    missing = [found for found in validate_source_files(manifest, base_dir) if found.file_type in OUTPUT_FILE_TYPES]
+    return built_nothing(manifest, missing)
 
 
 def check_model_staleness(manifest: dict, base_dir: Path) -> list[Problem]:
@@ -1347,7 +1606,7 @@ def check_model_staleness(manifest: dict, base_dir: Path) -> list[Problem]:
     The model file's bytes are a version; the snapshot that first held them
     recorded what each ``trained_on`` input was then. An input that is
     something else now, a local dataframe rebuilt or another pipeline's
-    pinned elsewhere by ``chartbook update``, makes the model out of date.
+    pinned elsewhere by ``chartbook pin --update``, makes the model out of date.
     That is a warning and not a problem: a model may be kept on purpose,
     and retraining is the pipeline's build to run.
     """
@@ -1361,6 +1620,7 @@ def check_model_staleness(manifest: dict, base_dir: Path) -> list[Problem]:
             try:
                 found = staleness(pipeline_dir, model_id, model)
             except (StoreError, OSError, ValueError) as error:  # a store of 0.2, or one that cannot be read
+                _withdrawn(error)
                 warnings.warn(
                     f"{display_path(pipeline_dir / 'chartbook.toml', base_dir)}: [models.{model_id}] "
                     f"trained_on: not checked. {without_credentials(str(error))}",
@@ -1410,6 +1670,7 @@ def check_model_labels(manifest: dict, base_dir: Path) -> list[Problem]:
             try:
                 kept = versions_in(pipeline_dir, model_id, aliases)
             except (StoreError, OSError, ValueError) as error:  # a store of 0.2, or one that cannot be read
+                _withdrawn(error)
                 warnings.warn(
                     f"{toml_file}: [models.{model_id}.aliases] not checked. {without_credentials(str(error))}",
                     UserWarning,
@@ -1453,6 +1714,7 @@ def run_checks(
     policy_label: str = "the active policy",
     skip_outputs: bool = False,
     policy_given: bool = True,
+    not_built: Optional[list] = None,
 ) -> list[Problem]:
     """Run every check over a loaded manifest.
 
@@ -1467,6 +1729,10 @@ def run_checks(
     :param policy_given: False when no ``[policy]`` was given anywhere: the
         default recommended fields are then warned about, not problems; see
         :func:`check_required_fields`.
+    :param not_built: A list that each output that is not built is added
+        to, and not reported: what ``chartbook run --check`` lists and
+        does not count, since a checkout that has not been built is no
+        mistake. A file that is built is looked at as ever.
     :returns: Every problem found, sorted by file then table; empty for a
         healthy project.
     """
@@ -1478,38 +1744,52 @@ def run_checks(
         *check_required_fields(
             manifest, base_dir, policy_label=policy_label, warn_only=not policy_given
         ),
-        *check_paths(manifest, base_dir, skip_outputs=skip_outputs),
+        *check_paths(manifest, base_dir, skip_outputs=skip_outputs, not_built=not_built),
         *check_glob_names(manifest, base_dir),
+        *check_index_columns(manifest, base_dir, skip_outputs=skip_outputs and not_built is None),
         *check_siblings(manifest, base_dir),
         *check_dependencies(manifest, base_dir),
         *check_dependency_cycles(manifest, base_dir),
         *check_ids(manifest, base_dir),
         *check_build_tool(manifest, base_dir),
+        *check_site_text(manifest, base_dir),
         *check_model_metrics(manifest, base_dir),
         *check_model_lineage(manifest, base_dir),
         *check_model_labels(manifest, base_dir),
         *check_model_staleness(manifest, base_dir),
-        *check_sources(manifest, base_dir, skip_outputs=skip_outputs),
+        *check_sources(manifest, base_dir, skip_outputs=skip_outputs, not_built=not_built),
         *check_licenses(manifest, base_dir, within_days=within_days, today=today),
     ]
     return sorted(problems, key=lambda p: (str(p.file), p.table, p.field))
 
 
 def check_links(manifest, base_dir):
+    from chartbook.identity import _git_environment
     from chartbook.links import NAME, read
+    import os
     import subprocess
     if manifest["project"]["type"] != "pipeline":
         return []
     path = Path(base_dir) / NAME
-    if not path.exists():
+    if not os.path.lexists(path):
         return []
     try:
-        linked = read(base_dir, active=False)
-    except ValueError as error:
-        return [Problem(path, "links", "", str(error))]
-    tracked = subprocess.run(["git", "ls-files", "--error-unmatch", "--", NAME], cwd=base_dir, capture_output=True).returncode == 0
+        tracked = subprocess.run(
+            ["git", "ls-files", "--error-unmatch", "--", NAME],
+            cwd=base_dir,
+            capture_output=True,
+            env={**_git_environment(), "GIT_OPTIONAL_LOCKS": "0"},
+        ).returncode == 0
+    except OSError:
+        tracked = False
     if tracked:
         return [Problem(path, "links", "", "A tracked chartbook.links.toml is not portable. Remove it from git and add it to .gitignore.")]
+    if path.is_symlink() and not path.exists():
+        return [Problem(path, "links", "", "chartbook.links.toml is a broken symlink.")]
+    try:
+        linked = read(base_dir, active=False)
+    except (OSError, ValueError) as error:
+        return [Problem(path, "links", "", str(error))]
     for pipeline, folder in linked.items():
         warnings.warn(f"Linked dependency {pipeline}: {folder}; its pin is not in use.", stacklevel=2)
     return []

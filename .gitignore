@@ -57,6 +57,9 @@ ENV/
 .doit-db.sqlite
 .doit.db.*
 
+# The examples' own store: their snapshots are test data
+examples/_store/
+
 # Generated documentation
 examples/*/docs/
 **/docs/_build/
@@ -69,3 +72,6 @@ _build/
 
 # Scratch / working notes
 _temp/
+
+# The React shell, built from web/ by `npm run build` (the wheel ships it: [tool.hatch.build] artifacts)
+src/chartbook/web/

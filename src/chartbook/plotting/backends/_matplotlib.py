@@ -79,7 +79,44 @@ class MatplotlibBackend(BaseBackend):
         fig, ax = plt.subplots(figsize=size)
         return fig, ax
 
-    def _apply_config(self, ax: "matplotlib.axes.Axes", config: "ChartConfig") -> None:
+    @staticmethod
+    def _apply_tickformat(axis, fmt: str | None) -> None:
+        """Apply a Plotly/d3-style numeric or strftime tick format to a Matplotlib axis."""
+        if not fmt:
+            return
+        import matplotlib.dates as mdates
+        import matplotlib.ticker as mticker
+
+        # strftime date formats (e.g. "%Y-%m", "%b %Y") start with "%" or contain "%Y"/"%m"/"%d"
+        if any(tok in fmt for tok in ("%Y", "%y", "%m", "%b", "%B", "%d", "%H", "%M", "%S")):
+            axis.set_major_formatter(mdates.DateFormatter(fmt))
+            return
+        # Numeric format spec (e.g. ".1%", ",.0f", "$,.2f")
+        prefix = ""
+        spec = fmt
+        if spec.startswith("$"):
+            prefix = "$"
+            spec = spec[1:]
+        try:
+            format(1.0, spec)
+        except (ValueError, TypeError):
+            return
+
+        def _fmt(val, _pos, _prefix=prefix, _spec=spec):
+            try:
+                return f"{_prefix}{format(val, _spec)}"
+            except (ValueError, TypeError):
+                return str(val)
+
+        axis.set_major_formatter(mticker.FuncFormatter(_fmt))
+
+    def _apply_config(
+        self,
+        ax: "matplotlib.axes.Axes",
+        config: "ChartConfig",
+        x_series: "pd.Series | None" = None,
+        use_positional_x: bool = False,
+    ) -> None:
         """Apply chart configuration to axes."""
         if config.title:
             ax.set_title(config.title)
@@ -88,9 +125,23 @@ class MatplotlibBackend(BaseBackend):
         if config.y_title:
             ax.set_ylabel(config.y_title)
         if config.x_range:
-            ax.set_xlim(config.x_range)
+            if x_series is not None:
+                from chartbook.plotting._overlays import _mpl_x_coord
+
+                ax.set_xlim(
+                    (
+                        _mpl_x_coord(config.x_range[0], x_series, use_positional_x),
+                        _mpl_x_coord(config.x_range[1], x_series, use_positional_x),
+                    )
+                )
+            else:
+                ax.set_xlim(config.x_range)
         if config.y_range:
             ax.set_ylim(config.y_range)
+        if config.x_tickformat:
+            self._apply_tickformat(ax.xaxis, config.x_tickformat)
+        if config.y_tickformat:
+            self._apply_tickformat(ax.yaxis, config.y_tickformat)
 
     def _apply_overlays(
         self,
@@ -98,11 +149,13 @@ class MatplotlibBackend(BaseBackend):
         overlay: "OverlayConfig",
         df: "pd.DataFrame",
         x_col: str,
+        *,
+        use_positional_x: bool = False,
     ) -> None:
         """Apply overlays to the axes."""
         from chartbook.plotting._overlays import apply_overlays_matplotlib
 
-        apply_overlays_matplotlib(ax, overlay, df, x_col)
+        apply_overlays_matplotlib(ax, overlay, df, x_col, use_positional_x=use_positional_x)
 
     def _add_annotations(
         self,
@@ -143,17 +196,22 @@ class MatplotlibBackend(BaseBackend):
         """Save figure to file."""
         import matplotlib.pyplot as plt
 
-        output_path.parent.mkdir(parents=True, exist_ok=True)
-        fig.savefig(output_path, bbox_inches="tight", dpi=300)
-        plt.close(fig)
+        try:
+            output_path.parent.mkdir(parents=True, exist_ok=True)
+            fig.savefig(output_path, bbox_inches="tight", dpi=300)
+        finally:
+            plt.close(fig)
 
     def _get_colors(self, config: "ChartConfig", n_series: int) -> list[str]:
         """Get colors for the chart series."""
         if config.color:
             if isinstance(config.color, str):
                 return [config.color] * n_series
-            return list(config.color)[:n_series]
-        return get_config().color_palette[:n_series]
+            palette = list(config.color)
+            if palette:
+                return [palette[i % len(palette)] for i in range(n_series)]
+        palette = get_config().color_palette
+        return [palette[i % len(palette)] for i in range(n_series)]
 
     def _build_line_figure(
         self,
@@ -164,19 +222,25 @@ class MatplotlibBackend(BaseBackend):
     ) -> tuple["matplotlib.figure.Figure", "matplotlib.axes.Axes"]:
         """Build a line chart figure without saving."""
         fig, ax = self._setup_figure(size)
-        colors = self._get_colors(config, len(config.y))
+        try:
+            colors = self._get_colors(config, len(config.y))
 
-        for i, y_col in enumerate(config.y):
-            label = config.labels.get(y_col, y_col) if config.labels else y_col
-            ax.plot(df[config.x], df[y_col], label=label, color=colors[i])
+            for i, y_col in enumerate(config.y):
+                label = config.labels.get(y_col, y_col) if config.labels else y_col
+                ax.plot(df[config.x], self._coerce_y(df[y_col]), label=label, color=colors[i])
 
-        if len(config.y) > 1:
-            ax.legend()
+            pre_labels = len(ax.get_legend_handles_labels()[1])
+            self._apply_config(ax, config, x_series=df[config.x])
+            self._apply_overlays(ax, overlay, df, config.x)
+            if len(config.y) > 1 or len(ax.get_legend_handles_labels()[1]) > pre_labels:
+                ax.legend()
+            self._add_annotations(fig, ax, config)
+            return fig, ax
+        except BaseException:
+            import matplotlib.pyplot as plt
 
-        self._apply_config(ax, config)
-        self._apply_overlays(ax, overlay, df, config.x)
-        self._add_annotations(fig, ax, config)
-        return fig, ax
+            plt.close(fig)
+            raise
 
     def create_line(
         self,
@@ -201,34 +265,47 @@ class MatplotlibBackend(BaseBackend):
         import numpy as np
 
         fig, ax = self._setup_figure(size)
-        colors = self._get_colors(config, len(config.y))
+        try:
+            colors = self._get_colors(config, len(config.y))
 
-        x = np.arange(len(df))
-        width = 0.8 / len(config.y) if not config.stacked else 0.8
+            x = np.arange(len(df))
+            width = 0.8 / len(config.y) if not config.stacked else 0.8
 
-        bottom = np.zeros(len(df)) if config.stacked else None
+            import pandas as pd
 
-        for i, y_col in enumerate(config.y):
-            label = config.labels.get(y_col, y_col) if config.labels else y_col
+            pos_bottom = np.zeros(len(df)) if config.stacked else None
+            neg_bottom = np.zeros(len(df)) if config.stacked else None
 
-            if config.stacked:
-                ax.bar(x, df[y_col], width, label=label, color=colors[i], bottom=bottom)
-                bottom = bottom + df[y_col].values
-            else:
-                offset = (i - len(config.y) / 2 + 0.5) * width
-                ax.bar(x + offset, df[y_col], width, label=label, color=colors[i])
+            for i, y_col in enumerate(config.y):
+                label = config.labels.get(y_col, y_col) if config.labels else y_col
+                vals = pd.to_numeric(df[y_col], errors="coerce").to_numpy(dtype=float)
 
-        # Set x-tick labels
-        ax.set_xticks(x)
-        ax.set_xticklabels(df[config.x], rotation=45, ha="right")
+                if config.stacked:
+                    stacked_vals = np.nan_to_num(vals, nan=0.0)
+                    bottoms = np.where(stacked_vals >= 0, pos_bottom, neg_bottom)
+                    ax.bar(x, stacked_vals, width, label=label, color=colors[i], bottom=bottoms)
+                    pos_bottom = pos_bottom + np.maximum(stacked_vals, 0.0)
+                    neg_bottom = neg_bottom + np.minimum(stacked_vals, 0.0)
+                else:
+                    offset = (i - len(config.y) / 2 + 0.5) * width
+                    ax.bar(x + offset, vals, width, label=label, color=colors[i])
 
-        if len(config.y) > 1:
-            ax.legend()
+            # Set x-tick labels
+            ax.set_xticks(x)
+            ax.set_xticklabels(df[config.x], rotation=45, ha="right")
 
-        self._apply_config(ax, config)
-        self._apply_overlays(ax, overlay, df, config.x)
-        self._add_annotations(fig, ax, config)
-        return fig, ax
+            pre_labels = len(ax.get_legend_handles_labels()[1])
+            self._apply_config(ax, config, x_series=df[config.x], use_positional_x=True)
+            self._apply_overlays(ax, overlay, df, config.x, use_positional_x=True)
+            if len(config.y) > 1 or len(ax.get_legend_handles_labels()[1]) > pre_labels:
+                ax.legend()
+            self._add_annotations(fig, ax, config)
+            return fig, ax
+        except BaseException:
+            import matplotlib.pyplot as plt
+
+            plt.close(fig)
+            raise
 
     def create_bar(
         self,
@@ -251,40 +328,62 @@ class MatplotlibBackend(BaseBackend):
     ) -> tuple["matplotlib.figure.Figure", "matplotlib.axes.Axes"]:
         """Build a scatter chart figure without saving."""
         fig, ax = self._setup_figure(size)
+        try:
+            y_col = config.y[0]  # Scatter uses first y column
 
-        y_col = config.y[0]  # Scatter uses first y column
+            # Handle size mapping
+            sizes = None
+            if config.size is not None and config.size in df.columns:
+                import pandas as pd
 
-        # Handle size mapping
-        sizes = None
-        if config.size and config.size in df.columns:
-            sizes = df[config.size]
-            # Normalize sizes to reasonable marker sizes
-            sizes = (sizes - sizes.min()) / (sizes.max() - sizes.min()) * 200 + 20
+                sizes = pd.to_numeric(df[config.size], errors="coerce").astype(float)
+                # Normalize sizes to reasonable marker sizes
+                span = sizes.max() - sizes.min()
+                if pd.isna(span) or span == 0:
+                    sizes = pd.Series(60.0, index=df.index)
+                else:
+                    sizes = ((sizes - sizes.min()) / span * 200 + 20).fillna(60.0)
 
-        # Handle color by category
-        if config.color_by and config.color_by in df.columns:
-            categories = df[config.color_by].unique()
-            colors = get_config().color_palette[: len(categories)]
-            for cat, color in zip(categories, colors):
-                mask = df[config.color_by] == cat
-                cat_sizes = sizes[mask] if sizes is not None else None
-                ax.scatter(
-                    df.loc[mask, config.x],
-                    df.loc[mask, y_col],
-                    s=cat_sizes,
-                    c=color,
-                    label=str(cat),
-                    alpha=0.7,
-                )
-            ax.legend()
-        else:
-            color = self._get_colors(config, 1)[0]
-            ax.scatter(df[config.x], df[y_col], s=sizes, c=color, alpha=0.7)
+            # Handle color by category
+            if config.color_by is not None and config.color_by in df.columns:
+                import pandas as pd
 
-        self._apply_config(ax, config)
-        self._apply_overlays(ax, overlay, df, config.x)
-        self._add_annotations(fig, ax, config)
-        return fig, ax
+                categories = df[config.color_by].unique()
+                palette = get_config().color_palette
+                colors = [palette[i % len(palette)] for i in range(len(categories))]
+                for cat, color in zip(categories, colors):
+                    mask = (
+                        df[config.color_by].isna()
+                        if pd.isna(cat)
+                        else (df[config.color_by] == cat).fillna(False)
+                    )
+                    cat_sizes = sizes[mask] if sizes is not None else None
+                    ax.scatter(
+                        df.loc[mask, config.x],
+                        self._coerce_y(df.loc[mask, y_col]),
+                        s=cat_sizes,
+                        c=color,
+                        label=str(cat),
+                        alpha=0.7,
+                    )
+                has_category_legend = True
+            else:
+                color = self._get_colors(config, 1)[0]
+                ax.scatter(df[config.x], self._coerce_y(df[y_col]), s=sizes, c=color, alpha=0.7)
+                has_category_legend = False
+
+            pre_labels = len(ax.get_legend_handles_labels()[1])
+            self._apply_config(ax, config, x_series=df[config.x])
+            self._apply_overlays(ax, overlay, df, config.x)
+            if has_category_legend or len(ax.get_legend_handles_labels()[1]) > pre_labels:
+                ax.legend()
+            self._add_annotations(fig, ax, config)
+            return fig, ax
+        except BaseException:
+            import matplotlib.pyplot as plt
+
+            plt.close(fig)
+            raise
 
     def create_scatter(
         self,
@@ -307,26 +406,39 @@ class MatplotlibBackend(BaseBackend):
     ) -> tuple["matplotlib.figure.Figure", "matplotlib.axes.Axes"]:
         """Build a pie chart figure without saving."""
         fig, ax = self._setup_figure(size)
+        try:
+            names_col = config.names or config.x
+            values_col = config.values or config.y[0]
 
-        names_col = config.names or config.x
-        values_col = config.values or config.y[0]
+            import numpy as np
+            import pandas as pd
 
-        colors = get_config().color_palette[: len(df)]
-        wedges, texts, autotexts = ax.pie(
-            df[values_col],
-            labels=df[names_col],
-            colors=colors,
-            autopct="%1.1f%%",
-            startangle=90,
-        )
+            numeric_vals = pd.to_numeric(df[values_col], errors="coerce")
+            valid = numeric_vals.notna() & np.isfinite(numeric_vals) & (numeric_vals >= 0)
+            valid_vals = numeric_vals[valid]
+            valid_df = df.loc[valid]
+            if not valid_vals.empty and valid_vals.sum() != 0:
+                colors = get_config().color_palette[: len(valid_df)]
+                wedges, texts, autotexts = ax.pie(
+                    valid_vals,
+                    labels=valid_df[names_col],
+                    colors=colors,
+                    autopct="%1.1f%%",
+                    startangle=90,
+                )
 
-        ax.axis("equal")
+            ax.axis("equal")
 
-        if config.title:
-            ax.set_title(config.title)
+            if config.title:
+                ax.set_title(config.title)
 
-        self._add_annotations(fig, ax, config)
-        return fig, ax
+            self._add_annotations(fig, ax, config)
+            return fig, ax
+        except BaseException:
+            import matplotlib.pyplot as plt
+
+            plt.close(fig)
+            raise
 
     def create_pie(
         self,
@@ -349,33 +461,46 @@ class MatplotlibBackend(BaseBackend):
     ) -> tuple["matplotlib.figure.Figure", "matplotlib.axes.Axes"]:
         """Build an area chart figure without saving."""
         fig, ax = self._setup_figure(size)
-        colors = self._get_colors(config, len(config.y))
+        try:
+            colors = self._get_colors(config, len(config.y))
 
-        if config.stacked:
-            ax.stackplot(
-                df[config.x],
-                [df[y_col] for y_col in config.y],
-                labels=[
-                    config.labels.get(y, y) if config.labels else y for y in config.y
-                ],
-                colors=colors,
-                alpha=0.7,
-            )
-        else:
-            for i, y_col in enumerate(config.y):
-                label = config.labels.get(y_col, y_col) if config.labels else y_col
-                ax.fill_between(
-                    df[config.x], df[y_col], alpha=0.5, label=label, color=colors[i]
+            import pandas as pd
+
+            if config.stacked:
+                y_arrays = [
+                    pd.to_numeric(df[y_col], errors="coerce").to_numpy(dtype=float)
+                    for y_col in config.y
+                ]
+                ax.stackplot(
+                    df[config.x],
+                    y_arrays,
+                    labels=[
+                        config.labels.get(y, y) if config.labels else y for y in config.y
+                    ],
+                    colors=colors,
+                    alpha=0.7,
                 )
-                ax.plot(df[config.x], df[y_col], color=colors[i])
+            else:
+                for i, y_col in enumerate(config.y):
+                    label = config.labels.get(y_col, y_col) if config.labels else y_col
+                    vals = pd.to_numeric(df[y_col], errors="coerce").to_numpy(dtype=float)
+                    ax.fill_between(
+                        df[config.x], vals, alpha=0.5, label=label, color=colors[i]
+                    )
+                    ax.plot(df[config.x], vals, color=colors[i])
 
-        if len(config.y) > 1:
-            ax.legend()
+            pre_labels = len(ax.get_legend_handles_labels()[1])
+            self._apply_config(ax, config, x_series=df[config.x])
+            self._apply_overlays(ax, overlay, df, config.x)
+            if len(config.y) > 1 or len(ax.get_legend_handles_labels()[1]) > pre_labels:
+                ax.legend()
+            self._add_annotations(fig, ax, config)
+            return fig, ax
+        except BaseException:
+            import matplotlib.pyplot as plt
 
-        self._apply_config(ax, config)
-        self._apply_overlays(ax, overlay, df, config.x)
-        self._add_annotations(fig, ax, config)
-        return fig, ax
+            plt.close(fig)
+            raise
 
     def create_area(
         self,
@@ -398,55 +523,84 @@ class MatplotlibBackend(BaseBackend):
     ) -> tuple["matplotlib.figure.Figure", "matplotlib.axes.Axes"]:
         """Build a dual-axis chart figure without saving."""
         fig, ax1 = self._setup_figure(size)
-        ax2 = ax1.twinx()
+        try:
+            ax2 = ax1.twinx()
 
-        left_colors = (
-            config.left_colors or get_config().color_palette[: len(config.left_y)]
-        )
-        right_colors = (
-            config.right_colors
-            or get_config().color_palette[
-                len(config.left_y) : len(config.left_y) + len(config.right_y)
-            ]
-        )
+            palette = get_config().color_palette
+            left_colors = (
+                config.left_colors
+                or [palette[i % len(palette)] for i in range(len(config.left_y))]
+            )
+            right_colors = (
+                config.right_colors
+                or [palette[(len(config.left_y) + i) % len(palette)] for i in range(len(config.right_y))]
+            )
 
-        # Plot left axis
-        self._plot_series_on_axis(
-            ax1, df, config.x, config.left_y, config.left_type, left_colors
-        )
+            # If either axis uses bars, both axes share integer positional x coordinates
+            # so datetime/categorical x-axes don't mismatch epoch days vs 0..N-1.
+            use_positional_x = config.left_type == "bar" or config.right_type == "bar"
+            both_bars = config.left_type == "bar" and config.right_type == "bar"
+            total_bars = len(config.left_y) + len(config.right_y) if both_bars else None
 
-        # Plot right axis
-        self._plot_series_on_axis(
-            ax2, df, config.x, config.right_y, config.right_type, right_colors
-        )
+            # Plot left axis
+            self._plot_series_on_axis(
+                ax1, df, config.x, config.left_y, config.left_type, left_colors,
+                use_positional_x=use_positional_x,
+                bar_slot_offset=0,
+                bar_total_slots=total_bars,
+            )
 
-        # Configure axes
-        if config.title:
-            ax1.set_title(config.title)
-        if config.x_title:
-            ax1.set_xlabel(config.x_title)
-        if config.left_y_title:
-            ax1.set_ylabel(config.left_y_title)
-        if config.right_y_title:
-            ax2.set_ylabel(config.right_y_title)
-        if config.left_y_range:
-            ax1.set_ylim(config.left_y_range)
-        if config.right_y_range:
-            ax2.set_ylim(config.right_y_range)
+            # Plot right axis
+            self._plot_series_on_axis(
+                ax2, df, config.x, config.right_y, config.right_type, right_colors,
+                use_positional_x=use_positional_x,
+                bar_slot_offset=len(config.left_y) if both_bars else 0,
+                bar_total_slots=total_bars,
+            )
 
-        # Combine legends
-        lines1, labels1 = ax1.get_legend_handles_labels()
-        lines2, labels2 = ax2.get_legend_handles_labels()
-        ax1.legend(lines1 + lines2, labels1 + labels2, loc="best")
+            if use_positional_x:
+                import numpy as np
 
-        # Apply overlays to left axis
-        from chartbook.plotting._overlays import apply_overlays_matplotlib
+                ax1.set_xticks(np.arange(len(df)))
+                ax1.set_xticklabels(df[config.x], rotation=45, ha="right")
 
-        apply_overlays_matplotlib(ax1, overlay, df, config.x)
-        # Its caption, note and source, which were not drawn
-        self._add_annotations(fig, ax1, config)
+            # Configure axes
+            if config.title:
+                ax1.set_title(config.title)
+            if config.x_title:
+                ax1.set_xlabel(config.x_title)
+            if config.left_y_title:
+                ax1.set_ylabel(config.left_y_title)
+            if config.right_y_title:
+                ax2.set_ylabel(config.right_y_title)
+            if config.left_y_range:
+                ax1.set_ylim(config.left_y_range)
+            if config.right_y_range:
+                ax2.set_ylim(config.right_y_range)
+            if config.left_y_tickformat:
+                self._apply_tickformat(ax1.yaxis, config.left_y_tickformat)
+            if config.right_y_tickformat:
+                self._apply_tickformat(ax2.yaxis, config.right_y_tickformat)
 
-        return fig, ax1
+            # Apply overlays to left axis before collecting legend entries
+            from chartbook.plotting._overlays import apply_overlays_matplotlib
+
+            apply_overlays_matplotlib(ax1, overlay, df, config.x, use_positional_x=use_positional_x)
+
+            # Combine legends
+            lines1, labels1 = ax1.get_legend_handles_labels()
+            lines2, labels2 = ax2.get_legend_handles_labels()
+            if labels1 or labels2:
+                ax1.legend(lines1 + lines2, labels1 + labels2, loc="best")
+            # Its caption, note and source, which were not drawn
+            self._add_annotations(fig, ax1, config)
+
+            return fig, ax1
+        except BaseException:
+            import matplotlib.pyplot as plt
+
+            plt.close(fig)
+            raise
 
     def create_dual_axis(
         self,
@@ -460,6 +614,18 @@ class MatplotlibBackend(BaseBackend):
         fig, ax = self._build_dual_axis_figure(df, config, overlay, size)
         self._save_figure(fig, output_path)
 
+    @staticmethod
+    def _coerce_y(series: "pd.Series"):
+        """Coerce numeric-like object/string y series to float arrays; keep genuinely categorical y series as-is."""
+        import pandas as pd
+
+        if pd.api.types.is_numeric_dtype(series):
+            return series
+        numeric = pd.to_numeric(series, errors="coerce")
+        if numeric.notna().any() or series.isna().all():
+            return numeric.to_numpy(dtype=float)
+        return series
+
     def _plot_series_on_axis(
         self,
         ax: "matplotlib.axes.Axes",
@@ -468,26 +634,35 @@ class MatplotlibBackend(BaseBackend):
         y_cols: list[str],
         chart_type: str,
         colors: list[str],
+        *,
+        use_positional_x: bool = False,
+        bar_slot_offset: int = 0,
+        bar_total_slots: int | None = None,
     ) -> None:
         """Plot series on the given axis based on chart type."""
         import numpy as np
+        import pandas as pd
+
+        x_vals = np.arange(len(df)) if use_positional_x else df[x_col]
 
         for i, y_col in enumerate(y_cols):
             color = colors[i] if i < len(colors) else colors[0]
 
             if chart_type == "line":
-                ax.plot(df[x_col], df[y_col], label=y_col, color=color)
+                ax.plot(x_vals, self._coerce_y(df[y_col]), label=y_col, color=color)
             elif chart_type == "bar":
                 x = np.arange(len(df))
-                width = 0.8 / len(y_cols)
-                offset = (i - len(y_cols) / 2 + 0.5) * width
-                ax.bar(x + offset, df[y_col], width, label=y_col, color=color)
-                ax.set_xticks(x)
-                ax.set_xticklabels(df[x_col], rotation=45, ha="right")
+                total = bar_total_slots if bar_total_slots is not None else len(y_cols)
+                width = 0.8 / total
+                slot = bar_slot_offset + i
+                offset = (slot - total / 2 + 0.5) * width
+                vals = pd.to_numeric(df[y_col], errors="coerce").to_numpy(dtype=float)
+                ax.bar(x + offset, vals, width, label=y_col, color=color)
             elif chart_type == "scatter":
-                ax.scatter(df[x_col], df[y_col], label=y_col, color=color, alpha=0.7)
+                ax.scatter(x_vals, self._coerce_y(df[y_col]), label=y_col, color=color, alpha=0.7)
             elif chart_type == "area":
+                vals = pd.to_numeric(df[y_col], errors="coerce").to_numpy(dtype=float)
                 ax.fill_between(
-                    df[x_col], df[y_col], alpha=0.5, label=y_col, color=color
+                    x_vals, vals, alpha=0.5, label=y_col, color=color
                 )
-                ax.plot(df[x_col], df[y_col], color=color)
+                ax.plot(x_vals, vals, color=color)

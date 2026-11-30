@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, Literal, Sequence
 
 from chartbook.plotting._config import get_config
+from chartbook.plotting._exceptions import DataValidationError
 from chartbook.plotting._output import create_dual_chart_result
 from chartbook.plotting._types import ChartResult, DualAxisConfig, OverlayConfig
 from chartbook.plotting._validation import (
@@ -26,9 +27,12 @@ def _normalize_y(y: str | Sequence[str]) -> list[str]:
     :returns: List of y column names.
     :rtype: list[str]
     """
-    if isinstance(y, str):
+    if isinstance(y, (str, bytes)) or not isinstance(y, Sequence):
         return [y]
-    return list(y)
+    cols = list(y)
+    if not cols:
+        raise DataValidationError(column=None, message="At least one y column must be specified")
+    return cols
 
 
 def dual(
@@ -187,8 +191,8 @@ def dual(
         right_y_range=right_y_range,
         left_y_tickformat=left_y_tickformat,
         right_y_tickformat=right_y_tickformat,
-        left_colors=list(left_colors) if left_colors else None,
-        right_colors=list(right_colors) if right_colors else None,
+        left_colors=[left_colors] if isinstance(left_colors, str) else (list(left_colors) if left_colors else None),
+        right_colors=[right_colors] if isinstance(right_colors, str) else (list(right_colors) if right_colors else None),
         extra_kwargs=kwargs,
     )
 

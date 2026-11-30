@@ -1,10 +1,13 @@
-"""Versions of a catalog's pipelines: each snapshot in the store rendered as its own site.
+"""Versions of a catalog's pipelines: a snapshot in the store rendered as its own site.
 
-A catalog shows every version of every pipeline it lists
-(``docs_src/design/versioned-catalog.md``): the **working version**, the
-pipeline's folder as it is, which is what the catalog's own pages show;
-and every **snapshot** of it in the store, each a version its owner
-declared ready. A snapshot holds what its site needs
+A catalog reads stores, and shows each pipeline as its newest snapshot
+records it: that is what the catalog's own pages are made from
+(:mod:`chartbook.hubs`). It lists every snapshot of every pipeline, each a
+version its owner declared ready, and renders a site of its own for the
+ones a reader is led to (:func:`wanted`): each pipeline's newest, any that
+a pipeline of the catalog pins or a model was trained from, and any that a
+git tag names. ``chartbook catalog build --all-versions`` renders one for
+every snapshot. A snapshot holds what its site needs
 (:func:`chartbook.snapshot.materialize`), so each is laid out from the
 store alone and built as the pipeline's own site, in a process of its own,
 with the site tool its manifest names.
@@ -27,7 +30,9 @@ that a change to ChartBook builds it again. A catalog build copies it into
 the site at :func:`site_path`. One that cannot
 be built gets a page that says why, so that a link to it never leads
 nowhere. The versions are separate sites, so the catalog's search finds the
-working versions only.
+catalog's own pages only. Each page of a version's site, as it is copied
+into a catalog's, is given a line at its top that leads back to the
+catalog's page of the same thing (:func:`_lead_back`).
 """
 
 from __future__ import annotations
@@ -57,11 +62,11 @@ BUILD_TIMEOUT = 600
 _ABANDONED = 3600
 #: The longest path in a version's site, past its folder: Sphinx's ``_static/mystnb.<sha256>.css``.
 _LONGEST_IN_A_SITE = "site/_static/mystnb." + "0" * 64 + ".css"
-_NAME = re.compile(r"^[0-9a-f]{7}-[0-9]{8}T[0-9]{6}(\.[0-9]{1,9})?Z$")
+_NAME = re.compile(r"^[0-9a-f]{7}-[0-9]{8}T[0-9]{6}(\.[0-9]{1,9})?Z\Z")
 #: How long the name of a version's folder in the cache is: hex digits of a hash.
 _KEPT_NAME_LENGTH = 12
-_COMMIT = re.compile(r"^[0-9a-f]{40}$")
-_MADE_AT = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z$")
+_COMMIT = re.compile(r"^[0-9a-f]{40}\Z")
+_MADE_AT = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]{1,9})?Z\Z")
 
 
 def version_name(commit: str, made_at: str) -> str:
@@ -150,12 +155,159 @@ class Rendered:
             that says why the site could not be built.
         why: Why not, in one line; empty when built.
         now: True if this call built it; False if it was kept from before.
+        said: What its build said of the snapshot's own manifest, a line
+            each: what is built as it was before a manifest was refused
+            for it (:data:`chartbook.manifest.OF_A_STORED_VERSION`).
+            Only for a site built by this call.
     """
 
     folder: Path
     built: bool
     why: str = ""
     now: bool = False
+    said: tuple = ()
+
+
+@dataclass(frozen=True)
+class Behind:
+    """How far a catalog's site is behind its stores (:func:`behind`).
+
+    Attributes:
+        built: Whether the catalog has a site at all.
+        missing: How many snapshots its stores have that the site does not show.
+        gone: How many snapshots the site shows that the catalog no longer
+            lists: cleared from its stores, or of a pipeline it has since
+            been told not to show.
+        unknown: Why it cannot be told whether a built site is behind,
+            where it cannot: a store that is not there now, a record that
+            cannot be read, an ID two repositories claim. ``missing`` and
+            ``gone`` then say nothing, and it is not behind as far as
+            anyone can ask: a build now could take pages out of the site
+            for what is only away.
+    """
+
+    built: bool
+    missing: int = 0
+    gone: int = 0
+    unknown: str = ""
+
+    def __bool__(self) -> bool:
+        return not self.built or (not self.unknown and bool(self.missing or self.gone))
+
+    def said(self) -> str:
+        """It in a sentence, for the person about to open the site; empty where the site shows what the stores have, or that cannot be told."""
+        if not self.built:
+            return "The catalog's site has not been built yet."
+        if self.unknown:
+            return ""
+
+        def counted(count: int) -> str:
+            return "1 snapshot" if count == 1 else f"{count} snapshots"
+
+        if self.missing and self.gone:
+            there = "is" if self.missing == 1 else "are"
+            return (
+                f"The catalog's site is behind your stores: {counted(self.missing)} {there} not in it yet, and "
+                f"{self.gone} it shows {'is' if self.gone == 1 else 'are'} no longer in the catalog."
+            )
+        if self.missing:
+            return f"The catalog's site is behind your stores: {counted(self.missing)} {'is' if self.missing == 1 else 'are'} not in it yet."
+        if self.gone:
+            return (
+                f"The catalog's site is behind your stores: {counted(self.gone)} it shows "
+                f"{'is' if self.gone == 1 else 'are'} no longer in the catalog."
+            )
+        return ""
+
+
+def behind(catalog: Path) -> Behind:
+    """How far the site of a catalog is behind its stores, worked out now.
+
+    The snapshots the site was built from, which the ``index.json`` beside
+    it lists, are compared with those in the catalog's stores, as its
+    build would list them. Nothing is kept between a snapshot and this: a mark
+    left by the command that makes one would miss a snapshot that arrived through a
+    synced folder from another machine, and one that ``store gc`` cleared
+    there.
+
+    Where a snapshot the site shows is not in the stores now and that may
+    be for a store that is away, a record that cannot be read, or an ID
+    its build would refuse, it is not called gone: ``unknown`` says why,
+    and nobody is asked to build a site that would then lose its pages.
+
+    The site shows snapshots. Work that is not committed is on a
+    pipeline's own site, and is not looked at here. A snapshot that was
+    not all in the store when the site was built has a page that says so,
+    and is not counted again: `chartbook catalog build` makes its pages
+    once it has all arrived.
+
+    :param catalog: The catalog's ``catalog.toml``.
+    :raises ValueError: If the catalog cannot be read.
+    :raises OSError: If the catalog or a store cannot be read.
+    :raises chartbook.store.StoreError: If a store cannot be read.
+    """
+    import json
+
+    from chartbook import index, snapshot, tomlfile
+    from chartbook.hubs import said_which, selected_snapshots
+    from chartbook.multi_store import Stores
+    from chartbook.store import FolderStore
+
+    catalog = Path(catalog)
+    site = catalog.parent / "docs"
+    built = (site / "index.html").is_file()
+    raw = tomlfile.read(catalog)
+    notes = raw.get("pipelines") if isinstance(raw.get("pipelines"), dict) else {}
+    stores = Stores.configured(catalog)
+    found, unreadable = snapshot.readable_snapshots(stores)
+    # A store that is not there now: one that could not be reached, and a folder that is not on this
+    # machine at this moment (a drive that is away), which reads as a store with nothing in it
+    away = [
+        entry for entry in stores.entries
+        if entry.unavailable or (isinstance(entry.store, FolderStore) and not entry.store.root.is_dir())
+    ]
+    refused = ""
+    now = set()
+    for pipeline in sorted({taken.pipeline for taken in found}):
+        note = notes.get(pipeline) if isinstance(notes.get(pipeline), dict) else {}
+        if note.get("disabled"):
+            continue  # not shown, by the catalog's own word
+        try:
+            chosen = selected_snapshots(found, pipeline, **said_which(note))
+        except ValueError as error:
+            # Several repositories claim it: its build stops and says so, until the catalog is told which
+            refused = refused or str(error).strip().splitlines()[0].rstrip(".")
+            continue
+        # Each has a commit and a time a page can be named by: a record that has not is not read at all
+        now.update((pipeline, taken.commit, taken.made_at) for taken in chosen)
+    shown = set()
+    index_read = True
+    if built:
+        try:
+            document = json.loads((site / index.INDEX_FILE).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            document = {}  # a site with no index beside it shows no snapshot that can be told
+            index_read = False
+        records = document.get("records") if isinstance(document, dict) else None
+        for record in records if isinstance(records, list) else []:
+            if not isinstance(record, dict) or record.get("kind") != "Pipeline" or not isinstance(record.get("id"), str):
+                continue
+            listed = record.get("snapshots")
+            for entry in listed if isinstance(listed, list) else []:
+                if isinstance(entry, dict) and isinstance(entry.get("commit"), str) and isinstance(entry.get("made_at"), str):
+                    shown.add((record["id"], entry["commit"], entry["made_at"]))
+    unknown = ""
+    if built and refused:
+        unknown = refused
+    elif built and (shown - now or not index_read) and away:
+        named = ", ".join(str(entry.store) for entry in away)
+        unknown = f"the store at {named} is not there now" if len(away) == 1 else f"stores are not there now ({named})"
+    elif built and (shown - now or not index_read) and unreadable:
+        unknown = (
+            "1 snapshot's record in the stores cannot be read now" if len(unreadable) == 1
+            else f"{len(unreadable)} snapshots' records in the stores cannot be read now"
+        )
+    return Behind(built, len(now - shown), len(shown - now), unknown)
 
 
 @functools.lru_cache(maxsize=None)
@@ -227,6 +379,7 @@ def render(taken, store=None, timeout: float = BUILD_TIMEOUT) -> Rendered:
     # Sphinx's own files are 80 deep in a site (#136)
     staging = kept.parent / f".{uuid.uuid4().hex[:8]}"
     why = ""
+    said: tuple = ()
     again = False  # a failure that a later build may not meet: not kept as done
     longest = kept.joinpath(*_LONGEST_IN_A_SITE.split("/"))
     from chartbook.store import too_long
@@ -267,9 +420,15 @@ def render(taken, store=None, timeout: float = BUILD_TIMEOUT) -> Rendered:
                 except subprocess.TimeoutExpired:
                     why = f"its site took longer than {int(timeout)} seconds to build and was stopped"
                 else:
+                    from chartbook.manifest import OF_A_STORED_VERSION
+
+                    # What the build said of a manifest nobody can change now: once each, for the catalog's build to repeat
+                    said = tuple(dict.fromkeys(
+                        line[line.index(OF_A_STORED_VERSION):].strip()
+                        for line in (result.stderr or "").splitlines() if OF_A_STORED_VERSION in line
+                    ))
                     if result.returncode != 0 or not (staging / "site" / "index.html").is_file():
-                        said = (result.stderr or result.stdout).strip().splitlines()
-                        why = f"its site could not be built: {said[-1] if said else 'the build failed'}"
+                        why = f"its site could not be built: {_what_the_build_said(result.stderr or result.stdout, laid.folder)}"
         if why:
             shutil.rmtree(staging / "site", ignore_errors=True)
             _placeholder(staging / "site", taken, why)
@@ -294,7 +453,7 @@ def render(taken, store=None, timeout: float = BUILD_TIMEOUT) -> Rendered:
     finally:
         shutil.rmtree(staging, ignore_errors=True)
     _forget_04s(taken)
-    return Rendered(kept / "site", built=not why, why=why, now=True)
+    return Rendered(kept / "site", built=not why, why=why, now=True, said=said if not why else ())
 
 
 def forget(taken) -> bool:
@@ -350,10 +509,52 @@ def _one_line(error: BaseException) -> str:
     return said.splitlines()[0] if said else type(error).__name__
 
 
+def _what_the_build_said(output: str, folder: Path) -> str:
+    """Why a version's build stopped, in one line: its error, with the field and the file it names, and not the advice under it.
+
+    A build's error is ``Error: <what>`` and, for a value of the manifest
+    it refuses, indented lines that name the file, the field and the
+    value, then a hint. The last line of all, which this once took, is
+    the hint: "Remove quotes, …" says nothing of which field, in which
+    file. The file is named as the snapshot's own: the folder it was laid
+    out in for the build is a temporary one, gone by now.
+    """
+    lines = [line for line in output.strip().splitlines() if line.strip()]
+    starts = [number for number, line in enumerate(lines) if line.startswith("Error:")]
+    if not starts:
+        return lines[-1].strip() if lines else "the build failed"
+    said = lines[starts[-1]][len("Error:"):].strip() or "the build failed"
+    named = {}
+    rest = lines[starts[-1] + 1:]
+    if rest and rest[0].strip() == "The following files were not found:":
+        # The missing files, each "  - Readme: ../README.md" with a "Referenced by" line under it
+        missing = [line.strip()[2:].partition(": ")[2] for line in rest[1:] if line.strip().startswith("- ")]
+        missing = [path for path in missing if path]
+        if missing:
+            more = f" (and {len(missing) - 1} more)" if len(missing) > 1 else ""
+            said = said.rstrip(".") + f": {missing[0]} is not there{more}"
+        rest = []
+    for line in rest:
+        if not line.startswith("  "):
+            break
+        key, _, value = line.strip().partition(": ")
+        named[key] = value
+    where = [f"{key.lower()} {named[key]}" for key in ("Field", "Value") if named.get(key)]
+    if named.get("File"):
+        where.append(f"in {named['File']}")
+    said = said.rstrip(".") + (": " + ", ".join(where) if where else "")
+    # Its own folder, wherever it was laid out, is "its": resolved or as given (macOS names /var two ways)
+    for spelling in {str(folder), os.path.realpath(folder)}:
+        said = said.replace(spelling + os.sep, "its ").replace(spelling, "its folder")
+    return said
+
+
 def _placeholder(folder: Path, taken, why: str) -> None:
     """The page a version that could not be built gets, so that a link to it says why."""
     folder.mkdir(parents=True, exist_ok=True)
     title = f"{taken.pipeline} at {taken.commit[:7]}"
+    # Said once: the reason of a build that stopped begins with the words the page opens with
+    why = why.removeprefix("its site could not be built: ")
     (folder / "index.html").write_text(
         "<!doctype html><html><head><meta charset='utf-8'>"
         f"<title>{html.escape(title)}</title></head><body>"
@@ -364,8 +565,52 @@ def _placeholder(folder: Path, taken, why: str) -> None:
     )
 
 
-def render_listed(index: dict, store=None, echo=print, into=(), progress=None) -> dict:
-    """Build (or find kept) the site of every snapshot a catalog's index lists, and say on each entry whether it was built.
+def wanted(index: dict, all_versions: bool = False) -> set:
+    """The snapshots a catalog renders a site of, each as ``(pipeline, commit, made_at)``.
+
+    Each pipeline's newest, which its page and its assets' pages link;
+    any that a pipeline of the catalog pins, by its record's
+    ``dependencies``, or that a model of the catalog was trained from
+    (``trained_from``), which the pages of what reads it link; and any that
+    a git tag names, since a tag is how a person names a version to come
+    back to. Every other snapshot is listed and has no site: most differ
+    from the one before in nothing a page shows, and a site is twenty
+    megabytes of pages nobody is led to.
+
+    :param all_versions: Every snapshot the index lists, as
+        ``chartbook catalog build --all-versions`` asks.
+    """
+    chosen: set = set()
+    records = [record for record in index.get("records", []) if isinstance(record, dict)]
+    for record in records:
+        if record.get("kind") == "Pipeline":
+            listed = [entry for entry in record.get("snapshots") or [] if isinstance(entry, dict)]
+            for number, entry in enumerate(listed):
+                if all_versions or number == 0 or entry.get("tags"):
+                    chosen.add((record.get("id"), entry.get("commit"), entry.get("made_at")))
+            for dependency in record.get("dependencies") or []:
+                if isinstance(dependency, dict):
+                    commit = (dependency.get("location") or {}).get("commit") if isinstance(dependency.get("location"), dict) else None
+                    chosen.add((dependency.get("id"), commit, dependency.get("snapshot")))
+        elif record.get("kind") == "Model" and isinstance(record.get("trained_from"), dict):
+            for input_id, held in record["trained_from"].items():
+                if isinstance(input_id, str) and isinstance(held, dict):
+                    chosen.add((input_id.rpartition(":")[0], held.get("commit"), held.get("made_at")))
+    return chosen
+
+
+def built_by_react(folder: Path) -> bool:
+    """Whether a version's site was laid out by the React writer: one ``index.html`` whose pages are routes in it."""
+    from chartbook.writers.react import DATA_FILE
+
+    return (Path(folder) / DATA_FILE).is_file()
+
+
+def render_listed(index: dict, store=None, echo=print, into=(), progress=None, all_versions: bool = False) -> dict:
+    """Build (or find kept) the site of every snapshot a catalog's index lists and :func:`wanted` chooses, and say on each entry whether it was built.
+
+    An entry whose snapshot is not chosen is marked ``site: False``, stays
+    listed, and is not built: the writers name it without a link.
 
     Called before the catalog's pages are written, so that a page links to
     a version's page only when its site was built, and otherwise to the
@@ -393,6 +638,7 @@ def render_listed(index: dict, store=None, echo=print, into=(), progress=None) -
     store = store if store is not None else default_store()
     found, _ = snapshots.readable_snapshots(store)
     by_moment = {(t.pipeline, t.commit, t.made_at): t for t in found}
+    chosen = wanted(index, all_versions)
     done: dict = {}
     to_build: dict = {}  # each version to be built now, by its moment, numbered from 1
     if progress is not None:
@@ -402,7 +648,7 @@ def render_listed(index: dict, store=None, echo=print, into=(), progress=None) -
             for entry in record.get("snapshots") or []:
                 moment = (record["id"], entry.get("commit"), entry.get("made_at"))
                 try:
-                    if moment in by_moment and _why_done(_kept(by_moment[moment])) is None:
+                    if moment in chosen and moment in by_moment and _why_done(_kept(by_moment[moment])) is None:
                         to_build.setdefault(moment, len(to_build) + 1)
                 except ValueError:
                     continue
@@ -420,6 +666,12 @@ def render_listed(index: dict, store=None, echo=print, into=(), progress=None) -
             taken = by_moment.get(moment)
             if taken is None:
                 continue  # gone from the store: nothing will link to it
+            if moment not in chosen:
+                entry["site"] = False  # listed, with no site of its own
+                entry.pop("rendered", None)
+                kept.append(entry)
+                continue
+            entry.pop("site", None)
             if moment in to_build:
                 progress(f"  {to_build[moment]}/{len(to_build)} {record['id']} at {taken.commit[:7]}")
             try:
@@ -436,10 +688,16 @@ def render_listed(index: dict, store=None, echo=print, into=(), progress=None) -
                     _placeholder(stand_in, taken, why)
                     rendered = Rendered(stand_in, built=False, why=why, now=True)
             entry["rendered"] = rendered.built
+            if rendered.built and built_by_react(rendered.folder):
+                entry["writer"] = "react"  # its pages are routes of one index.html, not files: the writers link them so
+            else:
+                entry.pop("writer", None)
             kept.append(entry)
             done[moment] = (taken, rendered)
             if not rendered.built and rendered.now:
                 echo(f"warning: {record['id']} at {taken.commit[:7]}: {rendered.why}")
+            for line in rendered.said:
+                echo(f"warning: {record['id']} at {taken.commit[:7]}: {line}")
         if kept:
             record["snapshots"] = kept
         else:
@@ -476,8 +734,8 @@ def add_to_site(index: dict, html_dir: Path, store=None, echo=print, rendered_by
             continue
         for entry in record["snapshots"]:
             taken = by_moment.get((record["id"], entry.get("commit"), entry.get("made_at")))
-            if taken is None:
-                continue
+            if taken is None or entry.get("site") is False:
+                continue  # gone from the store, or listed with no site of its own: its folder, if one is here, is removed below
             # Where the index links it: named once, from every snapshot the store holds (name_of)
             name = entry.get("name")
             if not isinstance(name, str) or not _NAME.match(name):
@@ -493,6 +751,8 @@ def add_to_site(index: dict, html_dir: Path, store=None, echo=print, rendered_by
             target = html_dir / site_path(record["id"], name)
             shutil.rmtree(target, ignore_errors=True)
             not_copied = _copy_site(rendered, target)
+            if not not_copied and rendered.built:
+                _lead_back(target, html_dir, record["id"], taken, newest=entry is record["snapshots"][0])
             if not_copied:
                 # One version's pages that cannot be laid out here do not stop the catalog: its page says why
                 shutil.rmtree(target, ignore_errors=True)
@@ -537,18 +797,85 @@ def _copy_site(rendered: Rendered, target: Path) -> str:
     return ""
 
 
+#: What marks the line a version's page is given at its top, so that it is given once
+_LED_BACK = "cb-version-of-a-catalog"
+
+
+def _lead_back(site: Path, catalog_site: Path, pipeline_id: str, taken, newest: bool) -> None:
+    """Give every page of a version's site, as copied into a catalog's, a line at its top that leads back to the catalog.
+
+    A version's site is the pipeline's own, with its own contents and
+    search, and nothing in it says it is one of several versions inside a
+    catalog. The line says which snapshot the page is of, and links the
+    catalog's page of the same asset where the catalog has one (the pages
+    are at the same paths in both), and the pipeline's page in the catalog
+    otherwise. The site kept in the cache is left as built: where a
+    version's site is, and what the catalog shows, are the catalog's to
+    say. A page that cannot be read or written is left as it is.
+    """
+    made = f"{taken.made_at[:10]} {taken.made_at[11:16]} UTC"
+    what = "the newest snapshot" if newest else "an earlier snapshot"
+    try:
+        pipeline_page = f"cb/pipelines/{slug(pipeline_id)}.html"
+    except ValueError:
+        return
+    for page in site.rglob("*.html"):
+        relative = page.relative_to(site).as_posix()
+        if relative.startswith(("_static/", "_downloads/", "_sources/", "_images/")):
+            continue  # a chart's own file, set into a page: not a page
+        try:
+            text = page.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            continue
+        # The page's own body: past its head, where a script may hold the same letters
+        head = text.find("</head>")
+        opened = re.compile(r"<body\b[^>]*>").search(text, head if head > 0 else 0)
+        if opened is None or _LED_BACK in text:
+            continue
+        up = "../" * (relative.count("/") + 3)  # out of versions/<pipeline>/<version>/
+        same = relative if relative.startswith("cb/") and (catalog_site / relative).is_file() else pipeline_page
+        if not (catalog_site / same).is_file():
+            same = "index.html"
+        where = "this page in the catalog" if same == relative else "this pipeline in the catalog"
+        line = (
+            f'<div class="{_LED_BACK}" style="padding:.5rem 1rem;border-bottom:1px solid #c9c9c9;'
+            f'background:#fff8e1;color:#222;font:14px/1.4 system-ui,sans-serif;">'
+            f"This is {what} of <code>{html.escape(pipeline_id)}</code>: commit <code>{html.escape(taken.commit[:7])}</code>, "
+            f'made {html.escape(made)}. <a href="{up}{same}" style="color:#0b57d0;">Back to {where}</a>'
+            f"{'' if newest else ', which shows its newest snapshot'}.</div>"
+        )
+        try:
+            written = page.stat()
+            page.write_text(text[: opened.end()] + line + text[opened.end():], encoding="utf-8", newline="\n")
+            # As old as the page it was copied from: a build that changes nothing then writes none of them
+            # to the site again (the copy kept its time, and the output is compared by size and time)
+            os.utime(page, ns=(written.st_atime_ns, written.st_mtime_ns))
+        except OSError:
+            continue
+
+
 def _prune(root: Path, wanted: dict[str, set[str]]) -> None:
-    """Remove the versions' folders the index no longer lists."""
+    """Remove the versions' folders the index no longer lists.
+
+    Names are compared as a disk that ignores letter case compares them
+    (macOS, Windows): there the versions of two pipelines whose IDs differ
+    only in case are in one folder, under whichever name was made first,
+    and what one of them wants was removed as not wanted by the other.
+    """
     if not root.is_dir():
         return
+    by_name: dict[str, set[str]] = {}
+    for name, versions in wanted.items():
+        by_name.setdefault(name.casefold(), set()).update(versions)
     for pipeline in root.iterdir():
         if not pipeline.is_dir():
             continue
-        if pipeline.name not in wanted:
+        kept = by_name.get(pipeline.name.casefold())
+        if kept is None:
             shutil.rmtree(pipeline, ignore_errors=True)
             continue
         for version in pipeline.iterdir():
-            if version.name not in wanted[pipeline.name]:
+            if version.name not in kept:
                 shutil.rmtree(version, ignore_errors=True) if version.is_dir() else version.unlink()
 
 

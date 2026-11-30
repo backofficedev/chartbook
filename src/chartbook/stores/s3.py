@@ -1,15 +1,28 @@
-"""A store in an S3 bucket: ``[store] url = "s3://bucket/prefix"``.
+"""A store in an S3 bucket: ``[store] url = "s3://bucket/prefix"``. Withdrawn in ChartBook 0.6.
+
+**Not available in 0.6.** This version lays a folder store out anew (complete
+snapshots and increments, ``chartbook/store/v3``), and a bucket has not been
+brought to that layout yet: it is on the roadmap. A URL that names a bucket
+is refused where it would become a store
+(:func:`chartbook.store.store_for_url`,
+:class:`chartbook.store.StoreNotAvailableError`), so nothing here is reached
+through a setting, a catalog or a command. The class stays, with its entry
+point and its tests, which make it directly and keep it from rotting until
+it is brought to the layout; ChartBook 0.5 still reads and writes a bucket.
+What follows describes it as it is.
 
 Needs boto3 1.35 or newer, which ``pip install chartbook[s3]`` installs.
-The bucket is laid out exactly as a folder store is (:mod:`chartbook.store`),
-under the prefix: ``store.json``; ``pipelines/<pipeline>/<snapshot>/``
-with the pipeline's files at their own paths and
-``_chartbook/snapshot.json``, the record, written last;
+The bucket is laid out exactly as a folder store of ChartBook 0.5 is
+(:data:`chartbook.store.V2_LAYOUT`), under the prefix: ``store.json``;
+``pipelines/<pipeline>/<snapshot>/`` with the pipeline's files at their
+own paths and ``_chartbook/snapshot.json``, the record, written last;
 ``pipelines/+unowned/<hash>/`` for an object put with no pipeline;
-``origins/``, ``roots/`` and ``tmp/``. So ``aws s3 sync`` of a folder
-store into a bucket is this store, and back. A bucket of ChartBook 0.2's
-layout is refused, as a folder of it is, until ``chartbook store
-migrate`` has moved it.
+``origins/``, ``roots/`` and ``tmp/``. So ``aws s3 sync`` of such a folder
+store into a bucket is this store, and back. A folder store this
+ChartBook makes has another layout (``snapshots/``, ``_chartbook/``, every
+snapshot complete), which a bucket does not have yet: nothing here has
+changed for it. A bucket of ChartBook 0.2's layout is refused, as a folder
+of it is, until ``chartbook store migrate`` has moved it.
 
 Readers open files, so what they read is a copy on this machine, in a
 cache folder for the bucket. The records are downloaded into it at their
@@ -60,7 +73,7 @@ that is no snapshot, and ``store gc`` clears it a day after anything in
 it last changed. A record whose files are not all there (some removed
 since, or a copy of a folder store into the bucket that has not finished)
 is said by :meth:`S3Store.incomplete`, which compares the sizes in a
-listing with the record's, so ``pin``, ``update``, ``pin --frozen`` and a
+listing with the record's, so ``pin``, ``pin --update``, ``pin --check`` and a
 read all say the snapshot is not fully uploaded yet. Making the snapshot
 again puts back what is missing.
 """
@@ -88,6 +101,7 @@ from chartbook.replacing import rename_when_let, replace_when_let
 from chartbook.store import (
     _of_shape,
     CLEARED_FILE,
+    FOLDER_SCHEMA,
     FOLDER_MARK,
     FROZEN_LINKS,
     LINKS,
@@ -173,7 +187,7 @@ COPY_LIMIT = 5 * 1024**3
 
 _READ_ONLY = stat.S_IRUSR | stat.S_IRGRP | stat.S_IROTH
 _WRITABLE = stat.S_IWUSR | _READ_ONLY
-_BUCKET = re.compile(r"^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$")
+_BUCKET = re.compile(r"^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]\Z")
 _REFUSED = ("AccessDenied", "403", "Forbidden", "AllAccessDisabled", "InvalidAccessKeyId", "SignatureDoesNotMatch")
 #: What a write that is only to be made if nothing is there says when something is.
 _TAKEN = ("PreconditionFailed", "412", "ConditionalRequestConflict", "409")
@@ -812,6 +826,15 @@ class S3Store(Store):
                 f"{SCHEMA!r}. Once every machine that uses this store has ChartBook 0.3, run `chartbook store "
                 f"migrate` on one of them; until then, use ChartBook 0.2 with it."
             )
+        if schema == FOLDER_SCHEMA:
+            # No newer ChartBook reads it: it is this one's folder store, copied into a bucket file by file
+            raise StoreError(
+                f"The store {self} has the layout {FOLDER_SCHEMA!r}: that of a folder store of this ChartBook, "
+                f"copied into the bucket as it is (by a sync, or by hand). A bucket is laid out as {SCHEMA!r}, and "
+                f"this one is not read. Point CHARTBOOK_STORE at the folder it was copied from; `chartbook store "
+                f"move PIPELINE --to NAME --keep` copies a pipeline's snapshots from one of a catalog's stores "
+                f"into another, a bucket among them."
+            )
         if schema != SCHEMA:
             raise StoreError(
                 f"The store {self} has the layout {schema!r}, and this version of ChartBook "
@@ -1063,6 +1086,7 @@ class S3Store(Store):
             return False
         self._delete_keys([key])
         self._drop_locally(local)
+        _found_whole.difference_update({seen for seen in _found_whole if seen[0] == self.url})
         self._write(
             self._key(PIPELINES_DIR, parts[1], parts[2], OWN_DIR, CLEARED_FILE),
             (
@@ -1160,10 +1184,14 @@ class S3Store(Store):
         :raises TidyError: Once the rest is removed, if some of it could not
             be, naming each with what the service said and what to do.
         """
-        self._check_layout()
+        self.check_tidy()
         if not dry_run:
             self._tidy_tmp()
         return self._tidy(dry_run, keep)
+
+    def check_tidy(self) -> None:
+        """Refuse a bucket of a layout this version does not read, as :meth:`tidy` does before it looks at anything."""
+        self._check_layout()
 
     def tidy_pipeline(self, pipeline: str, dry_run: bool = False) -> list[tuple[str, int]]:
         """Remove what no snapshot uses from one pipeline's folder, as :meth:`tidy` does from every one; what was removed, each with its size.
@@ -1326,7 +1354,10 @@ class S3Store(Store):
             for asset in self._held(seen, content_hash, pipeline) for file in asset.files
         )
 
-    def files(self, content_hash: str, pipeline: Optional[str] = None, name: Optional[str] = None) -> KeptFiles:
+    def files(
+        self, content_hash: str, pipeline: Optional[str] = None, name: Optional[str] = None,
+        snapshot: Optional[tuple] = None,
+    ) -> KeptFiles:
         """The asset's files, each where the cache keeps it checked, downloaded if they were not yet (:meth:`chartbook.store.Store.files`).
 
         Each file is downloaded once into the cache, by its hash, and its
@@ -1339,6 +1370,9 @@ class S3Store(Store):
         :param pipeline: The pipeline the asset is of, whose folder is
             looked in first.
         :param name: For an asset of one file, the name it is read by.
+        :param snapshot: The snapshot it is read from, which a folder store
+            takes notice of; not this one, which keeps each file once and
+            serves it from the cache by its hash.
         :raises ObjectNotFoundError: If the store has no such asset.
         :raises StoreError: If no copy of it is all in the bucket yet, or
             none is what its record says; nothing of such a file is kept.
@@ -1484,8 +1518,11 @@ class S3Store(Store):
                 rename_when_let(local, aside)
                 try:
                     rename_when_let(staging, local)
-                finally:
-                    _remove_tree(aside, own=True)
+                except OSError:
+                    with contextlib.suppress(OSError):
+                        rename_when_let(aside, local)
+                    raise
+                _remove_tree(aside, own=True)
             else:
                 rename_when_let(staging, local)
         finally:
@@ -1595,7 +1632,7 @@ class S3Store(Store):
         folder = self._unowned_cache(content_hash)
         if folder.exists() and not folder.is_symlink():
             _remove_tree(folder, own=True)
-        _found_whole.difference_update({(self.url, content_hash, True), (self.url, content_hash, False)})
+        _found_whole.difference_update({seen for seen in _found_whole if seen[:2] == (self.url, content_hash)})
 
     def hashes(self) -> Iterator[str]:
         """The hash of every asset in the bucket, in order: what its records hold, and the objects no pipeline owns."""
@@ -1621,7 +1658,7 @@ class S3Store(Store):
         return sorted(found.items())
 
     def listing(self, content_hash: str, single: bool):
-        held = [asset for asset in _held_in(self.records(), content_hash) if asset.single == single]
+        held = [asset for asset in self._held(self._seen(), content_hash) if asset.single == single]
         return kept_listing(held[0]) if held else None
 
     def size_of(self, content_hash: str) -> int:
@@ -1664,7 +1701,8 @@ class S3Store(Store):
         return bool(remote) and names[0] not in remote
 
     def incomplete(
-        self, content_hash: str, size_bytes: Optional[int], files: Optional[dict] = None, every: bool = False
+        self, content_hash: str, size_bytes: Optional[int], files: Optional[dict] = None, every: bool = False,
+        pipeline: Optional[str] = None,  # which a folder store asks by; a bucket keeps each file once
     ) -> Optional[str]:
         """Why an asset is not whole as its record has it, by the keys a listing gives and their sizes; None if it is.
 
@@ -1825,7 +1863,7 @@ class S3Store(Store):
         cached = self._unowned_cache(content_hash).joinpath(*parts)
         return cached.is_file() and _hash_once(cached) == content_hash
 
-    def verify(self, content_hashes: Optional[Iterable[str]] = None) -> list[StoreProblem]:
+    def verify(self, content_hashes: Optional[Iterable[str]] = None, pipeline: Optional[str] = None) -> list[StoreProblem]:
         """Download every asset again, into a temporary folder, and report each that is not what its record or name says.
 
         The cache is left as it is: what this machine read and checked
@@ -1892,16 +1930,22 @@ class S3Store(Store):
         self,
         lockfile: Union[str, Path],
         hashes: Iterable[str],
-        snapshots: Iterable[tuple[str, str]] = (),
+        snapshots: Iterable[tuple] = (),
         machine: Optional[str] = None,
         labelled: Iterable[tuple[str, str, str, str]] = (),
+        *,
+        host: Optional[str] = None,
+        node: Optional[str] = None,
+        keep_newest: bool = False,
     ) -> None:
         hashes = sorted(set(hashes))
         for content_hash in hashes:
             _split_hash(content_hash)
         self._check_layout(create=True)
         machine = this_machine() if machine is None else machine
-        document = root_document(lockfile, hashes, snapshots, machine, labelled)
+        document = root_document(
+            lockfile, hashes, snapshots, machine, labelled, host=host, node=node, keep_newest=keep_newest,
+        )
         self._write(self._root_key(lockfile, machine), (json.dumps(document, indent=1) + "\n").encode())
 
     def _read_note(self, key: str) -> Optional[Root]:
@@ -1916,6 +1960,7 @@ class S3Store(Store):
         return self._read_note(self._root_key(lockfile, this_machine(create=False) if machine is None else machine))
 
     def remove_root(self, lockfile: Union[str, Path], machine: Optional[str] = None) -> bool:
+        self._check_layout()
         key = self._root_key(lockfile, this_machine(create=False) if machine is None else machine)
         if not self._exists(key):
             return False
@@ -1930,13 +1975,15 @@ class S3Store(Store):
             if not name.endswith(".json"):
                 continue
             body = self._read(entry["Key"])
+            if body is None:
+                continue
             try:
                 # A copy of a note, as a folder store a sync service kept brings, is read too
-                found.append(read_root(json.loads(body.decode("utf-8")) if body is not None else {}, name))
+                found.append(read_root(json.loads(body.decode("utf-8")), name))
             except (ValueError, KeyError, TypeError) as error:
                 detail = "the file is empty" if body == b"" else str(error)
                 raise StoreError(
-                    f"Cannot read {self}/{entry['Key']}: {detail}.{_unreadable_note_remedy(name, error)}"
+                    f"Cannot read {self}/{self._name(entry['Key'])}: {detail}.{_unreadable_note_remedy(name, error)}"
                 ) from None
         return sorted(found, key=lambda root: (str(root.lockfile), root.machine, root.note))
 
@@ -2129,6 +2176,7 @@ class _S3Pending(PendingSnapshot):
                 self._took.append((entry, source))
                 return entry
             content_hash = written  # the bytes changed since they were hashed: new, in this snapshot's folder
+            break
         target = f"{PIPELINES_DIR}/{self.folder}/{self._claim()}/{path}"
         written, kind, size = self._write_file(source, target, links)
         self._uploaded.append(self.store._key(target))
@@ -2304,7 +2352,10 @@ class _S3Pending(PendingSnapshot):
         seen = self.store._seen(self.folder, fresh=True)
         self._confirm(seen)
         self._refill(seen)
-        body = (json.dumps(document, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+        try:
+            body = (json.dumps(document, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
+        except UnicodeEncodeError:
+            body = (json.dumps(document, indent=2, ensure_ascii=True) + "\n").encode("utf-8")
         key = self.store._key(PIPELINES_DIR, self.folder, self.name, _RECORD)
         if not self.store._put_new(key, body):
             raise StoreError(

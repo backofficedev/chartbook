@@ -240,10 +240,12 @@ def template_source(package_dir: Optional[Path] = None) -> TemplateSource:
         )
     top = _git(root, "rev-parse", "--show-toplevel")
     if not top or Path(top.strip()).resolve() != root.resolve():
+        from chartbook.missing import _quoted
+
         raise ScaffoldError(
             f"To render the template from the source checkout {root}, ChartBook asks git which of its files "
             f"git tracks, which are all it renders, and git cannot read the checkout. Install git; or, if git "
-            f"does not trust the folder, run `git config --global --add safe.directory {root}`."
+            f"does not trust the folder, run `git config --global --add safe.directory {_quoted(root)}`."
         )
     changed = _git(root, "status", "--porcelain", "--untracked-files=no", "--", TEMPLATE_DIRECTORY)
     if changed is None:
@@ -387,8 +389,10 @@ def render(
     commit for ``cruft update`` to start from, and no file.
 
     :raises ScaffoldError: If the template cannot be rendered from where it
-        is (:func:`template_source`), or the project's folder is there
-        already (:class:`ProjectExistsError`).
+        is (:func:`template_source`), the project's folder is there
+        already (:class:`ProjectExistsError`), or the project's name or the
+        author's is one the new project's site would refuse
+        (:func:`_refuse_names_the_site_does_not_take`); nothing is written.
     :raises cookiecutter.exceptions.CookiecutterException: If cookiecutter
         refuses otherwise, as when a hook stops it (the template's own hooks
         print why).
@@ -416,6 +420,7 @@ def render(
                 extra_context=answers or {},
             )
             context["cookiecutter"] = prompt_for_config(context, no_input)
+            _refuse_names_the_site_does_not_take(context["cookiecutter"])
             # The answers, as `cruft link` takes them again: its private variables are the template's
             given = {key: value for key, value in context["cookiecutter"].items() if not key.startswith("_")}
             # What cruft adds, so that the context is the one `cruft create` would record
@@ -438,6 +443,40 @@ def render(
         return Rendered(project_dir, None, why=source.why, answers=given)
     write_cruft_file(project_dir, context, commit)
     return Rendered(project_dir, commit, commit_is_pushed(commit, package_dir), answers=given)
+
+
+#: The template's questions whose answers become ``[project]`` values the site's configuration is
+#: written from: the answer's name, the key it becomes, what a message calls it, and its question.
+SITE_TEXT_ANSWERS = (
+    ("project_name", "name", "project name", "first"),
+    ("author_name", "maintainer", "name", "fourth"),
+)
+
+
+def _refuse_names_the_site_does_not_take(answers: dict) -> None:
+    """Stop, before anything is written, on a project name or an author's name the new project's own site would refuse.
+
+    The template writes both into ``chartbook.toml`` (``[project] name``
+    and ``maintainer``), and `chartbook docs build` validates them before
+    it writes the site's configuration: a project named ``Rates (2024)``
+    was made, and its first build stopped on its name. The rule and the
+    hint are the build's own (:func:`chartbook.check.site_text_refused`).
+
+    :raises ScaffoldError: Naming the answer, why it is refused, and the
+        question to answer otherwise.
+    """
+    from chartbook.check import site_text_refused
+
+    asked = {key: (answer, called, question) for answer, key, called, question in SITE_TEXT_ANSWERS}
+    project = {key: answers.get(answer) for answer, key, _, _ in SITE_TEXT_ANSWERS}
+    for key, error in site_text_refused(project):
+        _, called, question = asked[key]
+        hint = f" {error.hint}" if error.hint else ""
+        raise ScaffoldError(
+            f"The {called} {project[key]!r} cannot be used: {error}, and the new project's site could not be "
+            f"built with it.{hint} Nothing was created. Run `chartbook init` again and give another at the "
+            f"{question} question."
+        )
 
 
 class ProjectExistsError(ScaffoldError):

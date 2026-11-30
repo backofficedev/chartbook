@@ -73,12 +73,73 @@ def _reads_as_an_argument(word: str) -> bool:
     return word.startswith(("-", ".")) or "/" in word or os.sep in word or os.path.exists(word)
 
 
+#: What everyone learns (``docs_src/design/one-command.md``): the words to type, and what each is
+#: for, in the order a person meets them. `chartbook --help` shows these first; the Quickstart,
+#: the README and the skill teach them first; a test holds each to a command there is.
+TO_KNOW = (
+    ("chartbook init", "Start a project from the template"),
+    ("chartbook run", "Build this pipeline, pinning what it reads"),
+    ("chartbook snapshot", "Make this build what other pipelines read"),
+    ("chartbook pin --update", "Take newer snapshots of what this one reads"),
+    ("chartbook catalog open", "Browse every snapshot in your stores"),
+    ("chartbook install agents", "Teach your coding agent ChartBook"),
+)
+
+
 class _Main(_Group):
     renamed = {"browse": "docs open"}
+
+    def invoke(self, ctx):
+        """Run the command; a store that this version does not open (one in a bucket) is said in one line, by whichever command meets it."""
+        from chartbook.store import StoreNotAvailableError
+
+        try:
+            return super().invoke(ctx)
+        except StoreNotAvailableError as error:
+            click.echo(click.style("Error: ", fg="red", bold=True) + _said(error), err=True)
+            raise SystemExit(1)
+
+    def format_commands(self, ctx, formatter):
+        """The commands everyone learns, as they are typed, and then the rest by name.
+
+        A command that is all there under its own name above (`init`,
+        `run`, `snapshot`) is not listed again; one that has more to it
+        than the form above (`pin`, `catalog`, `install`) is.
+        """
+        with formatter.section("Start with these"):
+            formatter.write_dl(list(TO_KNOW))
+        said_whole = {words.split()[1] for words, _ in TO_KNOW if len(words.split()) == 2}
+        more = [
+            (name, command) for name in self.list_commands(ctx)
+            if (command := self.get_command(ctx, name)) is not None and not command.hidden and name not in said_whole
+        ]
+        if more:
+            # Each in one line, cut to what is left beside the longest name, as click lists commands
+            limit = formatter.width - 6 - max(len(name) for name, _ in more)
+            with formatter.section("More"):
+                formatter.write_dl([(name, command.get_short_help_str(limit)) for name, command in more])
 
     def parse_args(self, ctx, args):
         if args and args[0] == "build" and not ctx.resilient_parsing:
             raise click.UsageError("`chartbook build` is gone. `chartbook run` runs the build script, which renders the site; `chartbook docs build` renders it alone.", ctx)
+        if args and args[0] == "update" and not ctx.resilient_parsing:
+            from chartbook import missing
+
+            # Its help was asked for: that of the command it became, and not a command that moves every pin
+            asked_for_help = any(word in ("--help", "-h") for word in args[1:])
+            tried = ["chartbook", "pin", "--help"] if asked_for_help else ["chartbook", "pin", "--update", *args[1:]]
+            raise click.UsageError(
+                "`chartbook update` is gone: `chartbook pin --update`. It moves pins to the newest snapshot, all of "
+                f"them or those of the dependencies named. Try: {missing.typed(tried)}",
+                ctx,
+            )
+        if args and args[0] == "check" and not ctx.resilient_parsing:
+            raise click.UsageError(
+                "`chartbook check` is gone: `chartbook run --check`. It checks a pipeline without building it, with the "
+                "same --within and --policy; an output that is not built is listed and is no problem, so --skip-outputs "
+                "is gone too. `chartbook run` checks what it builds.",
+                ctx,
+            )
         return super().parse_args(ctx, args)
 
 
@@ -104,11 +165,27 @@ class _Install(_Group):
     renamed = {"skill": "claude-skill"}
 
 
+class _Ls(_Group):
+    """`chartbook ls` and each of its listings: a store that is not read is said plainly, with exit 1, by whichever of them meets it."""
+
+    def invoke(self, ctx):
+        from chartbook.store import StoreError
+
+        try:
+            return super().invoke(ctx)
+        except (StoreError, ValueError, OSError) as error:  # a store this version does not read, or one with two layouts in it
+            click.echo(click.style("Error: ", fg="red", bold=True) + _said(error), err=True)
+            raise SystemExit(1)
+
+
 @click.group(cls=_Main)
 @click.version_option(version=__version__)
 @click.pass_context
 def main(ctx):
-    """chartbook CLI tool for generating documentation websites."""
+    """ChartBook builds a pipeline, keeps what it built as a snapshot that other pipelines pin, and shows every snapshot in a catalog.
+
+    Every command takes --help.
+    """
     _utf8_output()
     # A warning from the settings or a manifest is one line for a person,
     # not Python's file, line and source line
@@ -117,8 +194,9 @@ def main(ctx):
     _trust_answers.clear()
     from chartbook.multi_store import settings_warnings
     settings_warnings.clear()
-    # `install` is what mends it, and `check` says it as a warning of its own
-    if not ctx.resilient_parsing and ctx.invoked_subcommand not in (None, "install", "check"):
+    # `install` is what mends it. `run` says it for itself once it has read its options: `run --check`
+    # says it as a warning of its own, whether or not at a terminal
+    if not ctx.resilient_parsing and ctx.invoked_subcommand not in (None, "install", "run"):
         _say_if_the_skill_is_stale()
     if not ctx.resilient_parsing:
         _remove_old_views()
@@ -192,8 +270,11 @@ def _remove_old_views_in(cache, former: bool = False) -> None:
     from chartbook.store import OLD_VIEWS_DIR, OLD_VIEWS_REMOVED, _remove_tree
 
     marker = cache / OLD_VIEWS_REMOVED
-    if not cache.is_dir() or marker.is_file():
-        return  # nothing of 0.4's here, or seen to once already: a 0.4 install beside this one keeps its own
+    try:
+        if not cache.is_dir() or marker.is_file():
+            return  # nothing of 0.4's here, or seen to once already: a 0.4 install beside this one keeps its own
+    except OSError:
+        return
     leftovers = [cache / OLD_VIEWS_DIR] if not former or _only_gathered(cache / OLD_VIEWS_DIR) else []
     for depth in ("*", "*/*", "*/*/*", "*/*/*/*"):
         # A bucket's cache, laid out as a folder store: its views/ beside pipelines/, and holding only
@@ -283,6 +364,12 @@ def _say_if_the_skill_is_stale():
 
         for copy in claude_skill.stale():
             click.echo(click.style("Note: ", fg="yellow", bold=True) + claude_skill.notice(copy), err=True)
+        from chartbook import agents
+
+        # And what other agents read of ChartBook in this project
+        old = agents.stale()
+        if old is not None:
+            click.echo(click.style("Note: ", fg="yellow", bold=True) + agents.notice(*old), err=True)
     except Exception:  # noqa: BLE001 - a note about the skill never stops a command
         pass
 
@@ -339,7 +426,8 @@ def _site_options(command):
             "-f",
             is_flag=True,
             default=False,
-            help="Overwrite existing output directory by deleting it first",
+            help="Replace the site in the output directory without asking. A directory that holds "
+            "anything but a ChartBook site is refused, with or without this, and never emptied",
         ),
         click.option(
             "--size-threshold",
@@ -397,7 +485,13 @@ def docs():
 
 @docs.command("build")
 @_site_options
-def docs_generate(**site):
+@click.option(
+    "--all-versions",
+    is_flag=True,
+    default=False,
+    help="In a catalog: render a site of its own for every snapshot, not only each pipeline's newest and those pinned or tagged",
+)
+def docs_generate(all_versions, **site):
     """Render the documentation site, in OUTPUT_DIR (./docs by default).
 
     This renders the site and writes index.json beside it. It does not
@@ -419,7 +513,7 @@ def docs_generate(**site):
         chartbook docs build -f --incremental
         chartbook docs build -f --watch
     """
-    _render_site(**site)
+    _render_site(**site, all_versions=all_versions)
 
 
 @docs.command("open")
@@ -478,6 +572,7 @@ def _render_site(
     watch,
     watch_interval,
     after_build=False,
+    all_versions=False,
 ):
     """Render the documentation site: what `docs` does, and `build` does last.
 
@@ -529,20 +624,60 @@ def _render_site(
     # trusted is rendered as a build of files from a store is
     untrusted = False if (project_dir / "catalog.toml").is_file() else _require_trust_to_render(project_dir)
 
-    # Convert output_dir to Path
-    output_dir = Path(output_dir).resolve()
+    # Convert output_dir and build dirs to Path (relative paths resolve against project_dir, matching `docs open`)
+    output_dir = (project_dir / Path(output_dir)).resolve()
+    docs_build_dir = (project_dir / Path(docs_build_dir)).resolve()
+    temp_docs_src_dir = (project_dir / Path(temp_docs_src_dir)).resolve()
+    if publish_dir is not None:
+        publish_dir = (project_dir / Path(publish_dir)).resolve()
 
-    # Prevent deleting the current working directory
-    if output_dir == Path.cwd():
-        raise click.UsageError(
-            "Output directory cannot be the current directory '.' to prevent accidental project deletion"
-        )
+    # Prevent deleting the current working directory or project directory
+    resolved_project = project_dir.resolve()
+    resolved_cwd = Path.cwd().resolve()
+    for label, target in (
+        ("Output directory", output_dir),
+        ("Docs build directory", docs_build_dir),
+        ("Temp docs source directory", temp_docs_src_dir),
+    ):
+        if target == resolved_cwd or target in resolved_cwd.parents:
+            raise click.UsageError(
+                f"{label} cannot be or contain the current directory to prevent accidental project deletion"
+            )
+        if target == resolved_project or target in resolved_project.parents:
+            raise click.UsageError(
+                f"{label} cannot be or contain the project directory to prevent accidental project deletion"
+            )
+
+    for target, label in (
+        (output_dir, "Output path"),
+        (docs_build_dir, "Build directory"),
+        (temp_docs_src_dir, "Temporary docs source directory"),
+    ):
+        if target is not None and target.exists() and not target.is_dir():
+            raise click.UsageError(
+                f"{label} '{target}' exists and is not a directory"
+            )
+
+    # Before anyone is asked, and before anything is read: a build replaces the site and empties its
+    # two working folders, so one that holds files ChartBook did not write is refused, never emptied
+    from chartbook.incremental import refuse_files_not_chartbooks
+
+    try:
+        refuse_files_not_chartbooks(output_dir, docs_build_dir, temp_docs_src_dir)
+    except (ValueError, OSError) as e:
+        click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
+        raise SystemExit(1)
 
     # Check if output directory exists and prompt for confirmation
-    if output_dir.exists() and not force_write and any(output_dir.iterdir()):
+    try:
+        has_existing = output_dir.exists() and not force_write and any(output_dir.iterdir())
+    except OSError as e:
+        click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
+        raise SystemExit(1)
+    if has_existing:
         if not click.confirm(
             f"Directory '{output_dir}' already exists. Do you want to overwrite it?\n"
-            "(add the -f/--force option to overwrite without prompting)",
+            "(add the -f/--force-write option to overwrite without prompting)",
             default=False,
         ):
             raise SystemExit(0)
@@ -568,6 +703,7 @@ def _render_site(
             strict=strict,
             strip_mathjax2=strip_mathjax2,
             after_build=after_build,
+            all_versions=all_versions,
         )
     if not watch:
         click.echo(f"Successfully generated documentation in {output_dir}")
@@ -605,6 +741,45 @@ def _can_ask() -> bool:
     if os.environ.get("CI", "").strip() or batch() or os.environ.get(RUN_DIR_ENV_VAR) or untrusted_source():
         return False
     return _stdin_is_a_terminal() and _stderr_is_a_terminal()
+
+
+def _let_ctrl_c_end_a_read() -> None:
+    """Make a read at the terminal end at Ctrl-C, whatever a library loaded since has done to the signal."""
+    import signal
+
+    try:
+        signal.siginterrupt(signal.SIGINT, True)
+    except (AttributeError, ValueError, OSError):  # no such call on Windows; not the main thread
+        pass
+
+
+def _confirm(question: str, default: bool) -> bool:
+    """Ask a yes-or-no question that comes after work has run, on stderr; `click.Abort` at Ctrl-C or the end of input.
+
+    Two things a question asked first thing does not meet. A library
+    loaded by then (polars) has installed a signal handler of its own in a
+    way that restarts a read at the terminal, so Ctrl-C at the question
+    did nothing until Enter: the read is made interruptible again. And a
+    key pressed while a build ran, an Enter above all, would answer the
+    question before it was shown: what was typed before is discarded.
+    """
+    import os
+
+    _let_ctrl_c_end_a_read()
+    try:
+        if _stdin_is_a_terminal():
+            if os.name == "nt":
+                import msvcrt
+
+                while msvcrt.kbhit():
+                    msvcrt.getwch()
+            else:
+                import termios
+
+                termios.tcflush(sys.stdin.fileno(), termios.TCIFLUSH)
+    except Exception:  # noqa: BLE001 - a terminal that cannot be flushed is asked all the same
+        pass
+    return click.confirm(question, default=default, err=True)
 
 
 def _shown_text(text, width: int = 160) -> str:
@@ -884,12 +1059,22 @@ def _require_trust_to_render(project_dir, running: bool = False) -> bool:
     project_dir = Path(project_dir)
     here = "here" if project_dir.resolve() == Path.cwd().resolve() else f"in {project_dir}"
     answered = _trust_answers.get(Path(project_dir).resolve())
-    if trust_of(project_dir) is None and answered is None and _can_ask():
+    try:
+        current_trust = trust_of(project_dir)
+    except ValueError as e:
+        click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
+        raise SystemExit(1)
+    if current_trust is None and answered is None and _can_ask():
         answered = _ask_to_trust_a_folder(project_dir)
         if answered == "n":
             click.echo("Nothing was rendered.", err=True)
             raise SystemExit(1)
-    if trust_of(project_dir) is None and answered == "r":
+        try:
+            current_trust = trust_of(project_dir)
+        except ValueError as e:
+            click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
+            raise SystemExit(1)
+    if current_trust is None and answered == "r":
         click.echo(
             click.style("Warning: ", fg="yellow", bold=True)
             + "rendered as files from a store are, as you answered: no query is run, and no template or "
@@ -897,7 +1082,7 @@ def _require_trust_to_render(project_dir, running: bool = False) -> bool:
             err=True,
         )
         return True
-    if trust_of(project_dir) is None:
+    if current_trust is None:
         click.echo(
             click.style("Warning: ", fg="yellow", bold=True)
             + f"{project_dir} is not a pipeline you trust, so it is read as files from a store are: "
@@ -917,7 +1102,7 @@ def _is_catalog_folder(project_dir) -> bool:
     try:
         raw = _read_manifest_file(project_dir)
         return resolve_project_type(raw, source=str(project_dir / "chartbook.toml")) == "catalog"
-    except (ValueError, FileNotFoundError):
+    except (ValueError, OSError):
         return False
 
 
@@ -969,7 +1154,7 @@ def _run_docs_build(manifest_dir, incremental, watch, watch_interval, **build_kw
     if not watch:
         try:
             summary = generate_docs(incremental=incremental, **build_kwargs)
-        except (ValueError, FileNotFoundError, StoreError) as e:
+        except (ValueError, OSError, StoreError) as e:
             report(e)
             raise SystemExit(1)
         if summary is not None:
@@ -979,10 +1164,24 @@ def _run_docs_build(manifest_dir, incremental, watch, watch_interval, **build_kw
     from chartbook import incremental as incremental_builds
     from chartbook.manifest import load_manifest
 
+    # Said once, before the loop, which would otherwise take the refusal for a failed build and keep watching
+    try:
+        writer = load_manifest(base_dir=manifest_dir)["project"].get("writer", "sphinx")
+    except (ValueError, OSError, TypeError, KeyError, StoreError) as e:
+        report(e)
+        raise SystemExit(1)
+    if writer != "sphinx":
+        tool = {"mkdocs": "MkDocs", "react": "the React shell"}.get(writer, writer)
+        report(
+            f"--watch rebuilds with Sphinx; this site is built with {tool} ([project] writer = \"{writer}\"), "
+            "whole, each time. Run `chartbook docs build` without --watch."
+        )
+        raise SystemExit(1)
+
     def build_once():
         try:
             summary = generate_docs(incremental=True, **build_kwargs)
-        except (ValueError, FileNotFoundError, StoreError) as e:
+        except (ValueError, OSError, StoreError) as e:
             report(e)
             raise SystemExit(1)
         click.echo(summary.describe())
@@ -1001,7 +1200,7 @@ def _run_docs_build(manifest_dir, incremental, watch, watch_interval, **build_kw
     "--publish-dir",
     type=click.Path(),
     default=None,
-    help="Directory where files will be published",
+    help="Stage into this directory's <pipeline id> folder (default: _output/to_be_published in the project)",
 )
 @click.option("--project-dir", type=click.Path(), help="Path to project directory")
 @click.option(
@@ -1014,7 +1213,12 @@ def _run_docs_build(manifest_dir, incremental, watch, watch_interval, **build_kw
 def publish(publish_dir: Path | str | None, project_dir: Path | str, verbose: bool):
     """Stage a pipeline's publishable files into a directory.
 
-    If no publish directory is provided, a default local directory will be used.
+    With --publish-dir FOLDER the files are staged into FOLDER/<pipeline
+    id>; without it, into _output/to_be_published in the project. The
+    folder staged into is never the project's own or one that holds it,
+    and inside the project it is a new or empty folder or one an earlier
+    publish staged into: anything else is refused before a file is written.
+    A folder an earlier publish staged into is emptied first.
 
     Publishing copies files and does nothing else: no network, no registry.
     Sending a pipeline to a registry is a different act with a different
@@ -1038,15 +1242,18 @@ def publish(publish_dir: Path | str | None, project_dir: Path | str, verbose: bo
     project_dir = resolve_project_dir(project_dir)
     # Publishing copies the files the manifest names: in a folder the user
     # has not trusted, as a build of files from a store, nothing outside it
+    from chartbook.store import StoreError
+
     untrusted = False if (project_dir / "catalog.toml").is_file() else _require_trust_to_render(project_dir)
     try:
         with _untrusted_mode(untrusted):
             manifest = load_manifest(base_dir=project_dir)
+            if manifest["project"]["type"] != "pipeline":
+                raise ValueError("`chartbook publish` stages a pipeline, not a catalog.")
             pipeline_id = manifest["project"]["id"]
 
             if publish_dir is None:
-                BASE_DIR = Path(".").resolve()
-                publish_dir = BASE_DIR / Path("./_output/to_be_published")
+                publish_dir = project_dir / Path("./_output/to_be_published")
             else:
                 publish_dir = Path(publish_dir) / pipeline_id
 
@@ -1054,7 +1261,7 @@ def publish(publish_dir: Path | str | None, project_dir: Path | str, verbose: bo
             if not publish_dir.is_absolute():
                 publish_dir = project_dir / Path(publish_dir)
             publish_pipeline(publish_dir=publish_dir, base_dir=project_dir, verbose=verbose)
-    except (ValueError, FileNotFoundError) as e:
+    except (ValueError, OSError, StoreError) as e:
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
         raise SystemExit(1)
 
@@ -1114,65 +1321,32 @@ def _as_named(path=None) -> Path:
     return here
 
 
-@main.command()
-@click.option("--project-dir", type=click.Path(), help="Path to project directory")
-@click.option(
-    "--within",
-    "within_days",
-    type=click.IntRange(min=0),
-    default=30,
-    show_default=True,
-    metavar="DAYS",
-    help="Fail on licenses that expire within this many days",
-)
-@click.option(
-    "--policy",
-    "policy_path",
-    type=click.Path(),
-    default=None,
-    help="Check required fields against the [policy] of this catalog "
-    "chartbook.toml (or its directory) instead of the project's own",
-)
-@click.option(
-    "--skip-outputs",
-    is_flag=True,
-    default=False,
-    help="Do not require data files, charts and notebooks to exist. For CI "
-    "that checks a project without building it",
-)
-def check(project_dir, within_days, policy_path, skip_outputs):
-    """Check a project's metadata and paths; exit nonzero on any problem.
+def _check_pipeline(project_dir, within_days, policy_path):
+    """What `chartbook run --check` does: check a pipeline's manifest and folder, and exit nonzero on any problem.
 
-    Meant for CI. Works on a pipeline or a catalog and reports four things,
-    each naming the chartbook.toml and field to edit:
+    Nothing is run, pinned or built, and no data file is opened but to read
+    a parquet file's own description of its columns. Five things are
+    reported, each naming the chartbook.toml and field to edit: fields the
+    policy requires that are missing or empty; a [project] name, maintainer
+    or copyright that `chartbook docs build` would stop on; declared paths kept in the
+    repository (a write-up, a note, the README) that point at no file;
+    pipelines in [dependencies] that cannot be found where they are said
+    to be, and training data they do not declare; and dataframe licenses
+    that are expired, or expire within *within_days* days.
 
-    \b
-    - fields the policy requires that are missing or empty
-    - declared paths that point at files that do not exist
-    - pipelines in [dependencies] that cannot be found where they are said
-      to be, and training data they do not declare
-    - dataframe licenses that are expired, or expire within --within days
+    An output that is not built is listed as "not built yet" and counted
+    as no problem: a checkout that has not been built, as in CI, is no
+    mistake, and `chartbook run` itself fails where its build did not
+    write one.
 
-    Required fields come from the [policy] of the catalog or pipeline
-    checked, or from --policy, which checks a pipeline against the catalog
-    it is published to. With no policy anywhere, the default recommended
-    fields are reported as warnings and do not fail the check.
-
-    Only metadata and paths are checked; no data file is opened.
-
-    Data files, charts and notebooks are things a pipeline builds, and are
-    usually not in git. A CI job that has not run the pipeline will find
-    them all missing; --skip-outputs leaves them out and checks the rest.
-
-    Examples:
-        chartbook check
-        chartbook check --within 90
-        chartbook check --policy ../catalog
-        chartbook check --skip-outputs
+    Required fields come from the [policy] of the pipeline, or from
+    *policy_path*, which checks it against the catalog it is published to.
+    With no policy anywhere, the default recommended fields are reported
+    as warnings and do not fail the check.
     """
     import warnings
 
-    from chartbook.check import NOT_BUILT_YET, display_path, not_built_hint, read_policy, run_checks
+    from chartbook.check import display_path, not_built_hint, nothing_is_built, read_policy, run_checks
     from chartbook.manifest import (
         _read_manifest_file,
         _working_pipeline_ids,
@@ -1192,8 +1366,15 @@ def check(project_dir, within_days, policy_path, skip_outputs):
 
         for copy in claude_skill.stale(project_dir):
             click.echo(f"warning: {claude_skill.notice(copy)}", err=True)
+        from chartbook import agents
+
+        old = agents.stale(project_dir)
+        if old is not None:
+            click.echo(f"warning: {agents.notice(*old)}", err=True)
     except Exception:  # noqa: BLE001 - a note about the skill never stops a check
         pass
+    from chartbook.store import StoreError
+
     try:
         # Manifest warnings (e.g. unknown [project] keys) belong in the
         # report, not in Python's warning format
@@ -1201,7 +1382,7 @@ def check(project_dir, within_days, policy_path, skip_outputs):
             warnings.simplefilter("always")
             manifest = load_manifest(base_dir=named_dir)
             if manifest["project"]["type"] == "catalog":
-                raise ValueError("Catalog member checks are gone. `chartbook check` checks a pipeline; the catalog Diagnostics page checks snapshot metadata.")
+                raise ValueError("Catalog member checks are gone. `chartbook run --check` checks a pipeline; the catalog Diagnostics page checks snapshot metadata.")
         # A catalog's manifest always carries a resolved policy, so whether
         # one was written down is read from the file itself
         policy_given = "policy" in _read_manifest_file(project_dir)
@@ -1218,15 +1399,19 @@ def check(project_dir, within_days, policy_path, skip_outputs):
             from chartbook.config import get_default_catalog_path
             machine_catalog = get_default_catalog_path()
             if machine_catalog is not None:
-                manifest["policy"], policy_given = read_policy(machine_catalog)
-                policy_label = f"the policy in {machine_catalog}" if policy_given else "the default policy"
+                try:
+                    manifest["policy"], policy_given = read_policy(machine_catalog)
+                    policy_label = f"the policy in {machine_catalog}" if policy_given else "the default policy"
+                except FileNotFoundError:
+                    policy_label = "the default policy"
             else:
                 policy_label = "the default policy"
-    except (ValueError, FileNotFoundError, TypeError, KeyError) as e:
+    except (ValueError, OSError, TypeError, KeyError, StoreError) as e:
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
         raise SystemExit(1)
 
     # The checks warn about what they could not look at
+    not_built: list = []
     with warnings.catch_warnings(record=True) as unchecked:
         warnings.simplefilter("always")
         problems = run_checks(
@@ -1234,8 +1419,8 @@ def check(project_dir, within_days, policy_path, skip_outputs):
             project_dir,
             within_days=within_days,
             policy_label=policy_label,
-            skip_outputs=skip_outputs,
             policy_given=policy_given,
+            not_built=not_built,
         )
 
     for warning in [*caught, *unchecked]:
@@ -1243,14 +1428,23 @@ def check(project_dir, within_days, policy_path, skip_outputs):
 
     for problem in problems:
         click.echo(problem.format(relative_to=Path.cwd()))
+    # What a build is to write and has not: listed, and no problem. A checkout that has not been built is no
+    # mistake. On stderr, as a warning is: what is on stdout is a problem to mend, or the line that says there is none
+    for output in sorted(not_built, key=lambda found: (str(found.file), found.table, found.field)):
+        click.echo(output.format(relative_to=Path.cwd()), err=True)
+    outputs = (
+        "" if not not_built
+        else "1 output is not built yet" if len(not_built) == 1
+        else f"{len(not_built)} outputs are not built yet"
+    )
 
     if problems:
         files = len({p.file for p in problems})
         click.echo(
-            f"\n{len(problems)} problem(s) found in {files} manifest(s).", err=True
+            f"\n{len(problems)} problem(s) found in {files} manifest(s)."
+            + (f" {outputs}, which is no problem." if outputs else ""),
+            err=True,
         )
-        if any(p.message.startswith(f"{NOT_BUILT_YET}:") for p in problems):
-            click.echo(not_built_hint(manifest), err=True)
         _say_trust_level(manifest, project_dir)
         raise SystemExit(1)
 
@@ -1268,45 +1462,41 @@ def check(project_dir, within_days, policy_path, skip_outputs):
         for section in sections
     )
     shown = display_path(manifest_path, relative_to=Path.cwd())
-    note = "; built outputs not checked" if skip_outputs else ""
+    note = f"; {outputs}" if outputs else ""
     click.echo(f"{shown}: OK ({len(pipelines)} pipeline(s), {counts}{note})")
+    if outputs and nothing_is_built(manifest, project_dir):
+        # A project just made, a fresh clone: one line on what builds it
+        click.echo(not_built_hint(manifest, _in_its_folder(project_dir)), err=True)
     _say_trust_level(manifest, project_dir)
 
 
 def _say_trust_level(manifest, project_dir):
-    """One last line of `chartbook check`, when a build here would not run as the user's own.
+    """One last line of `chartbook run --check`, when a build here would not run as the user's own.
 
-    `check` reads and runs nothing, so it is not gated; it says the level
+    The check reads and runs nothing, so it is not gated; it says the level
     the folder is trusted at (``docs_src/design/trust.md``) when that is
-    not `run`, and the command that trusts it. For a catalog, the lowest
-    level among its own folder and its member folders on this machine.
+    not `run`, and the command that trusts it. A catalog never gets here:
+    the check refuses one before, and a catalog's stores need no trust.
     """
-    from chartbook.config import TRUST_LEVELS, trust_of
-    from chartbook.manifest import get_pipeline_dirs
+    from chartbook.config import trust_of
 
     try:
-        folders = [project_dir]
-        if manifest["project"]["type"] == "catalog":
-            folders += list(get_pipeline_dirs(manifest).values())
-        levels = [trust_of(folder) for folder in folders]
+        lowest = trust_of(project_dir)
     except (ValueError, OSError):
         return  # the record is faulty: the build says so
-    if all(level == "run" for level in levels):
+    if lowest == "run":
         return
-    lowest = None if None in levels else min(levels, key=TRUST_LEVELS.index)
-    if manifest["project"]["type"] == "catalog":
-        standing = "Not every folder of this catalog is trusted" + (" to run" if lowest == "render" else "")
-        command = "`chartbook trust --members` here trusts the catalog's folder and each member folder on this machine"
-    else:
-        standing = "This pipeline is " + ("trusted to render, not to run" if lowest == "render" else "not trusted")
-        command = "`chartbook trust` here trusts it"
+    standing = "This pipeline is " + ("trusted to render, not to run" if lowest == "render" else "not trusted")
+    here = "here" if not _in_its_folder(project_dir) else f"in {project_dir}"
+    command = f"`chartbook trust` {here} trusts it"
     refused = "`chartbook run` refuses to run the build script"
     if lowest is None:
         refused += (
             ", and `chartbook docs build` renders the site as one from a store is (no query run, no file from "
             "outside the folder)"
         )
-    click.echo(f"{standing}: {refused}. {command}; `chartbook trust --list` shows what is trusted.")
+    # Beside the warnings: what the check puts on stdout is a problem to mend, or the line that says there is none
+    click.echo(f"{standing}: {refused}. {command}; `chartbook trust --list` shows what is trusted.", err=True)
 
 
 @main.command("path")
@@ -1362,16 +1552,21 @@ def path_command(ref, kind, project_dir, list_files):
 
     The pipeline must be in [dependencies], and what is printed is the path
     of the copy that chartbook.lock pins, in the store: not the other
-    pipeline's own directory. Run `chartbook pin` first. That copy stays as
-    it is until `chartbook update`. Another pipeline's folder or glob of
-    files has no one path, since the store keeps each file once and a
-    snapshot's files may sit in other snapshots' folders: print them with
-    --files.
+    pipeline's own directory. Run `chartbook pin` first. It is the pinned
+    snapshot's own copy (for a `git` dependency, the copy in the newest
+    snapshot of the pinned commit), and the path stays the same while that
+    snapshot is in the store and whole. Where it is not, the newest
+    snapshot of that pipeline that holds the asset whole is printed, and
+    never another pipeline's copy. Another pipeline's folder or glob of
+    files has no one path, since a store may keep each file once (a bucket
+    does), a snapshot's files then sitting in other snapshots' folders:
+    print them with --files.
 
     With --files, the asset's files are printed instead, one per line: the
     file, a folder's files, or a glob's matches, as
     `chartbook.assets.files()` gives them.
 
+    \b
     Examples:
         chartbook path repo_public
         chartbook path chart/repo_rates
@@ -1382,18 +1577,21 @@ def path_command(ref, kind, project_dir, list_files):
     from chartbook.assets import files as resolve_files
     from chartbook.assets import path as resolve_path
     from chartbook.errors import NoSinglePathError
+    from chartbook.lock import LockError
     from chartbook.store import StoreError
 
     resolver = resolve_files if list_files else resolve_path
     try:
         found = resolver(ref, kind=kind, project_dir=project_dir or Path.cwd())
     except NoSinglePathError as e:
+        from chartbook.missing import _quoted
+
         click.echo(
-            click.style("Error: ", fg="red", bold=True) + _said(e) + f" `chartbook path {ref} --files` prints them, one per line.",
+            click.style("Error: ", fg="red", bold=True) + _said(e) + f" `chartbook path {_quoted(ref)} --files` prints them, one per line.",
             err=True,
         )
         raise SystemExit(1)
-    except (LookupError, FileNotFoundError, ValueError, TypeError, StoreError) as e:
+    except (LookupError, OSError, ValueError, TypeError, StoreError, LockError) as e:
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
         raise SystemExit(1)
     # Nothing but the paths on stdout: this output gets captured
@@ -1441,6 +1639,7 @@ def create_data_glimpses(no_samples, no_stats, output_dir, size_threshold, proje
     The report is data_glimpses.md in --output-dir, which is made if it does
     not exist. An --output-dir ending in .md is the report's own path.
 
+    \b
     Example usage:
         chartbook create-data-glimpses
         chartbook create-data-glimpses --no-samples
@@ -1489,14 +1688,13 @@ def _load_catalog_for_cli(catalog_path=None):
     :rtype: tuple
     :raises SystemExit: If no catalog is configured.
     """
-    from chartbook.errors import CatalogNotConfiguredError
     from chartbook.manifest import load_manifest
     from chartbook.resolve import resolve_catalog_path as _resolve_catalog_path
 
+    if catalog_path is None:
+        _catalog_or_make_one()
     try:
         resolved = _resolve_catalog_path(catalog_path)
-    except CatalogNotConfiguredError:
-        resolved = _prompt_catalog_init()
     except ValueError as error:  # the settings file that names the default catalog is faulty
         raise click.ClickException(str(error)) from None
 
@@ -1504,10 +1702,13 @@ def _load_catalog_for_cli(catalog_path=None):
     # folder itself: an entry's path written from the former still reads
     named = _as_named(catalog_path) if catalog_path is not None else resolved
     if named.is_dir():
-        named = named / "catalog.toml"
+        named = named / ("catalog.toml" if (named / "catalog.toml").is_file() else "chartbook.toml")
+    if not named.is_file():
+        click.echo(click.style("Error: ", fg="red", bold=True) + f"Catalog file not found: {resolved}", err=True)
+        raise SystemExit(1)
     try:
         manifest = load_manifest(base_dir=named.parent)
-    except (ValueError, FileNotFoundError) as e:
+    except (ValueError, OSError) as e:
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
         raise SystemExit(1)
     return manifest, resolved
@@ -1580,19 +1781,43 @@ def _newest_stored(manifest):
     if not pipeline_ids:
         return None, {}
     from chartbook import snapshot
-    from chartbook.hubs import selected_snapshots
-    from chartbook.store import StoreError, default_store
+    from chartbook.hubs import said_which, selected_snapshots
+    from chartbook.store import StoreError, StoreNotAvailableError, default_store
 
     try:
         store = manifest.get("stores") or default_store()
         found, _ = snapshot.readable_snapshots(store)
+    except StoreNotAvailableError:
+        raise
     except (StoreError, OSError, ValueError):
         return None, {pipeline_id: None for pipeline_id in pipeline_ids}
     newest = {}
     for pipeline_id in pipeline_ids:
-        selected = selected_snapshots(found, pipeline_id, manifest.get("pipeline_notes", {}).get(pipeline_id, {}).get("repository"))
+        selected = selected_snapshots(found, pipeline_id, **said_which(manifest.get("pipeline_notes", {}).get(pipeline_id)))
         newest[pipeline_id] = max(selected, key=lambda t: t.made_at, default=None)
     return store, newest
+
+
+def _say_no_index(pipeline_id, taken, store) -> None:
+    """Say, on stderr, that a pipeline's newest snapshot has no index that can be read, and what the listing gives of it then.
+
+    Its assets are listed all the same, from the snapshot's own record,
+    which has their IDs and no names: a snapshot with no index still holds
+    what it holds, and a listing that left them out said they were gone.
+    """
+    from chartbook import snapshot
+
+    if taken is None:
+        return
+    why = snapshot.stored_index(taken, store)[1]
+    if why:
+        made = f"{taken.made_at[:10]} {taken.made_at[11:16]} UTC"
+        click.echo(
+            f"Note: the index of the newest snapshot of {pipeline_id} ({taken.commit[:7]}, made {made}) {why}, so its "
+            f"assets are listed by ID, with no names or descriptions. `chartbook run --check` in the pipeline's folder "
+            f"says what keeps an index from being recorded.",
+            err=True,
+        )
 
 
 def _from_the_store(manifest, kinds=("Dataframe", "Chart")):
@@ -1610,6 +1835,7 @@ def _from_the_store(manifest, kinds=("Dataframe", "Chart")):
     store, newest = _newest_stored(manifest)
     listed = {}
     for pipeline_id, taken in newest.items():
+        _say_no_index(pipeline_id, taken, store)
         assets = snapshot.stored_assets(taken, store) if taken is not None else []
         shown = sorted((a for a in assets if a["kind"] in kinds), key=lambda a: (kinds.index(a["kind"]), a["id"]))
         rows = [(a["kind"], a["id"], a["name"] or "Unknown") for a in shown]
@@ -1657,6 +1883,7 @@ def _ls_records(manifest, kinds=None):
                 declared(pipeline_id, manifest["pipelines"][pipeline_id])
                 continue
             taken = newest[pipeline_id]
+            _say_no_index(pipeline_id, taken, store)
             own = snapshot.stored_pipeline_record(taken, store) if taken is not None else {}
             records.append({
                 "kind": "pipeline", "id": pipeline_id,
@@ -1682,7 +1909,7 @@ def _json_option(command):
     return click.option("--json", "as_json", is_flag=True, help="Print the listing as JSON, for a script or an agent")(command)
 
 
-@main.group(invoke_without_command=True)
+@main.group(cls=_Ls, invoke_without_command=True)
 @click.option("--catalog", type=click.Path(), help="Path to catalog.toml")
 @_json_option
 @click.pass_context
@@ -1881,18 +2108,21 @@ def _load_raw_catalog(catalog_toml_path):
     :rtype: dict
     :raises click.UsageError: If the file is not a catalog-type manifest.
     """
-    import tomli
-
+    from chartbook import tomlfile
     from chartbook.manifest import detect_v1_format, resolve_project_type
 
-    with open(catalog_toml_path, "rb") as f:
-        data = tomli.load(f)
+    data = tomlfile.read(catalog_toml_path)
     if detect_v1_format(data):
+        from chartbook.missing import _quoted
+
         raise click.UsageError(
             f"{catalog_toml_path} uses the old v1 format. "
-            f"Run: python scripts/migrate_toml_v2.py {catalog_toml_path.parent}"
+            f"Run: python scripts/migrate_toml_v2.py {_quoted(catalog_toml_path.parent)}"
         )
     if catalog_toml_path.name == "catalog.toml":
+        project = data.get("project")
+        if project is not None and not isinstance(project, dict):
+            raise click.ClickException(f"{catalog_toml_path}: [project] must be a table")
         data.setdefault("project", {}).setdefault("type", "catalog")
     try:
         config_type = resolve_project_type(data, source=str(catalog_toml_path))
@@ -1916,40 +2146,181 @@ def _load_raw_catalog(catalog_toml_path):
 
 
 
-def _prompt_catalog_init():
-    """Prompt the user to create a global catalog if running interactively.
+def _catalog_or_make_one(required=True, to_show_a_snapshot=False, ask=True):
+    """The catalog this machine uses, made over its store if there is none yet.
 
-    :returns: The resolved catalog path if created, otherwise raises SystemExit.
-    :rtype: Path
-    :raises SystemExit: If the user declines or stdin is not a TTY.
+    By default a store and a catalog are one unit, so the first command
+    that needs the catalog makes it, `~/.chartbook/catalog.toml`, listing
+    the machine's store and nothing else. At a terminal it asks first, and
+    Enter says yes; a script, a pipe or CI gets it made and told so on
+    stderr, since nothing is lost by making it. A catalog the settings
+    name is used as it is.
+
+    :param required: Whether the command cannot go on without one: a
+        refusal then stops it with the commands that make or name one.
+        Otherwise a refusal returns None.
+    :param to_show_a_snapshot: Asked after a snapshot, which the catalog
+        would show.
+    :returns: The catalog's path; None when it was declined and not required.
     """
-    import sys
+    path = _default_catalog_path()
+    if path is not None:
+        return path
+    from chartbook.config import get_store_url, make_default_catalog, shown_store_url
 
-    from chartbook.config import create_global_catalog, get_global_catalog_path
-
-    if not sys.stdin.isatty():
-        click.echo(
-            "Run 'chartbook catalog init' to create a new catalog, "
-            "or 'chartbook config' to point to an existing one.",
-            err=True,
-        )
+    def _handle_catalog_error(e: Exception):
+        if not required:
+            if not isinstance(e, PermissionError):
+                click.echo(f"Note: no catalog to show it in: {_said(e)}", err=True)
+            return None
+        click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
         raise SystemExit(1)
 
-    click.echo("No catalog found.", err=True)
-    if click.confirm("Create a new global catalog now?", default=False):
-        title = click.prompt("Catalog title", default="My Catalog")
-        catalog_path = create_global_catalog(title=title)
-        click.echo(f"Created global catalog: {catalog_path}")
-        click.echo("")
-        return get_global_catalog_path()
+    try:
+        store = shown_store_url(get_store_url())
+    except (ValueError, OSError) as e:
+        return _handle_catalog_error(e)
+    ctx = click.get_current_context(silent=True)
+    if ctx is not None and (
+        ctx.params.get("as_json")
+        or (isinstance(ctx.obj, dict) and ctx.obj.get("json"))
+    ):
+        ask = False
+    if ask and _can_ask():
+        click.echo("No catalog yet" + (", to show it in." if to_show_a_snapshot else "."), err=True)
+        try:
+            agreed = _confirm(f"Create one over your store at {store}?", default=True)
+        except click.Abort:  # Ctrl-C, or the end of input
+            if not required:
+                click.echo("", err=True)
+                return None
+            raise
+        if not agreed:
+            if not required:
+                return None
+            click.echo(
+                "Run `chartbook catalog init` to make one, or `chartbook config` to point at one you have.",
+                err=True,
+            )
+            raise SystemExit(1)
+        try:
+            path, _ = make_default_catalog()
+        except (ValueError, OSError) as e:
+            return _handle_catalog_error(e)
+        click.echo(f"Made {path}.", err=True)
+        return path
+    from chartbook.config import said_catalog_made
 
-    click.echo("", err=True)
+    try:
+        path, made = make_default_catalog()
+    except (ValueError, OSError) as e:
+        return _handle_catalog_error(e)
+    if made:
+        click.echo(said_catalog_made(path), err=True)
+    return path
+
+
+def _say_another_repository_claims(report) -> None:
+    """After a snapshot, say that the store holds its pipeline's ID from another repository too, and what that means.
+
+    One ID is one pipeline, and a repository with no remote is told from
+    another by its first commit alone. So a snapshot made after the first
+    commit was amended, after a new ``git init``, or in another folder of
+    the same name, is of another repository: from then on a catalog stops
+    on the ID until it is told which is meant, and a first pin of it does.
+    Said here, where it begins, with the line that settles it.
+
+    Once the catalog says which repository the ID means, nothing is said
+    of a snapshot made in that one. One made in another (the first commit
+    amended a second time) is said louder: the catalog names a repository
+    that is not this snapshot's, so the snapshot is in the store and
+    nothing shows it or takes it, until the catalog's line is changed to
+    the one printed. Nothing here fails the command: the snapshot is made.
+
+    The store is asked nothing here. Which repositories the ID's
+    snapshots were made in is what the making of the snapshot found, of
+    this pipeline's records alone (:attr:`chartbook.snapshot.SnapshotReport.repositories`):
+    a store may be a synced folder, and a pass over every record of it
+    after each snapshot was hundreds of questions to it.
+    """
+    from chartbook import snapshot
+    from chartbook.hubs import said_which
+    from chartbook.identity import repository_key
+
+    taken, theirs = report.snapshot, list(getattr(report, "repositories", None) or [])
+    keys = snapshot.identity_keys(taken)
+    mine = next((one for one in theirs if one["keys"] & keys), None)
+    if mine is None:
+        return  # a snapshot that names no repository: there is no line that names its own
+    try:
+        catalog = _default_catalog_path()
+        named = {}
+        if catalog is not None and catalog.is_file() and catalog.name == "catalog.toml":
+            from chartbook import tomlfile
+
+            notes = tomlfile.read(catalog).get("pipelines")
+            named = {k: v for k, v in said_which(notes.get(taken.pipeline) if isinstance(notes, dict) else None).items() if isinstance(v, str) and v}
+    except (ValueError, OSError, click.ClickException):
+        return
+    if named:
+        if ("address", repository_key(named.get("repository"))) in mine["keys"] or ("first", named.get("first_commit")) in mine["keys"]:
+            return  # the catalog says which, and it is this snapshot's
+    elif len(theirs) < 2:
+        return
+    if named:
+        was = next(f'{key} = "{value}"' for key, value in named.items())
+        click.echo(
+            f"Note: {catalog} says that {taken.pipeline} is the repository named by {was}, and this snapshot was made in "
+            f"another ({snapshot.said_of_claiming(mine)}). It is in the store, and nothing shows it or takes it: "
+            f"`chartbook ls` and the catalog's site show the other repository's snapshots, and a pipeline that depends "
+            f"on {taken.pipeline} stays on them at `chartbook pin --update`. A repository with no remote is told from "
+            f"another by its first commit, so amending the first commit again, or a new `git init`, made this one.",
+            err=True,
+        )
+        click.echo(
+            f'  If this is the same pipeline, change the line under [pipelines."{taken.pipeline}"] in {catalog} to:\n\n'
+            f"    {mine['line']}\n\n"
+            f"  and write the same line in the [dependencies] entry of each pipeline that reads it by its ID, which "
+            f"otherwise keeps to the repository it was pinned from.\n"
+            f"  If it is another pipeline, give it an ID of its own: [project] id in its chartbook.toml.",
+            err=True,
+        )
+        return
+    others = [one for one in theirs if one is not mine]
     click.echo(
-        "Run 'chartbook catalog init' to create a new catalog, "
-        "or 'chartbook config' to point to an existing one.",
+        f"Note: the store holds snapshots of {taken.pipeline} from {len(theirs)} repositories now: this one, and "
+        + "; ".join(snapshot.said_of_claiming(one) for one in others)
+        + ". One ID is one pipeline, and a repository with no remote is told from another by its first commit: an "
+        "amended first commit, a new `git init` or another folder of this name is another repository. Until it is "
+        "said which is meant, `chartbook ls` and `chartbook catalog build` stop on this ID, and a pipeline that "
+        "depends on it cannot pin it for the first time.",
         err=True,
     )
-    raise SystemExit(1)
+    click.echo(
+        f"  If this is the same pipeline, say so in {catalog or 'catalog.toml'}:\n\n"
+        f'    [pipelines."{taken.pipeline}"]\n'
+        f"    {mine['line']}\n\n"
+        f"  If it is another pipeline, give it an ID of its own: [project] id in its chartbook.toml.",
+        err=True,
+    )
+
+
+def _say_where_a_snapshot_shows():
+    """After a snapshot, make the catalog that shows it if there is none yet (asking at a terminal), and say how to see it.
+
+    The snapshot is made: nothing here fails the command. A catalog that
+    cannot be read (an old one, wanting `catalog migrate`) is said, as a
+    note.
+    """
+    try:
+        if _default_catalog_path() is not None:
+            return
+        if _catalog_or_make_one(required=False, to_show_a_snapshot=True) is not None:
+            click.echo("`chartbook catalog build` renders its site, and `chartbook catalog open` opens it.", err=True)
+    except click.ClickException as error:
+        click.echo(f"Note: no catalog to show it in: {error.format_message()}", err=True)
+    except PermissionError:
+        pass
 
 
 def _resolve_catalog_toml_path(catalog_path):
@@ -1961,13 +2332,14 @@ def _resolve_catalog_toml_path(catalog_path):
     :rtype: Path
     :raises SystemExit: If no catalog is configured.
     """
-    from chartbook.errors import CatalogNotConfiguredError
     from chartbook.resolve import resolve_catalog_path as _resolve_catalog_path
 
+    if catalog_path is None:
+        _catalog_or_make_one()
     try:
         return _resolve_catalog_path(catalog_path)
-    except CatalogNotConfiguredError:
-        return _prompt_catalog_init()
+    except ValueError as error:  # the settings file that names the default catalog is faulty
+        raise click.ClickException(str(error)) from None
 
 
 @main.group(cls=_Catalog)
@@ -1977,32 +2349,43 @@ def catalog():
 
 
 @catalog.command("init")
-@click.option("--title", default=None, help="Title for the catalog site")
+@click.option("--title", default="My Catalog", show_default=True, help="The catalog site's title")
 def catalog_init(title):
-    """Initialize the global catalog at ~/.chartbook/catalog.toml.
+    """Make this machine's catalog, ~/.chartbook/catalog.toml, over its store.
 
-    Creates a catalog with the default store.
-    A pipeline enters it when its owner runs ``chartbook snapshot``.
+    By default a store and a catalog are one unit: the first command that
+    needs the catalog (`chartbook ls`, `catalog build`, a snapshot) makes
+    this one for you. This makes it ahead of time, or with a title. A
+    pipeline enters it when its owner runs `chartbook snapshot`; other
+    stores join it with `chartbook store add`.
     """
-    from chartbook.config import create_global_catalog, get_global_catalog_path
+    from chartbook.conf_validation import SiteConfig
+    from chartbook.config import create_global_catalog, get_global_catalog_path, said_catalog_made
+    from chartbook.errors import ValidationError
 
-    catalog_path = get_global_catalog_path()
-    if catalog_path.is_file():
-        click.echo(f"Global catalog already exists: {catalog_path}")
+    # The title is the site's name, which is written into its configuration: one a build would
+    # refuse is refused here, with the same rule, and not after a catalog was made that cannot be built
+    try:
+        SiteConfig(title=title, author="", copyright="", sphinx_theme="pydata_sphinx_theme")
+    except ValidationError as error:
+        raise click.BadParameter(f"{error}: {title!r}. {error.hint}", param_hint="'--title'") from None
+
+    # The settings may name one, and an old ~/.chartbook/chartbook.toml wants `catalog migrate`
+    named = _default_catalog_path()
+    if named is not None and named.is_file():
+        click.echo(f"Global catalog already exists: {named}")
+        return
+    if get_global_catalog_path().is_file():
+        click.echo(f"Global catalog already exists: {get_global_catalog_path()}")
         return
 
-    if title is None:
-        title = click.prompt("Catalog title", default="My Catalog")
-
-    catalog_path = create_global_catalog(title=title)
-    click.echo(f"Created global catalog: {catalog_path}")
-    click.echo("")
-    click.echo("Next steps:")
-    click.echo("  chartbook snapshot --project-dir /path/to/pipeline   # publish a pipeline")
-    click.echo("  chartbook catalog build                # render its site")
-    click.echo("  chartbook catalog open                    # open it in the browser")
-
-
+    try:
+        catalog_path = create_global_catalog(title=title)
+    except (ValueError, OSError) as e:
+        click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
+        raise SystemExit(1)
+    click.echo(said_catalog_made(catalog_path))
+    click.echo("`chartbook catalog build` renders its site, and `chartbook catalog open` opens it.")
 
 
 def _set_pipeline_disabled(pipeline_id, catalog_path, disabled):
@@ -2020,19 +2403,40 @@ def _set_pipeline_disabled(pipeline_id, catalog_path, disabled):
     from chartbook.manifest import RESERVED_PIPELINES_KEYS
 
     catalog_toml = _resolve_catalog_toml_path(catalog_path)
-    raw_catalog = _load_raw_catalog(catalog_toml)
+    try:
+        _load_raw_catalog(catalog_toml)
+    except (ValueError, OSError) as error:
+        raise click.ClickException(str(error)) from None
     if catalog_toml.name == "catalog.toml":
         import tomlkit
         from chartbook.identity import validate_pipeline_id
-        validate_pipeline_id(pipeline_id)
-        document = tomlkit.parse(catalog_toml.read_text(encoding="utf-8"))
-        notes = document.setdefault("pipelines", tomlkit.table())
-        note = notes.setdefault(pipeline_id, tomlkit.table())
-        if disabled:
-            note["disabled"] = True
-        else:
-            note.pop("disabled", None)
-        catalog_toml.write_text(tomlkit.dumps(document), encoding="utf-8", newline="\n")
+        try:
+            validate_pipeline_id(pipeline_id)
+            from chartbook import tomlfile
+
+            document = tomlkit.parse(tomlfile.read_text(catalog_toml))
+            if disabled:
+                notes = document.setdefault("pipelines", tomlkit.table())
+                if not isinstance(notes, dict):
+                    raise ValueError(f"{catalog_toml}: [pipelines] must be a table.")
+                note = notes.setdefault(pipeline_id, tomlkit.table())
+                if not isinstance(note, dict):
+                    raise ValueError(f"{catalog_toml}: [pipelines.{pipeline_id!r}] must be a table.")
+                note["disabled"] = True
+                catalog_toml.write_text(tomlkit.dumps(document), encoding="utf-8", newline="\n")
+            else:
+                notes = document.get("pipelines")
+                if notes is not None and not isinstance(notes, dict):
+                    raise ValueError(f"{catalog_toml}: [pipelines] must be a table.")
+                if isinstance(notes, dict) and pipeline_id in notes:
+                    note = notes[pipeline_id]
+                    if not isinstance(note, dict):
+                        raise ValueError(f"{catalog_toml}: [pipelines.{pipeline_id!r}] must be a table.")
+                    if "disabled" in note:
+                        note.pop("disabled", None)
+                        catalog_toml.write_text(tomlkit.dumps(document), encoding="utf-8", newline="\n")
+        except (ValueError, OSError) as error:
+            raise click.ClickException(str(error)) from None
         click.echo(f"{pipeline_id}: {'disabled' if disabled else 'enabled'} in {catalog_toml}")
         return
 
@@ -2077,7 +2481,8 @@ def catalog_enable(pipeline_id, catalog_path):
     "--force-write",
     is_flag=True,
     default=False,
-    help="Overwrite existing docs without prompting",
+    help="For a catalog built with MkDocs: replace the site whole, where the build otherwise writes over the one "
+    "there. A Sphinx build brings the site in line with the stores by itself. Neither asks",
 )
 @click.option(
     "--strict/--no-strict",
@@ -2105,12 +2510,32 @@ def catalog_enable(pipeline_id, catalog_path):
 )
 @click.option("--gc", "run_gc", is_flag=True, help="After the build, run `chartbook store gc` (without asking)")
 @click.option("--no-gc-reminder", is_flag=True, help="Do not say what `chartbook store gc` would clear")
+@click.option(
+    "--all-versions",
+    is_flag=True,
+    default=False,
+    help="Render a site of its own for every snapshot, not only each pipeline's newest and those pinned or tagged",
+)
 @click.pass_context
-def catalog_generate(ctx, force_write, strict, clean, watch, watch_interval, run_gc, no_gc_reminder):
+def catalog_generate(ctx, force_write, strict, clean, watch, watch_interval, run_gc, no_gc_reminder, all_versions=False, to_open=False):
     """Render the global catalog's site, into docs/ beside its catalog.toml.
 
     The catalog is the one ~/.chartbook/settings.toml names, or else
     ~/.chartbook/catalog.toml. `chartbook catalog open` opens the site.
+
+    The site shows each pipeline as its newest snapshot records it, and
+    lists every snapshot. A snapshot has a site of its own, as it was
+    then, when it is its pipeline's newest, or pinned by a pipeline of the
+    catalog, or named by a git tag. --all-versions renders one for every
+    snapshot, in this build: the next build without it takes them out
+    again. Each is built once on this machine and kept.
+
+    The site in docs/ is replaced without a question: the folder is the
+    catalog's own. So are _docs/ and _docs_src/ beside it, which hold the
+    build's working files. Where one of the three holds files that
+    ChartBook did not write, a hand-written docs/ in a repository that
+    keeps its catalog.toml for one, the build stops before it changes
+    anything, and names the folder and what it found there.
 
     The build is incremental. Its working files are kept next to the catalog
     (in ``_docs/``), and the next build redoes only the pipelines whose files
@@ -2126,11 +2551,11 @@ def catalog_generate(ctx, force_write, strict, clean, watch, watch_interval, run
     _check_sphinx_installed()
 
 
-    catalog_path = _default_catalog_path()
-    if catalog_path is None or not catalog_path.is_file():
-        click.echo("Error: No global catalog found.", err=True)
+    catalog_path = _catalog_or_make_one()
+    if not catalog_path.is_file():
+        click.echo(f"Error: the settings name a catalog at {catalog_path}, and there is no file there.", err=True)
         click.echo("", err=True)
-        click.echo("Run 'chartbook catalog init' to create one.", err=True)
+        click.echo("Run 'chartbook config' to point at one, or 'chartbook catalog init' to make one.", err=True)
         raise SystemExit(1)
 
     project_dir = catalog_path.parent
@@ -2149,26 +2574,46 @@ def catalog_generate(ctx, force_write, strict, clean, watch, watch_interval, run
     # or not
     untrusted = False if (project_dir / "catalog.toml").is_file() else _require_trust_to_render(project_dir)
 
+    # Before --clean and before anything is read: the three folders are the catalog's own or empty, or
+    # the build stops. This command has no option that names another, so the advice is where they are
+    from chartbook.incremental import refuse_files_not_chartbooks
+
+    beside = (
+        f"keep the catalog's catalog.toml in a folder of its own: `chartbook catalog build` writes the site to docs/ "
+        f"and keeps its working files in _docs/ and _docs_src/, all beside {catalog_path}"
+    )
+    try:
+        refuse_files_not_chartbooks(output_dir, _docs_dir, temp_docs_src_dir, advice=dict.fromkeys(("site", "build", "theme"), beside))
+    except (ValueError, OSError) as e:
+        click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
+        raise SystemExit(1)
+
     if clean:
-        from chartbook.incremental import looks_like_build_tree
+        from chartbook.incremental import KEPT_IN_A_TREE, looks_like_build_tree, remove_own
 
         if looks_like_build_tree(_docs_dir):
-            import shutil
-
-            shutil.rmtree(_docs_dir)
+            try:
+                remove_own(_docs_dir, keep=KEPT_IN_A_TREE, ignore_errors=False)
+            except OSError as e:
+                click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
+                raise SystemExit(1)
 
     # A site built with MkDocs is built whole: the kept build directory is Sphinx's
     from chartbook.manifest import load_manifest
 
+    from chartbook.store import StoreError
+
     try:
-        incremental = load_manifest(project_dir)["project"].get("writer", "sphinx") != "mkdocs"
-    except (ValueError, FileNotFoundError, TypeError, KeyError) as e:
+        writer = load_manifest(project_dir)["project"].get("writer", "sphinx")
+    except (ValueError, OSError, TypeError, KeyError, StoreError) as e:
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
         raise SystemExit(1)
+    incremental = writer == "sphinx"
     if not incremental and watch:
+        tool = {"mkdocs": "MkDocs", "react": "the React shell"}.get(writer, writer)
         click.echo(
             click.style("Error: ", fg="red", bold=True)
-            + "--watch rebuilds with Sphinx; this catalog is built with MkDocs ([project] writer = \"mkdocs\"), "
+            + f"--watch rebuilds with Sphinx; this catalog is built with {tool} ([project] writer = \"{writer}\"), "
             "whole, each time. Run it without --watch.",
             err=True,
         )
@@ -2185,35 +2630,90 @@ def catalog_generate(ctx, force_write, strict, clean, watch, watch_interval, run
             temp_docs_src_dir=temp_docs_src_dir,
             should_remove_existing=force_write,
             strict=strict,
+            all_versions=all_versions,
         )
     if watch:
         return
 
     click.echo("")
     click.echo(f"Catalog site generated: {output_dir / 'index.html'}")
+    if to_open:
+        return  # built by `chartbook catalog open`, which opens it now
     click.echo("Run 'chartbook catalog open' to open it in your browser.")
     if run_gc:
-        ctx.invoke(store_gc, dry_run=False, yes=True, forget_missing=False, keep_days=None, keep_lineage=False, aggressive=False)
+        ctx.invoke(
+            store_gc, dry_run=False, yes=True, forget_missing=False, forget_note=None,
+            keep_days=None, keep_lineage=False, aggressive=False,
+        )
     else:
         _remind_of_gc(no_gc_reminder)
 
 
 @catalog.command("open")
-def catalog_open():
-    """Open the global catalog's site in your default browser."""
+@click.pass_context
+def catalog_open(ctx):
+    """Open the global catalog's site in your default browser.
 
-    catalog_path = _default_catalog_path()
-    if catalog_path is None:
-        click.echo("Error: No global catalog found.", err=True)
+    The site shows the snapshots that were in your stores when it was last
+    built. Where the stores have moved on since (a snapshot made or
+    cleared, here or on a machine that shares a store with this one), or
+    the site was never built, you are asked whether to build it first.
+    Where nothing can ask, it opens the site as it is and says how far
+    behind it is. `chartbook catalog build` builds it without opening.
+    """
+    from chartbook import versions
+    from chartbook.store import StoreError, StoreNotAvailableError
+
+    catalog_path = _catalog_or_make_one()
+    if not catalog_path.is_file():
+        click.echo(f"Error: the settings name a catalog at {catalog_path}, and there is no file there.", err=True)
         click.echo("", err=True)
-        click.echo("Run 'chartbook catalog init' to create one.", err=True)
+        click.echo("Run 'chartbook config' to point at one, or 'chartbook catalog init' to make one.", err=True)
         raise SystemExit(1)
 
     index_path = catalog_path.parent / "docs" / "index.html"
+    said, unknown = "", ""
+    # Of a catalog, which lists stores. Settings may name a pipeline's own manifest, whose site is its own
+    if catalog_path.name == "catalog.toml":
+        try:
+            # Worked out now, from the stores as they are: no run leaves a mark for this
+            state = versions.behind(catalog_path)
+            said, unknown = state.said(), state.unknown
+        except StoreNotAvailableError:
+            raise  # a store in a bucket stops the command; the site is not opened over it
+        except (ValueError, OSError, StoreError) as e:
+            # A catalog or a store that cannot be read now: what there is is opened, and its build says what is wrong
+            unknown = (str(e).strip().splitlines() or ["it could not be read"])[0].rstrip(".")
     if not index_path.is_file():
-        click.echo("Error: Catalog docs not found.", err=True)
-        click.echo("", err=True)
-        click.echo("Run 'chartbook catalog build' first.", err=True)
+        said = said or "The catalog's site has not been built yet."
+    elif unknown:
+        # Nobody is asked to build a site that would lose the pages of what is only away
+        click.echo(
+            f"Whether the catalog's site is behind your stores cannot be told now: {unknown}. Opening it as it is.", err=True
+        )
+        said = ""
+    if said and _can_ask():
+        try:
+            build = _confirm(f"{said} Build it before opening?", default=True)
+        except click.Abort:  # Ctrl-C, or the end of input
+            click.echo("", err=True)
+            raise SystemExit(1)
+        if build:
+            ctx.invoke(
+                catalog_generate, force_write=False, strict=False, clean=False, watch=False, watch_interval=None,
+                run_gc=False, no_gc_reminder=True, to_open=True,
+            )
+        elif not index_path.is_file():
+            click.echo("Nothing to open. `chartbook catalog build` builds it.", err=True)
+            return
+    elif said and index_path.is_file():
+        click.echo(f"{said} Opening it as it is: `chartbook catalog build` brings it up to date.", err=True)
+    if not index_path.is_file():
+        click.echo(
+            click.style("Error: ", fg="red", bold=True)
+            + "The catalog's site has not been built yet. `chartbook catalog build` builds it.",
+            err=True,
+        )
         raise SystemExit(1)
 
     import webbrowser
@@ -2242,23 +2742,22 @@ def data():
 def data_get_path(pipeline, dataframe, catalog):
     """Get the path to a dataframe's parquet file.
 
+    \b
     Examples:
         chartbook data get-path --pipeline yield_curve --dataframe repo_public
     """
     from chartbook.data import get_data_path
-    from chartbook.errors import CatalogNotConfiguredError
+    from chartbook.lock import LockError
+    from chartbook.store import StoreError
 
+    if catalog is None:
+        _catalog_or_make_one()
     try:
         # The command is in the working directory's pipeline: the calling file is this one
         path = get_data_path(pipeline, dataframe, catalog_path=catalog, project_dir=Path.cwd())
         click.echo(str(path))
-    except CatalogNotConfiguredError as e:
-        click.echo(f"Error: {e}", err=True)
-        click.echo("", err=True)
-        click.echo("Run 'chartbook config' to set a default catalog.", err=True)
-        raise SystemExit(1)
-    except (LookupError, OSError, ValueError) as e:
-        click.echo(f"Error: {e}", err=True)
+    except (LookupError, OSError, ValueError, StoreError, LockError) as e:
+        click.echo(f"Error: {_said(e)}", err=True)
         raise SystemExit(1)
 
 
@@ -2276,23 +2775,22 @@ def data_get_docs(pipeline, dataframe, catalog):
         chartbook data get-docs --pipeline yield_curve --dataframe repo_public
     """
     from chartbook.assets import get_docs_page
-    from chartbook.errors import CatalogNotConfiguredError
     from chartbook.refs import parse_asset_ref
     from chartbook.store import StoreError
 
+    if catalog is None:
+        _catalog_or_make_one()
     try:
         docs = get_docs_page(pipeline, parse_asset_ref(dataframe, kind="dataframe"), catalog_path=catalog)
         click.echo(docs.rstrip("\n"))
-    except CatalogNotConfiguredError as e:
-        click.echo(f"Error: {e}", err=True)
-        click.echo("", err=True)
-        click.echo("Run 'chartbook config' to set a default catalog.", err=True)
-        raise SystemExit(1)
     except (KeyError, ValueError, StoreError) as e:
-        click.echo(f"Error: {e}", err=True)
+        click.echo(f"Error: {_said(e)}", err=True)
         raise SystemExit(1)
     except FileNotFoundError as e:
-        click.echo(f"Error: Documentation file not found: {e}", err=True)
+        click.echo(f"Error: Documentation file not found: {_said(e)}", err=True)
+        raise SystemExit(1)
+    except OSError as e:
+        click.echo(f"Error: {_said(e)}", err=True)
         raise SystemExit(1)
 
 
@@ -2303,23 +2801,20 @@ def data_get_docs(pipeline, dataframe, catalog):
 def data_get_docs_path(pipeline, dataframe, catalog):
     """Get the path to a dataframe's documentation source.
 
+    \b
     Examples:
         chartbook data get-docs-path --pipeline yield_curve --dataframe repo_public
     """
     from chartbook.data import get_docs_path
-    from chartbook.errors import CatalogNotConfiguredError
     from chartbook.store import StoreError
 
+    if catalog is None:
+        _catalog_or_make_one()
     try:
         path = get_docs_path(pipeline, dataframe, catalog_path=catalog)
         click.echo(str(path))
-    except CatalogNotConfiguredError as e:
-        click.echo(f"Error: {e}", err=True)
-        click.echo("", err=True)
-        click.echo("Run 'chartbook config' to set a default catalog.", err=True)
-        raise SystemExit(1)
-    except (KeyError, ValueError, StoreError) as e:
-        click.echo(f"Error: {e}", err=True)
+    except (OSError, KeyError, ValueError, StoreError) as e:
+        click.echo(f"Error: {_said(e)}", err=True)
         raise SystemExit(1)
 
 
@@ -2412,7 +2907,6 @@ def get_docs_command(asset_id, pipeline, dataframe, chart, model, file, note, as
         chartbook get-docs yield_curve:repo_public --path
     """
     from chartbook.assets import get_docs_page, get_docs_path
-    from chartbook.errors import CatalogNotConfiguredError
     from chartbook.store import StoreError
 
     keyword = _named_by_options({"dataframe": dataframe, "chart": chart, "model": model, "file": file, "note": note})
@@ -2427,6 +2921,8 @@ def get_docs_command(asset_id, pipeline, dataframe, chart, model, file, note, as
         pipeline, asset = asset_id or pipeline, keyword
     if not pipeline:
         raise click.UsageError("Name a pipeline: chartbook get-docs PIPELINE[:kind/name], or --pipeline PIPELINE.")
+    if catalog is None:
+        _catalog_or_make_one()
     try:
         if as_path:
             click.echo(str(get_docs_path(pipeline, asset, catalog_path=catalog)))
@@ -2434,27 +2930,44 @@ def get_docs_command(asset_id, pipeline, dataframe, chart, model, file, note, as
             click.echo(get_docs_page(pipeline, asset, catalog_path=catalog).rstrip("\n"))
     except StoreError as e:
         # The store's own words, as a synced folder still downloading the snapshot
-        click.echo(f"Error: {e}", err=True)
-        raise SystemExit(1)
-    except CatalogNotConfiguredError as e:
-        click.echo(f"Error: {e}", err=True)
-        click.echo("", err=True)
-        click.echo("Run 'chartbook config' to set a default catalog.", err=True)
+        click.echo(f"Error: {_said(e)}", err=True)
         raise SystemExit(1)
     except (KeyError, ValueError) as e:
-        click.echo(f"Error: {e}", err=True)
+        click.echo(f"Error: {_said(e)}", err=True)
         raise SystemExit(1)
     except FileNotFoundError as e:
-        click.echo(f"Error: Documentation file not found: {e}", err=True)
+        click.echo(f"Error: Documentation file not found: {_said(e)}", err=True)
+        raise SystemExit(1)
+    except OSError as e:
+        click.echo(f"Error: {_said(e)}", err=True)
         raise SystemExit(1)
 
 
-def _echo_pin_report(report):
-    """Print what a pin or an update did, one line per dependency and exception."""
+def _echo_pin_report(report, listed=()):
+    """Print what a pin or an update did, one line per dependency and exception.
+
+    :param listed: The dependencies that are on the list of what is not in
+        the store (:mod:`chartbook.missing`): the list says what there is
+        to say of them.
+    """
+    from chartbook import lock
     from chartbook.check import display_path
     from chartbook.links import read as read_links
-    linked = read_links(report.lockfile.parent, active=False)
-    if linked:
+    from chartbook.refs import KIND_TABLES
+    try:
+        linked = read_links(report.lockfile.parent, active=False)
+    except (ValueError, OSError) as error:
+        click.echo(f"warning: {_said(error)}", err=True)
+        linked = {}
+    followed = sorted(getattr(report, "linked", None) or {})
+    if followed:
+        # A run's pin: its build reads these from their working folders, whatever is pinned of them
+        one = len(followed) == 1
+        click.echo(
+            f"{len(followed)} link(s) in use (chartbook.links.toml): the build reads {', '.join(followed)} from "
+            f"{'its working folder' if one else 'their working folders'}, not from {'its pin' if one else 'their pins'}."
+        )
+    elif linked:
         click.echo(f"{len(linked)} link(s) in place, not used here.")
 
     by_dependency = {}
@@ -2462,6 +2975,8 @@ def _echo_pin_report(report):
         by_dependency.setdefault(event.dependency, []).append(event)
 
     for dependency, events in by_dependency.items():
+        if dependency in listed:
+            continue
         whole = [e for e in events if e.asset is None]
         assets = [e for e in events if e.asset is not None]
         counts = {}
@@ -2480,24 +2995,49 @@ def _echo_pin_report(report):
             "dropped": "no longer declared",
             "lost": "lost",
             "unsynced": "not fully synced",
+            "stood_in": "met by your own build",
+            "differs": "not met by your own build",
         }
         summary = ", ".join(
             f"{counts[status]} {words[status]}" for status in words if status in counts
         )
+        # What a lockfile does not hold, by kind: 2 charts and 1 notebook
+        unlocked = {}
+        for event in assets:
+            if event.status == "unlocked":
+                kind = KIND_TABLES.get(event.detail, "others")
+                unlocked[kind] = unlocked.get(kind, 0) + 1
+        if unlocked:
+            one = sum(unlocked.values()) == 1
+            # A chart and a notebook for what they are; a note or a plain file for want of its owner's mark
+            why = (
+                f"each build draws {'it' if one else 'them'} anew" if set(unlocked) <= {"charts", "notebooks"}
+                else f"{'it is' if one else 'they are'} read from its snapshot"
+            )
+            not_pinned = f"{lock.left_out_said(unlocked)} {'is' if one else 'are'} not pinned: {why}"
+            summary = f"{summary}. Its {not_pinned}" if summary else f"its {not_pinned}"
         for event in whole:
             if event.status == "fetched":
                 click.echo(f"{dependency}: fetched {event.detail}")
+            elif event.status == "at_snapshot":
+                summary = (
+                    f"pinned to its snapshot at {event.detail}; none of its assets is in the lockfile"
+                    + (f"; {summary}" if summary else "")
+                )
             elif event.status == "removed":
                 summary = "no longer a dependency; its pins are let go"
             elif event.status in ("unreachable", "unfetched", "no_snapshot"):
                 note = f"cannot be pinned: {event.detail}"
+                summary = f"{note}; {summary}" if summary else note
+            elif event.status == "store_away":
+                note = f"not moved: {event.detail}"
                 summary = f"{note}; {summary}" if summary else note
         click.echo(f"{dependency}: {summary or 'declares nothing to pin'}")
         for event in whole:
             if event.status == "relocated":
                 click.echo(
                     f"  [dependencies] now says {event.detail}. It stays pinned "
-                    f"where it was: `chartbook update {dependency}` follows it."
+                    f"where it was: `chartbook pin --update {dependency}` follows it."
                 )
             elif event.status in ("passed_over", "unchecked", "id_changed"):
                 click.echo(f"  {event.detail}.")
@@ -2505,6 +3045,8 @@ def _echo_pin_report(report):
         for event in assets:
             if event.status == "moved":
                 click.echo(f"  {event.asset}\n    {_short_hash(event.old)} -> {_short_hash(event.new)}")
+                if event.asset in getattr(report, "rows_said", {}):
+                    click.echo(f"    {report.rows_said[event.asset]}")
             elif event.status == "not_built":
                 click.echo(f"  not built: {event.asset} ({event.detail})")
             elif event.status == "stale":
@@ -2516,10 +3058,39 @@ def _echo_pin_report(report):
             elif event.status == "dropped":
                 click.echo(f"  no longer declared: {event.asset}")
             elif event.status == "lost":
-                pinned_at = f" ({_short_hash(event.old)})" if event.old else ""
-                click.echo(f"  lost: {event.asset}{pinned_at}: {event.detail}")
+                # What is wrong with one is most often wrong with all of them: said once
+                same = [e for e in assets if e.status == "lost" and e.detail == event.detail]
+                if same[0] is not event:
+                    continue
+                if len(same) == 1:
+                    pinned_at = f" ({_short_hash(event.old)})" if event.old else ""
+                    click.echo(f"  lost: {event.asset}{pinned_at}: {event.detail}")
+                else:
+                    names = ", ".join(e.asset.split(":", 1)[-1] for e in same)
+                    click.echo(f"  lost, each of {names}: {event.detail}")
             elif event.status == "unsynced":
                 click.echo(f"  not fully synced: {event.asset}: {event.detail}")
+            elif event.status == "differs":
+                click.echo(f"  differs: {event.asset}: {event.detail}")
+        stood = getattr(report, "stood_in", {}).get(dependency)
+        if stood is not None and not stood.stands_in:
+            from chartbook import standins
+
+            with_index = [unmet.asset.split(":", 1)[-1] for unmet in stood.unmet if unmet.index_column]
+            if with_index:
+                click.echo(f"  {lock.index_column_said(with_index)}")
+            yours = lock.read_yours_said(dependency, stood)
+            click.echo(
+                f"  Your build of {standins.build_said(stood.snapshot)}, does not match the pin."
+                + (f" {yours}" if yours else "")
+            )
+        elif stood is not None and counts.get("stood_in"):
+            # The store does not have the pinned bytes, and a snapshot of yours holds the same rows
+            from chartbook import standins
+
+            click.echo(f"  Read from your own build of {standins.build_said(stood.snapshot)}.")
+            for line in _met_by_rows(stood):
+                click.echo(f"  {line}")
         if dependency in report.snapshots:
             taken = report.snapshots[dependency]
             made_in = f", which says it was made in {taken.repository}" if getattr(taken, "repository", "") else ""
@@ -2545,15 +3116,30 @@ def _echo_pin_report(report):
     if not report.events:
         click.echo("No dependencies to pin.")
     shown = display_path(report.lockfile, relative_to=Path.cwd())
+    if report.earlier:
+        # Said once: the next pin finds it in this form
+        click.echo(lock.written_again_said(shown, report.left_out, report.kept_earlier))
+    if getattr(report, "without_rows", None):
+        click.echo(lock.without_rows_said(report.without_rows))
+    if getattr(report, "rows_now", None):
+        click.echo(lock.rows_now_said(report.rows_now))
+    for asset, why in getattr(report, "not_hashed_now", ()):
+        # The other outcome of a snapshot made again: a table that cannot be hashed says why, and the lockfile with it
+        click.echo(f"{asset}: its rows are not hashed ({why}): it stays pinned by its file alone.")
+    floor = getattr(report, "floor", None)
+    if floor is not None:
+        manifest_shown = display_path(floor.manifest, relative_to=Path.cwd())
+        click.echo(lock.floor_said(floor, manifest_shown, report.lockfile.name, lock.where_to_pin(floor)))
     if report.written:
         click.echo(f"Wrote {shown}.")
-    elif report.lockfile.exists():
+    elif report.lockfile.exists() and not (listed and all(event.dependency in listed for event in report.events)):
+        # With everything on the list of what is not in the store, the list says what there is to say
         click.echo(f"{shown} is unchanged.")
 
     stale = report.count("stale")
     if stale:
         click.echo(
-            f"{stale} pinned asset(s) have changed upstream. `chartbook update` "
+            f"{stale} pinned asset(s) have changed upstream. `chartbook pin --update` "
             f"moves the pins."
         )
 
@@ -2585,10 +3171,12 @@ def _run_pin(project_dir, dependencies=None, on_refused=None):
 
     project_dir = resolve_project_dir(project_dir)
     try:
+        # The two commands a person runs to change what the project pins: they see to the manifest's
+        # requires_chartbook as well, which a build and a read never write
         if dependencies is None:
-            report = lock.pin(project_dir)
+            report = lock.pin(project_dir, raise_floor=True)
         else:
-            report = lock.update(project_dir, dependencies)
+            report = lock.update(project_dir, dependencies, raise_floor=True)
     except (lock.LockError, StoreError, ValueError, OSError) as e:
         click.echo(click.style("Error: ", fg="red", bold=True) + _explain_os_error(e), err=True)
         raise SystemExit(1)
@@ -2598,21 +3186,57 @@ def _run_pin(project_dir, dependencies=None, on_refused=None):
         if on_refused is not None:
             on_refused()
         raise SystemExit(1)
-    _echo_pin_report(report)
+    listing, no_order = None, None
+    if dependencies is None and report.problems:
+        # What it reads that is not in the store, in the order to build it. Not for --update, which
+        # wants the newest of each, and not the commit its pin names
+        from chartbook import missing
+
+        try:
+            listing = missing.after_pin(project_dir, report, echo=click.echo)
+        except missing.NoOrder as e:
+            no_order = e
+    listed = listing.keys if listing is not None else set()
+    # Always: its closing lines say what was written, the manifest's requires_chartbook among it
+    _echo_pin_report(report, listed=listed)
     if report.unrooted:
         click.echo(
             f"The store's note of this lockfile, for `store gc`, could not be written "
             f"({report.unrooted}); `store gc` goes by the note it has."
         )
-    if report.problems:
+    if no_order is not None:
+        # Said, and nothing undone: the cycle may be one the entry just added has no part in
+        click.echo(click.style("Error: ", fg="red", bold=True) + f"{no_order.root}: {no_order}", err=True)
+        raise SystemExit(1)
+    if listing is not None:
+        for line in missing.said(listing, again="chartbook pin", done="pinned"):
+            click.echo(line, err=True)
+    others = [event for event in report.problems if event.dependency not in listed]
+    if others:
         click.echo(
-            f"\n{len(report.problems)} thing(s) could not be pinned.", err=True
+            f"\n{len(others)} {'other ' if listed else ''}thing(s) could not be pinned.", err=True
         )
+    if report.problems:
         raise SystemExit(1)
 
 
+def _met_by_rows(stood) -> list:
+    """A line for each pin a snapshot of yours meets by its rows: how far the pinned rows go, and how many it has after."""
+    lines = []
+    for asset_id in sorted(stood.met):
+        met = stood.met[asset_id]
+        if met.by != "rows":
+            continue
+        through = f", through {met.as_of}" if met.as_of else ""
+        after = (
+            f"; {met.newer:,} newer row{'' if met.newer == 1 else 's'}" if met.newer else ", in other bytes"
+        )
+        lines.append(f"{asset_id.split(':', 1)[-1]}: the pinned rows{through}{after}")
+    return lines
+
+
 def _echo_frozen_report(step, report):
-    """Print what `--frozen` found: one line when all is well, else each problem."""
+    """Print what `pin --check` or `run --frozen` found: one line when all is well, else each problem."""
     who = f"{step.id}: " if step is not None else ""
     if not report.problems and not report.dependencies:
         click.echo(f"{who}no dependencies to check. Nothing written.")
@@ -2625,13 +3249,60 @@ def _echo_frozen_report(step, report):
             err=True,
         )
     written = "Nothing written but the store's note that this machine reads these pins." if report.noted else "Nothing written."
+    if report.earlier:
+        from chartbook import lock
+
+        # Checked as this version would have written it; `pin --check` writes nothing
+        gone = lock.left_out_said(report.left_out)
+        one = sum(report.left_out.values()) == 1
+        why = (
+            f"since no rebuild gives {'its' if one else 'their'} bytes again" if set(report.left_out) <= {"charts", "notebooks"}
+            else f"since {'it is' if one else 'they are'} no longer pinned"
+        )
+        kept = getattr(report, "kept_earlier", 0)
+        click.echo(
+            f"{who}{report.lockfile.name} is in an earlier form, which pinned every asset"
+            + (f": its {gone} {'is' if one else 'are'} not checked, {why}" if gone else "")
+            + (
+                f"; {kept} of its records of charts, notebooks, notes and files {'is' if kept == 1 else 'are'} checked "
+                f"all the same, the store having {'its' if kept == 1 else 'their'} bytes and no snapshot to read "
+                f"{'it' if kept == 1 else 'them'} from"
+                if kept else ""
+            )
+            + ". `chartbook pin` writes it again in the new form."
+        )
+    # A dependency read from a snapshot of yours, which holds the pinned rows in other bytes
+    for key, stood in sorted(getattr(report, "stood_in", {}).items()):
+        from chartbook import standins
+
+        click.echo(f"{who}{key}: read from your own build of {standins.build_said(stood.snapshot)}")
+        for line in _met_by_rows(stood):
+            click.echo(f"  {line}")
     if not report.problems:
+        by_build = getattr(report, "by_your_build", 0)
+        where = (
+            f": {report.pins - by_build} in the store, {by_build} met by your own build" if by_build
+            else ", all in the store"
+        )
+        by_entry = getattr(report, "by_entry", 0)
+        alone = (
+            f"; {by_entry} dependenc{'y is' if by_entry == 1 else 'ies are'} pinned by "
+            f"{'its' if by_entry == 1 else 'their'} snapshot alone, which the store has a build of" if by_entry else ""
+        )
         click.echo(
             f"{who}{report.pins} pin(s) of {report.dependencies} dependenc"
-            f"{'y' if report.dependencies == 1 else 'ies'}, all in the store. {written}"
+            f"{'y' if report.dependencies == 1 else 'ies'}{where}{alone}. {written}"
         )
         return
+    said = set()
     for problem in report.problems:
+        once = getattr(report, "not_in_store", {}).get(problem.dependency) if problem.kind == "not_in_store" else None
+        if once:
+            # Pins the store does not have: said once for their dependency, with each way on
+            if problem.dependency not in said:
+                said.add(problem.dependency)
+                click.echo(f"{who}{problem.dependency}: " + "\n".join(once), err=True)
+            continue
         where = problem.asset or problem.dependency
         click.echo(f"{who}{where + ': ' if where else ''}{problem.message}", err=True)
     click.echo(
@@ -2641,58 +3312,132 @@ def _echo_frozen_report(step, report):
     )
 
 
+def _pin_frozen_is_gone(ctx, param, value):
+    """Refuse `chartbook pin --frozen`, the name `chartbook pin --check` had through 0.5.1, and say what does each half of what it did."""
+    if value:
+        raise click.UsageError(
+            "`chartbook pin --frozen` is gone. `chartbook pin --check` says whether everything pinned can be read "
+            "here, and writes nothing; `chartbook run --frozen` builds from the lockfile, and leaves the store's "
+            "note that this machine reads these pins.",
+            ctx=ctx,
+        )
+
+
 @main.command()
+@click.argument("names", nargs=-1)
 @click.option("--project-dir", type=click.Path(), help="Path to the pipeline")
 @click.option(
-    "--frozen",
+    "--update",
+    "moving",
     is_flag=True,
-    help="Write nothing but the store's note for gc: say whether the lockfile is complete and every pin is in the store",
+    help="Move pins to the newest snapshot: every dependency's, or those of the dependencies named",
 )
-def pin(project_dir, frozen):
-    """Freeze what this pipeline depends on.
+@click.option(
+    "--check",
+    "check_only",
+    is_flag=True,
+    help="Write nothing: say whether the lockfile is complete and every pin is in the store; exit 1 if not",
+)
+@click.option("--frozen", is_flag=True, hidden=True, expose_value=False, callback=_pin_frozen_is_gone)
+def pin(names, project_dir, moving, check_only):
+    """Freeze what this pipeline depends on, in chartbook.lock.
+
+    \b
+    chartbook pin                     pin what has no pin yet
+    chartbook pin --update [NAMES...] move pins to the newest snapshot
+    chartbook pin --check             can everything pinned be read here?
 
     Each pipeline in [dependencies] is pinned to a snapshot of it: what its
-    owner declared ready, at a commit (`chartbook snapshot`). The content
-    hash of each of its assets is written to chartbook.lock. Commit that
+    owner built at a commit (`chartbook snapshot`). The content hash of each of
+    its dataframes and models is written to chartbook.lock. Commit that
     file: a change to what the project depends on then shows in a diff.
+
+    A chart, a notebook, a note or a plain file is not pinned unless its
+    owner's chartbook.toml says lock = true on it: every build draws one
+    anew, so no rebuild gives its bytes again. It is read from the snapshot
+    the lockfile names.
 
     None of the other pipeline's data in its folder is read. It can be
     half-way through a change, and what you pin is still the build that
-    was declared ready. Its chartbook.toml and chartbook.lock are read, to
+    was snapshotted. Its chartbook.toml and chartbook.lock are read, to
     see that the pin makes no cycle: a pin whose new or moved entries would
     lead back to this pipeline, or into pipelines that depend on each
     other, is not written.
 
-    A pin that already exists is never moved, whatever the other pipeline
-    has done since; `chartbook update` moves pins. What `pin` does do again
-    is pin a dependency that has no pin yet.
+    A pin that already exists is never moved by a plain `chartbook pin`,
+    whatever the other pipeline has done since: it pins a dependency that
+    has no pin yet, which `chartbook run` does itself before a build.
+
+    --update moves pins forward to the newest snapshot of each dependency.
+    With no NAMES, every dependency is updated. Name some to update only
+    those, as they are written in [dependencies]; the scope may be left
+    off when only one has that name. Each pin that changes is printed with
+    its old and new hash, and chartbook.lock is rewritten. Nothing is
+    rebuilt: this pipeline's own outputs are as they were.
+
+    With several stores in the catalog, an update never moves a pin back
+    because one of them cannot be reached (a drive that is not mounted).
+    Where the snapshot a pin names is in none of the stores that could be
+    read, and the newest they have is older, the pin is left where it is,
+    the store is named, and the command exits 1. A snapshot newer than
+    the pin is taken as always.
 
     A dependency that is a git repository is fetched, and pinned from a
     clean copy of the commit.
 
-    --frozen pins nothing and writes nothing but, where the store can be
-    written, its note that this machine reads these pins, so that `store
-    gc` on another machine keeps them: not the lockfile, no object. It says
-    whether the pipeline can be built from its lockfile alone, every
-    dependency pinned and every pin in the store, and exits 1 if not. For
-    CI, and for a store you may only read.
+    --check pins nothing and writes nothing: not the lockfile, no object,
+    and not the store's note for `store gc`. It says whether the pipeline
+    can be built from its lockfile alone, every dependency pinned and every
+    pin in the store, and exits 1 if not. For CI, and for a store you may
+    only read. `chartbook run --frozen`, which builds from the lockfile,
+    is what leaves the note that this machine reads these pins.
 
     \b
     Examples:
         chartbook pin
+        chartbook pin --update
+        chartbook pin --update fed_yield_curve
         chartbook pin --project-dir ../rate_forecast
-        chartbook pin --frozen
+        chartbook pin --check
     """
-    if frozen:
-        _run_frozen(project_dir)
+    if moving and check_only:
+        raise click.UsageError("--update moves pins and --check writes nothing. One or the other.")
+    if names and check_only:
+        # Not answered with a command that writes: the check is of every pin, and takes no name
+        raise click.UsageError("--check takes no name: it says whether every pin of the pipeline can be read here, and writes nothing.")
+    if names and not moving:
+        import os
+
+        from chartbook import missing
+
+        folder = next((name for name in names if os.path.isdir(name)), None)
+        if folder is not None and project_dir is None:
+            # A folder where a dependency's name goes: the pipeline to pin was meant
+            raise click.UsageError(
+                f"{folder} is a folder, and a pipeline is named with --project-dir: "
+                f"`{missing.typed(['chartbook', 'pin', '--project-dir', folder])}`."
+            )
+        meant = ["chartbook", "pin", "--update", *names, *(["--project-dir", project_dir] if project_dir else [])]
+        raise click.UsageError(
+            f"A name goes with --update: `{missing.typed(meant)}` moves the pins of what it names. "
+            f"`chartbook pin` pins what has no pin yet, of every dependency."
+        )
+    if check_only:
+        _run_check(project_dir)
         return
-    _run_pin(project_dir)
+    _run_pin(project_dir, dependencies=list(names) if moving else None)
 
 
 def _said(error) -> str:
-    """An error as it may be printed: with no password that a path or URL in it carried (``//user:pw@host``)."""
+    """An error as it may be printed: with no password that a path or URL in it carried (``//user:pw@host``).
+
+    A ``KeyError`` is said in its own words: as a string it is the repr of
+    what it was raised with, the whole message in quotes.
+    """
     from chartbook.config import without_credentials
 
+    if isinstance(error, KeyError) and len(error.args) == 1 and isinstance(error.args[0], str):
+        return without_credentials(error.args[0])
     return without_credentials(str(error))
 
 
@@ -2703,9 +3448,9 @@ def _explain_os_error(error):
 
     if isinstance(error, ReadOnlyStoreError):
         return _said(
-            f"{error} This had to write it: a git dependency's first pin and a "
+            f"{str(error).rstrip('.')}. This had to write it: a git dependency's first pin and a "
             f"snapshot both put files into the store. Do it where the store can be written; or, "
-            f"if the store already has what the lockfile names, use --frozen."
+            f"if the store already has what the lockfile names, use `run --frozen` (or `pin --check` to only check)."
         )
     if isinstance(error, OSError) and lock.is_read_only(error):
         try:
@@ -2719,18 +3464,18 @@ def _explain_os_error(error):
                 f"it: a git dependency's first pin and a snapshot "
                 f"both put files into the store. Do it where the store can be "
                 f"written; or, if the store already has what the lockfile names, "
-                f"use --frozen. ({error})"
+                f"use `run --frozen` (or `pin --check` to only check). ({error})"
             )
     return _said(error)
 
 
-def _run_frozen(project_dir):
-    """Say whether a pipeline can be built from its lockfile alone; exit 1 if not."""
+def _run_check(project_dir):
+    """Say whether a pipeline can be built from its lockfile alone, and write nothing; exit 1 if not."""
     from chartbook import lock
     from chartbook.store import StoreError
 
     try:
-        report = lock.verify(resolve_project_dir(project_dir), note=True)
+        report = lock.verify(resolve_project_dir(project_dir), note=False)
     except (lock.LockError, StoreError, ValueError, OSError) as e:
         click.echo(click.style("Error: ", fg="red", bold=True) + _explain_os_error(e), err=True)
         raise SystemExit(1)
@@ -2756,27 +3501,6 @@ def _run_frozen(project_dir):
             err=True,
         )
         raise SystemExit(1)
-
-
-@main.command()
-@click.argument("dependencies", nargs=-1)
-@click.option("--project-dir", type=click.Path(), help="Path to the pipeline")
-def update(dependencies, project_dir):
-    """Move pins forward to the newest snapshot of each dependency.
-
-    With no argument, every dependency is updated. Name some to update only
-    those, as they are written in [dependencies]; the scope may be left off
-    when only one has that name. Each pin that changes is printed with its
-    old and new hash, and chartbook.lock is rewritten.
-
-    Nothing is rebuilt: this pipeline's own outputs are as they were.
-
-    \b
-    Examples:
-        chartbook update
-        chartbook update fed_yield_curve
-    """
-    _run_pin(project_dir, dependencies=list(dependencies))
 
 
 class _StoredIds:
@@ -2879,7 +3603,7 @@ def add_command(pipeline, key, commit, project_dir):
     Writes `"PIPELINE" = {}` under [dependencies] in this pipeline's
     chartbook.toml, leaving the rest of the file as it is, then runs
     `chartbook pin`. The pipeline is read from its snapshots in the store
-    alone: no folder of it here, and no clone. `chartbook update` moves the
+    alone: no folder of it here, and no clone. `chartbook pin --update` moves the
     pin to a newer snapshot.
 
     A bare name (`rates`) is the one pipeline in the stores whose ID ends in
@@ -2892,6 +3616,15 @@ def add_command(pipeline, key, commit, project_dir):
         chartbook add rates
         chartbook add acme/rates --as rates
         chartbook add acme/rates --commit 3f2a9c1
+    """
+    _add_dependency(project_dir, pipeline, key=key, commit=commit)
+
+
+def _add_dependency(project_dir, pipeline, key=None, commit=None):
+    """Write a dependency into a pipeline's manifest and pin it, as `chartbook add` does; exit 1 where it cannot be.
+
+    For the command, and for a run that offers to declare a pipeline its
+    build read without declaring it (:func:`_offer_to_add`).
     """
     from chartbook.identity import validate_pipeline_id
     from chartbook.manifest import dependency_line, validate_dependencies, with_dependency
@@ -2921,9 +3654,9 @@ def add_command(pipeline, key, commit, project_dir):
             itself = None
         with open(manifest_file, encoding="utf-8", newline="") as f:  # as it is, line endings included
             text = f.read()
-        import tomli
+        from chartbook import tomlfile
 
-        declared = tomli.loads(text).get("dependencies")
+        declared = tomlfile.loads(text).get("dependencies")
         declared = declared if isinstance(declared, dict) else {}
         stored = _StoredIds(project_dir)
         if not repository and "/" not in pipeline:
@@ -2946,15 +3679,19 @@ def add_command(pipeline, key, commit, project_dir):
         if commit:
             entry["commit"] = commit
         changed = with_dependency(text, key, entry)
-        validate_dependencies(tomli.loads(changed).get("dependencies") or {}, project_dir)
+        validate_dependencies(tomlfile.loads(changed).get("dependencies") or {}, project_dir)
         # A bare name left by an older `chartbook add`, which code naming the bare name reads instead
         bare = pipeline.rsplit("/", 1)[-1]
         stale = _unpinnable_bare_name(declared, bare, stored) if bare != pipeline and bare != key else None
     except (ValueError, OSError, StoreError) as e:
         click.echo(click.style("Error: ", fg="red", bold=True) + _explain_os_error(e), err=True)
         raise SystemExit(1)
-    with open(manifest_file, "w", encoding="utf-8", newline="") as f:
-        f.write(changed)
+    try:
+        with open(manifest_file, "w", encoding="utf-8", newline="") as f:
+            f.write(changed)
+    except OSError as e:
+        click.echo(click.style("Error: ", fg="red", bold=True) + f"{manifest_file} could not be written: {_explain_os_error(e)}", err=True)
+        raise SystemExit(1)
     click.echo(f"Added to [dependencies] in {manifest_file}: {dependency_line(key, entry)}")
     if stale:
         click.echo(
@@ -2980,8 +3717,19 @@ def add_command(pipeline, key, commit, project_dir):
     help="Also refuse if any snapshot upstream has a gap in its own lineage (see `chartbook lineage`)",
 )
 @click.option("--store", "store_names", multiple=True, help="Write to this catalog store (repeat for several)")
+@click.option(
+    "--complete",
+    is_flag=True,
+    help="Keep this snapshot complete: every file of it in one folder of the store, which is named. Without it the store may keep one as an increment, with only the files that changed",
+)
+@click.option(
+    "--as-is",
+    "as_is",
+    is_flag=True,
+    help="Take what is on disk as it is, without holding it against the last build `chartbook run` made here",
+)
 @click.option("--no-gc-reminder", is_flag=True, help="Do not say what `chartbook store gc` would clear")
-def snapshot(project_dir, deep, store_names, no_gc_reminder):
+def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
     """Declare this pipeline's build ready for the pipelines that depend on it.
 
     Every asset the pipeline declares and has built is copied into the
@@ -2995,30 +3743,227 @@ def snapshot(project_dir, deep, store_names, no_gc_reminder):
     says "this is what that commit built", and with uncommitted changes it
     would not be true. What git ignores, such as built data, does not count.
 
-    A snapshot is made when you ask for one, not by every build. Until you
-    make another, pipelines that depend on this one keep getting this one,
-    however much you change here. When you do, they get it with
-    `chartbook update`, and not before.
+    `chartbook run` builds and makes no snapshot: you type this when a
+    build is one that others should read. It does not run the build. It
+    holds what is committed, and what is on disk, against the note the
+    last `chartbook run` left here: the files it built from, and the
+    files it left. Where they differ it stops and names them, since the
+    label would say that this commit built files it did not. Build again,
+    or type --as-is to take what is on disk as it is, however it was
+    built (doit by hand, a notebook, a long job). A pipeline with no
+    `build` script is not asked: it commits what it declares.
+    `chartbook run --snapshot` is the two in one command. Typed into the
+    build that `chartbook run` runs (a Makefile's or a dodo.py's last
+    step), it stops and says so, since that build has not ended: take it
+    out and use `chartbook run --snapshot`, or make it --as-is there.
 
-    Build first: this does not run the build. `chartbook run` does.
+    A pipeline that depends on this one keeps the snapshot it pinned,
+    however many you make after it. It gets a newer one with
+    `chartbook pin --update`, and not before.
+
+    Where little has changed since an earlier snapshot, the store keeps
+    this one in less room, as an increment: its folder there holds only
+    the files that differ. To whatever reads or pins it, it is a snapshot
+    like any other. --complete keeps it complete, a folder that stands by
+    itself and can be copied as it is, and says where that folder is. A
+    complete one of the same files that is there already is named only
+    once each of its files has been read and found to be what its record
+    says; otherwise a new one is made.
 
     \b
     Examples:
-        chartbook run && chartbook snapshot
+        chartbook snapshot
         chartbook snapshot --project-dir ../fed_yield_curve
+        chartbook snapshot --complete
     """
     from chartbook import snapshot as snapshots
-    from chartbook.store import StoreError
+    from chartbook.store import ReadOnlyStoreError, StoreError
 
     project_dir = resolve_project_dir(project_dir)
+    here = _in_its_folder(project_dir)
+    if not as_is:
+        _refuse_inside_its_own_build(project_dir, here)
     try:
-        report = snapshots.make(project_dir, deep=deep, store_names=list(store_names) or None)
+        # A store that takes no snapshot (one ChartBook 0.5 laid out, one that may only be read) says so first, as
+        # `chartbook run --snapshot` has it say before it builds: a person told first to build would build for nothing
+        stores = _stores_take_a_snapshot(project_dir, store_names)
+        ran_by_chartbook = False if as_is else _held_against_its_build(project_dir, here, deep, store_names, complete)
+        # The stores the check asked, so that what it asked of each is not asked again
+        report = snapshots.make(
+            project_dir, store=stores, deep=deep, store_names=list(store_names) or None, complete=complete,
+            built_by_run=ran_by_chartbook,
+        )
     except (snapshots.SnapshotError, StoreError, ValueError, OSError) as e:
-        click.echo(click.style("Error: ", fg="red", bold=True) + _explain_os_error(e), err=True)
+        said = _explain_os_error(e)
+        if isinstance(e, snapshots.NothingToSnapshot) and here:
+            # The command it names builds this pipeline from wherever the snapshot was typed
+            said = said.replace("Build it first: `chartbook run`.", f"Build it first: `chartbook run{here}`.")
+        click.echo(click.style("Error: ", fg="red", bold=True) + said, err=True)
+        # Nothing of it is there to take: each thing, and why, since the run that built it said only
+        # that this command makes a snapshot. A reason may run to several lines (an engine's own
+        # message): its first says it
+        not_built = list(getattr(e, "not_built", None) or ())
+        for name, why in not_built[:10]:
+            click.echo(f"  not built: {name} ({(str(why).splitlines() or [''])[0]})", err=True)
+        if len(not_built) > 10:
+            click.echo(f"  and {len(not_built) - 10} more", err=True)
+        if isinstance(e, ReadOnlyStoreError) and not store_names:
+            # A class's store listed ahead of one's own stops every snapshot of a pipeline the catalog
+            # sends nowhere, until the catalog says where this one goes: the way out, where there is one
+            sent = _a_store_to_send_it_to(project_dir)
+            if sent is not None:
+                way, other = sent
+                click.echo(
+                    f"  It is the catalog's first store, where a pipeline the catalog sends nowhere is written.\n"
+                    f"  {way}\n"
+                    f"  Or, for this one snapshot: `chartbook snapshot --store {other}{here}`.",
+                    err=True,
+                )
+        if _only_the_lockfile_is_uncommitted(project_dir, e):
+            # A run wrote it. Its owner commits it. At a commit somebody else pinned, a commit would be one
+            # nobody else has, and a snapshot of that meets no pin: there the run that passes over the lockfile
+            click.echo(
+                f"  Only chartbook.lock is not committed: commit it. Or, at a commit somebody else pinned, "
+                f"`chartbook run --snapshot{here}`, which builds and takes its snapshot with the lockfile as it is.",
+                err=True,
+            )
         raise SystemExit(1)
 
     _echo_snapshot(report)
-    _remind_of_gc(no_gc_reminder)
+    _say_another_repository_claims(report)
+    _say_where_a_snapshot_shows()
+    try:
+        from chartbook.snapshot import pipeline_in
+
+        which = pipeline_in(Path(project_dir) if project_dir else Path("."))
+    except Exception:  # noqa: BLE001 - a reminder never fails the command; without an ID, say of the whole store
+        which = None
+    _remind_of_gc(no_gc_reminder, pipeline=which)
+
+
+def _refuse_inside_its_own_build(project_dir, here: str) -> None:
+    """Stop a `chartbook snapshot` that the build `chartbook run` is running of this same pipeline runs (a Makefile's or a dodo.py's last step).
+
+    The run's note of that build says it is still building until the build
+    ends, so the snapshot could never be held against it: each run would
+    fail. What to change is said instead.
+    """
+    from chartbook import built
+    from chartbook import run as runner
+    from chartbook import snapshot as snapshots
+    from chartbook.manifest import BUILD_SCRIPT
+
+    if not runner.running(project_dir or ".", BUILD_SCRIPT):
+        return
+    try:
+        pipeline = snapshots.pipeline_in(project_dir)
+    except (snapshots.SnapshotError, OSError, ValueError):
+        pipeline = "This pipeline"
+    click.echo(
+        click.style("Error: ", fg="red", bold=True)
+        + f"{pipeline}: `chartbook snapshot` is run by its own build, inside `chartbook run`, so the build it "
+        f"would be held against has not ended.",
+        err=True,
+    )
+    click.echo(
+        f"  Take `chartbook snapshot` out of the build script, and make the snapshot after the build: "
+        f"`chartbook run --snapshot{here}` builds and then makes it. Or, to take what is on disk as it is, "
+        f"make it `chartbook snapshot {built.AS_IS}` in the script.",
+        err=True,
+    )
+    raise SystemExit(1)
+
+
+def _stores_take_a_snapshot(project_dir, store_names):
+    """Stop `chartbook snapshot` where a store it would write to takes no snapshot, in that store's own words (:func:`chartbook.snapshot.check_stores_take_one`); the stores, as asked, or None.
+
+    Where the folder holds no pipeline, or its manifest cannot be read,
+    nothing is asked: the snapshot itself says that, in its own words.
+    """
+    from chartbook import snapshot as snapshots
+
+    try:
+        pipeline = snapshots.pipeline_in(project_dir)
+    except (snapshots.SnapshotError, OSError, ValueError):
+        return None
+    return snapshots.check_stores_take_one(pipeline, list(store_names) or None)
+
+
+def _held_against_its_build(project_dir, here: str, deep: bool, store_names, complete: bool) -> bool:
+    """Hold a pipeline's folder against what the last `chartbook run` built here, before a snapshot of it is made; whether ChartBook ran the build.
+
+    Stops the command where the files are not the build's
+    (:mod:`chartbook.built`), with what differs and the two ways on. Not
+    where something is uncommitted, or the folder cannot be read: the
+    snapshot itself says that, in its own words.
+    """
+    from chartbook import built
+    from chartbook import snapshot as snapshots
+    from chartbook.missing import _quoted
+
+    try:
+        if snapshots.uncommitted(project_dir):
+            return False
+        if not built.built_files(project_dir):
+            from chartbook import hashing
+            from chartbook.resolve import declared_files
+
+            if not any((found := hashing.find_files(abs_path)) and found.files for _, _, abs_path in declared_files(project_dir)):
+                return False  # not committed, or nothing built at all: the snapshot names each thing
+        pipeline = snapshots.pipeline_in(project_dir)
+    except (snapshots.SnapshotError, OSError, ValueError):
+        return False  # no pipeline there, no repository, a manifest that is no TOML: the snapshot says so
+    try:
+        return built.check(project_dir, pipeline)
+    except built.NotHeld as refusal:
+        typed = "".join([
+            " --deep" if deep else "", *(f" --store {_quoted(name)}" for name in store_names), " --complete" if complete else "",
+        ])
+        first, *rest = built.said(refusal, pipeline, here, typed)
+        click.echo(click.style("Error: ", fg="red", bold=True) + first, err=True)
+        for line in rest:
+            click.echo(line, err=True)
+        raise SystemExit(1) from None
+
+
+def _a_store_to_send_it_to(project_dir):
+    """For a snapshot refused because the catalog sends its pipeline nowhere and its first store may only be read: the sentence that says how to send it to the first store that may be written (:func:`chartbook.run.way_out_said`), and that store's name; None otherwise.
+
+    A catalog's first store is where everything goes that it sends nowhere
+    by name (a pin's copies, a lockfile's note, a snapshot), so a class's
+    read-only store listed ahead of one's own stops every snapshot until
+    the catalog says where this pipeline goes. Where no store of the
+    catalog may be written, there is nowhere to send it, and nothing to say.
+    """
+    from chartbook import run as runner
+    from chartbook import snapshot as snapshots
+
+    try:
+        pipeline = snapshots.pipeline_in(project_dir)
+    except Exception:  # noqa: BLE001 - only to say more of an error already said
+        return None
+    other = runner._a_store_to_send_it_to(None, pipeline)
+    return (runner.way_out_said(None, pipeline), other) if other is not None else None
+
+
+def _only_the_lockfile_is_uncommitted(project_dir, error) -> bool:
+    """Whether a snapshot was refused for uncommitted work, and this pipeline's own lockfile, written, is all of it.
+
+    Its own: asked of git by its path in the pipeline's folder, so not a
+    file of that name in a folder below. Written: a lockfile that was
+    removed is not one to commit, nor one a run would build "as it is".
+    """
+    from chartbook import lock
+    from chartbook import snapshot as snapshots
+
+    if not isinstance(error, snapshots.SnapshotError) or "has changes that are not committed" not in str(error):
+        return False
+    try:
+        every = snapshots.uncommitted(project_dir)
+        own = snapshots.uncommitted(project_dir, only=lock.LOCK_FILE)
+        return bool(every) and every == own and all("D" not in line[:2] for line in own)
+    except Exception:  # noqa: BLE001 - only to say more of an error already said
+        return False
 
 
 def _lineage_line(node) -> str:
@@ -3030,7 +3975,8 @@ def _lineage_line(node) -> str:
         seen = " (shown above)" if node.seen else ""
         checked = {"pins": "pins checked", "deep": "lineage checked"}.get(node.checked, "made before pins were checked")
         tagged = f", tagged {', '.join(node.tags)}" if node.tags else ""
-        return f"{node.label}: {node.pipeline} {node.commit[:7]}{tagged}, made {made}, {checked}{seen}"
+        stood = "; your build stands in for the pinned snapshot, which the store does not have" if getattr(node, "stands_in", False) else ""
+        return f"{node.label}: {node.pipeline} {node.commit[:7]}{tagged}, made {made}, {checked}{seen}{stood}"
     if node.kind == "git":
         at = f" at {node.commit[:7]}" if node.commit else ""
         return f"{node.label}: pinned from its git clone{at}; not walked further"
@@ -3121,7 +4067,7 @@ def lineage_command(project_dir, check, rehash, as_json):
     "--snapshot",
     "make_snapshot",
     is_flag=True,
-    help="After the build, declare it ready: make a snapshot (see `chartbook snapshot`)",
+    help="Build, then make a snapshot: refuse to build with anything uncommitted but chartbook.lock, and fail unless the build ends with a snapshot",
 )
 @click.option(
     "--frozen",
@@ -3138,21 +4084,60 @@ def lineage_command(project_dir, check, rehash, as_json):
     is_flag=True,
     help="First build and snapshot each pipeline this one depends on by path that has no snapshot to pin, its own first; each must be trusted and committed",
 )
-@click.option("--no-gc-reminder", is_flag=True, help="With --snapshot, do not say what `chartbook store gc` would clear")
-def run_command(script, project_dir, force, make_snapshot, frozen, remake, upstream, no_gc_reminder):
-    """Run a script in this pipeline: `build`, unless another is named.
+@click.option(
+    "--complete",
+    is_flag=True,
+    help="With --snapshot: keep the snapshot complete, every file of it in one folder of the store, as `chartbook snapshot --complete` does",
+)
+@click.option("--no-gc-reminder", is_flag=True, help="After a snapshot, do not say what `chartbook store gc` would clear")
+@click.option(
+    "--check",
+    "check_only",
+    is_flag=True,
+    help="Run nothing: check the manifest and the folder, and exit 1 on any problem. For CI. An output that is not built is listed, and is no problem",
+)
+@click.option(
+    "--within",
+    "within_days",
+    type=click.IntRange(min=0),
+    default=None,
+    metavar="DAYS",
+    help="With --check: fail on licenses that expire within this many days (default: 30)",
+)
+@click.option(
+    "--policy",
+    "policy_path",
+    type=click.Path(),
+    default=None,
+    help="With --check: check required fields against the [policy] of this catalog (its catalog.toml, or its folder) instead of the pipeline's own",
+)
+def run_command(script, project_dir, force, make_snapshot, frozen, remake, upstream, complete, no_gc_reminder, check_only, within_days, policy_path):
+    """Build this pipeline: pin what it reads, run its build, look for what it made.
 
-    SCRIPT is a name from [scripts] in chartbook.toml.
+    \b
+    What `chartbook run` does, in order:
+      1. Pins whatever this pipeline depends on and has not pinned yet,
+         so that its code can read it.
+      2. Runs the `build` script of chartbook.toml.
+      3. Looks for what chartbook.toml declares. Something with a path
+         that the build did not write, or the file of a DuckDB source,
+         fails the run.
+
+    It makes no snapshot, which is what other pipelines read of this one
+    and what the catalog shows: its last lines name the command that
+    does, `chartbook snapshot`, typed once the work is committed.
+
+    SCRIPT is a name from [scripts] in chartbook.toml, `build` unless you
+    name another. Another script is only run: nothing is pinned for it or
+    looked for after it.
 
     \b
         [scripts]
         build = "doit"
         test = "pytest"
 
-    `build` is the script that makes a pipeline's data current. Before it
-    runs, whatever this pipeline depends on and has not pinned yet is
-    pinned, so its code can read it. A pin that exists is never moved: you
-    are told what has changed, and `chartbook update` moves pins.
+    A pin that exists is never moved: you are told what has changed, and
+    `chartbook pin --update` moves pins.
 
     It never builds in a folder this pipeline depends on, unless you say
     --upstream (below). That folder is somebody's work, and this pipeline
@@ -3164,10 +4149,13 @@ def run_command(script, project_dir, force, make_snapshot, frozen, remake, upstr
 
     Run this in a pipeline. A catalog lists stored snapshots and runs no code.
 
-    --snapshot builds and then declares the build ready, in one command.
-    It is `chartbook run` followed by `chartbook snapshot`, with two
-    differences: it checks that everything is committed before it builds,
-    and the snapshot records that the build ran in the same command.
+    --snapshot is the build and a snapshot in one command, for a script
+    that must end with one. It refuses to build with anything uncommitted
+    but chartbook.lock, which its own pin is about to write, and where the
+    catalog says the store its snapshot goes to may only be read; and it
+    fails where no snapshot can be made. Its snapshot records that the
+    build ran in the same command. With --complete the snapshot is kept
+    complete, as `chartbook snapshot --complete` keeps one.
 
     \b
     Examples:
@@ -3175,15 +4163,29 @@ def run_command(script, project_dir, force, make_snapshot, frozen, remake, upstr
         chartbook run test
         chartbook run --force
         chartbook run --snapshot
+        chartbook run --snapshot --complete
         chartbook run --frozen
         chartbook run --upstream
+        chartbook run --check
+        chartbook run --check --within 90 --policy ../catalog
 
-    --frozen pins nothing and writes nothing before the build but, where
-    the store can be written, its note that this machine reads these pins:
-    not the lockfile, no object, and no git dependency is fetched or built.
-    The build runs only if the lockfile is complete and every pin is in
-    the store (`chartbook pin --frozen` says the same without building).
-    For CI, and for a store you may only read.
+    --check runs nothing. It checks the manifest and the folder, in
+    seconds, and exits 1 on any problem: a field the policy requires that
+    is missing, a write-up or a note that is not there, a project name the
+    site does not take, a dependency that cannot be found, a license that
+    has expired or will within --within days. An output that is not built
+    is listed and is no problem, since a checkout that has not been built
+    is no mistake. For CI: what a run checks of its own build, a run
+    checks; this asks for more (a policy, a license's date) and builds
+    nothing. Whether what is pinned is in the store is `chartbook pin
+    --check`.
+
+    --frozen pins nothing, and writes nothing before
+    the build but, where the store can be written, its note that this
+    machine reads these pins: not the lockfile, no object, and no git
+    dependency is fetched or built. The build runs only if the lockfile is
+    complete and every pin is in the store (`chartbook pin --check` says
+    the same without building). For CI, and for a store you may only read.
 
     An asset chartbook.toml marks `keep = true` cost something to make. If
     one is not on disk while the store has a version of it, `build` stops
@@ -3198,6 +4200,26 @@ def run_command(script, project_dir, force, make_snapshot, frozen, remake, upstr
     have everything committed, and its build must leave it so. The first
     that fails stops the run.
     """
+    if not check_only:
+        _say_if_the_skill_is_stale()
+    if check_only:
+        with_it = [
+            name for name, given in (
+                (f"a script ({script})", script != "build"), ("--force", force), ("--snapshot", make_snapshot),
+                ("--frozen", frozen), ("--remake", remake), ("--upstream", upstream), ("--complete", complete),
+                ("--no-gc-reminder", no_gc_reminder),
+            ) if given
+        ]
+        if with_it:
+            raise click.UsageError(
+                f"--check runs nothing, so it does not go with {', '.join(with_it)}. It takes --within, --policy and --project-dir."
+            )
+        return _check_pipeline(project_dir, 30 if within_days is None else within_days, policy_path)
+    if within_days is not None or policy_path is not None:
+        raise click.UsageError("--within and --policy go with --check: `chartbook run --check --within 90`.")
+    if complete and not make_snapshot:
+        # A run makes no snapshot unless it is asked for one, so there is none to keep complete
+        raise click.UsageError("--complete goes with --snapshot: `chartbook run --snapshot --complete`.")
     project_dir = resolve_project_dir(project_dir)
     if _is_catalog_folder(project_dir):
         raise click.ClickException("A catalog lists stored snapshots. Run `chartbook run` in a pipeline, or orchestrate pipelines with doit.")
@@ -3211,11 +4233,13 @@ def run_command(script, project_dir, force, make_snapshot, frozen, remake, upstr
         project_dir,
         script,
         force=force,
+        # Told nothing, a build makes no snapshot: its last line names the command that does
         snapshot=make_snapshot,
         frozen=frozen,
         remake=remake,
         upstream=upstream,
         no_gc_reminder=no_gc_reminder,
+        complete=complete,
     )
 
 
@@ -3243,10 +4267,48 @@ def _echo_snapshot(report, upstream=False):
         click.echo(f"  not built: {asset} ({declared_path})")
     for model, version in report.new_versions:
         click.echo(f"  {model}: new version {version}")
+    for asset, why in getattr(report, "not_hashed", ()):
+        click.echo(f"  rows not hashed: {asset} ({why}). A pin of it is met by the same file, and by no rebuild.")
+    for asset, why in getattr(report, "not_hashed_now", ()):
+        click.echo(
+            f"  rows not hashed this time: {asset} ({why}). Its bytes are in the snapshot; "
+            f"`chartbook snapshot` again hashes its rows."
+        )
+    if getattr(report, "rows_first_said", None) is not None and report.made:
+        # Made of the same files as one already here, for what that one does not say: an owner who
+        # has just upgraded sees why a build that changed nothing has a new snapshot
+        count = getattr(report, "rows_first_count", 0)
+        click.echo(
+            f"  The same files as the snapshot made {_when(report.rows_first_said.made_at)}, which says nothing of "
+            f"the rows of {count} dataframe{'' if count == 1 else 's'}: this one records them, so that a rebuild can "
+            f"meet a pin of {'it' if count == 1 else 'them'}."
+        )
+    if getattr(report, "not_whole", None) and report.made:
+        # Made of the same files as one already here, because that one lacks a file of its own in the store:
+        # the one it is made in, or another this run sends it to, which is then named
+        holed, files, where = report.not_whole
+        more = f" and {len(files) - 1} more" if len(files) > 1 else ""
+        there = f" at {_printable(str(where))}" if where is not None else ""
+        click.echo(
+            f"  The same files as the snapshot made {_when(holed.made_at)} ({holed.path.parent.parent.name}), which "
+            f"lacks {_printable(files[0])}{more} in the store{there}: this one is whole, and that one is left as it is."
+        )
+    if getattr(report, "rows_said", None):
+        # Each dataframe whose file changed, beside the snapshot before this one
+        # Named by its commit too: the one before may be of another branch, and its rows are then another's
+        click.echo(
+            f"  Beside the snapshot before it, of {report.rows_beside.commit[:7]}, made {_when(report.rows_beside.made_at)}:"
+        )
+        for asset, told in report.rows_said:
+            click.echo(f"    {asset}: {told}")
+    for asset in getattr(report, "index_columns", ()):
+        from chartbook import rowhash
+
+        click.echo(f"  {asset}: {rowhash.index_column_said(getattr(report, 'index_column_names', {}).get(asset) or ())}.")
     if report.index_skipped:
         click.echo(
             f"  index not recorded: {report.index_skipped}. The bytes and the documents are in the "
-            f"store; `chartbook check` says what a docs build would refuse."
+            f"store; `chartbook run --check` says what a docs build would refuse."
         )
     for path, why in report.documents_skipped:
         shown = path if path.isprintable() else ascii(path)  # a name may carry what a terminal would act on
@@ -3255,30 +4317,135 @@ def _echo_snapshot(report, upstream=False):
         click.echo(
             f"  label not recorded: {model} {label!r}. A label is letters, digits, '.', "
             f"'_' and '-', does not read as a hash, and names a version by twelve or more "
-            f"of its digits; `chartbook check` says the same."
+            f"of its digits; `chartbook run --check` says the same."
         )
-    if report.made and upstream:
-        click.echo("Snapshot made, for what depends on it in this run to pin.")
-    elif report.made:
-        click.echo(
-            "Snapshot made. A pipeline that depends on this one gets it with "
-            "`chartbook update`."
-        )
+    kept = getattr(report, "kept", None)
+    if report.made:
+        # How the store keeps it, as the report has it: complete, or as an increment on an earlier one
+        how, sizes, rest = _kept_said(kept)
+        made = f"Snapshot made{', kept ' + how if kept is not None and kept.increment else ''}{': ' + sizes if sizes else ''}"
+        click.echo(f"{made}, for what depends on it in this run to pin.{rest}" if upstream else f"{made}.{rest}")
     else:
         click.echo(
-            f"Nothing has changed since the snapshot of {_when(taken.made_at)}. "
-            f"No new one was made."
+            f"No new snapshot: the same bytes and the same pins as the one made {_when(taken.made_at)}."
         )
+    if getattr(report, "asked_complete", False) and kept is not None and kept.folder is not None:
+        # Asked for a complete one, to look at or to hand on: where it is
+        click.echo(f"  {_printable(kept.folder)}")
+    elif report.made and not upstream:
+        click.echo("A pipeline that depends on this one gets it with `chartbook pin --update`.")
+    for name, other in getattr(report, "kept_otherwise", ()):
+        # Each store decides for itself: one that keeps it the other way is named
+        how, sizes, rest = _kept_said(other)
+        click.echo(f"Store {_printable(name)} keeps it {how}: {sizes}.{rest}")
 
-    if getattr(report, "stores", None):
+    if getattr(report, "stores", None) and getattr(report, "several", False):
         click.echo("Stores: " + ", ".join(report.stores))
+
+
+def _kept_said(kept) -> tuple:
+    """How a store keeps a snapshot (:class:`chartbook.snapshot.Kept`), in the words of the lines that say one was made: how, its files and their size, and the sentence that follows.
+
+    ``("complete", "5 files, 23.0 MB", "")``, or ``("as an increment", "2
+    of 5 files, 409.6 KB", " The rest is in the snapshot made 2026-11-16
+    09:15 UTC.")``. A count of files is of the files the record lists.
+    Where the record of what an increment builds on could not be read for
+    its time, no blank date is printed: "The rest is in the snapshot it
+    builds on."
+    """
+    if kept is None:
+        return "", "", ""
+    files = "1 file" if kept.files == 1 else f"{kept.files} files"
+    if kept.increment:
+        rest = f"made {_when(kept.rest_made_at)}" if kept.rest_made_at else "it builds on"
+        return (
+            "as an increment", f"{kept.own_files} of {files}, {_format_bytes(kept.own_bytes)}",
+            f" The rest is in the snapshot {rest}.",
+        )
+    added_up = " The increments since the last complete one had added up to its size." if kept.added_up else ""
+    return "complete", f"{files}, {_format_bytes(kept.size_bytes)}", added_up
+
+
+def _offer_to_add(project_dir, report, strict, frozen, added):
+    """After a build that stopped on a read of a pipeline its manifest does not declare: offer to declare it; the ID added, or None.
+
+    Asked only where yes can work (``docs_src/design/one-command.md``): a
+    person is there to answer; the run is a plain one, not ``--frozen``
+    (which writes nothing) nor ``--snapshot`` (which a manifest just
+    changed cannot end in); the read was made from this pipeline's own
+    folder; and the stores have exactly one pipeline of that name. A name
+    two pipelines share, or one the stores do not have (a folder or a
+    repository, which is declared by hand), is left to the build's own
+    error, as before. Yes does what `chartbook add` does.
+
+    :param added: The IDs added before in this command: one is never
+        asked of twice, so that a build that goes on failing ends.
+    """
+    if not report.undeclared or strict or frozen or report.failed is None or report.failed.source != "asked":
+        return None
+    if not _can_ask():
+        return None
+    from chartbook.snapshot import SnapshotError, pipeline_in, readable_snapshots
+    from chartbook.store import StoreError
+
+    from chartbook.snapshot import repository_groups
+
+    asked = report.undeclared[0]
+    try:
+        try:
+            itself = pipeline_in(project_dir)
+        except (SnapshotError, ValueError):
+            itself = None
+        stored = _StoredIds(project_dir)
+        every = readable_snapshots(stored._stores())[0]  # the stores are read once, for the name and for the line
+        stored._ids = sorted({one.pipeline for one in every})
+        found = (asked if asked in stored.ids else None) if "/" in asked else _bare_name_in_stores(asked, stored, itself)
+        if found is None or found == itself or found in added:
+            return None
+        taken = [one for one in every if one.pipeline == found]
+        if len(repository_groups(taken)[0]) > 1:
+            # Two repositories claim the ID: which is meant is said by hand (`repository = "..."`), and a
+            # bare entry could not be pinned
+            return None
+        newest = max(taken, key=lambda one: one.made_at)
+    except (ValueError, StoreError, OSError):
+        return None  # none of that name, or several, or a store that cannot be read: the build's error says the rest
+    count = "1 snapshot" if len(taken) == 1 else f"{len(taken)} snapshots"
+    click.echo(f"{report.failed.id}: its code reads from a pipeline that chartbook.toml does not declare:", err=True)
+    click.echo(f"  {found}   (in your store: {count}, the newest of {newest.commit[:7]})", err=True)
+    try:
+        agreed = _confirm("Add it to [dependencies] and build again?", default=True)
+    except click.Abort:  # Ctrl-C, or the end of input
+        click.echo("", err=True)
+        return None
+    if not agreed:
+        return None
+    _add_dependency(project_dir, found)
+    return found
+
+
+def _in_its_folder(folder) -> str:
+    """`` --project-dir FOLDER`` for a pipeline that is not in the folder the command was typed in, to follow a command a message names; else empty.
+
+    Quoted as this system's shell takes it, as the list of what is not in
+    a store quotes a folder, so that the command can be pasted. A run's own
+    stops say it the same way (:func:`chartbook.run.in_its_folder`).
+    """
+    from chartbook.run import in_its_folder
+
+    return in_its_folder(folder)
 
 
 def _run_script(
     project_dir, script, force=False, snapshot=False, frozen=False, remake=False, remake_command="chartbook run --remake",
-    upstream=False, no_gc_reminder=False,
+    upstream=False, no_gc_reminder=False, added=(), complete=False,
 ):
-    """Run a named script as `chartbook run` does; exit with its code if it fails."""
+    """Run a named script as `chartbook run` does; exit with its code if it fails.
+
+    :param added: The dependencies this command has added to the manifest
+        at the person's yes (:func:`_offer_to_add`), before running again.
+    :param complete: With *snapshot*: keep the snapshot complete (``--complete``).
+    """
     from chartbook import lock
     from chartbook import run as runner
     from chartbook.store import StoreError
@@ -3287,9 +4454,22 @@ def _run_script(
         # Said only when there is something to say: a pin that is not
         # simply still in place, or a lockfile that was written
         quiet = ("kept", "not_built")  # as they were the last time
-        if pins.written or any(event.status not in quiet for event in pins.events):
+        if step.source == "git":
+            # ChartBook's own copy of a dependency: its lockfile goes nowhere, and its manifest is nobody's to write here
+            pins.floor = None
+        # What is on the list of what is not in the store is said there, once the run has stopped
+        listing = getattr(pins, "not_in_store", None)
+        listed = listing.keys if listing is not None else set()
+        if pins.written or any(event.status not in quiet and event.dependency not in listed for event in pins.events):
             click.echo(f"{step.id}: pinning what it depends on")
-            _echo_pin_report(pins)
+            _echo_pin_report(pins, listed=listed)
+        elif getattr(pins, "floor", None) is not None:
+            # Nothing of the pins to say, and a manifest that admits a ChartBook which cannot read the
+            # lockfile: a run writes no manifest, and says each time which command does
+            from chartbook.check import display_path
+
+            shown = display_path(pins.floor.manifest, relative_to=Path.cwd())
+            click.echo(f"{step.id}: {lock.floor_said(pins.floor, shown, pins.lockfile.name, lock.where_to_pin(pins.floor))}")
 
     try:
         report = runner.run(
@@ -3299,18 +4479,45 @@ def _run_script(
             on_pin=show_pins,
             force=force,
             snapshot=snapshot,
-            on_snapshot=lambda step, made: (_echo_snapshot(made, upstream=step.snapshot_first), None if step.snapshot_first else _remind_of_gc(no_gc_reminder)),
+            on_snapshot=lambda step, made: (
+                _echo_snapshot(made, upstream=step.snapshot_first),
+                None if step.snapshot_first else _remind_of_gc(no_gc_reminder, pipeline=step.id),
+            ),
             frozen=frozen,
             on_verify=_echo_frozen_report,
             remake=remake,
             remake_command=remake_command,
             upstream=upstream,
+            complete=complete,
         )
     except (runner.RunError, lock.LockError, StoreError, ValueError, OSError) as e:
         click.echo(click.style("Error: ", fg="red", bold=True) + _explain_os_error(e), err=True)
         raise SystemExit(1)
 
     if report.failed is not None:
+        now_declared = _offer_to_add(project_dir, report, strict=snapshot, frozen=frozen, added=added)
+        if now_declared is not None:
+            # Declared and pinned: the build again, which asks again if its code reads another. Not
+            # --force a second time: what it rebuilds was rebuilt a moment ago, before the build that stopped
+            return _run_script(
+                project_dir, script, force=False, snapshot=snapshot, frozen=frozen, remake=remake,
+                remake_command=remake_command, upstream=upstream, no_gc_reminder=no_gc_reminder,
+                added=(*added, now_declared), complete=complete,
+            )
+        if report.not_in_store is not None:
+            from chartbook import missing
+
+            # The command to come back with, as it was typed
+            again = "chartbook run" + "".join(
+                f" {flag}" for flag, given in (
+                    ("--force", force), ("--snapshot", snapshot), ("--complete", complete), ("--remake", remake),
+                    ("--upstream", upstream),
+                ) if given
+            )
+            for line in missing.said(report.not_in_store, again=again):
+                click.echo(line, err=True)
+            if report.reason == runner.NOT_IN_STORE:
+                raise SystemExit(report.exit_code or 1)  # the list has said it
         click.echo(
             click.style("Error: ", fg="red", bold=True)
             + f"{report.failed.id}: {report.reason}. Nothing after it was run.",
@@ -3318,6 +4525,36 @@ def _run_script(
         )
         raise SystemExit(report.exit_code or 1)
     click.echo(f"Ran {script} in {len(report.ran)} pipeline(s).")
+    if report.snapshots:
+        # Once the run is over, for the catalog that shows them: a run makes one only where it was asked to
+        _say_where_a_snapshot_shows()
+    # A run makes no snapshot of what it was asked to build, in whatever state the folder is: said
+    # last, where it is seen, and the same every time, with no look at git or at the store. Most runs
+    # are of work that is not committed yet, so it always says to commit; and the catalog shows only
+    # snapshots, so it names the catalog too. Not under --frozen, which is for CI and for a store one
+    # may only read: a snapshot is not what comes next there
+    for step in () if frozen else report.to_snapshot:
+        click.echo(f"{step.id}: built.")
+        if step.id in report.not_noted:
+            # A snapshot of it would be refused, for git's trust and then for the note this build could
+            # not leave: what to do first is said, and the run after it names the command that makes one
+            click.echo(f"  No note of this build was kept: {report.not_noted[step.id]}.")
+            continue
+        if step.id in report.linked:
+            # A snapshot of it would be refused (chartbook.built): the command that makes one is not named
+            from chartbook import built
+
+            refusal = report.linked[step.id]
+            what, to_do = built.linked_said(refusal, _in_its_folder(step.directory))
+            click.echo(f"  It {what}, and is not a build to snapshot." if refusal.why == "links" else f"  Not a build to snapshot: {what}.")
+            click.echo(
+                f"  For other pipelines and the catalog: {to_do[0].lower()}{to_do[1:]} Then commit, and "
+                f"`chartbook snapshot{_in_its_folder(step.directory)}`."
+            )
+            continue
+        click.echo(
+            f"  For other pipelines and the catalog: commit, then `chartbook snapshot{_in_its_folder(step.directory)}`."
+        )
 
 
 @main.command("restore")
@@ -3335,7 +4572,9 @@ def restore_command(names, project_dir):
     with its bytes in the store, and is written at the path the manifest
     declares now; the command says which commit and date it came from.
     Nothing on disk is written over: an asset that is there is left, and
-    said. This is the mirror of `chartbook snapshot`, which copies the
+    said. An asset arrives whole or not at all: interrupted, the command
+    leaves no part of one at its path, and is run again. This is the
+    mirror of `chartbook snapshot`, which copies the
     folder into the store. Whether your build tool then skips the step
     that makes the asset is its own rule; the guide on keeping costly
     outputs has the recipe for doit.
@@ -3368,6 +4607,8 @@ def restore_command(names, project_dir):
         )
     for name, why in report.left:
         click.echo(f"{name}: not put back: {_printable(why)}", err=True)
+    for path in report.arriving:
+        click.echo(_printable(snapshots.arriving_said(path)), err=True)
     if not names and not report.put_back and not report.left:
         click.echo("Nothing to restore: nothing marked `keep = true` is missing from disk.")
     # Asked for by name and not put back: an error. Found missing on its own
@@ -3381,8 +4622,9 @@ def restore_command(names, project_dir):
 def store():
     """Look after the named stores that keep pinned files and snapshots.
 
-    Define stores in catalog.toml under [stores]. Each can be a local or
-    shared folder, or a bucket. CHARTBOOK_STORE selects the process's only
+    Define stores in catalog.toml under [stores]. Each is a folder, local
+    or shared (a store in a bucket is not available in this version, and a
+    command that meets one says so). CHARTBOOK_STORE selects the process's only
     store. Without catalog stores, [store] url in user or system settings
     is the fallback, then ~/.chartbook/store. `chartbook store info` lists
     the configured stores; --store NAME selects one for maintenance.
@@ -3393,20 +4635,23 @@ def store():
 @click.argument("pipeline", required=False)
 @click.option("--store", "store_name", help="List one named catalog store")
 def store_ls(pipeline, store_name):
-    """List the snapshots in the store, each standalone or shared.
+    """List the snapshots in the store, and how much each one's folder holds.
 
     One line per snapshot, newest last within its pipeline: when it was
-    made, its commit, whether its folder is standalone (it holds every
-    file of its version) or shared (it holds only what changed, and the
-    rest of its files sit in other snapshots' folders), and how much
-    its own folder holds. The store keeps each file once, which is what
-    keeps a large dataset from costing its size again on every snapshot.
+    made, its commit, how the store keeps it, and how much its folder
+    holds. A complete snapshot's folder holds every file of its version,
+    and can be read or copied as it is. An increment's folder holds the
+    files that the complete snapshot it builds on does not have; the rest
+    are in that one's folder. A snapshot is removed with `chartbook store
+    gc`, never by hand.
 
-    Because of that, a snapshot's folder is not to be deleted by hand:
-    another snapshot may keep files in it. `chartbook store gc` removes
-    snapshots safely. `chartbook store export PIPELINE --latest --to
-    FOLDER` writes one complete copy of the newest version wherever you
-    say.
+    The size is the one a snapshot's record gives, each file counted once
+    however many of its assets name it. Where files its record
+    names are not in the store, or not at their size, its line says how
+    many of how many it lacks, and `chartbook store verify` names each.
+
+    A store that ChartBook 0.5 laid out keeps each file once:
+    there an increment's other files may be in several snapshots' folders.
 
     \b
     Examples:
@@ -3414,67 +4659,181 @@ def store_ls(pipeline, store_name):
         chartbook store ls acme/news_headlines
         chartbook store ls --store team
     """
-    from chartbook.store import StoreError, StoreUnreachableError
+    from chartbook.store import FolderStore, StoreError, StoreUnreachableError
 
     try:
         stores = _stores_to_list(store_name)
     except (ValueError, OSError, StoreError) as e:
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
         raise SystemExit(1)
-    shown = unreachable = 0
+    shown = unreachable = unread = failed = 0
+    said_complete = said_shared = said_lacking = False
     for name, the_store, reachable in stores:
         records = getattr(the_store, "records", None)
         if records is None:
             continue  # a store of a kind that keeps no folders to list
+        label = f"Store {name}: {the_store}" if name else f"Store: {the_store}"
         if not reachable:
             # A folder store that is not there lists nothing, which is not "no snapshots" (a Drive not mounted)
-            click.echo(f"Store {name or the_store}: {the_store}: unreachable", err=True)
+            click.echo(f"{label}: unreachable", err=True)
             unreachable += 1
             continue
         try:
-            found = [r for r in records() if r.readable and (pipeline is None or r.pipeline == pipeline)]
-        except (StoreUnreachableError, OSError, StoreError) as error:
-            click.echo(f"Store {name}: {the_store}: unreachable ({_said(error)})", err=True)
+            every = list(records())
+            found = [r for r in every if r.readable and (pipeline is None or r.pipeline == pipeline)]
+        except (StoreUnreachableError, OSError) as error:
+            click.echo(f"{label}: unreachable ({_said(error)})", err=True)
             unreachable += 1
+            continue
+        except StoreError as error:
+            click.echo(f"{label}: not read ({_said(error)})", err=True)
+            failed += 1
             continue
         found.sort(key=lambda r: (r.pipeline, r.made_at))
         if len(stores) > 1 or name:
             click.echo(f"Store {name or the_store}: {the_store}" if name else f"Store: {the_store}")
+        # A record this ChartBook cannot read is not listed, and is not passed over in silence: one a
+        # later ChartBook wrote says so, and how to get that one
+        from chartbook import snapshot as snapshots
+        from chartbook.store import pipeline_folder
+
+        target_folder = None
+        if pipeline is not None:
+            try:
+                target_folder = pipeline_folder(pipeline)
+            except ValueError as e:
+                click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
+                raise SystemExit(1)
+
+        for record in every:
+            if record.readable or (target_folder is not None and record.folder.parent.name != target_folder):
+                continue
+            try:
+                snapshots.read(record.path)
+                why = f"the snapshot record {record.path} is not where a record of what it says is kept"
+            except snapshots.SnapshotError as error:
+                why = _said(error)
+            click.echo(f"  not listed: {why}", err=True)
+            unread += 1
         current = None
+        asked: dict = {}  # what the disk said of each file of this store: one that several snapshots name is asked about once
         for record in found:
             if record.pipeline != current:
                 current = record.pipeline
                 click.echo(f"{current} ({sum(1 for r in found if r.pipeline == current)} snapshot(s))")
-            here = elsewhere = 0
-            for asset in record.assets:
-                for file in asset.files:
-                    if file.location.is_relative_to(record.folder):
-                        here += file.size_bytes
-                    else:
-                        elsewhere += 1
-            kind = "standalone" if elsewhere == 0 else "shared"
-            note = "" if elsewhere == 0 else f", {elsewhere} file(s) in other folders"
+            here, elsewhere = _held_here_and_elsewhere(record)
+            # Its record names files in another snapshot's folder: the one it builds on, or, as 0.5 wrote
+            # one, any earlier ones
+            kind = "increment" if record.increment or elsewhere else "complete"  # by what its record is
+            said_shared = said_shared or bool(elsewhere)
+            said_complete = said_complete or kind == "complete"
+            note = "" if elsewhere == 0 else f", {elsewhere:,} file(s) in {record.builds_on or 'other folders'}"
             if record.made_by != "snapshot":
                 note += ", pinned from a clone of its repository"  # not one its owner made
+            # The size is its record's. What its record names and is not where it says, by sizes as every
+            # ordinary question of the store is asked, is said in the same words of either kind
+            lacking = _files_it_lacks(the_store, record, asked)
+            if lacking:
+                note += f", lacks {lacking[0]:,} of its {lacking[1]:,} file(s)"
+                said_lacking = True
             made = f"{record.made_at[:10]} {record.made_at[11:16]} UTC"
             click.echo(f"  {record.folder.name}  {made}  {record.commit[:7]}  {kind:<10} {_format_bytes(here)} here{note}")
             shown += 1
     if not shown:
         said = "No snapshots" if pipeline is None else f"No snapshot of {pipeline}"
-        click.echo(f"{said} in the stores that could be read." if unreachable else f"{said}.")
+        if unread:
+            said += " that this ChartBook can read"
+        click.echo(f"{said} in the stores that could be read." if (unreachable or failed) else f"{said}.")
         for name, the_store, reachable in stores:
             root = getattr(the_store, "root", None)
             own = getattr(the_store, "is_users_own", None)
             if reachable and root is not None and not root.is_dir() and not (callable(own) and own()):
                 # A store is made by its first snapshot; a synced folder not mounted lists nothing either
                 click.echo(f"The store's folder {root} is not there: not made yet, or a synced folder that is not mounted.")
-        if unreachable and unreachable == len(stores):
+        if failed or (unreachable and unreachable + failed == len(stores)):
             raise SystemExit(1)
         return
-    click.echo(
-        "A shared snapshot's folder holds only what changed; the rest of its files are in other snapshots' folders, "
-        "which `chartbook store gc` keeps while a snapshot uses them. Remove snapshots with gc, never by hand."
-    )
+    if said_complete or said_shared:
+        # One line: the store's README says how snapshots are removed
+        click.echo("A complete snapshot's folder holds every file of its version; an increment's holds what the one it builds on does not.")
+    if said_lacking:
+        click.echo("What a snapshot lacks is a file its record names that is not in the store, or not at its size: `chartbook store verify` names each one.")
+    if failed:
+        # A store that is there and cannot be read is a failure, even when another store listed snapshots.
+        # One that is not mounted is said above and does not, on its own, fail a listing that showed the rest.
+        raise SystemExit(1)
+
+
+def _held_here_and_elsewhere(record) -> tuple:
+    """For `store ls`: how many bytes a snapshot's record says its own folder holds, and how many of its files are kept in another snapshot's folder.
+
+    A file is counted once, however many of the record's assets name it:
+    a pipeline that declares a folder as one asset and a folder inside it
+    as another lists the inner files under both, and the size summed over
+    every entry of every asset was twice the folder's (58.1 GB said of a
+    folder that holds 25.9). The size is of the places in its folder,
+    each once, which is what the folder holds on disk; the count is of the
+    names kept elsewhere, each once, as the snapshot's closing line counts
+    files (:func:`chartbook.snapshot._files_listed`).
+    """
+    here = 0
+    places: set = set()
+    elsewhere: set = set()
+    for asset in record.assets:
+        for file in asset.files:
+            if not file.location.is_relative_to(record.folder):
+                elsewhere.add(file.path)
+            elif file.location not in places:
+                places.add(file.location)
+                here += file.size_bytes
+    return here, len(elsewhere)
+
+
+def _files_it_lacks(the_store, record, asked: dict):
+    """For `store ls`: how many files a snapshot's record names that are not where it says, and how many it names in all; None where it lacks none.
+
+    By sizes, with nothing read (:meth:`chartbook.store.Store.holes_of`),
+    of a complete snapshot and of an increment alike: an increment's
+    files are in two folders, and one missing from either is one it lacks.
+    A store that cannot say (another kind, or a record it cannot follow
+    now) says nothing here, and `store verify` is what checks a store.
+
+    Both numbers are of the names the snapshot's record lists: a
+    snapshot's files are its names. The store asks about a place once and
+    says it once, under one of the names the record has for it; where a
+    record keeps two names at one place (a store of ChartBook 0.5 kept
+    two files of the same bytes once) and that place is missing, the
+    snapshot lacks two files, and that is the number here. `store verify`
+    says the place once, since its lines are of places in the store.
+
+    :param asked: What the disk has said of each file of this store so
+        far in the listing, which the store adds to: twenty snapshots
+        that name the same files ask about each file once, not twenty
+        times, and on a synced folder each question is a trip.
+    """
+    from chartbook.store import StoreError
+
+    holes_of = getattr(the_store, "holes_of", None)
+    try:
+        holes = list(holes_of(record.path, asked)) if callable(holes_of) else []
+    except (OSError, ValueError, StoreError):
+        return None
+    if not holes:
+        return None
+    names_at: dict = {}  # each place the record keeps a file at, with every name it has for the file there
+    places_of: dict = {}  # and where each name is kept
+    for asset in record.assets:
+        for file in asset.files:
+            names_at.setdefault(file.location, set()).add(file.path)
+            places_of.setdefault(file.path, set()).add(file.location)
+    lacked: set = set()
+    for hole in holes:
+        if hole in places_of:
+            for place in places_of[hole]:
+                lacked |= names_at[place]
+        else:
+            lacked.add(hole)  # what its record names without saying where it is: no place, and one file
+    return len(lacked), len(lacked | set(places_of))
 
 
 def _stores_to_list(store_name):
@@ -3500,14 +4859,18 @@ def _stores_to_list(store_name):
     return [("", the_store, True)]
 
 
-def _remind_of_gc(silenced: bool) -> None:
+def _remind_of_gc(silenced: bool, pipeline: "str | None" = None) -> None:
     """One line on stderr when `chartbook store gc` would clear snapshots; nothing is removed unless asked.
 
-    After `chartbook snapshot`, `chartbook run --snapshot` and `chartbook catalog build`, the two
+    After `chartbook snapshot`, `chartbook run --snapshot` and `chartbook catalog build`, the
     commands that grow the store or read all of it: a store that nobody
     ever clears grows without bound, and this is where a person learns the
-    command. The plan is the one gc makes, read-only; a store that cannot
-    be read says nothing, since a reminder never fails a command.
+    command. After a snapshot of one pipeline, the line is of that pipeline
+    only (*pipeline*). After a catalog build it is of the whole store. The
+    plan is the one gc makes, read-only, and made to look at no file of the
+    store: it goes by the records alone (:func:`_what_gc_would_clear`); a
+    store that cannot be read says nothing, since a reminder never fails a
+    command.
     """
     if silenced:
         return
@@ -3523,7 +4886,7 @@ def _remind_of_gc(silenced: bool) -> None:
             named = [(None, the_store)]
         said = []
         for name, one in named:
-            clearable = _what_gc_would_clear(one)
+            clearable = _what_gc_would_clear(one, pipeline=pipeline)
             if clearable and name is not None:
                 clearable = f"Store {name}: " + clearable.replace("`chartbook store gc`", f"`chartbook store gc --store {name}`", 1)
             if clearable:
@@ -3556,13 +4919,14 @@ def store_info(store_name):
         if configured is not None and (configured.catalog is not None or store_name is not None):
             from chartbook.snapshot import readable_snapshots
             entries = [configured.named(store_name)] if store_name else configured.entries
+            refused = False
             for entry in entries:
                 status = "read-only" if entry.read_only else "writable"
                 if not entry.reachable:
                     status += ", unreachable"
                 click.echo(f"Store {entry.name}: {entry.store} ({status})")
                 if entry.reachable:
-                    from chartbook.store import FolderStore, StoreUnreachableError
+                    from chartbook.store import FolderStore, StoreError, StoreUnreachableError
 
                     if isinstance(entry.store, FolderStore):
                         _say_how_long_paths_are(entry.store.root)
@@ -3570,6 +4934,10 @@ def store_info(store_name):
                         found, unreadable = readable_snapshots(entry.store)
                     except (StoreUnreachableError, OSError) as error:
                         click.echo(f"  Unreachable: {error}")
+                        continue
+                    except StoreError as error:  # a layout this version does not read, or two in one folder
+                        click.echo(f"  Not read: {_said(error)}")
+                        refused = True
                         continue
                     counts = {}
                     for taken in found:
@@ -3582,9 +4950,16 @@ def store_info(store_name):
                         click.echo(f"  {len(unreadable)} unreadable record(s)")
                     clearable = _what_gc_would_clear(entry.store)
                     if clearable:
+                        if len(configured.entries) > 1:
+                            clearable = clearable.replace("`chartbook store gc`", f"`chartbook store gc --store {entry.name}`", 1)
                         click.echo(f"  {clearable}")
+                    in_trash = _trash_said(entry.store)
+                    if in_trash:
+                        click.echo(f"  {in_trash}")
                 if entry.pipelines:
                     click.echo("  Routed: " + ", ".join(entry.pipelines))
+            if refused:
+                raise SystemExit(1)  # one of them is a store this version does not read, or has two layouts in it
             return
     except (ValueError, OSError) as error:
         raise click.ClickException(str(error)) from None
@@ -3613,12 +4988,14 @@ def store_info(store_name):
     except ValueError as e:
         click.echo(click.style("Error: ", fg="red", bold=True) + without_credentials(str(e)), err=True)
         raise SystemExit(1)
-    # The store of that kind, as the first pin or read would make it: a bucket
-    # needs its library, and this is where to hear that it is missing, not then
+    # The store of that kind, as the first pin or read would make it: one that is not available in this
+    # version (a bucket), or of a kind nothing provides, is said here, and not only then
+    from chartbook.store import StoreError
+
     try:
         store_for_url(url)
         not_usable = None
-    except ValueError as e:
+    except (ValueError, StoreError) as e:
         not_usable = e
     said_by = {
         "environment": f"set by {STORE_ENV_VAR}",
@@ -3638,32 +5015,88 @@ def store_info(store_name):
     click.echo("  where what is read from a remote store is kept on this machine")
     _say_how_long_paths_are(folder)
     if folder is None or folder.exists():
+        from chartbook.store import StoreError
+
         try:
-            clearable = _what_gc_would_clear(store_for_url(url))
+            the_store = store_for_url(url)
+            if folder is not None:
+                # Asked which layout it has: one this version does not read, or two in one folder, is said here too
+                the_store.earlier_layout()
+            clearable = _what_gc_would_clear(the_store)
+        except StoreError as e:
+            click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
+            raise SystemExit(1)
         except (ValueError, OSError):
             clearable = None
         if clearable:
             click.echo(clearable)
+        in_trash = _trash_said(the_store)
+        if in_trash:
+            click.echo(in_trash)
 
 
-def _what_gc_would_clear(the_store) -> "str | None":
-    """In a few words, what `chartbook store gc` would clear from a store; None when nothing, or when that cannot be told."""
+def _trash_said(the_store) -> "str | None":
+    """In one line, what the store's trash holds, for `store info`; None where it holds nothing, or cannot be read."""
+    from chartbook.snapshot import TRASH_DAYS
+    from chartbook.store import FolderStore
+
+    if not isinstance(the_store, FolderStore):
+        return None
+    try:
+        runs = the_store.trash_runs()
+        if not runs:
+            return None
+        size = sum(run.size()[1] for run in runs)
+    except OSError:
+        return None
+    return (
+        f"Trash: {len(runs)} run(s) of `chartbook store gc`, {_format_bytes(size)}, kept {TRASH_DAYS} days each; "
+        f"`chartbook store gc --undo` puts the last one back."
+    )
+
+
+def _what_gc_would_clear(the_store, pipeline: "str | None" = None) -> "str | None":
+    """In a few words, what `chartbook store gc` would clear from a store; None when nothing, or when that cannot be told.
+
+    The plan asks nothing of the disk about a snapshot's files
+    (``looks=False``): it goes by the records alone. It walks no folder
+    for what no snapshot uses, which is no part of the line; and it does
+    not ask whether each snapshot that stays holds its files, which is
+    what keeps a real gc from removing a pipeline's snapshots while one
+    that stays lacks a file. Either asks about every file of many
+    snapshots, at each snapshot of any pipeline, and a reminder removes
+    nothing. So the line may count a snapshot that ``store gc`` would hold
+    back; ``store gc --dry-run`` and the real one look, and are exact. A
+    store a sweep would refuse still says nothing.
+
+    :param pipeline: When set, only that pipeline's clearable snapshots
+        (the line after ``chartbook snapshot`` of it). Whole-store ``store
+        info`` and a catalog build leave it unset.
+    """
     try:
         from chartbook import lock
 
-        plan = lock.plan_gc(the_store)
+        plan = lock.plan_gc(the_store, looks=False, pipeline=pipeline)
     except Exception:  # noqa: BLE001 - a store that cannot be planned for says nothing here; gc itself says why
         return None
-    # A record a pin made goes with gc too, but holds nothing of its own: gc says nothing of it, and neither does this
-    cleared = len(plan.snapshots_delete)
-    if not cleared and not plan.delete:
+    # A snapshot a pin made from a repository goes with gc too, with its own copy of every file
+    cleared, pinned = len(plan.snapshots_delete), len(plan.pinned_delete)
+    if not cleared and not pinned and not plan.delete:
         return None
+    from chartbook.snapshot import TRASH_DAYS
+
+    of = f" of {pipeline}" if pipeline else ""
+    by_pins = f"{pinned} snapshot(s) a pin made from a repository, whose files no lockfile needs from them"
     if cleared:
+        # With the snapshots' own copies of files that objects which stay have too: each snapshot is complete
         return (
-            f"`chartbook store gc` would clear {cleared} snapshot(s), freeing {_format_bytes(plan.size_bytes)}: "
-            f"older than {plan.keep_days:g} days, and neither pinned nor the newest of their pipeline."
+            f"`chartbook store gc` would move {cleared} snapshot(s){of} to the store's trash, {_format_bytes(plan.freed_bytes)} freed in {TRASH_DAYS} days: "
+            f"older than {plan.keep_days:g} days, and neither pinned nor the newest of their pipeline"
+            f"{f'; and {by_pins}' if pinned else ''}."
         )
-    return f"`chartbook store gc` would clear {len(plan.delete)} object(s) nothing names, freeing {_format_bytes(plan.size_bytes)}."
+    if pinned:
+        return f"`chartbook store gc` would move {by_pins} to the store's trash, {_format_bytes(plan.freed_bytes)} freed in {TRASH_DAYS} days."
+    return f"`chartbook store gc` would move {len(plan.delete)} object(s) nothing names to the store's trash, {_format_bytes(plan.size_bytes)} freed in {TRASH_DAYS} days."
 
 
 def _say_how_long_paths_are(folder) -> None:
@@ -3677,7 +5110,7 @@ def _say_how_long_paths_are(folder) -> None:
     except (stores.StoreError, OSError):
         return
     # Before any snapshot: an ID of 34 characters, and an ordinary file 30 deep in its pipeline
-    expected = max(longest, made, len(str(folder)) + len("\\pipelines\\") + 34 + 33 + 30)
+    expected = max(longest, made, len(str(folder)) + len("\\snapshots\\") + 34 + 33 + 30)
     if expected < stores.WINDOWS_PATH_LIMIT - 20:
         return
     click.echo(
@@ -3689,37 +5122,331 @@ def _say_how_long_paths_are(folder) -> None:
     )
 
 
+def _move_from_0_5(the_store, dry_run: bool, yes: bool) -> None:
+    """`chartbook store migrate` for a store that ChartBook 0.5 laid out, for one whose move was cut short, and for a moved one with what 0.5 keeps at its top: say what would happen, ask, move, and say what the whole move came to."""
+    from chartbook import migrate_0_5
+    from chartbook.store import FOLDER_SCHEMA, StoreError, migrate_command, this_machine
+
+    # The command as it is to be typed again: with the store's name where the catalog has several
+    command = migrate_command(the_store)
+
+    def said_under(folders, most: int = 5) -> str:
+        """Where files are, for a line: the folders they are under with how many each holds, the largest first, at most five, and how many folders more (:func:`chartbook.migrate_0_5.under`)."""
+        folders = list(folders)
+        named = ", ".join(f"{folder} ({count:,})" for folder, count in folders[:most])
+        return named + (f" and {len(folders) - most:,} more" if len(folders) > most else "")
+
+    def in_its_snapshot(path: str, before: int) -> str:
+        """A file's path in its snapshot, from its path in the store: without the *before* folders that lead to the snapshot's own."""
+        return path.split("/", before)[-1]
+
+    def counts(found, verb: str) -> tuple:
+        """What a move would do, or did, as lines in three lists: what is missing, which is said first; what is moved in; and the rest."""
+        now = verb == "become"
+        are = "are" if now else "were"
+        aside = f"{migrate_0_5.LEFT_ASIDE}/"
+        first = []
+        if found.missing:
+            # By snapshot, and before the other counts: folders that a sync never brought whole are one line each, not
+            # thousands of names; and a person is to ask whether a sync is still at work before saying yes
+            first.append(
+                f"  {len(found.missing):,} file(s) that a record names are missing or of another size, as before the move, in "
+                f"{len(found.missing_in):,} snapshot(s):"
+            )
+            first += [f"    {pipeline}/{snapshot}: {lacks:,} of {of:,} file(s)" for pipeline, snapshot, lacks, of in found.missing_in[:5]]
+            if len(found.missing_in) > 5:
+                first.append(f"    and {len(found.missing_in) - 5:,} more")
+            # And which they are, by the folders they are under: three names of 58,325 said nothing, and less where a
+            # file's name is a hash
+            first.append(f"    under {said_under(migrate_0_5.under(path for _, _, path in found.missing))}")
+            first.append(
+                "  If a sync may still be bringing these files, wait for it to finish before the move: a file that arrives "
+                "afterwards goes aside, and does not reach its snapshot. `chartbook store verify` lists every one."
+                if now
+                else f"  `chartbook store verify` lists every one. A file that a sync brings now goes aside when `{command}` "
+                f"is run again, and does not reach its snapshot."
+            )
+        moved_in = [
+            f"  {found.complete:,} snapshot(s) {verb} complete ({found.by_pins:,} of them made by a pin), {found.increments:,} "
+            f"{verb} increments on the newest of their pipeline.",
+            f"  {found.renamed:,} file(s), {_format_bytes(found.renamed_bytes)}, {are} moved inside the store by rename: "
+            f"nothing is copied or uploaded again for these.",
+            f"  {found.copied:,} file(s), {_format_bytes(found.copied_bytes)}, {are} copied: each is in two folders that must each hold it."
+            + (" In a synced folder every copied byte is uploaded again." if found.copied else ""),
+        ]
+        # Where the copies are much (a hundredth of the store, or 100 MB): what the store takes with them, and which
+        # snapshots are given them, since one that is removed before the move is not copied
+        if found.copied and (found.copied_bytes >= 100 * 1024 * 1024 or found.copied_bytes * 100 >= found.store_bytes):
+            moved_in.append(
+                f"  The store {'takes' if now else 'took'} {_format_bytes(found.store_bytes)} {'now' if now else 'before the move'}, "
+                f"and {'will take' if now else 'takes'} {_format_bytes(found.store_after)}{'' if now else ' now'}. The copies "
+                f"{'go' if now else 'went'} to {len(found.copied_into):,} snapshot(s), the largest first:"
+            )
+            moved_in += [f"    {pipeline}/{snapshot}: {_format_bytes(size)} in {files:,} file(s)" for pipeline, snapshot, files, size in found.copied_into[:5]]
+            if len(found.copied_into) > 5:
+                moved_in.append(f"    and {len(found.copied_into) - 5:,} more")
+            if now:
+                moved_in.append(
+                    "  A snapshot that is removed before the move is not copied: `chartbook store gc` of ChartBook 0.5 removes "
+                    "old ones (this version removes nothing from a store of 0.5)."
+                )
+        lines = [
+            f"  What is left of pipelines/ {'goes' if verb == 'become' else 'went'} aside whole, under {aside}: its old records and "
+            f"notes, and {found.aside:,} file(s) that no record names. Nothing is removed.",
+        ]
+        if found.doubled:
+            lines.append(
+                f"  {found.doubled:,} file(s) that a record names {'go' if verb == 'become' else 'went'} aside with the old folder "
+                f"too: each is a second copy, or part of one, of bytes that {are} moved in from another place a record names."
+            )
+        if found.elsewhere:
+            lines.append(
+                f"  {found.elsewhere:,} file(s) {are} not where their record says, and {are} taken from where another "
+                f"snapshot of their pipeline keeps the same bytes: under {said_under(found.elsewhere_under)}."
+            )
+        if found.no_record:
+            named = ", ".join(f"{pipeline}/{folder} ({files:,} file(s))" for pipeline, folder, files in found.no_record[:3])
+            lines.append(
+                f"  {len(found.no_record):,} folder(s) {'hold' if verb == 'become' else 'held'} files and "
+                f"{'have' if verb == 'become' else 'had'} no record: {named}{' and more' if len(found.no_record) > 3 else ''}. "
+                f"The files in such a folder that a record names {are} moved with that record, and the rest "
+                f"{'goes' if verb == 'become' else 'went'} aside. "
+                + (
+                    "If a sync may still be bringing a folder's record, wait for it and run this again: a record that "
+                    "arrives after the move goes aside, and that snapshot has to be made again."
+                    if verb == "become"
+                    else f"A record that a sync brings for one now goes aside when `{command}` is run again, "
+                    "and that snapshot has to be made again."
+                )
+            )
+        if found.second_folders:
+            # Named for a snapshot the store has the record of, in another folder: no record of its own is to be waited for
+            named = ", ".join(
+                f"{pipeline}/{folder} ({files:,} file(s); its record {'is' if verb == 'become' else 'was'} in {other})"
+                for pipeline, folder, files, other in found.second_folders[:3]
+            )
+            lines.append(
+                f"  {len(found.second_folders):,} folder(s) {'hold' if verb == 'become' else 'held'} files and no record, and {are} "
+                f"named for a snapshot whose record {'is' if verb == 'become' else 'was'} in another folder: {named}"
+                f"{' and more' if len(found.second_folders) > 3 else ''}. The files in such a folder that a record names {are} "
+                f"moved with that record, and the rest {'goes' if verb == 'become' else 'went'} aside."
+            )
+        if found.not_pipelines:
+            lines.append(
+                f"  {len(found.not_pipelines):,} folder(s) under pipelines/ {are} named as no pipeline's folder is, and "
+                f"{'go' if verb == 'become' else 'went'} aside whole with it: {', '.join(found.not_pipelines[:3])}"
+                f"{' and more' if len(found.not_pipelines) > 3 else ''}. ChartBook 0.5 read no record in such a folder, and "
+                f"nothing in it {'is' if verb == 'become' else 'was'} moved in."
+            )
+        if found.set_aside:
+            named = ", ".join(f"{pipeline}/{snapshot}" for pipeline, snapshot in found.set_aside[:3])
+            lines.append(
+                f"  {len(found.set_aside):,} snapshot(s) {'go' if verb == 'become' else 'went'} aside without being moved in: {named}"
+                f"{' and more' if len(found.set_aside) > 3 else ''}. Run that pipeline again with this ChartBook."
+            )
+        if found.second:
+            named = ", ".join(f"{pipeline}/{folder}" for pipeline, folder in found.second[:3])
+            lines.append(
+                f"  {len(found.second):,} second record(s) of a snapshot that {'is' if verb == 'become' else 'was'} moved in "
+                f"{'go' if verb == 'become' else 'went'} aside: {named}{' and more' if len(found.second) > 3 else ''}."
+            )
+        in_place = {pair[0] for pair in found.in_place}  # once: a set made for each file is the square of the files
+        arrived = [path for path in found.late if path not in in_place]
+        if arrived:
+            # Each is where the old folder is kept, under its pipeline's and its snapshot's folders: five folders deep
+            where = said_under(migrate_0_5.under(in_its_snapshot(path, 5) for path in arrived))
+            lines.append(
+                f"  {len(arrived):,} file(s) arrived for a snapshot that is moved already, and {'go' if verb == 'become' else 'went'} "
+                f"aside with the old folder: under {where}. `chartbook store verify` names the snapshot that lacks each."
+            )
+        if found.in_place:
+            where = said_under(migrate_0_5.under(in_its_snapshot(place, 3) for _, place, _, _ in found.in_place))
+            other_size = sum(1 for _, _, there, here in found.in_place if here != there)
+            lines.append(
+                f"  {len(found.in_place):,} file(s) a record names {are} not moved, a file being where each goes already: under "
+                f"{where}."
+                + (f" {other_size:,} of them {are} not of the size of the file at the old place." if other_size else "")
+                + f" What is in place stays, and the file at the old place {'goes' if verb == 'become' else 'went'} aside with "
+                f"the old folder. `chartbook store verify` says whether what is in place is right."
+            )
+        if found.copied_as_is:
+            where = said_under(migrate_0_5.under(in_its_snapshot(place, 3) for place in found.copied_as_is))
+            lines.append(
+                f"  {len(found.copied_as_is):,} file(s) were copied as they are, though their bytes are not what their records "
+                f"say: under {where}. `chartbook store verify` says more."
+            )
+        return first, moved_in, lines
+
+    root = the_store.root
+    synced = "In a synced folder, let the sync finish before another machine uses the store."
+    try:
+        started = migrate_0_5.journal_of(root, command)
+        migrate_0_5._check_before_plan(root, command)
+        found = migrate_0_5.plan(root)
+        migrate_0_5.check(root, found)
+        moved = migrate_0_5.marker_of(root) == FOLDER_SCHEMA
+        # Its old folder is aside, and store.json does not say so yet: a move cut short at its end, which is planned as a moved store is
+        ended = not moved and migrate_0_5.is_moved(root)
+        # The question is skipped only where this machine's own journal says a move is under way
+        mine = started is not None and started.get("machine") == this_machine(create=False)
+        if moved and started is None and not found.steps:
+            # A moved store with nothing of 0.5 at its top and no journal: what is left to do is the move's own folder of
+            # temporaries, which a run killed as it ended left. It is the move's own, and no question is asked
+            click.echo(
+                f"The store at {the_store} has this version's layout, and the folder a move keeps its own temporary files in "
+                f"is still there ({migrate_0_5.MOVING}/): a move was cut short as it ended. "
+                + ("It would be removed: nothing in it is a file of the store's." if dry_run else "It is removed: nothing in it is a file of the store's.")
+            )
+            if dry_run:
+                click.echo("Nothing was moved.")
+            else:
+                migrate_0_5.run(root, command=command)
+            return
+        again = ", ".join(name + "/" for name in migrate_0_5.old_left(root))
+        # No journal of this machine says whose move left its signs in a store of 0.5. One made on another machine and
+        # finished there has none either, and a sync may have brought its folders before its store.json: said before
+        # the question, as every other command says of such a store
+        wait = "If another machine moved it, a sync may still be bringing the rest: wait for the sync to finish, and move nothing here."
+        if mine and ended:
+            click.echo(
+                f"A move of the store at {the_store} to this version's layout was cut short at its end, its old folder "
+                f"aside already: it is finished now."
+                + (
+                    f" What ChartBook 0.5 keeps at a store's top is there again ({again}): its notes are moved under "
+                    f"_chartbook/, and pipelines/ goes aside whole: nothing under it is moved in."
+                    if again else ""
+                )
+            )
+        elif mine:
+            click.echo(f"A move of the store at {the_store} to this version's layout was cut short: it goes on where it stopped.")
+        elif moved:
+            click.echo(
+                f"The store at {the_store} has this version's layout, and at its top what ChartBook 0.5 keeps there "
+                f"({again}). Its notes are moved under _chartbook/, and "
+                f"pipelines/ goes aside whole: nothing under it is moved in."
+            )
+        elif ended:
+            # The old folder is aside and store.json does not say the new layout: this machine's own move, cut short at
+            # its end, where its journal says so (above). Without one it may as well be what a sync has brought so far
+            # of another machine's move, and then what is at the top is this machine's whole store: the line does not
+            # say that a move is finished, and says what a yes does
+            click.echo(
+                f"The store at {the_store} has the layout of ChartBook 0.5, and what a move to this version's layout puts "
+                f"aside is there already ({migrate_0_5.LEFT_ASIDE}/), with no journal of a move on this machine. {wait} "
+                f"If a move on this machine was cut short at its end, this finishes it."
+                + (
+                    f" What ChartBook 0.5 keeps at a store's top is there ({again}): a yes moves its notes under "
+                    f"_chartbook/ and puts pipelines/ aside whole. Nothing under it is moved in, and a file there that a "
+                    f"snapshot lacks does not reach it."
+                    if again else ""
+                )
+            )
+        elif migrate_0_5.new_there(root):
+            click.echo(
+                f"The store at {the_store} has the layout of ChartBook 0.5, and folders of this version's beside it: it "
+                f"looks half moved, and the move goes on from the folders as they are. {wait} "
+                f"{found.pipelines:,} pipeline(s), {found.snapshots:,} snapshot(s)."
+            )
+        else:
+            click.echo(f"The store at {the_store} has the layout of ChartBook 0.5: {found.pipelines:,} pipeline(s), {found.snapshots:,} snapshot(s).")
+        if not mine:
+            first, moved_in, rest = counts(found, "become")
+            for line in first + ([] if moved or ended else moved_in) + rest:
+                click.echo(line)
+        if dry_run:
+            click.echo("Nothing was moved.")
+            return
+        if not mine:
+            click.echo("Nothing else may use the store while this runs, on this machine or another.")
+            click.echo("Afterwards every machine that uses it needs this ChartBook: an earlier one will not read it.")
+            click.echo(synced)
+            if not yes and not click.confirm("Move it?", default=False):
+                click.echo("Nothing was moved.")
+                return
+        done = migrate_0_5.run(root, command=command)
+    except StoreError as e:
+        click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
+        raise SystemExit(1)
+    except OSError as e:
+        # A failure of the disk part way: every step done is done, and the rest is still to do
+        click.echo(
+            click.style("Error: ", fg="red", bold=True)
+            + f"The move stopped: {_said(e)}. The store is as far as the move got, and nothing is lost: run "
+            f"`{command}` again, and it goes on.",
+            err=True,
+        )
+        raise SystemExit(1)
+    click.echo(f"The store at {the_store} has this version's layout: {done.pipelines:,} pipeline(s), {done.snapshots:,} snapshot(s).")
+    first, moved_in, rest = counts(done, "became")
+    # Where files are missing, the old folder is where to look before it goes: a sync's second copy of a snapshot's
+    # folder (`<name> 2`) may hold what the first lacked, and the move reads no record of such a folder
+    look_first = (
+        f" {len(done.missing):,} file(s) are missing, and one may be in that folder (in a second copy of its snapshot's "
+        f"folder, as a sync names one: `<name> 2`): look there first."
+        if done.missing else ""
+    )
+    if not done.counted:
+        # The journal carried what the move came to, and is gone (removed by hand, as two messages say to, once the old
+        # folder was aside): the snapshots are counted from the folders, and what went with the journal is left out,
+        # not said as 0
+        lines = first + moved_in[:1] + [
+            f"  How many files the move renamed, copied and put aside went with its journal, which is gone. The old folder "
+            f"is under {migrate_0_5.LEFT_ASIDE}/: it may be removed once the move has been checked.{look_first}"
+        ]
+    else:
+        # What this move moved in, by what its journal carries: a run that goes on after store.json was written says
+        # the same as the one that was cut short would have. And after a move that ended before this run and left no
+        # journal, the snapshots, renames and copies are not this run's to say
+        lines = first + (moved_in if done.moved_in or not (moved or ended) else []) + rest
+    for line in lines:
+        click.echo(line)
+    if done.kept:
+        click.echo(f"The old folder, with its records, is kept at {done.kept}: it may be removed once the move has been checked.{look_first}")
+    click.echo(synced)
+
+
 @store.command("migrate")
 @click.option("--dry-run", is_flag=True, help="Say what would be moved, and move nothing")
 @click.option("--yes", "-y", is_flag=True, help="Do not ask")
 def store_migrate(dry_run, yes):
-    """Move a store made by ChartBook 0.2 to the layout of 0.3.
+    """Move a store to this version's layout: one that ChartBook 0.5 laid out, or one made by 0.2.
 
-    ChartBook 0.3 keeps a folder for each pipeline in the store, a folder
-    for each snapshot in it named by when it was made and its commit, and
-    each file once, under its own name. A store of 0.2 is refused until it
-    is moved, once, on one machine.
+    A store of 0.5 (`pipelines/` at its top) is read as it is and not
+    written. This moves it, once, on one machine: in each pipeline the
+    newest snapshot its owner made becomes complete under `snapshots/`,
+    the others it made become increments on it under `increments/`, and
+    a snapshot a pin made becomes complete. Files change folder by rename,
+    and a synced folder uploads nothing again for them. A file that two
+    folders must each hold is copied, and uploaded again: that is much
+    where older snapshots share files the newest does not have, so
+    `--dry-run` says what the store will take, and a snapshot removed
+    first (with `chartbook store gc` of ChartBook 0.5) is not copied. A
+    file that is not where its record says is taken from where another
+    snapshot of its pipeline keeps the same bytes; one that is missing is
+    said first, by snapshot. What is not moved in goes aside under
+    `_chartbook/left-by-0.5/`, never removed. Nothing else may use the
+    store while it runs, and afterwards every machine that uses it needs
+    this ChartBook. Cut short, it is run again and goes on.
 
-    Upgrade every machine that uses the store to ChartBook 0.3 first: a
-    machine still on 0.2 cannot read the store once it is moved, and says
-    so. Then run this on one of them; in a store a sync service keeps, the
-    others wait for the sync.
+    A store made by ChartBook 0.2 is moved to the layout of 0.5 by the
+    first run of this command, and on to this version's by a second.
 
-    Files are moved by renaming, so a store in a synced folder uploads
-    nothing again; bytes two pipelines' snapshots share are copied for the
-    second. The files of a glob, whose records give no hash for each file,
-    are read once to hash them: in a folder that streams its files (Google
-    Drive's), that downloads them. A migrate cut short is run again and
-    goes on where it stopped. A store in a bucket is moved by syncing it to
-    a folder (`aws s3 sync`), moving that, and syncing it back.
+    A store in a bucket is not moved: it is not available in this
+    version, and a command that meets one says so.
+
+    Where the catalog names several stores, one is moved at a time, by
+    its name: `--store NAME`. With none named, the command says which of
+    them have something to move, with the command for each, and moves
+    nothing.
 
     \b
     Examples:
         chartbook store migrate --dry-run
         chartbook store migrate
+        chartbook store migrate --store team
     """
-    from chartbook import migrate
-    from chartbook.store import FolderStore, StoreError, default_store
+    from chartbook import migrate, migrate_0_5
+    from chartbook.store import FolderStore, StoreError, default_store, migrate_command
 
     try:
         the_store = default_store()
@@ -3729,18 +5456,32 @@ def store_migrate(dry_run, yes):
     if not isinstance(the_store, FolderStore):
         click.echo(
             click.style("Error: ", fg="red", bold=True)
-            + f"The store at {the_store} is not a folder. Sync it to one (`aws s3 sync`), set CHARTBOOK_STORE to "
-            f"that folder, run this, and sync it back.",
+            + f"The store at {the_store} is not a folder, and this command moves a store in a folder.",
             err=True,
         )
         raise SystemExit(1)
     try:
         plan = migrate.plan(the_store.root)
-    except StoreError as e:
+        to_move_0_5 = not plan.needed and migrate_0_5.to_move(the_store.root)
+    except (StoreError, OSError) as e:
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
         raise SystemExit(1)
+    if to_move_0_5:
+        # A store of 0.5, a move to this layout that was cut short, or a moved store with what 0.5 keeps at its top
+        _move_from_0_5(the_store, dry_run, yes)
+        return
     if not plan.needed:
-        click.echo(f"The store at {the_store} has the layout of this version already: nothing to move.")
+        try:
+            # Asked of the store itself: one with two layouts in it is neither, and says so
+            earlier = the_store.earlier_layout()
+        except (StoreError, OSError) as e:
+            click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
+            raise SystemExit(1)
+        if earlier:
+            # What this command moves is a store of 0.2. One of 0.3 to 0.5 is read as it is, and is not this version's
+            _move_from_0_5(the_store, dry_run, yes)
+        else:
+            click.echo(f"The store at {the_store} has the layout of this version already: nothing to move.")
         return
     left = len(plan.records) - plan.done
     if plan.layout == "chartbook/store/v2" and not plan.unfinished:
@@ -3749,19 +5490,19 @@ def store_migrate(dry_run, yes):
         click.echo(f"The store at {the_store} has the layout of ChartBook 0.2.")
     if not plan.unfinished:
         click.echo(
-            f"Would move {left} snapshot(s) of {len(plan.records)} into their pipelines' folders, from "
-            f"{plan.objects} object(s), {_format_bytes(plan.size_bytes)}"
-            + (f"; {plan.done} were moved by a migrate cut short" if plan.done else "")
+            f"Would move {left:,} snapshot(s) of {len(plan.records):,} into their pipelines' folders, from "
+            f"{plan.objects:,} object(s), {_format_bytes(plan.size_bytes)}"
+            + (f"; {plan.done:,} were moved by a migrate cut short" if plan.done else "")
             + "."
         )
     if plan.unowned:
-        click.echo(f"{len(plan.unowned)} object(s) no snapshot names go to pipelines/+unowned/, until no lockfile names them.")
+        click.echo(f"{len(plan.unowned):,} object(s) no snapshot names go to pipelines/+unowned/, until no lockfile names them.")
     if plan.shared:
-        click.echo(f"{plan.shared} object(s) two pipelines' snapshots share are copied for the second.")
+        click.echo(f"{plan.shared:,} object(s) two pipelines' snapshots share are copied for the second.")
     if plan.to_read:
         click.echo(f"{_format_bytes(plan.to_read)} of globs and documents is read once, to hash each file.")
     if plan.lost:
-        click.echo(f"{plan.lost} asset(s) the store had lost already, in 0.2, are named by their records still, as they were.")
+        click.echo(f"{plan.lost:,} asset(s) the store had lost already, in 0.2, are named by their records still, as they were.")
     if plan.unfinished:
         click.echo(f"A migrate was cut short after it switched the store at {the_store}; what is left of the old layout is to go.")
     if dry_run:
@@ -3777,6 +5518,7 @@ def store_migrate(dry_run, yes):
         click.echo("What was moved stays moved: run this again to go on.", err=True)
         raise SystemExit(1)
     click.echo(f"Moved. The store at {the_store} has the layout of ChartBook 0.3; `chartbook store verify` checks it.")
+    click.echo(f"Run `{migrate_command(the_store)}` once more to move it on to this version's layout.")
 
 
 def _folder_store_or_exit():
@@ -3812,17 +5554,22 @@ def _say_copied(done, verb: str) -> None:
 def store_export(pipeline, to, latest, snapshots):
     """Write one pipeline's snapshots into a folder, to send to someone.
 
-    The folder is laid out as a store is: TO/pipelines/PIPELINE/, a folder
-    for each snapshot, each file once, with its record. Send that folder;
-    whoever receives it runs `chartbook store import` on it, or copies it
-    into their store's pipelines/ by hand.
+    The folder is laid out as a store is: TO/snapshots/PIPELINE/, a folder
+    for each complete snapshot, with its record; and, for each snapshot
+    the store keeps as an increment, a folder under TO/increments/PIPELINE/
+    with the files that the complete one it builds on does not have. The
+    last line says which folder to send; whoever receives it runs
+    `chartbook store import` on it.
 
     Every snapshot its owner made is written, or with --latest the newest
-    alone (one complete snapshot, readable without ChartBook), or each
-    --snapshot named. Only what a snapshot's record names is written: its
-    data, its documents and its index, never anything that runs. With
-    several stores in the catalog, the one that holds the pipeline is
-    used; --store NAME chooses when more than one does.
+    alone, or each --snapshot named. One written without the snapshot it
+    builds on is written complete, so --latest is one complete snapshot,
+    readable without ChartBook. Only what a snapshot's record names is
+    written: its data, its documents and its index, never anything that
+    runs. With several stores in the catalog, the one that holds the
+    pipeline is used; --store NAME chooses when more than one does. The
+    folder is one outside the store: the store itself, or a folder
+    inside it, is refused.
 
     \b
     Examples:
@@ -3839,11 +5586,15 @@ def store_export(pipeline, to, latest, snapshots):
         raise SystemExit(1)
     try:
         done = sharing.export(the_store, pipeline, to, "latest" if latest else list(snapshots) or None, echo=click.echo)
-    except StoreError as e:
+    except (StoreError, ValueError, OSError) as e:
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
         raise SystemExit(1)
     _say_copied(done, "Exported")
-    click.echo(f"Send {Path(to).expanduser().resolve() / 'pipelines'}; `chartbook store import` there takes it in.")
+    sent = Path(to).expanduser().resolve()
+    # A snapshot kept as an increment has files in two folders of the export, snapshots/ and increments/: the
+    # whole of it is then what to send. With complete ones alone, snapshots/ is all there is
+    where = sent if (sent / "increments").is_dir() else sent / "snapshots"
+    click.echo(f"Send {where}; `chartbook store import` there takes it in.")
 
 
 @store.command("import")
@@ -3855,11 +5606,12 @@ def store_import(folder):
     pipeline's folder from a store (its snapshots' folders, each with
     _chartbook/snapshot.json). Every file is hashed as it is copied and
     checked against its record: a snapshot with a file that is not what its
-    record says is refused, and said. A file the store holds already is
-    not copied again, a snapshot it has already is left as it is, and
+    record says is refused, and said. Each snapshot is written as it came,
+    complete or as an increment on a complete one that is whole here, a
+    snapshot the store has already is left as it is, and
     nothing in the store is written over. A pipeline in this store then
     pins the snapshots by the pipeline's ID, with `chartbook pin` and
-    `chartbook update`.
+    `chartbook pin --update`.
 
     \b
     Examples:
@@ -3872,7 +5624,7 @@ def store_import(folder):
     the_store = _folder_store_or_exit()
     try:
         done = sharing.import_snapshots(the_store, folder, echo=click.echo)
-    except StoreError as e:
+    except (StoreError, ValueError, OSError) as e:
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
         raise SystemExit(1)
     _say_copied(done, "Imported")
@@ -3888,6 +5640,24 @@ def store_verify():
     anything edited in the store by hand. Every byte is read, so on a large
     store it takes a while.
 
+    In a folder store each snapshot is checked for itself: every file its
+    record names is read in the snapshot's own folder, and every one that
+    is missing there or has other bytes is said with the snapshot's name,
+    though another snapshot has the same bytes. A file that snapshots kept
+    as increments keep in the complete snapshot they build on is said
+    once, under the name it has there, with that snapshot's name and how
+    many of them keep it there.
+
+    Ahead of the lines for each file comes what they add up to: how many
+    files of how many snapshots, and one line for each such snapshot,
+    with its pipeline, its folder's name and how many files. A folder
+    files are missing from that has no record is said to be that, not a
+    snapshot: `chartbook store ls` names the snapshots that lack them.
+
+    A record that cannot be read is named on a line of its own, with why:
+    nothing of its snapshot is checked.
+
+    \b
     Examples:
         chartbook store verify
         CHARTBOOK_STORE=/shared/store chartbook store verify
@@ -3898,20 +5668,98 @@ def store_verify():
         the_store = default_store()
         total = len(list(the_store.hashes()))
         problems = the_store.verify()
-    except (StoreError, ValueError) as e:
+    except (StoreError, ValueError, OSError) as e:
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
         raise SystemExit(1)
 
+    # A count for each snapshot first: the lines for each file run to thousands where a store has lost many,
+    # and what they add up to was only to be had by counting them
+    for line in _wrong_by_snapshot(the_store, problems):
+        click.echo(line)
     for problem in problems:
         click.echo(problem.format())
     if problems:
-        click.echo(
-            f"\n{len(problems)} of {total} object(s) in {the_store} are "
-            f"not what their names say.",
-            err=True,
-        )
+        # A record that cannot be read is no object, and its snapshot's objects are not among those counted: said by itself
+        unread = sum(1 for problem in problems if getattr(problem, "of_record", False))
+        closing = []
+        if unread < len(problems):
+            # By object: one that two snapshots have each lost a file of is said twice above, and is one object
+            wrong = len({problem.content_hash for problem in problems if not getattr(problem, "of_record", False)})
+            closing.append(f"{wrong} of {total} object(s) in {the_store} are not what their names say.")
+        if unread:
+            closing.append(f"{unread} snapshot record(s) in {the_store} cannot be read.")
+        click.echo("\n" + " ".join(closing), err=True)
         raise SystemExit(1)
     click.echo(f"{the_store}: OK ({total} object(s))")
+
+
+def _wrong_by_snapshot(the_store, problems) -> list:
+    """For `store verify`: how many files are wrong in how many snapshots, and one line for each such snapshot, to print ahead of the lines for each file.
+
+    The first line counts every line below that is of a file of a
+    snapshot (:attr:`chartbook.store.StoreProblem.of_snapshot`), each
+    under the snapshot in whose folder the file is, or is missing from
+    (:attr:`~chartbook.store.StoreProblem.path`): for a file that
+    increments keep in the complete snapshot they build on, that one. Such
+    a folder may have no record now, as one cleared in a store of
+    ChartBook 0.5, or a complete snapshot that has gone and that
+    increments still name: its files are counted under its name all the
+    same, its pipeline is the one whose folder it is in, and its line says
+    that it is a folder with no record, as each of its files' lines does,
+    and whose the files are: the snapshot whose record keeps them there,
+    the newest where several do, with how many more
+    (:attr:`~chartbook.store.StoreProblem.kept_by`). That is the snapshot
+    ``store ls`` says lacks them, so the two commands' lines are joined.
+    Each line has the pipeline, the folder's name and how many files, a
+    pipeline's folders together, oldest first.
+    What is wrong outside any snapshot (a record that cannot be read, an
+    object no pipeline owns, a folder that is not read) has its own line
+    below and none here; with nothing wrong in any snapshot there is
+    nothing to say.
+    """
+    from chartbook.store import StoreError
+
+    counts: dict = {}
+    no_record: dict = {}  # each folder with no record, with the snapshots whose records keep its files there
+    for problem in problems:
+        if getattr(problem, "of_snapshot", False):
+            counts[problem.path] = counts.get(problem.path, 0) + 1
+            if getattr(problem, "no_record", False):
+                no_record.setdefault(problem.path, set()).update(getattr(problem, "kept_by", ()))
+    if not counts:
+        return []
+    # A pipeline's ID is in its records: a folder that has none is named by a record in a folder of its pipeline
+    by_snapshot: dict = {}  # the pipeline of each snapshot that has a record, by its folder
+    by_pipeline_folder: dict = {}  # and of each pipeline's folder, by its name (the same under snapshots/ and increments/)
+    records = getattr(the_store, "records", None)
+    try:
+        for record in records() if callable(records) else ():
+            if record.readable:
+                by_snapshot[record.folder] = record.pipeline
+                by_pipeline_folder.setdefault(record.folder.parent.name, record.pipeline)
+    except (OSError, ValueError, StoreError):
+        pass
+
+    def pipeline(folder) -> str:
+        return by_snapshot.get(folder) or by_pipeline_folder.get(folder.parent.name) or folder.parent.name
+
+    lines = [
+        f"{sum(counts.values()):,} file(s) of {len(counts):,} snapshot(s) are missing or are not what their records say. "
+        f"By snapshot, and then each file:"
+    ]
+    def whose(folder) -> str:
+        """For a folder with no record: the snapshot whose record keeps its files there, which `store ls` says lacks them; the newest of several (a snapshot's folder is named by when it was made), and how many more."""
+        keepers = sorted(no_record[folder], reverse=True)
+        if not keepers:
+            return ""
+        if len(keepers) == 1:
+            return f"; the record of {keepers[0]} keeps them there"
+        return f"; the records of {keepers[0]} and {len(keepers) - 1:,} more keep them there"
+
+    for folder in sorted(counts, key=lambda folder: (pipeline(folder), folder.name)):
+        named = f"{folder.name} (a folder with no record{whose(folder)})" if folder in no_record else folder.name
+        lines.append(f"  {_printable(pipeline(folder))}  {named}  {counts[folder]:,} file(s)")
+    return lines
 
 
 def _printable(text) -> str:
@@ -3920,13 +5768,120 @@ def _printable(text) -> str:
 
 
 def _note_path(the_store, name: str) -> str:
-    """Where a store keeps the note *name* under ``roots/``, as a person finds it: a folder's in its own system's separators."""
+    """Where a store keeps the note *name* of a lockfile, as a person finds it: a folder's in its own system's separators.
+
+    A folder store keeps its notes under ``_chartbook/roots/``; one laid
+    out as ChartBook 0.5 laid one out, and a bucket, under ``roots/``.
+    """
     import os
 
     from chartbook.store import FolderStore, ROOTS_DIR
 
-    sep = os.sep if isinstance(the_store, FolderStore) else "/"
-    return f"{the_store}{sep}{ROOTS_DIR}{sep}{name}"
+    if isinstance(the_store, FolderStore):
+        # Under the store as it is shown, which carries no password
+        folder = os.sep.join(the_store.roots_path().relative_to(the_store.root).parts)
+        return f"{the_store}{os.sep}{folder}{os.sep}{name}"
+    return f"{the_store}/{ROOTS_DIR}/{name}"
+
+
+def _normalize_note_name(name: str) -> tuple[str, str]:
+    """Strip a leading ``_chartbook/roots/`` or ``roots/`` prefix (as ``store gc`` prints); return ``(wanted, bare)``."""
+    bare = name.replace("\\", "/")
+    for prefix in ("_chartbook/roots/", "roots/"):
+        if bare.startswith(prefix):
+            bare = bare[len(prefix):]
+            break
+    wanted = bare if bare.endswith(".json") else f"{bare}.json"
+    return wanted, bare
+
+
+def _note_to_forget(the_store, name: str):
+    """The note *name* names, when this machine may forget it. Nothing is removed.
+
+    :raises ValueError: If there is no such note, more than one, a sync
+        service's copy, or another machine's note.
+    :raises StoreError: If the store is one nothing is removed from (a layout of ChartBook 0.5).
+    """
+    from chartbook.store import this_machine
+
+    # Check the store's layout before changing anything: an earlier layout (0.5) must be migrated first
+    the_store.check_tidy()
+    wanted, bare = _normalize_note_name(name)
+    roots = the_store.roots()
+    match = [root for root in roots if root.note in (wanted, bare, name)]
+    if not match:
+        raise ValueError(
+            f"No note named {wanted} under _chartbook/roots/. "
+            f"`chartbook store gc --dry-run` lists each note it keeps pins for."
+        )
+    if len(match) > 1:
+        raise ValueError(f"More than one note matches {wanted}: refuse to guess.")
+    (root,) = match
+    from chartbook.lock import _users_own_store
+
+    here = this_machine(create=False)
+    if root.copy:
+        raise ValueError(
+            f"{root.note} is a sync service's copy of a note, not one this machine wrote. "
+            f"Remove {_note_path(the_store, root.note)} by hand once no machine needs it."
+        )
+    old_and_mine = _users_own_store(the_store) and root.machine == ""
+    if root.machine != here and not old_and_mine:
+        whose = f"on {root.host}" if root.host else (f"under machine {root.machine}" if root.machine else "from before notes named their machine")
+        raise ValueError(
+            f"{root.note} is another machine's note ({whose}). "
+            f"Refuse to forget it from here: remove {_note_path(the_store, root.note)} "
+            f"by hand once no machine needs it."
+        )
+    return root
+
+
+def _forget_root(the_store, root) -> None:
+    """Remove *root* from *the_store* and say so."""
+    if not the_store.remove_root(root.written or root.lockfile, machine=root.machine):
+        raise ValueError(f"Could not remove {_note_path(the_store, root.note)}.")
+    click.echo(f"Forgot note {_note_path(the_store, root.note)}.")
+
+
+def _forget_one_note(the_store, name: str) -> None:
+    """Forget one note under ``_chartbook/roots/`` by its file name: this machine's only.
+
+    Another machine's note, or a sync service's copy of one, is refused:
+    remove its file by hand once no machine needs it.
+    """
+    _forget_root(the_store, _note_to_forget(the_store, name))
+
+
+def _when_it_goes(why: str) -> str:
+    """When a snapshot that `store gc` keeps for *why* goes, in the words of the plan's own reasons: the way out for one that has lost a file for good."""
+    if "builds on it" in why:
+        return "once the increments that build on it have gone, each for its own reason (`chartbook store gc --dry-run` says which stay, and why)"
+    if "was made from" in why:
+        return "once the snapshot that was made from it goes, or with a `chartbook store gc` without `--keep-lineage`"
+    if "newest that names its repository" in why:
+        return "once a newer snapshot of its pipeline names its repository (one made in a clone that has its remote)"
+    if "repository's address" in why or "address of a kept" in why:
+        return "once the kept snapshots it ties to their repository have gone"
+    if "that stays has" in why:
+        return "once the snapshot that holds its pipeline back is whole again, or has gone"
+    if "cannot be found" in why:
+        return "with `chartbook store gc --forget-missing`, which lets go of what a lockfile that cannot be found pinned"
+    if "another machine" in why or "not read here" in why:
+        return "once that machine's lockfile pins another (`chartbook pin --update` there), or its note is removed from the store"
+    if "lockfile" in why:
+        return "once no lockfile pins it: `chartbook pin --update` in the pipeline that does moves its pin to a newer snapshot"
+    if "newest of its pipeline" in why:
+        return "once a newer snapshot of its pipeline is made (`chartbook snapshot` in its folder) and nothing else keeps it"
+    if "branch or tag" in why or "label points" in why:
+        return "once a newer snapshot takes its place for that name, or with `chartbook store gc --aggressive`, which lets names keep nothing"
+    if "keep = true" in why:
+        return (
+            "once the mark `keep = true` is taken out of its pipeline's chartbook.toml, that is committed, and a "
+            "snapshot is made since (`chartbook snapshot` in its folder)"
+        )
+    if "days" in why:
+        return "once it is older than that"
+    return "once that is no longer so"
 
 
 def _format_bytes(size):
@@ -3939,12 +5894,23 @@ def _format_bytes(size):
 
 
 @store.command("gc")
-@click.option("--dry-run", is_flag=True, help="List what would be removed, and remove nothing")
+@click.option("--dry-run", is_flag=True, help="List what would be removed (or, with --undo, put back), and change nothing")
 @click.option("--yes", "-y", is_flag=True, help="Do not ask")
+@click.option(
+    "--undo",
+    is_flag=True,
+    help="Put back what the last run of `chartbook store gc` moved to the store's trash; a second --undo puts back the run before",
+)
 @click.option(
     "--forget-missing",
     is_flag=True,
     help="Stop keeping the pins of a lockfile on this machine that cannot be found (another machine's are never forgotten from here)",
+)
+@click.option(
+    "--forget-note",
+    metavar="NAME",
+    default=None,
+    help="Forget one note under _chartbook/roots/ (this machine's only; another machine's: remove its file by hand), then plan as usual. Where its lockfile is on this machine, what that pins now (on every branch and tag) stays kept: only what the note kept beyond that goes. --dry-run lists the note and leaves it in place",
 )
 @click.option(
     "--keep-days",
@@ -3963,11 +5929,20 @@ def _format_bytes(size):
     is_flag=True,
     help="Let names keep nothing: no snapshot is kept for a git tag or branch, or for a model label",
 )
-def store_gc(dry_run, yes, forget_missing, keep_days, keep_lineage, aggressive):
-    """Remove from the store what nothing needs any more.
+def store_gc(dry_run, yes, forget_missing, forget_note=None, keep_days=None, keep_lineage=False, aggressive=False, undo=False):
+    """Remove from the store what nothing needs any more, into its trash for 30 days.
+
+    Nothing is removed for good at once. What gc removes (snapshots,
+    objects, the notes it forgets) is moved, by rename, into the store's
+    trash, _chartbook/trash/, one folder for each run, and stays there for
+    30 days: `chartbook store gc --undo` puts the last run back, and a
+    second --undo the run before. Each gc after that empties the runs older
+    than 30 days for good, and says what that freed; only then is the
+    space free on the disk. Nothing reads from the trash: a snapshot in it
+    is not listed, pinned or read.
 
     The store is shared by every project of yours. Two things keep what is
-    in it. A lockfile: each `chartbook pin` and `chartbook update` notes
+    in it. A lockfile: each `chartbook pin` and `chartbook pin --update` notes
     its lockfile here, and every object one of them names is kept. And a
     snapshot: what `chartbook snapshot` kept of a pipeline at a commit.
 
@@ -3979,7 +5954,9 @@ def store_gc(dry_run, yes, forget_missing, keep_days, keep_lineage, aggressive):
     that pipeline's chartbook.toml, or as its newest snapshot recorded), if
     it is the newest holding a version of an asset marked `keep = true`
     (every version of such an asset is kept, --aggressive or not, and the
-    command says what the marks keep), or
+    command says what the marks keep), if an increment that stays builds
+    on it (a snapshot the store keeps in less room, the rest of whose
+    files are in this one's folder), or
     if it was made in the last 7 days (--keep-days). Otherwise it may be
     removed, and what only it named goes with it. A store keeps what work
     needs now, and lets old lineage go: with --keep-lineage, every snapshot
@@ -3988,22 +5965,44 @@ def store_gc(dry_run, yes, forget_missing, keep_days, keep_lineage, aggressive):
     snapshot a git tag or branch names, or one holding a labelled model
     version that no lockfile pins, goes once nothing else keeps it.
 
+    While a snapshot that stays lacks a file of its own (a sync that has
+    not brought it, a file removed by hand), no snapshot of its pipeline is
+    removed, since a read of the one with the hole is handed another's
+    copy. gc names the pipeline, the snapshot and the file: the snapshot
+    whose folder the file is missing from, as `chartbook store verify`
+    names it, or, where that snapshot has itself gone from the store (one
+    that increments build on), the newest of those that kept the file
+    there, which verify names by the folder that has gone. Wait for the
+    sync, or see `chartbook store verify`, which lists everything missing.
+    gc says why that snapshot stays, and so when one that has lost a file
+    for good goes: once a newer one is made, once no lockfile pins it, or
+    with the option that lets go of what keeps it.
+
     A lockfile that cannot be found, because its project was deleted or its
     drive is not plugged in, still keeps what it last pinned. Pass
-    --forget-missing to let those go. A note only ever adds to what is kept:
+    --forget-missing to let those go. One that is not on disk because its
+    clone is checked out on a branch that has none is not missing: what
+    the lockfile pins on each branch and tag of the repository is kept,
+    and it is never forgotten while one of them has it. A note only ever adds to what is kept:
     what a lockfile's note recorded at its last pin is kept even when the
     lockfile here says otherwise now. A note of a lockfile on another
     machine, which a store in a shared or synced folder has, is kept with
     --forget-missing or without, as is a note from before notes named their
     machine and a sync service's copy of a note; each is listed with its
-    file under roots/, which you remove once no machine needs it. In your
-    own store, under ~/.chartbook, a note from before notes named their
-    machine is this machine's: its lockfile is read, and the note is
-    removed once this machine has a note of that lockfile and the lockfile
-    is read here, or with --forget-missing once the lockfile is gone.
+    file under _chartbook/roots/, which you remove once no machine needs it.
+    --forget-note NAME forgets one of this machine's notes (the name gc
+    prints); another machine's note is refused here, and removed by hand
+    once no machine needs it. Where the note's lockfile is on this machine,
+    it is read as it is now, on every branch and tag, and what it pins
+    stays kept: only what the note kept beyond that goes. In your own store, under ~/.chartbook, a note
+    from before notes named their machine is this machine's: its lockfile is
+    read, and the note is removed once this machine has a note of that
+    lockfile and the lockfile is read here, or with --forget-missing once
+    the lockfile is gone.
 
     What would be removed is listed, and nothing is removed until you say
-    yes. An object stored in the last hour is never removed: a pin puts
+    yes. An object stored in the last hour is never removed, but what only
+    a removed snapshot holds, which goes with its folder: a pin puts
     files in the store before it writes the lockfile that names them. In a
     store users share, what another user put there may be theirs alone to
     remove: gc removes what it can, says what it removed, lists each thing
@@ -4015,40 +6014,151 @@ def store_gc(dry_run, yes, forget_missing, keep_days, keep_lineage, aggressive):
         chartbook store gc
         chartbook store gc --keep-days 7
         chartbook store gc --yes --forget-missing
+        chartbook store gc --forget-note abcdef0123456789abcdef0123456789.json --dry-run
         chartbook store gc --keep-lineage
         chartbook store gc --aggressive --keep-days 0
+        chartbook store gc --undo
     """
     from chartbook import lock
     from chartbook import snapshot as snapshots
     from chartbook.store import StoreError, default_store
 
+    if undo:
+        given = [name for name, on in (
+            ("--forget-missing", forget_missing), ("--forget-note", forget_note), ("--keep-days", keep_days is not None),
+            ("--keep-lineage", keep_lineage), ("--aggressive", aggressive),
+        ) if on]
+        if given:
+            raise click.UsageError(f"--undo puts back the last run of gc, and takes --dry-run and --store alone, not {', '.join(given)}.")
+        _undo_gc(dry_run)
+        return
     days = keep_days if keep_days is not None else snapshots.KEEP_DAYS
+    # What the trash's record says ran: the command as typed, but for the store it ran in
+    command = " ".join(
+        ["chartbook store gc"]
+        + [flag for flag, on in (("--yes", yes), ("--forget-missing", forget_missing)) if on]
+        + ([f"--forget-note {forget_note}"] if forget_note else [])
+        + ([f"--keep-days {keep_days:g}"] if keep_days is not None else [])
+        + [flag for flag, on in (("--keep-lineage", keep_lineage), ("--aggressive", aggressive)) if on]
+    )
+    trash_run = None
+    pending = None
+    forgotten = False
     try:
         the_store = default_store()
-        plan = lock.plan_gc(the_store, forget_missing=forget_missing, keep_days=days, keep_lineage=keep_lineage, aggressive=aggressive)
-    except (StoreError, lock.LockError, ValueError) as e:
+        if forget_note:
+            pending = _note_to_forget(the_store, forget_note)
+            if dry_run:
+                click.echo(f"Would forget note {_note_path(the_store, pending.note)}.")
+        plan = lock.plan_gc(
+            the_store, forget_missing=forget_missing, keep_days=days, keep_lineage=keep_lineage,
+            aggressive=aggressive, hashed=True, without_notes=(pending.note,) if pending is not None else None,
+        )
+    except (StoreError, lock.LockError, ValueError, OSError) as e:
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
         click.echo("Nothing was removed.", err=True)
         raise SystemExit(1)
+    if pending is not None and pending.lockfile in plan.forgotten_live:
+        click.echo(
+            f"Its lockfile, {_printable(pending.lockfile)}, is on this machine: what it pins now, on every branch "
+            f"and tag of its repository, is kept. Only what the note kept beyond that goes. The next "
+            f"`chartbook pin` or read through it notes it again."
+        )
 
-    def carry_out() -> tuple[int, int]:
-        """Remove what the plan says to, and say what could not be removed, if anything could not."""
+    def _why_with_note(taken, why: str) -> str:
+        """*why*, with which note under ``_chartbook/roots/`` holds the pin when the keep is by the note.
+
+        A live lockfile's pin (``a lockfile pins it``) needs no note named: the
+        lockfile is listed above. A keep that is by the note alone names it.
+        """
+        note = plan.noted_by.get((taken.commit, taken.made_at))
+        if not note:
+            return why
+        if why == "a lockfile pins it" or why.startswith("a lockfile pins a labelled version"):
+            return why
+        return f"{why} (note _chartbook/roots/{note})"
+
+    def say_held_back(held_back: dict, kept: list, not_intact: set) -> None:
+        """Say of each pipeline none of whose snapshots is removed which snapshot lacks which file, or has it with other bytes, why that one stays, and what to do."""
+        reasons = {taken.path: _why_with_note(taken, why) for taken, why in kept}
+        for pipeline, (record, file, count) in sorted(held_back.items()):
+            why = reasons.get(record, "")
+            stays = f"stays{f' because {why}' if why else ''}"
+            if pipeline in not_intact:
+                # Found by reading it: the file is there, at the size its record says, and is not what it was
+                more = f" (and {count - 1} more of its files)" if count > 1 else ""
+                wrong = f"in its snapshot {record.parent.parent.name}, {_printable(file)}{more}, and it {stays}"
+            else:
+                more = f" and {count - 1} more" if count > 1 else ""
+                wrong = f"its snapshot {record.parent.parent.name} lacks {_printable(file)}{more}, and {stays}"
+            click.echo(f"Nothing of {_printable(pipeline)} is removed: {wrong}.")
+            click.echo(
+                f"  If a sync is still bringing it, wait for the sync to finish. `chartbook store verify` lists "
+                f"everything missing. If it is lost for good, that snapshot goes {_when_it_goes(why)}."
+            )
+
+    def drop_note() -> None:
+        """Forget the note once a removal is actually carried out. A dry run, and a no to the question, leave it."""
+        nonlocal forgotten
+        if pending is None or forgotten:
+            return
+        _forget_root(the_store, pending)
+        forgotten = True
+
+    def _say_removed(snapshots: int, objects: int, pinned: int, size: int) -> None:
+        click.echo(_moved_to_trash(snapshots, objects, pinned, size, trash_run))
+
+    def _say_note_stayed(error: BaseException) -> None:
+        """The removals are done, and forgetting the note failed: say both, and where the note still is."""
+        click.echo(click.style("Error: ", fg="red", bold=True) + _said(error), err=True)
+        if pending is not None:
+            click.echo(
+                f"The note {_note_path(the_store, pending.note)} is still there. "
+                f"`chartbook store gc --forget-note {pending.note}` forgets it.",
+                err=True,
+            )
+
+    def carry_out():
+        """Empty the trash of the runs past their days, then move what the plan says to into the trash, and say what could not be moved, if anything could not."""
+        nonlocal trash_run
+        with _trash_run_of(the_store, command) as run:
+            trash_run = run
+            _empty_trash(the_store, dry_run=False)
+            return _carry_out()
+
+    def _carry_out():
         try:
-            return lock.run_gc(plan, the_store)
+            done = lock.carry_out_gc(plan, the_store)
         except lock.GcError as e:
+            try:
+                drop_note()
+            except (StoreError, lock.LockError, ValueError, OSError) as note_error:
+                e.failures.append(("the note", note_error))
             # Everything else went: say so, then each thing that stayed and what to do
-            if e.removed_snapshots or e.removed:
-                click.echo(f"Removed {e.removed_snapshots} snapshot(s) and {e.removed} object(s), {_format_bytes(e.size_bytes)}.")
+            if e.removed_snapshots or e.removed or e.pinned:
+                _say_removed(e.removed_snapshots, e.removed, e.pinned, e.size_bytes)
             click.echo(click.style("Error: ", fg="red", bold=True) + f"{len(e.failures)} thing(s) could not be removed:", err=True)
             for _, why in e.failures:
                 click.echo(f"  {_printable(_said(why))}", err=True)  # the store's words name the thing and say what to do
             if any(what.startswith("the snapshot") for what, _ in e.failures):
                 click.echo("What a record that stayed names stays with it.", err=True)
             raise SystemExit(1)
-        except (StoreError, lock.LockError, ValueError) as e:
+        except (StoreError, lock.LockError, ValueError, OSError) as e:
             click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
-            click.echo("Nothing was removed.", err=True)
+            click.echo(
+                "The note was forgotten. Nothing else was removed." if forgotten else "Nothing was removed.",
+                err=True,
+            )
             raise SystemExit(1)
+        try:
+            drop_note()
+        except (StoreError, lock.LockError, ValueError, OSError) as error:
+            # The store is already changed. "Nothing was removed" would deny that.
+            if done.snapshots or done.objects or done.pinned or done.freed_bytes:
+                _say_removed(done.snapshots, done.objects, done.pinned, done.freed_bytes)
+            _say_note_stayed(error)
+            raise SystemExit(1)
+        return done
 
     # A kept snapshot keeps objects too, which no lockfile may name
     named_by = f"{len(plan.lockfiles) + len(plan.elsewhere)} lockfile(s)" + (" or a kept snapshot" if plan.snapshots_kept else "")
@@ -4056,6 +6166,18 @@ def store_gc(dry_run, yes, forget_missing, keep_days, keep_lineage, aggressive):
     for lockfile, found in plan.lockfiles:
         if found:
             note = ""
+        elif lockfile in plan.git_unanswered:
+            # Git could not be asked (not there, or a repository it does not trust): neither held nor missing
+            note = (
+                "  (not on disk, and git could not say whether a branch or tag of its repository has it: what its "
+                "note pins is kept until git can be asked, and --forget-missing does not forget it)"
+            )
+        elif lockfile in plan.on_a_tip:
+            # A clone checked out on a branch with no chartbook.lock: not missing, and not forgotten
+            note = (
+                "  (not on disk, as the branch checked out has none; a branch or tag of its repository has it, "
+                "and what it pins there is kept)"
+            )
         elif lockfile in plan.not_read:
             note = "  (not read: not a chartbook.lock on this machine; its pins are kept)"
         elif forget_missing:
@@ -4090,8 +6212,8 @@ def store_gc(dry_run, yes, forget_missing, keep_days, keep_lineage, aggressive):
         )
     if plan.snapshots_kept:
         reasons = {}
-        for _, why in plan.snapshots_kept:
-            reasons[why] = reasons.get(why, 0) + 1
+        for taken, why in plan.snapshots_kept:
+            reasons[_why_with_note(taken, why)] = reasons.get(_why_with_note(taken, why), 0) + 1
         said = ", ".join(f"{count} because {why}" for why, count in reasons.items())
         click.echo(
             f"Kept: {len(plan.snapshots_kept)} snapshot(s), naming {plan.snapshots} "
@@ -4123,43 +6245,176 @@ def store_gc(dry_run, yes, forget_missing, keep_days, keep_lineage, aggressive):
             "(for a note from before notes did, the newest holding each object it "
             "named). --forget-missing lets them go."
         )
+    say_held_back(plan.held_back, plan.snapshots_kept + plan.pinned_kept, plan.not_intact)
 
-    if not plan.delete and not plan.snapshots_delete:
+    if dry_run:
+        _empty_trash(the_store, dry_run=True)
+    if not plan.delete and not plan.snapshots_delete and not plan.pinned_delete and not plan.unused:
         click.echo("Nothing to remove.")
         if not dry_run:
             carry_out()  # forgets the missing, if asked to
+            if trash_run is not None and trash_run.moved:
+                click.echo(
+                    f"The note(s) it forgot are in the store's trash for {snapshots.TRASH_DAYS} days: "
+                    f"`chartbook store gc --undo` puts them back."
+                )
         return
 
-    if plan.snapshots_delete:
-        click.echo(f"Would remove {len(plan.snapshots_delete)} snapshot(s):")
+    # The size of what goes: the objects nothing names and, with a snapshot's folder, its own copies of
+    # files that a kept snapshot has too, and what no snapshot uses (GcPlan.freed_bytes); and after the
+    # yes, of what went (GcDone)
+    freed = _format_bytes(plan.freed_bytes)
+
+    def say_unused(*, among: bool) -> None:
+        """On a dry run, name the files no snapshot uses, which a real gc removes with the store's tidy."""
+        if not (dry_run and plan.unused):
+            return
+        if among:
+            click.echo(f"  and {len(plan.unused)} file(s) no snapshot uses  {_format_bytes(plan.unused_bytes)}")
+        for name, size in plan.unused:
+            click.echo(f"  {name}  {_format_bytes(size)}")
+
+    if plan.snapshots_delete or plan.pinned_delete:
+        # A snapshot a pin made from a repository goes as any does, its whole folder: said, and asked about
+        counted = [f"{len(plan.snapshots_delete)} snapshot(s)"] if plan.snapshots_delete else []
+        counted += [f"{len(plan.pinned_delete)} snapshot(s) a pin made from a repository"] if plan.pinned_delete else []
+        counted += [f"{len(plan.delete)} object(s) that nothing names"] if plan.delete else []
+        click.echo(f"Would remove {', '.join(counted[:-1]) + ' and ' if counted[1:] else ''}{counted[-1]}, {freed}:")
         for taken, why in plan.snapshots_delete:
             click.echo(
                 f"  {taken.pipeline} at {taken.commit[:7]}, made "
                 f"{_when(taken.made_at)}: {why}"
             )
-    summary = (
-        f"{len(plan.delete)} object(s), {_format_bytes(plan.size_bytes)}, that "
-        f"nothing names"
-    )
-    if dry_run:
-        if plan.delete:
-            click.echo(f"Would remove {summary}:")
+        for taken, why in plan.pinned_delete:
+            click.echo(f"  {taken.pipeline} at {taken.commit[:7]}, which a pin made {_when(taken.made_at)}: {why}")
+        if dry_run and plan.delete:
             for content_hash, size in plan.delete:
                 click.echo(f"  {content_hash}  {_format_bytes(size)}")
+            if plan.copies_bytes:
+                click.echo(
+                    f"  and the removed snapshots' own copies of files a kept snapshot has too  "
+                    f"{_format_bytes(plan.copies_bytes)}"
+                )
+        say_unused(among=True)
+    elif plan.delete:
+        if dry_run:
+            click.echo(f"Would remove {len(plan.delete)} object(s), {freed}, that nothing names:")
+            for content_hash, size in plan.delete:
+                click.echo(f"  {content_hash}  {_format_bytes(size)}")
+            if plan.copies_bytes:
+                click.echo(f"  and the copies of files a kept snapshot has too, in the folders that go  {_format_bytes(plan.copies_bytes)}")
+            say_unused(among=True)
+        else:
+            click.echo(f"Would remove {len(plan.delete)} object(s), {freed}, that nothing names.")
+    elif plan.unused:
+        if dry_run:
+            click.echo(f"Would remove {len(plan.unused)} file(s) no snapshot uses, {freed}:")
+            say_unused(among=False)
+        else:
+            click.echo(f"Would remove {len(plan.unused)} file(s) no snapshot uses, {freed}.")
+    if dry_run:
         return
-    if plan.delete:
-        click.echo(f"Would remove {summary}.")
     if not yes and not click.confirm("Remove them?", default=False):
         click.echo("Nothing was removed.")
         return
-    removed_snapshots, removed = carry_out()
-    click.echo(
-        f"Removed {removed_snapshots} snapshot(s) and {removed} object(s), "
-        f"{_format_bytes(plan.size_bytes)}."
+    done = carry_out()
+    # What the plan made again at the yes keeps, each with why: pinned meanwhile only where it was
+    for taken, why in done.kept_after_all:
+        made = "which a pin made" if any(taken.path == pinned.path for pinned, _ in plan.pinned_delete) else "made"
+        click.echo(f"Kept after all: {taken.pipeline} at {taken.commit[:7]}, {made} {_when(taken.made_at)}: {why}")
+    if done.objects_kept:
+        click.echo(f"Kept after all: {done.objects_kept} object(s), which a lockfile or a snapshot names or uses now")
+    say_held_back(
+        {pipeline: held for pipeline, held in done.held_back.items() if pipeline not in plan.held_back}, done.kept, done.not_intact
     )
-    spared = len(plan.snapshots_delete) - removed_snapshots + len(plan.delete) - removed
-    if spared:
-        click.echo(f"{spared} of them were pinned while you were deciding, and kept.")
+    click.echo(_moved_to_trash(done.snapshots, done.objects, done.pinned, done.freed_bytes, trash_run))
+
+
+def _moved_to_trash(snapshots: int, objects: int, pinned: int, size: int, run) -> str:
+    """The last line of a `store gc` that moved what it removed into the store's trash: how much, and that nothing of it is freed yet."""
+    from chartbook.snapshot import TRASH_DAYS
+
+    by_pins = f", {pinned} snapshot(s) a pin made from a repository" if pinned else ""
+    said =f"Moved {snapshots} snapshot(s){by_pins} and {objects} object(s), {_format_bytes(size)}"
+    if run is None or not run.moved:
+        return said + "."
+    return f"{said}, to the store's trash for {TRASH_DAYS} days: `chartbook store gc --undo` puts them back."
+
+
+def _trash_run_of(the_store, command: str):
+    """The run of the store's trash that a `store gc` moves what it removes into: a store in a folder's; a block that yields None for any other."""
+    import contextlib
+
+    from chartbook.store import FolderStore
+
+    if isinstance(the_store, FolderStore):
+        return the_store.trashing(command)
+    return contextlib.nullcontext(None)
+
+
+def _empty_trash(the_store, dry_run: bool) -> None:
+    """Empty for good the trash runs past their days, as a `store gc` does first, and say how much that freed; with *dry_run*, say what it would."""
+    from chartbook.snapshot import TRASH_DAYS
+    from chartbook.store import FolderStore
+
+    if not isinstance(the_store, FolderStore):
+        return
+    try:
+        emptied = the_store.empty_trash(dry_run=dry_run)
+    except OSError as error:
+        click.echo(
+            click.style("Warning: ", fg="yellow", bold=True)
+            + f"the store's trash, {the_store._shown(the_store.trash_path())}, could not be emptied of every run older "
+            f"than {TRASH_DAYS} days: {error.strerror or error}. The next `chartbook store gc` tries again.",
+            err=True,
+        )
+        return
+    if not emptied:
+        return
+    size = _format_bytes(sum(size for _, _, size in emptied))
+    if dry_run:
+        click.echo(f"Would empty {len(emptied)} gc run(s) older than {TRASH_DAYS} days from the store's trash, for good: {size}.")
+    else:
+        click.echo(f"Emptied {len(emptied)} gc run(s) older than {TRASH_DAYS} days from the store's trash, for good: {size} freed.")
+
+
+def _undo_gc(dry_run: bool) -> None:
+    """Put back the last run of `store gc` in the store's trash, and say what was put back (`chartbook store gc --undo`)."""
+    from chartbook.store import FolderStore, StoreError, TrashTakenError, default_store
+
+    verb = "Would put back" if dry_run else "Put back"
+    try:
+        the_store = default_store()
+        if not isinstance(the_store, FolderStore):
+            raise StoreError(f"The store at {the_store} is not a store in a folder, and has no trash: `store gc` removes nothing from it.")
+        put = the_store.undo_trash(dry_run=dry_run)
+    except TrashTakenError as e:
+        click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
+        raise SystemExit(1)
+    except (StoreError, OSError) as e:
+        click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
+        click.echo(
+            "What was put back before this stays put back, and the rest of the run is still in the trash: "
+            "`chartbook store gc --undo` again puts it back.",
+            err=True,
+        )
+        raise SystemExit(1)
+    if put is None:
+        click.echo("Nothing to put back: the store's trash holds no run of `chartbook store gc`.")
+        return
+    from chartbook.store import _trash_when
+
+    where = f" on {_printable(put.run.host)}" if put.run.host else ""
+    by = f" ({_printable(put.run.command)})" if put.run.command else ""
+    click.echo(
+        f"{verb} the gc run of {_trash_when(put.run.ran_at)}{where}{by}: {put.snapshots} snapshot(s), "
+        f"{put.objects} object(s) no pipeline owns and {put.notes} note(s) of lockfiles; {put.files} file(s), "
+        f"{_format_bytes(put.size_bytes)}."
+    )
+    if put.before:
+        click.echo(
+            f"{put.before} earlier run(s) of gc are in the trash: `chartbook store gc --undo` again puts back the one before."
+        )
 
 @main.command()
 @click.option(
@@ -4202,6 +6457,7 @@ def init(use_git, use_github, public):
     --github needs the GitHub CLI installed and logged in (`gh auth login`).
     That is checked first, so if it is missing nothing is created.
 
+    \b
     Examples:
         chartbook init
         chartbook init --git
@@ -4317,13 +6573,12 @@ def init(use_git, use_github, public):
 
 def _project_table(project_dir) -> dict:
     """The raw ``[project]`` table of a folder's chartbook.toml; ``{}`` with none."""
-    import tomli
+    from chartbook import tomlfile
 
     manifest_path = project_dir / "chartbook.toml"
     if not manifest_path.is_file():
         return {}
-    with open(manifest_path, "rb") as f:
-        return tomli.load(f).get("project", {})
+    return tomlfile.read(manifest_path).get("project", {})
 
 
 def _trust_new_project(project_dir, repository=None) -> bool:
@@ -4398,12 +6653,6 @@ def _trust_to_render_if_untrusted(folder, pipeline_id) -> bool:
     default=False,
     help="Trust the folder's origin repository instead of the folder: every clone of it, wherever it is",
 )
-@click.option(
-    "--members",
-    is_flag=True,
-    default=False,
-    help="In a catalog: trust the catalog's folder and each member folder on this machine",
-)
 @click.option("--list", "list_", is_flag=True, default=False, help="Show what is trusted, and how")
 @click.option(
     "--forget",
@@ -4411,7 +6660,7 @@ def _trust_to_render_if_untrusted(folder, pipeline_id) -> bool:
     default=False,
     help="No longer trust the folder (or, with --repository, its repository)",
 )
-def trust(path, render_only, repository, members, list_, forget):
+def trust(path, render_only, repository, list_, forget):
     """Trust a pipeline's folder, so that a build of it runs as your own.
 
     A build of a folder you have not trusted runs as a build of files from
@@ -4444,20 +6693,16 @@ def trust(path, render_only, repository, members, list_, forget):
         chartbook trust --list
         chartbook trust --forget
     """
-    if members:
-        raise click.ClickException("Catalogs read snapshots and have no working members to trust. Trust a pipeline folder directly.")
     import os
 
     from chartbook import config
     from chartbook.identity import derive_pipeline_id, get_git_remote_url, repository_key
     from chartbook.manifest import _read_manifest_file, catalog_member_dirs, resolve_project_type
 
-    if list_ and (path or render_only or repository or members or forget):
+    if list_ and (path or render_only or repository or forget):
         raise click.UsageError("--list shows what is trusted; it takes no PATH and no other option.")
-    if forget and (render_only or members):
-        raise click.UsageError("--forget takes a PATH, and --repository; a level or --members means nothing to it.")
-    if repository and members:
-        raise click.UsageError("--repository trusts one repository and --members a catalog's folders: one or the other.")
+    if forget and render_only:
+        raise click.UsageError("--forget takes a PATH, and --repository; a level means nothing to it.")
 
     def fail(message):
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(message), err=True)
@@ -4549,7 +6794,7 @@ def trust(path, render_only, repository, members, list_, forget):
         raw = _read_manifest_file(folder) if manifest_path.is_file() else None
         if raw is not None and resolve_project_type(raw, source=str(manifest_path)) == "pipeline":
             pipeline_id = derive_pipeline_id(raw.get("project") or {}, folder)
-    except ValueError:
+    except (ValueError, OSError):
         raw = None  # a manifest that cannot be read is the build's to say; the folder is still trusted
     remote = repository_key(get_git_remote_url(folder)) or None
     try:
@@ -4589,10 +6834,7 @@ def config():
 
     try:
         set_default_catalog_path(catalog_path)
-    except FileNotFoundError as exc:
-        click.echo(f"Error: {exc}", err=True)
-        raise SystemExit(1)
-    except ValueError as exc:
+    except (OSError, ValueError) as exc:
         click.echo(f"Error: {exc}", err=True)
         raise SystemExit(1)
 
@@ -4642,7 +6884,7 @@ def install_claude_skill(force, project):
     older layouts are removed, so the copy mirrors the bundled skill.
 
     Any other command, run at a terminal, says in one line when your copy or
-    the project's is for an older ChartBook, and `chartbook check` warns.
+    the project's is for an older ChartBook, and `chartbook run --check` warns.
 
     \b
     Examples:
@@ -4665,21 +6907,29 @@ def install_claude_skill(force, project):
         return [p for p in target_dir.iterdir() if p.is_file() and not p.name.startswith(".")]
 
     old_stamp = target_dir / claude_skill.OLD_STAMP
-    existed = target_dir.is_dir() and (any(_visible_files()) or old_stamp.is_file())
-    before = claude_skill._shown_version(target_dir) if existed else None
-    standing = claude_skill.relation(target_dir) if existed else None
     shown = claude_skill.shown(target_dir)
+    try:
+        existed = target_dir.is_dir() and (any(_visible_files()) or old_stamp.is_file())
+        before = claude_skill._shown_version(target_dir) if existed else None
+        standing = claude_skill.relation(target_dir) if existed else None
 
-    # Nothing to do: the installed files are the bundled ones. Hidden files
-    # (.DS_Store, ...) do not count; an old stamp beside them goes
-    if target_dir.is_dir():
-        current = _visible_files()
-        if {p.name for p in current} == expected_names and all(
-            (target_dir / p.name).read_bytes() == p.read_bytes() for p in skill_files
-        ):
-            old_stamp.unlink(missing_ok=True)
-            click.echo(f"Skill already up to date in {shown} (ChartBook {__version__})")
-            return
+        # Nothing to do: the installed files are the bundled ones. Hidden files
+        # (.DS_Store, ...) do not count; an old stamp beside them goes
+        if target_dir.is_dir():
+            current = _visible_files()
+            if {p.name for p in current} == expected_names and all(
+                (target_dir / p.name).read_bytes() == p.read_bytes() for p in skill_files
+            ):
+                old_stamp.unlink(missing_ok=True)
+                click.echo(f"Skill already up to date in {shown} (ChartBook {__version__})")
+                return
+    except OSError as e:
+        click.echo(
+            click.style("Error: ", fg="red", bold=True)
+            + f"the skill could not be installed: {_said(e)}",
+            err=True,
+        )
+        raise SystemExit(1)
 
     # A copy for an older version is an upgrade, and replaced; one for a
     # newer version, for this version but changed by hand, or naming none,
@@ -4691,22 +6941,31 @@ def install_claude_skill(force, project):
             click.echo(f"The skill in {shown} is this version's, with files changed since it was installed.")
         else:
             click.echo(f"Skill files already exist in {shown}, naming no ChartBook version.")
+        _let_ctrl_c_end_a_read()  # found by review: Ctrl-C at this question did nothing until Enter
         if not click.confirm(f"Replace them with ChartBook {__version__}'s?"):
             raise SystemExit(0)
 
-    target_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        target_dir.mkdir(parents=True, exist_ok=True)
 
-    # Drop files from older skill layouts (e.g. REFERENCE.md) so the
-    # installed copy exactly mirrors the bundled skill
-    for existing in _visible_files():
-        if existing.name not in expected_names:
-            existing.unlink()
-            click.echo(f"  removed stale {existing.name}")
-    old_stamp.unlink(missing_ok=True)
+        # Drop files from older skill layouts (e.g. REFERENCE.md) so the
+        # installed copy exactly mirrors the bundled skill
+        for existing in _visible_files():
+            if existing.name not in expected_names:
+                existing.unlink()
+                click.echo(f"  removed stale {existing.name}")
+        old_stamp.unlink(missing_ok=True)
 
-    for src_file in skill_files:
-        shutil.copyfile(src_file, target_dir / src_file.name)
-        click.echo(f"  {src_file.name}")
+        for src_file in skill_files:
+            shutil.copyfile(src_file, target_dir / src_file.name)
+            click.echo(f"  {src_file.name}")
+    except OSError as e:
+        click.echo(
+            click.style("Error: ", fg="red", bold=True)
+            + f"the skill could not be installed: {_said(e)}",
+            err=True,
+        )
+        raise SystemExit(1)
 
     if existed and before and standing != "current":
         click.echo(f"\nUpdated the skill in {shown} from ChartBook {before} to {__version__}")
@@ -4715,18 +6974,186 @@ def install_claude_skill(force, project):
 
 
 
+@install.command("agents")
+@click.option(
+    "-f",
+    "--force",
+    is_flag=True,
+    default=False,
+    help="Replace skill files, and a ChartBook section of AGENTS.md, that were changed by hand or are a newer ChartBook's, without asking",
+)
+@click.pass_context
+def install_agents(ctx, force):
+    """Set a project up for coding agents: the Claude Code skill, and a ChartBook section in AGENTS.md.
+
+    Two halves. The first installs the Claude Code skill for you, as
+    `chartbook install claude-skill` does. The second, in a pipeline's
+    folder (or below one), writes a ChartBook section into that project's
+    AGENTS.md, which other coding agents read: what the project is, the
+    few commands that matter, and where the whole reference is.
+
+    The section stands between two marker lines. Run again after an
+    upgrade, the command replaces what is between them with this
+    version's and leaves the rest of the file alone, so notes of your own
+    go outside those lines. A section somebody has written in is replaced
+    only when you say so, or with --force, and a newer ChartBook's is
+    left as it is. Commit AGENTS.md: it is for everyone who works in the
+    repository.
+
+    Anywhere else it installs the skill and says the AGENTS.md half is
+    for a project.
+
+    \b
+    Examples:
+        chartbook install agents
+    """
+    import os
+
+    from chartbook import agents, tomlfile
+    from chartbook.check import display_path
+
+    def stop(said: str) -> None:
+        click.echo(click.style("Error: ", fg="red", bold=True) + said, err=True)
+        raise SystemExit(1)
+
+    from chartbook import claude_skill
+
+    failed = False
+    yours = claude_skill.user_dir()
+    try:
+        newer = claude_skill.version_of(yours) if claude_skill.relation(yours) == "newer" else None
+    except OSError:
+        newer = None  # a copy that cannot be read: the skill's own half says so
+    if newer and not force:
+        # As for the section below: two environments on two versions do not take turns, and neither fails for it
+        click.echo(
+            f"The skill in {claude_skill.shown(yours)} is for ChartBook {newer}, newer than this one, {__version__}. "
+            "Left as it is (--force installs this version's)."
+        )
+    else:
+        try:
+            ctx.invoke(install_claude_skill, force=force, project=False)
+        except SystemExit as stopped:  # declined at its question, or no skill in the package: the other half is still done
+            failed = bool(stopped.code)
+        except click.Abort:
+            if _can_ask():
+                raise  # a person at the question, with Ctrl-C: the command ends, and nothing more is written
+            # Its question, where nobody could answer it
+            click.echo("", err=True)
+            click.echo("The skill was left as it is: `chartbook install claude-skill` installs it, and asks.", err=True)
+            failed = True
+        except (OSError, RuntimeError) as e:  # a folder that cannot be written; no input to ask of
+            click.echo(click.style("Error: ", fg="red", bold=True) + f"the skill could not be installed: {_explain_os_error(e)}", err=True)
+            failed = True
+
+    project = agents.project_folder()
+    if project is None:
+        click.echo(
+            "No chartbook.toml here, or above in this repository: the AGENTS.md half is for a project. Run "
+            "`chartbook install agents` in a pipeline's folder to write it."
+        )
+        raise SystemExit(1 if failed else 0)
+    try:
+        tomlfile.read(project / "chartbook.toml")
+    except tomlfile.NotUtf8Error as e:
+        stop(f"{_said(e)} No AGENTS.md was written beside it.")
+    except (OSError, ValueError) as e:
+        stop(f"{display_path(project / 'chartbook.toml', relative_to=Path.cwd())} cannot be read as a manifest ({_said(e)}), so no AGENTS.md was written beside it.")
+    file = project / agents.FILE
+    shown = display_path(file, relative_to=Path.cwd())
+    # A link is written through only to a file of the project that is there: never to one outside it, or to nothing
+    to = ""
+    if file.is_symlink():
+        real = Path(os.path.realpath(file))
+        if real.is_dir():
+            stop(f"{shown} is a link to {real}, which is a folder. Nothing was written.")
+        if not real.is_file():
+            stop(f"{shown} is a link to {real}, which is not there. Nothing was written.")
+        if project.resolve() not in real.parents:
+            stop(f"{shown} is a link to {real}, outside this project. Nothing was written to it.")
+        to = f" (a link to {display_path(real, relative_to=project.resolve())})"
+    try:
+        existed = file.exists()
+        was = file.read_bytes() if existed else None
+        found = agents.read(was.decode("utf-8") if existed else "")
+    except agents.Unclosed as e:
+        stop(f"{shown}: {e}. Nothing was written to it: close the fence, and run this again.")
+    except agents.Malformed as e:
+        stop(f"{shown}: {e}. Nothing was written to it: put its marker lines right, or take them out, and run this again.")
+    except (OSError, ValueError) as e:
+        stop(f"{shown} cannot be read as text: {_explain_os_error(e)}")
+
+    standing = agents.standing(found)
+    if standing == "current":
+        click.echo(f"{shown}: its ChartBook section is up to date (ChartBook {__version__}).")
+        raise SystemExit(1 if failed else 0)
+    if standing == "newer" and not force:
+        # As for the skill: two environments on two versions do not take turns at one committed file
+        click.echo(
+            f"{shown}: its ChartBook section is for ChartBook {found.version}, newer than this one, {__version__}. "
+            "Left as it is (--force writes this version's)."
+        )
+        raise SystemExit(1 if failed else 0)
+    if standing == "by hand" and not force:
+        # Which lines, and how many would go: a yes is given knowing what it is to
+        where = f"lines {found.first} to {found.last}"
+        between = found.last - found.first - 1
+        said = (
+            f"The ChartBook section of {shown} ({where}) was changed since ChartBook {found.version} wrote it."
+            if found.hashed and claude_skill._parsed(found.version) is not None
+            else f"The ChartBook section of {shown} ({where}) is not one that `chartbook install agents` wrote."
+        )
+        if not _can_ask():
+            stop(
+                f"{said} Notes of your own go outside its two marker lines. `chartbook install agents --force` replaces what "
+                "is between them, and skill files changed by hand too."
+            )
+        click.echo(f"{said} Notes of your own go outside its two marker lines.", err=True)
+        try:
+            agreed = _confirm(f"Replace what is between them ({between} line{'' if between == 1 else 's'})?", default=False)
+        except click.Abort:  # Ctrl-C, or the end of input
+            click.echo("", err=True)
+            agreed = False
+        if not agreed:
+            click.echo(f"{shown} was left as it is.")
+            raise SystemExit(1 if failed else 0)
+    try:
+        agents.write(file, agents.written(found), was=was)
+    except agents.NotWritten as e:
+        stop(f"{shown} was not written: {e}.")
+    except OSError as e:
+        stop(f"{shown} could not be written, and is as it was: {_explain_os_error(e)}")
+    if not existed:
+        click.echo(f"Wrote {shown}: a ChartBook section, for the agents that read that file (ChartBook {__version__}).")
+    elif standing == "none":
+        click.echo(f"Added a ChartBook section to {shown}{to} (ChartBook {__version__}). The rest of the file is as it was.")
+    elif found.version and found.version != __version__ and standing in ("older", "newer"):
+        click.echo(
+            f"Updated the ChartBook section of {shown}{to} from ChartBook {found.version} to {__version__}. "
+            "The rest of the file is as it was."
+        )
+    else:
+        click.echo(f"Wrote the ChartBook section of {shown}{to} again (ChartBook {__version__}). The rest of the file is as it was.")
+    if failed:
+        raise SystemExit(1)
+
+
 @catalog.command("migrate")
 @click.option("--catalog", "catalog_path", type=click.Path())
 def catalog_migrate(catalog_path):
     """Replace a folder catalog with catalog.toml, keeping an exact backup."""
     from chartbook.catalog_config import migrate
+    from chartbook.store import StoreError
     try:
         target, missing = migrate(catalog_path)
-    except (OSError, ValueError) as error:
+    except (OSError, ValueError, StoreError) as error:
         raise click.ClickException(str(error)) from None
     click.echo(f"Migrated to {target}")
     from chartbook.config import get_store_setting, get_global_settings_path, get_system_settings_path
-    _, origin = get_store_setting()
+    try:
+        _, origin = get_store_setting()
+    except ValueError:
+        origin = None
     if origin in ("user", "system"):
         settings_path = get_global_settings_path() if origin == "user" else get_system_settings_path()
         click.echo(
@@ -4734,8 +7161,10 @@ def catalog_migrate(catalog_path):
             f"{settings_path} if it is no longer needed as a fallback for other catalogs; "
             "it is ignored by this catalog and otherwise warns on each command."
         )
+    from chartbook.missing import _quoted
+
     for pipeline, folder in missing:
-        click.echo(f"{pipeline} has no snapshot. Run: chartbook snapshot --project-dir {str(folder)!r}")
+        click.echo(f"{pipeline} has no snapshot. Run: chartbook snapshot --project-dir {_quoted(folder)}")
 
 
 @ls.command("stores")
@@ -4744,7 +7173,15 @@ def catalog_migrate(catalog_path):
 def ls_stores(ctx, as_json):
     """List stores in catalog order."""
     from chartbook.multi_store import Stores
-    stores = Stores.configured(ctx.obj.get("catalog"))
+    catalog_arg = ctx.obj.get("catalog")
+    if catalog_arg is None:
+        _catalog_or_make_one()
+        resolved = None
+    else:
+        resolved = _resolve_catalog_toml_path(catalog_arg)
+        if not resolved.is_file():
+            raise click.ClickException(f"Catalog file not found: {resolved}")
+    stores = Stores.configured(resolved)
     if as_json or ctx.obj.get("json"):
         _echo_json([
             {"name": entry.name, "url": str(entry.store), "read_only": bool(entry.read_only), "reachable": bool(entry.reachable)}
@@ -4765,8 +7202,16 @@ def ls_versions(ctx, as_json):
     """List every snapshot, newest first, with its store."""
     from chartbook.multi_store import Stores
     from chartbook.snapshot import readable_snapshots
-    stores = Stores.configured(ctx.obj.get("catalog"))
-    found, unreadable = readable_snapshots(stores)
+    catalog_arg = ctx.obj.get("catalog")
+    if catalog_arg is None:
+        _catalog_or_make_one()
+        resolved = None
+    else:
+        resolved = _resolve_catalog_toml_path(catalog_arg)
+        if not resolved.is_file():
+            raise click.ClickException(f"Catalog file not found: {resolved}")
+    stores = Stores.configured(resolved)
+    found, unreadable = readable_snapshots(stores)  # a store that is not read is said by the group (_Ls)
     if as_json or ctx.obj.get("json"):
         _echo_json([
             {"pipeline": taken.pipeline, "commit": taken.commit, "made_at": taken.made_at, "store": stores.name_of(taken.path)}
@@ -4800,15 +7245,29 @@ def link_command(pipeline, folder, project_dir):
 @click.option("--read-only", is_flag=True)
 @click.option("--catalog", "catalog_path", type=click.Path())
 def store_add(name, url, pipelines, read_only, catalog_path):
-    """Add a store to the catalog; keep comments and list what it holds."""
+    """Add a store to the catalog; keep comments and list what it holds.
+
+    URL is the store's folder (or a file:// URL). A relative folder is
+    read from the folder the command is typed in, and written to the
+    catalog absolute; one that begins with ~ is written as typed.
+    """
     from chartbook.catalog_config import edit_store
     from chartbook.store import StoreError, store_for_url
     from chartbook.snapshot import readable_snapshots
+    if catalog_path is None:
+        _catalog_or_make_one()  # the machine's own store is listed first, before the one added
     try:
-        from chartbook.config import get_default_catalog_path, get_global_catalog_path, _absolute_if_folder
+        from chartbook.config import get_default_catalog_path, get_global_catalog_path, _absolute_if_folder, store_kind
         catalog_file = Path(catalog_path) if catalog_path else (get_default_catalog_path() or get_global_catalog_path())
         if catalog_file.is_dir():
             catalog_file /= "catalog.toml"
+        typed = url.strip()
+        if store_kind(typed) == "folder" and not typed.lower().startswith("file://") and not typed.startswith("~") and not Path(typed).is_absolute():
+            # A relative folder typed here is the working directory's, as any path typed at a command is, and
+            # is written absolute: in catalog.toml a relative folder is read against the catalog's own folder
+            import os
+
+            url = os.path.abspath(typed)
         candidate = store_for_url(_absolute_if_folder(url, catalog_file))
         from chartbook.store import FolderStore
         if isinstance(candidate, FolderStore) and not candidate.root.is_dir():
@@ -4878,6 +7337,71 @@ def _entries_holding(entries, pipeline):
     return found, unreadable
 
 
+def _entries_holding_note(entries, note_name: str):
+    """Stores among *entries* that hold a note matching *note_name*, and any store that could not be read."""
+    from chartbook.store import StoreUnreachableError
+
+    wanted, bare = _normalize_note_name(note_name)
+    found, unreadable = [], []
+    for entry in entries:
+        if not entry.reachable:
+            unreadable.append((entry.name, StoreUnreachableError(f"unreachable: {entry.store}")))
+            continue
+        try:
+            if any(root.note in (wanted, bare, note_name) for root in entry.store.roots()):
+                found.append(entry)
+        except Exception as error:  # noqa: BLE001 - reported below when no store holds the note
+            unreadable.append((entry.name, error))
+    return found, unreadable
+
+
+def _say_which_stores_to_move(entries) -> bool:
+    """For `chartbook store migrate` with no store named, in a catalog of several: say which stores have something to move, with the command for each; whether none has.
+
+    A store is moved one at a time, by its name. A store has something
+    to move where `chartbook store migrate --store NAME` would find it so:
+    one that ChartBook 0.5 or 0.2 laid out, one whose move was cut short,
+    a moved one with what 0.5 keeps at its top; and one of two layouts at
+    once, which that command says more of.
+    """
+    from chartbook import migrate, migrate_0_5
+    from chartbook.store import FolderStore, StoreError, migrate_command
+
+    to_move, passed = [], []
+    for entry in entries:
+        the_store = entry.store
+        if not isinstance(the_store, FolderStore):
+            continue  # a store that is no folder is not moved by this command
+        if not entry.reachable:
+            passed.append(f"  {entry.name}  {the_store}: its folder is not there (not made yet, or a synced folder that is not mounted)")
+            continue
+        try:
+            wanted = migrate.plan(the_store.root).needed or migrate_0_5.to_move(the_store.root) or the_store.earlier_layout()
+        except (StoreError, OSError):
+            wanted = True  # neither layout, whole: its own command says which, and what to do
+        if wanted and entry.read_only:
+            # Its own command would only say that it is read-only here
+            to_move.append(f"  {entry.name}  {the_store}\n      read-only in this catalog: it is moved from a machine whose catalog may write it")
+        elif wanted:
+            to_move.append(f"  {entry.name}  {the_store}\n      {migrate_command(the_store)}")
+    names = ", ".join(entry.name for entry in entries)
+    if not to_move:
+        click.echo(f"The catalog names {len(entries)} stores ({names}), and none of them has anything to move: each that is there has the layout of this version already.")
+        for line in passed:
+            click.echo(line)
+        return True
+    click.echo(
+        click.style("Error: ", fg="red", bold=True)
+        + f"The catalog names {len(entries)} stores ({names}), and a store is moved one at a time, by its name. "
+        f"{len(to_move)} of them {'has' if len(to_move) == 1 else 'have'} something to move, "
+        f"{'with its command' if len(to_move) == 1 else 'each with its command'} (add --dry-run to see what it would do):",
+        err=True,
+    )
+    for line in to_move + passed:
+        click.echo(line, err=True)
+    return False
+
+
 def _store_selection(command, all_stores=False):
     """Keep maintenance local to each store and its own retention notes."""
     original = command.callback
@@ -4890,8 +7414,39 @@ def _store_selection(command, all_stores=False):
             chosen = configured.named(store_name) if store_name else None
         except (ValueError, OSError) as error:
             raise click.ClickException(str(error)) from None
+        forget_note = kwargs.get("forget_note") if command.name == "gc" else None
+        scoped = store_name is not None
+        holding_note = None
         if store_name:
             entries = [chosen]
+        elif forget_note and len(configured.entries) > 1:
+            wanted, _ = _normalize_note_name(forget_note)
+            holding, unreadable = _entries_holding_note(configured.entries, forget_note)
+            if len(holding) > 1:
+                names = ", ".join(entry.name for entry in holding)
+                raise click.ClickException(f"Note {wanted} is in stores {names}: select one with --store NAME")
+            if not holding:
+                looked = ", ".join(entry.name for entry in configured.entries)
+                said = f"No store holds note {wanted} (looked in {looked}"
+                for name, error in unreadable:
+                    said += f"; {name} could not be read: {_said(error)}"
+                raise click.ClickException(said + "). Select a store with --store NAME to work in it all the same.")
+            # The note is in one store. Forget it there, and plan every store, as `store gc` does.
+            holding_note = holding[0]
+            if holding_note.read_only:
+                raise click.ClickException(f"Store {holding_note.name!r} is read-only")
+            if not holding_note.reachable:
+                raise click.ClickException(f"Store {holding_note.name!r} is unreachable")
+            from chartbook.store import StoreError
+
+            try:
+                holding_note.store.check_writable()
+                _note_to_forget(holding_note.store, forget_note)
+            except (StoreError, ValueError, OSError) as error:
+                click.echo(click.style("Error: ", fg="red", bold=True) + _said(error), err=True)
+                click.echo("Nothing was removed.", err=True)
+                raise SystemExit(1)
+            entries = configured.entries
         elif all_stores:
             entries = configured.entries
         elif len(configured.entries) > 1:
@@ -4909,13 +7464,19 @@ def _store_selection(command, all_stores=False):
                 for name, error in unreadable:
                     said += f"; {name} could not be read: {_said(error)}"
                 raise click.ClickException(said + "). Select a store with --store NAME to work in it all the same.")
+            elif command.name == "migrate":
+                # Which of them there is something to move in, with the command for each: a store is moved one at a time
+                moved_none = _say_which_stores_to_move(configured.entries)
+                if moved_none:
+                    return
+                raise SystemExit(1)
             else:
                 raise click.ClickException("Select a store with --store NAME")
         else:
             entries = configured.entries
         failures = []
         for entry in entries:
-            if all_stores and store_name is None and entry.reachable:
+            if all_stores and not scoped and entry.reachable:
                 from chartbook.store import StoreError, StoreUnreachableError
                 try:
                     entry.store.all_snapshot_files()
@@ -4925,25 +7486,37 @@ def _store_selection(command, all_stores=False):
                 except StoreError:
                     pass  # the command reports a layout or integrity error below
             if command.name not in ("verify", "info", "export") and entry.read_only:
-                if all_stores and store_name is None:
+                if all_stores and not scoped and entry is not holding_note:
                     click.echo(f"Skipping store {entry.name}: read-only")
                     continue
                 raise click.ClickException(f"Store {entry.name!r} is read-only")
-            if not entry.reachable:
-                if all_stores and store_name is None:
-                    click.echo(f"Skipping store {entry.name}: unreachable")
+            if entry.gone_from_here:
+                # Unreachable, or the catalog's first store with its folder missing where this machine has seen a
+                # store (a drive that is not mounted): it holds nothing that can be read, and is never taken for an
+                # empty store
+                from chartbook.multi_store import away_said
+
+                if all_stores and not scoped and entry is not holding_note:
+                    click.echo(f"Skipping store {entry.name}: unreachable" + ("" if not entry.reachable else f" ({entry.store} is not there)"))
                     continue
-                raise click.ClickException(f"Store {entry.name!r} is unreachable")
+                raise click.ClickException(away_said(entry))
             if len(configured.entries) > 1:
                 click.echo(f"Store {entry.name}: {entry.store}")
             token = selected_store.set(entry.store)
+            call_kwargs = kwargs
+            if holding_note is not None and entry is not holding_note:
+                call_kwargs = {**kwargs, "forget_note": None}
             try:
-                original(*args, **kwargs)
+                original(*args, **call_kwargs)
             except click.ClickException as error:
-                if not all_stores or store_name is not None or len(configured.entries) == 1:
+                if not all_stores or scoped or len(configured.entries) == 1:
                     raise
                 failures.append(entry.name)
                 click.echo(f"Store {entry.name}: {error.format_message()}", err=True)
+            except SystemExit as exit_:
+                if not exit_.code or not all_stores or scoped or len(configured.entries) == 1:
+                    raise
+                failures.append(entry.name)
             finally:
                 selected_store.reset(token)
         if failures:

@@ -39,7 +39,9 @@ class TestUpstream:
     def test_without_it_the_run_stops_and_says_who_makes_the_snapshot(self, pair, work):
         up, down = pair
         report = run.run(down, echo=lambda line: None)
-        assert report.failed.id == "down" and report.reason == "what it depends on could not be pinned"
+        assert report.failed.id == "down" and report.reason == run.NOT_IN_STORE
+        # The list of what to build (tests/test_not_in_your_store.py) has it, and offers --upstream
+        assert [(line.pipeline, line.folder) for line in report.not_in_store.wanted] == [("up", up)]
         assert _order(work) == []
 
     def test_an_upstream_with_no_snapshot_is_built_and_snapshotted_first(self, pair, work):
@@ -151,7 +153,16 @@ class TestUpstream:
         result = CliRunner().invoke(main, ["run", "--upstream"])
         assert result.exit_code == 0, result.output
         assert "Upstream with no snapshot to pin, built and snapshotted first:" in result.output
-        assert result.output.splitlines()[-1] == "Ran build in 2 pipeline(s)."
+        assert result.output.splitlines()[-5:] == [
+            "Ran build in 2 pipeline(s).",
+            # By default a store and a catalog are one unit: the first snapshot makes the catalog that shows it
+            f"Made {config.get_global_catalog_path()}: a catalog over your store at {config.get_store_url()}.",
+            "`chartbook catalog build` renders its site, and `chartbook catalog open` opens it.",
+            # The upstream was snapshotted, for this run to pin. The pipeline asked for was built, and no more
+            "down: built.",
+            "  For other pipelines and the catalog: commit, then `chartbook snapshot`.",
+        ]
+        assert _snapshots_of("down") == [] and len(_snapshots_of("up")) == 1
         assert _order(work) == ["up", "down"]
 
 
@@ -235,6 +246,19 @@ class TestWhatTheReviewFound:
             run.run(down, upstream=True, echo=lambda line: None)
         assert f"chartbook restore --project-dir {up}" in str(raised.value)
         assert "chartbook run --remake --upstream" in str(raised.value)
+
+    def test_an_upstream_whose_folder_a_shell_would_split_is_one_word_of_the_command(self, work, monkeypatch):
+        import shlex
+        from types import SimpleNamespace
+
+        up = _with_data(work / "my work" / "up", {"build": LOG})
+        down = _with_data(work / "my work" / "down", {"build": LOG}, {"up": {"path": "../up"}})
+        _commit(work)
+        taken = SimpleNamespace(commit="a" * 40, made_at="2026-10-26T00:00:00.000000Z")
+        monkeypatch.setattr(run, "kept_missing", lambda folder, store=None: [("x", "./x.parquet", taken)] if folder == up else [])
+        with pytest.raises(RunError) as raised:
+            run.run(down, upstream=True, echo=lambda line: None)
+        assert f"chartbook restore --project-dir {shlex.quote(str(up))}" in str(raised.value) and shlex.quote(str(up)) != str(up)
 
     def test_a_build_that_moves_the_commit_is_not_snapshotted(self, work):
         _with_data(work / "up", {"build": 'git -c user.name=T -c user.email=t@example.org commit --quiet --allow-empty -m moved'})
@@ -368,7 +392,7 @@ class TestWhatTheSecondReviewFound:
         report = run.run(down, upstream=True, echo=said.append)
         assert "up: its snapshots cannot be read now; not built" in said
         assert "up" not in _order(work) and _snapshots_of("up") == []
-        assert report.failed.id == "down" and report.reason == "what it depends on could not be pinned"
+        assert report.failed.id == "down" and report.reason == run.NOT_IN_STORE
 
 
 def _child_env(work):

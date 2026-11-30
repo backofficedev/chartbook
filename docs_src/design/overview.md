@@ -124,6 +124,10 @@ Decided by the maintainer, 2026-10-12.
 | 11 | {doc}`plan-0.3.0` | What 0.3.0 is for: the store laid out by pipeline, each file stored once, sharing one pipeline's folder, and the issues after 0.2.0 | Proposed 2026-10-28; built by 2026-10-29 |
 | 12 | {doc}`plan-0.4.0` | What 0.4.0 is for: a catalog is its stores and a machine may have several; the catalog's pages as hubs over versions; a link file for two pipelines at once; `run`, `docs build`, `catalog build` | Proposed and built 2026-10-30 |
 | 13 | {doc}`plan-data-reads` | The store hands out files, never a gathered folder; the catalog reads no data; `data.path`, `data.files`, `data.load`; standalone and shared snapshots; the guide rewritten around use cases | Proposed 2026-10-31; built and released as 0.5.0, 2026-11-01 |
+| 14 | {doc}`pins-and-rebuilds` | A lockfile that a rebuild can meet: only dataframes and models in it; a dataframe pinned by its rows in periods, up to its last date; what each command and read then does | Decided 2026-11-15 and 16; being built, the lockfile by kind first |
+| 15 | {doc}`one-command` | A smaller surface: `chartbook run` builds and checks what it built, and `chartbook snapshot`, typed, makes the snapshot other pipelines read; `pin` is the word for the lockfile; what is not in your store is listed in the order to build it | Decided 2026-11-18 to 20; built for 0.6.0 but for the Quickstart's walk-through |
+| 16 | {doc}`snapshots-and-increments` | A store a person can read: `snapshots/` holds only complete snapshots and `increments/` those kept as what differs from one of them; `chartbook snapshot` chooses which to make, and `--complete` asks for a complete one; a store of 0.5 is moved once. Nothing but `store gc` removes a snapshot: three forms of a run that clears were broken by review before anything was built, a plain run no longer makes a snapshot, and `store gc` is given better evidence, the store's notes of what each project pins on every branch and tag | Decided 2026-11-19 and 20; to be built for 0.6.0 |
+| 17 | {doc}`gc-one-cycle-and-extends` | After 0.6: `keep_days` as a user setting; with it at 0, gc keeps the latest complete snapshot and its increments (plus pins and `keep = true`); the word `extends` for a snapshot whose dated dataframes hold another's rows unchanged and may add later ones | Decided 2026-11-20; proposed, not for 0.6.0 unless he says |
 
 For how the existing build works, read {doc}`../guide/how-the-build-works`. For every command
 and field, {doc}`../reference/cli` and {doc}`../reference/configuration`.
@@ -150,7 +154,7 @@ named scripts, `chartbook run` and snapshots, which came after it.
 | Declared dependencies | `manifest.py` (`validate_dependencies`), `resolve.py` (`locate_pipeline`), `check.py` (`check_dependencies`) | `[dependencies]`, with `path` or `git`. One resolution chain. In the index, and checked |
 | The store | `store.py`, `config.py` (`get_store_path`), `chartbook store verify` | Objects named by content hash, behind `has`, `get`, `put`, `delete`. Four kinds of link |
 | Snapshots | `snapshot.py`, `chartbook snapshot` | What one commit of a pipeline built, in the store. Made on purpose by its owner, with everything committed. The only thing of a pipeline that another reads. Since 2026-10-16 it holds the version's own index and documents, and `materialize()` lays a version out from the store alone ({doc}`versioned-catalog`) |
-| Pinning | `lock.py`, `chartbook pin`, `chartbook update`, `chartbook store gc` | `chartbook.lock`: the commit, and a content hash for every asset, of every dependency. A folder is pinned from a snapshot, a repository from a clean copy. `pin` never moves a pin; `update` does. `pin --frozen` and `run --frozen` write no lockfile and no object (only, where the store can be written, this machine's note for `store gc`, since 2026-10-17) and say whether every pin can be had |
+| Pinning | `lock.py`, `chartbook pin`, `chartbook update`, `chartbook store gc` | `chartbook.lock`: the commit, and a content hash for every asset, of every dependency. A folder is pinned from a snapshot, a repository from a clean copy. `pin` never moves a pin; `update` does. `pin --check` and `run --frozen` write no lockfile and no object and say whether every pin can be had; `run --frozen` leaves, where the store can be written, this machine's note for `store gc` (since 2026-10-17), and `pin --check` writes nothing (since it replaced `pin --frozen`, which left the note too, after 0.5.1) |
 | Loading a dataframe through a catalog | `data.py` | `data.load(pipeline=…, dataframe=…)`. The older, two-argument form. It enters the resolution chain at the catalog and does not read `[dependencies]` |
 | Scratch directory | `data.scratch()` | `<pipeline>/_data/_scratch/` |
 | Freshness lines on pages | `writers/sphinx.py`, `chartbook-freshness.js` | "Data updated 2 days ago", computed in the browser |
@@ -416,7 +420,7 @@ Wrote chartbook.lock.
 | What | Where |
 |---|---|
 | Reading and writing `chartbook.lock`; `pin()` and `update()`; what `gc` keeps | `chartbook/lock.py` |
-| The lockfile's JSON Schema | `chartbook/schemas/chartbook/lock/v1.json` |
+| The lockfile's JSON Schema | `chartbook/schemas/chartbook/lock/v2.json` (`v1.json`, before 2026-11-16) |
 | Which lockfiles name the store's objects | `chartbook/store.py`: `add_root()`, `roots()`, `remove_root()` |
 | Every asset a pipeline declares with a `path`, from its raw manifest | `chartbook/resolve.py`, `declared_files()` |
 | `chartbook pin`, `chartbook update`, `chartbook store gc` | `chartbook/cli.py` |
@@ -1660,7 +1664,7 @@ machine that may only read it build.
 | What | Where |
 |---|---|
 | `verify()`: can the pipeline be built from its lockfile alone, nothing written | `chartbook/lock.py`, `FrozenReport`, `FrozenProblem` |
-| `chartbook pin --frozen`, `chartbook run --frozen` | `chartbook/cli.py`, `chartbook/run.py` (`frozen=`, `on_verify=`) |
+| `chartbook pin --check`, `chartbook run --frozen` | `chartbook/cli.py` (`_run_check`), `chartbook/run.py` (`frozen=`, `on_verify=`) |
 | A read-only store does not fail `pin` | `chartbook/lock.py`, `_sync()`, `PinReport.unrooted` |
 | Labels travel with snapshots, so `gc` on another machine knows them | `chartbook/snapshot.py`, `Snapshot.labels`, `labels_of()`, `_labels_in()` |
 | The tests | `tests/test_lock.py` (`TestFrozen`), `tests/test_run.py` (`TestFrozen`), `tests/test_snapshot.py` |
@@ -2129,8 +2133,9 @@ panel; its dependencies' pins are in the pipeline manifest section already.
 The contributing guide ({doc}`../contributing`) has setup and style. These are the things that
 are easy to miss:
 
-- **Run tests with `hatch test`**, not `pytest` directly. `hatch test --all` runs six
-  environments (Python 3.10 to 3.13, and Sphinx 7 and 8 on 3.13), and all six must pass.
+- **Run the matrix with `hatch test --all --parallel`** (`uv run doit test_all`): six
+  environments (Python 3.10 to 3.13, and Sphinx 7 and 8 on 3.13), and all six must pass. One
+  environment, quickly: `uv run pytest -q -n 8`.
 - **Build the docs with `hatch run docs:build`.** One warning is expected, about a plotly MIME
   type in `gallery.ipynb`. Any other warning is yours.
 - **A new module needs a line in `docs_src/reference/api.md`**, or the docs build warns.

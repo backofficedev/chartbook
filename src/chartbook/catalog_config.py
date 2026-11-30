@@ -1,8 +1,9 @@
 """Migration of working-folder catalogs to store catalogs."""
 from pathlib import Path
 import shutil
-import tomli
 import tomli_w
+
+from chartbook import tomlfile
 
 
 def migrate(path=None):
@@ -17,21 +18,27 @@ def migrate(path=None):
     target = source.with_name("catalog.toml")
     if target.exists():
         raise ValueError(f"{target} already exists; migration did not change it")
-    with source.open("rb") as stream:
-        raw = tomli.load(stream)
-    if raw.get("project", {}).get("type") != "catalog" and "pipelines" not in raw:
+    raw = tomlfile.read(source)
+    project = raw.get("project")
+    if project is not None and not isinstance(project, dict):
+        raise ValueError(f"{source}: [project] must be a table")
+    if (project or {}).get("type") != "catalog" and "pipelines" not in raw:
         raise ValueError(f"{source} is not a catalog")
     # Discover before writing: a failure never leaves a half-migrated catalog.
     entries = _catalog_entries(raw, source.parent, str(source))
-    all_entries = raw.get("pipelines", {})
+    all_entries = raw.get("pipelines")
+    if all_entries is not None and not isinstance(all_entries, dict):
+        raise ValueError(f"{source}: [pipelines] must be a table")
+    all_entries = all_entries or {}
     # Disabled entries were omitted from ordinary member discovery. Discover
     # their identities too, so hiding a legacy alias still hides its snapshot.
     import copy
     discovery = copy.deepcopy(raw)
-    discovery.get("pipelines", {}).pop("disabled", None)
-    for entry in discovery.get("pipelines", {}).values():
-        if isinstance(entry, dict):
-            entry.pop("disabled", None)
+    if isinstance(discovery.get("pipelines"), dict):
+        discovery["pipelines"].pop("disabled", None)
+        for entry in discovery["pipelines"].values():
+            if isinstance(entry, dict):
+                entry.pop("disabled", None)
     discovered = _catalog_entries(discovery, source.parent, str(source))
     stores = Stores.configured(catalog=target)
     found, _ = readable_snapshots(stores)
@@ -76,12 +83,16 @@ def migrate(path=None):
     except BaseException:
         target.unlink(missing_ok=True)
         raise
-    from chartbook.config import read_global_settings, write_global_settings
+    from chartbook.config import get_global_settings_path, read_global_settings, write_global_settings
     settings = read_global_settings()
     configured = settings.get("catalog", {}).get("path")
-    if isinstance(configured, str) and Path(configured).expanduser().resolve() == source.resolve():
-        settings["catalog"]["path"] = str(target.resolve())
-        write_global_settings(settings)
+    if isinstance(configured, str):
+        configured_path = Path(configured).expanduser()
+        if not configured_path.is_absolute():
+            configured_path = get_global_settings_path().parent / configured_path
+        if configured_path.resolve() == source.resolve():
+            settings["catalog"]["path"] = str(target.resolve())
+            write_global_settings(settings)
     source.unlink()
     return target, missing
 
@@ -97,7 +108,7 @@ def edit_store(name, spec=None, catalog=None):
     if path.name != "catalog.toml":
         raise ValueError(f"{path} is not catalog.toml; run `chartbook catalog migrate` for an old catalog")
     path.parent.mkdir(parents=True, exist_ok=True)
-    doc = tomlkit.parse(path.read_text(encoding="utf-8")) if path.exists() else tomlkit.document()
+    doc = tomlkit.parse(tomlfile.read_text(path)) if path.exists() else tomlkit.document()
     tables = doc.setdefault("stores", tomlkit.table())
     from collections.abc import MutableMapping
     if not isinstance(tables, MutableMapping):
@@ -112,26 +123,81 @@ def edit_store(name, spec=None, catalog=None):
         tables[name] = spec
     # Validate before replacement, including canonical duplicates and URLs.
     import tempfile
+    from chartbook.store import StoreNotAvailableError
     with tempfile.NamedTemporaryFile(mode="w", suffix=".toml", dir=path.parent, delete=False, encoding="utf-8", newline="\n") as stream:
         staged = Path(stream.name)
         stream.write(tomlkit.dumps(doc))
     try:
-        Stores.configured(staged)
-        staged.replace(path)
+        try:
+            Stores.configured(staged, named=path, ignore_env=True)
+        except StoreNotAvailableError:
+            # A removal is not stopped because another store, of the catalog or of the settings, is not available:
+            # each is taken out or put right in its turn, as its line says
+            if spec is not None:
+                raise
+        from chartbook.replacing import replace_when_let
+        replace_when_let(staged, path)
     finally:
         staged.unlink(missing_ok=True)
     return path
 
 
-def route(pipeline, names, catalog):
-    """Set one pipeline's write destinations, preserving comments."""
+def _routed(pipeline, names, catalog):
+    """A catalog's text with one pipeline's write destinations set, its comments kept: the file, and the text to write. Nothing is written.
+
+    :raises OSError: If the catalog cannot be read.
+    :raises ValueError: If it is not UTF-8 text (a byte-order mark at its
+        start is read past), is not TOML that can be edited, or has no
+        ``[stores]`` table; the message names the file.
+    """
     import tomlkit
+    from tomlkit.exceptions import TOMLKitError
     path = Path(catalog)
-    doc = tomlkit.parse(path.read_text(encoding="utf-8"))
-    for name, table in doc["stores"].items():
+    try:
+        doc = tomlkit.parse(tomlfile.read_text(path))
+    except TOMLKitError as error:
+        raise ValueError(f"{path} is not TOML that can be edited: {error}.") from None
+    stores = doc.get("stores")
+    if not isinstance(stores, dict):
+        raise ValueError(f"{path} has no [stores] table")
+    for name, table in stores.items():
         pipelines = [p for p in table.get("pipelines", []) if p != pipeline]
         if name in names:
             pipelines.append(pipeline)
         if pipelines or "pipelines" in table:
             table["pipelines"] = pipelines
-    path.write_text(tomlkit.dumps(doc), encoding="utf-8", newline="\n")
+    return path, tomlkit.dumps(doc)
+
+
+def check_route(pipeline, names, catalog):
+    """Find out that :func:`route` can be done, and do none of it: the catalog is read, edited in memory, and seen to be one this user can write.
+
+    For a command that routes last, after work that is not undone
+    (`chartbook store move` copies, and then clears the store a pipeline
+    came from): a catalog that cannot be rewritten is said before any of
+    that work.
+
+    :raises OSError: If the catalog cannot be read.
+    :raises ValueError: As :func:`route` raises, or if the file, or its
+        folder (the new text is written beside it and moved over it),
+        cannot be written.
+    """
+    import os
+    path, _ = _routed(pipeline, names, catalog)
+    for place in (path, path.parent):
+        if not os.access(place, os.W_OK):
+            raise ValueError(f"{path} cannot be rewritten: {place} is read-only for you.")
+
+
+def route(pipeline, names, catalog):
+    """Set one pipeline's write destinations, preserving comments."""
+    import tempfile
+    from chartbook.replacing import replace_when_let
+    path, text = _routed(pipeline, names, catalog)
+    with tempfile.NamedTemporaryFile(mode="w", suffix=".toml", dir=path.parent, delete=False, encoding="utf-8", newline="\n") as stream:
+        staged = Path(stream.name)
+        stream.write(text)
+    try:
+        replace_when_let(staged, path)
+    finally:
+        staged.unlink(missing_ok=True)

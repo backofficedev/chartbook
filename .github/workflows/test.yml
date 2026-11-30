@@ -1,6 +1,20 @@
 name: Tests
 
-on: [push, pull_request]
+# Every job here runs on a standard GitHub-hosted runner (ubuntu-latest, windows-latest), which costs
+# nothing for a public repository. A larger runner (a label with a core count or "large" in it) is
+# billed even for a public one: do not use one.
+#
+# A pull request is tested once (by its pull_request event), main on every push to it, and a run can be
+# started by hand. A newer push to a pull request cancels the run of the one before it.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: tests-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   test:
@@ -27,7 +41,7 @@ jobs:
     - name: Set up uv and Python ${{ matrix.python-version }}
       uses: astral-sh/setup-uv@v6
       with:
-        version: "0.6.6"
+        version: "0.13.6"
         python-version: ${{ matrix.python-version }}
         enable-cache: true
 
@@ -36,8 +50,11 @@ jobs:
     - name: Install the project and its dev group
       run: uv sync --locked
 
+    # On every processor the runner has (pytest-xdist, in the dev group): in
+    # one process the suite is an hour or two of tests. `logical`, as hatch
+    # passes it: `auto` counts cores, which is half of them on a hosted runner
     - name: Run tests
-      run: uv run pytest -v -rfE
+      run: uv run pytest -n logical -v -rfE
 
   # The oldest polars and DuckDB pyproject.toml takes: polars 1 reads a folder
   # of files unlike polars 2, and DuckDB 1.5 fetches unlike 2.0, in ways the
@@ -51,7 +68,7 @@ jobs:
     - name: Set up uv and Python 3.12
       uses: astral-sh/setup-uv@v6
       with:
-        version: "0.6.6"
+        version: "0.13.6"
         python-version: "3.12"
         enable-cache: true
 
@@ -59,4 +76,49 @@ jobs:
       run: uv sync --locked
 
     - name: Run tests on polars 1.33 and DuckDB 1.5
-      run: uv run --with "polars==1.33.1" --with "duckdb==1.5.6" pytest -rfE
+      run: uv run --with "polars==1.33.1" --with "duckdb==1.5.6" pytest -n logical -rfE
+
+  # The React shell (web/), as a release builds it: hatch_build.py runs `npm ci` and `npm run build`
+  # (a type check, then Vite) into the sdist, and a wheel is built from the sdist without npm. The
+  # tests above need none of it: an editable install skips the hook, and they give the writer a
+  # stand-in shell (tests/test_writer_react.py).
+  shell:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    - name: Set up Node
+      uses: actions/setup-node@v4
+      with:
+        node-version: "24"
+        cache: npm
+        cache-dependency-path: web/package-lock.json
+
+    - name: Set up uv and Python 3.13
+      uses: astral-sh/setup-uv@v6
+      with:
+        version: "0.13.6"
+        python-version: "3.13"
+        enable-cache: true
+
+    - name: The shell's own tests
+      working-directory: web
+      run: |
+        npm ci
+        npm test
+
+    - name: Build an sdist, and a wheel from it
+      run: uv build --out-dir _shell_check
+
+    - name: The wheel carries the shell, once
+      run: |
+        uv run --no-project python - <<'PY'
+        import glob, zipfile
+        names = zipfile.ZipFile(glob.glob("_shell_check/*.whl")[0]).namelist()
+        shell = [n for n in names if n.startswith("chartbook/web/")]
+        for needed in ("index.html", "vendor/myst.js", "vendor/plotly.min.js"):
+            assert f"chartbook/web/{needed}" in shell, needed
+        assert len(shell) == len(set(shell))
+        print(len(shell), "files of the shell in the wheel")
+        PY

@@ -19,6 +19,7 @@ import pytest
 from chartbook.build_docs import generate_docs
 from chartbook.manifest import get_pipeline_ids, get_pipeline_manifest, load_manifest
 from tests.fixtures import remove_tree
+from tests.snapshot_lines import INCREMENT, said_made
 
 # Path to mock data fixtures for example projects
 MOCK_DATA_DIR = Path(__file__).parent / "fixtures" / "mock_fred_data"
@@ -359,14 +360,18 @@ class TestExampleProjects:
         assert (example_path / "docs" / "index.html").exists()
 
     @staticmethod
-    def _snapshot(pipeline_path: Path, env: dict):
+    def _snapshot(pipeline_path: Path, env: dict, as_is: bool = False):
         """Declare a pipeline's build ready, as its owner would.
+
+        :param as_is: For files that `doit` built by hand, or that were
+            written by hand: `chartbook snapshot` holds what is on disk
+            against the last `chartbook run`, and these are no run's.
 
         A snapshot needs everything in the pipeline's folder to be committed,
         so this fails if the example has been edited and not committed.
         """
         result = subprocess.run(
-            ["chartbook", "snapshot"],
+            ["chartbook", "snapshot", *(["--as-is"] if as_is else [])],
             cwd=pipeline_path,
             capture_output=True,
             text=True,
@@ -403,7 +408,7 @@ class TestExampleProjects:
                 env=env, encoding="utf-8", errors="replace"
             )
             assert result.returncode == 0, f"yield_curve doit failed: {result.stderr}"
-        self._snapshot(yield_curve_path, env)
+        self._snapshot(yield_curve_path, env, as_is=True)
 
         self._clean_example_dirs(example_path)
         result = subprocess.run(
@@ -423,7 +428,7 @@ class TestExampleProjects:
         This is the "Done when" of step 3 in docs_src/design/overview.md: it
         builds with no catalog configured, its model's index record names
         the exact bytes it was trained on, and editing the upstream's data
-        does not change what it reads until `chartbook update`.
+        does not change what it reads until `chartbook pin --update`.
 
         And of the snapshot model of step 4: what it pins is the build
         yield_curve's owner declared ready. A rebuild of yield_curve is not
@@ -469,16 +474,17 @@ class TestExampleProjects:
             # has not declared the new data ready. Not even an update moves.
             pin = run("chartbook", "pin")
             assert "changed upstream" not in pin.stdout, pin.stdout + pin.stderr
-            assert "chartbook.lock is unchanged." in run("chartbook", "update").stdout
+            assert "chartbook.lock is unchanged." in run("chartbook", "pin", "--update").stdout
 
             # Its owner makes a snapshot. Now this pipeline is told, and stays put.
-            assert "Snapshot made." in self._snapshot(yield_curve_path, env).stdout
+            # One table of it was rewritten and the rest is as it was: kept as an increment
+            assert said_made(self._snapshot(yield_curve_path, env, as_is=True).stdout, INCREMENT)
             pin = run("chartbook", "pin")
             assert "changed upstream" in pin.stdout, pin.stdout + pin.stderr
             assert Path(run("chartbook", "path", "yield_curve:fed_yield_curve").stdout.strip()) == pinned_path
 
-            # Until `chartbook update`
-            update = run("chartbook", "update")
+            # Until `chartbook pin --update`
+            update = run("chartbook", "pin", "--update")
             assert update.returncode == 0, update.stdout + update.stderr
             moved = Path(run("chartbook", "path", "yield_curve:fed_yield_curve").stdout.strip())
             assert moved != pinned_path
@@ -515,7 +521,12 @@ class TestExampleProjects:
             env=env, encoding="utf-8", errors="replace"
         )
         assert built.returncode == 0, f"run failed: {built.stderr}\n{built.stdout}"
-        assert built.stdout.rstrip().endswith("Ran build in 1 pipeline(s).")
+        # A run builds, and ends by naming the command that makes a snapshot: it makes none itself
+        said = built.stdout.rstrip().splitlines()
+        # What the build printed last may end in a colour's reset, before the run's own line
+        assert said[-3].endswith("Ran build in 1 pipeline(s).") and said[-2].endswith(": built.")
+        assert said[-1] == "  For other pipelines and the catalog: commit, then `chartbook snapshot`."
+        assert not (tmp_path / "store").exists()
         self._snapshot(yield_curve_path, env)
 
         self._clean_example_dirs(example_path)
@@ -538,7 +549,13 @@ class TestExampleProjects:
             assert pinning in said and itself in said, said
             assert said.index(pinning) < said.index(itself)
             assert "backofficedev/yield_curve: build" not in said
-            assert said.rstrip().endswith("Ran build in 1 pipeline(s).")
+            # It ends as every run does: built, and what makes a snapshot of it. It makes none
+            last = said.rstrip().splitlines()[-3:]
+            assert last[0].endswith("Ran build in 1 pipeline(s).")
+            assert last[1:] == [
+                "backofficedev/rate_forecast: built.",
+                "  For other pipelines and the catalog: commit, then `chartbook snapshot`.",
+            ]
 
             assert (yield_curve_path / "docs" / "index.html").exists()
             assert lockfile.exists()
@@ -602,8 +619,8 @@ class TestExampleProjects:
         try:
             snapshot_env = self._get_env_with_pythonpath()
             snapshot_env["CHARTBOOK_STORE"] = str(tmp_path / "store")
-            self._snapshot(fred_charts_path, snapshot_env)
-            self._snapshot(rate_forecast_path, snapshot_env)
+            self._snapshot(fred_charts_path, snapshot_env, as_is=True)
+            self._snapshot(rate_forecast_path, snapshot_env, as_is=True)
 
             # Now render the catalog's site
             result = subprocess.run(

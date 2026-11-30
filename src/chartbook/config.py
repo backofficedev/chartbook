@@ -23,9 +23,10 @@ keeps their own choices for everything else::
     └── git/                 # clones of git dependencies
 
 ``[store] url`` says where the store is: a folder (a bare path or
-``file:///``), an S3 bucket (``s3://bucket/prefix``, with
-``pip install chartbook[s3]``), or another kind of store a plugin provides,
-by its scheme. ``CHARTBOOK_STORE`` overrides it. ``[git] path`` and
+``file:///``), or another kind of store a plugin provides, by its scheme
+(a store in an S3 bucket, ``s3://bucket/prefix``, is not opened by this
+version: :class:`chartbook.store.StoreNotAvailableError`).
+``CHARTBOOK_STORE`` overrides it. ``[git] path`` and
 ``CHARTBOOK_GIT_CACHE`` do the same for the git cache, ``[cache] path`` and
 ``CHARTBOOK_CACHE`` for the cache of a remote store; ``[catalog] path``
 names the default catalog. Which store a machine uses is never a fact
@@ -42,6 +43,8 @@ from typing import Optional
 
 import tomli
 import tomli_w
+
+from chartbook import tomlfile
 
 from chartbook.replacing import replace_when_let
 
@@ -81,7 +84,7 @@ def get_global_config_dir() -> Path:
 def get_global_catalog_path() -> Path:
     """Return the path to the default global catalog.
 
-    :returns: ``~/.chartbook/chartbook.toml``
+    :returns: ``~/.chartbook/catalog.toml``
     :rtype: Path
     """
     return get_global_config_dir() / "catalog.toml"
@@ -248,6 +251,8 @@ def _normalized(settings: dict, origin: Path) -> dict:
             # As the store, the git cache and the cache are: relative to the
             # settings file, not to wherever the command happens to be run
             catalog["path"] = str(_absolute_if_folder(path.strip(), origin))
+        else:
+            catalog["path"] = ""
     resolve = result.get("resolve")
     if resolve is not None and "default_host" in resolve:
         host = resolve["default_host"]
@@ -321,8 +326,7 @@ def _read_toml(path: Path, what: str, required: bool = False) -> dict:
             raise ValueError(f"{path}, named as {what}, is not a file.")
         return {}
     try:
-        with open(path, "rb") as f:
-            return tomli.load(f)
+        return tomlfile.read(path)
     except tomli.TOMLDecodeError as error:
         raise ValueError(f"{path}, {what}, is not valid TOML: {error}.") from None
     except OSError as error:
@@ -349,11 +353,18 @@ def get_default_catalog_path() -> Optional[Path]:
 
     # Fall back to the global catalog if it exists
     global_catalog = get_global_catalog_path()
-    if global_catalog.is_file():
-        return global_catalog
+    try:
+        if global_catalog.is_file():
+            return global_catalog
+    except PermissionError:
+        return None
 
     legacy = get_global_config_dir() / "chartbook.toml"
-    if legacy.is_file():
+    try:
+        is_legacy = legacy.is_file()
+    except PermissionError:
+        is_legacy = False
+    if is_legacy:
         raise ValueError(f"{legacy} is an old catalog. Run `chartbook catalog migrate`.")
     return None
 
@@ -373,8 +384,9 @@ def get_store_url() -> str:
     4. ``~/.chartbook/store``.
 
     A bare path is a folder. ``file://`` is a folder too. ``s3://`` is a
-    bucket, with ``pip install chartbook[s3]``; another scheme names a kind
-    of store a plugin provides. ``[store] path`` is still read, as a
+    bucket, which this version does not open
+    (:class:`chartbook.store.StoreNotAvailableError`); another scheme names
+    a kind of store a plugin provides. ``[store] path`` is still read, as a
     folder, with a warning. A
     relative folder in a settings file is relative to that file's folder.
 
@@ -457,7 +469,7 @@ _ADDRESS = r"^\s*(?:(?:[A-Za-z][A-Za-z0-9+.-]*:)?//|\\\\)"
 #: it, so that a message quoting an address and then an ``'@'`` keeps its
 #: words. Two backslashes (four, quoted) only where a path begins: those after
 #: ``C:`` begin none
-_ADDRESS_IN_TEXT = r"((?:[A-Za-z][A-Za-z0-9+.-]*:)?//|(?<![^\s'\"(=])\\\\(?:\\\\)?)[^\s'\"<>]*?@"
+_ADDRESS_IN_TEXT = r"((?:[A-Za-z][A-Za-z0-9+.-]*:)?//|(?<![^\s'\"(=])\\\\(?:\\\\)?)[^\s'\"<>]*@"
 
 
 def store_kind(url: str) -> str:
@@ -1075,7 +1087,7 @@ def get_default_host() -> str:
 
 def _is_folder(host: str) -> bool:
     """Whether a default host is a folder of repositories: an absolute or explicitly relative path, on any system."""
-    return bool(re.match(r"^(/|\\\\|\./|\.\./|\.$|\.\.$|~|[A-Za-z]:[\\/])", host))
+    return bool(re.match(r"^(/|\\\\|\.[\\/]|\.\.[\\/]|\.$|\.\.$|~|[A-Za-z]:[\\/])", host))
 
 
 def clone_url_for(pipeline_id: str, host: Optional[str] = None) -> Optional[str]:
@@ -1191,29 +1203,48 @@ def set_default_catalog_path(catalog_path: Path) -> None:
         raise FileNotFoundError(f"File not found: {catalog_path}")
 
     # Validate that it is a catalog-type manifest
-    from chartbook.manifest import V1FormatError, detect_v1_format, resolve_project_type
+    from chartbook.manifest import V1FormatError, detect_v1_format, require_chartbook, resolve_project_type
 
-    with open(catalog_path, "rb") as f:
-        manifest = tomli.load(f)
+    manifest = tomlfile.read(catalog_path)
 
     if detect_v1_format(manifest):
         raise V1FormatError(catalog_path)
 
-    config_type = resolve_project_type(manifest, source=str(catalog_path))
+    if catalog_path.name == "catalog.toml":
+        project = manifest.get("project")
+        if project is not None and not isinstance(project, dict):
+            raise ValueError(
+                f"{catalog_path}: [project] must be a table, got {type(project).__name__}."
+            )
+        require_chartbook(manifest, source=str(catalog_path))
+        explicit_type = project.get("type") if isinstance(project, dict) else None
+        if explicit_type not in (None, "catalog"):
+            raise ValueError(
+                f"Expected a catalog-type manifest in {catalog_path}, but found type={explicit_type!r}. "
+                f"The config command requires a catalog project, not a pipeline."
+            )
+        config_type = "catalog"
+    else:
+        config_type = resolve_project_type(manifest, source=str(catalog_path))
+        if config_type == "catalog":
+            raise ValueError(
+                f"{catalog_path} is an old catalog. Run 'chartbook catalog migrate'."
+            )
     if config_type != "catalog":
         raise ValueError(
-            f"Expected a catalog-type chartbook.toml, but found type={config_type!r}. "
+            f"Expected a catalog-type catalog.toml, but found type={config_type!r}. "
             f"The config command requires a catalog project, not a pipeline."
         )
 
     settings = read_global_settings()
-    settings.setdefault("catalog", {})
+    if not isinstance(settings.get("catalog"), dict):
+        settings["catalog"] = {}
     settings["catalog"]["path"] = str(catalog_path)
     write_global_settings(settings)
 
 
 def create_global_catalog(title: str = "My Catalog", author: str = "") -> Path:
-    """Create a minimal global catalog at ``~/.chartbook/chartbook.toml``.
+    """Create a minimal global catalog at ``~/.chartbook/catalog.toml``, over the store this machine uses.
 
     Also creates the ``~/.chartbook/artifacts/`` directory.
 
@@ -1221,9 +1252,9 @@ def create_global_catalog(title: str = "My Catalog", author: str = "") -> Path:
     :type title: str
     :param author: Author name for the catalog.
     :type author: str
-    :returns: Path to the created ``chartbook.toml``.
+    :returns: Path to the created ``catalog.toml``.
     :rtype: Path
-    :raises FileExistsError: If ``~/.chartbook/chartbook.toml`` already exists.
+    :raises FileExistsError: If ``~/.chartbook/catalog.toml`` already exists.
     """
     config_dir = get_global_config_dir()
     config_dir.mkdir(parents=True, exist_ok=True)
@@ -1233,16 +1264,55 @@ def create_global_catalog(title: str = "My Catalog", author: str = "") -> Path:
     if catalog_path.is_file():
         raise FileExistsError(f"Global catalog already exists: {catalog_path}")
 
+    url = get_store_url()
+    if store_kind(url) == "s3":
+        # Refused before a catalog is written that every later command would refuse
+        from chartbook.store import store_for_url
+
+        store_for_url(url)
     catalog = {
         "project": {
             "type": "catalog",
             "name": title,
             "maintainer": author,
         },
-        "stores": {"default": {"url": get_store_url()}},
+        "stores": {"default": {"url": url}},
     }
 
-    with open(catalog_path, "wb") as f:
-        tomli_w.dump(catalog, f)
+    # "x": two processes making it at once make one; the second gets
+    # FileExistsError and reads the first's. Written in one call, whole
+    written = tomli_w.dumps(catalog).encode("utf-8")
+    try:
+        with open(catalog_path, "xb") as f:
+            f.write(written)
+    except FileExistsError:
+        raise FileExistsError(f"Global catalog already exists: {catalog_path}") from None
 
     return catalog_path
+
+
+def make_default_catalog() -> tuple[Path, bool]:
+    """The catalog this machine uses, made over its store if there is none yet.
+
+    By default a store and a catalog are one unit: the first command that
+    needs the catalog makes ``~/.chartbook/catalog.toml``, listing the
+    store :func:`get_store_url` names and nothing else, so that
+    ``chartbook catalog build`` shows every snapshot made here. Nothing is
+    made when the settings name a catalog, or one is there already.
+
+    :returns: The catalog's path, and whether this call made it.
+    :raises ValueError: If the settings are faulty, or ``~/.chartbook``
+        holds a catalog of ChartBook 0.3 (``chartbook catalog migrate``).
+    """
+    found = get_default_catalog_path()
+    if found is not None:
+        return found, False
+    try:
+        return create_global_catalog(), True
+    except FileExistsError:  # another process made it first
+        return get_global_catalog_path(), False
+
+
+def said_catalog_made(path: Path) -> str:
+    """The one line that says a catalog was made for you, and over which store."""
+    return f"Made {path}: a catalog over your store at {shown_store_url(get_store_url())}."

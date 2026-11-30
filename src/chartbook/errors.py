@@ -150,22 +150,32 @@ class ProjectRootNotFoundError(Exception):
         )
 
 
-class CatalogNotConfiguredError(Exception):
-    """Raised when no catalog path is configured and none was provided.
+class EnvFileError(ValueError):
+    """Raised when a value is asked of a ``.env`` file that could not be read.
 
-    This exception is raised by data loading functions when no catalog_path
-    argument is given and no default catalog is set in ~/.chartbook/settings.toml.
+    ``chartbook.env`` reads the project's ``.env`` when it is imported, and
+    a file that is not UTF-8 text is no reason to stop a command that asks
+    it for nothing. So the failure is kept, and said here, where a value
+    is first asked for (``chartbook.env.get``).
 
     Attributes:
-        settings_path: Path to the settings file that should be configured.
+        path: The file, or None where python-decouple found it by itself
+            and did not say which it was.
+        reason: What reading it raised.
     """
 
-    def __init__(self, settings_path: Path):
-        self.settings_path = settings_path
-        super().__init__(
-            f"No catalog configured. Either pass catalog_path= to data.load() "
-            f"or run 'chartbook config' to set a default catalog in {settings_path}"
-        )
+    def __init__(self, path, reason: BaseException):
+        self.path = path
+        self.reason = reason
+        named = str(path) if path is not None else "A .env or settings.ini file above the working directory or the package"
+        if isinstance(reason, UnicodeError):
+            super().__init__(
+                f"{named} is not UTF-8 text ({reason}), so no value is read from it. Save it as UTF-8: in "
+                f"Windows PowerShell 5.1, `>` and `Out-File` write UTF-16, and `Set-Content -Encoding utf8` "
+                f"or an editor's \"Save with Encoding\" writes UTF-8."
+            )
+        else:
+            super().__init__(f"{named} cannot be read ({reason}), so no value is read from it.")
 
 
 class ManifestNotFoundError(FileNotFoundError):
@@ -311,9 +321,20 @@ class DependencyNotDeclaredError(LookupError):
         elif declared_as:
             lines.append(f"It is declared as {declared_as!r}: read it as {declared_as + rest!r} or {other + rest!r}.")
         else:
+            # What the lockfile pins or the store has a snapshot of is known with no declared key
+            in_the_store = any(declared_key is None and (name == key or name.rsplit("/", 1)[-1] == key) for name, declared_key in known.items())
+            lines += [""]
+            if in_the_store:
+                lines += [
+                    "To read from another pipeline, declare it. Your store has snapshots of this one:",
+                    "",
+                    f"    $ chartbook add {key}",
+                    "",
+                    "(`chartbook run`, typed at a terminal, offers to.) Or say by hand where it is, then pin it:",
+                ]
+            else:
+                lines += ["To read from another pipeline, say where it is, then pin it:"]
             lines += [
-                "",
-                "To read from another pipeline, say where it is, then pin it:",
                 "",
                 "    [dependencies]",
                 (f'    "{key}" = {{ id = "{key}" }}' if found_at and where is None else f'    "{key}" = {{ path = "{where}" }}'),
@@ -332,6 +353,12 @@ class AssetNotPinnedError(LookupError):
     working directory. So there has to be a pin, and its bytes have to be
     in the store. The message says which is missing and what to run.
 
+    An asset a lockfile does not hold (a chart, a notebook; a note or a
+    file not marked ``lock = true``, of a dependency pinned from a
+    snapshot) is read from the snapshot the lockfile's entry names, or
+    from your own snapshot of that pipeline at that commit; and this is
+    raised when neither has it.
+
     Attributes:
         asset: The asset's ID, as the lockfile would have it.
         reason: What is missing: ``"no_lockfile"``, ``"not_in_lockfile"``,
@@ -341,8 +368,11 @@ class AssetNotPinnedError(LookupError):
             would close a cycle of dependencies, or lead into one, so it
             was not written), ``"working"`` (a batch
             run does not read a working folder), ``"in_source"`` (a table
-            the pinned snapshot did not write out), or ``"no_pipeline"`` (a
-            batch run outside any pipeline, where nothing records a read).
+            the pinned snapshot did not write out), ``"no_pipeline"`` (a
+            batch run outside any pipeline, where nothing records a read), or
+            ``"differs"`` (the store does not have the pinned bytes, and a
+            build of yours of the pinned commit does not hold the same
+            rows: :mod:`chartbook.standins`).
     """
 
     def __init__(self, asset: str, reason: str, message: str):
@@ -527,7 +557,7 @@ class MissingSourceFilesError(Exception):
 class VersionNotFoundError(LookupError):
     """Raised when a reference names a version of an asset that cannot be found.
 
-    A version is made by a snapshot (``chartbook run --snapshot``) and is
+    A version is made by a snapshot (``chartbook snapshot``) and is
     named by the start of its content hash, ``model/x@7f3a9c2e41b0``, or by a
     label the manifest gives it, ``model/x@champion``.
 

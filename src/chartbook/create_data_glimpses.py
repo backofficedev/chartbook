@@ -60,8 +60,9 @@ class DeclaredDataframe:
             ending says it (:mod:`chartbook.formats`).
         read_options: Its ``read_options``, if the manifest gives them.
         files, listed, inside: For one read from the store, its files as
-            :class:`chartbook.resolve.FileLocation` has them: the store keeps
-            each file once, so they may sit in several snapshot folders, and
+            :class:`chartbook.resolve.FileLocation` has them: a store may
+            keep each file once (a bucket does, and a store that ChartBook
+            0.5 laid out), so they may sit in several snapshot folders, and
             *path* is then no folder to read.
     """
 
@@ -105,13 +106,13 @@ def find_declared_dataframes(manifest):
     declared = []
     if manifest["project"]["type"] == "catalog":
         from chartbook import snapshot
-        from chartbook.hubs import selected_snapshots
+        from chartbook.hubs import said_which, selected_snapshots
         from chartbook.refs import AssetRef
         from chartbook.resolve import _held_in
         stores = manifest["stores"]
         found, _ = snapshot.readable_snapshots(stores)
         for pipeline_id in manifest.get("store_pipelines", []):
-            candidates = selected_snapshots(found, pipeline_id, manifest.get("pipeline_notes", {}).get(pipeline_id, {}).get("repository"))
+            candidates = selected_snapshots(found, pipeline_id, **said_which(manifest.get("pipeline_notes", {}).get(pipeline_id)))
             if not candidates:
                 continue
             newest = max(candidates, key=lambda t: t.made_at)
@@ -210,8 +211,8 @@ def get_dataset_report(
         report["n_rows"] = row_count_df["count"][0]
 
         # Get null counts - skip for large files to avoid OOM
-        if not is_large_file:
-            null_count_exprs = [pl.col(col).null_count().alias(col) for col in schema]
+        if not is_large_file and len(schema) > 0:
+            null_count_exprs = [formats._this_column(col).null_count().alias(col) for col in schema]
             null_counts = lf.select(null_count_exprs).collect().to_dicts()[0]
         else:
             null_counts = {}
@@ -239,12 +240,15 @@ def get_dataset_report(
         report["sample_values"] = sample
 
         # Capture polars text representation of first 5 rows
-        output = StringIO()
-        with redirect_stdout(output):
-            sample_df.glimpse()
-        sample_text = output.getvalue()
-        # Fix row count in sample text to show actual total rows
-        report["sample_text"] = fix_glimpse_row_count(sample_text, report["n_rows"])
+        if sample_df.width > 0:
+            output = StringIO()
+            with redirect_stdout(output):
+                sample_df.glimpse()
+            sample_text = output.getvalue()
+            # Fix row count in sample text to show actual total rows
+            report["sample_text"] = fix_glimpse_row_count(sample_text, report["n_rows"])
+        else:
+            report["sample_text"] = f"Rows: {report['n_rows']}\nColumns: 0\n"
 
         # Numeric stats (only if requested)
         numeric_types = {
@@ -266,12 +270,13 @@ def get_dataset_report(
             # Only compute stats for small files - large files skip entirely to avoid OOM
             stats_exprs = []
             for c in numeric_cols:
+                expr = formats._this_column(c)
                 stats_exprs.extend(
                     [
-                        pl.col(c).min().alias(f"{c}_min"),
-                        pl.col(c).max().alias(f"{c}_max"),
-                        pl.col(c).mean().alias(f"{c}_mean"),
-                        pl.col(c).median().alias(f"{c}_median"),
+                        expr.min().alias(f"{c}_min"),
+                        expr.max().alias(f"{c}_max"),
+                        expr.mean().alias(f"{c}_mean"),
+                        expr.median().alias(f"{c}_median"),
                     ]
                 )
 
@@ -298,12 +303,15 @@ def get_dataset_report(
             # For small files, collect more data for better representation
             glimpse_df = lf.head(100).collect()
 
-        output = StringIO()
-        with redirect_stdout(output):
-            glimpse_df.glimpse(max_items_per_column=0)
-        glimpse_text = output.getvalue()
-        # Fix row count in glimpse to show actual total rows
-        report["glimpse"] = fix_glimpse_row_count(glimpse_text, report["n_rows"])
+        if glimpse_df.width > 0:
+            output = StringIO()
+            with redirect_stdout(output):
+                glimpse_df.glimpse(max_items_per_column=0)
+            glimpse_text = output.getvalue()
+            # Fix row count in glimpse to show actual total rows
+            report["glimpse"] = fix_glimpse_row_count(glimpse_text, report["n_rows"])
+        else:
+            report["glimpse"] = f"Rows: {report['n_rows']}\nColumns: 0\n"
 
     # A panic in polars is a BaseException: one dataframe's error, not the report's end
     except (Exception, pl.exceptions.PanicException) as e:

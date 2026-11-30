@@ -29,8 +29,8 @@ def validate_dataframe(df) -> "pd.DataFrame":
             schema = df.collect_schema() if isinstance(df, pl.LazyFrame) else df.schema
             df = df.with_columns(
                 [
-                    pl.col(name).cast(pl.String if dtype.base_type() in (pl.Categorical, pl.Enum) else pl.Float64)
-                    for name, dtype in schema.items()
+                    pl.nth(i).cast(pl.String if dtype.base_type() in (pl.Categorical, pl.Enum) else pl.Float64)
+                    for i, (_, dtype) in enumerate(schema.items())
                     if dtype.base_type() in (pl.Categorical, pl.Enum, pl.Decimal)
                 ]
             )
@@ -63,6 +63,13 @@ def validate_columns_exist(
         raise DataValidationError(
             column=None,
             message=f"Missing columns{ctx}: {missing}. Available columns: {list(df.columns)}",
+        )
+    duplicates = [col for col in dict.fromkeys(columns) if (df.columns == col).sum() > 1]
+    if duplicates:
+        ctx = f" for {context}" if context else ""
+        raise DataValidationError(
+            column=duplicates[0],
+            message=f"Duplicate columns{ctx}: {duplicates}. Column names must be unique.",
         )
 
 

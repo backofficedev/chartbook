@@ -67,11 +67,34 @@ def drive(tmp_path, monkeypatch):
     return work, machine, rates
 
 
-def _snapshot_again(rates: Path, value: float, made_at=None) -> snapshot.Snapshot:
+def _runner() -> CliRunner:
+    """A runner whose result keeps stderr apart from stdout, in click 8.1 as in 8.2 and later."""
+    try:
+        return CliRunner(mix_stderr=False)
+    except TypeError:  # click 8.2 and later keep them apart always
+        return CliRunner()
+
+
+def _with_a_build(project: Path) -> None:
+    """Give a pipeline a build script that leaves a file, as any shell runs it."""
+    manifest = project / "chartbook.toml"
+    manifest.write_text(
+        manifest.read_text(encoding="utf-8") + '\n[scripts]\nbuild = "echo built > built.txt"\n',
+        encoding="utf-8", newline="\n",
+    )
+
+
+def _snapshot_again(rates: Path, value: float, made_at=None, complete: bool = False) -> snapshot.Snapshot:
+    """Another snapshot of rates, at another value.
+
+    :param complete: Make it complete. Left to the store it is an increment
+        on the one before it, which `store gc` then keeps for it: a test
+        of that older one going asks for this.
+    """
     _rates(rates, value)
     (rates / "notes.txt").write_text(f"{value}\n", encoding="utf-8", newline="\n")
     _commit(rates, f"At {value}")
-    return snapshot.make(rates, made_at=made_at).snapshot
+    return snapshot.make(rates, made_at=made_at, complete=complete).snapshot
 
 
 def _object_file(taken: snapshot.Snapshot) -> Path:
@@ -151,15 +174,15 @@ class TestAFileThereBeforeAllOfItsBytes:
 
     def test_the_commands_say_it(self, half):
         forecast, first, second, held, whole = half
-        updated = CliRunner().invoke(main, ["update", "--project-dir", str(forecast)])
+        updated = CliRunner().invoke(main, ["pin", "--update", "--project-dir", str(forecast)])
         assert updated.exit_code == 1
         assert "not fully synced: acme/rates:treasury: nothing was moved" in updated.output
-        frozen = CliRunner().invoke(main, ["pin", "--frozen", "--project-dir", str(forecast)])
+        frozen = CliRunner().invoke(main, ["pin", "--check", "--project-dir", str(forecast)])
         assert frozen.exit_code == 0  # still pinned to the first snapshot, which is whole
         held.write_bytes(whole)
         lock.update(forecast)
         _cut(held, whole[:10])
-        frozen = CliRunner().invoke(main, ["pin", "--frozen", "--project-dir", str(forecast)])
+        frozen = CliRunner().invoke(main, ["pin", "--check", "--project-dir", str(forecast)])
         assert frozen.exit_code == 1 and "not fully synced yet" in frozen.output
 
 
@@ -181,7 +204,7 @@ class TestAFileThereBeforeAllOfItsBytes:
         _cut(held, whole[:10])
         (problem,) = lock.update(forecast).problems
         assert problem.status == "unsynced" and "nothing was moved" not in problem.detail
-        result = CliRunner().invoke(main, ["update", "--project-dir", str(forecast)])
+        result = CliRunner().invoke(main, ["pin", "--update", "--project-dir", str(forecast)])
         assert "acme/rates: 1 not fully synced\n" in result.output and "1 thing(s) could not be pinned" in result.output
 
 
@@ -278,7 +301,7 @@ class TestAnObjectNotThereYet:
         second = _snapshot_again(rates, 4.2)
         machine("b")
         default_store().delete(second.assets["treasury"]["content_hash"])  # not synced to B at all
-        result = CliRunner().invoke(main, ["update", "--project-dir", str(forecast)])
+        result = CliRunner().invoke(main, ["pin", "--update", "--project-dir", str(forecast)])
         assert result.exit_code == 1
         assert "lost: acme/rates:treasury: the snapshot at" in result.output
         assert "(None)" not in result.output
@@ -321,7 +344,7 @@ class TestASyncServicesCopies:
         project = _forecast(work / "a" / "forecast", {"acme/rates": {"commit": old.commit[:7]}})
         assert lock.pin(project).problems == []
         store = default_store()
-        (note,) = (store.root / "roots").glob("*.json")
+        (note,) = (store.root / "_chartbook" / "roots").glob("*.json")
         copy = note.with_name(f"{note.stem} (1).json")
         shutil.copy(note, copy)  # the service kept the other side as a copy
         stored = json.loads(note.read_text(encoding="utf-8"))
@@ -331,7 +354,7 @@ class TestASyncServicesCopies:
         assert old.made_at not in [taken.made_at for taken, _ in plan.snapshots_delete]
         assert [root.note for root in plan.elsewhere] == [copy.name] and plan.forget == [project / lock.LOCK_FILE]
         result = CliRunner().invoke(main, ["store", "gc", "--dry-run", "--forget-missing"])
-        assert f"(a sync service's copy of a note: what it recorded at its last pin is kept; note {store.root / 'roots' / copy.name})" in result.output
+        assert f"(a sync service's copy of a note: what it recorded at its last pin is kept; note {store.root / '_chartbook' / 'roots' / copy.name})" in result.output
 
     def test_a_copy_that_cannot_be_read_stops_gc_and_names_itself(self, drive):
         """Half a copy may be the only record of the other side's pins: nothing is removed until it is read or gone."""
@@ -342,10 +365,10 @@ class TestASyncServicesCopies:
         forecast = _forecast(work / "a" / "forecast", {"acme/rates": {}})
         lock.pin(forecast)
         store = default_store()
-        (note,) = (store.root / "roots").glob("*.json")
+        (note,) = (store.root / "_chartbook" / "roots").glob("*.json")
         copy = note.with_name(f"{note.stem} (1).json")
         copy.write_text('{"lock', encoding="utf-8", newline="\n")  # half a copy
-        with pytest.raises(StoreError, match=rf"remove roots/{re.escape(copy.name)} if it is a copy nobody needs"):
+        with pytest.raises(StoreError, match=rf"remove _chartbook/roots/{re.escape(copy.name)} if it is a copy nobody needs"):
             lock.plan_gc(store)
         result = CliRunner().invoke(main, ["store", "gc", "--dry-run"])
         assert result.exit_code == 1 and "Nothing was removed." in result.output
@@ -434,10 +457,10 @@ class TestOnePersonsTwoMachines:
         remove_tree(colleague)
         forecast = _forecast(work / "a" / "forecast", {"acme/rates": {"commit": mid.commit[:7]}})
         assert lock.pin(forecast).problems == []
-        (note,) = (store.root / "roots").glob("*.json")
+        (note,) = (store.root / "_chartbook" / "roots").glob("*.json")
         stored = json.loads(note.read_text(encoding="utf-8"))
         note.unlink()  # as an older ChartBook wrote it: named by the path alone
-        (store.root / "roots" / root_name(forecast / lock.LOCK_FILE)).write_text(
+        (store.root / "_chartbook" / "roots" / root_name(forecast / lock.LOCK_FILE)).write_text(
             json.dumps({"lockfile": stored["lockfile"], "hashes": stored["hashes"]}), encoding="utf-8", newline="\n"
         )
         _forecast(forecast, {"acme/rates": {"commit": old.commit[:7]}})  # git pull
@@ -461,10 +484,10 @@ class TestOnePersonsTwoMachines:
         _forecast(project, {"acme/rates": {"commit": old.commit[:7]}})
         assert lock.pin(project).problems == []
         store = default_store()
-        (note,) = (store.root / "roots").glob("*.json")
+        (note,) = (store.root / "_chartbook" / "roots").glob("*.json")
         stored = json.loads(note.read_text(encoding="utf-8"))
         note.unlink()  # B pinned with an older ChartBook
-        older = store.root / "roots" / root_name(project / lock.LOCK_FILE)
+        older = store.root / "_chartbook" / "roots" / root_name(project / lock.LOCK_FILE)
         older.write_text(json.dumps({"lockfile": stored["lockfile"], "hashes": stored["hashes"]}), encoding="utf-8", newline="\n")
         machine("a")
         (project / lock.LOCK_FILE).unlink()
@@ -475,7 +498,7 @@ class TestOnePersonsTwoMachines:
         plan = lock.plan_gc(store, forget_missing=True, recent_seconds=0, keep_days=0)
         assert old.made_at not in [taken.made_at for taken, _ in plan.snapshots_delete]
         result = CliRunner().invoke(main, ["store", "gc", "--dry-run"])
-        assert f"(noted under no machine name (before notes named their machine, or by a CI runner with none), so perhaps another machine's: what it recorded at its last pin is kept; the lockfile here at that path is read as well; note {store.root / 'roots' / older.name})" in result.output
+        assert f"(noted under no machine name (before notes named their machine, or by a CI runner with none), so perhaps another machine's: what it recorded at its last pin is kept; the lockfile here at that path is read as well; note {store.root / '_chartbook' / 'roots' / older.name})" in result.output
 
     def test_gc_says_whose_it_is(self, drive, monkeypatch):
         import socket
@@ -491,7 +514,7 @@ class TestOnePersonsTwoMachines:
         result = CliRunner().invoke(main, ["store", "gc", "--dry-run"])
         assert result.exit_code == 0
         assert f"{forecast / lock.LOCK_FILE}  (on another machine, machine-b.local: what it recorded at its last pin is kept;" in result.output
-        assert f"note {default_store().root / 'roots'}{os.sep}" in result.output
+        assert f"note {default_store().root / '_chartbook' / 'roots'}{os.sep}" in result.output
         monkeypatch.setattr(socket, "gethostname", lambda: "machine-b.local")  # a machine named as the other is
         result = CliRunner().invoke(main, ["store", "gc", "--dry-run"])
         assert "(noted by machine-b.local under another machine name than this one's now: " in result.output
@@ -572,33 +595,28 @@ class TestStoreInfo:
         assert result.exit_code == 0
         assert "\n  a folder, set by CHARTBOOK_STORE" in result.output
 
-    def test_a_bucket_on_a_machine_without_boto3_is_told_so_here(self, monkeypatch):
-        """Found by a reviewer: `store info` printed the bucket and exited 0, and the
-        `pip install chartbook[s3]` error came only at the first pin or read."""
+    def test_a_bucket_is_said_here_to_be_withdrawn_whether_its_library_is_installed_or_not(self, monkeypatch):
+        """A store in a bucket is withdrawn in ChartBook 0.6: `store info` says the store and the line, makes no client, and exits 1.
+
+        (Until 0.6 this is where a machine heard that boto3 was missing, or
+        that the bucket was a store it could use.)
+        """
         import sys
 
-        monkeypatch.setenv("CHARTBOOK_STORE", "s3://bkt/p")
-        monkeypatch.setitem(sys.modules, "boto3", None)
-        result = CliRunner().invoke(main, ["store", "info"])
-        assert result.exit_code == 1
-        assert "Store: s3://bkt/p" in result.output and "an S3 bucket, set by CHARTBOOK_STORE" in result.output
-        assert "needs boto3, which is not installed: pip install chartbook[s3]" in result.output
-        assert "Cache:" not in result.output and "Traceback" not in result.output
-
-    def test_a_bucket_with_its_library_is_a_store_the_machine_can_use(self, monkeypatch):
-        pytest.importorskip("botocore")
-        import sys
-
-        class FakeBoto3:
+        class NoClient:
             @staticmethod
             def client(service, **arguments):
-                return object()
+                raise AssertionError("a client was made for a store that is not opened")
 
         monkeypatch.setenv("CHARTBOOK_STORE", "s3://bkt/p")
-        monkeypatch.setitem(sys.modules, "boto3", FakeBoto3)
-        result = CliRunner().invoke(main, ["store", "info"])
-        assert result.exit_code == 0, result.output
-        assert "an S3 bucket, set by CHARTBOOK_STORE" in result.output and "Cache:" in result.output
+        for boto3 in (None, NoClient):
+            monkeypatch.setitem(sys.modules, "boto3", boto3)
+            result = CliRunner().invoke(main, ["store", "info"])
+            assert result.exit_code == 1
+            assert "Store: s3://bkt/p" in result.output and "an S3 bucket, set by CHARTBOOK_STORE" in result.output
+            assert "a store in a bucket is not available in ChartBook 0.6" in result.output.replace("\n", " ")
+            assert "Cache:" not in result.output and "Traceback" not in result.output and "pip install" not in result.output
+
 
     def test_a_kind_nothing_provides_is_said(self, monkeypatch):
         monkeypatch.setenv("CHARTBOOK_STORE", "gs://bkt/p")
@@ -660,12 +678,18 @@ class TestAPathDependencyOnAnotherMachine:
     def test_check_says_a_store_it_cannot_open(self, cloned, monkeypatch):
         from chartbook.check import check_dependencies
         from chartbook.manifest import load_manifest
+        from chartbook.store import StoreNotAvailableError
 
-        for url in ("s3://Bad_Bucket/x", "gs://bucket/x"):
-            monkeypatch.setenv("CHARTBOOK_STORE", url)
-            (problem,) = check_dependencies(load_manifest(cloned), cloned)
-            assert "the store cannot be opened" in problem.message
-            assert "does not have all that the lockfile pins" not in problem.message
+        # A bucket is withdrawn: the check stops on that line, rather than
+        # reporting the missing folder as a store that merely failed to open.
+        monkeypatch.setenv("CHARTBOOK_STORE", "s3://Bad_Bucket/x")
+        with pytest.raises(StoreNotAvailableError, match="not available"):
+            check_dependencies(load_manifest(cloned), cloned)
+
+        monkeypatch.setenv("CHARTBOOK_STORE", "gs://bucket/x")
+        (problem,) = check_dependencies(load_manifest(cloned), cloned)
+        assert "the store cannot be opened" in problem.message
+        assert "does not have all that the lockfile pins" not in problem.message
 
     def test_check_says_a_store_it_cannot_read(self, cloned):
         from chartbook.check import check_dependencies
@@ -810,16 +834,72 @@ class TestAMachineThatOnlyReads:
         store = default_store()
         lock.run_gc(lock.plan_gc(store, forget_missing=True, recent_seconds=0, keep_days=0), store)
 
-    def test_frozen_keeps_its_pins(self, reader):
+    def test_check_writes_no_note(self, reader):
+        """`pin --check` only checks: the note that keeps these pins from gc is left to `run --frozen` and reads."""
         work, machine, rates, old, project, clone = reader
-        result = CliRunner().invoke(main, ["pin", "--frozen", "--project-dir", str(clone)])
+        roots = default_store().root / "_chartbook" / "roots"
+        before = sorted(p.name for p in roots.iterdir())
+        result = CliRunner().invoke(main, ["pin", "--check", "--project-dir", str(clone)])
         assert result.exit_code == 0
+        assert "all in the store. Nothing written." in result.output
+        assert sorted(p.name for p in roots.iterdir()) == before
+
+    def test_check_writes_nothing_anywhere(self, reader):
+        """Not an object, not a note, and no name for this machine under its home."""
+        work, machine, rates, old, project, clone = reader
+
+        def listing() -> list:
+            return sorted(
+                (str(path.relative_to(work)), path.stat().st_size, path.stat().st_mtime_ns)
+                for path in work.rglob("*") if path.is_file()
+            )
+
+        before = listing()
+        result = CliRunner().invoke(main, ["pin", "--check", "--project-dir", str(clone)])
+        assert result.exit_code == 0 and listing() == before
+
+    @pytest.mark.parametrize("words", [["pin", "--frozen"], ["pin", "--check", "--frozen"]])
+    def test_the_old_name_is_refused_and_leaves_no_note(self, reader, words):
+        """`pin --frozen` was this check through 0.5.1, and also left the note. It is gone: `pin --check` checks, and `run --frozen` and a read leave the note."""
+        work, machine, rates, old, project, clone = reader
+        roots = default_store().root / "_chartbook" / "roots"
+        before = sorted(p.name for p in roots.iterdir())
+        result = CliRunner().invoke(main, [*words, "--project-dir", str(clone)])
+        assert result.exit_code == 2
+        assert "`chartbook pin --frozen` is gone. `chartbook pin --check` says whether everything pinned can be read here" in result.output
+        assert sorted(p.name for p in roots.iterdir()) == before
+
+    def test_the_old_name_is_not_in_help(self):
+        result = CliRunner().invoke(main, ["pin", "--help"])
+        options = [line.split()[0] for line in result.output.split("Options:", 1)[1].splitlines() if line.strip()]
+        assert result.exit_code == 0 and "--check" in options and "--frozen" not in options
+
+    def test_run_frozen_keeps_its_pins(self, reader):
+        """`run --frozen` builds from the lockfile, and is what leaves the note now that `pin --check` does not."""
+        work, machine, rates, old, project, clone = reader
+        _with_a_build(clone)
+        result = CliRunner().invoke(main, ["run", "--frozen", "--project-dir", str(clone)])
+        assert result.exit_code == 0, result.output
         assert "Nothing written but the store's note that this machine reads these pins." in result.output
-        again = CliRunner().invoke(main, ["pin", "--frozen", "--project-dir", str(clone)])
+        again = CliRunner().invoke(main, ["run", "--frozen", "--project-dir", str(clone)])
         assert "all in the store. Nothing written." in again.output  # the note names it all already
         self._a_moves_on_and_clears(machine, rates, project)
         machine("b")
         assert lock.verify(clone).problems == []
+
+    @pytest.mark.skipif(os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0), reason="chmod makes no folder read-only on Windows, nor for root")
+    def test_run_frozen_says_when_the_note_cannot_be_written_and_builds(self, reader):
+        work, machine, rates, old, project, clone = reader
+        _with_a_build(clone)
+        roots = default_store().root / "_chartbook" / "roots"
+        roots.chmod(0o555)  # a store this machine may only read
+        try:
+            result = _runner().invoke(main, ["run", "--frozen", "--project-dir", str(clone)])
+        finally:
+            roots.chmod(0o755)
+        assert result.exit_code == 0, result.output
+        assert "the store's note that this machine reads these pins could not be written" in result.stderr
+        assert (clone / "built.txt").is_file()
 
     def test_a_read_keeps_its_pins(self, reader, monkeypatch):
         work, machine, rates, old, project, clone = reader
@@ -828,18 +908,6 @@ class TestAMachineThatOnlyReads:
         self._a_moves_on_and_clears(machine, rates, project)
         machine("b")
         assert lock.verify(clone).problems == []
-
-    @pytest.mark.skipif(os.name == "nt", reason="chmod does not make a folder read-only on Windows")
-    def test_frozen_says_when_the_note_cannot_be_written(self, reader):
-        work, machine, rates, old, project, clone = reader
-        roots = default_store().root / "roots"
-        roots.chmod(0o555)  # a store this machine may only read
-        try:
-            result = CliRunner().invoke(main, ["pin", "--frozen", "--project-dir", str(clone)])
-        finally:
-            roots.chmod(0o755)
-        assert result.exit_code == 0
-        assert "the store's note that this machine reads these pins could not be written" in result.output
 
 
 class TestACloneThatKeptItsIdentity:
@@ -891,13 +959,13 @@ class TestACloneThatKeptItsIdentity:
         assert get_machine_id() == first
         forecast = _forecast(work / "a" / "forecast", {"acme/rates": {}})
         lock.pin(forecast)
-        (note,) = (default_store().root / "roots").glob("*.json")
+        (note,) = (default_store().root / "_chartbook" / "roots").glob("*.json")
         assert note.name == root_name(forecast / lock.LOCK_FILE, json.loads(note.read_text(encoding="utf-8"))["machine"])
 
 
 class TestTheStoreShrinks:
     @staticmethod
-    def _rates(rates: Path, value: float, when) -> snapshot.Snapshot:
+    def _rates(rates: Path, value: float, when, complete: bool = False) -> snapshot.Snapshot:
         import polars as pl
 
         pl.DataFrame({"d": ["2024-01-01"], "r": [value]}).write_parquet(rates / "_data" / "treasury.parquet")
@@ -908,7 +976,7 @@ class TestTheStoreShrinks:
         }}), encoding="utf-8", newline="\n")
         (rates / "notes.txt").write_text(f"{value}\n", encoding="utf-8", newline="\n")
         _commit(rates, f"At {value}")
-        return snapshot.make(rates, made_at=when).snapshot
+        return snapshot.make(rates, made_at=when, complete=complete).snapshot
 
     def test_an_asset_that_never_changes_keeps_no_old_snapshot(self, drive):
         work, machine, rates = drive
@@ -930,12 +998,14 @@ class TestTheStoreShrinks:
         from chartbook.store import root_name
 
         work, machine, rates = drive
+        # Each complete: which snapshot a note keeps is asked of ones that are each held for nothing else. (Left to
+        # the store, the second and the fourth are increments, and gc keeps the first and the third for them.)
         s1 = self._rates(rates, 1.0, "2020-01-01T00:00:00.000000Z")
-        s2 = self._rates(rates, 2.0, "2020-02-01T00:00:00.000000Z")
-        s3 = self._rates(rates, 3.0, "2020-03-01T00:00:00.000000Z")
-        self._rates(rates, 4.0, None)
+        s2 = self._rates(rates, 2.0, "2020-02-01T00:00:00.000000Z", complete=True)
+        s3 = self._rates(rates, 3.0, "2020-03-01T00:00:00.000000Z", complete=True)
+        self._rates(rates, 4.0, None, complete=True)
         store = default_store()
-        old_note = store.root / "roots" / root_name("/gone/chartbook.lock")
+        old_note = store.root / "_chartbook" / "roots" / root_name("/gone/chartbook.lock")
         old_note.parent.mkdir(parents=True, exist_ok=True)
         old_note.write_text(json.dumps({"lockfile": "/gone/chartbook.lock", "hashes": sorted(s2.asset_hashes())}), encoding="utf-8", newline="\n")
         plan = lock.plan_gc(store, recent_seconds=0, keep_days=0)
@@ -1070,7 +1140,7 @@ class TestWhatGcReadsAndPrints:
         machine("b")
         forecast = _forecast(work / "b" / "forecast", {"acme/rates": {}})
         lock.pin(forecast)
-        (note,) = (default_store().root / "roots").glob("*.json")
+        (note,) = (default_store().root / "_chartbook" / "roots").glob("*.json")
         stored = json.loads(note.read_text(encoding="utf-8"))
         note.write_text(json.dumps({**stored, "host": "evil\x1b[2J\nhost", "lockfile": stored["lockfile"] + "\x07"}), encoding="utf-8", newline="\n")
         machine("a")
@@ -1194,7 +1264,7 @@ class TestAReadersNote:
         shutil.copytree(project, clone)
         assert lock.verify(clone, note=True).problems == []
         (note,) = [r for r in default_store().roots() if r.lockfile == clone / lock.LOCK_FILE]
-        assert [made_at for _, made_at in note.snapshots] == ["2020-03-01T00:00:00.000000Z"]
+        assert [made_at for *_, made_at in note.snapshots] == ["2020-03-01T00:00:00.000000Z"]
         machine("a")
         plan = lock.plan_gc(default_store(), recent_seconds=0, keep_days=0)
         assert len(plan.snapshots_kept) == 1 and s1.made_at in [t.made_at for t, _ in plan.snapshots_delete]
@@ -1250,7 +1320,7 @@ class TestAReadersNote:
         data.load("acme/rates:treasury").collect()  # reads the first, notes it
         data.load("acme/rates:treasury").collect()  # reads the second: noted too
         (note,) = [r for r in default_store().roots() if r.lockfile == clone / lock.LOCK_FILE]
-        assert [made_at for _, made_at in note.snapshots] == ["2020-02-01T00:00:00.000000Z"]
+        assert [made_at for *_, made_at in note.snapshots] == ["2020-02-01T00:00:00.000000Z"]
 
     def test_a_read_never_fails_for_its_note(self, drive, monkeypatch):
         """A store of another make whose add_root takes the old arguments."""
@@ -1295,7 +1365,8 @@ class TestOneMachineWhoseHostNameMoves:
         project = _forecast(work / "a" / "forecast", {"acme/rates": {}})
         scratch = _forecast(work / "a" / "scratch", {"acme/rates": {}})
         assert lock.pin(project).problems == [] and lock.pin(scratch).problems == []
-        _snapshot_again(rates, 4.2, made_at="2020-02-01T00:00:00.000000Z")
+        # Complete, so that the first is built on by nothing and may go once nothing pins it
+        _snapshot_again(rates, 4.2, made_at="2020-02-01T00:00:00.000000Z", complete=True)
         monkeypatch.setattr(socket, "gethostname", lambda: "dhcp-10-1-2-3.corp.example.com")  # at the office
         assert lock.update(project).problems == []
         remove_tree(scratch)  # the scratch project is deleted
@@ -1379,14 +1450,14 @@ class TestRunnersThatShareAName:
             assert lock.verify(checkout, note=True).problems == []
         notes = [r for r in default_store().roots() if r.lockfile == checkout / lock.LOCK_FILE]
         assert len(notes) == 1 and notes[0].machine == "ci-runners"
-        assert [made_at for _, made_at in notes[0].snapshots] == [taken.made_at]  # the last run's
+        assert [made_at for *_, made_at in notes[0].snapshots] == [taken.made_at]  # the last run's
 
-    @pytest.mark.skipif(os.name == "nt", reason="chmod does not make a folder read-only on Windows")
+    @pytest.mark.skipif(os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0), reason="chmod makes no folder read-only on Windows, nor for root")
     def test_a_note_not_written_is_said_for_what_it_is(self, drive):
         work, machine, rates = drive
         snapshot.make(rates)
         project = _forecast(work / "a" / "forecast", {"acme/rates": {}})
-        roots = default_store().root / "roots"
+        roots = default_store().root / "_chartbook" / "roots"
         roots.mkdir(parents=True, exist_ok=True)
         roots.chmod(0o555)
         try:
@@ -1411,17 +1482,17 @@ class TestAnOldNoteInThisUsersOwnStore:
         from chartbook.store import root_name
 
         store = default_store()
-        (note,) = (store.root / "roots").glob("*.json")
+        (note,) = (store.root / "_chartbook" / "roots").glob("*.json")
         stored = json.loads(note.read_text(encoding="utf-8"))
         note.unlink()
-        older = store.root / "roots" / root_name(project / lock.LOCK_FILE)
+        older = store.root / "_chartbook" / "roots" / root_name(project / lock.LOCK_FILE)
         older.write_text(json.dumps({"lockfile": stored["lockfile"], "hashes": stored["hashes"]}), encoding="utf-8", newline="\n")
         return older
 
     def test_is_this_machines_and_forgotten_when_its_lockfile_is_gone(self, own):
         work, machine, rates = own
         old = snapshot.make(rates, made_at=LONG_AGO).snapshot
-        _snapshot_again(rates, 4.2)
+        _snapshot_again(rates, 4.2, complete=True)  # complete, so that the old one is built on by nothing and may go
         project = _forecast(work / "a" / "forecast", {"acme/rates": {"commit": old.commit[:7]}})
         assert lock.pin(project).problems == []
         older = self._old_note(project)
@@ -1457,8 +1528,8 @@ class TestAStoreAtAPathWithAPassword:
         monkeypatch.setenv("CHARTBOOK_STORE", "//alice:s3cr3tpw@fileserver/share/store")
         for args in (
             ["pin", "--project-dir", str(project)],
-            ["pin", "--frozen", "--project-dir", str(project)],
-            ["update", "--project-dir", str(project)],
+            ["pin", "--check", "--project-dir", str(project)],
+            ["pin", "--update", "--project-dir", str(project)],
             ["snapshot", "--project-dir", str(rates)],
             ["store", "info"],
             ["store", "gc", "--dry-run"],
@@ -1518,7 +1589,7 @@ class TestAnOldNoteGivesWay:
     def _old_note(lockfile: Path, hashes) -> Path:
         from chartbook.store import root_name
 
-        older = default_store().root / "roots" / root_name(lockfile)
+        older = default_store().root / "_chartbook" / "roots" / root_name(lockfile)
         older.write_text(json.dumps({"lockfile": str(lockfile), "hashes": sorted(hashes)}), encoding="utf-8", newline="\n")
         return older
 
@@ -1540,7 +1611,7 @@ class TestAnOldNoteGivesWay:
         old = snapshot.make(rates, made_at=LONG_AGO).snapshot
         project = _forecast(work / "a" / "forecast", {"acme/rates": {"commit": old.commit[:7]}})
         assert lock.pin(project).problems == []
-        _snapshot_again(rates, 4.2)
+        _snapshot_again(rates, 4.2, complete=True)  # complete, so that the old one is built on by nothing and may go
         _forecast(project, {"acme/rates": {}})
         assert lock.update(project).problems == []
         default_store().remove_root(project / lock.LOCK_FILE)
@@ -1560,7 +1631,7 @@ class TestAnOldNoteGivesWay:
         result = CliRunner().invoke(main, ["store", "gc", "--dry-run"])
         assert result.exit_code == 0, result.output
         assert result.output.count(str(project / lock.LOCK_FILE)) == 1, result.output
-        assert f"roots{os.sep}{root_name(project / lock.LOCK_FILE)}" in result.output
+        assert f"_chartbook{os.sep}roots{os.sep}{root_name(project / lock.LOCK_FILE)}" in result.output
         lock.run_gc(lock.plan_gc(default_store()), default_store())
         assert not older.exists() and len(default_store().roots()) == 1
 
@@ -1745,7 +1816,7 @@ class TestADirectoryOfMixedNames:
         snapshot.make(rates)
         forecast = _forecast(work / "a" / "forecast", {"acme/rates": {}})
         assert lock.pin(forecast).problems == []
-        (half,) = [p for p in (work / "Google Drive" / "chartbook-store").rglob(second) if "pipelines" in p.parts]
+        (half,) = [p for p in (work / "Google Drive" / "chartbook-store").rglob(second) if "snapshots" in p.parts]
         whole = half.read_bytes()
         half.chmod(0o644)
         kept = len(whole) // 2 if written == "first half" else 0
@@ -1861,7 +1932,7 @@ class TestNoPasswordOfAStoreAtAPath:
         shutil.copytree(forecast, clone)
         monkeypatch.setenv("CHARTBOOK_STORE", "//alice:s3cr3tpw@fileserver/share/store")
 
-        def unreadable(self, content_hash):
+        def unreadable(self, content_hash, pipeline=None):
             raise PermissionError(13, "Permission denied", str(self.root / "objects"))
 
         monkeypatch.setattr(FolderStore, "has", unreadable)
@@ -1901,27 +1972,28 @@ class TestWhatGcCannotRemove:
         store, first, second = self._two_to_remove(drive, monkeypatch)
         held = self._treasury(store, first)
         their = self._treasury(store, second)
-        remove_file = store_module._remove_file
+        rename = store_module._rename_into_trash
 
-        def another_users(path):
-            if Path(path) == held:
-                raise PermissionError(errno.EPERM, "Operation not permitted", str(path))
-            remove_file(path)
+        def another_users(source, target):
+            # gc moves what it removes into the store's trash: the rename is what another user's folder refuses
+            if Path(source) == held:
+                raise PermissionError(errno.EPERM, "Operation not permitted", str(source))
+            rename(source, target)
 
-        monkeypatch.setattr(store_module, "_remove_file", another_users)
+        monkeypatch.setattr(store_module, "_rename_into_trash", another_users)
         result = CliRunner().invoke(main, ["store", "gc", "--yes", "--keep-days", "0"])
         assert result.exit_code == 1, result.output
         assert "Traceback" not in result.output and isinstance(result.exception, SystemExit)
-        assert "Removed 2 snapshot(s) and " in result.output
+        assert "Moved 2 snapshot(s) and " in result.output
         assert "Error: 1 thing(s) could not be removed:" in result.output
-        assert f"Cannot remove the object {first.assets['treasury']['content_hash']} at {store}/pipelines/" in result.output
+        assert f"Cannot remove the object {first.assets['treasury']['content_hash']} at {held}: " in result.output  # a path of this system
         assert "Operation not permitted. It is another user's, most likely" in result.output
         assert "its owner removes it" in result.output and "write permission on it and on the folder holding it" in result.output
         assert held.is_file() and not their.exists()
         assert not first.path.exists() and not second.path.exists()
         # No snapshot names it now: the next gc removes the file, once it can
         assert lock.plan_gc(store, recent_seconds=0, keep_days=0).delete == []
-        monkeypatch.setattr(store_module, "_remove_file", remove_file)
+        monkeypatch.setattr(store_module, "_rename_into_trash", rename)
         lock.run_gc(lock.plan_gc(store, recent_seconds=0, keep_days=0), store)
         assert not held.exists()
 
@@ -1938,7 +2010,7 @@ class TestWhatGcCannotRemove:
                 lock.run_gc(plan, store)
             ((what, why),) = raised.value.failures
             assert what == f"the object {first.assets['treasury']['content_hash']}"
-            assert why.startswith(f"Cannot remove the object {first.assets['treasury']['content_hash']} at {store}/pipelines/")
+            assert why.startswith(f"Cannot remove the object {first.assets['treasury']['content_hash']} at {held}: ")
             assert "Operation not permitted" in why and "its owner removes it" in why
             assert raised.value.removed_snapshots == 2 and raised.value.removed >= 1
             assert held.is_file() and not their.exists()
@@ -1970,16 +2042,77 @@ class TestWhatGcCannotRemove:
         work, machine, rates = drive
         store = default_store()
         taken = snapshot.make(rates).snapshot
-        unlink = Path.unlink
+        remove_file = store_module._remove_file
 
-        def refused(self, *args, **kwargs):
-            if self == taken.path:
-                raise PermissionError(errno.EACCES, "Permission denied", str(self))
-            return unlink(self, *args, **kwargs)
+        def refused(path):
+            if Path(path) == taken.path:
+                raise PermissionError(errno.EACCES, "Permission denied", str(path))
+            return remove_file(path)
 
-        monkeypatch.setattr(Path, "unlink", refused)
-        with pytest.raises(StoreError, match=rf"Cannot remove the snapshot record {re.escape(str(store))}/pipelines/.*: Permission denied\. It is another user's"):
+        monkeypatch.setattr(store_module, "_remove_file", refused)  # the store's remover, once it has tried all it may
+        with pytest.raises(StoreError, match=rf"Cannot remove the snapshot record {re.escape(str(taken.path))}: Permission denied\. It is another user's"):
             store.remove_snapshot(taken.path)
+        assert taken.path.is_file()
+
+    def test_a_record_that_is_read_only_goes_as_any_file_of_the_store_does(self, drive, monkeypatch):
+        """Found on Windows, which removes no read-only file as it is: "Cannot remove the snapshot record …: Access is denied.
+        It is another user's, most likely", of a record that was this user's. The store's remover gives the file its
+        permission and removes it, as it does every other file of the store. A system that refuses stands in for Windows."""
+        work, machine, rates = drive
+        store = default_store()
+        taken = snapshot.make(rates).snapshot
+        os.chmod(taken.path, stat.S_IREAD)
+        remove = os.remove
+
+        def as_windows(path, *args, **kwargs):
+            if os.path.isfile(path) and not os.stat(path).st_mode & stat.S_IWUSR:
+                raise PermissionError(errno.EACCES, "Access is denied", str(path))
+            return remove(path, *args, **kwargs)
+
+        with monkeypatch.context() as windows:
+            windows.setattr(os, "remove", as_windows)
+            windows.setattr(os, "unlink", as_windows)
+            windows.setattr(Path, "unlink", lambda self, missing_ok=False: as_windows(self))  # Python 3.10's keeps os.unlink from its import
+            with pytest.raises(PermissionError, match="Access is denied"):
+                taken.path.unlink()  # the stand-in refuses as Windows does
+            assert store.remove_snapshot(taken.path) is True
+        assert not taken.path.exists()
+
+    def test_what_stayed_is_named_by_a_path_of_the_system(self, drive, monkeypatch):
+        """Found on Windows: ``C:\\…\\chartbook-store/snapshots/acme+rates/…``. Its own join stands in for the system's here."""
+        import ntpath
+
+        store, first, second = self._two_to_remove(drive, monkeypatch)
+        content_hash = first.assets["treasury"]["content_hash"]
+        ((name, _),) = store.files_of(content_hash)
+        held = store.root / name
+        remove_file = store_module._remove_file
+        rename = store_module._rename_into_trash
+
+        def another_users(path):
+            if Path(path) == held:
+                raise PermissionError(errno.EPERM, "Operation not permitted", str(path))
+            remove_file(path)
+
+        def another_users_rename(source, target):
+            # What gc removes it moves into the store's trash; a tidy by itself removes
+            if Path(source) == held:
+                raise PermissionError(errno.EPERM, "Operation not permitted", str(source))
+            rename(source, target)
+
+        monkeypatch.setattr(store_module, "_remove_file", another_users)
+        monkeypatch.setattr(store_module, "_rename_into_trash", another_users_rename)
+        monkeypatch.setattr(store_module, "_join", ntpath.join)
+        as_windows_would = str(store) + "\\" + name.replace("/", "\\")
+        with pytest.raises(lock.GcError) as raised:
+            lock.run_gc(lock.plan_gc(store, recent_seconds=0, keep_days=0), store)
+        ((_, why),) = raised.value.failures
+        assert why.startswith(f"Cannot remove the object {content_hash} at {as_windows_would}: Operation not permitted. ")
+        # And as the store itself says it, of a file no snapshot uses now
+        with pytest.raises(store_module.TidyError) as stuck:
+            store.tidy()
+        assert str(stuck.value).startswith(f"Cannot remove {as_windows_would}, which no snapshot uses: Operation not permitted. ")
+        assert [kept for kept, _ in stuck.value.failed] == [name]  # its name in the store, which is of no system
 
 
 class TestAnObjectGoneWhilePlanning:
@@ -2067,12 +2200,12 @@ class TestANoteOrARecordHalfSynced:
         forecast = _forecast(work / "a" / "forecast", {"acme/rates": {}})
         lock.pin(forecast)
         store = default_store()
-        (note,) = (store.root / "roots").glob("*.json")
+        (note,) = (store.root / "_chartbook" / "roots").glob("*.json")
         note.write_text('{"lockfile": "/x"}', encoding="utf-8", newline="\n")
         with pytest.raises(StoreError, match="not a note this version of ChartBook reads") as raised:
             lock.plan_gc(store)
         assert "sync that has not finished" not in str(raised.value)
-        assert f"remove roots/{note.name}" in str(raised.value)
+        assert f"remove _chartbook/roots/{note.name}" in str(raised.value)
 
     def test_an_empty_note_says_to_wait_for_the_sync(self, drive):
         work, machine, rates = drive
@@ -2080,11 +2213,11 @@ class TestANoteOrARecordHalfSynced:
         forecast = _forecast(work / "a" / "forecast", {"acme/rates": {}})
         lock.pin(forecast)
         store = default_store()
-        (note,) = (store.root / "roots").glob("*.json")
+        (note,) = (store.root / "_chartbook" / "roots").glob("*.json")
         note.write_text("", encoding="utf-8", newline="\n")
         with pytest.raises(StoreError, match=r"the file is empty\. A sync that has not finished is the likeliest cause") as raised:
             lock.plan_gc(store)
-        assert f"remove roots/{note.name}" in str(raised.value) and "Nothing is removed from the store until it is read or gone" in str(raised.value)
+        assert f"remove _chartbook/roots/{note.name}" in str(raised.value) and "Nothing is removed from the store until it is read or gone" in str(raised.value)
         result = CliRunner().invoke(main, ["store", "gc", "--dry-run"])
         assert result.exit_code == 1 and "run this again once it has finished" in result.output and "Nothing was removed." in result.output
         note.write_text('{"lock', encoding="utf-8", newline="\n")  # half of it

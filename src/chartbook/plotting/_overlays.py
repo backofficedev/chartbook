@@ -2,12 +2,43 @@
 
 from __future__ import annotations
 
-from datetime import datetime
-from typing import TYPE_CHECKING
+from datetime import date, datetime
+from typing import TYPE_CHECKING, Any
 
+import numpy as np
 import pandas as pd
 
 from chartbook.plotting._exceptions import FREDAPIError
+
+
+def _datetime_series_to_seconds(dt: pd.Series) -> np.ndarray:
+    """Convert a parsed datetime Series to float epoch seconds, preserving NaT as NaN across all pandas units."""
+    if getattr(dt.dt, "tz", None) is not None:
+        dt = dt.dt.tz_convert("UTC").dt.tz_localize(None)
+    return (dt - pd.Timestamp("1970-01-01")).dt.total_seconds().to_numpy(dtype=float)
+
+
+def _x_values_to_numeric(x_values) -> np.ndarray:
+    """Convert x values (numeric, datetime, date, or date strings) to float array, preserving NaT/None as NaN."""
+    x_series = pd.Series(x_values)
+    non_null = x_series.dropna()
+    is_dt = pd.api.types.is_datetime64_any_dtype(x_series) or (
+        not non_null.empty
+        and any(isinstance(v, (pd.Timestamp, date, datetime, np.datetime64)) for v in non_null)
+    )
+    if is_dt:
+        dt = pd.to_datetime(x_series, errors="coerce", utc=True)
+        return _datetime_series_to_seconds(dt)
+    try:
+        x_numeric = pd.to_numeric(x_series, errors="coerce")
+        if x_numeric.isna().all():
+            dt = pd.to_datetime(x_series, errors="coerce", utc=True)
+            if not dt.isna().all():
+                return _datetime_series_to_seconds(dt)
+            return np.arange(len(x_series), dtype=float)
+        return x_numeric.to_numpy(dtype=float)
+    except Exception:
+        return np.arange(len(x_series), dtype=float)
 
 # Named CSS colors to RGB mapping (common colors)
 _NAMED_COLORS = {
@@ -61,16 +92,19 @@ def _color_to_rgba(color: str, alpha: float) -> str:
         inner = color[4:-1]  # Extract "r, g, b"
         return f"rgba({inner}, {alpha})"
 
-    # Hex color
+    # Hex color (#RGB, #RGBA, #RRGGBB, #RRGGBBAA)
     if color.startswith("#"):
         hex_color = color[1:]
-        if len(hex_color) == 3:
-            # Short form #RGB -> #RRGGBB
+        if len(hex_color) in (3, 4):
             hex_color = "".join(c * 2 for c in hex_color)
-        r = int(hex_color[0:2], 16)
-        g = int(hex_color[2:4], 16)
-        b = int(hex_color[4:6], 16)
-        return f"rgba({r}, {g}, {b}, {alpha})"
+        if len(hex_color) in (6, 8):
+            try:
+                r = int(hex_color[0:2], 16)
+                g = int(hex_color[2:4], 16)
+                b = int(hex_color[4:6], 16)
+                return f"rgba({r}, {g}, {b}, {alpha})"
+            except ValueError:
+                pass
 
     # Named color
     if color in _NAMED_COLORS:
@@ -145,6 +179,27 @@ def get_nber_recessions() -> pd.DataFrame:
         raise FREDAPIError(str(e))
 
 
+def _as_naive_utc(value: Any) -> pd.Timestamp | None:
+    """Convert a datetime-like bound to a tz-naive UTC Timestamp, or None if not datetime-like."""
+    if value is None or pd.isna(value):
+        return None
+    if isinstance(value, (datetime, pd.Timestamp, np.datetime64)):
+        ts = pd.Timestamp(value)
+        if ts.tzinfo is not None:
+            return ts.tz_convert("UTC").tz_localize(None)
+        return ts
+    if isinstance(value, date):
+        return pd.Timestamp(value)
+    if isinstance(value, str):
+        ts = pd.to_datetime(value, errors="coerce")
+        if pd.isna(ts):
+            return None
+        if ts.tzinfo is not None:
+            return ts.tz_convert("UTC").tz_localize(None)
+        return ts
+    return None
+
+
 def filter_recessions_for_range(
     recessions: pd.DataFrame,
     x_min: datetime | pd.Timestamp | None = None,
@@ -157,9 +212,15 @@ def filter_recessions_for_range(
     result = recessions.copy()
 
     if x_min is not None:
-        result = result[result["end"] >= x_min]
+        bound_min = _as_naive_utc(x_min)
+        if bound_min is None:
+            return result.iloc[0:0]
+        result = result[result["end"] >= bound_min]
     if x_max is not None:
-        result = result[result["start"] <= x_max]
+        bound_max = _as_naive_utc(x_max)
+        if bound_max is None:
+            return result.iloc[0:0]
+        result = result[result["start"] <= bound_max]
 
     return result
 
@@ -174,7 +235,13 @@ def _x_range(x_data: pd.Series) -> tuple:
         return None, None
     if isinstance(x_data.dtype, pd.CategoricalDtype) and not x_data.cat.ordered:
         return None, None
-    return x_data.min(), x_data.max()
+    non_null = x_data.dropna()
+    if non_null.empty:
+        return None, None
+    try:
+        return non_null.min(), non_null.max()
+    except TypeError:
+        return None, None
 
 
 def apply_overlays_plotly(
@@ -188,17 +255,18 @@ def apply_overlays_plotly(
     if overlay.nber_recessions:
         try:
             x_min, x_max = _x_range(df[x_col])
-            recessions = get_nber_recessions()
-            filtered = filter_recessions_for_range(recessions, x_min, x_max)
+            if x_min is not None or x_max is not None:
+                recessions = get_nber_recessions()
+                filtered = filter_recessions_for_range(recessions, x_min, x_max)
 
-            for _, row in filtered.iterrows():
-                fig.add_vrect(
-                    x0=row["start"],
-                    x1=row["end"],
-                    fillcolor="rgba(128, 128, 128, 0.2)",
-                    layer="below",
-                    line_width=0,
-                )
+                for _, row in filtered.iterrows():
+                    fig.add_vrect(
+                        x0=row["start"],
+                        x1=row["end"],
+                        fillcolor="rgba(128, 128, 128, 0.2)",
+                        layer="below",
+                        line_width=0,
+                    )
         except FREDAPIError:
             # Skip recession shading if API fails
             pass
@@ -320,34 +388,72 @@ def apply_overlays_plotly(
     if overlay.regression_line:
         import numpy as np
 
-        # Calculate regression for the first y column
-        # (assumes x is numeric or can be converted)
-        try:
-            x_numeric = pd.to_numeric(df[x_col], errors="coerce")
-            if x_numeric.isna().all():
-                # Try converting datetime to numeric
-                x_numeric = pd.to_datetime(df[x_col]).astype(int) / 10**9
-        except Exception:
-            x_numeric = np.arange(len(df))
-
-        # Get the y data from the figure's first trace
         if fig.data:
-            y_data = fig.data[0].y
-            mask = ~(np.isnan(x_numeric) | pd.isna(y_data))
-            if mask.sum() > 1:
-                coeffs = np.polyfit(x_numeric[mask], np.array(y_data)[mask], 1)
-                trend_line = np.polyval(coeffs, x_numeric)
+            if len(fig.data) > 1 and len(fig.data[0].y) != len(df):
+                marker_traces = [t for t in fig.data if getattr(t, "mode", None) == "markers"]
+                traces = marker_traces or list(fig.data)
+                x_raw = [v for t in traces for v in (t.x if t.x is not None else [])]
+                y_raw = [v for t in traces for v in (t.y if t.y is not None else [])]
+            else:
+                x_raw = list(fig.data[0].x) if fig.data[0].x is not None else df[x_col].tolist()
+                y_raw = list(fig.data[0].y) if fig.data[0].y is not None else []
 
-                fig.add_trace(
-                    dict(
-                        type="scatter",
-                        x=df[x_col].tolist(),
-                        y=trend_line.tolist(),
-                        mode="lines",
-                        line=dict(color="red", dash="dash", width=2),
-                        name="Trend",
+            if len(x_raw) == len(y_raw) and len(x_raw) > 1:
+                x_arr = _x_values_to_numeric(x_raw)
+                y_arr = pd.to_numeric(pd.Series(y_raw), errors="coerce").to_numpy(dtype=float)
+                mask = np.isfinite(x_arr) & np.isfinite(y_arr)
+                if mask.sum() > 1:
+                    coeffs = np.polyfit(x_arr[mask], y_arr[mask], 1)
+                    order = np.argsort(x_arr[mask])
+                    x_valid = [x_raw[i] for i in np.flatnonzero(mask)[order]]
+                    trend_line = np.polyval(coeffs, x_arr[mask][order])
+
+                    fig.add_trace(
+                        dict(
+                            type="scatter",
+                            x=x_valid,
+                            y=trend_line.tolist(),
+                            mode="lines",
+                            line=dict(color="red", dash="dash", width=2),
+                            name="Trend",
+                        )
                     )
-                )
+
+
+def _mpl_x_coord(val: Any, x_series: pd.Series, use_positional_x: bool = False) -> Any:
+    """Coerce an overlay x coordinate (e.g. date string or Timestamp) for Matplotlib."""
+    is_dt64 = pd.api.types.is_datetime64_any_dtype(x_series)
+    non_null = x_series.dropna()
+    is_dt = is_dt64 or (
+        not non_null.empty
+        and any(isinstance(v, (pd.Timestamp, date, datetime, np.datetime64)) for v in non_null)
+    )
+    if is_dt and isinstance(val, str):
+        val = pd.to_datetime(val)
+    if use_positional_x:
+        if len(x_series) == 0:
+            return val
+        if is_dt or pd.api.types.is_numeric_dtype(x_series):
+            x_num = _x_values_to_numeric(x_series)
+            v_num = _x_values_to_numeric(pd.Series([val]))[0]
+            finite = np.isfinite(x_num)
+            if np.isfinite(v_num) and finite.any():
+                idx = np.flatnonzero(finite)
+                order = idx[np.argsort(x_num[idx])]
+                return float(np.interp(v_num, x_num[order], order))
+        matches = np.where(x_series.astype(str).to_numpy() == str(val))[0]
+        if len(matches) > 0:
+            return float(matches[0])
+        return val
+    if is_dt and isinstance(val, (datetime, pd.Timestamp, np.datetime64)):
+        ts = pd.Timestamp(val)
+        tz = getattr(x_series.dt, "tz", None) if is_dt64 else None
+        if tz is not None and ts.tzinfo is None:
+            return ts.tz_localize("UTC").tz_convert(tz)
+        if tz is None and ts.tzinfo is not None:
+            return ts.tz_convert("UTC").tz_localize(None)
+        return ts
+    return val
 
 
 def apply_overlays_matplotlib(
@@ -355,23 +461,30 @@ def apply_overlays_matplotlib(
     overlay: "OverlayConfig",
     df: pd.DataFrame,
     x_col: str,
+    *,
+    use_positional_x: bool = False,
 ) -> None:
     """Apply all overlays to a matplotlib axes."""
+    # Capture plotted data artists before overlays (hlines/vlines) add lines
+    data_lines = list(ax.get_lines())
+    data_collections = list(ax.collections)
+
     # NBER recession shading
     if overlay.nber_recessions:
         try:
             x_min, x_max = _x_range(df[x_col])
-            recessions = get_nber_recessions()
-            filtered = filter_recessions_for_range(recessions, x_min, x_max)
+            if x_min is not None or x_max is not None:
+                recessions = get_nber_recessions()
+                filtered = filter_recessions_for_range(recessions, x_min, x_max)
 
-            for _, row in filtered.iterrows():
-                ax.axvspan(
-                    row["start"],
-                    row["end"],
-                    alpha=0.2,
-                    color="gray",
-                    zorder=0,
-                )
+                for _, row in filtered.iterrows():
+                    ax.axvspan(
+                        _mpl_x_coord(row["start"], df[x_col], use_positional_x),
+                        _mpl_x_coord(row["end"], df[x_col], use_positional_x),
+                        alpha=0.2,
+                        color="gray",
+                        zorder=0,
+                    )
         except FREDAPIError:
             # Skip recession shading if API fails
             pass
@@ -379,8 +492,8 @@ def apply_overlays_matplotlib(
     # Custom shaded regions
     for region in overlay.shaded_regions:
         ax.axvspan(
-            region["x0"],
-            region["x1"],
+            _mpl_x_coord(region["x0"], df[x_col], use_positional_x),
+            _mpl_x_coord(region["x1"], df[x_col], use_positional_x),
             alpha=region.get("alpha", region.get("opacity", 0.3)),
             color=region.get("color", "gray"),
             label=region.get("label"),
@@ -407,7 +520,7 @@ def apply_overlays_matplotlib(
         linestyle = linestyle_map.get(vline.get("dash", "solid"), "-")
 
         ax.axvline(
-            x=vline["x"],
+            x=_mpl_x_coord(vline["x"], df[x_col], use_positional_x),
             color=vline.get("color", "gray"),
             linestyle=linestyle,
             linewidth=vline.get("width", 1),
@@ -422,8 +535,8 @@ def apply_overlays_matplotlib(
 
         ax.fill_between(
             df[x_col],
-            df[y_lower_col],
-            df[y_upper_col],
+            pd.to_numeric(df[y_lower_col], errors="coerce").to_numpy(dtype=float),
+            pd.to_numeric(df[y_upper_col], errors="coerce").to_numpy(dtype=float),
             alpha=band.get("alpha", 0.3),
             color=band.get("color", "blue"),
             label=band.get("label"),
@@ -434,27 +547,34 @@ def apply_overlays_matplotlib(
     if overlay.regression_line:
         import numpy as np
 
-        # Get the plotted data from the axes
-        lines = ax.get_lines()
-        if lines:
-            x_line = lines[0].get_xdata()
-            y_line = lines[0].get_ydata()
+        x_line = None
+        y_line = None
+        if data_lines:
+            x_line = np.asarray(data_lines[0].get_xdata())
+            y_line = pd.to_numeric(pd.Series(data_lines[0].get_ydata()), errors="coerce").to_numpy(dtype=float)
+        elif data_collections:
+            offsets = [
+                np.asarray(col.get_offsets(), dtype=float)
+                for col in data_collections
+                if len(col.get_offsets()) > 0
+            ]
+            if offsets:
+                pts = np.vstack(offsets)
+                x_line = pts[:, 0]
+                y_line = pts[:, 1]
 
-            # Convert to numeric if needed
-            try:
-                x_numeric = pd.to_numeric(x_line, errors="coerce")
-                if pd.isna(x_numeric).all():
-                    x_numeric = np.arange(len(x_line))
-            except Exception:
-                x_numeric = np.arange(len(x_line))
+        if x_line is not None and y_line is not None and len(x_line) == len(y_line) and len(x_line) > 1:
+            x_numeric = _x_values_to_numeric(x_line)
 
-            mask = ~(np.isnan(x_numeric) | np.isnan(y_line))
+            mask = np.isfinite(x_numeric) & np.isfinite(y_line)
             if mask.sum() > 1:
                 coeffs = np.polyfit(x_numeric[mask], y_line[mask], 1)
-                trend_line = np.polyval(coeffs, x_numeric)
+                order = np.argsort(x_numeric[mask])
+                x_plot = x_line[mask][order]
+                trend_line = np.polyval(coeffs, x_numeric[mask][order])
 
                 ax.plot(
-                    x_line,
+                    x_plot,
                     trend_line,
                     color="red",
                     linestyle="--",

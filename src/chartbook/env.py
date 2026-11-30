@@ -57,10 +57,10 @@ from pathlib import Path
 from platform import system
 from typing import TYPE_CHECKING, Sequence
 
-from decouple import Config, RepositoryEnv, undefined
+from decouple import Config, RepositoryEnv, strtobool, undefined
 from decouple import config as _config_decouple
 
-from chartbook.errors import ProjectRootNotFoundError
+from chartbook.errors import EnvFileError, ProjectRootNotFoundError
 
 if TYPE_CHECKING:
     from typing import Any
@@ -278,7 +278,41 @@ def _load_config() -> Config:
     env_file = next((p for p in candidates if p.is_file()), None)
     if not env_file:
         return _config_decouple
-    return Config(repository=RepositoryEnv(str(env_file)))
+    try:
+        # "utf-8-sig" reads past a byte-order mark at the file's start, which an editor on Windows may write
+        return Config(repository=RepositoryEnv(str(env_file), encoding="utf-8-sig"))
+    except (UnicodeError, OSError) as error:
+        # Read as this module is imported, which every command does: a file that is not UTF-8 text
+        # (PowerShell 5.1's `>` writes UTF-16) stops nothing that asks it for nothing. It is said where
+        # a value is first asked for
+        return _NotRead(env_file, error)
+
+
+class _NotRead:
+    """Stands in for a ``.env`` that could not be read: asked for a value, it says which file, and why."""
+
+    def __init__(self, path: Path, reason: BaseException):
+        self.path = path
+        self.reason = reason
+
+    def __call__(self, *args: Any, **kwargs: Any) -> Any:
+        raise EnvFileError(self.path, self.reason)
+
+
+def _ask(var_name: str, default: Any) -> Any:
+    """A value from the ``.env`` file or the environment, as python-decouple gives it.
+
+    :raises EnvFileError: If the file could not be read. With no ``.env``
+        in the working directory or at the project's root, python-decouple
+        looks for one by itself, above this package, when it is first
+        asked: a file it cannot read is said the same way.
+    """
+    try:
+        return _decouple_config(var_name, default=default)
+    except EnvFileError:
+        raise
+    except (UnicodeError, OSError) as error:
+        raise EnvFileError(None, error) from None
 
 
 def _if_relative_make_abs(path: str | Path, base_dir: Path) -> Path:
@@ -347,7 +381,11 @@ def _build_defaults() -> dict[str, Any]:
         userprofile = os.environ.get("USERPROFILE", "")
         defaults["USER"] = Path(userprofile).name if userprofile else ""
     elif defaults["OS_TYPE"] == "nix":
-        defaults["USER"] = _decouple_config("USER", default="")
+        try:
+            defaults["USER"] = _ask("USER", default="")
+        except EnvFileError:
+            # Asked as the module is imported: the file is said when a value is asked of it by name
+            defaults["USER"] = os.environ.get("USER", "")
     else:
         defaults["USER"] = ""
 
@@ -361,6 +399,21 @@ def _build_defaults() -> dict[str, Any]:
 
 
 _defaults = _build_defaults()
+
+
+def _cast_bool(value: Any) -> bool:
+    """Cast the way python-decouple casts ``bool``.
+
+    ``decouple.config`` is an ``AutoConfig``. That object has no
+    ``_cast_boolean``; only a ``Config`` built from a ``.env`` file does.
+    ``false``, ``no``, ``off``, and ``0`` are false. An empty string is false.
+    """
+    if isinstance(value, bool):
+        return value
+    text = str(value)
+    if text == "":
+        return False
+    return bool(strtobool(text))
 
 
 def get(
@@ -401,38 +454,44 @@ def get(
     """
     base_dir = _defaults.get("BASE_DIR", Path.cwd())
 
+    def _cast_value(raw_value):
+        if cast is undefined:
+            return raw_value
+        if cast is bool:
+            return _cast_bool(raw_value)
+        return cast(raw_value)
+
+    def _finalize(raw_value):
+        if (
+            "DIR" in var_name
+            and convert_dir_vars_to_abs_path
+            and cast in (undefined, Path, str)
+            and isinstance(raw_value, (str, os.PathLike))
+        ):
+            raw_value = _if_relative_make_abs(Path(raw_value), base_dir)
+        return _cast_value(raw_value)
+
     # 1. Command line arguments (highest priority)
     if var_name in _cli_vars and _cli_vars[var_name] is not None:
-        value = _cli_vars[var_name]
-        # Apply cast if provided
-        if cast is not undefined:
-            value = cast(value)
-        if "DIR" in var_name and convert_dir_vars_to_abs_path:
-            value = _if_relative_make_abs(Path(value), base_dir)
-        return value
+        return _finalize(_cli_vars[var_name])
 
     # 2. Environment variables through decouple
     # Use decouple but with a sentinel default to detect if it was found
     env_sentinel = object()
-    env_value = _decouple_config(var_name, default=env_sentinel)
+    env_value = _ask(var_name, default=env_sentinel)
     if env_value is not env_sentinel:
         # Found in environment
-        if cast is not undefined:
-            env_value = cast(env_value)
-        if "DIR" in var_name and convert_dir_vars_to_abs_path:
-            env_value = _if_relative_make_abs(Path(env_value), base_dir)
-        return env_value
+        return _finalize(env_value)
 
     # 3. Module defaults dictionary
     if var_name in _defaults:
         default_value = _defaults[var_name]
         # If default_value is directly usable (not a dict with metadata)
-        if cast is not undefined:
-            default_value = cast(default_value)
-        return default_value
+        return _cast_value(default_value)
 
     # 4. Use the default value provided by the caller. Error if not found
-    return _decouple_config(var_name, default=default, cast=cast)
+    raw_default = _ask(var_name, default=default)
+    return _finalize(raw_default)
 
 
 # Backwards compatibility alias

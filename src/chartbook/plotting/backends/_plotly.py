@@ -27,8 +27,11 @@ class PlotlyBackend(BaseBackend):
         if config.color:
             if isinstance(config.color, str):
                 return [config.color] * n_series
-            return list(config.color)[:n_series]
-        return get_config().color_palette[:n_series]
+            palette = list(config.color)
+            if palette:
+                return [palette[i % len(palette)] for i in range(n_series)]
+        palette = get_config().color_palette
+        return [palette[i % len(palette)] for i in range(n_series)]
 
     def _apply_layout(self, fig: "go.Figure", config: "ChartConfig") -> None:
         """Apply common layout configuration."""
@@ -104,8 +107,9 @@ class PlotlyBackend(BaseBackend):
             )
 
         if annotations:
+            for annotation in annotations:
+                fig.add_annotation(**annotation)
             fig.update_layout(
-                annotations=annotations,
                 margin=dict(b=100),  # Extra bottom margin for annotations
             )
 
@@ -231,18 +235,31 @@ class PlotlyBackend(BaseBackend):
 
         # Handle size mapping
         sizes = None
-        if config.size and config.size in df.columns:
-            sizes = df[config.size]
+        if config.size is not None and config.size in df.columns:
+            import pandas as pd
+
+            sizes = pd.to_numeric(df[config.size], errors="coerce").astype(float)
             # Normalize to reasonable marker sizes
-            sizes = (sizes - sizes.min()) / (sizes.max() - sizes.min()) * 30 + 5
+            span = sizes.max() - sizes.min()
+            if pd.isna(span) or span == 0:
+                sizes = pd.Series(15.0, index=df.index)
+            else:
+                sizes = ((sizes - sizes.min()) / span * 30 + 5).fillna(15.0)
 
         # Handle color by category
-        if config.color_by and config.color_by in df.columns:
+        if config.color_by is not None and config.color_by in df.columns:
+            import pandas as pd
+
             categories = df[config.color_by].unique()
-            colors = get_config().color_palette[: len(categories)]
+            palette = get_config().color_palette
+            colors = [palette[i % len(palette)] for i in range(len(categories))]
 
             for cat, color in zip(categories, colors):
-                mask = df[config.color_by] == cat
+                mask = (
+                    df[config.color_by].isna()
+                    if pd.isna(cat)
+                    else (df[config.color_by] == cat).fillna(False)
+                )
                 cat_sizes = sizes[mask] if sizes is not None else None
                 fig.add_trace(
                     go.Scatter(
@@ -340,6 +357,8 @@ class PlotlyBackend(BaseBackend):
 
         stackgroup = "one" if config.stacked else None
 
+        from chartbook.plotting._overlays import _color_to_rgba
+
         for i, y_col in enumerate(config.y):
             label = config.labels.get(y_col, y_col) if config.labels else y_col
             fig.add_trace(
@@ -351,9 +370,7 @@ class PlotlyBackend(BaseBackend):
                     fill="tonexty" if config.stacked else "tozeroy",
                     stackgroup=stackgroup,
                     line=dict(color=colors[i]),
-                    fillcolor=colors[i].replace(")", ", 0.5)").replace("rgb", "rgba")
-                    if colors[i].startswith("rgb")
-                    else colors[i],
+                    fillcolor=_color_to_rgba(colors[i], 0.5),
                 )
             )
 
@@ -387,15 +404,17 @@ class PlotlyBackend(BaseBackend):
 
         fig = make_subplots(specs=[[{"secondary_y": True}]])
 
+        palette = get_config().color_palette
         left_colors = (
-            config.left_colors or get_config().color_palette[: len(config.left_y)]
+            config.left_colors
+            or [palette[i % len(palette)] for i in range(len(config.left_y))]
         )
         right_colors = (
             config.right_colors
-            or get_config().color_palette[
-                len(config.left_y) : len(config.left_y) + len(config.right_y)
-            ]
+            or [palette[(len(config.left_y) + i) % len(palette)] for i in range(len(config.right_y))]
         )
+
+        both_bars = config.left_type == "bar" and config.right_type == "bar"
 
         # Add left axis traces
         for i, y_col in enumerate(config.left_y):
@@ -403,6 +422,8 @@ class PlotlyBackend(BaseBackend):
             trace = self._create_trace_for_type(
                 df, config.x, y_col, config.left_type, color
             )
+            if both_bars:
+                trace.update(offsetgroup=f"left_{i}")
             fig.add_trace(trace, secondary_y=False)
 
         # Add right axis traces
@@ -411,6 +432,8 @@ class PlotlyBackend(BaseBackend):
             trace = self._create_trace_for_type(
                 df, config.x, y_col, config.right_type, color
             )
+            if both_bars:
+                trace.update(offsetgroup=f"right_{i}")
             fig.add_trace(trace, secondary_y=True)
 
         # Update layout
@@ -418,6 +441,8 @@ class PlotlyBackend(BaseBackend):
             "template": get_config().plotly_template,
             "hovermode": "x unified",
         }
+        if both_bars:
+            layout_kwargs["barmode"] = "group"
 
         if config.title:
             layout_kwargs["title"] = config.title
@@ -443,6 +468,7 @@ class PlotlyBackend(BaseBackend):
         from chartbook.plotting._overlays import apply_overlays_plotly
 
         apply_overlays_plotly(fig, overlay, df, config.x)
+        self._add_annotations(fig, config)
 
         return fig
 

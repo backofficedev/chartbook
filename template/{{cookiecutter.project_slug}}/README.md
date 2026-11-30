@@ -69,25 +69,25 @@ The `environment.yml` file includes R packages. After creating the conda environ
 {% elif cookiecutter.environment_manager == "pixi" %}
 The `pixi.toml` file includes R packages. After running `pixi install`, R will be available.
 {% endif %}
-Make sure to uncomment the RMarkdown task from the `dodo.py` file, then run `doit` as before.
+The R tasks in `dodo.py` run with the others, so the commands above run the R code too.
 {% endif %}
 
 ### Other commands
 
-#### Unit Tests and Doc Tests
+#### Unit Tests
 
-You can run the unit test, including doctests, with the following command:
+You can run the unit tests with the following command:
 ```
-pytest --doctest-modules
+{% if cookiecutter.environment_manager == "pixi" %}pixi run test{% else %}pytest{% endif %}
 ```
-`doit run_pytest` runs the tests as a task, and saves the results in `_output`.
+`doit run_pytest` runs the same tests as a task, and saves the results in `_output`.
 A plain `doit` does not run them.
 {% if cookiecutter.include_chartbook %}
 You can render the documentation site, without running anything, with:
 ```
 chartbook docs build -f
 ```
-`chartbook run` runs `doit`, including its final documentation task, and `chartbook check`
+`chartbook run` runs `doit`, including its final documentation task, and `chartbook run --check`
 says what `chartbook.toml` is missing.
 {% endif %}
 

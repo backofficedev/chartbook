@@ -1,0 +1,273 @@
+"""What was worked on lately: each pipeline's recent commits, for a catalog's front page.
+
+A catalog is built from the store, and the store knows when each snapshot
+was made. Work committed and never snapshotted is not there, and with
+agents committing in many repositories that is most of it. So the catalog
+also reads git, where it can, in this order:
+
+1. **A folder on this machine.** One the trust record names
+   (``~/.chartbook/trust.toml``) whose repository is the snapshot's, by its
+   first commit or its remote, read at the pipeline's place in it. Every
+   branch and worktree, unpushed commits included. No network.
+2. **The repository's remote**, when ``[catalog] recent = "remote"``: the
+   address the newest snapshot recorded, fetched into the git cache
+   (``~/.chartbook/git``). Uses the network.
+3. **The snapshots** in the store: always there.
+
+Set on each machine, never in ``chartbook.toml``::
+
+    [catalog]
+    recent = "local"      # "local" (the default), "remote" (local, then the remote), "snapshots"
+    recent_days = 7       # the window the front page opens with
+    recent_count = 10     # how many pipelines "last worked on" lists
+
+What is read is each commit's date, short hash and first line: a site built
+with ``"local"`` or ``"remote"`` shows those to whoever reads it, unpushed
+work included. ``"snapshots"`` shows only what the store already does.
+"""
+
+from __future__ import annotations
+
+import re
+import subprocess
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+from typing import Iterable, Optional
+
+#: Where a pipeline's recent work may be read from, the settings' word for each
+SOURCES = ("local", "remote", "snapshots")
+DEFAULT_SOURCE = "local"
+DEFAULT_DAYS = 7
+DEFAULT_COUNT = 10
+#: Commits further back than this are not sent: the page's longest window
+LOOKBACK_DAYS = 90
+#: At most this many commits of one pipeline
+MOST_COMMITS = 200
+#: Seconds a fetch of a remote may take before the snapshots are said instead
+FETCH_TIMEOUT = 120
+_SUBJECT_LONGEST = 200
+_GIT_TIMEOUT = 30
+_FIELD, _RECORD = "\x1f", "\x1e"
+_COMMIT = re.compile(r"^[0-9a-f]{40}([0-9a-f]{24})?$")
+
+
+def settings() -> dict:
+    """``[catalog] recent``, ``recent_days`` and ``recent_count`` from this machine's settings, checked.
+
+    :returns: ``{"source", "days", "count"}``.
+    :raises ValueError: If one is set to what it cannot be.
+    """
+    from chartbook.config import read_settings
+
+    catalog = read_settings().get("catalog") or {}
+    source = catalog.get("recent", DEFAULT_SOURCE)
+    if source not in SOURCES:
+        raise ValueError(
+            f"[catalog] recent must be one of {', '.join(repr(s) for s in SOURCES)}, not {source!r}."
+        )
+    numbers = {}
+    for key, default, most in (("recent_days", DEFAULT_DAYS, LOOKBACK_DAYS), ("recent_count", DEFAULT_COUNT, 100)):
+        value = catalog.get(key, default)
+        if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= most:
+            raise ValueError(f"[catalog] {key} must be a whole number from 1 to {most}, not {value!r}.")
+        numbers[key] = value
+    return {"source": source, "days": numbers["recent_days"], "count": numbers["recent_count"]}
+
+
+def _utc(text: object) -> Optional[str]:
+    """A date as git or a snapshot writes it, in UTC as ``YYYY-MM-DDTHH:MM:SSZ``; None if it is not one."""
+    if not isinstance(text, str):
+        return None
+    try:
+        when = datetime.fromisoformat(text.strip().replace("Z", "+00:00"))
+    except ValueError:
+        return None
+    if when.tzinfo is None:
+        when = when.replace(tzinfo=timezone.utc)
+    return when.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _worktree_heads(where: list[str]) -> list[str]:
+    """The commit each worktree of a repository is at, this one's included: a detached one is on no branch."""
+    from chartbook.identity import _git_environment
+
+    try:
+        result = subprocess.run(
+            ["git", *where, "worktree", "list", "--porcelain"], capture_output=True, text=True,
+            timeout=_GIT_TIMEOUT, env=_git_environment(), encoding="utf-8", errors="replace",
+        )
+    except (OSError, subprocess.SubprocessError):
+        return []
+    if result.returncode != 0:
+        return []
+    heads = []
+    for line in result.stdout.splitlines():
+        name, _, value = line.partition(" ")
+        if name == "HEAD" and _COMMIT.match(value) and value not in heads:
+            heads.append(value)
+    return heads
+
+
+def git_log(where: list[str], subdirectory: str = "") -> Optional[list[dict]]:
+    """The commits on every branch and worktree that touch a part of a repository, newest first; None if git cannot say.
+
+    Each commit is dated when it was written (its author date), not when it
+    was last rebased or cherry-picked: a branch of August rebased today is
+    August's work.
+
+    :param where: What tells git the repository: ``["-C", folder]`` or ``["--git-dir=…"]``.
+    :param subdirectory: The pipeline's folder within it, ``/`` between parts; empty for all of it.
+    """
+    from chartbook.identity import _git_environment
+
+    command = [
+        # Branches, tags, remote branches and each worktree's HEAD (an agent's detached worktree among them):
+        # not --all, which reads a stash, git notes and what filter-branch, bisect or a rebase left in refs/
+        "git", *where, "log", "--branches", "--tags", "--remotes", *_worktree_heads(where), f"-n{MOST_COMMITS}",
+        f"--format=%H{_FIELD}%aI{_FIELD}%s{_RECORD}",
+    ]
+    if subdirectory:
+        command += ["--", f":(top,literal){subdirectory}"]
+    try:
+        result = subprocess.run(
+            command, capture_output=True, text=True, timeout=_GIT_TIMEOUT,
+            env=_git_environment(), encoding="utf-8", errors="replace",
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if result.returncode != 0:
+        return None
+    commits = []
+    for line in result.stdout.split(_RECORD):
+        parts = line.strip("\r\n").split(_FIELD)
+        at = _utc(parts[1]) if len(parts) == 3 else None
+        if at is None or not _COMMIT.match(parts[0]):
+            continue
+        commits.append({"commit": parts[0], "at": at, "subject": parts[2].strip()[:_SUBJECT_LONGEST]})
+    return commits
+
+
+def _kept(commits: list[dict], now: datetime) -> list[dict]:
+    """The commits worth sending, newest first: those of the lookback, else the newest whatever its age."""
+    # A date to come is a clock that was wrong: such a commit is as new as now, not new for ever
+    latest = now.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    commits = [{**c, "at": min(c["at"], latest)} for c in commits]
+    commits = sorted({c["commit"]: c for c in commits}.values(), key=lambda c: c["at"], reverse=True)
+    since = (now - timedelta(days=LOOKBACK_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
+    kept = [c for c in commits if c["at"] >= since]
+    return kept or commits[:1]
+
+
+def local_folders() -> list[tuple]:
+    """Each repository a folder of the trust record is in, once: ``(folder, its checkout)``."""
+    from chartbook.config import read_trust
+    from chartbook.identity import checkout_of
+
+    try:
+        entries = read_trust()
+    except ValueError:
+        return []
+    found, seen = [], set()
+    for entry in entries:
+        if entry.get("kind") != "pipeline" or not entry.get("path"):
+            continue
+        folder = Path(entry["path"])
+        if not folder.is_dir():
+            continue
+        checkout = checkout_of(folder)
+        if checkout is None or checkout.common_dir in seen:
+            continue
+        seen.add(checkout.common_dir)
+        found.append((folder, checkout))
+    return found
+
+
+def same_repository(checkout, taken) -> bool:
+    """Whether a folder on this machine is in the repository a snapshot was made in.
+
+    As :func:`chartbook.identity.same_pipeline_checked_out` says it: by the
+    remote where both have one, so that two repositories made from one
+    template (one first commit, two remotes) are two; by the first commit
+    where either has none.
+    """
+    from chartbook.identity import repository_key
+
+    key = repository_key(taken.repository) if taken.repository else ""
+    if key and checkout.address:
+        return checkout.address == key
+    return bool(taken.first_commit) and checkout.first_commit == taken.first_commit
+
+
+def _from_snapshots(own: Iterable) -> list[dict]:
+    return [
+        {"commit": t.commit, "at": _utc(t.made_at), "subject": ""}
+        for t in own
+        if isinstance(t.commit, str) and _COMMIT.match(t.commit) and _utc(t.made_at)
+    ]
+
+
+def _fetched(repository: str, git_cache) -> Optional[Path]:
+    """The git cache's bare clone of a repository, brought up to date; None if it cannot be reached."""
+    from chartbook.gitcache import GitError, default_git_cache
+
+    try:
+        return (git_cache or default_git_cache()).fetch(repository, timeout=FETCH_TIMEOUT)
+    except (GitError, ValueError, OSError):
+        return None
+
+
+def recent_work(records: list[dict], store, source: str = DEFAULT_SOURCE, git_cache=None, now=None) -> dict:
+    """Each pipeline's recent commits, by its ID: where they were read, and the commits, newest first.
+
+    :param records: The index's records; its Pipeline records with ``snapshots`` are read.
+    :param store: The store the snapshots are in.
+    :param source: How far to look: one of :data:`SOURCES`.
+    :param git_cache: Where ``"remote"`` fetches to; the user's git cache when None.
+    :returns: ``{id: {"source": "local" | "remote" | "snapshots", "repository": a web address or "",
+        "commits": [{"commit", "at", "subject"}, ...]}}``.
+    """
+    from chartbook import snapshot as snapshots
+    from chartbook.identity import web_link
+
+    now = now or datetime.now(timezone.utc)
+    pipelines = [
+        r for r in records if r.get("kind") == "Pipeline" and isinstance(r.get("snapshots"), list) and r["snapshots"]
+    ]
+    if not pipelines:
+        return {}
+    try:
+        found, _ = snapshots.readable_snapshots(store)
+    except Exception:  # what the store cannot say, the front page goes without
+        found = []
+    by_pipeline: dict = {}
+    for taken in found:
+        by_pipeline.setdefault(taken.pipeline, []).append(taken)
+    folders = local_folders() if source in ("local", "remote") else []
+    fetched: dict = {}
+    result = {}
+    for record in pipelines:
+        listed = {(s.get("commit"), s.get("made_at")) for s in record["snapshots"] if isinstance(s, dict)}
+        own = [t for t in by_pipeline.get(record["id"], []) if (t.commit, t.made_at) in listed]
+        newest = max(own, key=lambda t: t.made_at, default=None)
+        repository = web_link(newest.repository) if newest is not None and newest.repository else ""
+        subdirectory = (newest.subdirectory or "") if newest is not None else ""
+        commits, read_from = None, "snapshots"
+        if newest is not None and source in ("local", "remote"):
+            for folder, checkout in folders:
+                if same_repository(checkout, newest):
+                    # none at the pipeline's place: it has moved in the repository since, and the snapshots say more
+                    commits = git_log(["-C", str(folder)], subdirectory) or None
+                    if commits:
+                        read_from = "local"
+                        break
+        if commits is None and source == "remote" and repository:
+            if repository not in fetched:
+                fetched[repository] = _fetched(repository, git_cache)
+            if fetched[repository] is not None:
+                commits = git_log([f"--git-dir={fetched[repository]}"], subdirectory) or None
+                if commits:
+                    read_from = "remote"
+        if commits is None:
+            commits = _from_snapshots(own)
+        result[record["id"]] = {"source": read_from, "repository": repository, "commits": _kept(commits, now)}
+    return result

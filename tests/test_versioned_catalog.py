@@ -28,9 +28,13 @@ def _commit(repository: Path, message: str = "Work") -> None:
 
 
 @pytest.fixture
-def catalog(tmp_path):
+def catalog(tmp_path, request):
     """A catalog of `pipeline_a` and `pipeline_b` in one repository; `pipeline_b` depends on
-    `pipeline_a`. `pipeline_a` has two snapshots, and `pipeline_b` pins the first."""
+    `pipeline_a`. `pipeline_a` has two snapshots, and `pipeline_b` pins the first.
+
+    The second is kept as the store chooses (as an increment on the first,
+    where only the data changed); a test that asks for it indirectly, with
+    True, has it made complete."""
     repository = tmp_path.resolve() / "repo"
     root = create_catalog_project(repository / "cat")
     (repository / ".gitignore").write_text("docs/\n_docs*/\nchartbook.lock\n", encoding="utf-8", newline="\n")
@@ -45,7 +49,7 @@ def catalog(tmp_path):
     data = next((a / "_data").rglob("*.parquet"))
     pl.DataFrame({"date": ["2025-01-01"], "value": [9.9]}).write_parquet(data)
     _commit(repository, "New data")
-    second = snapshot.make(a).snapshot
+    second = snapshot.make(a, complete=getattr(request, "param", False)).snapshot
     from tests.fixtures import publish_catalog
     publish_catalog(root)
     return root, first, second
@@ -133,7 +137,8 @@ class TestTheSite:
         assert readme.is_relative_to(Path(third.path).parent.parent)  # new in this snapshot, kept here
         os.chmod(readme, 0o600)
         readme.write_bytes(readme.read_bytes()[:-1])
-        result = _build(root, monkeypatch)
+        # Every version's site: the one before is not the newest any more, and nothing pins it
+        result = _build(root, monkeypatch, "--all-versions")
         assert f"warning: pipeline_a at {third.commit[:7]}: it is not all in the store yet" in result.output
         name = versions.version_name(third.commit, third.made_at)
         placeholder = (root / "docs" / versions.site_path("pipeline_a", name) / "index.html").read_text(encoding="utf-8")
@@ -168,7 +173,7 @@ class TestWithMkDocs:
 def _plant(store_root: Path, commit: str, document: dict) -> Path:
     """Write a snapshot record straight into a folder store, as anyone who can write a shared one could."""
     named = commit[:12] if len(commit) == 40 and all(c in "0123456789abcdef" for c in commit) else "0" * 12
-    folder = store_root / "pipelines" / "pipeline_a" / f"2026-01-01T000000Z_{named}" / "_chartbook"
+    folder = store_root / "snapshots" / "pipeline_a" / f"2026-01-01T000000Z_{named}" / "_chartbook"
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / "snapshot.json"  # named as a record is, or it is passed over
     path.write_text(json.dumps(document), encoding="utf-8", newline="\n")
@@ -269,7 +274,7 @@ class TestWhatTheReviewFound:
         commit = "b6ea3aa" + "0" * 33
 
         def taken(made_at, folder, pipeline="acme/x"):
-            path = Path("store") / "pipelines" / "acme+x" / folder / "_chartbook" / "snapshot.json"
+            path = Path("store") / "snapshots" / "acme+x" / folder / "_chartbook" / "snapshot.json"
             return SimpleNamespace(pipeline=pipeline, commit=commit, made_at=made_at, path=path)
 
         first = taken("2026-10-31T14:54:10.168357Z", "2026-10-31T145410Z_b6ea3aa00000")
@@ -468,6 +473,8 @@ class TestLinksFollowPins:
 
 
 class TestGcClearsTheKeptSites:
+    # The second complete, so that the first is built on by nothing and is one gc removes once nothing pins it
+    @pytest.mark.parametrize("catalog", [True], indirect=True, ids=["the second complete"])
     def test_a_removed_snapshot_takes_its_kept_site_with_it(self, catalog, monkeypatch):
         root, first, second = catalog
         _build(root, monkeypatch)
@@ -512,10 +519,14 @@ class TestWhatTheLinksReviewFound:
         root, first, second = trained
         from tests.fixtures import publish_catalog
         publish_catalog(root)
-        # A version is built without its data; its documents it cannot do without
-        readme = default_store().files(first.documents["content_hash"]).by_relative()["README.md"]
-        os.chmod(readme, 0o600)
-        readme.write_bytes(readme.read_bytes()[:-1])
+        # A version is built without its data; its documents it cannot do without. Every snapshot that has
+        # these documents has its own copy of them, and each is damaged: one left whole would be read
+        store = default_store()
+        readmes = [store.root / name for name, _ in store.files_of(first.documents["content_hash"]) if name.endswith("/README.md")]
+        assert first.path.parent.parent / "README.md" in readmes
+        for readme in readmes:
+            os.chmod(readme, 0o600)
+            readme.write_bytes(readme.read_bytes()[:-1])
         _build(root, monkeypatch)
         page = root / "docs" / "cb" / "models" / "pipeline_b" / "m.html"
         name = versions.version_name(first.commit, first.made_at)
@@ -693,12 +704,12 @@ class TestAPipelineFromTheStoreAlone:
         assert [s["commit"] for s in record["snapshots"]] == [taken.commit]
         page = site / "cb" / "pipelines" / "pipeline_c.html"
         text = page.read_text(encoding="utf-8")
-        assert "stored snapshots" in text
+        assert "as its newest snapshot in the store records it" in text
         assert "not on this machine" not in text.lower()
         links = _links(page)
         assert links and all(_resolves(page, h) for h in links)
         versions_page = (site / "cb" / "versions.html").read_text(encoding="utf-8")
-        assert "stored snapshots" in versions_page
+        assert "pipeline_c" in versions_page and "its page" in versions_page
         assert "not on this machine" not in versions_page
         assert "pipeline_c" in (site / "cb" / "pipelines.html").read_text(encoding="utf-8")
         assert "pipeline_c" in (site / "cb" / "diagnostics.html").read_text(encoding="utf-8")
@@ -716,7 +727,7 @@ class TestAPipelineFromTheStoreAlone:
     def test_the_catalogs_other_commands_pass_it_by(self, catalog, monkeypatch):
         root, first, second = catalog
         monkeypatch.chdir(root)
-        before = CliRunner().invoke(main, ["check", "--skip-outputs"])
+        before = CliRunner().invoke(main, ["run", "--check"])
         manifest = tomli.loads((root / ("catalog.toml" if (root / "catalog.toml").is_file() else "chartbook.toml")).read_text(encoding="utf-8"))
         manifest.setdefault("pipelines", {})["acme/nowhere"] = {}
         (root / ("catalog.toml" if (root / "catalog.toml").is_file() else "chartbook.toml")).write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
@@ -724,7 +735,7 @@ class TestAPipelineFromTheStoreAlone:
 
         loaded = load_manifest(root)
         assert "acme/nowhere" not in get_pipeline_ids(loaded)
-        after = CliRunner().invoke(main, ["check", "--skip-outputs"])
+        after = CliRunner().invoke(main, ["run", "--check"])
         # The fixture's own missing fields are said as before; the entry adds nothing to check
         assert after.exit_code == before.exit_code == 1 and "acme/nowhere" not in after.output
         assert after.output.count("required by") == before.output.count("required by")

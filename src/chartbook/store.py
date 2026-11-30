@@ -1,4 +1,4 @@
-"""The store: where the snapshots of pipelines are kept, each file once.
+"""The store: where the snapshots of pipelines are kept, each in its own folder.
 
 A pipeline's data is read by other pipelines from the store, never from
 its folder. What a pipeline has built is put there by ``chartbook
@@ -6,33 +6,55 @@ snapshot``, and what a pin takes from another repository by ``chartbook
 pin``. The store's layout is made to be read by a person as well::
 
     ~/.chartbook/store/
-      store.json                                which layout this is
-      pipelines/
+      snapshots/
         ftsfr+fed_yield_curve/                  one folder per pipeline (pipeline_folder)
           2026-10-12T091500Z_4f2a91c0e1b2/      a snapshot: when it was made _ its commit
             _data/treasury_rates.parquet        the pipeline's files, in their own places
             _chartbook/snapshot.json            the record, and the dictionary of every file
-          2026-10-26T182205Z_9b1e22d7a0c4/      a later one: only what is new or changed
-        +unowned/7f3a9c…/rates.parquet          an object no pipeline owns
-      origins/                                  the folders snapshots were made from
-      roots/                                    the lockfiles that pin what is here
-      tmp/                                      what is being written
+      increments/
+        ftsfr+fed_yield_curve/
+          2026-10-26T182205Z_9b1e22d7a0c4/      a later one, kept as an increment:
+            _output/curve.html                  only the files the one above does not have
+            _chartbook/snapshot.json
+      _chartbook/                               ChartBook's own notes; nothing here is for a person
+        roots/                                  the lockfiles that pin what is here
+        origins/                                the folders snapshots were made from
+        tmp/                                    what is being written
+        unowned/7f3a9c…/rates.parquet           an object no pipeline owns
+      store.json                                which layout this is
+      README.txt                                what the folder is, for whoever opens it
 
-**Each file is kept once in its pipeline's folder**, usually in the first
-snapshot that had it. A snapshot's folder may hold only what is new or changed,
-and its record says, for every file of every asset, its hash, its size and
-the snapshot that keeps it (``kept_in``). The record is written last, so
-a folder without one is never taken for a snapshot, and nothing in the
-store is moved or rewritten once written: only ``store gc`` removes. That
-is what makes a store in a synced folder, a bucket, and a pipeline's folder
-copied by hand into another store safe. The design is
-``docs_src/design/plan-0.3.0.md``.
+**A snapshot under ``snapshots/`` is complete.** Its folder holds every
+file of every asset, of its documents and of its index, each at its own
+path, so it can be read, copied and sent as it is. Its record says, for
+every file, its hash, its size and the folder that keeps it (``kept_in``),
+which is the snapshot's own. **One under ``increments/`` is a snapshot
+kept in less room:** its folder holds the files that one complete snapshot
+of its pipeline does not have, and its record names that one
+(``stored.builds_on``, at its top) and says of each file which of the two
+folders keeps it. ``chartbook snapshot`` decides which to make
+(:func:`chartbook.snapshot.to_be_kept`). The record is written last, so a
+folder without one is never taken for a snapshot, and nothing in the store
+is moved or rewritten once written: only ``store gc`` removes. That is
+what makes a store in a synced folder, and a pipeline's folder copied by
+hand into another store, safe. The design is
+``docs_src/design/snapshots-and-increments.md``.
+
+**A store of ChartBook 0.5** (:data:`V2_LAYOUT`: ``pipelines/``,
+``roots/``, ``origins/`` and ``tmp/`` at the top) kept each file once in
+its pipeline's folder: a later snapshot's folder held only what was new,
+and its record named the earlier folder that keeps each other file. Such
+a store is read as it is, and the notes of lockfiles are written where it
+keeps them. Nothing else is written to it or removed from it
+(:class:`EarlierLayoutError`) until ``chartbook store migrate`` has moved
+it. A bucket (:mod:`chartbook.stores.s3`) has that layout still.
 
 An asset is still named by its content hash (:mod:`chartbook.hashing`):
 one file's, or the hash of the listing of its files. A reader asks for it
 by that hash (:meth:`Store.files`) and is handed its files, each by its
 path inside the asset (``year=2024/part-0.parquet``) and where the store
-keeps it, which may be another snapshot's folder.
+keeps it, which in a store of 0.5 or a bucket may be another snapshot's
+folder.
 Readers take the list: polars and DuckDB read a list of files, Hive keys
 included. Nothing gathers a version into one folder on each machine; the
 one folder a version is laid out in is one a command was asked for
@@ -61,8 +83,8 @@ btrfs, XFS), else a copy, so nothing outside the store can change it.
 :meth:`Store.verify` hashes every file again and reports each that is no
 longer what its record says.
 
-Pinning leaves a note of each lockfile under ``roots/`` so that clearing
-the store out never removes another project's pins.
+Pinning leaves a note of each lockfile under ``_chartbook/roots/`` so that
+clearing the store out never removes another project's pins.
 
 **A store in a synced folder.** A folder that a sync service (Google
 Drive, Dropbox, OneDrive) keeps in step between machines is a store they
@@ -86,6 +108,7 @@ import errno
 import abc
 import functools
 import hashlib
+import itertools
 import json
 import os
 import re
@@ -100,7 +123,7 @@ from pathlib import Path, PurePosixPath
 from typing import Iterable, Iterator, Optional, Union
 
 from chartbook import hashing
-from chartbook.replacing import rename_when_let, replace_when_let
+from chartbook.replacing import rename_when_let, replace_when_free, replace_when_let
 
 #: The ways the store can hold a file, cheapest first. The order is the
 #: design's ("Links, not copies").
@@ -110,49 +133,355 @@ LINKS = ("reflink", "hardlink", "symlink", "copy")
 #: outside the store can change.
 FROZEN_LINKS = frozenset({"reflink", "copy"})
 
-#: The version of the store's layout on disk.
+#: The layout of a store of ChartBook 0.3 to 0.5 (:data:`V2_LAYOUT`): what a
+#: bucket has still (:mod:`chartbook.stores.s3`), what ``chartbook store
+#: migrate`` moves a store of 0.2 to, and what a folder store is read in and
+#: not written (:class:`EarlierLayoutError`).
 SCHEMA = "chartbook/store/v2"
 
+#: The layout of a folder store this ChartBook makes and writes (:data:`V3_LAYOUT`).
+FOLDER_SCHEMA = "chartbook/store/v3"
+
 #: The layout of a store made by ChartBook 0.2: objects named by their hash,
-#: records by their commit. ``chartbook store migrate`` moves one to this.
+#: records by their commit. ``chartbook store migrate`` moves one to that of 0.5.
 V1_SCHEMA = "chartbook/store/v1"
 
 #: The file at the store's root that says which layout it has.
 MARKER_FILE = "store.json"
 
-#: Where the pipelines are, under the root: one folder each (:func:`pipeline_folder`).
+#: Where the pipelines are, under the root, in the layout of 0.5: one folder each (:func:`pipeline_folder`).
 PIPELINES_DIR = "pipelines"
 
-#: The folder, among the pipelines', of objects no pipeline owns: one put
-#: with no snapshot to put it in, or one ``store migrate`` found no owner
-#: for. No ID has a ``+`` of its own, so no pipeline's folder has this name.
+#: The folder, among the pipelines' in the layout of 0.5, of objects no
+#: pipeline owns: one put with no snapshot to put it in, or one ``store
+#: migrate`` found no owner for. No ID has a ``+`` of its own, so no
+#: pipeline's folder has this name.
 UNOWNED_DIR = "+unowned"
 
-#: The one name in a snapshot's folder that is ChartBook's own.
+#: The one name in a snapshot's folder that is ChartBook's own; and, at the
+#: top of a store of this layout, the folder of ChartBook's own notes.
 OWN_DIR = "_chartbook"
 
 #: A snapshot's record, its dictionary, in its folder's ``_chartbook/``.
 RECORD_FILE = "snapshot.json"
 
-#: What a snapshot's ``_chartbook/`` holds once ``store gc`` has cleared it
-#: and files later snapshots use are left in its folder.
+#: Where a folder store of this layout keeps the snapshots that are increments: each holds the files
+#: that one complete snapshot of its pipeline, under ``snapshots/``, does not have
+#: (``docs_src/design/snapshots-and-increments.md``).
+INCREMENTS_DIR = "increments"
+
+#: The one line in an increment's ``_chartbook/`` that tells a person where the rest of its files are.
+INCREMENT_FILE = "INCREMENT.txt"
+
+
+def increment_note(pipeline_folder: str, builds_on: str) -> str:
+    """The one line of an increment's :data:`INCREMENT_FILE`: where the rest of its files are, by its pipeline's folder and the folder of the complete snapshot it builds on.
+
+    What the writer puts there; and what a plan of ``store gc`` that may
+    look at no file takes the note's size from, as its record says what it
+    builds on (:func:`chartbook.lock.plan_gc`).
+    """
+    return f"The rest of this snapshot's files are in {V3_LAYOUT.pipelines}/{pipeline_folder}/{builds_on}\n"
+
+#: What a snapshot's ``_chartbook/`` holds once ``store gc`` has cleared its
+#: record, until its folder is gone. In a store of 0.5 the folder stays while
+#: later snapshots use files in it. In this layout nothing does: one is there
+#: only where a removal was cut short, until the next ``store gc``.
 CLEARED_FILE = "CLEARED.txt"
+
+#: Where ``store gc`` puts what it removes, under the store's top: one folder for each run of it
+#: (:class:`TrashRun`), which holds each thing it moved at its path under the store's top. Nothing
+#: that lists or reads the store looks here; ``chartbook store gc --undo`` puts the last run back, and a
+#: run is emptied for good by the gc runs after :data:`chartbook.snapshot.TRASH_DAYS` days.
+TRASH_DIR = f"{OWN_DIR}/trash"
+
+#: The file in a run's folder of the trash that says when it ran, on which machine, by which command, and what it moved.
+TRASH_RECORD = "gc.json"
+
+#: What a trash run's :data:`TRASH_RECORD` says it is.
+TRASH_SCHEMA = "chartbook/trash/v1"
+
+#: A run's folder in the trash: when it ran, in UTC to the microsecond, and six hex digits of its own.
+_TRASH_RUN_NAME = re.compile(r"^([0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{6})\.([0-9]{6})Z-[0-9a-f]{6}\Z")
+
+
+def _trash_clock() -> float:
+    """The time a trash run is named by, and its age is told from: the time now (a test sets another)."""
+    return time.time()
+
+
+def trash_run_time(name: str) -> Optional[float]:
+    """When the trash run of this folder name ran, in seconds since the epoch; None for a name that is not a run's."""
+    matched = _TRASH_RUN_NAME.match(name)
+    if matched is None:
+        return None
+    try:
+        whole = time.strptime(matched.group(1), "%Y-%m-%dT%H%M%S")
+    except ValueError:
+        return None
+    import calendar
+
+    return calendar.timegm(whole) + int(matched.group(2)) / 1e6
+
+
+def _trash_when(ran_at: float) -> str:
+    """When a trash run ran, for a person: ``2026-11-29 10:15 UTC``."""
+    return time.strftime("%Y-%m-%d %H:%M UTC", time.gmtime(ran_at))
+
+
+def _plain_path(path: Union[str, Path]) -> Path:
+    """A path without the ``\\\\?\\`` form :func:`_any_length` gives it on Windows."""
+    text = str(path)
+    if text.startswith("\\\\?\\UNC\\"):
+        return Path("\\\\" + text[len("\\\\?\\UNC\\"):])
+    if text.startswith("\\\\?\\"):
+        return Path(text[len("\\\\?\\"):])
+    return Path(text)
+
+
+def _size_on_disk(path: Union[str, Path]) -> tuple[int, int]:
+    """How many files a file or a folder is, and their bytes, as the disk has them; a link not followed."""
+    text = _any_length(path)
+    if os.path.isdir(text) and not os.path.islink(text):
+        count = total = 0
+        for folder, _, names in os.walk(text):
+            for name in names:
+                try:
+                    seen = os.lstat(os.path.join(folder, name))
+                except OSError:
+                    continue
+                count += 1
+                total += seen.st_size if stat.S_ISREG(seen.st_mode) else 0
+        return count, total
+    try:
+        seen = os.lstat(text)
+    except OSError:
+        return 0, 0
+    return 1, seen.st_size if stat.S_ISREG(seen.st_mode) else 0
+
+
+def _rename_into_trash(source: str, target: str) -> None:
+    """Rename one file or folder of the store into the trash, as :func:`_remove_file` removes one: the folder that holds it is made writable for the rename where it is not, and given its permissions back after."""
+    try:
+        rename_when_let(source, target)
+        return
+    except PermissionError:
+        if sys.platform == "win32":
+            raise  # waited for already: whatever holds it has not let go
+    folder = os.path.dirname(source)
+    mode = stat.S_IMODE(os.stat(folder).st_mode)
+    os.chmod(folder, mode | stat.S_IRWXU)
+    try:
+        rename_when_let(source, target)
+    finally:
+        try:
+            os.chmod(folder, mode)
+        except OSError:
+            pass
+
+
+class TrashRun:
+    """One run of ``store gc``'s folder in the store's trash: what it removes is moved there, by rename, and not removed.
+
+    Each thing keeps its path under the store's top, under
+    ``_chartbook/trash/<when>-<six hex digits>/``, so the run's folder is a
+    picture of what went, and ``chartbook store gc --undo`` renames each
+    back. The folder is made at the first thing moved, with
+    :data:`TRASH_RECORD` saying when, on which machine and by which
+    command; at the end of the run it says what moved, each with its
+    bytes. A run cut short has the things it moved in its folder all the
+    same: what is in the folder is what moved, and ``--undo`` goes by that.
+
+    :param store: The store it is a run of.
+    :param command: The command, as the person typed it, for the record.
+    """
+
+    def __init__(self, store: "FolderStore", command: str = "chartbook store gc"):
+        self.store = store
+        self.command = command
+        now = _trash_clock()
+        self.made_at = now
+        self.name = (
+            time.strftime("%Y-%m-%dT%H%M%S", time.gmtime(now)) + f".{int(round(now * 1e6)) % 1_000_000:06d}Z-{uuid.uuid4().hex[:6]}"
+        )
+        self.folder = store.root / TRASH_DIR / self.name
+        #: Each thing moved, by its path under the store's top, with how many files it was and their bytes
+        self.moved: list[tuple[str, int, int]] = []
+        self._moved_paths: set[str] = set()
+        self._begun = False
+
+    @property
+    def files(self) -> int:
+        return sum(count for _, count, _ in self.moved)
+
+    @property
+    def size_bytes(self) -> int:
+        return sum(size for _, _, size in self.moved)
+
+    def _record(self, finished: bool) -> dict:
+        from chartbook.config import get_machine_id
+
+        try:
+            machine = get_machine_id(create=False)
+        except (OSError, RuntimeError, ValueError):
+            machine = ""
+        return {
+            "schema": TRASH_SCHEMA,
+            "made_at": time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(self.made_at)) + f".{int(round(self.made_at * 1e6)) % 1_000_000:06d}Z",
+            "machine": machine,
+            "host": this_host(),
+            "command": self.command,
+            "finished": finished,
+            "files": self.files,
+            "size_bytes": self.size_bytes,
+            "moved": [{"path": path, "files": count, "size_bytes": size} for path, count, size in self.moved],
+        }
+
+    def _write_record(self, finished: bool) -> None:
+        """Write :data:`TRASH_RECORD` whole, or leave the one there: it is for a person, and ``--undo`` goes by the folder."""
+        target = Path(_any_length(self.folder / TRASH_RECORD))
+        temporary = target.with_name(f"{TRASH_RECORD}.{uuid.uuid4().hex[:12]}.tmp")
+        try:
+            with open(temporary, "w", encoding="utf-8", newline="\n") as f:
+                json.dump(self._record(finished), f, indent=1)
+                f.write("\n")
+            replace_when_let(temporary, target)
+        except OSError:
+            with contextlib.suppress(OSError):
+                os.remove(temporary)
+
+    def take(self, path: Union[str, Path]) -> None:
+        """Move one file or folder of the store into this run's folder, at its path under the store's top.
+
+        :raises OSError: What the system said, where it could not be moved:
+            it is then where it was, as a removal that failed leaves it.
+        """
+        plain = _plain_path(path)
+        try:
+            relative = plain.relative_to(self.store.root)
+        except ValueError:
+            raise OSError(errno.EXDEV, f"{plain} is not in the store at {self.store}, and is not moved to its trash") from None
+        if not self._begun:
+            os.makedirs(_any_length(self.folder), exist_ok=True)
+            self._write_record(finished=False)
+            self._begun = True
+        target = self.folder / relative
+        count, size = _size_on_disk(plain)
+        made = []
+        parent = target.parent
+        while parent != self.folder and not os.path.lexists(_any_length(parent)):
+            made.append(parent)
+            parent = parent.parent
+        os.makedirs(_any_length(target.parent), exist_ok=True)
+        try:
+            _rename_into_trash(_any_length(plain), _any_length(target))
+        except OSError as error:
+            # The folders made for it go again, emptiest first: an empty folder left in the run would be taken for one
+            # that moved, and put back over the one that stayed
+            for folder in made:
+                with contextlib.suppress(OSError):
+                    os.rmdir(_any_length(folder))
+            if error.errno == errno.EXDEV:
+                raise OSError(
+                    errno.EXDEV,
+                    f"{self.store._shown(plain)} is on another disk than the store's trash ({self.store._shown(self.folder)}), "
+                    f"through a link, and is not moved there",
+                ) from None
+            raise
+        self.moved.append((relative.as_posix(), count, size))
+        self._moved_paths.add(relative.as_posix())
+
+    def moved_record_of(self, folder: Path) -> bool:
+        """Whether this run moved the record of the snapshot whose folder this is: the ``CLEARED.txt`` there is then this run's own."""
+        try:
+            relative = _plain_path(folder).relative_to(self.store.root)
+        except ValueError:
+            return False
+        return f"{relative.as_posix()}/{OWN_DIR}/{RECORD_FILE}" in self._moved_paths
+
+    def close(self) -> None:
+        """Say in the run's record what it moved; nothing where it moved nothing, and made no folder."""
+        if self._begun:
+            self._write_record(finished=True)
+
+
+@dataclass
+class TrashRunFound:
+    """A run of ``store gc`` in the store's trash, as :meth:`FolderStore.trash_runs` finds it.
+
+    Attributes:
+        name: Its folder's name under ``_chartbook/trash/``.
+        folder: Its folder.
+        ran_at: When it ran, in seconds since the epoch, from its folder's name.
+        record: What its :data:`TRASH_RECORD` says; empty where it has none, or one that cannot be read (a run cut short).
+    """
+
+    name: str
+    folder: Path
+    ran_at: float
+    record: dict
+
+    @property
+    def host(self) -> str:
+        host = self.record.get("host")
+        return host if isinstance(host, str) else ""
+
+    @property
+    def command(self) -> str:
+        command = self.record.get("command")
+        return command if isinstance(command, str) else ""
+
+    def size(self) -> tuple[int, int]:
+        """How many files it holds and their bytes: what its record says, where it finished; otherwise as the disk has them."""
+        record = self.record
+        if record.get("finished") is True and isinstance(record.get("files"), int) and isinstance(record.get("size_bytes"), int):
+            return record["files"], record["size_bytes"]
+        count, size = _size_on_disk(self.folder)
+        held = self.folder / TRASH_RECORD
+        if os.path.isfile(_any_length(held)):
+            count -= 1
+            size -= _size_on_disk(held)[1]
+        return max(count, 0), max(size, 0)
+
+
+@dataclass
+class PutBack:
+    """What ``chartbook store gc --undo`` put back of one trash run (:meth:`FolderStore.undo_trash`).
+
+    Attributes:
+        run: The run.
+        snapshots: How many snapshots' records it put back.
+        objects: How many objects no pipeline owns.
+        notes: How many notes of lockfiles.
+        files: How many files in all.
+        size_bytes: Their bytes.
+        before: How many trash runs are left before it.
+    """
+
+    run: TrashRunFound
+    snapshots: int = 0
+    objects: int = 0
+    notes: int = 0
+    files: int = 0
+    size_bytes: int = 0
+    before: int = 0
+
 
 #: Where a table or a query written out as parquet is, in a snapshot's folder.
 TABLES_DIR = "_chartbook/tables"
 
-#: Where the store notes the folders each pipeline's snapshots were made from.
+#: Where the store notes the folders each pipeline's snapshots were made from, in the layout of 0.5.
 ORIGINS_DIR = "origins"
 
 #: Where a file is written before it is moved into place, and where a
-#: snapshot being made notes the files of earlier ones it uses.
+#: snapshot being made notes the files of earlier ones it uses, in the layout of 0.5.
 TMP_DIR = "tmp"
 
-#: The journal of ``chartbook store migrate``, under :data:`TMP_DIR`: while it is there, the move has not finished.
+#: The journal of ``chartbook store migrate``, where the store keeps what is being written: while it is there, the move has not finished.
 MIGRATE_JOURNAL = "migrate.jsonl"
 
 #: Where the store remembers which lockfiles name its objects, so that
-#: removing what nothing needs never removes another project's pins.
+#: removing what nothing needs never removes another project's pins, in the layout of 0.5.
 ROOTS_DIR = "roots"
 
 #: Where ChartBook 0.4 gathered, in this machine's cache, assets whose files
@@ -163,11 +492,51 @@ OLD_VIEWS_DIR = "views"
 #: The marker ``chartbook.cli`` leaves in the cache once the folder above has been removed.
 OLD_VIEWS_REMOVED = ".views-removed"
 
-#: The note left in each pipeline's folder of a folder store, for a person who finds the folder: what a
-#: snapshot's folder holds, and that ``store gc`` is how to remove snapshots. Written once, never rewritten.
+#: The note left at the top of a folder store when it is made, and in each pipeline's folder, for a person
+#: who finds the folder: what it holds, and that ``store gc`` is how to remove snapshots. Written once, never rewritten.
 README_FILE = "README.txt"
 
-README_TEXT = """This folder holds the snapshots of one pipeline, kept by ChartBook.
+#: What the note at the top of a store says.
+STORE_README = """This folder is a ChartBook store: the snapshots of pipelines, kept for other pipelines to read.
+
+snapshots/   One folder for each pipeline, and in it one folder for each snapshot, named by when
+             it was made and the commit it was made at. Each snapshot's folder here is complete:
+             it holds every file of that version, and can be read or copied as it is.
+increments/  Snapshots kept in less room, pipeline by pipeline; there once one is kept that way.
+             A snapshot's folder here holds only the files that one complete snapshot of its
+             pipeline, under snapshots/, does not have. _chartbook/INCREMENT.txt in each says
+             where the rest is. A folder here is not the whole snapshot by itself.
+_chartbook/  ChartBook's own notes. Nothing in it is for a person.
+store.json   Which layout this is, for ChartBook.
+
+Remove a snapshot with `chartbook store gc`, not by hand.
+"""
+
+#: What the note in a pipeline's folder says.
+PIPELINE_README = """This folder holds the snapshots of one pipeline, kept by ChartBook.
+
+Each folder here is one complete snapshot, named by when it was made and the commit it was made
+at. It holds every file of that version in its own place, and _chartbook/snapshot.json, the
+record that lists each file with its hash. A snapshot's folder can be read or copied as it is.
+
+Remove one with `chartbook store gc`, not by hand: gc keeps what a lockfile pins, and a snapshot
+that an increment builds on (increments/, beside snapshots/, keeps the files such a one has and
+this folder's snapshot does not; the rest of its files are read from here).
+"""
+
+#: What the note in a pipeline's folder under ``increments/`` says.
+INCREMENTS_README = """This folder holds snapshots of one pipeline that ChartBook keeps as increments.
+
+Each folder here is one snapshot, named by when it was made and the commit it was made at. It
+holds only the files that one complete snapshot of the pipeline, under snapshots/, does not
+have: _chartbook/INCREMENT.txt says which one, and _chartbook/snapshot.json lists every file of
+the version with the folder that keeps it. A folder here is not the whole snapshot by itself.
+
+Remove one with `chartbook store gc`, not by hand.
+"""
+
+#: What the note in a pipeline's folder says in a store of ChartBook 0.5, which ``store migrate`` still writes from a store of 0.2.
+PIPELINE_README_OF_0_5 = """This folder holds the snapshots of one pipeline, kept by ChartBook.
 
 Each snapshot is a folder named by when it was made and the commit it was made at, and a
 complete record of that version: _chartbook/snapshot.json lists every file of every asset,
@@ -185,16 +554,84 @@ standalone copy of the newest version wherever you say.
 """
 
 
-def write_readme(pipeline_path: Path) -> None:
-    """Leave :data:`README_FILE` in a pipeline's folder if there is none; nothing in the store is ever rewritten."""
-    note = pipeline_path / README_FILE
+def write_readme(folder: Path, text: str) -> None:
+    """Leave :data:`README_FILE` in a folder of the store if there is none; nothing in the store is ever rewritten."""
+    note = folder / README_FILE
     if note.exists() or os.path.lexists(note):
         return
     try:
         with open(note, "x", encoding="utf-8", newline="\n") as f:
-            f.write(README_TEXT)
+            f.write(text)
     except OSError:
         pass  # a store read-only for this user, or a race with another writer: the note is a courtesy
+
+
+@dataclass(frozen=True)
+class Layout:
+    """Where a folder store keeps each thing under its root, and whether this ChartBook writes a store laid out so.
+
+    Attributes:
+        schema: What ``store.json`` says of it.
+        pipelines: The folder of the pipelines' folders, one each
+            (:func:`pipeline_folder`), a snapshot's folder for each snapshot in it.
+        unowned: The folder of the objects no pipeline owns, each a folder named by its hash.
+        roots: Where the notes of the lockfiles that pin what is here are.
+        origins: Where the notes of the folders snapshots were made from are.
+        tmp: Where a file is written before it is moved into place, and
+            where a snapshot being made keeps its note.
+        writes: Whether a snapshot is made in a store laid out so, an
+            object put in it, and anything removed from it. Its notes of
+            lockfiles are written either way.
+        readme: What the note in each pipeline's folder says.
+        cleared: What :data:`CLEARED_FILE` says, after the line that says when.
+    """
+
+    schema: str
+    pipelines: str
+    unowned: str
+    roots: str
+    origins: str
+    tmp: str
+    writes: bool
+    readme: str
+    cleared: str
+    #: The folder of the pipelines' folders for the snapshots kept as increments; empty where the layout has none
+    increments: str = ""
+
+
+#: The layout of ChartBook 0.5: read as it is, and never written with data.
+V2_LAYOUT = Layout(
+    schema=SCHEMA,
+    pipelines=PIPELINES_DIR,
+    unowned=f"{PIPELINES_DIR}/{UNOWNED_DIR}",
+    roots=ROOTS_DIR,
+    origins=ORIGINS_DIR,
+    tmp=TMP_DIR,
+    writes=False,
+    readme=PIPELINE_README_OF_0_5,
+    cleared=(
+        "The files left in this folder are used by later snapshots of the same pipeline,\n"
+        "whose _chartbook/snapshot.json says so; the folder goes once none is.\n"
+    ),
+)
+
+#: The layout a folder store is made in: two names at the top for a person (``snapshots/`` and
+#: ``README.txt``), ``store.json``, and the rest under ``_chartbook/``.
+V3_LAYOUT = Layout(
+    schema=FOLDER_SCHEMA,
+    pipelines="snapshots",
+    unowned=f"{OWN_DIR}/unowned",
+    roots=f"{OWN_DIR}/roots",
+    origins=f"{OWN_DIR}/origins",
+    tmp=f"{OWN_DIR}/tmp",
+    writes=True,
+    readme=PIPELINE_README,
+    cleared=(
+        "This folder is no snapshot any more. `chartbook store gc` removes what is left of it once no\n"
+        "snapshot uses a file in it: one being made, or one whose _chartbook/snapshot.json names it.\n"
+    ),
+    increments=INCREMENTS_DIR,
+)
 
 #: How long a note of a snapshot being made keeps the files it uses from
 #: ``store gc``, in seconds; a snapshot's folder with no record is left as
@@ -205,7 +642,7 @@ PENDING_SECONDS = 3600
 #: ``store migrate`` reads: ``objects/<algorithm>/<2 hex>/<rest>``.
 OBJECTS_DIR = "objects"
 
-_HEX = re.compile(r"^[0-9a-f]{64}$")
+_HEX = re.compile(r"^[0-9a-f]{64}\Z")
 _READ_ONLY = stat.S_IRUSR | stat.S_IRGRP | stat.S_IROTH
 
 
@@ -224,6 +661,64 @@ class ReadOnlyStoreError(StoreError):
     caller that can do without the write (the note a pin leaves for ``gc``)
     catches this and carries on; see :func:`chartbook.lock.is_read_only`.
     """
+
+
+class BuiltOnGoneError(StoreError):
+    """Raised when an increment is about to be written and the complete snapshot it builds on has gone from the store: whoever writes it has every file at hand, and writes it complete."""
+
+
+class StoreNotAvailableError(StoreError):
+    """Raised for a store of a kind this version of ChartBook does not open, with why and what to do: a store in a bucket, withdrawn in 0.6 until it is brought to this version's layout."""
+
+
+class TrashTakenError(StoreError):
+    """Raised by ``chartbook store gc --undo`` where a path it would put back is taken again: nothing is put back."""
+
+
+class TrashBusyError(TrashTakenError):
+    """Raised by ``chartbook store gc --undo`` where the run it would put back may still be moving things in (a gc on another machine, or in another terminal): nothing is put back."""
+
+
+#: How long a trash run that has not said it finished, with nothing in it changed, may still be a gc moving things in.
+TRASH_BUSY_SECONDS = 15 * 60
+
+
+#: The command that moves a store to this version's layout, where it needs no store named (:func:`migrate_command`).
+MIGRATE_COMMAND = "chartbook store migrate"
+
+
+def migrate_command(store: object = None) -> str:
+    """The command that moves *store* to this version's layout, as a message prints it, to be pasted.
+
+    ``chartbook store migrate``; and ``chartbook store migrate --store
+    NAME`` for a store reached by its name in a catalog of several stores
+    (:attr:`Store.catalog_name`), where the bare command cannot tell
+    which one is meant and says only to select one. With one store, or
+    the store ``CHARTBOOK_STORE`` names, the bare command is the one that
+    works.
+    """
+    name = getattr(store, "catalog_name", None)
+    return f"{MIGRATE_COMMAND} --store {name}" if isinstance(name, str) and name else MIGRATE_COMMAND
+
+
+class EarlierLayoutError(StoreError):
+    """Raised when a store laid out as ChartBook 0.5 laid one out is asked to take a snapshot or an object, or to let go of anything.
+
+    This ChartBook reads such a store as it is, and writes its notes of
+    lockfiles there. It makes no snapshot in it and removes nothing from
+    it: ``chartbook store migrate`` moves it first.
+
+    Attributes:
+        store: The store, as a message names it.
+    """
+
+    def __init__(self, store: object):
+        self.store = str(store)
+        super().__init__(
+            f"The store at {self.store} has the layout of ChartBook 0.5, which this ChartBook reads and does not "
+            f"write. `{migrate_command(store)}` moves it to this version's; an earlier ChartBook will not read it "
+            f"afterwards."
+        )
 
 
 class TidyError(StoreError):
@@ -322,6 +817,15 @@ def _any_length(path: Union[str, Path]) -> str:
     return text
 
 
+def _long_form(path: Union[str, Path]) -> str:
+    """*path* in the ``\\\\?\\`` form on Windows whatever its length, so that what is walked below it may be of any length; as it is elsewhere."""
+    text = str(path)
+    if not _ON_WINDOWS or text.startswith("\\\\?\\"):
+        return text
+    absolute = os.path.abspath(text)
+    return "\\\\?\\UNC\\" + absolute[2:] if absolute.startswith("\\\\") else "\\\\?\\" + absolute
+
+
 def _exists(path: Union[str, Path]) -> bool:
     """Whether a file is there, asked in the form Windows takes whatever its length: a file another machine wrote may be past this one's limit."""
     return os.path.lexists(_any_length(path))
@@ -395,10 +899,12 @@ class Root:
             person can find it; another name than the store gives a note
             is a sync service's copy of one (:attr:`copy`).
         snapshots: The snapshots the lockfile pinned when it was last
-            pinned or updated, each ``(commit, made_at)`` as the lockfile
-            names it, which ``store gc`` keeps. None for a note from before
-            notes recorded them: the snapshots holding its objects are kept
-            then, the newest holding each.
+            pinned or updated, each ``(pipeline, commit, made_at)`` as the
+            lockfile names it (the dependency's ID, then the moment), which
+            ``store gc`` keeps. A note from before notes recorded the
+            pipeline has ``""`` for it, and is still read. None for a note
+            from before notes recorded snapshots: the snapshots holding its
+            objects are kept then, the newest holding each.
         node: The hardware address of the machine that wrote it
             (:func:`this_node`), for a person to read; nothing goes by it.
             Empty where it had none to give, or for a note from before
@@ -414,6 +920,11 @@ class Root:
         written: The lockfile's path as the note writes it, for a person to
             read: another machine's may be another system's path, which
             :attr:`lockfile` would spell with this one's separators.
+        keep_newest: Whether, beside any snapshots it lists, the note still
+            keeps the newest snapshot holding each of its objects. A note
+            from before notes recorded snapshots has no list, which means
+            the same (:meth:`keeps_newest`). A partial read must not replace
+            that with the snapshots it happened to see.
     """
 
     lockfile: Path
@@ -421,10 +932,20 @@ class Root:
     machine: str = field(default="", compare=False)
     host: str = field(default="", compare=False)
     note: str = field(default="", compare=False)
-    snapshots: Optional[tuple[tuple[str, str], ...]] = field(default=None, compare=False)
+    snapshots: Optional[tuple[tuple[str, str, str], ...]] = field(default=None, compare=False)
     node: str = field(default="", compare=False)
     labelled: Optional[tuple[tuple[str, str, str, str], ...]] = field(default=None, compare=False)
     written: str = field(default="", compare=False)
+    keep_newest: bool = field(default=False, compare=False)
+
+    def keeps_newest(self) -> bool:
+        """Whether ``store gc`` keeps the newest snapshot holding each object this note names.
+
+        True when the note lists no snapshots (one from before notes recorded
+        them) and when it lists some and still says to keep that newest holder
+        (a partial read merged into such a note).
+        """
+        return self.snapshots is None or self.keep_newest
 
     @property
     def copy(self) -> bool:
@@ -440,15 +961,33 @@ class StoreProblem:
         content_hash: The object's name.
         path: Its directory in the store.
         message: What is wrong with it.
+        of_snapshot: Whether it is of a file of a snapshot, said with the
+            name of the folder the file is in, or is missing from, which
+            is ``path``.
+        no_record: With *of_snapshot*: whether that folder has no record,
+            and so is no snapshot (one cleared in a store of ChartBook
+            0.5, a complete snapshot that has gone and that increments
+            still name). The snapshots that lack the file are then the
+            ones whose records name it there, which ``store ls`` says.
+        kept_by: With *no_record*: the folder names of those snapshots,
+            the ones whose records keep the file in that folder, newest
+            first.
+        of_record: Whether it is a snapshot's record that cannot be read:
+            ``path`` is then the folder the record is in, and nothing of
+            that snapshot is checked.
     """
 
     content_hash: str
     path: Path
     message: str
+    of_snapshot: bool = False
+    no_record: bool = False
+    of_record: bool = False
+    kept_by: tuple = ()
 
     def format(self) -> str:
         """Render as ``hash: message``, one line."""
-        return f"{self.content_hash}: {self.message}"
+        return f"{self.content_hash}: {self.message}" if self.content_hash else self.message
 
 
 def _split_hash(content_hash: str) -> tuple[str, str]:
@@ -541,6 +1080,13 @@ def _read_marker(marker: Path):
             if os.name != "nt" or attempt == 19:
                 raise
             time.sleep(0.05)
+
+
+#: How this system joins the parts of a path. A message names a file of the
+#: store with it (:meth:`FolderStore._shown`), so that the path has one kind
+#: of separator and is the one the system itself would write: on Windows,
+#: backslashes from the drive to the file
+_join = os.path.join
 
 
 def link_target(path) -> str:
@@ -642,11 +1188,11 @@ def _remove_tree(directory: Path, own: bool = False) -> None:
 SNAPSHOTS_DIR = "snapshots"
 #: The file beside a pipeline's records, in a store of ChartBook 0.2, that notes the folders they were made from.
 ORIGINS_FILE = "origins"
-_FULL_COMMIT = re.compile(r"^[0-9a-f]{40}$")
+_FULL_COMMIT = re.compile(r"^[0-9a-f]{40}\Z")
 #: A record's name in a store of ChartBook 0.2: when it was made, ``20261013T182205.123456Z``, and a count if two share that time.
-_RECORD_NAME = re.compile(r"^[0-9]{8}T[0-9]{6}(\.[0-9]{1,9})?Z(-[0-9]+)?\.json$")
+_RECORD_NAME = re.compile(r"^[0-9]{8}T[0-9]{6}(\.[0-9]{1,9})?Z(-[0-9]+)?\.json\Z")
 #: A note of a lockfile's name: 32 hex digits of a hash (:func:`root_name`).
-_ROOT_NAME = re.compile(r"^[0-9a-f]{32}\.json$")
+_ROOT_NAME = re.compile(r"^[0-9a-f]{32}\.json\Z")
 
 
 def is_record_name(name: str) -> bool:
@@ -664,13 +1210,39 @@ def is_root_name(name: str) -> bool:
     return bool(_ROOT_NAME.match(name))
 
 
+_WINDOWS_ABS_PATH = re.compile(r"^(?:[A-Za-z]:[\\/]|\\\\)")
+
+
+def _root_path(lockfile: Union[str, Path]) -> str:
+    """The path a note records for *lockfile*, preserving an absolute path from another operating system verbatim.
+
+    On POSIX, a Windows drive or UNC path (``C:\\Users\\...``, ``\\\\server\\...``)
+    is not recognized as absolute by :func:`os.path.abspath`, which would
+    prepend this machine's working directory; on Windows, a POSIX path
+    (``/Users/...``) would gain a drive letter and backslashes. Either stays
+    as it was written so moving or looking up another machine's note keeps
+    both its stored path and its file name.
+    """
+    text = os.fspath(lockfile)
+    if os.name != "nt" and _WINDOWS_ABS_PATH.match(text):
+        return text
+    if os.name == "nt":
+        # A string "/Users/..." still starts with "/". pathlib on Windows has
+        # already rewritten that to "\Users\..." by the time fspath sees it,
+        # and as_posix puts the slash back. A drive path stays a drive path.
+        posix = lockfile.as_posix() if hasattr(lockfile, "as_posix") else text
+        if posix.startswith("/") and not posix.startswith("//"):
+            return posix
+    return os.path.abspath(text)
+
+
 def root_name(lockfile: Union[str, Path], machine: str = "") -> str:
     """The name of a store's note of one lockfile: a hash of the machine and the lockfile's path.
 
     Two machines can have a lockfile at one path, and each keeps its own
     note. With no machine, the name a note had before notes named theirs.
     """
-    path = os.path.abspath(lockfile)
+    path = _root_path(lockfile)
     key = f"{machine}\n{path}" if machine else path
     return hashlib.sha256(key.encode("utf-8")).hexdigest()[:32] + ".json"
 
@@ -712,33 +1284,78 @@ def this_node() -> str:
 def root_document(
     lockfile: Union[str, Path],
     hashes: Iterable[str],
-    snapshots: Iterable[tuple[str, str]],
-    machine: str,
+    snapshots: Iterable[tuple] = (),
+    machine: str = "",
     labelled: Iterable[tuple[str, str, str, str]] = (),
+    *,
+    host: Optional[str] = None,
+    node: Optional[str] = None,
+    keep_newest: bool = False,
 ) -> dict:
     """A note of a lockfile on this machine, named *machine*, as a store keeps it.
 
+    :param snapshots: Each pin, ``(pipeline, commit, made_at)`` or the older
+        ``(commit, made_at)``; the pipeline is the dependency's ID. None
+        leaves the list out: the note keeps the newest snapshot holding
+        each of its objects, as a note from before notes recorded snapshots.
     :param labelled: The model versions the lockfile pins by label, each
         ``(commit, made_at, name, content_hash)`` (:attr:`Root.labelled`);
         the moment may be empty for a pin that names no snapshot.
+    :param host: The host name to record (this machine's by default; kept
+        from the source note when moving another machine's note).
+    :param node: The hardware address to record (this machine's by default).
+    :param keep_newest: With a snapshot list, also keep the newest snapshot
+        holding each object. A partial read of a note that named no snapshots
+        records the snapshots it did see and still keeps that newest holder.
     """
-    return {
-        "lockfile": os.path.abspath(lockfile),
+    document = {
+        "lockfile": _root_path(lockfile),
         "machine": machine,
-        "host": this_host(),
-        "node": this_node(),
+        "host": this_host() if host is None else host,
+        "node": this_node() if node is None else node,
         "hashes": list(hashes),
-        "snapshots": [
-            {"commit": commit, "made_at": made_at}
-            for commit, made_at in sorted(set(snapshots))
-            if isinstance(commit, str) and _FULL_COMMIT.match(commit) and isinstance(made_at, str)
-        ],
-        "labelled": [
-            {"commit": commit, "made_at": made_at, "name": name, "content_hash": content_hash}
-            for commit, made_at, name, content_hash in sorted(set(labelled))
-            if _is_labelled_entry(commit, made_at, name, content_hash)
-        ],
     }
+    if snapshots is not None:
+        document["snapshots"] = [
+            entry for entry in (
+                _snapshot_entry(item) for item in sorted(set(snapshots), key=_snapshot_sort_key)
+            ) if entry is not None
+        ]
+        if keep_newest:
+            # Beside the snapshots a partial read saw: the newest holder of each object stays kept
+            document["newest"] = True
+    document["labelled"] = [
+        {"commit": commit, "made_at": made_at, "name": name, "content_hash": content_hash}
+        for commit, made_at, name, content_hash in sorted(set(labelled))
+        if _is_labelled_entry(commit, made_at, name, content_hash)
+    ]
+    return document
+
+
+def _snapshot_entry(item: tuple) -> Optional[dict]:
+    """One snapshot pin as a note writes it; None if it is not a full commit and a time."""
+    pipeline, commit, made_at = _snapshot_triple(item)
+    if not isinstance(commit, str) or not _FULL_COMMIT.match(commit) or not isinstance(made_at, str):
+        return None
+    entry = {"commit": commit, "made_at": made_at}
+    if pipeline:
+        entry["pipeline"] = pipeline
+    return entry
+
+
+def _snapshot_triple(item: tuple) -> tuple[str, str, str]:
+    """``(pipeline, commit, made_at)`` from a note's pin or an older ``(commit, made_at)``."""
+    if len(item) == 2:
+        return "", item[0], item[1]
+    if len(item) >= 3:
+        pipeline, commit, made_at = item[0], item[1], item[2]
+        return pipeline if isinstance(pipeline, str) else "", commit, made_at
+    return "", "", ""
+
+
+def _snapshot_sort_key(item: tuple) -> tuple:
+    """Order snapshot pins so a note writes them the same way twice."""
+    return _snapshot_triple(item)
 
 
 def _is_labelled_entry(commit: object, made_at: object, name: object, content_hash: object) -> bool:
@@ -764,11 +1381,17 @@ def read_root(stored: dict, note: str = "") -> Root:
     if not isinstance(machine, str) or not isinstance(host, str) or not isinstance(node, str):
         raise ValueError("its machine, host and node are not names")
     snapshots = None
+    keep_newest = stored.get("newest") is True
     if isinstance(stored.get("snapshots"), list):
         # A pair that is not a full commit and a time (a lockfile edited by
-        # hand) is passed over: the note's objects are kept all the same
+        # hand) is passed over: the note's objects are kept all the same.
+        # A note from before notes recorded the pipeline has "" for it.
         snapshots = tuple(sorted({
-            (entry["commit"], entry["made_at"])
+            (
+                entry["pipeline"] if isinstance(entry.get("pipeline"), str) else "",
+                entry["commit"],
+                entry["made_at"],
+            )
             for entry in stored["snapshots"]
             if isinstance(entry, dict) and isinstance(entry.get("commit"), str)
             and _FULL_COMMIT.match(entry["commit"]) and isinstance(entry.get("made_at"), str)
@@ -785,7 +1408,7 @@ def read_root(stored: dict, note: str = "") -> Root:
         }))
     root = Root(
         Path(stored["lockfile"]), tuple(stored["hashes"]), machine, host, note, snapshots, node, labelled,
-        written=stored["lockfile"],
+        written=stored["lockfile"], keep_newest=keep_newest,
     )
     for content_hash in root.hashes:
         _split_hash(content_hash)
@@ -801,8 +1424,8 @@ def _read_note(note: Path) -> Optional[Root]:
         return None
 
 
-def _unreadable_note_remedy(name: str, error: Optional[Exception] = None) -> str:
-    """What to do about a file under ``roots/`` that cannot be read.
+def _unreadable_note_remedy(name: str, error: Optional[Exception] = None, folder: str = ROOTS_DIR) -> str:
+    """What to do about a file among the notes of lockfiles that cannot be read.
 
     A sync that has not finished is the likeliest cause when the file cannot
     be opened or is not JSON (a file can be there before its bytes), for a
@@ -810,23 +1433,25 @@ def _unreadable_note_remedy(name: str, error: Optional[Exception] = None) -> str
     that is JSON of another shape is not one this version reads, and is said
     so. Nothing is removed from the store until it is read or gone, since it
     may be the only record of a machine's pins.
+
+    :param folder: Where the store keeps its notes, under its root.
     """
     if is_root_name(name) and error is not None and not isinstance(error, (OSError, json.JSONDecodeError)):
         return (
-            f" It is not a note this version of ChartBook reads: remove roots/{name}; the next `chartbook pin`, "
-            f"`chartbook update`, `--frozen` or read through its lockfile writes it again. Nothing is removed "
+            f" It is not a note this version of ChartBook reads: remove {folder}/{name}; the next `chartbook pin`, "
+            f"`chartbook pin --update`, `chartbook run --frozen` or read through its lockfile writes it again. Nothing is removed "
             f"from the store until it is read or gone"
         )
     if is_root_name(name):
         return (
             f" A sync that has not finished is the likeliest cause (a file there before its bytes): run this "
-            f"again once it has finished. If it stays unreadable, remove roots/{name}; the next `chartbook pin`, "
-            f"`chartbook update`, `--frozen` or read through its lockfile writes it again. Nothing is removed "
+            f"again once it has finished. If it stays unreadable, remove {folder}/{name}; the next `chartbook pin`, "
+            f"`chartbook pin --update`, `chartbook run --frozen` or read through its lockfile writes it again. Nothing is removed "
             f"from the store until it is read or gone"
         )
     return (
         f" It is not named as a note is: a sync service's copy of one, perhaps, half synced. Wait for the "
-        f"sync, or remove roots/{name} if it is a copy nobody needs; nothing is removed from the store "
+        f"sync, or remove {folder}/{name} if it is a copy nobody needs; nothing is removed from the store "
         f"until it is read or gone"
     )
 
@@ -839,6 +1464,33 @@ def unreadable_detail(path: Path, error: Exception) -> str:
     except OSError:
         pass
     return str(error)
+
+
+def why_not_read(path: Path) -> str:
+    """Why a snapshot's record is not one the store reads, for the line ``store verify`` says of it.
+
+    A file that cannot be opened, or is not JSON (a sync has brought part
+    of it, most likely), is said as that. One that is JSON is asked of
+    the reader of records (:func:`chartbook.snapshot.read`), which says
+    what it will not take: a schema of another version, a commit or a
+    pipeline that is not its folder's. Where that reader takes it and the
+    store's does not, no more is known than that.
+    """
+    try:
+        with open(_any_length(path), encoding="utf-8") as f:
+            json.load(f)
+    except OSError as error:
+        return f"it cannot be opened ({error.strerror or error})"
+    except ValueError as error:
+        return f"it is not JSON ({unreadable_detail(path, error)}), as a file is that a sync has brought part of"
+    from chartbook.snapshot import SnapshotError, read  # which imports this module
+
+    try:
+        read(path)
+    except SnapshotError as error:
+        said, lead = str(error), f"Cannot read the snapshot {path}: "
+        return (said[len(lead):] if said.startswith(lead) else said).rstrip(".")
+    return "it is not a record this ChartBook reads"
 
 
 def declared_name(declared: str) -> Optional[str]:
@@ -956,15 +1608,17 @@ def unsynced_part(
     present = [file for file in held if not file.is_symlink()]
     if files and len(files) == 1 and not every:
         ((relative, expected),) = files.items()
-        own = on_disk(path, list(PurePosixPath(relative).parts))
-        if not own.is_file() and not own.is_symlink():
-            same = [file for file in present if file.parent == path and size_of(file) == expected]
-            # The same bytes under other names, and this one on its way; or a
-            # directory pinned before records listed its files, with one file
-            # of the directory's size. Its hash tells which, in this rare case
-            if content_hash and present and len(same) == len(present) and _hash_once(same[0]) == content_hash:
-                return f"does not have {relative} yet", True
-            files = None
+        parts = plain_parts(relative)
+        if parts is not None:
+            own = on_disk(path, parts)
+            if not own.is_file() and not own.is_symlink():
+                same = [file for file in present if file.parent == path and size_of(file) == expected]
+                # The same bytes under other names, and this one on its way; or a
+                # directory pinned before records listed its files, with one file
+                # of the directory's size. Its hash tells which, in this rare case
+                if content_hash and present and len(same) == len(present) and _hash_once(same[0]) == content_hash:
+                    return f"does not have {relative} yet", True
+                files = None
     if files:
         listed = set()
         for relative, expected in sorted(files.items()):
@@ -1018,8 +1672,13 @@ class Store(abc.ABC):
     lockfiles (roots) that keep them. A kind of store provides these
     methods and nothing else is asked of it. :class:`FolderStore` is the
     one every install has; :class:`chartbook.stores.s3.S3Store` is a
-    bucket, behind ``pip install chartbook[s3]``.
+    bucket, which this version does not open (:func:`store_for_url`).
     """
+
+    #: The store's name in a catalog of several stores, where it was reached by one
+    #: (:meth:`chartbook.multi_store.Stores.configured`); None for the only store there is. A message
+    #: that names a command for this store names it with ``--store`` (:func:`migrate_command`).
+    catalog_name: Optional[str] = None
 
     @abc.abstractmethod
     def begin(
@@ -1043,10 +1702,13 @@ class Store(abc.ABC):
 
     @abc.abstractmethod
     def has(self, content_hash: str, pipeline: Optional[str] = None) -> bool:
-        """Whether the store holds an asset with this hash."""
+        """Whether the store holds an asset with this hash; with *pipeline*, whether one of that pipeline's own snapshots does (or it is an object no pipeline owns): an asset of a pipeline is never read from another pipeline's copy, whatever its bytes."""
 
     @abc.abstractmethod
-    def files(self, content_hash: str, pipeline: Optional[str] = None, name: Optional[str] = None) -> "KeptFiles":
+    def files(
+        self, content_hash: str, pipeline: Optional[str] = None, name: Optional[str] = None,
+        snapshot: Optional[tuple[Optional[str], Optional[str]]] = None,
+    ) -> "KeptFiles":
         """The files of the asset with this hash, each by its path inside the asset and where the store keeps it.
 
         A reader reads the files where they are, each with the Hive keys of
@@ -1057,6 +1719,17 @@ class Store(abc.ABC):
         :param name: For an asset that is one file, the name it is read by:
             the same bytes may be two assets', each under its own name, and
             kept once.
+        :param snapshot: The snapshot it is read from, as ``(commit, made
+            at)``, as far as the read knows them: a lockfile's entry names
+            both, a ``git`` dependency's its commit alone, and a version
+            read by its hash neither. Where each snapshot holds its own
+            copy of every file, the copy handed out is then, of the
+            snapshots that hold the asset whole: the one made then at that
+            commit; else the earliest made at that commit; else the
+            earliest made. So the path does not move when a later snapshot
+            of the same bytes is made. With None, the newest holder's. A
+            store that keeps each file once has one place for it, and
+            takes no notice.
         :raises ObjectNotFoundError: If the store has no such asset.
         :raises StoreError: If a file of it is missing, not synced yet, or
             leads out of the store.
@@ -1079,8 +1752,8 @@ class Store(abc.ABC):
         """How many seconds ago an object was put in the store."""
 
     @abc.abstractmethod
-    def verify(self, content_hashes: Optional[Iterable[str]] = None) -> list["StoreProblem"]:
-        """Hash objects again, and report each that is not what its name says."""
+    def verify(self, content_hashes: Optional[Iterable[str]] = None, pipeline: Optional[str] = None) -> list["StoreProblem"]:
+        """Hash objects again, and report each that is not what its name says; with *pipeline*, as that pipeline's own snapshots hold them."""
 
     def lacks(self, content_hash: str, names: Iterable[str], single: bool = True) -> bool:
         """Whether a put of the same bytes would add a file the store's object lacks under one of these names.
@@ -1095,7 +1768,8 @@ class Store(abc.ABC):
         return False
 
     def incomplete(
-        self, content_hash: str, size_bytes: Optional[int], files: Optional[dict] = None, every: bool = False
+        self, content_hash: str, size_bytes: Optional[int], files: Optional[dict] = None, every: bool = False,
+        pipeline: Optional[str] = None,
     ) -> Optional[str]:
         """Why an object the store has is not whole as its record has it; None if it is, or if that cannot be told cheaply.
 
@@ -1107,19 +1781,55 @@ class Store(abc.ABC):
         of one of them that the service made. Asked of every pin and every
         read, so it reads nothing; :meth:`verify` reads every byte. A store
         that cannot tell without reading says None.
+
+        :param pipeline: The pipeline the asset is of. Where each snapshot
+            holds its own copy of every file, the asset is whole if one of
+            that pipeline's own snapshots holds every file of it: never file
+            by file across snapshots, and never by another pipeline's copy.
         """
         return None
+
+    def holds_whole(self, pipeline: str, content_hashes: Iterable[str]) -> bool:
+        """Whether one recorded snapshot of a pipeline holds every one of these assets whole, its own files at the sizes its record says.
+
+        What says that a pin from a clone would add nothing. A store that
+        keeps each file once has one place for each: there, whether it has
+        them all.
+        """
+        return all(self.has(content_hash) for content_hash in content_hashes)
+
+    def verify_snapshot(
+        self, record: Path, content_hashes: Iterable[str], only: bool = False, read: Optional[dict] = None
+    ) -> list["StoreProblem"]:
+        """What is wrong with the snapshot with this record, reading every byte of its own files: empty when it is whole.
+
+        Asked before another store's copy of the same snapshot is removed
+        (``store move``), and before one is said to be here already
+        (``store import``, a snapshot sent to several stores). A store that
+        keeps each file once checks the assets by their hashes.
+        """
+        return self.verify(content_hashes)
 
     @abc.abstractmethod
     def add_root(
         self,
         lockfile: Union[str, Path],
         hashes: Iterable[str],
-        snapshots: Iterable[tuple[str, str]] = (),
+        snapshots: Iterable[tuple] = (),
         machine: Optional[str] = None,
         labelled: Iterable[tuple[str, str, str, str]] = (),
+        *,
+        host: Optional[str] = None,
+        node: Optional[str] = None,
+        keep_newest: bool = False,
     ) -> None:
-        """Note that a lockfile names these objects, pins these snapshots, and pins these model versions by label (:attr:`Root.labelled`), so that they are kept: under this machine's name, or *machine* (``""`` names the path alone)."""
+        """Note that a lockfile names these objects, pins these snapshots, and pins these model versions by label (:attr:`Root.labelled`), so that they are kept: under this machine's name, or *machine* (``""`` names the path alone).
+
+        :param snapshots: Each ``(pipeline, commit, made_at)``, or the older
+            ``(commit, made_at)``. None leaves the list out, so the note
+            keeps the newest snapshot holding each object.
+        :param keep_newest: With a snapshot list, also keep that newest holder.
+        """
 
     @abc.abstractmethod
     def remove_root(self, lockfile: Union[str, Path], machine: Optional[str] = None) -> bool:
@@ -1132,8 +1842,8 @@ class Store(abc.ABC):
     def root_of(self, lockfile: Union[str, Path], machine: Optional[str] = None) -> Optional["Root"]:
         """This machine's note of a lockfile (or *machine*'s), if the store has one."""
         here = this_machine(create=False) if machine is None else machine
-        path = Path(os.path.abspath(lockfile))
-        return next((r for r in self.roots() if r.lockfile == path and r.machine == here and not r.copy), None)
+        key = _root_path(lockfile)
+        return next((r for r in self.roots() if (r.written or str(r.lockfile)) == key and r.machine == here and not r.copy), None)
 
     @abc.abstractmethod
     def snapshot_commits(self) -> set[str]:
@@ -1175,6 +1885,66 @@ class Store(abc.ABC):
         """Where the store keeps an asset's files, each as a name for it in the store and its size; empty for an object no pipeline owns."""
         return []
 
+    def files_left(self, content_hash: str, without: Iterable[Path] = ()) -> list[tuple[str, int]]:
+        """Where the store would keep an asset's files once the snapshots with the records *without* were removed, as :meth:`files_of` gives them.
+
+        For the plan of ``store gc`` in a store whose snapshots are each
+        complete: a file only the removed snapshots' records name goes with
+        their folders, though a snapshot that stays has the same bytes in
+        its own. A store that cannot tell says what :meth:`files_of` says,
+        as if every file stayed where a record names it.
+        """
+        return self.files_of(content_hash)
+
+    def holes_of(self, record: Path, asked: Optional[dict] = None) -> list[str]:
+        """The files that the snapshot with this record names and does not itself have, though another snapshot may have the same bytes; by their paths in the pipeline.
+
+        Absent, or of another size, where its record says each is: one
+        question of the disk for each file of that one snapshot, and
+        nothing read. Only a store whose snapshots each hold their own copy
+        of every file has any: where each file is kept once, what is
+        missing is missing for every snapshot that names it, which
+        :meth:`incomplete` says.
+
+        :param asked: For what asks of many snapshots at once, as a
+            listing does: an empty dictionary, handed to each call, in
+            which the store keeps what the disk said of each file. A file
+            that several snapshots name (what increments keep in the
+            complete snapshot they build on) is then asked about once.
+        """
+        return []
+
+    def builds_on(self, record: Path) -> Optional[Path]:
+        """The record of the complete snapshot that the snapshot with this record builds on, for one kept as an increment; None for a complete snapshot.
+
+        An increment's folder holds the files that one complete snapshot of
+        its pipeline does not have, and its record names that one. Only a
+        folder store of this layout keeps any; ``store gc`` keeps a complete
+        snapshot while an increment that stays builds on it.
+        """
+        return None
+
+    def holes_left(self, without: Iterable[Path]) -> dict[str, tuple[Path, str, int]]:
+        """Of the pipelines that have a snapshot among the records *without*, which ``store gc`` would remove: each one of whose other snapshots has a hole (:meth:`holes_of`).
+
+        By the pipeline's ID: the record of its newest snapshot that would
+        stay and lacks a file of its own, the first such file, and how many
+        there are. ``store gc`` removes no snapshot of such a pipeline: a
+        read of the one with the hole is handed another snapshot's copy of
+        the same asset, and which that is, is not for gc to work out. A
+        store that keeps each file once has none.
+        """
+        return {}
+
+    def check_writable(self) -> None:
+        """Raise if this is a store this ChartBook reads and does not write with data; nothing otherwise.
+
+        Asked before a command that would write or remove does anything
+        else. The notes of lockfiles are not data, and are written either way.
+
+        :raises EarlierLayoutError: For a folder store laid out as ChartBook 0.5 laid one out.
+        """
+
     def listing(self, content_hash: str, single: bool) -> Optional[tuple[hashing.FileEntry, ...]]:
         """Each file of an asset, by its path in the asset, with its size and hash, as a snapshot's record gives them.
 
@@ -1195,6 +1965,14 @@ class Store(abc.ABC):
         :param keep: Names in the store not to remove.
         """
         return []
+
+    def check_tidy(self) -> None:
+        """Raise as :meth:`tidy` does before it looks at anything; nothing otherwise.
+
+        For a plan of ``store gc`` that is made without a sweep, the line a
+        snapshot ends with: a store that nothing is removed from has no
+        plan either way.
+        """
 
     def tidy_pipeline(self, pipeline: str, dry_run: bool = False) -> list[tuple[str, int]]:
         """Remove what no snapshot uses from one pipeline's folder, as :meth:`tidy` does from every one; what was removed, or with *dry_run* would be, each with its size.
@@ -1222,6 +2000,15 @@ class Store(abc.ABC):
     def origins(self, commit: str, name: str) -> list[str]:
         """The repository folders a pipeline's records at a commit were made from, as noted."""
 
+    def shown(self, name: str) -> str:
+        """A file of the store by its name under the store's top (``/`` between its parts), as a message names it.
+
+        A bucket's is its address and the name. A folder's is a path of
+        the system it is on, with that system's separator all the way
+        (:meth:`FolderStore.shown`).
+        """
+        return f"{self}/{name}"
+
     def __str__(self) -> str:
         return repr(self)
 
@@ -1229,17 +2016,20 @@ class Store(abc.ABC):
 class PendingSnapshot(abc.ABC):
     """A snapshot being written: its files go into its own folder, and its record last.
 
-    Got from :meth:`Store.begin`. Each :meth:`put` stores one asset, each
-    file kept once in its pipeline's folder: a file an earlier snapshot of
+    Got from :meth:`Store.begin`. Each :meth:`put` stores one asset, its
+    files at their paths in the pipeline. In a folder store every file of
+    the snapshot is in its own folder once it is written, or, for one kept
+    as an increment, in its own or in the complete one it builds on. A bucket keeps
+    each file once in its pipeline's folder: a file an earlier snapshot of
     the pipeline already keeps is used where it is, and only a new one is
-    copied, into this snapshot's folder at its path in the pipeline.
-    :meth:`write` writes the record, ``_chartbook/snapshot.json``, last, so
-    that a folder without one is never taken for a snapshot. :meth:`discard`
-    lets go of a snapshot that is not to be written.
+    copied. :meth:`write` writes the record, ``_chartbook/snapshot.json``,
+    last, so that a folder without one is never taken for a snapshot.
+    :meth:`discard` lets go of a snapshot that is not to be written.
     """
 
-    #: Whether a file has been written into this snapshot's own folder: a
-    #: snapshot that has is to be written, or its files are lost.
+    #: Whether the store lacked a file this snapshot was given, which was
+    #: then written into its own folder: a snapshot that has one is to be
+    #: written, or the file is lost again.
     placed: bool = False
 
     @abc.abstractmethod
@@ -1260,6 +2050,16 @@ class PendingSnapshot(abc.ABC):
     @abc.abstractmethod
     def discard(self) -> None:
         """Let go of a snapshot that is not to be written: what was copied into its folder goes."""
+
+    def at_hand(self) -> set[str]:
+        """The files it was given that are to stay where they are until it is written or let go, by their real paths.
+
+        A folder store copies a file an earlier snapshot has only when the
+        record is written, and takes it from the file it was given where
+        that copy has gone meanwhile. Whoever staged a file for a put may
+        remove it as soon as it is not among these; none, by default.
+        """
+        return set()
 
 
 @dataclass(frozen=True)
@@ -1378,15 +2178,49 @@ class KeptRecord:
     stamp: tuple = ()
     whole: bool = True
     mentioned: frozenset = frozenset()
+    #: For an increment (a snapshot under ``increments/``), the folder name of the one complete snapshot of
+    #: its pipeline that keeps the rest of its files, as its record's ``stored`` says; empty for a complete one
+    builds_on: str = ""
+    #: Whether its folder is under ``increments/``
+    increment: bool = False
+    #: For an increment, what its record's ``stored`` carries beside what it builds on: the bytes of the
+    #: increments made on that snapshot up to and with this one (``increments_bytes``). 0 where it says none
+    increments_bytes: int = 0
+    #: The repository it was made in, as its record says: its address, and its first commit; each empty where
+    #: the record says none. Kept from the one reading of the record, so that telling a pipeline's
+    #: repositories apart asks the store nothing more (:func:`chartbook.snapshot.repositories_under`)
+    repository: str = ""
+    first_commit: str = ""
 
     @property
     def folder(self) -> Path:
         """The snapshot's folder."""
         return self.path.parent.parent
 
+    @property
+    def complete(self) -> bool:
+        """Whether it is a complete snapshot by what its record is: under ``snapshots/``, with every file its record follows kept in its own folder.
+
+        What an increment may build on. A snapshot laid out as ChartBook
+        0.5 laid them out, in a pipeline's folder copied into a store of
+        this layout by hand, is under ``snapshots/`` and keeps files in
+        earlier snapshots' folders: it is read, and nothing builds on it.
+        """
+        return self.readable and not self.increment and all(
+            file.location.is_relative_to(self.folder) for asset in self.assets for file in asset.files
+        )
+
 
 #: Each record read, by its file, with the time and size it had then: a record is never rewritten, so one read is enough.
 _read_records: dict = {}
+
+
+def _forget_record(path: Path) -> None:
+    """Forget what each reader of records remembers of one that is removed: this module's, and the reader of snapshots if it is loaded (:func:`chartbook.snapshot.forget`)."""
+    _read_records.pop(str(path), None)
+    reader = sys.modules.get("chartbook.snapshot")
+    if reader is not None:
+        reader.forget(path)
 
 
 def _record_stamp(path: Path) -> Optional[tuple]:
@@ -1397,12 +2231,20 @@ def _record_stamp(path: Path) -> Optional[tuple]:
     return (seen.st_mtime_ns, seen.st_size, seen.st_ino)
 
 
-def _kept_files(stored: object, pipeline_folder: Path, own: str) -> Optional[tuple[str, bool, tuple[KeptFile, ...]]]:
+def _kept_files(
+    stored: object, pipeline_folder: Path, own: str, increment: Optional[tuple] = None
+) -> Optional[tuple[str, bool, tuple[KeptFile, ...]]]:
     """Where an asset's files are, from its ``stored`` in a record; None if it says nothing a store could follow.
 
     A record may come from anyone who can write to a store, and each of its
     paths becomes a path in it: only plain relative paths are followed, and
     a folder named as a snapshot's is.
+
+    :param increment: For a record under ``increments/``: the folder name
+        of the complete snapshot it builds on (empty if it names none) and
+        that pipeline's folder under ``snapshots/``. Each of its files is
+        then in one of two folders, its own or that one, and a file it says
+        is anywhere else is not followed.
     """
     if not isinstance(stored, dict) or not isinstance(stored.get("files"), list):
         return None
@@ -1430,7 +2272,10 @@ def _kept_files(stored: object, pipeline_folder: Path, own: str) -> Optional[tup
             _split_hash(content_hash)
         except ValueError:
             return None
-        files.append(KeptFile(relative, path, size, content_hash, pipeline_folder.joinpath(kept_in, *kept_parts)))
+        folder = _folder_kept_in(kept_in, pipeline_folder, own, increment)
+        if folder is None:
+            return None
+        files.append(KeptFile(relative, path, size, content_hash, folder.joinpath(*kept_parts)))
     if not files or (single and len(files) != 1):
         return None
     return at, single, tuple(files)
@@ -1450,7 +2295,15 @@ def _makes(single: bool, files: tuple) -> str:
     return hashing.hash_listing(hashing.FileEntry(f.relative, f.size_bytes, f.content_hash) for f in files).content_hash
 
 
-def _mentioned(stored: object, pipeline_folder: Path, own: str) -> set[str]:
+def _folder_kept_in(kept_in: str, pipeline_folder: Path, own: str, increment: Optional[tuple]) -> Optional[Path]:
+    """The snapshot's folder a record's file is kept in, by the name its entry gives: for an increment, its own or the one it builds on, and no other."""
+    if increment is None or kept_in == own:
+        return pipeline_folder / kept_in
+    builds_on, complete = increment
+    return complete / kept_in if builds_on and kept_in == builds_on else None
+
+
+def _mentioned(stored: object, pipeline_folder: Path, own: str, increment: Optional[tuple] = None) -> set[str]:
     """Every file a part's dictionary names, as a path, whether this machine follows it or not.
 
     A name another system takes (a ``:`` on Windows) is still a file that
@@ -1468,8 +2321,35 @@ def _mentioned(stored: object, pipeline_folder: Path, own: str) -> set[str]:
         parts = kept_as.split("/")
         if any(part in ("", ".", "..") or "\0" in part for part in parts):
             continue
-        found.add(str(pipeline_folder.joinpath(kept_in, *parts)))
+        folder = _folder_kept_in(kept_in, pipeline_folder, own, increment)
+        if folder is not None:
+            found.add(str(folder.joinpath(*parts)))
     return found
+
+
+def _increment_of(folder: Path, document: dict) -> Optional[tuple]:
+    """For a snapshot's folder under ``increments/``: the folder name of the complete snapshot its record says it builds on (empty if it names none), and that pipeline's folder under ``snapshots/``; None for any other folder.
+
+    What it builds on is said where the record says how the store keeps
+    the snapshot (``stored``, at the top of the record), and not among
+    what the snapshot is: the same snapshot kept complete in another store
+    has the same record less ``stored``.
+    """
+    tree = folder.parent.parent
+    if tree.name != INCREMENTS_DIR:
+        return None
+    kept = document.get("stored") if isinstance(document.get("stored"), dict) else {}
+    builds_on = kept.get("builds_on")
+    # One that says it builds on its own name names no other folder: every file it keeps "there" is a hole
+    named = builds_on if isinstance(builds_on, str) and is_snapshot_folder(builds_on) and builds_on != folder.name else ""
+    return named, tree.parent / V3_LAYOUT.pipelines / folder.parent.name
+
+
+def _increments_bytes_of(document: dict) -> int:
+    """What an increment's record carries beside what it builds on (``stored.increments_bytes``, at the top of the record): the bytes of the increments made on that snapshot up to and with this one. 0 where it says none, or says what is no count: a record may be anyone's."""
+    kept = document.get("stored") if isinstance(document.get("stored"), dict) else {}
+    count = kept.get("increments_bytes")
+    return count if isinstance(count, int) and not isinstance(count, bool) and count > 0 else 0
 
 
 def read_kept_record(path: Path) -> KeptRecord:
@@ -1505,6 +2385,9 @@ def read_kept_record(path: Path) -> KeptRecord:
         found = KeptRecord(path, readable=False, stamp=stamp or ())
         _read_records[str(path)] = found
         return found
+    # An increment, by the folder it is in: each of its files is in its own folder or in the one complete
+    # snapshot of its pipeline that its record's own `stored` names, under snapshots/
+    increment = _increment_of(folder, document)
     assets, named, mentioned, whole = [], set(), set(), True
     for part in parts:
         content_hash = part.get("content_hash")
@@ -1517,8 +2400,8 @@ def read_kept_record(path: Path) -> KeptRecord:
         named.add(content_hash)
         if part.get("stored") is None:
             continue
-        mentioned |= _mentioned(part.get("stored"), folder.parent, folder.name)
-        kept = _kept_files(part.get("stored"), folder.parent, folder.name)
+        mentioned |= _mentioned(part.get("stored"), folder.parent, folder.name, increment)
+        kept = _kept_files(part.get("stored"), folder.parent, folder.name, increment)
         if kept is not None and _makes(kept[1], kept[2]) == content_hash:
             # Only files whose hashes make the asset's: a record may be anyone's, and a
             # dictionary of other files under a hash would hand a reader other bytes
@@ -1529,6 +2412,10 @@ def read_kept_record(path: Path) -> KeptRecord:
     found = KeptRecord(
         path, pipeline, commit, subdirectory, made_at, made_by if made_by in ("snapshot", "pin") else "snapshot",
         named=frozenset(named), stamp=stamp or (), whole=whole, mentioned=frozenset(mentioned),
+        builds_on=increment[0] if increment else "", increment=increment is not None,
+        increments_bytes=_increments_bytes_of(document) if increment else 0,
+        repository=document.get("repository") if isinstance(document.get("repository"), str) else "",
+        first_commit=document.get("first_commit") if isinstance(document.get("first_commit"), str) else "",
     )
     found = dataclasses.replace(
         found, assets=tuple(KeptAsset(content_hash, found, at, single, files) for content_hash, at, single, files in assets)
@@ -1547,56 +2434,413 @@ class FolderStore(Store):
     def __init__(self, root: Union[str, Path]):
         self.root = Path(os.path.abspath(Path(root).expanduser()))
         self._layout_checked = False
+        self._layout: Optional[Layout] = None
         self._memo: Optional[tuple] = None
         self._reading = 0
+        #: The run of ``store gc`` whose folder in the trash what is removed goes to, while one is open (:meth:`trashing`)
+        self._trash: Optional[TrashRun] = None
 
     def __repr__(self) -> str:
         return f"FolderStore({str(self)!r})"
+
+    # The trash: what `store gc` removes, for `store gc --undo` to put back
+
+    def trash_path(self) -> Path:
+        """The folder of the store's trash, ``_chartbook/trash/``: one folder in it for each run of ``store gc`` that moved something."""
+        return self.root / TRASH_DIR
+
+    @contextlib.contextmanager
+    def trashing(self, command: str = "chartbook store gc"):
+        """Move what is removed into one run's folder of the trash, until the block ends, instead of removing it for good.
+
+        What ``store gc`` removes goes through here: a snapshot's record and
+        files, an object no pipeline owns, a note of a lockfile, what a
+        writer that died left. A block inside another is the same run.
+        Nothing is made in the trash until something is moved.
+
+        :returns: The run (:class:`TrashRun`).
+        """
+        if self._trash is not None:
+            yield self._trash
+            return
+        run = TrashRun(self, command)
+        self._trash = run
+        try:
+            yield run
+        finally:
+            self._trash = None
+            run.close()
+
+    def _discard(self, path: Union[str, Path], tree: bool = False, own: bool = False) -> None:
+        """Remove a file (with *tree*, a folder) of the store: into the open trash run, where there is one (:meth:`trashing`), and for good otherwise.
+
+        :raises OSError: What the system said, where it could not be.
+        """
+        if self._trash is not None:
+            self._trash.take(path)
+        elif tree:
+            _remove_tree(Path(path), own=own)
+        else:
+            _remove_file(Path(path))
+
+    def trash_runs(self) -> list[TrashRunFound]:
+        """The runs of ``store gc`` in the trash, oldest first; a folder there not named as a run's is not one, and is left alone."""
+        folder = self.trash_path()
+        try:
+            names = os.listdir(_any_length(folder))
+        except (FileNotFoundError, NotADirectoryError):
+            return []
+        found = []
+        for name in names:
+            ran_at = trash_run_time(name)
+            path = folder / name
+            if ran_at is None or not os.path.isdir(_any_length(path)) or os.path.islink(_any_length(path)):
+                continue
+            try:
+                with open(_any_length(path / TRASH_RECORD), encoding="utf-8") as f:
+                    record = json.load(f)
+                record = record if isinstance(record, dict) else {}
+            except (OSError, ValueError):
+                record = {}  # cut short before its record was written, or half synced: the folder says what moved
+            found.append(TrashRunFound(name, path, ran_at, record))
+        return sorted(found, key=lambda run: (run.ran_at, run.name))
+
+    def empty_trash(self, dry_run: bool = False, days: Optional[float] = None, now: Optional[float] = None) -> list[tuple[TrashRunFound, int, int]]:
+        """Remove for good the trash runs older than *days* (:data:`chartbook.snapshot.TRASH_DAYS`), each with how many files and bytes it held.
+
+        A run is as old as its folder's name says: when it ran, on the clock
+        of the machine it ran on, which a sync does not change. One whose
+        name says a time to come is not old.
+
+        :param dry_run: Say what would be removed, and remove nothing.
+        :raises OSError: What the system said of a run that could not be
+            removed, once the others are.
+        """
+        if days is None:
+            from chartbook.snapshot import TRASH_DAYS
+
+            days = TRASH_DAYS
+        now = _trash_clock() if now is None else now
+        emptied = []
+        failed: Optional[OSError] = None
+        for run in self.trash_runs():
+            if now - run.ran_at < days * 86400:
+                continue
+            count, size = run.size()
+            if not dry_run:
+                try:
+                    _remove_tree(Path(_any_length(run.folder)), own=True)
+                except OSError as error:
+                    failed = failed or error
+                    continue
+            emptied.append((run, count, size))
+        if not dry_run:
+            with contextlib.suppress(OSError):
+                os.rmdir(_any_length(self.trash_path()))  # only where it is empty
+        if failed is not None:
+            raise failed
+        return emptied
+
+    def undo_trash(self, dry_run: bool = False) -> Optional[PutBack]:
+        """Put back the newest run of ``store gc`` in the trash: each thing renamed back to where it was; None where the trash holds no run.
+
+        What the run's folder holds is what moved, whatever its record says
+        (a run cut short may have none). A ``CLEARED.txt`` that the run
+        wrote, beside a snapshot's record it moved, is not put back, and
+        one still beside a record put back goes: the snapshot is as it was
+        before the run. A file at its place already with the same bytes (a
+        pipeline's ``README.txt`` written again by a later snapshot) is
+        taken for the one put back. Then the run's folder goes, and a
+        second call puts back the run before it.
+
+        :param dry_run: Say what would be put back, and move nothing.
+        :raises TrashTakenError: Where a path the run would put back is
+            taken again, naming it; nothing is then put back.
+        :raises EarlierLayoutError: In a store laid out as ChartBook 0.5 laid one out.
+        """
+        self.check_tidy()
+        import filecmp
+
+        from chartbook.config import get_machine_id
+
+        try:
+            mine = get_machine_id(create=False)
+        except (OSError, RuntimeError, ValueError):
+            mine = ""
+        # This machine's runs first, the newest first: a clock behind on one machine would otherwise put back
+        # another machine's older run before the one just made here
+        runs = sorted(self.trash_runs(), key=lambda found: (bool(mine) and found.record.get("machine") == mine, found.ran_at, found.name))
+        run, moves = None, []
+        while runs:
+            candidate = runs.pop()
+            self._check_not_busy(candidate)
+            moves = list(self._moves_of(candidate))
+            if moves:
+                run = candidate
+                break
+            if not dry_run:
+                # Cut short before it moved anything: nothing to put back, and nothing of it to keep
+                with contextlib.suppress(OSError):
+                    self._clear_run(candidate, set())
+        if run is None:
+            return None
+        # A later-named run of another machine that was cut short before it moved anything goes too, as it would have
+        # had it been taken in order (and a dry run counts the earlier runs as the real one leaves them)
+        for later in [found for found in runs if found.ran_at > run.ran_at]:
+            with contextlib.suppress(StoreError, OSError):
+                self._check_not_busy(later)
+                if not any(True for _ in self._moves_of(later)):
+                    if not dry_run:
+                        self._clear_run(later, set())
+                    runs.remove(later)
+        restored_records = {target for _, target in moves if target.name == RECORD_FILE and target.parent.name == OWN_DIR}
+        cleared_by_run = {target.parent.parent for target in restored_records}
+        done = PutBack(run, before=len(runs))
+        to_move = []
+        taken = []
+        #: What of the run is not put back, as already there or the run's own: it goes with the run's folder
+        passed_over: set[Path] = set()
+        for source, target in moves:
+            if target.name == CLEARED_FILE and target.parent.parent in cleared_by_run:
+                passed_over.add(source)
+                continue  # the run wrote it, as it cleared that record: the record put back is the snapshot
+            on_disk = _any_length(target)
+            if os.path.lexists(on_disk):
+                if os.path.isdir(_any_length(source)) and not os.path.islink(_any_length(source)) and os.path.isdir(on_disk):
+                    passed_over.add(source)
+                    continue  # an empty folder of the run where a folder is: what it stood for is there
+                if (
+                    os.path.isfile(on_disk) and not os.path.islink(on_disk)
+                    and os.path.isfile(_any_length(source)) and not os.path.islink(_any_length(source))
+                    and filecmp.cmp(_any_length(source), on_disk, shallow=False)
+                ):
+                    passed_over.add(source)
+                    continue  # the same bytes at the same place: what was there is there
+                taken.append(target)
+                continue
+            parent = target.parent
+            while parent != self.root and not os.path.lexists(_any_length(parent)):
+                parent = parent.parent
+            if parent != self.root and not os.path.isdir(_any_length(parent)):
+                taken.append(parent)
+                continue
+            to_move.append((source, target))
+        if taken:
+            more = f" (and {len(taken) - 1} more)" if len(taken) > 1 else ""
+            raise TrashTakenError(
+                f"The gc run of {_trash_when(run.ran_at)} in the trash of the store at {self} is not put back: "
+                f"{self._shown(taken[0])}{more} is taken again, by something made since. Nothing was put back. Move what is "
+                f"there aside (out of the store, so that nothing is lost), and run `chartbook store gc --undo` again; the "
+                f"run's files are under {self._shown(run.folder)} meanwhile."
+            )
+        objects = set()
+        for source, target in to_move:
+            count, size = _size_on_disk(source)
+            done.files += count
+            done.size_bytes += size
+            parts = target.relative_to(self.root).parts
+            if target in restored_records:
+                done.snapshots += 1
+            elif "/".join(parts[:2]) == V3_LAYOUT.unowned and len(parts) >= 3:
+                objects.add(parts[2])  # an object is a folder named by its hash, of one file or several
+            elif "/".join(parts[:-1]) == V3_LAYOUT.roots:
+                done.notes += 1
+        done.objects = len(objects)
+        if dry_run:
+            return done
+        self._forget()
+        for source, target in to_move:
+            os.makedirs(_any_length(target.parent), exist_ok=True)
+            if not replace_when_free(_any_length(source), _any_length(target)):
+                raise TrashTakenError(
+                    f"{self._shown(target)} was taken while the gc run of {_trash_when(run.ran_at)} was put back: what was "
+                    f"put back before it stays put back, and the rest is still under {self._shown(run.folder)}. Move what is "
+                    f"at {self._shown(target)} aside, and run `chartbook store gc --undo` again."
+                )
+            if target in restored_records:
+                _forget_record(target)
+                # The run's own mark beside it, where the run was cut short before the folder went
+                with contextlib.suppress(OSError):
+                    cleared = target.parent / CLEARED_FILE
+                    if os.path.isfile(_any_length(cleared)):
+                        _remove_file(Path(_any_length(cleared)))
+        _found_whole.difference_update({seen for seen in _found_whole if seen[0] == str(self.root)})
+        self._forget()
+        # Only what this undo saw goes: a thing moved in since (a gc still running elsewhere) stays in the run
+        self._clear_run(run, passed_over)
+        with contextlib.suppress(OSError):
+            os.rmdir(_any_length(self.trash_path()))
+        return done
+
+    def _check_not_busy(self, run: TrashRunFound) -> None:
+        """Refuse a run that has not said it finished and changed lately: a gc on another machine, or in another terminal, may still be moving things in.
+
+        :raises TrashBusyError: Naming the run, and when to try again.
+        """
+        if run.record.get("finished") is True:
+            return
+        now = time.time()
+        newest = 0.0
+        for folder, _, files in os.walk(_long_form(run.folder)):
+            for path in [folder] + [os.path.join(folder, name) for name in files]:
+                with contextlib.suppress(OSError):
+                    changed = os.lstat(path).st_mtime
+                    if changed <= now + 60:  # a time to come is another machine's clock, kept by the rename: not a change here
+                        # a little ahead is as new as now: a file system's clock (Windows') can be a moment past time.time()
+                        newest = max(newest, min(changed, now))
+        if now - newest >= TRASH_BUSY_SECONDS:
+            return  # cut short a while ago: what is in its folder is what moved
+        where = f" on {run.host}" if run.host else ""
+        raise TrashBusyError(
+            f"The gc run of {_trash_when(run.ran_at)}{where} in the trash of the store at {self} has not finished: a "
+            f"`chartbook store gc` may still be moving things into it. Nothing was put back. Run `chartbook store gc "
+            f"--undo` again once that gc is done (or in {TRASH_BUSY_SECONDS // 60} minutes, if it was stopped)."
+        )
+
+    def _clear_run(self, run: TrashRunFound, passed_over: set[Path]) -> None:
+        """Remove a run's folder after an undo: the files it passed over and the run's record, then each folder left empty, deepest first.
+
+        Anything else still in it (moved in after the undo looked) stays, and
+        so does the folder: a next ``--undo`` puts it back.
+        """
+        for source in passed_over:
+            with contextlib.suppress(OSError):
+                if os.path.isfile(_any_length(source)) or os.path.islink(_any_length(source)):
+                    _remove_file(Path(_any_length(source)))
+        with contextlib.suppress(OSError):
+            for name in os.listdir(_any_length(run.folder)):
+                if name == TRASH_RECORD or name.startswith(TRASH_RECORD + "."):
+                    _remove_file(Path(_any_length(run.folder / name)))
+        for folder, _, _ in sorted(os.walk(_long_form(run.folder)), key=lambda walked: len(walked[0]), reverse=True):
+            with contextlib.suppress(OSError):
+                os.rmdir(folder)  # only where it is empty
+
+    def _moves_of(self, run: TrashRunFound) -> Iterator[tuple[Path, Path]]:
+        """Each file in a trash run's folder, and an empty folder, with where it was in the store: the folder is a picture of what moved."""
+        # In the form Windows takes whatever its length, from the top down: os.walk goes into each folder by the
+        # path it was given joined with the name, and one past the limit would be passed over without a word
+        top = _long_form(run.folder)
+        for folder, names, files in os.walk(top):
+            here = Path(folder)
+            relative = _plain_path(here).relative_to(_plain_path(top))
+            for name in files:
+                if relative == Path(".") and (name == TRASH_RECORD or name.startswith(TRASH_RECORD + ".")):
+                    continue  # the run's own record, and one being written when it was cut short
+                yield _plain_path(here / name), self.root / relative / name
+            for name in list(names):
+                if os.path.islink(os.path.join(folder, name)):
+                    names.remove(name)
+                    yield _plain_path(here / name), self.root / relative / name  # a link: moved as itself
+            if not names and not files and relative != Path("."):
+                yield _plain_path(here), self.root / relative
 
     def __str__(self) -> str:
         from chartbook.config import shown_store_url
 
         return shown_store_url(str(self.root))  # a //host path may carry a password
 
+    # Where each thing is
+
+    def _places(self) -> Layout:
+        """The layout this store has on disk, which says where each thing in it is (:class:`Layout`).
+
+        What its ``store.json`` names. A folder with none is laid out as a
+        new store is made, unless it holds what a store of ChartBook 0.5
+        held (:func:`holds_v2`): then its ``store.json`` has not arrived,
+        and it is read as the store of 0.5 it is.
+
+        :raises StoreError: If the layout is one this version does not read,
+            as :meth:`_check_layout` says it.
+        """
+        self._check_layout()
+        if self._layout is not None:
+            return self._layout
+        # No store.json, so nothing is remembered: one may arrive, or the store be made, at any moment
+        return V2_LAYOUT if holds_v2(self.root) else V3_LAYOUT
+
+    def earlier_layout(self) -> bool:
+        """Whether this store is laid out as ChartBook 0.5 laid one out: read as it is, and not written with data."""
+        return not self._places().writes
+
+    def check_writable(self) -> None:
+        """Refuse to write data to, or remove anything from, a store laid out as ChartBook 0.5 laid one out.
+
+        :raises EarlierLayoutError: Saying so, and which command moves it.
+        :raises StoreError: For a folder with no ``store.json`` that is
+            taken for such a store by what it holds (:func:`of_0_5`),
+            saying what was found and the way out. Nothing moves that one:
+            its ``store.json`` arrives, or what was found is removed.
+        """
+        if self._places().writes:
+            return
+        if self._layout is not None:
+            raise EarlierLayoutError(self)
+        found = of_0_5(self.root)
+        if not found:
+            return  # removed since it was asked a moment ago: the way out, taken
+        named = " and ".join(f"{name}/" for name in found)
+        holds = " and ".join(
+            f"a {name}/ folder with {'snapshots or objects' if name == PIPELINES_DIR else 'notes'} in it" for name in found
+        )
+        raise StoreError(
+            f"The store at {self} has no store.json, and holds {holds}: what a store of ChartBook 0.5 holds, whose "
+            f"store.json may not have arrived yet (a sync that has not finished). Until it has, the folder is read "
+            f"as that store, and no data is written to it or removed from it. If it is no store of ChartBook 0.5 "
+            f"any more, remove {named} from it and try again. If it is one whose store.json is lost for good, put "
+            f"one back that holds {json.dumps({'schema': SCHEMA})}."
+        )
+
+    def roots_path(self) -> Path:
+        """The folder of the store's notes of lockfiles."""
+        return self.root / self._places().roots
+
     # The pipelines and their snapshots
+
+    def pipelines_path(self) -> Path:
+        """The folder of the pipelines' folders: ``snapshots/`` (``pipelines/`` in a store of 0.5)."""
+        return self.root / self._places().pipelines
 
     def pipeline_path(self, pipeline: str) -> Path:
         """The folder of one pipeline's snapshots."""
-        return self.root / PIPELINES_DIR / pipeline_folder(pipeline)
+        return self.pipelines_path() / pipeline_folder(pipeline)
+
+    def increments_path(self) -> Optional[Path]:
+        """The folder of the pipelines' folders for snapshots kept as increments; None in a layout that has none."""
+        places = self._places()
+        return self.root / places.increments if places.increments else None
+
+    def _trees(self) -> list[Path]:
+        """The folders that hold snapshots' folders: ``snapshots/``, and ``increments/`` where the layout has it. An increment's files are in both."""
+        increments = self.increments_path()
+        return [self.pipelines_path()] + ([increments] if increments is not None else [])
+
+    def _in_a_tree(self, path: Path) -> bool:
+        """Whether a path, followed through any link, is inside one of the folders that hold snapshots (:meth:`_trees`)."""
+        real = Path(os.path.realpath(path))
+        return any(real.is_relative_to(Path(os.path.realpath(tree))) for tree in self._trees())
 
     def records(self) -> list[KeptRecord]:
-        """Every snapshot's record in the store, made by an owner or by a pin, oldest folder first in each pipeline.
+        """Every snapshot's record in the store, made by an owner or by a pin, complete or an increment, oldest folder first in each pipeline.
 
         A record whose pipeline is not its folder's, or whose commit is not
         its folder's, is one that cannot be read: a folder is named for
         people, and a record in another pipeline's folder is not that
-        pipeline's, nor is it read as its own.
+        pipeline's, nor is it read as its own. An increment is a snapshot
+        of its pipeline like any other, found here among them whichever
+        folder it is in (:meth:`records_in`).
         """
         self._check_layout()
         if self._memo is not None and self._reading:
             return list(self._memo[1])
-        pipelines = self.root / PIPELINES_DIR
-        try:
-            folders = sorted(os.listdir(pipelines))
-        except (FileNotFoundError, NotADirectoryError):
-            return []
-        found = []
-        for name in folders:
-            if name == UNOWNED_DIR:
-                continue
+        names: set = set()
+        for tree in self._trees():
             try:
-                snapshots = sorted(n for n in os.listdir(pipelines / name) if is_snapshot_folder(n))
-            except (NotADirectoryError, FileNotFoundError):
+                names.update(os.listdir(tree))
+            except (FileNotFoundError, NotADirectoryError):
                 continue
-            for snapshot_name in snapshots:
-                path = pipelines / name / snapshot_name / OWN_DIR / RECORD_FILE
-                if not os.path.isfile(_any_length(path)):  # a record past Windows' limit is there, not being made
-                    continue  # being made, or cleared
-                kept = read_kept_record(path)
-                if kept.readable and (pipeline_folder(kept.pipeline) != name or not snapshot_name.endswith("_" + kept.commit[:12])):
-                    # In another pipeline's folder, or another commit's: not read, and said so where it is met
-                    kept = KeptRecord(path, readable=False, stamp=kept.stamp)
-                found.append(kept)
+        found = []
+        for name in sorted(names - {UNOWNED_DIR}):
+            found.extend(self.records_in(self.pipelines_path() / name))
         index: dict = {}
         for record in found:
             if record.readable:
@@ -1606,7 +2850,37 @@ class FolderStore(Store):
         return list(found)
 
     def records_in(self, pipeline_path: Path) -> list[KeptRecord]:
-        """The records in one pipeline's folder, read as they are now, as :meth:`records` reads them."""
+        """The records of one pipeline, by its folder under ``snapshots/``, read as they are now: its complete snapshots and its increments, in the order of their folders' names.
+
+        The same snapshot (pipeline, commit and time, in a folder of the
+        same name) is never in both folders. Where a store has both, the
+        complete one is the snapshot, and the other is not listed: ``store
+        verify`` names it (:meth:`doubled_in`). Two snapshots made at one
+        instant are two: the second has the next second's name, in
+        whichever folder it is kept, and both are listed.
+        """
+        return self._records_and_doubled(pipeline_path)[0]
+
+    def doubled_in(self, pipeline_path: Path) -> list[KeptRecord]:
+        """The increments of one pipeline that are of a snapshot the pipeline also has complete, and so are not read."""
+        return self._records_and_doubled(pipeline_path)[1]
+
+    def _records_and_doubled(self, pipeline_path: Path) -> tuple[list, list]:
+        complete = self._records_in_folder(pipeline_path)
+        increments = self.increments_path()
+        beside = self._records_in_folder(increments / pipeline_path.name) if increments is not None and pipeline_path.parent == self.pipelines_path() else []
+
+        def moment(record: KeptRecord) -> tuple:
+            # With its folder's name: a second snapshot made at the very instant of another is not that one kept twice
+            return (record.pipeline, record.commit, record.made_at, record.folder.name)
+
+        moments = {moment(record) for record in complete if record.readable}
+        doubled = [record for record in beside if record.readable and moment(record) in moments]
+        kept = complete + [record for record in beside if not any(record is other for other in doubled)]
+        return sorted(kept, key=lambda record: record.folder.name), doubled
+
+    def _records_in_folder(self, pipeline_path: Path) -> list[KeptRecord]:
+        """The records in one folder of snapshots' folders, as they are now."""
         name = pipeline_path.name
         try:
             snapshots = sorted(n for n in os.listdir(pipeline_path) if is_snapshot_folder(n))
@@ -1615,10 +2889,11 @@ class FolderStore(Store):
         found = []
         for snapshot_name in snapshots:
             path = pipeline_path / snapshot_name / OWN_DIR / RECORD_FILE
-            if not os.path.isfile(_any_length(path)):
-                continue
+            if not os.path.isfile(_any_length(path)):  # a record past Windows' limit is there, not being made
+                continue  # being made, or cleared
             kept = read_kept_record(path)
             if kept.readable and (pipeline_folder(kept.pipeline) != name or not snapshot_name.endswith("_" + kept.commit[:12])):
+                # In another pipeline's folder, or another commit's: not read, and said so where it is met
                 kept = KeptRecord(path, readable=False, stamp=kept.stamp)
             found.append(kept)
         return found
@@ -1645,19 +2920,27 @@ class FolderStore(Store):
                 self._memo = None
 
     def _held(self, content_hash: str, pipeline: Optional[str] = None) -> list[KeptAsset]:
-        """Every record's hold of an asset, newest first; *pipeline*'s first."""
+        """Every record's hold of an asset, newest first; with *pipeline*, that pipeline's own records' alone.
+
+        An asset of a pipeline is found in that pipeline's own snapshots
+        and nowhere else, whatever bytes another pipeline holds: so a read
+        is handed a copy ``store gc`` keeps for it, and gc keeps the copy a
+        read is handed.
+        """
         self.records()
         held = list(self._memo[2].get(content_hash, ())) if self._memo is not None else []
-        held.sort(key=lambda asset: (asset.record.pipeline == pipeline, asset.record.made_at), reverse=True)
+        if pipeline is not None:
+            held = [asset for asset in held if asset.record.pipeline == pipeline]
+        held.sort(key=lambda asset: (asset.record.made_at, asset.record.folder.name), reverse=True)
         return held
 
     def unowned_path(self, content_hash: str) -> Path:
-        """Where an object no pipeline owns is, or would be: ``pipelines/+unowned/<hex>``.
+        """Where an object no pipeline owns is, or would be: ``_chartbook/unowned/<hex>`` (``pipelines/+unowned/<hex>`` in a store of 0.5).
 
         :raises ValueError: If *content_hash* is not a content hash.
         """
         _, digest = _split_hash(content_hash)
-        return self.root / PIPELINES_DIR / UNOWNED_DIR / digest
+        return self.root / self._places().unowned / digest
 
     def object_path(self, content_hash: str) -> Path:
         """Where an object no pipeline owns is, or would be (:meth:`unowned_path`)."""
@@ -1690,47 +2973,81 @@ class FolderStore(Store):
         return sorted(record.path for record in self.records() if record.readable and record.made_by == "pin")
 
     def begin(
-        self, pipeline: str, commit: str, made_at: str, base: Optional[Union[str, Path]] = None, made_by: str = "snapshot"
+        self, pipeline: str, commit: str, made_at: str, base: Optional[Union[str, Path]] = None, made_by: str = "snapshot",
+        builds_on: Optional[str] = None, undecided: bool = False,
     ) -> "PendingSnapshot":
+        """Begin a snapshot (:meth:`Store.begin`); with *builds_on*, the folder name of a complete snapshot of the pipeline here, one kept as an increment on it.
+
+        A copy of a pipeline from another store passes *builds_on*, so that
+        it keeps its form (``store move``, ``store import``, ``store
+        export``). A copy carries no count of what the increments on that
+        snapshot have added up to: the count is of what snapshots made in
+        this store copied, and the next one made here counts from what this
+        store's own increments carry (:func:`chartbook.snapshot.to_be_kept`).
+
+        :param undecided: Begin one whose kind is said once every file of
+            it has been put, and before it is written: an increment
+            (:meth:`_FolderPending.keep_as_increment`), or, with nothing
+            said, complete. Which it is depends on the sizes of all its
+            files (:func:`chartbook.snapshot.to_be_kept`), so no folder is
+            claimed for it until its record is written: a file the store
+            lacks is written aside meanwhile, once, and moved in then. For
+            a snapshot its pipeline's owner makes (``chartbook snapshot``).
+        """
         self._check_layout(create=True)
+        self.check_writable()
         self._forget()
-        return _FolderPending(self, pipeline, commit, made_at, base, made_by)
+        return _FolderPending(self, pipeline, commit, made_at, base, made_by, builds_on, undecided)
 
     def remove_snapshot(self, path: Path) -> bool:
-        """Clear one snapshot: its record goes, and ``_chartbook/CLEARED.txt`` says so.
+        """Clear one snapshot: its record goes, and ``_chartbook/CLEARED.txt`` says so until its folder has gone.
 
-        Its files go with :meth:`tidy`, but those a later snapshot uses,
-        which stay where they are in this one's folder, so no other record
-        goes out of date; the folder goes once nothing in it is used.
+        Its files go with the :meth:`tidy` that follows, as ``store gc``
+        and ``store move`` call it: every file of its folder that no other
+        snapshot's record names, which is all of them where each snapshot
+        is complete, and the folder with them. A folder left with
+        ``CLEARED.txt`` in it is one whose removal was cut short, or one a
+        snapshot being made is copying a file from, which the next
+        :meth:`tidy` takes; or one in which a snapshot laid out as
+        ChartBook 0.5 laid them out, copied into this store by hand, keeps
+        a file, which stays for as long as that snapshot does.
 
+        :raises EarlierLayoutError: In a store laid out as ChartBook 0.5
+            laid one out, from which nothing is removed.
         :raises StoreError: If it could not be removed, naming it and what
             to do (see :meth:`delete`).
         """
+        self.check_writable()
         path = Path(path)
-        if not path.is_file():
+        on_disk = Path(_any_length(path))
+        if not on_disk.is_file():
             return False
         folder = path.parent.parent
         self._forget()
-        pipelines = Path(os.path.realpath(self.root / PIPELINES_DIR))
-        if folder.is_symlink() or folder.parent.is_symlink() or not Path(os.path.realpath(path)).is_relative_to(pipelines):
+        places = self._places()
+        pipelines = Path(os.path.realpath(self.root / places.pipelines))
+        if folder.is_symlink() or folder.parent.is_symlink() or not self._in_a_tree(path):
             raise StoreError(
                 f"The snapshot record {self._shown(path)} is in a folder that is a link to another place: it is not "
                 f"cleared from this store. Clear it where its folder is."
             )
         kept = read_kept_record(path)
         try:
-            path.unlink()
+            self._discard(on_disk)  # read-only, as the store keeps its files: Windows removes no such file as it is
         except OSError as error:
             raise StoreError(
                 f"Cannot remove the snapshot record {self._shown(path)}: {error.strerror or error}. "
                 f"{self._not_this_users_remedy()}"
             ) from None
-        _read_records.pop(str(path), None)
+        _forget_record(path)
+        _found_whole.difference_update({
+            seen for seen in _found_whole
+            if seen[0] == str(self.root) and (not kept.readable or seen[1] in kept.named)
+        })
         try:
-            (path.parent / CLEARED_FILE).write_text(
+            (on_disk.parent / CLEARED_FILE).write_text(
                 f"Cleared by `chartbook store gc` on {time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime())} UTC.\n"
-                f"The files left in this folder are used by later snapshots of the same pipeline,\n"
-                f"whose _chartbook/snapshot.json says so; the folder goes once none is.\n",
+                f"{places.cleared}",
                 encoding="utf-8",
                 newline="\n",
             )
@@ -1743,17 +3060,17 @@ class FolderStore(Store):
             if not self.snapshot_files(kept.commit, name):
                 # The last of this pipeline at this commit: its note of origins goes too
                 try:
-                    self.origins_file(kept.commit, name).unlink()
+                    self._discard(self.origins_file(kept.commit, name))
                     self.origins_file(kept.commit, name).parent.rmdir()
                 except OSError:
                     pass
         return True
 
     def _notes(self) -> tuple[set, set]:
-        """What the notes of snapshots being made keep, while each is younger than :data:`PENDING_SECONDS`: their own folders, and the files of earlier ones they use."""
+        """What the notes of snapshots being made keep, while each is younger than :data:`PENDING_FOLDER_SECONDS`: the folders they name, their own and those of the earlier snapshots they take files from, and the files they name one by one."""
         folders: set = set()
         files: set = set()
-        tmp = self.root / TMP_DIR
+        tmp = self.root / self._places().tmp
         now = time.time()
         for note in tmp.glob("*" + PENDING_SUFFIX) if tmp.is_dir() else ():
             try:
@@ -1795,7 +3112,11 @@ class FolderStore(Store):
           ``part-0 (1).parquet``), which no reader reads.
 
         Nothing is removed from a pipeline's folder while one of its records
-        cannot be read, or names files this machine cannot follow. The notes
+        cannot be read, or names files this machine cannot follow. Nothing
+        is removed from a snapshot's folder that a snapshot being made has
+        noted, whatever has become of its record: the folder of the one
+        being made, and that of each earlier one it takes files from
+        (:meth:`_FolderPending._note_folder_of`). The notes
         are read again just before anything goes, for a snapshot that began
         meanwhile. Each file is removed by itself, and a folder left empty goes.
 
@@ -1803,14 +3124,25 @@ class FolderStore(Store):
         :param dry_run: Say what would be removed, and remove nothing.
         :returns: What was removed (or would be), each with its size; and what
             could not be, each with why.
+        :raises EarlierLayoutError: In a store laid out as ChartBook 0.5
+            laid one out, from which nothing is removed.
         """
+        self.check_writable()
         if pipeline_path.is_symlink():
             return [], []  # another place's snapshots, shared by a link: cleared there
         # The notes first, then the records as they are now: a snapshot that is written between the
         # two is in the records, and one that is still being made is in the notes
         folders, noted = self._notes()
         self._forget()
-        here = [record for record in self.records() if record.path.parent.parent.parent == pipeline_path]
+        # With the pipeline's increments, where this is its folder of complete snapshots: each keeps files in one of them
+        here = [
+            record for record in self.records()
+            if record.path.parent.parent.parent == pipeline_path
+            or (record.increment and pipeline_path == self.pipelines_path() / record.path.parent.parent.parent.name)
+        ]
+        # And the increments of a snapshot the pipeline also has complete, which are not read: their files count as used,
+        # and nothing of them is removed. If the complete one has a hole, such a folder may hold the last copy
+        here += self.doubled_in(self.pipelines_path() / pipeline_path.name)
         doubt = next((record for record in here if not record.readable or not record.whole), None)
         if doubt is not None:
             import warnings
@@ -1845,14 +3177,18 @@ class FolderStore(Store):
             if not recorded and not cleared:
                 if str(folder) in folders or (older_than and now - _newest_in(folder) < PENDING_FOLDER_SECONDS):
                     continue  # a snapshot being made, most likely
+            # Everything ChartBook writes in a snapshot's _chartbook/. An increment's line for a person is its own while
+            # the folder has a record, and goes with the folder once it has none
             own = {folder / OWN_DIR / RECORD_FILE, folder / OWN_DIR / CLEARED_FILE}
+            if recorded:
+                own.add(folder / OWN_DIR / INCREMENT_FILE)
             for directory, _, files in os.walk(folder):
                 for file_name in files:
                     file = Path(directory) / file_name
                     if file in own or str(file) in used or _identity(file) in used_ids or _folded(str(file)) in used_folded:
                         continue
                     try:
-                        seen = file.lstat()
+                        seen = os.lstat(_any_length(file))
                     except OSError:
                         continue
                     if recorded and older_than and now - max(seen.st_mtime, seen.st_ctime) < older_than:
@@ -1871,9 +3207,9 @@ class FolderStore(Store):
         failed: list = []
         for file, size, _ in found:
             try:
-                _remove_file(file)
+                self._discard(Path(_any_length(file)))
             except OSError as error:
-                if os.path.lexists(file):
+                if os.path.lexists(_any_length(file)):
                     failed.append((file, error.strerror or str(error)))
                 continue
             removed.append((file, size))
@@ -1881,22 +3217,29 @@ class FolderStore(Store):
         emptied = {str(file.parent) for file, _ in removed}
         for name in names:
             folder = pipeline_path / name
-            if (only is not None and name != only) or not is_snapshot_folder(name) or not folder.is_dir() or folder.is_symlink():
+            if (only is not None and name != only) or not is_snapshot_folder(name) or not folder.is_dir() or folder.is_symlink() or str(folder) in folders:
                 continue
             cleared = folder / OWN_DIR / CLEARED_FILE
-            if os.path.isfile(_any_length(cleared)) and not os.path.isfile(_any_length(folder / OWN_DIR / RECORD_FILE)) and not any(
+            has_cleared = os.path.isfile(_any_length(cleared))
+            has_record = os.path.isfile(_any_length(folder / OWN_DIR / RECORD_FILE))
+            if not has_record and not has_cleared and older_than and now - _newest_in(folder) < PENDING_FOLDER_SECONDS:
+                continue  # an unrecorded, uncleared snapshot folder still within its pending window
+            if has_cleared and not has_record and not any(
                 Path(directory) / file_name != cleared for directory, _, files in os.walk(folder) for file_name in files
             ):
                 try:
-                    _remove_file(cleared)
+                    if self._trash is not None and self._trash.moved_record_of(folder):
+                        _remove_file(Path(_any_length(cleared)))  # this run wrote it, as it moved the record: no part of the store before
+                    else:
+                        self._discard(Path(_any_length(cleared)))
                     emptied.add(str(cleared.parent))
                 except OSError:
                     pass
             for directory, _, _ in sorted(os.walk(folder), key=lambda walked: -len(walked[0])):
                 try:
-                    if directory not in emptied and older_than and now - os.stat(directory).st_mtime < older_than:
+                    if directory not in emptied and older_than and now - os.stat(_any_length(directory)).st_mtime < older_than:
                         continue  # made just now: a snapshot about to write into it
-                    os.rmdir(directory)
+                    os.rmdir(_any_length(directory))
                     emptied.add(os.path.dirname(directory))
                 except OSError:
                     pass
@@ -1908,7 +3251,7 @@ class FolderStore(Store):
             note = pipeline_path / README_FILE
             try:
                 if note.is_file() and not note.is_symlink():
-                    _remove_file(note)
+                    self._discard(note)
             except OSError:
                 pass
         try:
@@ -1920,6 +3263,13 @@ class FolderStore(Store):
         return removed, failed
 
     def note_origin(self, commit: str, name: str, top: str) -> None:
+        """Note a repository folder that a pipeline's snapshots at a commit were made from (:meth:`Store.note_origin`).
+
+        :raises EarlierLayoutError: In a store laid out as ChartBook 0.5
+            laid one out, where no snapshot is made: nothing is noted there.
+        """
+        self.check_writable()
+        self._refuse_where_seen()
         note = self.origins_file(commit, name)
         _check_length(note)
         note.parent.mkdir(parents=True, exist_ok=True)
@@ -1941,13 +3291,16 @@ class FolderStore(Store):
         """Where the store notes the repository folders a pipeline's snapshots at a commit were made from."""
         if not _FULL_COMMIT.match(commit):
             raise ValueError(f"{commit!r} is not a full commit hash.")
-        return self.root / ORIGINS_DIR / commit / f"{name}.txt"
+        return self.root / self._places().origins / commit / f"{name}.txt"
 
     # Assets, by their hash
 
     def has(self, content_hash: str, pipeline: Optional[str] = None) -> bool:
         """Whether the store holds an asset with this hash: a snapshot's record says where, or no pipeline owns it.
 
+        :param pipeline: The pipeline it is of: only that pipeline's own
+            snapshots are asked (:meth:`_held`), and the objects no
+            pipeline owns.
         :raises StoreError: If the store has a layout this version does not
             read, as :meth:`get` does: what it holds cannot be said.
         """
@@ -1959,22 +3312,34 @@ class FolderStore(Store):
         # folder had not come yet was not, and the message says a sync may
         # explain it
         held = self._held(content_hash, pipeline)
-        return any(_exists(file.location) for asset in held for file in asset.files) or (
+        return any(
+            _exists(_on_disk_where_kept(file, asset.record.folder.parent))
+            for asset in held for file in asset.files
+        ) or (
             self.unowned_path(content_hash).is_dir()
         )
 
-    def files(self, content_hash: str, pipeline: Optional[str] = None, name: Optional[str] = None) -> KeptFiles:
+    def files(
+        self, content_hash: str, pipeline: Optional[str] = None, name: Optional[str] = None,
+        snapshot: Optional[tuple[Optional[str], Optional[str]]] = None,
+    ) -> KeptFiles:
         """The asset with this hash as its files, each where the store keeps it (:meth:`Store.files`).
 
-        A file of a later snapshot that an earlier one keeps is read in the
-        earlier one's folder: nothing is copied or gathered. They are there
-        to be read, not written.
+        In a store of 0.5, a file of a later snapshot that an earlier one
+        keeps is read in the earlier one's folder: nothing is copied or
+        gathered. They are there to be read, not written.
 
-        :param pipeline: The pipeline the asset is of, whose snapshots are
-            looked in first.
+        :param pipeline: The pipeline the asset is of: it is read from that
+            pipeline's own snapshots alone.
         :param name: For an asset that is one file, the name it is read by:
             the same bytes may be two assets', each under its own name, and
             kept once.
+        :param snapshot: The snapshot it is read from, as ``(commit, made
+            at)``: that one's own copy is handed out where it is in the
+            store and holds the asset whole; where the entry names a commit
+            and no time (``(commit, None)``), the newest of that commit that
+            does. Otherwise, and with None, the newest that does, which is
+            the one ``store gc`` keeps.
         :raises ObjectNotFoundError: If the store has no such asset.
         :raises StoreError: If a file of it is missing, not synced yet, or
             leads out of the store: a store a team shares holds what anyone
@@ -1982,6 +3347,13 @@ class FolderStore(Store):
         """
         self._check_layout()
         held = _of_shape(self._held(content_hash, pipeline), single=bool(name))
+        if snapshot is not None and snapshot[0]:
+            # Every snapshot has its own copy. The one the read names first (of an entry that names a
+            # commit and no time, the newest of that commit); then the newest, as they are ordered
+            commit, made_at = snapshot
+            held.sort(key=lambda asset: not (
+                asset.record.commit == commit and (made_at is None or asset.record.made_at == made_at)
+            ))
         if name:
             # The one under that name first; another's bytes under that name else
             held.sort(key=lambda asset: not (asset.single and asset.files[0].relative == name))
@@ -1991,18 +3363,21 @@ class FolderStore(Store):
                 for asset in held
             ]
         missing = None
-        pipelines = Path(os.path.realpath(self.root / PIPELINES_DIR))
+        places = self._places()
+        pipelines = Path(os.path.realpath(self.root / places.pipelines))
         checked: dict = {}
         for asset in held:
             # A link first, there or not: what it leads to is never read, nor taken for a sync to wait for
             for file in asset.files:
-                if _is_or_under_a_link(file.location, self.root / PIPELINES_DIR, checked) or not Path(os.path.realpath(file.location)).is_relative_to(pipelines):
+                location = _on_disk_where_kept(file, asset.record.folder.parent)
+                tree = next((tree for tree in self._trees() if location.is_relative_to(tree)), self.root / places.pipelines)
+                if _is_or_under_a_link(location, tree, checked) or not self._in_a_tree(location):
                     raise StoreError(
                         f"The file {file.path} of {content_hash} in the store at {self} is a link, or leads out of the "
                         f"store, or is under a link; it is not read. `chartbook store verify` checks a store."
                     )
             for file in asset.files:
-                _check_length(file.location)  # written by a machine that takes longer paths than this one
+                _check_length(_on_disk_where_kept(file, asset.record.folder.parent))  # written by a machine that takes longer paths than this one
             missing = _unsynced_file(asset)
             if missing is not None:
                 continue  # the one `incomplete` judges whole is the one read
@@ -2016,7 +3391,7 @@ class FolderStore(Store):
         path = self.unowned_path(content_hash)
         if not path.is_dir():
             raise ObjectNotFoundError(f"The store at {self} has no object {content_hash}.")
-        unowned = Path(os.path.realpath(self.root / PIPELINES_DIR / UNOWNED_DIR))
+        unowned = Path(os.path.realpath(self.root / places.unowned))
         if path.is_symlink() or not Path(os.path.realpath(path)).is_relative_to(unowned):
             raise StoreError(
                 f"The object {content_hash} in the store at {self} is a link, or leads out of "
@@ -2029,7 +3404,7 @@ class FolderStore(Store):
 
         What a snapshot holds is put by :meth:`begin` instead, into the
         pipeline's folder. An object put here is in
-        ``pipelines/+unowned/<hex>/``, its files under their own names, until
+        ``_chartbook/unowned/<hex>/``, its files under their own names, until
         ``store gc`` finds nothing names it.
 
         *path* is a file, a directory, or a glob, as in a manifest. It is
@@ -2048,6 +3423,8 @@ class FolderStore(Store):
             one that is the store's own.
         :returns: The stored object.
         :raises FileNotFoundError: If nothing is at *path*.
+        :raises EarlierLayoutError: In a store laid out as ChartBook 0.5
+            laid one out, into which no object is put.
         :raises StoreError: If no kind of link works, or the store's layout
             is one this version does not know.
         :raises ValueError: If *links* names an unknown kind.
@@ -2063,6 +3440,7 @@ class FolderStore(Store):
             raise FileNotFoundError(f"Nothing at {path} to put in the store.")
 
         self._check_layout(create=True)
+        self.check_writable()
         # The longest it could be, before anything is written: under its hash, its own names
         root_of_files = os.path.abspath(found.root)
         for file in found.files:
@@ -2070,7 +3448,7 @@ class FolderStore(Store):
             _check_length(self.unowned_path(hashing.format_hash("0" * 64)) / (
                 declared_name(relative) or relative if found.single else relative
             ))
-        staging = self.root / TMP_DIR / uuid.uuid4().hex[:12]
+        staging = self.root / self._places().tmp / uuid.uuid4().hex[:12]
         staging.mkdir(parents=True)
         try:
             used = set()
@@ -2117,6 +3495,17 @@ class FolderStore(Store):
             entries=content.files,
         )
 
+    def _refuse_where_seen(self) -> None:
+        """Refuse to make the store's folder where it is missing and this machine has seen a store there: its drive is not mounted, and a store made now would be a new one at that path, which hides from every other command that the store is away.
+
+        :raises StoreUnreachableError: Saying so, and to mount it or make the
+            folder (:func:`chartbook.multi_store.seen_and_missing_said`).
+        """
+        from chartbook.multi_store import seen_and_missing, seen_and_missing_said
+
+        if seen_and_missing(self):
+            raise StoreUnreachableError(seen_and_missing_said(getattr(self, "catalog_name", None), self))
+
     def layout(self) -> Optional[str]:
         """The layout the store's marker names; None if it has none yet."""
         try:
@@ -2125,38 +3514,92 @@ class FolderStore(Store):
             return None
 
     def _check_layout(self, create: bool = False) -> None:
-        """Check that the store on disk has the layout this class reads.
+        """Check that the store on disk has a layout this class reads, and remember which.
 
-        A store says which layout it has in :data:`MARKER_FILE`. One made by
-        another ChartBook, laid out differently, is refused instead of
-        being misread: one of 0.2 is moved to this layout by ``chartbook
-        store migrate``.
+        A store says which layout it has in :data:`MARKER_FILE`. One this
+        ChartBook made says :data:`FOLDER_SCHEMA`. One of ChartBook 0.5
+        (:data:`SCHEMA`) is read as it is, and :meth:`check_writable`
+        refuses the rest. One laid out otherwise is refused instead of
+        being misread: one of 0.2 is moved by ``chartbook store migrate``.
 
-        :param create: If True, a store that does not exist yet is made.
-        :raises StoreError: If the layout is not this one.
+        A folder with no ``store.json`` that holds what a store of 0.5 held
+        (:func:`holds_v2`) is a store of 0.5 whose ``store.json`` has not
+        arrived, or was removed: no store is made over it, it is read as
+        one, its notes of lockfiles go where 0.5 wrote them, and
+        :meth:`check_writable` refuses the rest. And one whose ``store.json``
+        says one of the two layouts while it holds folders of the other
+        (what 0.5 keeps at the top under this version's; ``snapshots/`` or
+        ``increments/`` under 0.5's) is refused whole: those would be passed
+        over without a word. It is a move that was cut short or is still
+        arriving, so the way out it names is ``chartbook store migrate``,
+        and never to take a folder out of the store.
+
+        :param create: If True, a store that does not exist yet is made:
+            its ``store.json``, and the note for whoever opens the folder.
+        :raises StoreError: If the layout is not one this version reads; or,
+            with *create*, if the folder has no ``store.json`` and holds the
+            folders of a store of 0.2, whose ``store.json`` may be on its way.
         """
         if self._layout_checked:
             return
+        # A move to this layout that was cut short, or is running: the store is neither layout until it has finished
+        if os.path.isfile(self.root / OWN_DIR / "move-to-v3.jsonl"):
+            from chartbook.migrate_0_5 import cut_short_said
+
+            raise StoreError(cut_short_said(self.root, migrate_command(self)))
         marker = self.root / MARKER_FILE
         try:
             schema = _read_marker(marker)
         except FileNotFoundError:
+            v2_found = _snapshot_folder_in(self.root, V2_LAYOUT) or (
+                self.root / ROOTS_DIR if ROOTS_DIR in of_0_5(self.root) else None
+            )
+            v3_found = _snapshot_folder_in(self.root, V3_LAYOUT) or _snapshot_folder_in(
+                self.root, V3_LAYOUT, INCREMENTS_DIR
+            )
+            both = [_snapshot_folder_in(self.root, layout) for layout in (V2_LAYOUT, V3_LAYOUT)]
+            if all(both):
+                # Read as either, the other's snapshots would be passed over without a word
+                raise StoreError(
+                    f"The store at {self} has no store.json, and holds snapshots of both layouts: laid out as "
+                    f"ChartBook 0.5 laid them out under {V2_LAYOUT.pipelines}/ ({self._shown(both[0])}), and as this "
+                    f"version lays them out under {V3_LAYOUT.pipelines}/ ({self._shown(both[1])}). It is neither read nor "
+                    f"written as it is. If the store, or a move of it to this version's layout, may still be arriving by a "
+                    f"sync, wait for the sync to finish. If its store.json is lost for good, put one back that holds "
+                    f"{json.dumps({'schema': SCHEMA})}. Then run `{migrate_command(self)}`, which goes on from the folders "
+                    f"as they are."
+                )
+            if v2_found is not None and v3_found is not None:
+                raise StoreError(
+                    f"The store at {self} has no store.json, and holds snapshots of both layouts: laid out as "
+                    f"ChartBook 0.5 laid them out under {V2_LAYOUT.pipelines}/ ({self._shown(v2_found)}), and as this "
+                    f"version lays them out under {V3_LAYOUT.pipelines}/ ({self._shown(v3_found)}). It is neither read nor "
+                    f"written as it is. If the store, or a move of it to this version's layout, may still be arriving by a "
+                    f"sync, wait for the sync to finish. If its store.json is lost for good, put one back that holds "
+                    f"{json.dumps({'schema': SCHEMA})}. Then run `{migrate_command(self)}`, which goes on from the folders "
+                    f"as they are."
+                )
             if not create:
                 return  # nothing here yet; nothing to misread
+            self._refuse_where_seen()
             if holds_v1(self.root):
                 raise StoreError(
                     f"The store at {self} has no store.json, and holds the folders of a store of ChartBook 0.2 "
                     f"(objects/, snapshots/): its store.json has not arrived (a sync that has not finished), or was "
-                    f"removed. Nothing is written to it. Wait for the sync; if store.json is gone, run `chartbook "
-                    f"store migrate` once every machine that uses it has ChartBook 0.3."
+                    f"removed. Nothing is written to it. Wait for the sync; if store.json is gone, run "
+                    f"`{migrate_command(self)}` once every machine that uses it has ChartBook 0.3."
                 )
+            if holds_v2(self.root):
+                # A store of 0.5 whose store.json has not arrived, or was removed: no store is made over
+                # it, and nothing is remembered, since its store.json may arrive at any moment
+                return
             # A store in too long a folder is said as such, where Windows would say only that the path is not there
             _check_length(marker)
             self.root.mkdir(parents=True, exist_ok=True)
             # Written whole or not at all, for another process reading it
             temporary = marker.with_name(f"{MARKER_FILE}.{uuid.uuid4().hex[:12]}.tmp")
             with open(temporary, "w", encoding="utf-8", newline="\n") as f:
-                json.dump({"schema": SCHEMA}, f)
+                json.dump({"schema": FOLDER_SCHEMA}, f)
                 f.write("\n")
             try:
                 replace_when_let(temporary, marker)
@@ -2170,7 +3613,13 @@ class FolderStore(Store):
                 if not marker.is_file():
                     raise
                 return self._check_layout()
-            self._layout_checked = True
+            for empty_name in (V2_LAYOUT.pipelines, V2_LAYOUT.roots, V2_LAYOUT.origins, V2_LAYOUT.tmp):
+                empty_dir = self.root / empty_name
+                if empty_dir.is_dir() and next(_files_in(empty_dir), None) is None:
+                    with contextlib.suppress(OSError):
+                        _remove_tree(empty_dir)
+            self._layout, self._layout_checked = V3_LAYOUT, True
+            write_readme(self.root, STORE_README)  # once, when the store is made
             return
         except (OSError, ValueError, AttributeError) as error:
             raise StoreError(f"Cannot read {self._shown(marker)}: {unreadable_detail(marker, error)}") from None
@@ -2180,13 +3629,41 @@ class FolderStore(Store):
                 f"{SCHEMA!r}. Once every machine that uses this store has ChartBook 0.3, run `chartbook store "
                 f"migrate` on one of them; until then, use ChartBook 0.2 with it."
             )
-        if schema != SCHEMA:
+        layout = {V2_LAYOUT.schema: V2_LAYOUT, V3_LAYOUT.schema: V3_LAYOUT}.get(schema) if isinstance(schema, str) else None
+        if layout is None:
             raise StoreError(
                 f"The store at {self} has the layout {schema!r}, and this "
-                f"version of ChartBook reads {SCHEMA!r}. Use a newer ChartBook, "
+                f"version of ChartBook reads {FOLDER_SCHEMA!r}. Use a newer ChartBook, "
                 f"or point CHARTBOOK_STORE at another directory."
             )
-        self._layout_checked = True
+        if layout is V3_LAYOUT:
+            # What ChartBook 0.5 keeps at the top of a store, beside a store of this layout: a machine that had not been
+            # brought the move wrote there, and `chartbook store migrate`, run again, moves it in
+            old = [name for name in (V2_LAYOUT.pipelines, V2_LAYOUT.roots, V2_LAYOUT.origins, V2_LAYOUT.tmp) if (self.root / name).is_dir()]
+            if old:
+                raise StoreError(
+                    f"The store at {self} has this version's layout, and at its top what ChartBook 0.5 keeps there "
+                    f"({', '.join(name + '/' for name in old)}): a machine that had not been brought the move wrote it, or "
+                    f"a move on another machine is still arriving by a sync. It is neither read nor written as it is. If "
+                    f"a move may still be arriving, wait for the sync to finish. Then run `{migrate_command(self)}`, "
+                    f"which moves it in."
+                )
+        # A store.json of 0.5 over this layout's own trees, which it would have passed over without a word: a move
+        # cut short whose journal is gone, or one that a sync is still bringing. What a move renamed is under those
+        # trees and nowhere else, so nothing here says to take them out of the store
+        found = None
+        if layout is V2_LAYOUT:
+            found = _snapshot_folder_in(self.root, V3_LAYOUT) or _snapshot_folder_in(self.root, V3_LAYOUT, INCREMENTS_DIR)
+        if found is not None:
+            raise StoreError(
+                f"The store at {self} has a store.json that says {SCHEMA!r}, the layout of ChartBook 0.5, and folders "
+                f"laid out as this version lays them out ({self._shown(found)}): a move to this version's layout that was "
+                f"cut short, or one on another machine that a sync is still bringing. It is neither read nor written as "
+                f"it is. If a move may still be arriving by a sync, wait for the sync to finish. Then run "
+                f"`{migrate_command(self)}`, which goes on from the folders as they are."
+            )
+        self._layout, self._layout_checked = layout, True
+
     @staticmethod
     def _move_into_place(
         staging: Path, final: Path, single: bool, frozen: bool = False
@@ -2246,9 +3723,13 @@ class FolderStore(Store):
         self,
         lockfile: Union[str, Path],
         hashes: Iterable[str],
-        snapshots: Iterable[tuple[str, str]] = (),
+        snapshots: Iterable[tuple] = (),
         machine: Optional[str] = None,
         labelled: Iterable[tuple[str, str, str, str]] = (),
+        *,
+        host: Optional[str] = None,
+        node: Optional[str] = None,
+        keep_newest: bool = False,
     ) -> None:
         """Note that a lockfile on this machine names these objects, and pins these snapshots, so that they are kept.
 
@@ -2266,13 +3747,16 @@ class FolderStore(Store):
 
         :param lockfile: The path of a ``chartbook.lock``.
         :param hashes: The content hashes it names.
-        :param snapshots: The snapshots it pins, each ``(commit, made_at)``.
+        :param snapshots: The snapshots it pins, each
+            ``(pipeline, commit, made_at)`` or the older ``(commit, made_at)``.
         :param machine: The name to note it under: this machine's by
             default; ``""`` for the path alone, as notes were named before
             they named machines (a CI runner with no name of its own),
             which no note under a name then takes the place of.
         :param labelled: The model versions it pins by label, each
             ``(commit, made_at, name, content_hash)`` (:attr:`Root.labelled`).
+        :param host: The host name to record (this machine's by default).
+        :param node: The hardware address to record (this machine's by default).
         :raises ValueError: If one of *hashes* is not a content hash.
         """
         hashes = sorted(set(hashes))
@@ -2285,7 +3769,13 @@ class FolderStore(Store):
         temporary = note.with_name(f"{note.name}.{uuid.uuid4().hex}.tmp")
         try:
             with open(temporary, "w", encoding="utf-8", newline="\n") as f:
-                json.dump(root_document(lockfile, hashes, snapshots, machine, labelled), f, indent=1)
+                json.dump(
+                    root_document(
+                        lockfile, hashes, snapshots, machine, labelled,
+                        host=host, node=node, keep_newest=keep_newest,
+                    ),
+                    f, indent=1,
+                )
                 f.write("\n")
             replace_when_let(temporary, note)
         except BaseException:
@@ -2314,8 +3804,11 @@ class FolderStore(Store):
 
     def _remove_old_note(self, lockfile: Union[str, Path]) -> bool:
         """Remove the note of a lockfile from before notes named their machine; True if there was one."""
+        old = self.roots_path() / root_name(lockfile)
+        if not old.is_file():
+            return False
         try:
-            (self.root / ROOTS_DIR / root_name(lockfile)).unlink()
+            self._discard(old)
         except FileNotFoundError:
             return False
         except OSError:
@@ -2339,17 +3832,17 @@ class FolderStore(Store):
         note = self._root_file(lockfile, this_machine(create=False) if machine is None else machine)
         if not note.is_file():
             return old
-        note.unlink()
+        self._discard(note)
         return True
 
     def _root_file(self, lockfile: Union[str, Path], machine: Optional[str] = None) -> Path:
         """Where the store notes one lockfile of a machine; this machine's by default."""
-        return self.root / ROOTS_DIR / root_name(lockfile, this_machine() if machine is None else machine)
+        return self.roots_path() / root_name(lockfile, this_machine() if machine is None else machine)
 
     def roots(self) -> list[Root]:
         """Every lockfile the store has a note of, on every machine, by path.
 
-        A sync service's copy of a note, a ``.json`` file in ``roots/`` under
+        A sync service's copy of a note, a ``.json`` file among the notes under
         another name than a note's, is read too (:attr:`Root.copy`): it may
         hold what the note held before the conflict, and a note only ever
         adds to what is kept.
@@ -2359,7 +3852,7 @@ class FolderStore(Store):
             cannot say what it is keeping.
         """
         self._check_layout()
-        directory = self.root / ROOTS_DIR
+        directory = self.roots_path()
         if not directory.is_dir():
             return []
         found = []
@@ -2369,16 +3862,26 @@ class FolderStore(Store):
                     found.append(read_root(json.load(f), note.name))
             except (OSError, ValueError, KeyError, TypeError) as error:
                 raise StoreError(
-                    f"Cannot read {self._shown(note)}: {unreadable_detail(note, error)}.{_unreadable_note_remedy(note.name, error)}"
+                    f"Cannot read {self._shown(note)}: {unreadable_detail(note, error)}."
+                    f"{_unreadable_note_remedy(note.name, error, self._places().roots)}"
                 ) from None
         return sorted(found, key=lambda root: (str(root.lockfile), root.machine, root.note))
 
     def _shown(self, path: Path) -> str:
-        """A file of the store, as a message names it: under the store as :meth:`__str__` shows it, which carries no password."""
+        """A file of the store, as a message names it: under the store as :meth:`__str__` shows it, which carries no password.
+
+        The two are joined as this system joins a path (:data:`_join`), so
+        the whole has one kind of separator: what a record, a note or a
+        lockfile stores of a path is another matter, and is posix everywhere.
+        """
         try:
-            return f"{self}/{path.relative_to(self.root).as_posix()}"
+            return _join(str(self), *path.relative_to(self.root).parts)
         except ValueError:
             return str(path)
+
+    def shown(self, name: str) -> str:
+        """A file of the store by its name under the store's top, as a message names it: a path of this system (:meth:`_shown`)."""
+        return self._shown(self.root.joinpath(*name.split("/")))
 
 
     def lacks(self, content_hash: str, names: Iterable[str], single: bool = True) -> bool:
@@ -2398,20 +3901,23 @@ class FolderStore(Store):
         return not os.path.lexists(on_disk(path, parts))
 
     def incomplete(
-        self, content_hash: str, size_bytes: Optional[int], files: Optional[dict] = None, every: bool = False
+        self, content_hash: str, size_bytes: Optional[int], files: Optional[dict] = None, every: bool = False,
+        pipeline: Optional[str] = None,
     ) -> Optional[str]:
         """Why an asset is not whole as its record has it, by the sizes of its files; None if it is.
 
         A folder that a sync service keeps can have a snapshot's record before
         its files, or a file before its bytes. Each file's size is in the
-        record, and is compared with the file's, which reads nothing. An
-        object no pipeline owns is judged as *size_bytes* and *files* say
+        record, and is compared with the file's, which reads nothing. It is
+        whole where one snapshot (of *pipeline*, if one is named) holds
+        every file of it, which is the one a read is handed. An object no
+        pipeline owns is judged as *size_bytes* and *files* say
         (:func:`unsynced_part`).
         """
         # Of the record's shape: one file it is read by, or several (a directory, a glob)
-        held = _of_shape(self._held(content_hash), single=bool(files) and len(files) == 1 and not every)
+        held = _of_shape(self._held(content_hash, pipeline), single=bool(files) and len(files) == 1 and not every)
         if held:
-            seen = (str(self.root), content_hash, bool(files) and len(files) == 1 and not every)
+            seen = (str(self.root), content_hash, bool(files) and len(files) == 1 and not every, pipeline)
             if seen in _found_whole:
                 return None
             what = None
@@ -2473,7 +3979,7 @@ class FolderStore(Store):
         times = []
         for path in paths:
             try:
-                held = path.stat()
+                held = os.stat(_any_length(path))
             except FileNotFoundError:
                 continue
             times.append(max(held.st_mtime, held.st_ctime))
@@ -2490,32 +3996,39 @@ class FolderStore(Store):
         too goes with it.
 
         :returns: True if there was one to remove.
+        :raises EarlierLayoutError: In a store laid out as ChartBook 0.5
+            laid one out, from which nothing is removed.
         :raises StoreError: If it could not be removed, naming it and what
             to do: in a store users share, another user's object is in a
             folder of theirs this user may not write.
         """
+        self.check_writable()
         removed = False
-        pipelines = Path(os.path.realpath(self.root / PIPELINES_DIR))
+        pipelines = Path(os.path.realpath(self.root / self._places().pipelines))
         for asset in self._held(content_hash):
             for file in asset.files:
-                if not os.path.lexists(file.location):
+                try:
+                    location = on_disk(self.root, list(file.location.relative_to(self.root).parts))
+                except ValueError:
+                    location = file.location
+                disk_path = _any_length(location)
+                if not os.path.lexists(disk_path):
                     continue
-                if os.path.islink(file.location) or not Path(os.path.realpath(file.location)).is_relative_to(pipelines):
+                if os.path.islink(disk_path) or not self._in_a_tree(location):
                     raise StoreError(
                         f"{file.path} of {content_hash} in the store at {self} is a link, or leads out of the store: "
                         f"it is not removed. `chartbook store verify` checks a store."
                     )
                 try:
-                    _make_removable(str(file.location))
-                    os.remove(file.location)
+                    _remove_file(str(disk_path))
                 except OSError as error:
                     raise StoreError(
-                        f"Cannot remove {file.path} of {content_hash} at {self._shown(file.location)}: "
+                        f"Cannot remove {file.path} of {content_hash} at {self._shown(location)}: "
                         f"{error.strerror or error}. {self._not_this_users_remedy()}"
                     ) from None
                 removed = True
         if removed:
-            _found_whole.difference_update({(str(self.root), content_hash, True), (str(self.root), content_hash, False)})
+            _found_whole.difference_update({seen for seen in _found_whole if seen[:2] == (str(self.root), content_hash)})
         path = self.unowned_path(content_hash)
         if not path.is_dir():
             return removed
@@ -2526,20 +4039,23 @@ class FolderStore(Store):
                 f"Cannot remove the object {content_hash} at {self._shown(path)}: {error.strerror or error}. "
                 f"{self._not_this_users_remedy()}"
             ) from None
+        _found_whole.difference_update({seen for seen in _found_whole if seen[:2] == (str(self.root), content_hash)})
         return True
 
     def delete_unowned(self, content_hash: str) -> bool:
         """Remove the object no pipeline owns with this hash, and nothing a snapshot's record names; True if there was one."""
+        self.check_writable()
         path = self.unowned_path(content_hash)
         if not path.is_dir() or path.is_symlink():
             return False
         try:
-            _remove_tree(path)
+            self._discard(path, tree=True)
         except OSError as error:
             raise StoreError(
                 f"Cannot remove the object {content_hash} at {self._shown(path)}: {error.strerror or error}. "
                 f"{self._not_this_users_remedy()}"
             ) from None
+        _found_whole.difference_update({seen for seen in _found_whole if seen[:2] == (str(self.root), content_hash)})
         return True
 
     @staticmethod
@@ -2555,11 +4071,89 @@ class FolderStore(Store):
         return {asset.content_hash for record in self.records() if record.readable for asset in record.assets}
 
     def files_of(self, content_hash: str) -> list[tuple[str, int]]:
+        return self.files_left(content_hash)
+
+    def files_left(self, content_hash: str, without: Iterable[Path] = ()) -> list[tuple[str, int]]:
+        """Where the records name an asset's files, but for the records *without* (:meth:`Store.files_left`): each snapshot's folder holds its own copy, which goes with it."""
+        gone = {str(path) for path in without}
         found: dict = {}
         for asset in self._held(content_hash):
+            if str(asset.record.path) in gone:
+                continue
             for file in asset.files:
                 found.setdefault(file.location.relative_to(self.root).as_posix(), file.size_bytes)
         return sorted(found.items())
+
+    def holes_of(self, record: Path, asked: Optional[dict] = None) -> list[str]:
+        """The files one snapshot's record names that are not where it says, or are there at another size, by their paths in the pipeline (:meth:`Store.holes_of`)."""
+        return _holes(read_kept_record(Path(record)), asked=asked)
+
+    def holds_whole(self, pipeline: str, content_hashes: Iterable[str]) -> bool:
+        """Whether one recorded snapshot of the pipeline holds every one of these assets whole (:meth:`Store.holds_whole`): one snapshot, not a file from each."""
+        wanted = set(content_hashes)
+        for record in self.records():
+            if record.readable and record.pipeline == pipeline:
+                held = [asset for asset in record.assets if asset.content_hash in wanted]
+                if wanted <= {asset.content_hash for asset in held} and all(
+                    _is_whole(file, record.folder.parent) for asset in held for file in asset.files
+                ):
+                    return True
+        return not wanted
+
+    def verify_snapshot(
+        self, record: Path, content_hashes: Iterable[str] = (), only: bool = False, read: Optional[dict] = None
+    ) -> list[StoreProblem]:
+        """Every file of one snapshot that is missing or has other bytes, read where its record says it is (:meth:`Store.verify_snapshot`).
+
+        Each of *content_hashes* must be an asset the record says where to
+        find, and so must every hash the record names (:func:`_not_followed`):
+        a record that names what it gives no place for is not whole. With
+        *only*, no other asset's files are read. With *read*, a dictionary
+        the caller keeps, a file read for one snapshot is not read again
+        for another that names it where it is.
+        """
+        kept = read_kept_record(Path(record))
+        wanted = set(content_hashes)
+        if not kept.readable:
+            return [StoreProblem(content_hash, kept.folder, "its record cannot be read") for content_hash in sorted(wanted) or [""]]
+        followed = {asset.content_hash for asset in kept.assets}
+        problems = [
+            StoreProblem(content_hash, kept.folder, f"its record does not say where {content_hash[:19]}… is")
+            for content_hash in sorted((wanted if only else wanted | kept.named) - followed)
+        ]
+        return problems + [
+            StoreProblem(asset.content_hash, kept.folder, said)
+            for asset in kept.assets if not only or asset.content_hash in wanted
+            for _, said in what_is_wrong_in(asset, read)
+        ]
+
+    def builds_on(self, record: Path) -> Optional[Path]:
+        """The record of the complete snapshot that the snapshot with this record builds on, where it is kept as an increment (:meth:`Store.builds_on`)."""
+        kept = read_kept_record(Path(record))
+        if not (kept.readable and kept.increment and kept.builds_on):
+            return None
+        return self.pipelines_path() / kept.folder.parent.name / kept.builds_on / OWN_DIR / RECORD_FILE
+
+    def holes_left(self, without: Iterable[Path]) -> dict[str, tuple[Path, str, int]]:
+        """Each pipeline with a snapshot among the records *without* one of whose other snapshots has a hole (:meth:`Store.holes_left`)."""
+        gone = {str(path) for path in without}
+        records = [record for record in self.records() if record.readable]
+        asked = {record.pipeline for record in records if str(record.path) in gone}
+        found: dict = {}
+        its_own: set = set()  # the pipelines of which the one said lacks a file from its own folder
+        for record in records:  # oldest first in each pipeline: the newest with a hole is the one said
+            if record.pipeline in asked and str(record.path) not in gone:
+                holes = _holes(record)
+                # The one said is the one whose folder the file is missing from, as `store verify` names it: a
+                # snapshot kept as an increment, whose file is missing from the complete one it builds on, is
+                # said only where no snapshot that stays lacks a file of its own
+                own = _holes(record, own=True)
+                if own:
+                    found[record.pipeline] = (record.path, own[0], len(own))
+                    its_own.add(record.pipeline)
+                elif holes and record.pipeline not in its_own:
+                    found[record.pipeline] = (record.path, holes[0], len(holes))
+        return found
 
     def listing(self, content_hash: str, single: bool) -> Optional[tuple[hashing.FileEntry, ...]]:
         held = [asset for asset in self._held(content_hash) if asset.single == single]
@@ -2571,58 +4165,87 @@ class FolderStore(Store):
         :param dry_run: Say what would be removed, and remove nothing.
         :param keep: Names in the store not to remove: what ``store gc``
             spares for being new.
+        :raises EarlierLayoutError: In a store laid out as ChartBook 0.5
+            laid one out, from which nothing is removed: a plan of what
+            would be is not made of one either.
         :raises TidyError: Once the rest is removed, if some of it could not
             be, naming each with what the system said and what to do.
         """
-        self._check_migrated()
+        self.check_tidy()
         if not dry_run:
             self._tidy_tmp()
-        try:
-            names = sorted(os.listdir(self.root / PIPELINES_DIR))
-        except (FileNotFoundError, NotADirectoryError):
-            return []
-        return self._tidy_folders(names, list(keep), dry_run)
+        names: set = set()
+        for tree in self._trees():
+            try:
+                names.update(os.listdir(tree))
+            except (FileNotFoundError, NotADirectoryError):
+                continue
+        return self._tidy_folders(sorted(names), list(keep), dry_run)
 
     def tidy_pipeline(self, pipeline: str, dry_run: bool = False) -> list[tuple[str, int]]:
         """Remove what no snapshot uses from one pipeline's folder (:meth:`sweep`); what was removed, each with its size.
 
+        :raises EarlierLayoutError: As :meth:`tidy` does.
         :raises TidyError: As :meth:`tidy` does.
         """
-        self._check_migrated()
+        self.check_tidy()
         return self._tidy_folders([pipeline_folder(pipeline)], [], dry_run)
+
+    def check_tidy(self) -> None:
+        """Refuse a store nothing is removed from, as :meth:`tidy` does before it looks at anything (:meth:`Store.check_tidy`).
+
+        :raises StoreError: For a store a migrate has not finished moving (:meth:`_check_migrated`).
+        :raises EarlierLayoutError: For one laid out as ChartBook 0.5 laid one out (:meth:`check_writable`).
+        """
+        self._check_migrated()
+        self.check_writable()
 
     def _tidy_folders(self, names: list[str], keep: list[str], dry_run: bool) -> list[tuple[str, int]]:
         """Sweep the pipelines' folders of these names; raise :class:`TidyError` once all are swept, if some of it could not be removed."""
         removed, failed = [], []
         for name in names:
-            folder = self.root / PIPELINES_DIR / name
-            if name != UNOWNED_DIR and folder.is_dir() and not folder.is_symlink():
-                gone, stuck = self.sweep(folder, keep=keep, dry_run=dry_run)
-                removed += [(path.relative_to(self.root).as_posix(), size) for path, size in gone]
-                failed += [(path.relative_to(self.root).as_posix(), why) for path, why in stuck]
+            for tree in self._trees():  # a pipeline's complete snapshots, and its increments
+                folder = tree / name
+                if name != UNOWNED_DIR and folder.is_dir() and not folder.is_symlink():
+                    gone, stuck = self.sweep(folder, keep=keep, dry_run=dry_run)
+                    removed += [(path.relative_to(self.root).as_posix(), size) for path, size in gone]
+                    failed += [(path.relative_to(self.root).as_posix(), why) for path, why in stuck]
         if failed and not dry_run:
             name, why = failed[0]
             more = f" (and {len(failed) - 1} more)" if len(failed) > 1 else ""
             raise TidyError(
-                f"Cannot remove {self}/{name}{more}, which no snapshot uses: {why}. {self._not_this_users_remedy()}",
+                f"Cannot remove {self.shown(name)}{more}, which no snapshot uses: {why}. {self._not_this_users_remedy()}",
                 removed,
                 [(name, f"{why}. {self._not_this_users_remedy()}") for name, why in failed],
             )
         return removed
 
     def _check_migrated(self) -> None:
-        """Refuse to remove anything from a store a migrate has not finished moving: what it moved may have no record yet."""
-        if (self.root / TMP_DIR / MIGRATE_JOURNAL).exists() or holds_v1(self.root):
+        """Refuse to remove anything from a store a migrate has not finished moving: what it moved may have no record yet.
+
+        The move from 0.2 keeps its journal where a store of 0.5 keeps what
+        is being written (:data:`TMP_DIR`), whatever ``store.json`` says meanwhile.
+
+        A store whose ``store.json`` says this version's layout is not
+        asked whether it holds the folders of 0.2: its ``snapshots/`` holds
+        the pipelines' folders, and a pipeline may be named as a commit is,
+        by forty hex digits, which is what a commit's folder of 0.2 looked like.
+        """
+        try:
+            made_so = self.layout() == FOLDER_SCHEMA
+        except (OSError, ValueError, AttributeError):
+            made_so = False  # a store.json that cannot be read says nothing
+        if (self.root / TMP_DIR / MIGRATE_JOURNAL).exists() or (not made_so and holds_v1(self.root)):
             raise StoreError(
                 f"The store at {self} has not finished moving to the layout of ChartBook 0.3: it holds the folders "
                 f"of a store of 0.2 (objects/, snapshots/), or the journal of a migrate cut short ({TMP_DIR}/"
-                f"{MIGRATE_JOURNAL}). Nothing is removed from it until it has. Run `chartbook store migrate`; if "
+                f"{MIGRATE_JOURNAL}). Nothing is removed from it until it has. Run `{migrate_command(self)}`; if "
                 f"another machine moved it, wait for the sync to bring the rest."
             )
 
     def _tidy_tmp(self) -> None:
-        """Remove what a writer that died left under ``tmp/``: its notes, a file half written, a staging folder; two days on."""
-        tmp = self.root / TMP_DIR
+        """Remove what a writer that died left where the store keeps what is being written: its notes, a file half written, a staging folder; two days on."""
+        tmp = self.root / self._places().tmp
         now = time.time()
         try:
             entries = list(tmp.iterdir())
@@ -2637,9 +4260,9 @@ class FolderStore(Store):
                 if now - max(seen.st_mtime, seen.st_ctime) < 2 * PENDING_FOLDER_SECONDS:
                     continue
                 if entry.is_dir() and not entry.is_symlink():
-                    _remove_tree(entry, own=True)
+                    self._discard(entry, tree=True, own=True)
                 else:
-                    _remove_file(entry)
+                    self._discard(entry)
             except OSError:
                 continue
 
@@ -2661,31 +4284,48 @@ class FolderStore(Store):
     def unowned_hashes(self) -> list[str]:
         """The hash of every object no pipeline owns, in order."""
         self._check_layout()
+        unowned = self.root / self._places().unowned
         try:
-            names = sorted(os.listdir(self.root / PIPELINES_DIR / UNOWNED_DIR))
+            names = sorted(os.listdir(unowned))
         except (FileNotFoundError, NotADirectoryError):
             return []
-        return [hashing.format_hash(name) for name in names if _HEX.match(name) and (self.root / PIPELINES_DIR / UNOWNED_DIR / name).is_dir()]
+        return [hashing.format_hash(name) for name in names if _HEX.match(name) and (unowned / name).is_dir()]
 
     def hashes(self) -> Iterator[str]:
         """The hash of every asset in the store, in order: what its records hold, and the objects no pipeline owns."""
         yield from sorted(self.held_hashes() | set(self.unowned_hashes()))
 
     def verify(
-        self, content_hashes: Optional[Iterable[str]] = None
+        self, content_hashes: Optional[Iterable[str]] = None, pipeline: Optional[str] = None
     ) -> list[StoreProblem]:
         """Hash assets again, and report each that is not what its record says.
 
         This reads every byte. It is how a change made from outside is
         found: a file edited or replaced in the store by hand, one a sync
-        cut short, or a record whose files do not make its hash.
+        cut short or has not brought, or a record whose files do not make
+        its hash.
 
-        :param content_hashes: The assets to check; every one by default.
-        :returns: The problems found; empty when every asset is intact.
+        With no hashes named, every snapshot is checked for itself: each
+        file of each record is read where that record says it is, and every
+        file that is missing, or holds other bytes, is reported with its
+        snapshot's folder, though another snapshot has the same bytes
+        whole; a snapshot's files come together. A file two records name,
+        as a store of ChartBook 0.5 keeps each file once, is read once and
+        said once.
+
+        With hashes named, whether the store has each of those assets
+        intact in some snapshot, of *pipeline* where one is named: what a
+        read of it is handed.
+
+        :param content_hashes: The assets to check; by default, every
+            snapshot's own files, and every object no pipeline owns.
+        :returns: The problems found; empty when everything is intact.
         """
+        if content_hashes is None:
+            return self._verify_every_snapshot()
         problems = []
-        for content_hash in self.hashes() if content_hashes is None else content_hashes:
-            held = self._held(content_hash)
+        for content_hash in content_hashes:
+            held = self._held(content_hash, pipeline)
             if held:
                 message = None
                 for asset in held:
@@ -2699,6 +4339,101 @@ class FolderStore(Store):
             if not path.is_dir():
                 problems.append(StoreProblem(content_hash, path, "not in the store"))
                 continue
+            message = what_is_wrong(content_hash, path)
+            if message is not None:
+                problems.append(StoreProblem(content_hash, path, message))
+        return problems
+
+    def _verify_every_snapshot(self) -> list[StoreProblem]:
+        """Every snapshot's own files, and every object no pipeline owns, hashed again (:meth:`verify` with no hashes named)."""
+        problems = []
+        unread = []
+        read: dict = {}
+        said: dict = {}
+        held: set = set()
+        #: For each place whose file is wrong, the snapshots kept as increments that keep it in the complete one they build on
+        kept_there: dict = {}
+        #: For each place whose file is wrong, every snapshot whose record keeps a file there: when it was made, and its folder's name
+        keepers: dict = {}
+        records = self.records()
+        with_record = {record.folder for record in records}  # a snapshot's folder: one whose record is there, read or not
+        for record in records:
+            if not record.readable:
+                # Not passed over: nothing of this snapshot is checked, and what sends a person here (a move that
+                # could not follow the record) is told which record, and why
+                unread.append(StoreProblem(
+                    "", record.folder,
+                    f"The snapshot record {self._shown(record.path)} cannot be read: {why_not_read(record.path)}. "
+                    f"Nothing of its snapshot is checked.",
+                    of_record=True,
+                ))
+                continue
+            # What it names and gives no place for: a hole for a run, for gc and for a move, which send a person here
+            for content_hash in _not_followed(record):
+                problems.append(StoreProblem(
+                    content_hash, record.folder,
+                    f"its record does not say where {content_hash[:19]}… is (the snapshot {record.folder.name})",
+                    of_snapshot=True,
+                ))
+            for asset in record.assets:
+                held.add(asset.content_hash)
+                named = {file.location: file.path for file in asset.files}  # what this record calls each of its files
+                for place, message in what_is_wrong_in(asset, read):
+                    # The snapshot's folder the file is in, or is missing from: the record's own; for an
+                    # increment, perhaps the one it builds on; in a store of 0.5, perhaps an earlier snapshot's
+                    where = record.folder
+                    for tree in _trees_beside(record.folder.parent.parent):
+                        of_pipeline = tree / record.folder.parent.name
+                        try:
+                            where = of_pipeline / place.relative_to(of_pipeline).parts[0]
+                            break
+                        except (ValueError, IndexError):
+                            continue
+                    wrong = (place, message)  # what is wrong with a record itself is that record's
+                    if place in named:
+                        # A wrong file is one place in the store, whatever name each record that keeps it there
+                        # has for it: said once, under the name it has in the folder it is in or missing from
+                        wrong = place
+                        if place.is_relative_to(where) and message.startswith(named[place] + " "):
+                            message = place.relative_to(where).as_posix() + message[len(named[place]):]
+                    if record.increment and where != record.folder and where.name == record.builds_on:
+                        kept_there.setdefault(wrong, set()).add(record.folder)
+                    said.setdefault(wrong, (asset.content_hash, where, message))
+                    keepers.setdefault(wrong, set()).add((record.made_at, record.folder.name))
+        for wrong, (content_hash, where, message) in said.items():
+            # And how many snapshots lack it with that one: those kept as increments on it, which keep the file there
+            count = len(kept_there.get(wrong, ()))
+            also = "" if not count else (
+                f", and {count} snapshots kept as increments on it keep it there" if count > 1
+                else ", and 1 snapshot kept as an increment on it keeps it there"
+            )
+            # The folder is a snapshot's where it has a record. One that has none is said as that: the snapshots that
+            # lack the file are those whose records name it there, and `store ls` names them
+            no_record = where not in with_record
+            named = f"the folder {where.name}, which has no record" if no_record else f"the snapshot {where.name}"
+            # And whose its files are, for the line that counts them: the records that keep the file there, newest first
+            kept_by = tuple(name for _, name in sorted(keepers[wrong], reverse=True)) if no_record else ()
+            problems.append(StoreProblem(
+                content_hash, where, f"{message} ({named}){also}", of_snapshot=True, no_record=no_record, kept_by=kept_by
+            ))
+        # A snapshot's files together, in the order of their paths
+        problems.sort(key=lambda problem: (str(problem.path), problem.message))
+        # Ahead of them, each record that could not be read, in the order of their paths
+        problems = sorted(unread, key=lambda problem: str(problem.path)) + problems
+        # The same snapshot in both folders: the complete one is the snapshot, and the other is named
+        increments = self.increments_path()
+        if increments is not None and increments.is_dir():
+            for name in sorted(os.listdir(increments)):
+                for record in self.doubled_in(self.pipelines_path() / name):
+                    problems.append(StoreProblem(
+                        "", record.folder,
+                        f"{INCREMENTS_DIR}/{name}/{record.folder.name} is of a snapshot that {V3_LAYOUT.pipelines}/{name}/ "
+                        f"keeps complete: the complete one is the snapshot, and this folder is not read",
+                    ))
+        for content_hash in self.unowned_hashes():
+            if content_hash in held:
+                continue  # what a snapshot holds is read where its record says
+            path = self.unowned_path(content_hash)
             message = what_is_wrong(content_hash, path)
             if message is not None:
                 problems.append(StoreProblem(content_hash, path, message))
@@ -2722,12 +4457,14 @@ def _unsynced_file(asset: KeptAsset) -> Optional[str]:
     A file that is a link is no sync's doing, and is not judged here:
     :meth:`FolderStore.get` refuses it, and :meth:`FolderStore.verify` says so.
     """
-    pipelines = Path(os.path.realpath(asset.record.folder.parent.parent))
+    trees = [Path(os.path.realpath(tree)) for tree in _trees_beside(asset.record.folder.parent.parent)]
     for file in asset.files:
-        if os.path.islink(file.location) or not Path(os.path.realpath(file.location)).is_relative_to(pipelines):
+        location = _on_disk_where_kept(file, asset.record.folder.parent)
+        disk_path = _any_length(location)
+        if os.path.islink(disk_path) or not any(Path(os.path.realpath(location)).is_relative_to(tree) for tree in trees):
             continue
         try:
-            size = os.stat(file.location).st_size
+            size = os.stat(disk_path).st_size
         except OSError:
             return f"does not have {file.path} yet"
         if size != file.size_bytes:
@@ -2735,26 +4472,127 @@ def _unsynced_file(asset: KeptAsset) -> Optional[str]:
     return None
 
 
-def what_is_wrong_with(asset: KeptAsset) -> Optional[str]:
-    """What is wrong with one asset as a snapshot's record holds it, reading every byte; None if nothing is."""
-    cache = hashing.HashCache()  # fresh, so every byte is read
-    entries = []
-    for file in asset.files:
-        if os.path.islink(file.location):
-            return f"{file.path} is a link to {link_target(file.location)}, not a file the store keeps"
+def _trees_beside(tree: Path) -> list[Path]:
+    """The folders of one store that hold snapshots' folders, given one of them: ``snapshots/`` and ``increments/`` are one store's, and an increment's files are in both."""
+    if tree.name in (V3_LAYOUT.pipelines, INCREMENTS_DIR):
+        return [tree.parent / V3_LAYOUT.pipelines, tree.parent / INCREMENTS_DIR]
+    return [tree]
+
+
+def _on_disk_where_kept(file: KeptFile, pipeline_folder: Path) -> Path:
+    """A record's file as the disk names it (:func:`on_disk`), under the pipeline's folder that keeps it: its record's own, or, for an increment's file kept in the snapshot it builds on, that pipeline's folder under ``snapshots/``.
+
+    Or the pipeline's folder under ``increments/``, for a file of an
+    increment's own that is asked about from the pipeline's folder of
+    complete snapshots: what a snapshot being made finds an earlier one to
+    have (:meth:`_FolderPending._held_whole`).
+    """
+    beside = [tree / pipeline_folder.name for tree in _trees_beside(pipeline_folder.parent)]
+    for folder in (pipeline_folder, pipeline_folder.parent.parent / V3_LAYOUT.pipelines / pipeline_folder.name, *beside):
         try:
-            actual = hashing.format_hash(cache.file_hex(file.location))
-        except FileNotFoundError:
-            return f"{file.path} is not in the store"
-        except OSError as error:
-            return f"{file.path} cannot be read: {error}"
-        if actual != file.content_hash:
-            return f"{file.path} is no longer what its record says (now {actual})"
+            return on_disk(folder, list(file.location.relative_to(folder).parts))
+        except ValueError:
+            continue
+    return file.location
+
+
+def _is_whole(file: KeptFile, pipeline_folder: Path) -> bool:
+    """Whether a file a record names is where its record says, at the size it says: one question of the disk, and nothing read.
+
+    A name a sync wrote in the other of Unicode's forms is the file
+    (:func:`on_disk`). A link, a file of another size (a sync that has
+    brought part of it) and one that cannot be asked about are not it.
+    """
+    try:
+        location = _on_disk_where_kept(file, pipeline_folder)
+        disk_path = _any_length(location)
+        return not os.path.islink(disk_path) and os.stat(disk_path).st_size == file.size_bytes
+    except (OSError, ValueError):
+        return False
+
+
+def _not_followed(record: KeptRecord) -> list[str]:
+    """The hashes a record names and gives no place this machine follows: no dictionary (another version's record, one written by hand), or one whose files do not make the hash."""
+    return sorted(record.named - {asset.content_hash for asset in record.assets})
+
+
+def _holes(record: KeptRecord, own: bool = False, asked: Optional[dict] = None) -> list[str]:
+    """The files a snapshot's record names that are not whole where it says (:func:`_is_whole`), by their paths in the pipeline, each asked about once.
+
+    And what it names without saying where it is (:func:`_not_followed`),
+    by its hash: a snapshot is not whole by what its record passes over.
+
+    :param own: Only those its own folder is to hold: not a file that an
+        increment keeps in the complete snapshot it builds on, which is
+        missing from that one's folder.
+    :param asked: What the disk has said of each file so far, by where it
+        is and the size it is to have, for a caller that asks of many
+        snapshots at once (:meth:`Store.holes_of`): a file that another
+        snapshot's record named before is not asked about again.
+    """
+    whole = {
+        file.location: file for asset in record.assets for file in asset.files
+        if not own or file.location.is_relative_to(record.folder)
+    }
+
+    def is_whole(file: KeptFile) -> bool:
+        if asked is None:
+            return _is_whole(file, record.folder.parent)
+        key = (str(file.location), file.size_bytes)
+        if key not in asked:
+            asked[key] = _is_whole(file, record.folder.parent)
+        return asked[key]
+
+    return sorted({file.path for file in whole.values() if not is_whole(file)}) + [
+        f"{content_hash[:19]}… (its record does not say where it is)" for content_hash in _not_followed(record)
+    ]
+
+
+def what_is_wrong_in(asset: KeptAsset, read: Optional[dict] = None) -> list[tuple[Path, str]]:
+    """What is wrong with one asset as a snapshot's record holds it, reading every byte: each file that is not what its record says, and what to say of it.
+
+    Where every file is, and they still do not make the asset's hash, the
+    record itself is what is wrong.
+
+    :param read: What each file read so far hashed to, by where it is, or
+        what reading it raised: a file two records name is read once.
+    """
+    wrong, entries = [], []
+    pipeline_folder = asset.record.folder.parent
+    for file in asset.files:
+        location = _on_disk_where_kept(file, pipeline_folder)
+        disk_path = _any_length(location)
+        if os.path.islink(disk_path):
+            wrong.append((file.location, f"{file.path} is a link to {link_target(disk_path)}, not a file the store keeps"))
+            continue
+        key = str(location)
+        if read is not None and key in read:
+            actual = read[key]
+        else:
+            try:
+                actual = hashing.format_hash(hashing.HashCache().file_hex(Path(disk_path)))  # fresh, so every byte is read
+            except OSError as error:
+                actual = error
+            if read is not None:
+                read[key] = actual
+        if isinstance(actual, FileNotFoundError):
+            wrong.append((file.location, f"{file.path} is not in the store"))
+        elif isinstance(actual, OSError):
+            wrong.append((file.location, f"{file.path} cannot be read: {actual}"))
+        elif actual != file.content_hash:
+            wrong.append((file.location, f"{file.path} is no longer what its record says (now {actual})"))
         entries.append(hashing.FileEntry(file.relative, file.size_bytes, file.content_hash))
-    made = entries[0].content_hash if asset.single else hashing.hash_listing(entries).content_hash
-    if made != asset.content_hash:
-        return f"its record's files make {made}, not its hash: the record is not one a store wrote"
-    return None
+    if not wrong:
+        made = entries[0].content_hash if asset.single else hashing.hash_listing(entries).content_hash
+        if made != asset.content_hash:
+            wrong.append((asset.record.path, f"its record's files make {made}, not its hash: the record is not one a store wrote"))
+    return wrong
+
+
+def what_is_wrong_with(asset: KeptAsset) -> Optional[str]:
+    """The first thing wrong with one asset as a snapshot's record holds it, reading every byte; None if nothing is."""
+    wrong = what_is_wrong_in(asset)
+    return wrong[0][1] if wrong else None
 
 
 def handed(asset: KeptAsset) -> KeptFiles:
@@ -2767,10 +4605,9 @@ def handed(asset: KeptAsset) -> KeptFiles:
     files = []
     for file in sorted(asset.files, key=lambda file: file.relative):
         try:
-            parts = file.location.relative_to(pipeline_folder).parts
-        except ValueError:
-            parts = ()
-        location = on_disk(pipeline_folder, list(parts)) if parts else file.location
+            location = _on_disk_where_kept(file, pipeline_folder)
+        except OSError:
+            location = file.location
         files.append(file if location == file.location else dataclasses.replace(file, location=location))
     at = plain_parts(asset.at) if asset.at else []
     home = asset.record.folder.joinpath(*at) if at else asset.record.folder
@@ -2820,21 +4657,29 @@ def _is_or_under_a_link(location: Path, pipelines: Path, checked: Optional[dict]
         current = current / part
         known = checked.get(current)
         if known is None:
-            known = checked[current] = os.path.islink(current)
+            known = checked[current] = os.path.islink(_any_length(current))
         if known:
             return True
-    return os.path.islink(location)
+    return os.path.islink(_any_length(location))
 
 
-#: The end of a note, under ``tmp/``, of a snapshot being made: its own folder, and the files of earlier ones it uses.
+#: The end of a note, under ``tmp/``, of a snapshot being made: its own folder, and the folders of the earlier
+#: ones it takes files from (a file by itself, where a migrate writes the snapshot).
 PENDING_SUFFIX = ".pending"
 
-#: How a note names the folder of the snapshot being made, beside the files of earlier ones it uses.
+#: How a note names a snapshot's folder that ``store gc`` is to remove nothing from: that of the snapshot being
+#: made, and that of each earlier one it takes files from. A line without it names one file.
 FOLDER_MARK = "folder "
 
 #: How long a snapshot's folder that never got its record is left, nothing in it changing, before
 #: ``store gc`` takes it for one given up: a day, for one uploaded slowly through a sync.
 PENDING_FOLDER_SECONDS = 86400
+
+#: How often, at most, a snapshot being made brings its note's time up to date, in seconds. The note counts for
+#: :data:`PENDING_FOLDER_SECONDS` from its time, so once a minute says it as well as once a file did; and in a
+#: folder a sync service keeps, setting a file's time is a question of the disk like any other, and one more
+#: change of the note to send. Counted on the time of day, as the note's age is.
+ALIVE_SECONDS = 60
 
 def _identity(path) -> Optional[tuple]:
     """What the disk says a file is (its device and number), whatever form of its name it was asked by; None if it is not there."""
@@ -2871,6 +4716,56 @@ def holds_v1(root: Path) -> bool:
     return any(next(_files_in(Path(path)), None) is not None for path in commits)
 
 
+def _snapshot_folder_in(root: Path, layout: Layout, tree: Optional[str] = None) -> Optional[Path]:
+    """A folder where a store laid out as *layout* keeps a pipeline's snapshots that is named as a snapshot's is: the first found, or None.
+
+    ``pipelines/<pipeline>/<snapshot>/`` for the layout of ChartBook 0.5,
+    or an object no pipeline owns there (``pipelines/+unowned/<hex>/``);
+    ``snapshots/<pipeline>/<snapshot>/`` for this version's, or under
+    *tree* where one is given (``increments``). By the folders alone, a file
+    in them or not: a sync brings a folder before the files in it, and a
+    store whose folders have come is one already.
+    """
+    try:
+        pipelines = sorted((entry for entry in os.scandir(root / (tree or layout.pipelines)) if entry.is_dir()), key=lambda entry: entry.name)
+    except OSError:
+        return None
+    for pipeline in pipelines:
+        try:
+            folders = sorted(
+                entry.path for entry in os.scandir(pipeline.path)
+                if entry.is_dir() and (bool(_HEX.match(entry.name)) if pipeline.name == UNOWNED_DIR else is_snapshot_folder(entry.name))
+            )
+        except OSError:
+            continue
+        if folders:
+            return Path(folders[0])
+    return None
+
+
+def of_0_5(root: Path) -> list[str]:
+    """What a folder holds of a store of ChartBook 0.5, by the folders' names: ``pipelines`` where it has a snapshot's folder of some pipeline or an object no pipeline owns in it, ``roots`` where it has a note of a lockfile in it.
+
+    Asked of a folder with no ``store.json``: one that holds either is no
+    empty folder to make a store in, but a store of 0.5 whose ``store.json``
+    has not arrived, until a person removes what is named. By the folders
+    alone, a file in them or not (:func:`_snapshot_folder_in`).
+    """
+    found = [PIPELINES_DIR] if _snapshot_folder_in(root, V2_LAYOUT) is not None else []
+    try:
+        # A note, or a sync service's copy of one: either says notes were kept here
+        if any(entry.name.endswith(".json") for entry in os.scandir(root / ROOTS_DIR)):
+            found.append(ROOTS_DIR)
+    except OSError:
+        pass
+    return found
+
+
+def holds_v2(root: Path) -> bool:
+    """Whether a folder holds what a store of ChartBook 0.5 held (:func:`of_0_5`)."""
+    return bool(of_0_5(root))
+
+
 def _folded(path: str) -> str:
     """A path as a disk that tells neither letter case nor Unicode's two forms apart compares it."""
     return unicodedata.normalize("NFC", path).casefold()
@@ -2895,9 +4790,40 @@ def _newest_in(folder: Path) -> float:
 
 
 class _FolderPending(PendingSnapshot):
-    """A snapshot being written into a folder store (:meth:`FolderStore.begin`)."""
+    """A snapshot being written into a folder store (:meth:`FolderStore.begin`): complete, every file of it in its own folder, or an increment on one complete snapshot of its pipeline.
 
-    def __init__(self, store: FolderStore, pipeline: str, commit: str, made_at: str, base, made_by: str):
+    A file the store lacks is written into the snapshot's folder when it is
+    put, and :attr:`placed` says so. A file an earlier snapshot of the
+    pipeline has whole is new to nobody: this snapshot's own copy of it is
+    made when its record is about to be written (:meth:`_complete`). So a
+    snapshot that turns out to say nothing new, and is not written (the same
+    commit, bytes and pins as the one before; a pin of bytes the owner's
+    snapshot has), copies nothing.
+
+    One begun *undecided* is not known to be complete or an increment
+    until every file of it has been put (:meth:`keep_as_increment`), so
+    which folder it goes in is not known either, and none is claimed until
+    the record is written. A file the store lacks is still written when it
+    is put, aside, where the store keeps what is being written, and moved
+    into the folder with the record; and each entry :meth:`put` hands back
+    is given the folder that keeps it (``kept_in``, ``kept_as``) then.
+
+    For one begun undecided, the store lacks a file's bytes when no record
+    of the pipeline names them: the disk is not asked about an earlier
+    snapshot's file for each file put, which for a table of thousands of
+    small files was thousands of questions of a store that may be a folder
+    a sync service keeps. It is asked as the kind is decided
+    (:func:`chartbook.snapshot.to_be_kept`), and of each file an increment
+    keeps where it is, once more, before its record (:meth:`_settle`).
+    Bytes a record names that the store has lost are found then; the file
+    given is at hand until the record is written (:meth:`at_hand`), and
+    they are written from it.
+    """
+
+    def __init__(
+        self, store: FolderStore, pipeline: str, commit: str, made_at: str, base, made_by: str,
+        builds_on: Optional[str] = None, undecided: bool = False,
+    ):
         from chartbook.identity import validate_pipeline_id
 
         validate_pipeline_id(pipeline)
@@ -2905,6 +4831,8 @@ class _FolderPending(PendingSnapshot):
             raise ValueError(f"{commit!r} is not a full commit hash.")
         if made_by not in ("snapshot", "pin"):
             raise ValueError(f"{made_by!r} is not who makes a snapshot: 'snapshot' or 'pin'.")
+        if undecided and (made_by != "snapshot" or builds_on is not None):
+            raise ValueError("Only a snapshot its pipeline's owner makes is begun undecided, and with nothing said of what it builds on.")
         snapshot_folder_name(made_at, commit)  # a time a snapshot writes, or ValueError
         self.store = store
         self.pipeline = pipeline
@@ -2913,27 +4841,99 @@ class _FolderPending(PendingSnapshot):
         self.made_by = made_by
         self.base = Path(os.path.abspath(base)) if base is not None else None
         self.pipeline_path = store.pipeline_path(pipeline)
+        #: For an increment: the folder name of the complete snapshot of the pipeline it builds on. Its own
+        #: folder is then under increments/, one character longer than under pipelines/ was, and every
+        #: path in it is checked for length as it is claimed, as any snapshot's is (:func:`_check_length`)
+        self.builds_on: Optional[str] = None
+        #: For an increment whose maker counted them: the bytes of the increments made on that snapshot up to
+        #: and with this one, which its record carries beside what it builds on (``stored.increments_bytes``)
+        self.increments_bytes: Optional[int] = None
+        #: Whether its kind is said once every file of it is put (:meth:`keep_as_increment`): its folder is claimed when its record is written
+        self.undecided = undecided
+        if builds_on is not None:
+            self._build_on(builds_on)
         self.name: Optional[str] = None
         self.placed = False
         self._written = False
         self._kept: Optional[dict] = None
+        #: The hash of each file this snapshot has been given, by its path in the pipeline
         self._here: dict[str, str] = {}
+        #: The kept entry of each file already decided in :meth:`_keep`, so a second asset sharing the path gets the same ``kept_in`` and ``kept_as``
+        self._here_entries: dict[str, dict] = {}
+        #: What :meth:`_complete` copies before the record: each file's entry, where an earlier snapshot keeps its bytes, and the file it was given from
+        self._later: list = []
+        #: For one begun undecided: each entry handed back for a file given a second time, with the first entry of that file
+        self._again: list = []
+        #: For one begun undecided: each file the store lacked, as its entry and where its bytes were written aside, to be moved into its folder with the record
+        self._held: list = []
+        #: Every file this snapshot wrote aside, where the store keeps what is being written: each on this list before
+        #: a byte of it is written, so that a snapshot let go leaves none, wherever it was stopped (:meth:`discard`)
+        self._aside: list = []
+        #: For an increment begun undecided, once :meth:`_settle` has looked: where the snapshot it builds on keeps each file it has, by the entry
+        self._there: dict = {}
         self._note: Optional[Path] = None
+        #: The folders of earlier snapshots that the note says this one takes files from, each noted once (:meth:`_note_folder_of`)
+        self._noted: set = set()
+        #: The folders that hold snapshots' folders in this store, asked once (:meth:`FolderStore._trees`)
+        self._trees: Optional[list] = None
+        #: When the note's time was last brought up to date, by a line written to it or by :meth:`_alive`, on this process's own clock
+        self._alive_at = 0.0
         #: Hashes already known, by the source file's path, which are then not read again
         self.known: dict[str, str] = {}
-        self._reused: list = []
-        self._taken: list = []
+
+    def _build_on(self, builds_on: str, increments_bytes: Optional[int] = None) -> None:
+        """Make this an increment on the complete snapshot of its pipeline whose folder is named *builds_on*: its own folder is then under ``increments/``."""
+        increments = self.store.increments_path()
+        if increments is None or self.made_by != "snapshot" or not is_snapshot_folder(builds_on):
+            raise StoreError(
+                f"A snapshot of {self.pipeline} cannot be kept as an increment on {builds_on!r} in the store at {self.store}: an "
+                f"increment is a snapshot its owner made, on one complete snapshot of its pipeline, in a folder "
+                f"store of this version's layout."
+            )
+        if increments_bytes is not None and (not isinstance(increments_bytes, int) or isinstance(increments_bytes, bool) or increments_bytes < 0):
+            raise ValueError(f"{increments_bytes!r} is not a count of bytes.")
+        self.builds_on, self.increments_bytes = builds_on, increments_bytes
+        self.pipeline_path = increments / pipeline_folder(self.pipeline)
+        self._kept = None  # what it may name where it is kept is, from now on, what that one snapshot has
+
+    def keep_as_increment(self, builds_on: str, increments_bytes: Optional[int] = None) -> None:
+        """Say that a snapshot begun undecided is kept as an increment on one complete snapshot of its pipeline, by that one's folder name.
+
+        Said once every file of it has been put, and before it is written.
+        With nothing said, it is written complete. Its record then carries
+        *increments_bytes* beside what it builds on. If that snapshot has
+        gone by the time the record is to be written, or has lost a file
+        this one would keep there, or a file that would be this one's own
+        does not fit under ``increments/`` where it fits under
+        ``snapshots/``, this one is written complete instead: every file
+        of it is at hand (:meth:`write`).
+
+        :param increments_bytes: The bytes of the increments made on that
+            snapshot up to and with this one, as whoever decided counted
+            them (:func:`chartbook.snapshot.to_be_kept`).
+        :raises StoreError: If it was not begun undecided, or its folder is
+            claimed already; or as :meth:`FolderStore.begin` refuses
+            *builds_on*.
+        """
+        if not self.undecided or self._written or self.name is not None:
+            raise StoreError("Only a snapshot begun undecided, and not yet written, can be said to be an increment.")
+        self._build_on(builds_on, increments_bytes)
 
     def _claim(self) -> Path:
         """This snapshot's folder, made the first time it is needed: its time, the next free second if another has it, and its commit."""
         if self.name is None:
+            # Its length is checked before any folder is made for it, the pipeline's among them: a snapshot that
+            # does not fit under increments/ leaves no folder there. Every name it may be given is as long
+            _check_length(self.pipeline_path / snapshot_folder_name(self.made_at, self.commit) / OWN_DIR / f"{'0' * 12}.tmp")
             self.pipeline_path.mkdir(parents=True, exist_ok=True)
             for later in range(86400):
                 name = snapshot_folder_name(self.made_at, self.commit, later)
-                _check_length(self.pipeline_path / name / OWN_DIR / f"{'0' * 12}.tmp")
                 # Noted first, so that `store gc` never meets the folder without its note
                 self._note_line(FOLDER_MARK + (self.pipeline_path / name).relative_to(self.store.root).as_posix())
                 try:
+                    # A snapshot's folder name is its own in its pipeline, across snapshots/ and increments/
+                    if any(os.path.lexists(tree / self.pipeline_path.name / name) for tree in self.store._trees()):
+                        continue
                     os.mkdir(self.pipeline_path / name)
                 except FileExistsError:
                     continue
@@ -2948,80 +4948,245 @@ class _FolderPending(PendingSnapshot):
         if self._kept is None:
             self._kept = {}
             for record in self.store.records():
-                if record.readable and record.folder.parent == self.pipeline_path:
+                # Of the pipeline, in either folder: a copy source. For an increment, the one it builds on alone
+                if not record.readable or record.folder.parent.name != self.pipeline_path.name:
+                    continue
+                if self.builds_on is None or (not record.increment and record.folder.name == self.builds_on):
                     for asset in record.assets:
                         for file in asset.files:
-                            self._kept.setdefault(file.content_hash, []).append(file)
+                            # An increment's file is in its own folder or in that one's own: a file that one
+                            # keeps elsewhere (a record of 0.5's kind, copied in by hand) is not named there
+                            if self.builds_on is None or file.location.is_relative_to(record.folder):
+                                self._kept.setdefault(file.content_hash, []).append(file)
         return self._kept
 
     def _note_line(self, line: str) -> None:
         if self._note is None:
-            tmp = self.store.root / TMP_DIR
+            tmp = self.store.root / self.store._places().tmp
             tmp.mkdir(parents=True, exist_ok=True)
             self._note = tmp / f"{uuid.uuid4().hex[:12]}{PENDING_SUFFIX}"
         with open(self._note, "a", encoding="utf-8", newline="\n") as f:
             f.write(line + "\n")
+        self._alive_at = time.time()  # a line written is the note's time brought up to date
 
     def _note_use(self, location: Path) -> None:
         """Note, before it is used, a file of an earlier snapshot that this one uses, so that ``store gc`` keeps it meanwhile."""
         self._note_line(location.relative_to(self.store.root).as_posix())
 
+    def _note_folder_of(self, location: Path) -> None:
+        """Note, before a file of an earlier snapshot is used, the folder of the snapshot that keeps it: once for the folder, however many of its files are used.
+
+        With the mark this snapshot notes its own folder with
+        (:data:`FOLDER_MARK`), which ``store gc`` already reads: its sweep
+        removes nothing from a snapshot's folder a note names
+        (:meth:`FolderStore.sweep`), where a line for each file kept those
+        files alone. A line a file was two a file for a table in parts,
+        each an open, a write and a close of a note that a sync service
+        then sends again.
+
+        The folder is told by its path below the store, which is a
+        pipeline's folder and a snapshot's, both written in plain letters
+        that every system spells alike (:func:`pipeline_folder`,
+        :func:`snapshot_folder_name`); so it is found by its name as the
+        sweep names it. A file that is in no snapshot's folder of this
+        layout is noted by itself, as before.
+        """
+        if self._trees is None:
+            self._trees = [Path(tree) for tree in self.store._trees()]
+        for tree in self._trees:
+            try:
+                parts = location.relative_to(tree).parts
+            except ValueError:
+                continue
+            if len(parts) > 2 and is_snapshot_folder(parts[1]):
+                folder = (tree / parts[0] / parts[1]).relative_to(self.store.root).as_posix()
+                if folder not in self._noted:
+                    self._noted.add(folder)
+                    self._note_line(FOLDER_MARK + folder)
+                return
+        self._note_use(location)
+
     def _alive(self) -> None:
-        """Say, by the note's time, that this snapshot is still being made: a slow one is not taken for one given up."""
-        if self._note is not None:
+        """Say, by the note's time, that this snapshot is still being made: a slow one is not taken for one given up.
+
+        Asked for each file, and done once in :data:`ALIVE_SECONDS` at
+        most: the note counts for a day from its time, and a line written
+        to it has brought its time up to date already.
+
+        The minute is counted on the time of day, which is the clock the
+        note's age is judged by (:meth:`FolderStore._notes`), and not on
+        the process's own clock, which stands still while a machine
+        sleeps: a snapshot that slept for a day in the middle says so at
+        its next file, where a ``store gc`` in the minute after went by
+        no note. Where the time of day has been set back, the minute is
+        not known to be running, and it is said again.
+        """
+        if self._note is None:
+            return
+        now = time.time()
+        if not 0 <= now - self._alive_at < ALIVE_SECONDS:
             try:
                 os.utime(self._note, None)
             except OSError:
                 pass
+            self._alive_at = now
 
-    def _confirm(self, links: tuple = ("reflink", "copy")) -> None:
-        """See that each file of an earlier snapshot this one has taken is still named by a record, now that its use is noted.
+    def _complete(self) -> None:
+        """Copy into this snapshot's own folder each file an earlier snapshot of the pipeline has, now that this one is to be written.
 
-        Done once, before the record is written, from this pipeline's
-        records alone. The entries are the ones in the record about to be
-        written, so a file written here instead is written there too.
+        Each from where the earlier one keeps it, which this snapshot's note
+        has kept from ``store gc`` meanwhile, checked against its hash as it
+        is written; or from the file this snapshot was given it from, if that
+        copy has gone, cannot be read, or is no longer what its record says.
+        One origin that fails is no reason not to try the other. And before
+        the snapshot stops for want of the bytes, every other copy of them
+        that a record of the pipeline names is tried (:meth:`_other_copies`):
+        when the file was put, the newest record that names them was gone
+        by, with no look at the disk, and the store may have them whole in
+        an older snapshot.
 
-        ``store gc`` clears a snapshot's record before it removes the files
-        no record names, and keeps what a note names: one cleared before the
-        note was read may lose its files, so a file whose record has gone is
-        written into this snapshot's own folder instead.
+        For one begun undecided, this is where every file of it comes into
+        its folder, now that its kind is known, and where each entry is
+        given the folder that keeps it (:meth:`_kept_where_it_is`): the
+        snapshot it builds on, for a file that one has (:meth:`_settle`);
+        else its own, where a file the store lacked is moved in from where
+        it was written aside, and any other is written from an earlier
+        snapshot's copy or from the file it was given from.
+
+        :raises StoreError: If neither has the bytes any more: the snapshot
+            is not written.
         """
-        taken = [(entry, source) for entry, source in self._taken if entry.get("kept_in") != self.name]
-        if not taken:
-            return
-        named = set()
-        for record in self.store.records_in(self.pipeline_path):
-            if record.readable:
-                named |= record.mentioned
-        for entry, source in taken:
-            location = self.pipeline_path.joinpath(entry["kept_in"], *entry.get("kept_as", entry["path"]).split("/"))
-            if str(location) in named:
+        for entry, part in self._held:
+            # A file the store lacked, written aside when it was put: moved into the folder, which is known now
+            self._alive()
+            if self._kept_where_it_is(entry):
+                _remove_file(part)
                 continue
             target = self._claim().joinpath(*entry["path"].split("/"))
-            if os.path.lexists(target):
-                continue  # this snapshot has it already, under this path
-            written, _ = self._write_file(source, target, links, expect=entry["content_hash"])
-            if written != entry["content_hash"]:
-                raise StoreError(f"{source} changed while a snapshot of {self.pipeline} was made: make it again.")
-            self.placed = True
-            self._here.setdefault(written, entry["path"])
-            self._reused = [reuse for reuse in self._reused if reuse[0] != location]
-            entry.update(kept_in=self.name)
-            entry.pop("kept_as", None)
-
-    def _refill(self) -> None:
-        """Put back a file of an earlier snapshot this one uses, if it went while this one was made (a ``store gc`` elsewhere)."""
-        for location, source, content_hash in self._reused:
-            if os.path.lexists(location):
+            _check_length(target)
+            self._inside(target)
+            self._moved_in(part, target, entry["content_hash"], str(part), None)
+        self._held = []
+        for entry, kept, source in self._later:
+            self._alive()
+            if self.undecided and self._kept_where_it_is(entry):
                 continue
-            if not os.path.isfile(source):
+            target = self._claim().joinpath(*entry["path"].split("/"))
+            failed = []
+            for origin in itertools.chain((str(kept), source), self._other_copies(entry, kept)):
+                if origin != source and not (os.path.islink(origin) or os.path.isfile(origin)):
+                    origin = str(
+                        _on_disk_where_kept(
+                            KeptFile("", "", entry["size_bytes"], entry["content_hash"], Path(origin)),
+                            self.pipeline_path,
+                        )
+                    )
+                if os.path.islink(origin) or not os.path.isfile(origin):
+                    continue
+                try:
+                    written, _ = self._write_file(origin, target, ("reflink", "copy"), expect=entry["content_hash"])
+                except (OSError, StoreError) as error:
+                    if os.path.lexists(target):
+                        raise  # this snapshot's own folder would not take it: said as it is
+                    failed.append(f"{origin}: {getattr(error, 'strerror', None) or error}")
+                    continue
+                if written == entry["content_hash"]:
+                    break
+            else:
+                said = f" ({'; '.join(failed)})" if failed else ""
                 raise StoreError(
-                    f"{location} went from the store while a snapshot of {self.pipeline} was made, which uses it, and "
-                    f"{source} is no longer there to put it back from. Make the snapshot again."
+                    f"{kept} went from the store, cannot be read, or is no longer what its record says, while a "
+                    f"snapshot of {self.pipeline} was made, and {source} is not there to take it from, or has "
+                    f"changed{said}. Run the command again."
                 )
-            written, _ = self._write_file(source, location, ("reflink", "copy"), expect=content_hash)
-            if written != content_hash:
-                raise StoreError(f"{source} changed while a snapshot of {self.pipeline} was made: make it again.")
+        for entry, first in self._again:
+            # The same file given twice is in the snapshot once: each entry of it says the one place
+            entry.pop("kept_as", None)
+            entry.update({key: first[key] for key in ("kept_in", "kept_as") if key in first})
+        self._later, self._again, self._there = [], [], {}
+
+    def _other_copies(self, entry: dict, kept: Path):
+        """Each other place a record of the pipeline says a file of an entry's bytes is, at its size, the newest first: what is tried once the copy gone by and the file given have both failed.
+
+        Of every record of the pipeline, in either folder, whatever this
+        snapshot builds on: these are read, not named in its record. The
+        folder of each is noted before it is handed out
+        (:meth:`_note_folder_of`). Nothing is asked of the records or of
+        the disk until the first is asked for, which is seldom.
+        """
+        tried = {str(kept)}
+        for record in reversed(list(self.store.records())):
+            if not record.readable or record.folder.parent.name != self.pipeline_path.name:
+                continue
+            for asset in record.assets:
+                for file in asset.files:
+                    place = str(file.location)
+                    if file.content_hash == entry["content_hash"] and file.size_bytes == entry["size_bytes"] and place not in tried:
+                        tried.add(place)
+                        self._note_folder_of(file.location)
+                        yield place
+
+    def _kept_where_it_is(self, entry: dict) -> bool:
+        """Give an entry of a snapshot begun undecided the folder that keeps its file, now that the kind is known; whether that is the snapshot it builds on, where nothing is written for it.
+
+        Otherwise its own folder, which is claimed here if it was not.
+        """
+        entry.pop("kept_as", None)
+        there = self._there.get(id(entry))
+        if there is None:
+            entry["kept_in"] = self._claim().name
+            return False
+        # Kept where it is, in the complete snapshot this one builds on: named there, and not copied
+        entry["kept_in"] = self.builds_on
+        if there != entry["path"]:
+            entry["kept_as"] = there
+        return True
+
+    def _settle(self) -> None:
+        """For an increment begun undecided: find which of its files the complete snapshot it builds on keeps, before anything of this one is written.
+
+        A file that one has whole, by its bytes and its size, whatever its
+        name there, is kept there. Its use is noted as it is looked at, so
+        that ``store gc`` on this machine keeps it meanwhile. This is the
+        last look at each file the increment keeps there, a moment after
+        the look that decided its kind
+        (:func:`chartbook.snapshot.to_be_kept`), and it is what finds a
+        file lost between the two. When the file was put, the records
+        alone said whether the store has its bytes
+        (:meth:`_keep_for_later`).
+
+        :raises BuiltOnGoneError: If that snapshot's record names a file of
+            these bytes and the file is not there whole: it has lost it
+            since this one was said to build on it, which counted it there.
+        :raises PathTooLongError: If a file that would be this one's own
+            does not fit under ``increments/``, which is one letter longer
+            than ``snapshots/`` (Windows without long paths): it fits in a
+            complete snapshot, as was checked when it was put.
+        """
+        self._there = {}
+        on = self.store.pipeline_path(self.pipeline) / self.builds_on
+        own = self.pipeline_path / snapshot_folder_name(self.made_at, self.commit)
+        for entry in [*(entry for entry, _ in self._held), *(entry for entry, _, _ in self._later)]:
+            kept = self._held_whole(entry["content_hash"], entry["size_bytes"])
+            if kept is not None:
+                self._there[id(entry)] = kept.relative_to(on).as_posix()
+            elif any(file.size_bytes == entry["size_bytes"] for file in self._kept_files().get(entry["content_hash"], [])):
+                raise BuiltOnGoneError(
+                    f"The snapshot {self.store._shown(on)}, which this one builds on, has lost a file of the bytes of {entry['path']}."
+                )
+            else:
+                _check_length(own.joinpath(*entry["path"].split("/")))
+
+    def at_hand(self) -> set[str]:
+        """The files given whose copy waits for the record (:meth:`PendingSnapshot.at_hand`): the second origin of each."""
+        return {source for _, _, source in self._later}
+
+    def _before_record(self) -> None:
+        """What is done just before the record is written, once the snapshot's folder is claimed: its files made whole."""
+        self._complete()
+
+    def _after_record(self) -> None:
+        """What is done just after the record is written: nothing, for a snapshot whose files are all its own."""
 
     def _drop_note(self) -> None:
         if self._note is not None:
@@ -3030,107 +5195,205 @@ class _FolderPending(PendingSnapshot):
             except OSError:
                 pass
             self._note = None
+            self._noted = set()
 
     def _write_file(self, source: str, target: Path, links: tuple, expect: Optional[str] = None) -> tuple[str, str]:
         """Write one file into the store at *target*, its own bytes, and return its hash and how it was made.
 
-        :param expect: The hash the file must have to go at *target* (a file
-            a record names, put back): bytes that are not it are not written
-            there, and the hash returned says so.
+        :param expect: The hash the file must have to go at *target* (a copy
+            of a file an earlier snapshot has, made when the record is): bytes
+            that are not it are not written there, and the hash returned says so.
         """
         _check_length(target)
         self._inside(target)
-        tmp = self.store.root / TMP_DIR
-        tmp.mkdir(parents=True, exist_ok=True)
-        temporary = tmp / f"{uuid.uuid4().hex[:12]}.part"
+        temporary, content_hash, kind = self._written_aside(source, links)
         try:
-            kind = _link(source, str(temporary), links)
-            content_hash = hashing.format_hash(hashing._file_hex(temporary))
             if expect is not None and content_hash != expect:
                 return content_hash, kind
-            for attempt in range(3):
-                target.parent.mkdir(parents=True, exist_ok=True)
-                self._inside(target)
-                if os.path.lexists(target):
-                    if expect is not None and _hash_once(target) == content_hash:
-                        return content_hash, kind  # put back by another snapshot at the same time
-                    raise StoreError(f"{target} is in the store already, with other bytes than {source}.")
-                try:
-                    rename_when_let(temporary, target)
-                    break
-                except FileNotFoundError:
-                    if attempt == 2 or not os.path.exists(temporary):
-                        raise  # the folder went again and again (a `store gc` elsewhere): said as it is
-            self.store._forget()
+            self._moved_in(temporary, target, content_hash, source, expect)
         finally:
             if os.path.lexists(temporary):
                 _remove_file(temporary)  # read-only already, which Windows will not remove as it is
         return content_hash, kind
 
+    def _written_aside(self, source: str, links: tuple) -> tuple[Path, str, str]:
+        """Write one file into the store's folder for what is being written, its own bytes; where it is, its hash, and how it was made.
+
+        Whoever asks moves it into place (:meth:`_moved_in`) or removes it.
+        It is on this snapshot's list before anything else is done with
+        it, so that one stopped between its writing and its use (an
+        interrupt) removes it when it is let go (:meth:`discard`).
+        """
+        tmp = self.store.root / self.store._places().tmp
+        tmp.mkdir(parents=True, exist_ok=True)
+        temporary = tmp / f"{uuid.uuid4().hex[:12]}.part"
+        self._aside.append(temporary)
+        try:
+            kind = _link(source, str(temporary), links)
+            return temporary, hashing.format_hash(hashing._file_hex(temporary)), kind
+        except BaseException:
+            if os.path.lexists(temporary):
+                _remove_file(temporary)
+            raise
+
+    def _moved_in(self, temporary: Path, target: Path, content_hash: str, source: str, expect: Optional[str]) -> None:
+        """Move a file written aside (:meth:`_written_aside`) to *target*, where nothing is.
+
+        With *expect*, a file there already with these bytes is the one: a
+        write tried a second time. The file written aside is then left for
+        whoever asked to remove.
+        """
+        for attempt in range(3):
+            target.parent.mkdir(parents=True, exist_ok=True)
+            self._inside(target)
+            if os.path.lexists(target):
+                if expect is not None and _hash_once(target) == content_hash:
+                    return  # there already: a write tried a second time
+                raise StoreError(f"{target} is in the store already, with other bytes than {source}.")
+            try:
+                rename_when_let(temporary, target)
+                break
+            except FileNotFoundError:
+                if attempt == 2 or not os.path.exists(temporary):
+                    raise  # the folder went again and again (a `store gc` elsewhere): said as it is
+        self.store._forget()
+
     def _inside(self, target: Path) -> None:
         """Refuse to write where a link leads: a record or a folder of the store may be anyone's."""
-        pipelines = Path(os.path.realpath(self.store.root / PIPELINES_DIR))
-        if os.path.islink(target) or not Path(os.path.realpath(target.parent)).is_relative_to(pipelines):
+        pipelines = Path(os.path.realpath(self.store.root / self.store._places().pipelines))
+        if os.path.islink(_any_length(target)) or not self.store._in_a_tree(target.parent):
             raise StoreError(
                 f"{target} is a link, or under one that leads out of the store: nothing is written there. "
                 f"`chartbook store verify` checks a store."
             )
 
     def _keep(self, source: str, path: str, links: tuple, used: set) -> dict:
-        """Keep one file at *path* in the pipeline, once: where an earlier snapshot keeps it, or new in this one's folder."""
+        """Keep one file at *path* in this snapshot's own folder, whatever another snapshot holds; its entry in the record.
+
+        Written now if the store lacks its bytes, which :attr:`placed` then
+        says. If an earlier snapshot of the pipeline has them whole, this
+        snapshot's copy is made when its record is about to be written
+        (:meth:`_complete`). Two files of one snapshot with the same bytes
+        are two files in its folder.
+        """
         self._alive()
         content_hash = self.known.get(source) or hashing.format_hash(hashing._file_hex(Path(source)))
         size = os.stat(source).st_size
-        if content_hash in self._here:
-            kept_as = self._here[content_hash]
-            entry = {"path": path, "content_hash": content_hash, "size_bytes": size, "kept_in": self.name}
-            if kept_as != path:
-                entry["kept_as"] = kept_as
-            return entry
-        holes = []
-        for file in self._kept_files().get(content_hash, []):
-            if file.size_bytes != size:
-                continue
-            self._note_use(file.location)
-            if os.path.islink(file.location):
-                continue
-            try:
-                there = os.stat(file.location).st_size
-            except FileNotFoundError:
-                holes.append(file)
-                continue
-            if there == size:
-                self._reused.append((file.location, source, content_hash))
-                entry = self._entry(path, content_hash, size, file.location)
-                self._taken.append((entry, source))
-                return entry
-        for file in holes:
-            # A file a record names that is missing (removed by hand, or lost
-            # to a sync): put back where the record says, so that it is whole again
-            folder = self.pipeline_path / file.location.relative_to(self.pipeline_path).parts[0]
-            if not os.path.isfile(_any_length(folder / OWN_DIR / RECORD_FILE)):
-                continue
-            written, kind = self._write_file(source, file.location, links, expect=content_hash)
-            if written == content_hash:
-                used.add(kind)
-                self._reused.append((file.location, source, content_hash))
-                entry = self._entry(path, content_hash, size, file.location)
-                self._taken.append((entry, source))
-                return entry
-            content_hash = written  # the bytes changed since they were hashed: new, in this snapshot's folder
+        if self.undecided:
+            return self._keep_for_later(source, path, content_hash, size, links, used)
+        # Before a folder is claimed, and before anything of it is written, now or with the record
+        _check_length(self.pipeline_path.joinpath(snapshot_folder_name(self.made_at, self.commit), *path.split("/")))
         target = self._claim().joinpath(*path.split("/"))
+        if self._here.get(path) == content_hash:
+            # The same file given twice, as one that is of two assets: it is in the folder once (or kept in builds_on)
+            return dict(self._here_entries[path])
+        if path in self._here:
+            raise StoreError(f"{target} is in the store already, with other bytes than {source}.")
+        kept = self._held_whole(content_hash, size)
+        if kept is not None and self.builds_on is not None:
+            # Kept where it is, in the complete snapshot this one builds on: named there, and not copied
+            there = kept.relative_to(self.store.pipeline_path(self.pipeline) / self.builds_on).as_posix()
+            entry = {
+                "path": path, "content_hash": content_hash, "size_bytes": size, "kept_in": self.builds_on,
+                **({"kept_as": there} if there != path else {}),
+            }
+            self._here[path] = content_hash
+            self._here_entries[path] = entry
+            return dict(entry)
+        if kept is not None:
+            entry = {"path": path, "content_hash": content_hash, "size_bytes": size, "kept_in": self.name}
+            self._here[path] = content_hash
+            self._here_entries[path] = entry
+            self._later.append((entry, kept, source))
+            return entry
         written, kind = self._write_file(source, target, links)
         used.add(kind)
         self.placed = True
-        self._here.setdefault(written, path)
-        return {"path": path, "content_hash": written, "size_bytes": os.stat(target).st_size, "kept_in": self.name}
+        entry = {"path": path, "content_hash": written, "size_bytes": os.stat(target).st_size, "kept_in": self.name}
+        self._here[path] = written
+        self._here_entries[path] = entry
+        return dict(entry)
 
-    def _entry(self, path: str, content_hash: str, size: int, location: Path) -> dict:
-        kept_in, *kept_as = location.relative_to(self.pipeline_path).parts
-        entry = {"path": path, "content_hash": content_hash, "size_bytes": size, "kept_in": kept_in}
-        if "/".join(kept_as) != path:
-            entry["kept_as"] = "/".join(kept_as)
+    def _keep_for_later(self, source: str, path: str, content_hash: str, size: int, links: tuple, used: set) -> dict:
+        """Take one file of a snapshot begun undecided, to come into its folder when its record is written (:meth:`_complete`); its entry, which says where it is kept only then.
+
+        Which folder it goes in waits for the snapshot's kind, so no folder
+        is claimed. If the store lacks its bytes, its own copy of them is
+        written now all the same, aside, where the store keeps what is
+        being written, and :attr:`placed` says so: the file it was given
+        from need not stay for it, so a table written out for the snapshot
+        makes room for the next. If an earlier snapshot of the pipeline
+        has them, nothing is written until the record is.
+
+        Whether the store has its bytes is told here by the records alone
+        (:meth:`_named_by_a_record`): the disk is not asked about a file
+        for each file put. It is asked when the snapshot's kind is
+        decided, and before its record (:meth:`_settle`), and until then
+        the file given stays at hand (:meth:`at_hand`): bytes a record
+        names and the store has lost are found then, and written from the
+        file given (:meth:`_complete`). The folder of the snapshot that
+        keeps them is noted now, so that ``store gc`` removes nothing
+        from it meanwhile.
+        """
+        # At the length it has in a complete snapshot, before anything of it is written; an increment's, one longer, as it is written
+        nominal = self.pipeline_path.joinpath(snapshot_folder_name(self.made_at, self.commit), *path.split("/"))
+        _check_length(nominal)
+        if self._here.get(path) == content_hash:
+            # The same file given twice, as one that is of two assets: it is in the folder once
+            entry = {"path": path, "content_hash": content_hash, "size_bytes": size}
+            waiting = [*(first for first, _ in self._held), *(first for first, _, _ in self._later)]
+            self._again.append((entry, next(first for first in waiting if first["path"] == path)))
+            return entry
+        if path in self._here:
+            raise StoreError(f"{path} is in this snapshot already, with other bytes than {source}.")
+        kept = self._named_by_a_record(content_hash, size)
+        if kept is None:
+            aside, written, kind = self._written_aside(source, links)
+            used.add(kind)
+            self.placed = True
+            entry = {"path": path, "content_hash": written, "size_bytes": os.stat(aside).st_size}
+            self._here[path] = written
+            self._held.append((entry, aside))
+            return entry
+        entry = {"path": path, "content_hash": content_hash, "size_bytes": size}
+        self._here[path] = content_hash
+        self._later.append((entry, kept, source))
         return entry
+
+    def _named_by_a_record(self, content_hash: str, size: int) -> Optional[Path]:
+        """Where the newest snapshot of the pipeline that names a file of these bytes, at this size, says it is; None if none names one.
+
+        By the records alone: nothing is asked of the disk. The folder of
+        the snapshot that keeps the file is noted
+        (:meth:`_note_folder_of`), once a folder, so that ``store gc``
+        removes nothing from it until this snapshot is written or let go.
+        Whether the file is there, whole, is asked before the record
+        (:meth:`_held_whole`), and found as it is copied (:meth:`_complete`).
+        """
+        for file in reversed(self._kept_files().get(content_hash, [])):
+            if file.size_bytes == size:
+                self._note_folder_of(file.location)
+                return file.location
+        return None
+
+    def _held_whole(self, content_hash: str, size: int) -> Optional[Path]:
+        """Where an earlier snapshot of the pipeline keeps a file of these bytes, whole by its size; None if none does.
+
+        The newest first: ``store gc`` never removes the newest snapshot of
+        a pipeline. Its use is noted before it is looked at, by the folder
+        of the snapshot that keeps it (:meth:`_note_folder_of`), so that
+        ``store gc`` removes nothing from that folder until this snapshot
+        is written or let go. Nothing is written: a snapshot's folder is
+        not changed once its record is written, and one that has lost a
+        file stays as it is.
+        """
+        for file in reversed(self._kept_files().get(content_hash, [])):
+            if file.size_bytes != size:
+                continue
+            self._note_folder_of(file.location)
+            if _is_whole(file, self.pipeline_path):
+                return file.location
+        return None
 
     def put(self, path: Union[str, Path], place: Optional[str] = None, links: Iterable[str] = ("reflink", "copy")) -> StoredObject:
         if self._written:
@@ -3219,17 +5482,79 @@ class _FolderPending(PendingSnapshot):
                     written["made_by"] = self.made_by
             written.setdefault("made_by", self.made_by)
             document = written
+        # How the store keeps the snapshot is the store's to say: what another store said of it is not kept
+        document = {name: value for name, value in document.items() if name != "stored"}
+        try:
+            return self._write_record(document)
+        except BuiltOnGoneError:
+            if not self.undecided:
+                raise  # whoever copies it writes it complete (transfer.copy_snapshot, sharing.copy_snapshots)
+        except PathTooLongError:
+            if not self.undecided or self.builds_on is None or self.name is not None:
+                raise  # too long for a complete snapshot too, or found once a folder was claimed: said as it is
+        # What it was to build on has gone, or has lost a file, since its kind was said; or a file of its own does
+        # not fit under increments/, one letter longer than snapshots/, where it does fit: written complete, every
+        # file of it being at hand. Each is found before a folder is claimed for it, so nothing of it is in one
+        self.builds_on, self.increments_bytes = None, None
+        self.pipeline_path = self.store.pipeline_path(self.pipeline)
+        self._kept, self._there = None, {}
+        return self._write_record(document)
+
+    def _write_record(self, document: dict) -> Path:
+        """Bring the snapshot's files that waited for it into its folder, and then write its record (:meth:`write`).
+
+        :raises BuiltOnGoneError: For an increment, if the complete
+            snapshot it builds on is not in the store, or, for one begun
+            undecided, has lost a file this one would keep there. Said
+            before this snapshot has claimed a folder.
+        :raises StoreError: For an increment, if the snapshot it builds on
+            went from the store once this one's files were in its folder:
+            its record is not written, and whoever lets it go leaves
+            nothing of it (:meth:`discard`).
+        """
+        if self.builds_on is not None:
+            on = self.store.pipeline_path(self.pipeline) / self.builds_on
+            its_record = _any_length(on / OWN_DIR / RECORD_FILE)
+            # An increment's record is written only while the record of what it builds on is there. Looked for
+            # here, again once this one has looked at what that one has, and a last time just before the record
+            gone = BuiltOnGoneError(f"The snapshot {self.store._shown(on)}, which this one builds on, has gone from the store.")
+            if not os.path.isfile(its_record):
+                raise gone
+            if self.undecided:
+                self._settle()
+                if not os.path.isfile(its_record):
+                    raise gone  # it went while this one looked at what it has (a `store gc`)
+            kept = {"builds_on": self.builds_on}
+            if self.increments_bytes is not None:
+                kept["increments_bytes"] = self.increments_bytes
+            document = {**document, "stored": kept}
         own = self._claim() / OWN_DIR
         _check_length(own / f"{'0' * 12}.tmp")
         self._alive()
-        self._confirm()
-        self._refill()
+        self._before_record()
         own.mkdir(exist_ok=True)
+        if self.builds_on is not None:
+            # One line for a person: where the rest of this snapshot's files are. Before the record, as every file
+            # of a snapshot is: nothing is written into a snapshot's folder once its record is
+            (own / INCREMENT_FILE).write_text(increment_note(self.pipeline_path.name, self.builds_on), encoding="utf-8", newline="\n")
+            if not os.path.isfile(its_record):
+                # Its files are in its folder, so there is no writing it complete from here: said plainly, and
+                # whoever lets go of it leaves nothing of it. Run again (a snapshot, or a copy from another store), it is
+                # decided on what is there then
+                raise StoreError(
+                    f"The snapshot {self.store._shown(on)}, which this one builds on, went from the store as this "
+                    f"snapshot was being written. Run the command again."
+                )
         record = own / RECORD_FILE
         temporary = own / f"{uuid.uuid4().hex[:12]}.tmp"
         try:
+            try:
+                text = json.dumps(document, indent=2, ensure_ascii=False)
+                text.encode("utf-8")
+            except UnicodeEncodeError:
+                text = json.dumps(document, indent=2, ensure_ascii=True)
             with open(temporary, "w", encoding="utf-8", newline="\n") as f:
-                json.dump(document, f, indent=2, ensure_ascii=False)
+                f.write(text)
                 f.write("\n")
             replace_when_let(temporary, record)
         finally:
@@ -3237,9 +5562,9 @@ class _FolderPending(PendingSnapshot):
                 temporary.unlink()
         self._written = True
         self.store._forget()
-        self._refill()  # a `store gc` between the check and the record
+        self._after_record()
         self._drop_note()
-        write_readme(self.pipeline_path)  # for a person who finds the folder: what shared snapshots are, and gc
+        write_readme(self.pipeline_path, INCREMENTS_README if self.builds_on is not None else self.store._places().readme)
         return record
 
     def discard(self) -> None:
@@ -3260,12 +5585,20 @@ class _FolderPending(PendingSnapshot):
                 self.pipeline_path.rmdir()
             except OSError:
                 pass
+        for aside in self._aside:
+            # What was written aside for it, and has not been moved into its folder
+            try:
+                if os.path.lexists(aside):
+                    _remove_file(aside)
+            except OSError:
+                pass  # `store gc` clears what a writer left where the store keeps what is being written
         self.placed = False
+        self._here, self._here_entries, self._later, self._again, self._held, self._there, self._aside = {}, {}, [], [], [], {}, []
         self._drop_note()
 
 
 #: A snapshot's folder: when it was made, to the second in UTC, and the first 12 hex digits of its commit.
-_SNAPSHOT_FOLDER = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{6}Z_[0-9a-f]{12}$")
+_SNAPSHOT_FOLDER = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{6}Z_[0-9a-f]{12}\Z")
 
 #: Names Windows keeps for devices, with or without an extension.
 _RESERVED_ON_WINDOWS = frozenset(
@@ -3307,7 +5640,9 @@ def pipeline_folder(pipeline: str) -> str:
     lowered = name.lower()
     if lowered == name and lowered.split(".")[0] not in _RESERVED_ON_WINDOWS and not lowered.endswith((".", " ")):
         return name
-    return f"{lowered}~{hashlib.sha256(pipeline.encode('utf-8')).hexdigest()[:8]}"
+    stem, dot, _ = lowered.partition(".")
+    safe = f"_{lowered}" if dot and stem in _RESERVED_ON_WINDOWS else lowered
+    return f"{safe}~{hashlib.sha256(pipeline.encode('utf-8')).hexdigest()[:8]}"
 
 
 def what_is_wrong(content_hash: str, path: Path) -> Optional[str]:
@@ -3375,6 +5710,16 @@ def store_for_url(url: str) -> Store:
     from chartbook.config import folder_of_store_url, shown_store_url, store_kind
 
     kind = store_kind(url)
+    if kind == "s3":
+        # Withdrawn in 0.6: a bucket still has the layout of 0.5, which this version reads in a folder and does not
+        # write. Refused here, the one place a URL becomes a store, before anything of it is loaded or contacted
+        raise StoreNotAvailableError(
+            f"The store {shown_store_url(url)} is a store in a bucket, and a store in a bucket is not available in "
+            f"ChartBook 0.6: it has not been brought to this version's store layout yet, and is on the roadmap. Use a "
+            f"store in a folder ([store] url in your settings, or CHARTBOOK_STORE; in a catalog, that store's url): one "
+            f"on a network drive or in a synced folder is shared between machines. Nothing is lost: the bucket is as it "
+            f"was, and ChartBook 0.5 still reads and writes it."
+        )
     if kind == "folder":
         return FolderStore(folder_of_store_url(url))
     plugin = _plugin_store_class(kind)
@@ -3382,8 +5727,7 @@ def store_for_url(url: str) -> Store:
         raise ValueError(
             f"The store {shown_store_url(url)!r} is a {kind}:// store, and nothing provides one: only a folder "
             f"store is built in, and no installed package has a `{STORE_PLUGIN_GROUP}` entry "
-            f"point named {kind!r}. An S3 bucket, s3://bucket/prefix, is a store ChartBook brings, "
-            f"with `pip install chartbook[s3]`; see the design page on stores and backends for the rest."
+            f"point named {kind!r}; see the design page on stores and backends."
         )
     return plugin(url)
 

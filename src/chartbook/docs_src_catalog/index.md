@@ -59,7 +59,7 @@ Information about contributing to this catalog project.
 :::{grid-item-card}  🕰️ [Versions](cb/versions.md)
 :link: cb/versions
 :link-type: doc
-Every snapshot of every pipeline in the store, each its own site as it was when its owner declared it ready, and which pipeline pins it.
+Every snapshot of every pipeline in the stores: what changed in each, which pipeline pins it, and its own site as it was then for the newest, the pinned and the tagged.
 :::
 
 {% endif %}

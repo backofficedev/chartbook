@@ -68,7 +68,8 @@ COSTLY = {
         "embeddings": {"path": "./_data/embeddings.parquet", "docs": "d", "keep": True},
         "summary": {"path": "./_data/summary.parquet", "docs": "d"},
     },
-    "scripts": {"build": "echo built >> build.log"},
+    # A build that writes what it declares, as a run requires of one (and says so in build.log)
+    "scripts": {"build": "echo built >> build.log && echo made >> _data/embeddings.parquet && echo made >> _data/summary.parquet"},
 }
 
 
@@ -156,7 +157,8 @@ class TestWhatTheStoreKeeps:
         _write(costly, "embeddings", b"emb-3")
         third = snapshot.make(costly, made_at=OLD).snapshot
         _write(costly, "summary", b"sum-2")
-        fourth = snapshot.make(costly, made_at=LESS_OLD).snapshot
+        # Complete, with its own copy of the third version: the third is then built on by nothing, and is one gc removes
+        fourth = snapshot.make(costly, made_at=LESS_OLD, complete=True).snapshot
         return first, second, third, fourth
 
     def test_every_version_is_kept_each_in_the_newest_snapshot_holding_it(self, versions):
@@ -208,7 +210,7 @@ class TestWhatTheStoreKeeps:
         assert result.exit_code == 0, result.output
         assert "Kept for `keep = true`: 3 version(s) of acme/docs:embeddings, 15 bytes, in 3 snapshot(s)" in result.output
         assert f"it holds a version of embeddings, {KEPT}" in result.output
-        assert "Would remove 1 snapshot(s):" in result.output
+        assert "\nWould remove 1 snapshot(s)" in result.output
 
 
 class TestRestore:
@@ -261,6 +263,8 @@ class TestRestore:
         assert [(name, path, t) for name, path, t, _ in report.put_back] == [("model/m", "./_models/m", taken)]
         assert (costly / "_models" / "m" / "weights.bin").read_bytes() == b"w"
         assert (costly / "_models" / "m" / "config.json").read_bytes() == b"{}"
+        # Named bare, as a dataframe is: the name it goes by is said, as `chartbook path` says it
+        assert snapshot.restore(costly, ["m"]).left == [("m", "not a dataframe: it is declared as model; name it model/m")]
 
     def test_what_cannot_be_put_back_is_said(self, costly, work):
         (costly / "_data" / "embeddings.parquet").unlink()
@@ -305,9 +309,10 @@ class TestTheStopBeforeABuild:
     def _run(self, directory, **kwargs):
         return run.run(directory, echo=lambda line: None, **kwargs)
 
-    def test_run_stops_when_a_kept_asset_is_missing_and_the_store_has_it(self, costly):
+    def test_run_stops_when_a_kept_asset_is_missing_and_the_store_has_it(self, costly, monkeypatch):
         taken = snapshot.make(costly).snapshot
         (costly / "_data" / "embeddings.parquet").unlink()
+        monkeypatch.chdir(costly)  # typed in the pipeline's folder: from another, each command names it (audit 24)
         with pytest.raises(RunError) as error:
             self._run(costly)
         said = str(error.value)
@@ -369,7 +374,17 @@ class TestCheck:
         (problem,) = check_paths(load_manifest(costly), costly)
         assert (problem.table, problem.field) == ("dataframes.embeddings", "path")
         assert problem.message.startswith("file not found: ")
-        assert problem.message.endswith("; it is marked keep = true, and `chartbook restore` puts it back from the store")
+        # "Where the store has a version": said to a fresh checkout too, whose store may have none
+        assert problem.message.endswith("; it is marked keep = true, and `chartbook restore` puts it back where the store has a version of it")
+
+    def test_the_command_lists_it_with_the_way_back_and_fails_nothing(self, costly, monkeypatch):
+        """Found by review: the suffix was tested of a problem the command can no longer give."""
+        (costly / "_data" / "embeddings.parquet").unlink()
+        monkeypatch.chdir(costly)
+        result = CliRunner().invoke(main, ["run", "--check"])
+        assert result.exit_code == 0, result.output
+        (line,) = [line for line in result.stderr.splitlines() if "[dataframes.embeddings] path: not built yet: " in line]
+        assert line.endswith("; it is marked keep = true, and `chartbook restore` puts it back where the store has a version of it")
 
     def test_a_cheap_asset_gets_no_such_hint(self, costly):
         (costly / "_data" / "summary.parquet").unlink()
@@ -488,7 +503,7 @@ class TestAfterReview:
         monkeypatch.chdir(costly)
         result = CliRunner().invoke(main, ["run", "--remake"])
         assert "is kept, and is not on disk" not in result.output
-        assert (costly / "build.log").read_text(encoding="utf-8").split() == ["built"]  # the script ran; the render then finds the file still missing
+        assert (costly / "build.log").read_text(encoding="utf-8").split() == ["built"]  # the script ran, and made it again
 
     def test_a_pin_keeps_the_newest_and_the_mark_keeps_the_older_version(self, costly, work):
         first = snapshot.make(costly, made_at=OLDER).snapshot

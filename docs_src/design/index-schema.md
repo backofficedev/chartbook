@@ -174,6 +174,127 @@ exactly one implementation ({ref}`not-doing`):
   hidden ones included". No release carried the earlier rule, so the algorithm prefix is
   unchanged. `chartbook.hashing.is_ignored`.)*
 
+(the-rows-hash)=
+**The rows hash.** A table has a second hash: of its rows, and not of its file's bytes. The same
+rows give one rows hash whatever wrote them, in whatever order, in whatever widths; any value
+that differs gives another. It is what lets a pin be met by a rebuild ({doc}`pins-and-rebuilds`).
+*(Decided by the maintainer 2026-11-15 and 16 that there is one, that it does not see the order
+of rows or of columns, and that the form is ChartBook's own, since polars' `hash_rows` is not
+stable from one version of polars to the next. The form below is as built on 2026-11-16,
+`chartbook.rowhash`; the parts marked proposed are Claude's, on what the design had left open.
+Once a release carries it, it must not change without a new name in its first line and a new
+prefix on the hash.)*
+
+It is written as a content hash is, `"sha256:<hex>"`: the SHA-256 of the bytes below. The field
+it is in says that it is of rows.
+
+1. **Every column is put in the one type of its kind.** The kind is fed with the column, so two
+   columns of different kinds never give one hash.
+
+   | Kind | What is of it | In its one type |
+   |---|---|---|
+   | `int` | A whole number of any width, signed or not, whose numbers all fit 64 signed bits | 64 bits, signed |
+   | `uint64` | An unsigned 64-bit column with a number past 2^63 - 1 | 64 bits, unsigned *(proposed)* |
+   | `float` | A float of any width | 64 bits, IEEE 754; `-0.0` is `0.0`, and every NaN is the one NaN `0x7ff8000000000000` |
+   | `bool` | A boolean | A bit |
+   | `text` | Text, and a category or an enum | Its UTF-8 bytes |
+   | `binary` | Bytes | As they are *(proposed)* |
+   | `timestamp` | A date, and a date with a time, in any unit, with a time zone or none | Whole microseconds from 1970-01-01 in UTC, rounded down, and the nanoseconds left over, 0 to 999. A date is its midnight; a time with no zone is taken as UTC *(the nanoseconds, and a date as a timestamp, proposed)* |
+   | `duration` | A length of time, in any unit | As a timestamp: microseconds, and the nanoseconds left over *(proposed)* |
+   | `time` | A time of day | Nanoseconds from midnight, 64 bits *(proposed)* |
+   | `decimal` | A decimal of any precision and scale | Its value as text, written one way: plain digits with no exponent, a `-` before a negative, at least one digit before a point (`0.25`); then, where it has a point, the zeros at its end taken off, and the point too if nothing is left after it (`1.50` is `1.5`, `100.00` is `100`, and `100` stays `100`); and `0`, never `-0` *(proposed)* |
+   | `null` | A column of any kind above with no value in any row; so every column of a table with no rows | Nothing *(proposed: a writer gives a column of nothing whatever type it likes)* |
+
+   A column of lists or of structs is of no kind, with values in it or none, and a table with
+   one has no rows hash yet *(proposed)*. Nor has one with a whole number past 64 bits in a
+   column wider than 64, or a date past what 64 bits of microseconds hold (the year 294247). A
+   whole number is not a float, and a decimal is neither: `1`, `1.0` and a decimal `1` are three
+   values. An empty value is not NaN: a float column where pandas wrote NaN as an empty value
+   holds another value than one that kept its NaN.
+
+   `uint64` and `null` are told from the rows that are hashed, not from the column's type: the
+   rows of a period, where a table is hashed a period at a time. A column that is `int` in one
+   period can be `null` in the next.
+
+2. **The rows are sorted on every column:** the table's date column first, if it has one, and
+   the rest in the order of their names. Within a column, least first: an empty value after
+   every value, NaN after every number, false before true, text and bytes by their bytes, a
+   decimal by its value. Two rows alike in every column stay two rows. Since every column is
+   sorted on, the order the rows came in does not matter. *The date column is part of the
+   form:* sorted on another column first, rows may be fed in another order, and give another
+   hash. Its name is not fed, and a date column the table does not have is as none.
+
+3. **The bytes fed to SHA-256.** Every number is little-endian.
+
+   - The form's name and a newline: `chartbook/rows/v1\n`.
+   - The number of rows, then the number of columns, 8 bytes each.
+   - Then each column, in the order of the columns' names as UTF-8 bytes:
+     - the length of its name in bytes, as 8 bytes, and the name;
+     - the length of its kind, as 1 byte, and the kind as in the table above;
+     - one byte, `0` if no value is empty; else `1`, then a bit for each row, set where its
+       value is empty, the first row in the high bit of the first byte, the last byte filled
+       out with zeros;
+     - its values, in the order of the sorted rows, an empty one as zero or as no bytes:
+       - `int`, `uint64`, `time`: 8 bytes each;
+       - `float`: 8 bytes each;
+       - `bool`: a bit each, packed as the empty bits are;
+       - `text`, `binary`, `decimal`: the length of each value in bytes, 8 bytes each, and
+         then all their bytes, one after another;
+       - `timestamp`, `duration`: the whole microseconds of each, 8 bytes each; then one byte,
+         `0` if none has nanoseconds left over, else `1` and those nanoseconds, 8 bytes each;
+       - `null`: nothing.
+
+So a timestamp in nanoseconds with nothing finer than a microsecond in it gives the hash the
+same timestamps in microseconds give, and one with something finer does not: every value is
+seen. `tests/test_rowhash.py` writes this form a second time, in plain Python, for every kind,
+and holds the module to it; and holds two tables' hashes, with every kind between them, to
+values written down there. They are the same on polars 1.33.1 with pyarrow 16.1.0, numpy 1.26.4
+and Python 3.10, the oldest of each ChartBook takes, and on polars 2.1.0 with Python 3.13.
+
+**A dataframe's rows in a record.** *(As built 2026-11-16, in a snapshot's record and a
+lockfile's; {doc}`pins-and-rebuilds`, "A dataframe's record".)* A dataframe is hashed by its rows
+a **period** at a time, and its record says:
+
+```json
+"content_hash": "sha256:4c04…", "size_bytes": 5123456,
+"date_col": "ds",
+"as_of": "2026-10-30",
+"rows": { "1961-06-14/1961-12-29": "sha256:7d02…", "2026-01-02/2026-10-30": "sha256:a31a…" },
+"row_count": 382802
+```
+
+- `date_col` — the column its rows are dated by: the one its entry declares, when the table has
+  it and it holds dates, or text written as dates.
+- `as_of` — the last timestamp in that column: the data's own last date, never the clock's.
+  Absent with no `date_col`, or no dated row.
+- `rows` — the rows hash of each period, by the period: the first and the last timestamp seen in
+  it, both included, joined by `/`. `"none"` is the rows with no date. With no `date_col` there
+  is one entry, `"all"`. The periods are whoever made the record's to choose, and whoever
+  checks a pin reads them from the record and hashes their own rows in those same periods,
+  leaving out the rows after `as_of`. So the rule that chooses them can change, and only the
+  form of the hash has to stay. ChartBook's rule is whole calendar years; a year whose rows
+  count for more than 128 MB as its months; such a month as its days; where a value counts for
+  eight bytes, one of text or binary for sixteen and its own bytes, a decimal for sixteen, and
+  an empty value for eight. That is counted from the rows alone, so the same rows give the same
+  periods, whatever file they came in.
+- `row_count` — how many rows it has.
+- `not_hashed` — in place of `rows`, `as_of` and `row_count`, why its rows have no hash: a column
+  of lists or structs; a day, or its rows with no date, or the whole of a table with no
+  `date_col`, counting for more than 128 MB; more than 256 columns; a folder or a glob whose
+  files the reader does not read as one table (it names the first file, the file refused beside
+  it, and the reader's words); a CSV or JSON lines table
+  of more than 32 MB of text, or an Arrow IPC file; a date no record can write, or dates in
+  more than 1,024 calendar years; a parquet file written so that it cannot be read a little at
+  a time (pages, dictionaries or a footer too large: it says which, and that the same rows
+  written with fewer values a page can be hashed). `date_col`
+  stands beside it where the rows would be dated by one. It names no folder of the machine that
+  wrote it. Its pin is its bytes alone.
+
+A timestamp is written in UTC: a date alone at midnight (`2026-10-30`), else with its time
+(`2026-10-30T16:00:00`), with a fraction of six digits where it has microseconds and nine where
+it has nanoseconds. A date, a datetime in any unit and zone, and text written as ISO 8601 are
+all dates; a row whose date is empty, or is text written any other way, has no date.
+
 **Location.** Where an asset's content is, as a typed object. Today there is one kind:
 
 ```json
@@ -610,9 +731,22 @@ by the maintainer, the details below are proposed.)* What the lockfile holds is 
 paragraph above. There are no `Build` records yet. And the part that freezes anything is
 missing from it: one record for each asset of each dependency, with its `content_hash`.
 
+*(Changed 2026-11-16, `chartbook/lock/v2`, as built; decided by the maintainer on 2026-11-15,
+{doc}`pins-and-rebuilds`.)* Of a dependency pinned from a snapshot (`location.kind` `store` or
+`path`), a lockfile holds a record only for an asset that code reads: a dataframe and a model
+always, and a chart, a notebook, a note or a file only when its owner's manifest says
+`lock = true`, which its record then carries as `"lock": true`. Any other asset is read from the
+snapshot its dependency's entry names (`location.commit` and `snapshot`), and that entry is the
+whole pin of a dependency none of whose assets is in the lockfile. Of a dependency pinned from
+its repository (`location.kind` `git`) it holds a record for every asset, as version 1 did. A
+lockfile of version 1, which held a record for every asset of every dependency, is read as
+version 2 would have written it, and written again as version 2 by the next command that writes
+the lockfile; a version 1 record that version 2 would leave out stays in it, without `"lock"`,
+where the store has its bytes and no snapshot to read the asset from.
+
 ```json
 {
-  "schema": "chartbook/lock/v1",
+  "schema": "chartbook/lock/v2",
   "root": "ftsfr/rate_forecast",
   "records": [
     { "kind": "Pipeline", "version": "chartbook/v1", "id": "ftsfr/rate_forecast",
@@ -639,10 +773,13 @@ missing from it: one record for each asset of each dependency, with its `content
 - **The `Pipeline` record** is this pipeline's, cut down to `id` and `dependencies`. That is
   below what the index's schema requires of a `Pipeline` (`name`, `location`, `assets`), on
   purpose: those would change the lockfile whenever the manifest changed. The lockfile's own
-  envelope schema, `schemas/chartbook/lock/v1.json`, says what is there.
+  envelope schema, `schemas/chartbook/lock/v2.json`, says what is there.
 - **IDs use the dependency's key** in `[dependencies]`, which is this pipeline's name for it.
 - **`pinned_hash`** is the SHA-256 of a listing with one line per pinned asset of that
-  dependency, `<hex of its content hash>`, two spaces, `<its ID>`, newline, sorted by ID.
+  dependency, `<hex of its content hash>`, two spaces, `<its ID>`, newline, sorted by ID. It is
+  over what the lockfile holds: in version 1 that was every asset, so a snapshot made from a
+  version 1 lockfile recorded the hash over all of them among its `inputs`, and `chartbook
+  lineage` takes either.
 - **`pinned_from`** is the pipeline the pins came from, by its own ID and not by the key: the
   pipeline of the snapshot they were taken from, or the one a `git` dependency's clone holds
   (its `[project] id`, else the ID its repository's address gives). It says where the store

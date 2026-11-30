@@ -9,8 +9,9 @@ A snapshot is made on purpose, by whoever works on the pipeline, when its
 build is ready for others::
 
     $ chartbook snapshot
-    ftsfr/fed_yield_curve at 4f2a91c: 3 assets in the store
-    Snapshot made. A pipeline that depends on this one gets it with `chartbook update`.
+    ftsfr/fed_yield_curve at 4f2a91c: 3 asset(s) in the store
+    Snapshot made: 6 files, 23.0 MB.
+    A pipeline that depends on this one gets it with `chartbook pin --update`.
 
 Three rules, decided by the maintainer on 2026-10-13
 (``docs_src/design/overview.md``, "The snapshot model"):
@@ -31,18 +32,29 @@ to. A snapshot that would be the same as the one before it is not made.
 Where they are kept::
 
     ~/.chartbook/store/
-      pipelines/
+      snapshots/
         ftsfr+fed_yield_curve/                 the pipeline
           2026-10-13T182205Z_4f2a91c0e1b2/     when it was made _ its commit
-            _data/treasury_rates.parquet       what is new in it, in its place
+            _data/treasury_rates.parquet       every file of it, in its place
             _chartbook/snapshot.json           the record
 
 A record is JSON in the index's format, like a lockfile: an envelope and
 one record for each asset, each with its content hash, and, for each of
-its files, where the store keeps it (``stored``): each file is kept once in
-the pipeline's folder, usually in the first snapshot that had it
+its files, where the store keeps it (``stored``): in a folder store, the
+snapshot's own folder, which holds every file of a complete snapshot; in a
+bucket, and in a store ChartBook 0.5 laid out, each file once in the
+pipeline's folder, usually in the first snapshot that had it
 (:class:`chartbook.store.PendingSnapshot`). A snapshot keeps what it names
 from being cleared (:func:`chartbook.lock.plan_gc`).
+
+**Complete, or an increment.** A folder store keeps a later snapshot where
+little changed in less room, under ``increments/``: its folder holds the
+files that one complete snapshot of the pipeline does not have, and its
+record says of each file which of the two folders keeps it. Which kind a
+snapshot is, each store decides as the snapshot is made, by the rule of
+adding up (:func:`to_be_kept`); ``chartbook snapshot --complete`` asks for
+a complete one. To whatever reads or pins, it is a snapshot either way
+(``docs_src/design/snapshots-and-increments.md``).
 
 **Clearing old ones.** Every snapshot is kept until ``chartbook store gc``
 is run, and then one is kept if a lockfile pins it, if it is the newest of
@@ -72,13 +84,16 @@ secrets, and a store is something to share.
 
 from __future__ import annotations
 
+import collections
 import hashlib
+import contextlib
 import dataclasses
 import json
 import os
 import platform
 import re
 import subprocess
+import unicodedata
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -95,10 +110,10 @@ from chartbook.identity import (
     web_link,
 )
 from chartbook.index import RECORD_VERSION, SCHEMAS_DIR, record_kind
-from chartbook.manifest import VERSION_PATTERN, _read_manifest_file, resolve_project_type
+from chartbook.manifest import VERSION_PATTERN, _read_manifest_file, later_form_said, resolve_project_type
 from chartbook.refs import KIND_TABLES, AssetRef
 from chartbook.resolve import MANIFEST_NAME, RESOLVABLE_KINDS, declared_files
-from chartbook.store import OWN_DIR, TABLES_DIR, PendingSnapshot, Store, StoreError, declared_name, default_store, plain_parts
+from chartbook.store import OWN_DIR, TABLES_DIR, PendingSnapshot, Store, StoreError, StoreNotAvailableError, declared_name, default_store, plain_parts
 from chartbook.utils import is_glob_pattern
 
 #: The version of a snapshot record's envelope.
@@ -118,6 +133,14 @@ TOP = "_top"
 #: fill a disk that has no copy-on-write clones.
 KEEP_DAYS = 7
 
+#: How long what ``store gc`` removed stays in the store's trash, in days,
+#: for ``chartbook store gc --undo`` to put back: a gc run moves what it
+#: removes into ``_chartbook/trash/`` by rename, and each later gc run first
+#: empties for good the runs older than this (:meth:`chartbook.store.FolderStore.empty_trash`).
+#: Long enough to notice that a pin was dropped, on a machine one comes back
+#: to after a month; the space is freed only then.
+TRASH_DAYS = 30
+
 #: The kinds of link a snapshot's files are stored with: a copy-on-write
 #: clone, or a copy. Never a hard link or a symlink, which are the
 #: pipeline's own file and change when it is rewritten.
@@ -127,6 +150,83 @@ LINKS = ("reflink", "copy")
 
 class SnapshotError(Exception):
     """Raised when a snapshot cannot be made, or a pipeline has none to find."""
+
+
+class NotInARepository(SnapshotError):
+    """A pipeline's folder is in no git repository (:func:`code_of`): a class of its own, as :class:`RepositoryNotTrusted` is, so that what has shorter words for it need not read the sentence."""
+
+
+class NotRead(str):
+    """Why a table or a query was not written out, where its DuckDB file is there and the engine could not read it.
+
+    Text, as every such reason is, and told from the others by what it is
+    and not by what it says: a table or a source may be named anything, and
+    its name is in every reason.
+    """
+
+
+class SourceNotRead(SnapshotError):
+    """A table or a query the pipeline declares is in a DuckDB file that is there, and the engine could not read it.
+
+    No snapshot is made. A snapshot holds a table or a query's rows as a
+    file; made without one, it would declare ready a build in which that
+    dataframe is missing, and say so only in a line of what is not built.
+    The maintainer met two such snapshots on 2026-11-28, made in an
+    environment whose DuckDB could not open a file a newer one had written,
+    and asked for this. A source whose file is not there at all is another
+    matter: not built yet, as a file that is not there is.
+
+    Attributes:
+        unread: Each such dataframe's ID, with why, as
+            :attr:`SnapshotReport.not_built` has them.
+    """
+
+    def __init__(self, message: str, unread: Optional[list] = None):
+        super().__init__(message)
+        self.unread = list(unread or [])
+
+
+class NothingToSnapshot(SnapshotError):
+    """A pipeline with nothing to take a snapshot of: it declares nothing with a path, or has built none of what it declares.
+
+    Not a fault of anything: a pipeline just begun. ``chartbook snapshot``
+    says so and lists what is not built; ``chartbook run --snapshot``,
+    which was asked to end with one, fails with it. A plain ``chartbook
+    run`` makes no snapshot, and never meets it.
+
+    Attributes:
+        not_built: What it declares and has not built, each with its path
+            or with why, as :attr:`SnapshotReport.not_built` has them.
+    """
+
+    def __init__(self, message: str, not_built: Optional[list] = None):
+        super().__init__(message)
+        self.not_built = list(not_built or [])
+
+
+class NotInEveryStore(SnapshotError):
+    """A snapshot that was written to the first of the stores it goes to, and whose copy to another failed: making it again finishes the copies."""
+
+
+class RepositoryNotTrusted(SnapshotError):
+    """A pipeline's folder is in a repository that git will not read, because another user owns it or it is on a network share (:func:`code_of`).
+
+    The folder is in git, and git says nothing of it until it is told to
+    trust the repository: the message has the command that does that. A
+    class of its own so that what asks where a folder is in git can tell
+    this from a folder in no repository without reading the sentence.
+
+    Attributes:
+        command: The command that makes git trust the repository, as this
+            system's shells take it (``git config --global --add
+            safe.directory …``), for what has to give it apart from the
+            sentence; empty where no command of ChartBook's can name the
+            folder, and the sentence points to git's own.
+    """
+
+    def __init__(self, message: str, command: str = ""):
+        super().__init__(message)
+        self.command = command
 
 
 class StoreNotReadyError(SnapshotError):
@@ -320,14 +420,66 @@ class SnapshotReport:
             (:func:`version_name`). A snapshot is what makes a version.
         skipped_labels: Labels of the manifest the snapshot did not record,
             by model: a name a reference cannot carry, or one that reads as
-            a version, or one whose value is not a version. ``chartbook
-            check`` refuses the same ones.
+            a version, or one whose value is not a version. ``chartbook run
+            --check`` refuses the same ones.
         index_skipped: Why the version's index could not be built and is
             not in the snapshot, in one line; None when it is (or when no
             new snapshot was made).
         documents_skipped: The documents the manifest names that were not
             kept, each with why: not a plain path inside the folder, a
             link, not a file.
+        stores: Where it was written: the names of the catalog's stores,
+            or the one store it was given.
+        several: Whether the catalog has more than one store, so that
+            saying which it went to tells something.
+        not_hashed: The dataframes whose rows have no hash, each with why
+            (:class:`chartbook.rowhash.NotHashed`): a pin of one is met by
+            the same file and by nothing else.
+        not_hashed_now: The dataframes whose rows could not be hashed this
+            time, for no fault of theirs, each with why
+            (:class:`chartbook.rowhash.NotNow`): the record says nothing
+            of their rows, and the next snapshot of the same bytes hashes
+            them.
+        rows_said: For a snapshot that was made: each dataframe whose file
+            is not the one the snapshot before it had, with what its rows
+            are beside that one's, new rows or earlier rows changed
+            (:func:`chartbook.standins.since`).
+        rows_beside: The snapshot before it, which those are told beside.
+        index_columns: The dataframes whose file has the column pandas
+            makes of an index with no name
+            (:data:`chartbook.rowhash.INDEX_COLUMN`), or of a level with
+            none of an index of several.
+        index_column_names: And which columns those are, by the
+            dataframe's ID.
+        rows_first_said: For a snapshot that was made of the same files as
+            one already at this commit: that one, where it says nothing of
+            a dataframe's rows that this one records. A snapshot made by a
+            ChartBook from before rows were recorded is why this one was
+            made at all, and the command says so.
+        rows_first_count: And how many dataframes' rows this one is the
+            first to record. One whose rows are not hashed is not counted:
+            the command says why it has none.
+        not_whole: For a snapshot that was made of the same files, commit
+            and pins as one already in the store, because that one lacks a
+            file of its own (:meth:`chartbook.store.Store.holes_of`): that
+            one, the files it lacks, and the store it lacks them in where
+            that is another store this run sends the snapshot to (None
+            where it is the one the snapshot is made in). It is left as it is.
+        kept: How the store it was written to keeps the snapshot, as its
+            record there says (:class:`Kept`): complete, or as an
+            increment, with the counts and sizes a person is told. Of the
+            one already there, where no new one was made.
+        asked_complete: Whether a complete snapshot was asked for
+            (``--complete``), and so where its folder is, is said.
+        repositories: For a snapshot that was made: every repository
+            that snapshots of this pipeline's ID were made in, this one's
+            among them, in the store it was written to
+            (:func:`repositories_under`). More than one is what
+            ``chartbook ls`` and a catalog stop on.
+        kept_otherwise: For a snapshot that was made and sent to several
+            stores: each other store that keeps it the other way (complete
+            there and an increment here, or the reverse), by its name,
+            with how it keeps it. Each store decides for itself.
     """
 
     snapshot: Snapshot
@@ -338,6 +490,61 @@ class SnapshotReport:
     index_skipped: Optional[str] = None
     documents_skipped: list[tuple[str, str]] = field(default_factory=list)
     stores: list[str] = field(default_factory=list)
+    several: bool = False
+    not_hashed: list[tuple[str, str]] = field(default_factory=list)
+    not_hashed_now: list[tuple[str, str]] = field(default_factory=list)
+    rows_said: list[tuple[str, str]] = field(default_factory=list)
+    rows_beside: Optional[Snapshot] = None
+    index_columns: list[str] = field(default_factory=list)
+    index_column_names: dict = field(default_factory=dict)
+    rows_first_said: Optional[Snapshot] = None
+    rows_first_count: int = 0
+    not_whole: Optional[tuple] = None
+    kept: Optional["Kept"] = None
+    asked_complete: bool = False
+    kept_otherwise: list[tuple[str, "Kept"]] = field(default_factory=list)
+    repositories: list = field(default_factory=list)
+
+
+@dataclass(frozen=True)
+class Kept:
+    """How one store keeps one snapshot: complete, or as an increment on a complete one.
+
+    Attributes:
+        files: How many files its record lists.
+        size_bytes: Their bytes: the size of the snapshot, kept complete.
+        builds_on: For an increment, the folder name of the complete
+            snapshot of its pipeline that keeps the rest of its files;
+            empty for a complete one.
+        rest_made_at: For an increment, when that snapshot was made.
+        own_files: How many of its files its own folder holds: all of them
+            for a complete one; for an increment, those the snapshot it
+            builds on does not have.
+        own_bytes: Their bytes: what keeping it copied.
+        increments_bytes: For an increment, what its record carries beside
+            what it builds on: the bytes of the increments made on that
+            snapshot up to and with this one.
+        added_up: For a complete one that :func:`to_be_kept` decided:
+            whether it is complete because the increments since the last
+            complete one, with this one, had added up to its size. Not so
+            for one that alone is the whole of it, every file differing.
+        folder: Its folder in the store, once it is written.
+    """
+
+    files: int
+    size_bytes: int
+    builds_on: str = ""
+    rest_made_at: str = ""
+    own_files: int = 0
+    own_bytes: int = 0
+    increments_bytes: int = 0
+    added_up: bool = False
+    folder: Optional[Path] = None
+
+    @property
+    def increment(self) -> bool:
+        """Whether it is kept as an increment."""
+        return bool(self.builds_on)
 
 
 def asset_record(
@@ -348,6 +555,7 @@ def asset_record(
     single: bool,
     keep: bool = False,
     reading: Optional[dict] = None,
+    locked: bool = False,
 ) -> dict:
     """An asset as a snapshot and a lockfile record it; with its hash if stored.
 
@@ -368,6 +576,10 @@ def asset_record(
         manifest gives them (:func:`chartbook.formats.declared`), kept in
         its ``location`` so that a pipeline that reads the pin reads the
         bytes as their owner said to. Written only when given.
+    :param locked: Whether the manifest marks the asset ``lock = true``: a
+        pipeline that depends on this one pins it in its lockfile, whatever
+        its kind (:func:`chartbook.lock.in_lockfile`). Written only when
+        it does.
     """
     record = {
         "kind": record_kind(ref.kind),
@@ -379,6 +591,8 @@ def asset_record(
     }
     if keep:
         record["keep"] = True
+    if locked:
+        record["lock"] = True
     if content is not None:
         record["content_hash"] = content.content_hash
         record["size_bytes"] = content.size_bytes
@@ -395,15 +609,16 @@ def asset_record(
 
 
 def source_record(
-    ref: AssetRef, pipeline: str, entry: dict, source: Optional[dict], content, keep: bool = False
+    ref: AssetRef, pipeline: str, entry: dict, source: Optional[dict], content, keep: bool = False,
+    locked: bool = False,
 ) -> dict:
     """A dataframe that is a table or a query in a source, as a snapshot records it.
 
     Its ``location`` is the source's, as the index writes it: the kind, the
     source's name and backend, the manifest's public url, and the table's
     name or the query's text. With *content*, the hash of the parquet file
-    the table was written out to, which is what a pin copies. *keep* is as
-    :func:`asset_record` has it.
+    the table was written out to, which is what a pin copies. *keep* and
+    *locked* are as :func:`asset_record` has them.
     """
     location: dict = {
         "kind": "table" if entry.get("table") else "query",
@@ -426,6 +641,8 @@ def source_record(
     }
     if keep:
         record["keep"] = True
+    if locked:
+        record["lock"] = True
     if content is not None:
         record["content_hash"] = content.content_hash
         record["size_bytes"] = content.size_bytes
@@ -531,45 +748,88 @@ def _plain_everywhere(relative: str) -> bool:
     return all(part not in ("", ".", "..") for part in re.split(r"[\\/]", relative))
 
 
-def not_whole(store: Store, record: dict) -> Optional[str]:
+def not_whole(store: Store, record: dict, pipeline: Optional[str] = None) -> Optional[str]:
     """Why the store's object of a record with a hash is not whole as the record has it; None if it is, or that cannot be told.
 
     By the names and sizes of the files a reader opens (:func:`files_read`),
     and, for a directory, that it holds no file its record does not list.
-    Nothing is read (:meth:`chartbook.store.Store.incomplete`).
+    Nothing is read (:meth:`chartbook.store.Store.incomplete`). With *pipeline*, the
+    pipeline it is of, whole means that one of that pipeline's own snapshots holds it whole.
     """
     if not record.get("content_hash"):
         return None
     files = files_read(record)
     every = files is not None and isinstance(record.get("files"), list)
-    return store.incomplete(record["content_hash"], record.get("size_bytes"), files, every)
+    if pipeline is None:
+        return store.incomplete(record["content_hash"], record.get("size_bytes"), files, every)
+    return store.incomplete(record["content_hash"], record.get("size_bytes"), files, every, pipeline=pipeline)
+
+
+@contextlib.contextmanager
+def _staged(staging: Optional[Path], name: str, pending=None, prefix: str = "chartbook-"):
+    """A folder to stage files for a snapshot in, as its path.
+
+    The folder *name* under *staging*, which whoever made *staging* removes
+    once the snapshot is written or let go (:func:`_make_in`). On the way
+    out of the block, every file in it goes but those the snapshot being
+    made still wants at hand
+    (:meth:`chartbook.store.PendingSnapshot.at_hand`): one it has written
+    into its own folder is kept no longer, and one whose copy waits for the
+    record stays, as where the bytes are taken from if the earlier
+    snapshot's copy has gone or is damaged by then. With no *staging*, a
+    folder of its own, removed on the way out.
+    """
+    import tempfile
+
+    if staging is None:
+        with tempfile.TemporaryDirectory(prefix=prefix) as scratch:
+            yield scratch
+        return
+    folder = Path(staging) / name
+    folder.mkdir(parents=True, exist_ok=True)
+    yield str(folder)
+    wanted = pending.at_hand() if isinstance(pending, PendingSnapshot) else set()
+    for directory, _, files in os.walk(folder):
+        for file in files:
+            if os.path.realpath(os.path.join(directory, file)) not in wanted:
+                try:
+                    os.remove(os.path.join(directory, file))
+                except OSError:
+                    pass  # it goes with the folder, once the snapshot is written or let go
 
 
 def materialize_in_source(
-    directory: Path, pipeline: str, raw: dict, store: Union[Store, "PendingSnapshot"]
+    directory: Path, pipeline: str, raw: dict, store: Union[Store, "PendingSnapshot"], rows=None,
+    staging: Optional[Path] = None,
 ) -> list[tuple[AssetRef, dict, Optional[str]]]:
     """Write each table or query dataframe out as parquet, into the store: a snapshot being made, at ``_chartbook/tables/<name>.parquet``.
 
     A table in a DuckDB file is what the pipeline made, as much as a parquet
     file is; a snapshot holds files, so the table is written out as one.
     The record's location stays the source's, and its ``content_hash`` is
-    the parquet's. A table in ``:memory:``, one in a warehouse, one the
-    engine cannot read, or one with a column Polars cannot import, is recorded without a hash,
-    with the reason, as an asset that is not built is. The file is read on
+    the parquet's. A table in ``:memory:``, one in a warehouse, or one whose
+    DuckDB file is not there, is recorded without a hash, with the reason,
+    as an asset that is not built is. So is one the engine cannot read, or
+    with a column Polars cannot import, with a reason that is a
+    :class:`NotRead`: a snapshot being made stops on that
+    (:class:`SourceNotRead`), and this goes on to the next. The file is read on
     one thread, and a query that has no ORDER BY of its own is written
     sorted on every column, so that the same rows give the same bytes
     whatever order the engine found them in; a query the author ordered
     keeps that order.
 
+    :param rows: What says a record's rows, given the record and the
+        parquet file written out (:func:`_rows_of`); nothing by default.
+    :param staging: A folder to write the parquet files out in, which the
+        caller removes once the snapshot is written or let go
+        (:func:`_staged`); by default each is removed as soon as it is put.
     :returns: For each such dataframe, in name order: its local reference,
         its record, and why it was not written out, or None.
     """
-    import tempfile
-
     import duckdb
     import polars as pl
 
-    from chartbook.backends import MEMORY_URL, DuckDBBackend, duckdb_path
+    from chartbook.backends import MEMORY_URL, DuckDBBackend, duckdb_path, subselect
     from chartbook.manifest import validate_sources
     from chartbook.resolve import QueryLocation, TableLocation
 
@@ -594,28 +854,29 @@ def materialize_in_source(
             continue  # a key that is not an address has no reference
         ref = local.in_pipeline(pipeline)
         keep = entry.get("keep") is True
+        locked = entry.get("lock") is True
         source = sources.get(entry.get("source"))
         what = f"table {entry['table']}" if entry.get("table") else "query"
         where = f"{what} in source {entry.get('source')!r}"
         if source is None:
-            found.append((local, source_record(ref, pipeline, entry, None, None, keep=keep), f"{where}: no such source"))
+            found.append((local, source_record(ref, pipeline, entry, None, None, keep=keep, locked=locked), f"{where}: no such source"))
             continue
         if source.get("backend") != "duckdb":
             # A warehouse's table is read where it is, by whoever reads it
-            found.append((local, source_record(ref, pipeline, entry, source, None, keep=keep),
+            found.append((local, source_record(ref, pipeline, entry, source, None, keep=keep, locked=locked),
                           f"{where}: a {source.get('backend')} source is read where it is, and a snapshot "
                           f"does not pin it yet"))
             continue
         url = source["_resolved_url"]
         if url == MEMORY_URL:
-            found.append((local, source_record(ref, pipeline, entry, source, None, keep=keep),
+            found.append((local, source_record(ref, pipeline, entry, source, None, keep=keep, locked=locked),
                           f"{where}: only a table in a DuckDB file is written out as parquet"))
             continue
         if not Path(duckdb_path(url, directory)).is_file():
-            found.append((local, source_record(ref, pipeline, entry, source, None, keep=keep),
+            found.append((local, source_record(ref, pipeline, entry, source, None, keep=keep, locked=locked),
                           f"{where}: the DuckDB file is not there"))
             continue
-        with tempfile.TemporaryDirectory() as scratch:
+        with _staged(staging, "tables", store, prefix="chartbook-tables-") as scratch:
             out = Path(scratch) / f"{name}.parquet"
             try:
                 # The file is read on one thread: a parallel aggregate of
@@ -636,15 +897,16 @@ def materialize_in_source(
                     # An unordered query's rows come out in whatever order the
                     # engine found them, and the file's hash must not depend on
                     # that: sorted on every column, the same rows give the same bytes
-                    typed = QueryLocation(entry["source"], "duckdb", url, f"select * from ({entry['query']}) as q order by all")
+                    typed = QueryLocation(entry["source"], "duckdb", url, f"select * from {subselect(entry['query'])} as q order by all")
                 # A table streams; a query the engine must sort is sorted there first
                 backend.scan(typed).sink_parquet(out)
             except (Exception, pl.exceptions.PanicException) as error:  # noqa: BLE001
                 # The engine's own error, whatever it is; and Polars panics,
                 # which are not Exceptions, for a type it cannot import
-                # (an INTERVAL column). One such table must not stop the snapshot
-                found.append((local, source_record(ref, pipeline, entry, source, None, keep=keep),
-                              f"{where}: could not be read: {error}"))
+                # (an INTERVAL column). It is said, with the engine's words, and never a crash: a snapshot
+                # being made stops on it (SourceNotRead), since the file is there and its rows are not had
+                found.append((local, source_record(ref, pipeline, entry, source, None, keep=keep, locked=locked),
+                              NotRead(f"{where}: could not be read: {error}")))
                 continue
             finally:
                 try:
@@ -656,11 +918,41 @@ def materialize_in_source(
                 stored = store.put(out, place=f"{TABLES_DIR}/{name}.parquet", links=("reflink", "copy"))
             else:
                 stored = store.put(out, links=("reflink", "copy"))
-        record = source_record(ref, pipeline, entry, source, stored, keep=keep)
+            record = source_record(ref, pipeline, entry, source, stored, keep=keep, locked=locked)
+            if rows is not None:
+                # While the file is still there: its rows, as any dataframe's
+                record.update(rows(str(local), record, out, entry, None))
         if stored.stored:
             record["stored"] = stored.stored  # where it is kept, which make() takes off the record
         found.append((local, record, None))
     return found
+
+
+def _said_unread(pipeline: str, unread: list) -> str:
+    """What a snapshot that stops on a source it could not read says: each dataframe and the engine's words, then what to do."""
+    import duckdb
+
+    one = len(unread) == 1
+    lines = [
+        f"{pipeline} cannot have a snapshot: {'a dataframe' if one else f'{len(unread)} dataframes'} it declares "
+        f"{'is' if one else 'are'} in a DuckDB file that is there, and could not be read from it."
+    ]
+    for asset_id, reason in unread[:10]:
+        # An engine's message may run to several lines: one line of it here
+        lines.append(f"  {asset_id}: {' '.join(str(reason).split())[:600]}")
+    if len(unread) > 10:
+        lines.append(f"  and {len(unread) - 10} more")
+    lines.append(
+        f"A snapshot holds a table or a query's rows as a file, and would have none for {'it' if one else 'them'}: "
+        f"a pipeline that pins {'it' if one else 'one'} would find nothing to read. Nothing was put in the store."
+    )
+    lines.append(
+        f"The engine's words say why. Where another program has the file open, close it and snapshot again. Where the "
+        f"file was written by another version of DuckDB than this environment's ({duckdb.__version__}), build and "
+        f"snapshot in one environment. Where the table or the query is at fault, put it right, or take the dataframe "
+        f"out of chartbook.toml; then build, commit, and snapshot again."
+    )
+    return "\n".join(lines)
 
 
 def renamed(record: dict, pipeline: str) -> dict:
@@ -681,6 +973,11 @@ def local_name(record: dict) -> str:
     return str(AssetRef(kind=record["ref"]["kind"], name=record["ref"]["name"]))
 
 
+#: How :func:`_git` begins what it says where git itself could not be run (not installed, not on the PATH): nothing
+#: is known of the folder then, and what asked says that, not what git's silence would mean
+_GIT_NOT_RUN = "git could not be run"
+
+
 def _git(directory: Path, *arguments: str, stdin: str = "") -> str:
     """Run git in a directory and return what it printed.
 
@@ -699,26 +996,179 @@ def _git(directory: Path, *arguments: str, stdin: str = "") -> str:
             input=stdin,
         )
     except OSError as error:
-        raise SnapshotError(f"git could not be run: {error}") from None
+        raise SnapshotError(f"{_GIT_NOT_RUN}: {error}") from None
     if result.returncode != 0:
         said = result.stderr.strip() or f"git {arguments[0]} failed"
         raise SnapshotError(said)
     return result.stdout
 
 
+def _its_line(printed: str) -> str:
+    """The one line git printed, without its line end and with every other character of it: a folder's name may end in a space."""
+    return printed[:-1] if printed.endswith("\n") else printed
+
+
+def _name_on_disk(parent: Path, name: str, listings: dict) -> str:
+    """The name the disk has for the entry of a folder that *name* opens.
+
+    The name itself where the folder lists it. Where it does not, the
+    disk took another spelling for one of its entries (another letter
+    case, the other of Unicode's forms, a short name of Windows): the
+    entry that is the same file is the one, and its name is the disk's.
+    Nothing but the folder's listing is looked at, and its entries only
+    for a name the listing does not have. A folder that cannot be listed,
+    or lists no such entry, leaves the name as it came.
+    """
+    key = str(parent)
+    if key not in listings:
+        try:
+            listings[key] = os.listdir(parent)
+        except OSError:
+            listings[key] = None
+    listed = listings[key]
+    if listed is None or name in listed:
+        return name
+    wanted = parent / name
+
+    def folded(text: str) -> str:
+        return unicodedata.normalize("NFC", text).casefold()
+
+    # The likeliest first: the same name in another letter case, or the other of Unicode's forms
+    alike = folded(name)
+    for entry in sorted(listed, key=lambda entry: folded(entry) != alike):
+        try:
+            if os.path.samefile(parent / entry, wanted):
+                return entry
+        except OSError:
+            continue
+    return name
+
+
+def _as_the_disk_names_it(path: Path, listings: dict) -> Path:
+    """An absolute path with each of its parts under the name the disk has for it (:func:`_name_on_disk`).
+
+    A disk that does not tell letter cases apart, or Unicode's two forms,
+    opens ``../RATES`` for a folder it names ``rates``, and
+    ``Path.resolve`` keeps the spelling that was typed (on macOS; Windows
+    gives the disk's). Two spellings of one folder are then two paths,
+    and one is not found under the other.
+
+    :param listings: The folders listed so far, by their path: two paths
+        that share their first parts list those once.
+    """
+    named = Path(path.anchor)
+    for part in path.parts[1:]:
+        named = named / _name_on_disk(named, part, listings)
+    return named
+
+
+def _not_trusted_by_git(directory: Path, said: str) -> Optional[RepositoryNotTrusted]:
+    """What to raise where git refuses to read a repository that is there, because it does not trust it: the sentence, and the command in it; None for any other failure.
+
+    Git reads no repository whose folder is another user's unless it is
+    told to (``safe.directory``), and on Windows a folder on a network
+    share, or on a drive letter mapped to one, is such a folder whoever
+    made it. Git's own words say so: ``fatal: detected dubious ownership
+    in repository at '//server/share/…'``, then the ``git config`` line
+    that adds the exception. That is no folder outside any repository,
+    and the person has one command to run: git's own, with the folder as
+    git writes it there (``%(prefix)///server/share/…`` for a share),
+    quoted for this system's shell. Without that line, the repository git
+    names; without that either, the folder asked of.
+
+    A failure is this one only by git's own sentence, or by its ``git
+    config --global --add safe.directory`` line (which git writes the
+    same in every language, and wrote before it had the sentence). One
+    that merely has ``safe.directory`` in it, as the path of a folder of
+    that name, is another failure. And the repository is named whole: git
+    writes it between apostrophes, and a path may have one of its own, so
+    it is taken from the command line, where git quotes it for a shell.
+
+    :param said: What git said as it failed.
+    """
+    command = re.search(r"git config --global --add safe\.directory[ \t]+(\S.*)", said)
+    if "detected dubious ownership" not in said and not command:
+        return None
+    import shlex
+
+    from chartbook.missing import NOT_TEXT, _quoted  # which imports this module
+
+    folder = None
+    if command:
+        try:
+            (folder,) = shlex.split(command.group(1).strip())  # as git quotes it, for a POSIX shell
+        except ValueError:
+            folder = None
+    found = re.search(r"detected dubious ownership in repository at '(.+)'[ \t]*$", said, re.MULTILINE)
+    if folder is not None:
+        # A share's is written for git's own reading there: `%(prefix)/` and then the path
+        repository = folder[len("%(prefix)/"):] if folder.startswith("%(prefix)/") else folder
+    else:
+        repository = found.group(1) if found else str(directory)
+        folder = repository
+    # The word is handed to git, which is a program and no batch file: the `%` git begins a share's with is
+    # text in every shell there, and the command in double quotes makes git trust the folder, by its server
+    # and through a connected letter (typed on Windows 11, 2026-11-20, in cmd.exe, Windows PowerShell and Git
+    # Bash; git's own line, in single quotes, is two words in cmd.exe). Where the folder's own name holds what
+    # a shell would read (a `%NAME%`, a backtick), no command of ours is given: git prints its own in that
+    # folder, which PowerShell and Git Bash take as it is
+    if _quoted(folder, batch=False) == NOT_TEXT:
+        command = ""
+        to_run = (
+            "run the `git config --global --add safe.directory` command that `git status` prints in that folder "
+            "(in PowerShell or Git Bash: `cmd.exe` does not read its quotes)"
+        )
+    else:
+        command = f"git config --global --add safe.directory {_quoted(folder, batch=False)}"
+        to_run = f"run `{command}`"
+    return RepositoryNotTrusted(
+        f"git does not trust the repository that {directory} is in ({repository}): another user owns it, or it "
+        f"is on a network share, and git reads no such repository until it is told to. To have git trust it, "
+        f"{to_run}, and then this again",
+        command,
+    )
+
+
 def code_of(directory: Union[str, Path]) -> Code:
     """Say where a pipeline's folder is in git, and at which commit.
 
-    :raises SnapshotError: If there is no such folder, it is not in a git
-        repository, or the repository has no commit yet.
+    The folder is placed in its repository by the name the disk has for
+    each part of its path, and so is the top git gives
+    (:func:`_as_the_disk_names_it`): however the folder was spelled to get
+    here, it is one place in its repository, the one a reader of the
+    folder under its own name finds. Git's own word for the place
+    (``--show-prefix``) is not asked: it writes a name in Unicode's
+    composed form whichever the disk has.
+
+    Each message says what is known, and no more. Git that could not be
+    run says nothing of the folder. A folder that is not under the top git
+    gives is said to be so; that the repository's ``core.worktree`` names
+    another folder is said only where git says it is set, since a folder
+    typed in another letter case under a parent that may not be listed
+    ends there too.
+
+    :raises RepositoryNotTrusted: If git does not trust the repository the
+        folder is in (another user's, or on a network share): the message
+        has the command that makes git trust it. A ``SnapshotError``
+        with a class of its own.
+    :raises NotInARepository: If the folder is not in a git repository.
+        A ``SnapshotError`` with a class of its own too.
+    :raises SnapshotError: If there is no such folder, git could not be
+        run, the repository has no commit yet, or git gives a top the
+        folder is not under.
     """
     directory = Path(directory).resolve()
     if not directory.is_dir():
         raise SnapshotError(f"there is no folder at {directory}")
     try:
-        top = Path(_git(directory, "rev-parse", "--show-toplevel").strip()).resolve()
-    except SnapshotError:
-        raise SnapshotError(
+        top = Path(_its_line(_git(directory, "rev-parse", "--show-toplevel"))).resolve()
+    except SnapshotError as error:
+        if str(error).startswith(_GIT_NOT_RUN):
+            raise  # not installed, or not on the PATH: that is what is known, and it is said
+        not_trusted = _not_trusted_by_git(directory, str(error))
+        if not_trusted is not None:
+            raise not_trusted from None
+        raise NotInARepository(
             f"{directory} is not in a git repository. A snapshot is labelled "
             f"with the commit it was built from, so only a pipeline that is in "
             f"git has any"
@@ -727,20 +1177,48 @@ def code_of(directory: Union[str, Path]) -> Code:
         commit = _git(directory, "rev-parse", "--verify", "--quiet", "HEAD^{commit}").strip()
     except SnapshotError:
         raise SnapshotError(f"the repository at {top} has no commit yet") from None
-    subdirectory = directory.relative_to(top).as_posix()
+    listings: dict = {}
+    top = _as_the_disk_names_it(top, listings)
+    directory = _as_the_disk_names_it(directory, listings)
+    try:
+        subdirectory = directory.relative_to(top).as_posix()
+    except ValueError:
+        try:
+            elsewhere = _its_line(_git(directory, "config", "--get", "core.worktree"))
+        except SnapshotError:
+            elsewhere = ""  # not set: git ends 1, and says nothing
+        if elsewhere:
+            raise SnapshotError(
+                f"{directory} is not under {top}, which is where git says the files of its repository are: the "
+                f"repository's core.worktree names another folder than its own. A snapshot records where a "
+                f"pipeline is in its repository, so it is made of a folder under that one"
+            ) from None
+        raise SnapshotError(
+            f"{directory} is not under {top}, which is the top of its repository as git gives it, so where the "
+            f"folder is in its repository cannot be told"
+        ) from None
     return Code(top, commit, "" if subdirectory == "." else subdirectory)
 
 
-def uncommitted(directory: Union[str, Path], ignoring: tuple = ()) -> list[str]:
+def uncommitted(directory: Union[str, Path], ignoring: tuple = (), only: str = ".") -> list[str]:
     """What in a pipeline's folder is not committed, as ``git status`` lists it.
 
     A changed file, a staged one, and a new file that git does not ignore
     all count. What git ignores does not, which is how built data stays
     out of it. Only the pipeline's own folder is looked at, so other work
-    in the same repository does not hold a snapshot up.
+    in the same repository does not hold a snapshot up. What ``chartbook
+    restore`` is still writing, or left when it was killed, is no change,
+    whatever ``.gitignore`` says of it (:func:`chartbook.hashing.is_arriving`):
+    a ``.gitignore`` that names files (``*.bin``) and not their folder
+    does not name it.
 
     :param ignoring: File names that do not count, wherever they are. The
         lockfile that ``chartbook run`` writes before a build is one.
+    :param only: A path in the pipeline's folder to ask of alone, as git
+        takes one; the whole folder by default. Git finds the file however
+        the folder was spelled to get here (another letter case, another
+        of Unicode's forms), and its lines are spelled as the whole
+        folder's are.
     :returns: One line for each, as ``git status --porcelain`` prints it,
         with paths from the top of the repository.
     """
@@ -749,7 +1227,7 @@ def uncommitted(directory: Union[str, Path], ignoring: tuple = ()) -> list[str]:
     # a record of its own, which follows.
     listing = _git(
         Path(directory).resolve(),
-        "status", "--porcelain", "-z", "--untracked-files=all", "--", ".",
+        "status", "--porcelain", "-z", "--untracked-files=all", "--", only,
     )
     records = listing.split("\0")
     found = []
@@ -765,8 +1243,31 @@ def uncommitted(directory: Union[str, Path], ignoring: tuple = ()) -> list[str]:
             index += 1
         if os.path.basename(path.split(" -> ")[-1]) in ignoring:
             continue
+        if status == "??" and hashing.under_arriving(path):
+            continue
         found.append(f"{status} {path}")
     return found
+
+
+def ignored_by_git(path: Union[str, Path]) -> Optional[bool]:
+    """Whether git ignores a file: True for one in a repository whose rules leave it out, and that it does not track; False for one it tracks, or would.
+
+    None where that cannot be told: no repository there, no git, or a git
+    that does not answer in a moment. A caller that acts on either answer
+    asks for it by name (``is True``, ``is False``).
+    """
+    path = Path(path)
+    try:
+        result = subprocess.run(
+            ["git", "-C", str(path.parent), "check-ignore", "--quiet", "--", path.name],
+            capture_output=True,
+            env={**_git_environment(), "GIT_OPTIONAL_LOCKS": "0"},
+            timeout=5,
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    # 0: ignored. 1: not ignored. Anything else is git saying it cannot tell (128: no repository)
+    return {0: True, 1: False}.get(result.returncode)
 
 
 def record_name(subdirectory: str) -> str:
@@ -784,14 +1285,86 @@ def record_name(subdirectory: str) -> str:
     return name
 
 
+#: How many files the snapshots remembered may list in all. A snapshot read holds an entry for every file its
+#: record lists, and records differ by four orders of magnitude (one real record lists 127,676 files and
+#: another 9), so what a process holds goes by the files listed and not by the number of records: about 140
+#: megabytes at this bound, by a measure of 188 MB for 400,000. A process that reads every record of a store
+#: (a catalog built, a ``store gc`` planned) holds no more than that until it ends, and a pipeline's whole
+#: history stays remembered through one command, where it comes to less. Two records of the largest table
+#: known (127,676 files each) are remembered together: the one before and the one being made are the two a
+#: snapshot reads again and again.
+READ_KEPT_FILES = 300_000
+
+#: The snapshots read and remembered, the least recently read first, each by its record's file with the time
+#: and size the file had then and the number of files it lists: a record is never rewritten, so one read is
+#: enough while it is remembered. Together they list :data:`READ_KEPT_FILES` at most, but for one that lists
+#: more alone. A record that is removed is forgotten (:func:`forget`).
+_read_snapshots: collections.OrderedDict = collections.OrderedDict()
+
+
 def read(path: Union[str, Path]) -> Snapshot:
-    """Read one snapshot record.
+    """Read one snapshot record; one that is remembered is not read again while its file is unchanged.
+
+    A record lists every file of its snapshot, and one command asks for
+    the same record many times over (each snapshot of the pipeline's
+    history, each time the history is asked for): it is opened and parsed
+    the first time, and the snapshot read then is handed out again for as
+    long as the file has the time and the size it had. A record that
+    cannot be read is not remembered: a sync may yet bring the rest of it.
+
+    **What is remembered is bounded by what the records hold,** not by
+    how many there are: the snapshots remembered list
+    :data:`READ_KEPT_FILES` files at most in all (:func:`_how_many_listed`),
+    and the least recently read goes first. One record that lists more
+    than that is remembered alone, since it is the one being read again
+    and again; the next record read puts it out.
+
+    What is handed out is the one snapshot, to every caller: its records
+    are not to be changed in place.
 
     :raises SnapshotError: If the file is not a record this version reads.
     """
-    from chartbook.store import _any_length, unreadable_detail
+    from chartbook.store import _record_stamp
 
     path = Path(path)
+    key = str(path)
+    stamp = _record_stamp(path)  # taken before the file is opened: one that changes meanwhile is read again next time
+    known = _read_snapshots.get(key)
+    if known is not None and stamp is not None and known[0] == stamp:
+        _read_snapshots.move_to_end(key)
+        return known[1]
+    _read_snapshots.pop(key, None)  # gone, or no longer the file that was read
+    taken = _read(path)
+    if stamp is not None:
+        _read_snapshots[key] = (stamp, taken, _how_many_listed(taken))
+        # Counted afresh each time one is read from the disk, which costs far more: nothing else keeps the sum
+        listed = sum(files for _, _, files in _read_snapshots.values())
+        while listed > READ_KEPT_FILES and len(_read_snapshots) > 1:
+            listed -= _read_snapshots.popitem(last=False)[1][2]
+    return taken
+
+
+def _how_many_listed(taken: Snapshot) -> int:
+    """How many files a snapshot's record says the store keeps for it: those of each asset, of its index and of its documents; one, for a record that lists none.
+
+    What a snapshot read holds in memory goes by this: an entry for each
+    file, with its path, its hash, its size and where it is kept.
+    """
+    stored = taken.stored if isinstance(taken.stored, dict) else {}
+    records = stored.get("records")
+    held = [*(records.values() if isinstance(records, dict) else ()), stored.get("index"), stored.get("documents")]
+    return max(1, sum(len(one["files"]) for one in held if isinstance(one, dict) and isinstance(one.get("files"), list)))
+
+
+def forget(path: Union[str, Path]) -> None:
+    """Forget what was read of one record (:func:`read`): its store has removed it."""
+    _read_snapshots.pop(str(Path(path)), None)
+
+
+def _read(path: Path) -> Snapshot:
+    """Open one snapshot record and read it (:func:`read`)."""
+    from chartbook.store import _any_length, unreadable_detail
+
     try:
         # In the form Windows takes whatever its length: a record another machine wrote may be past this one's limit
         with open(_any_length(path), encoding="utf-8") as f:
@@ -809,7 +1382,7 @@ def read(path: Union[str, Path]) -> Snapshot:
         if document.get("schema") not in READS:
             raise ValueError(
                 f"its schema is {document.get('schema')!r}, and this version of "
-                f"ChartBook reads {SCHEMA!r}"
+                f"ChartBook reads {SCHEMA!r}{later_form_said(document.get('schema'), SCHEMA)}"
             )
         code = document["code"]
         # A record may come from a store anyone on a team writes; what names
@@ -952,6 +1525,84 @@ def by_repository(snapshots: list) -> list[list]:
     return groups + ([unnamed] if unnamed else [])
 
 
+def claiming(snapshots: list) -> list[dict]:
+    """Each repository that snapshots of one pipeline ID were made in, with the line that says which it is.
+
+    For a message that asks which of them an ID means: a catalog's
+    ``[pipelines."<id>"]`` table and a ``[dependencies]`` entry take the
+    same line. A repository with an address is named by it
+    (``repository = "https://…"``). One with no remote has only its first
+    commit to tell it from another, so it is named by that
+    (``first_commit = "<the commit, in full>"``): an amended first commit,
+    a new ``git init``, or two unrelated folders of one name each make
+    such a second repository.
+
+    :returns: By newest snapshot, newest first, each
+        ``{"line", "repository", "first_commit", "count", "newest"}``;
+        snapshots that name no repository are in none.
+    """
+    listed = []
+    for group in repository_groups(snapshots)[0]:
+        newest = max(group, key=lambda taken: taken.made_at)
+        with_address = sorted((t for t in group if repository_key(t.repository)), key=lambda t: t.made_at)
+        address = with_address[-1].repository if with_address else ""
+        first = newest.first_commit or next((t.first_commit for t in group if t.first_commit), "")
+        listed.append({
+            "line": f'repository = "{address}"' if address else f'first_commit = "{first}"',
+            "repository": address, "first_commit": first, "count": len(group), "newest": newest,
+            # Every address and first commit its snapshots name: what a catalog's line is held against
+            "keys": set().union(*(identity_keys(taken) for taken in group)),
+        })
+    return sorted(listed, key=lambda one: one["newest"].made_at, reverse=True)
+
+
+def repositories_under(taken: "Snapshot", store: Store, records: Optional[list] = None) -> list[dict]:
+    """The repositories a pipeline's snapshots in a store were made in, with the one just made: :func:`claiming` of them.
+
+    For ``chartbook snapshot`` to say when a second repository begins
+    under an ID. A store may be a folder a sync service keeps, where each
+    question to the disk is slow, and a snapshot is made to ask little of
+    it. So nothing is read again: *records* are what the store read of
+    this pipeline's records as the snapshot was made (:func:`to_be_kept`
+    lists them to decide how it is kept), each of which says which
+    repository it is of (:attr:`chartbook.store.KeptRecord.repository`).
+    Where none were listed (``--complete``), the store is asked for this
+    one pipeline's records, and no other's. A store of another kind than
+    a folder is not asked.
+
+    Of the one store the snapshot is written to, where the second
+    repository begins: another store of the catalog is not asked, here or
+    of this. ``chartbook ls`` and a catalog's build read them all, and say
+    the same of an ID that two repositories claim in any of them.
+    """
+    from types import SimpleNamespace
+
+    from chartbook.store import pipeline_folder
+
+    if records is None:
+        listed, folder = getattr(store, "records_in", None), getattr(store, "pipelines_path", None)
+        try:
+            records = listed(folder() / pipeline_folder(taken.pipeline)) if listed is not None and folder is not None else []
+        except (StoreError, OSError, ValueError):
+            records = []
+    seen = {(taken.commit, taken.made_at): taken}
+    for record in records:
+        if record.readable and record.pipeline == taken.pipeline and record.made_by == "snapshot":
+            seen.setdefault((record.commit, record.made_at), SimpleNamespace(
+                pipeline=record.pipeline, commit=record.commit, made_at=record.made_at,
+                repository=web_link(record.repository), first_commit=_first_commit_in(record.first_commit),
+            ))
+    return claiming(list(seen.values()))
+
+
+def said_of_claiming(one: dict) -> str:
+    """One repository of :func:`claiming` in a few words: how many snapshots, the newest, and that it has no remote where it has none."""
+    newest = one["newest"]
+    count = "1 snapshot" if one["count"] == 1 else f"{one['count']} snapshots, the newest"
+    remote = "" if one["repository"] else "a repository with no remote: "
+    return f"{remote}{count} of {newest.commit[:7]}, made {newest.made_at[:10]} {newest.made_at[11:16]} UTC"
+
+
 def find(store: Store, commit: str, subdirectory: str = "") -> list[Snapshot]:
     """The snapshots of one pipeline at one commit, newest first.
 
@@ -961,7 +1612,7 @@ def find(store: Store, commit: str, subdirectory: str = "") -> list[Snapshot]:
     :raises SnapshotError: If one of them cannot be read.
     """
     found = [read(file) for file in store.snapshot_files(commit, record_name(subdirectory))]
-    return sorted(found, key=lambda s: (s.made_at, _count(s.path)), reverse=True)
+    return sorted(found, key=lambda s: (s.made_at, _count(s.path, s.made_at)), reverse=True)
 
 
 def newest_for(
@@ -1026,7 +1677,7 @@ def history(directory: Union[str, Path], store: Optional[Store] = None) -> list[
         line.split()[0] for line in answers.splitlines() if line.endswith(" commit")
     }
     found = [taken for commit in ours for taken in find(store, commit, code.subdirectory)]
-    return sorted(found, key=lambda taken: (taken.made_at, _count(taken.path)))
+    return sorted(found, key=lambda taken: (taken.made_at, _count(taken.path, taken.made_at)))
 
 
 def versions_of(
@@ -1088,7 +1739,7 @@ def all_snapshots(store: Store) -> list[Snapshot]:
         removed from a store that cannot say what it is keeping.
     """
     found = [read(file) for file in store.all_snapshot_files()]
-    return sorted(found, key=lambda taken: (taken.made_at, _count(taken.path)))
+    return sorted(found, key=lambda taken: (taken.made_at, _count(taken.path, taken.made_at)))
 
 
 def is_at(path: Union[str, Path], commit: str) -> bool:
@@ -1115,7 +1766,7 @@ def readable_snapshots(store: Store) -> tuple[list[Snapshot], list[tuple[Path, s
             found.append(read(file))
         except SnapshotError as error:
             unreadable.append((Path(file), str(error)))
-    found.sort(key=lambda taken: (taken.made_at, _count(taken.path)))
+    found.sort(key=lambda taken: (taken.made_at, _count(taken.path, taken.made_at)))
     return found, unreadable
 
 
@@ -1151,7 +1802,7 @@ def training_inputs(directory: Path, raw: dict, assets: dict) -> dict[str, dict[
     A local dataframe's hash is the one this snapshot records for it; another
     pipeline's is the one the folder's lockfile pins, under the ID the
     lockfile uses (the dependency's key). An input that is not built, not
-    pinned, or not a reference that parses is left out; ``chartbook check``
+    pinned, or not a reference that parses is left out; ``chartbook run --check``
     reports those.
 
     :returns: By the model's reference, ``{input_id: content_hash}``.
@@ -1214,7 +1865,7 @@ def labels_of(raw: dict) -> dict[str, dict[str, str]]:
             continue
         for label, version in aliases.items():
             # Only a label a reference can carry, and one that does not read
-            # as a version; `chartbook check` refuses the rest, and a snapshot
+            # as a version; `chartbook run --check` refuses the rest, and a snapshot
             # must not hand a dependant a name its lockfile cannot hold
             if not LABEL_PATTERN.match(label) or _HEX_START.match(label):
                 continue
@@ -1233,13 +1884,32 @@ def keeps_of(raw: dict) -> set[str]:
 
     :returns: ``{"embeddings", "model/forecaster"}``.
     """
+    return _marked(raw, "keep")
+
+
+def locks_of(raw: dict) -> set[str]:
+    """The assets a manifest marks ``lock = true``, by their reference within the pipeline.
+
+    A pipeline that depends on this one pins such an asset in its lockfile
+    whatever its kind (:func:`chartbook.lock.in_lockfile`): a chart, a
+    notebook, a note or a plain file is otherwise left out, since every
+    build draws it anew (``docs_src/design/pins-and-rebuilds.md``). Only
+    ``true`` counts; the manifest loader refuses any other value.
+
+    :returns: ``{"file/parameters"}``.
+    """
+    return _marked(raw, "lock")
+
+
+def _marked(raw: dict, key: str) -> set[str]:
+    """The assets whose entry in a manifest says ``<key> = true``, by their reference within the pipeline."""
     marked: set[str] = set()
     for kind in RESOLVABLE_KINDS:
         entries = raw.get(KIND_TABLES[kind])
         if not isinstance(entries, dict):
             continue
         for name, entry in entries.items():
-            if isinstance(entry, dict) and entry.get("keep") is True:
+            if isinstance(entry, dict) and entry.get(key) is True:
                 try:
                     marked.add(str(AssetRef(kind=kind, name=name)))
                 except ValueError:
@@ -1249,8 +1919,8 @@ def keeps_of(raw: dict) -> set[str]:
 
 #: What a label may be called: what a reference carries after ``@``, and
 #: not something that reads as the start of a version's hash.
-LABEL_PATTERN = re.compile(r"^[A-Za-z0-9._-]+$")
-_HEX_START = re.compile(r"^[0-9a-f]{4,64}$")  # as `validate_aliases` reads "looks like a version"
+LABEL_PATTERN = re.compile(r"^[A-Za-z0-9._-]+\Z")
+_HEX_START = re.compile(r"^[0-9a-f]{4,64}\Z")  # as `validate_aliases` reads "looks like a version"
 
 
 def labels_skipped(raw: dict) -> list[tuple[str, str]]:
@@ -1302,7 +1972,7 @@ def label_records(
     with the content hash of the version the label names, so that a
     pipeline that depends on this one gets the labelled version through
     its lockfile and the store, as it gets anything else, and a build
-    stays repeatable until ``chartbook update`` moves the label.
+    stays repeatable until ``chartbook pin --update`` moves the label.
 
     :param newest: The snapshot being pinned from, whose ``labels`` say
         what the owner's manifest said when it was made.
@@ -1343,7 +2013,7 @@ def label_records(
                 why = f"no snapshot of {where} in the store names such a version"
             elif len(named) > 1:
                 why = f"{len(named)} versions share that start"
-            elif not store.has(named[0][0]):
+            elif not store.has(named[0][0], newest.pipeline):
                 why = "a snapshot names it, and its bytes are not in the store"
             else:
                 why = ""
@@ -1473,6 +2143,32 @@ def _made_at(taken: Snapshot) -> datetime:
 FUTURE_SLACK_SECONDS = 600
 
 
+def builds_at(found: list, pipeline: Optional[str], commit: str, named: Optional[str] = None, now: Optional[datetime] = None) -> list:
+    """The snapshots that hold a dependency as it was pinned at one commit, for what its lockfile does not: the one its entry names first, then the others of that pipeline at that commit, newest first.
+
+    One definition, for a read of an asset the lockfile does not hold, for
+    the checks that say whether such a read will work, and for ``store
+    gc``, which keeps them.
+
+    :param found: The store's snapshots that owners made
+        (:func:`readable_snapshots`): one a pin made from a clone is no
+        build of the pipeline's owner.
+    :param pipeline: The pipeline the pins came from, by its own ID. With
+        none, nothing is taken: another pipeline's snapshot of the same
+        commit (a repository of several) is not this one's.
+    :param named: When the snapshot the entry names was made. That one is
+        the pin itself, and is taken whatever its date; any other dated
+        after now is not, so that a record written to win is never the
+        newest.
+    """
+    if not isinstance(pipeline, str) or not pipeline or not isinstance(commit, str) or not commit:
+        return []
+    at = [taken for taken in found if taken.commit == commit and taken.pipeline == pipeline]
+    exact = [taken for taken in at if isinstance(named, str) and taken.same_moment(commit, named)]
+    others = [taken for taken in at if not any(taken is one for one in exact) and not made_in_the_future(taken, now)]
+    return exact + sorted(others, key=lambda taken: (taken.made_at, _count(taken.path, taken.made_at)), reverse=True)
+
+
 def made_in_the_future(taken: Snapshot, now: Optional[datetime] = None) -> bool:
     """Whether a snapshot says it was made later than now: a clock far ahead, or a record written to win.
 
@@ -1576,8 +2272,12 @@ def plan_removals(
        cost and not a name (``docs_src/design/keep.md``); each is in
        :attr:`SnapshotPlan.kept_versions`;
     5. it was made in the last *keep_days* days, or is dated after now by
-       less than that, as a snapshot made on a machine whose clock is ahead
-       is; one dated further ahead is removed if nothing pins it;
+       less than :data:`KEEP_DAYS` days, whatever *keep_days* is, as a
+       snapshot made on a machine whose clock is ahead is; one dated
+       further ahead is removed if nothing pins it. So a snapshot made a
+       moment ago on a machine whose clock is ahead, the newest or the
+       only holder of a version of an asset marked ``keep = true``, is
+       kept under ``--keep-days 0`` too;
     6. with *keep_lineage*: a snapshot kept for any of these reasons was
        made from it, or from a label pointing into it, and so on up, so
        that a kept snapshot's lineage stays whole (:func:`_keep_lineage`).
@@ -1644,19 +2344,32 @@ def plan_removals(
     # A note that names no snapshots (from before notes recorded them) keeps,
     # of the snapshots holding each object it names, the newest: an object
     # that never changes would otherwise keep every snapshot there is
-    every = sorted((taken for group, _, _, _, _ in planned for taken in group), key=lambda t: (t.made_at, _count(t.path)))
+    every = sorted((taken for group, _, _, _, _ in planned for taken in group), key=lambda t: (t.made_at, _count(t.path, t.made_at)))
 
     def newest_holding(hashes: set) -> set:
+        # In each pipeline: a note names bytes and not whose they are, and a read of a pipeline's asset
+        # is handed that pipeline's own newest holder, never another pipeline's copy of the same bytes
         holder: dict = {}
         for taken in every:
             for content_hash in taken.hashes() & hashes:
-                holder[content_hash] = taken
+                holder[(taken.pipeline, content_hash)] = taken
         return {id(taken) for taken in holder.values()}
 
     by_missing = newest_holding(set(hashes_of_missing))
     by_elsewhere = newest_holding(set(hashes_elsewhere))
     by_noted = newest_holding(set(hashes_noted))
     noted = noted or {}
+    # A lockfile may name a snapshot this store does not have: its author's,
+    # where each person builds the other pipeline themselves. What is read
+    # of it is then read from the snapshots here of that commit: the newest
+    # that holds what is asked for, which need not be the newest of them
+    # (builds_at). They stand in, each of them, and are kept as the named one would be
+    here = {(taken.commit, taken.made_at) for taken in every}
+    # Stand-ins are for a live lockfile's pins only: a note (including one
+    # of a branch or tag that is not checked out) holds the snapshot it
+    # names and no other of its commit
+    absent = {commit for commit, made_at in set(pinned) if (commit, made_at) not in here}
+    by_standing = {id(taken) for taken in every if taken.commit in absent and not made_in_the_future(taken, now)}
     by_label = _holding_labelled(every, labelled or {})
     # An asset marked `keep = true` keeps every version of its bytes: for
     # each, the newest snapshot of the pipeline holding it, as a label keeps
@@ -1667,9 +2380,14 @@ def plan_removals(
         if not marks:
             continue
         holders: dict[tuple[str, str], Snapshot] = {}
-        # Not one dated after now: a record written to win would otherwise be
-        # the holder for ever, and the genuine holder let go
-        for taken in sorted((t for t in group if not made_in_the_future(t, now)), key=lambda t: (t.made_at, _count(t.path))):
+        # Not one dated after now where another holds the version: a record
+        # written to win would otherwise be the holder for ever, and the
+        # genuine holder let go. One dated a little ahead (a clock ahead,
+        # within KEEP_DAYS) that alone holds a version is its holder, and on
+        # the bill; one further ahead is taken as made by no one
+        ordered = sorted(group, key=lambda t: (t.made_at, _count(t.path, t.made_at)))
+        ahead = [t for t in ordered if made_in_the_future(t, now) and _ahead(t, now) <= KEEP_DAYS * 86400]
+        for taken in ahead + [t for t in ordered if not made_in_the_future(t, now)]:
             for name in marks:
                 content_hash = (taken.assets.get(name) or {}).get("content_hash")
                 if content_hash:
@@ -1686,6 +2404,8 @@ def plan_removals(
                 why = noted[(taken.commit, taken.made_at)]
             elif id(taken) in by_label:
                 why = by_label[id(taken)]
+            elif id(taken) in by_standing:
+                why = "a lockfile pins a snapshot of its commit that this store does not have, and it stands in"
             elif id(taken) in by_missing:
                 why = "a lockfile that cannot be found named what it holds"
             elif id(taken) in by_elsewhere:
@@ -1705,14 +2425,15 @@ def plan_removals(
                 for start in starts
             ):
                 why = "a label points at a version in it"
-            elif made_in_the_future(taken, now) and _ahead(taken, now) > keep_days * 86400:
+            elif made_in_the_future(taken, now) and _ahead(taken, now) > KEEP_DAYS * 86400:
                 plan.remove.append(
-                    (taken, f"nothing pins it, and it is dated more than {keep_days:g} days after now, so it is not taken as made")
+                    (taken, f"nothing pins it, and it is dated more than {KEEP_DAYS:g} days after now, so it is not taken as made")
                 )
                 continue
             elif made_in_the_future(taken, now):
-                # A clock behind this one's: kept as a new snapshot is
-                why = f"it is dated after now, by less than {keep_days:g} days"
+                # A clock behind the one that made it: kept as a new snapshot is, for a window of its own, since a
+                # --keep-days shorter than two clocks differ would remove what was made a moment ago
+                why = f"it is dated after now, by less than {KEEP_DAYS:g} days"
             elif (now - _made_at(taken)).total_seconds() < keep_days * 86400:
                 why = f"it was made in the last {keep_days:g} days"
             else:
@@ -1751,13 +2472,14 @@ def _holding_labelled(every: list, labelled: dict) -> dict[int, str]:
         at_moment.setdefault((taken.commit, taken.made_at), set()).add((taken.pipeline, taken.subdirectory))
     for (commit, made_at, name, content_hash), why in sorted(labelled.items()):
         of_pipeline = at_moment.get((commit, made_at))
-        holder = None
+        # The newest holder in each pipeline it may be of: a read is handed that pipeline's own, never another's
+        holders: dict = {}
         for taken in every:
             if of_pipeline and (taken.pipeline, taken.subdirectory) not in of_pipeline:
                 continue
             if taken.content().get(name) == content_hash:
-                holder = taken
-        if holder is not None:
+                holders[(taken.pipeline, taken.subdirectory)] = taken
+        for holder in holders.values():
             kept.setdefault(id(holder), why)
     return kept
 
@@ -1864,7 +2586,9 @@ def _keep_lineage(plan: SnapshotPlan, groups: dict) -> None:
         for entry in taken.inputs if isinstance(taken.inputs, list) else []:
             location = entry.get("location") if isinstance(entry, dict) else None
             if isinstance(location, dict) and isinstance(location.get("commit"), str) and isinstance(entry.get("snapshot"), str):
-                for upstream in by_moment.get((location["commit"], entry["snapshot"]), []):
+                # The snapshot its pin named, and the build of yours that stood in for it where that was not here
+                stood = entry.get("stood_in") if isinstance(entry.get("stood_in"), str) else None
+                for upstream in by_moment.get((location["commit"], entry["snapshot"]), []) + by_moment.get((location["commit"], stood), []):
                     rescued.append((upstream, "a snapshot that is kept was made from it"))
                     # What was pinned from it held its labels' versions too
                     for holder in holding_labelled(upstream):
@@ -1887,19 +2611,24 @@ def remove(store: Store, taken: Snapshot) -> bool:
     return store.remove_snapshot(taken.path)
 
 
-def _count(path: Path) -> int:
+def _count(path: Path, made_at: Optional[str] = None) -> int:
     """Which of the snapshots made at one instant a file is: 1, unless numbered.
 
     A store names a snapshot's folder by the second, and gives a second
     snapshot of the same second the next one's name: its folder's name
     orders them.
+
+    :param made_at: When the snapshot was made, as its record says, where
+        whoever asks has the snapshot in hand: the record is then not
+        opened for it. It lists every file of the snapshot, and this is
+        asked of each snapshot each time some are put in order.
     """
     if path.name == "snapshot.json":
         from chartbook.store import is_snapshot_folder
 
         folder = path.parent.parent.name
         try:
-            made = json.loads(path.read_text(encoding="utf-8")).get("made_at", "")
+            made = made_at if made_at is not None else json.loads(path.read_text(encoding="utf-8")).get("made_at", "")
             later = datetime.strptime(folder[:18], "%Y-%m-%dT%H%M%SZ") - datetime.strptime(made[:19], "%Y-%m-%dT%H:%M:%S")
         except (OSError, ValueError, AttributeError, TypeError):
             return 1
@@ -1931,7 +2660,7 @@ def lineage_gaps(directory: Union[str, Path], store: Optional[Store] = None) -> 
 
     A snapshot records what its pipeline was pinned to (``inputs``: each
     dependency's commit and the hash over its pins), and the assets it holds
-    were made from those bytes. So first the check ``chartbook pin --frozen``
+    were made from those bytes. So first the check ``chartbook pin --check``
     makes (:func:`chartbook.lock.verify`): a lockfile, every dependency in
     it, pinned from where the manifest says, its bytes in the store. Then,
     for a ``path`` dependency something was pinned from: that its pin names
@@ -1940,7 +2669,10 @@ def lineage_gaps(directory: Union[str, Path], store: Optional[Store] = None) -> 
     that each label pinned names a version some snapshot of the pipeline
     holds; so that a lockfile changed by hand, or brought from another
     store, is caught. (A ``git`` dependency is pinned from its clone, not a
-    snapshot, and its hashes are checked only to be in the store.)
+    snapshot, and its hashes are checked only to be in the store.) Where
+    the store does not have the snapshot a pin names, one of yours of that
+    commit that holds every pin of it stands in, by the same bytes or by
+    the same rows (:mod:`chartbook.standins`): what was read was read from it.
 
     Nothing that could not have been read is a gap: an asset the other
     pipeline had not built when it was pinned, and a dependency of which
@@ -1948,22 +2680,48 @@ def lineage_gaps(directory: Union[str, Path], store: Optional[Store] = None) -> 
     that do not go through the lockfile (a load through a catalog, a model
     version named by its hash) are not seen here.
 
+    Where the store has the snapshot a pin names, what the lockfile
+    records of each dataframe's rows must be what that snapshot records:
+    a build of someone else's is told to hold the pinned rows by them, so
+    a lockfile whose rows were changed by hand, or merged from two, would
+    pass here and fail for everyone who builds the other pipeline.
+
     :raises LockError: If the lockfile is there and cannot be read.
     :raises ValueError: If the manifest's ``[dependencies]`` is malformed.
     """
-    from chartbook.lock import LOCK_FILE, read_lock, verify
+    return _lineage_of_pins(directory, store)[0]
+
+
+def _lineage_of_pins(directory: Union[str, Path], store: Optional[Store] = None) -> tuple[list[str], dict]:
+    """The gaps in a pipeline's lineage (:func:`lineage_gaps`); and, for each dependency whose pinned snapshot the store does not have, the snapshot of yours that stands in for it, by the dependency's key."""
+    from chartbook import rowhash, standins
+    from chartbook.lock import LOCK_FILE, _read_pipeline, names_a_snapshot, pinned_pipeline, read_lock, verify
 
     directory = Path(directory)
     store = store if store is not None else default_store()
     checked = verify(directory, store)
     locked = read_lock(directory / LOCK_FILE)
-    gaps = [
-        f"{problem.asset or problem.dependency or LOCK_FILE}: {problem.message}"
-        for problem in checked.problems
-        if problem.kind not in ("not_built", "nothing_pinned")
-    ]
+    gaps, said, stood_in = [], set(), {}
+    for problem in checked.problems:
+        if problem.kind in ("not_built", "nothing_pinned"):
+            continue
+        once = checked.not_in_store.get(problem.dependency) if problem.kind == "not_in_store" else None
+        if once:
+            # Pins the store does not have, with no build of yours to stand in: one gap for the dependency
+            if problem.dependency not in said:
+                said.add(problem.dependency)
+                gaps.append(f"{problem.dependency}: " + ". ".join(line.strip().rstrip(".") for line in once) + ".")
+            continue
+        if problem.kind == "differs":
+            said.add(problem.dependency)  # a build of yours that does not match the pin: said here, whole
+        gaps.append(
+            f"{problem.asset or problem.dependency or LOCK_FILE}: "
+            + "; ".join(line.strip() for line in problem.message.splitlines())
+        )
     if locked is None:
-        return gaps
+        return gaps, stood_in
+    # The folder of each dependency named by its path, which says whose snapshots its pins came from
+    folders = {key: declared.get("_resolved_path") for key, declared in _read_pipeline(directory.resolve())[1].items()}
     found = unreadable = None
     for entry in locked.dependencies:
         key = entry.get("id")
@@ -1971,13 +2729,23 @@ def lineage_gaps(directory: Union[str, Path], store: Optional[Store] = None) -> 
         hashed = {
             asset_id: record for asset_id, record in locked.assets_of(key).items() if record.get("content_hash")
         }
-        if location.get("kind") not in ("path", "store") or not hashed:
+        if location.get("kind") not in ("path", "store"):
+            continue
+        if not hashed:
+            if names_a_snapshot(entry):
+                # Pinned by its entry alone: where the store does not have the snapshot
+                # it names, what is read of it is read from your newest build of that commit
+                if found is None:
+                    found, unreadable = readable_snapshots(store)
+                yours = standins.candidates(entry, found, folders.get(key))
+                if yours:
+                    stood_in[key] = yours[0]
             continue
         commit, made_at = location.get("commit"), entry.get("snapshot")
         if not (commit and made_at):
             gaps.append(
                 f"{key}: its pin names no snapshot, so nothing says which commit its bytes "
-                f"came from. `chartbook update {key}` pins its newest snapshot "
+                f"came from. `chartbook pin --update {key}` pins its newest snapshot "
                 f"(its owner makes one with `chartbook snapshot`)."
             )
             continue
@@ -1987,15 +2755,28 @@ def lineage_gaps(directory: Union[str, Path], store: Optional[Store] = None) -> 
         labels = {a: r for a, r in hashed.items() if (r.get("ref") or {}).get("rev")}
         # The snapshot the lockfile names: at that moment, and holding each
         # asset pinned from it under its own name at its own hash
-        at_moment = [t for t in found if t.same_moment(commit, made_at)]
+        dep_pipeline = pinned_pipeline(entry, folders.get(key))
+        at_moment = [
+            t for t in found
+            if t.same_moment(commit, made_at) and (dep_pipeline is None or t.pipeline == dep_pipeline)
+        ]
         held = [t for t in at_moment if all(t.content().get(local_name(r)) == r["content_hash"] for r in plain.values())]
         if not at_moment:
+            # A snapshot of yours of that commit that meets every pin of it, by
+            # the same file or by the same rows, stands in for the one named: the
+            # same question `chartbook pin --check` asks, with the same answer
+            stood = standins.find(entry, locked.assets_of(key), store, found, folders.get(key))
+            if stood.stands_in:
+                stood_in[key] = stood.snapshot
+                continue
             why = next((reason for path, reason in unreadable if is_at(path, commit)), None)
-            said = f": a record at that commit cannot be read ({why})" if why else ""
+            if key in said and not why:
+                continue  # its pins are not in the store, which is why its snapshot is not: said above, with what to do
+            unread = f": a record at that commit cannot be read ({why})" if why else ""
             gaps.append(
                 f"{key}: the lockfile pins its snapshot at {commit[:7]}, made {made_at}, and the store at "
-                f"{store} has no such snapshot{said}, so nothing says what it was made from. "
-                f"`chartbook update {key}` pins one the store has."
+                f"{store} has no such snapshot{unread}, so nothing says what it was made from. "
+                f"`chartbook pin --update {key}` pins one the store has."
             )
             continue
         if not held:
@@ -2005,14 +2786,23 @@ def lineage_gaps(directory: Union[str, Path], store: Optional[Store] = None) -> 
                     gaps.append(
                         f"{asset_id}: is pinned at {record['content_hash'][:19]}…, which its snapshot at "
                         f"{commit[:7]} does not hold as {local_name(record)}: the lockfile was changed by hand, "
-                        f"or came from another store. `chartbook update {key}` pins it again."
+                        f"or came from another store. `chartbook pin --update {key}` pins it again."
                     )
             if len(gaps) == before:
                 gaps.append(
                     f"{key}: what is pinned from it is not all from one snapshot at {commit[:7]}: the lockfile "
-                    f"was changed by hand. `chartbook update {key}` pins it again."
+                    f"was changed by hand. `chartbook pin --update {key}` pins it again."
                 )
             continue
+        # What the lockfile says of each table's rows is what that snapshot says
+        for asset_id, record in sorted(plain.items()):
+            theirs = held[0].assets.get(local_name(record)) or {}
+            if any(record.get(name) != theirs.get(name) for name in rowhash.FIELDS):
+                gaps.append(
+                    f"{asset_id}: what the lockfile records of its rows is not what its snapshot at {commit[:7]} "
+                    f"records: the lockfile was changed by hand, or merged from two. Restore it from git, or "
+                    f"`chartbook pin --update {key}` pins it again."
+                )
         # A label names a version: some snapshot of that pipeline must hold it
         pipelines = {t.pipeline for t in held}
         for asset_id, record in sorted(labels.items()):
@@ -2021,20 +2811,23 @@ def lineage_gaps(directory: Union[str, Path], store: Optional[Store] = None) -> 
                 gaps.append(
                     f"{asset_id}: is pinned at {record['content_hash'][:19]}…, a version of {name} that no "
                     f"snapshot of it in the store holds: the lockfile was changed by hand, or came from "
-                    f"another store. `chartbook update {key}` pins it again."
+                    f"another store. `chartbook pin --update {key}` pins it again."
                 )
-    return gaps
+    return gaps, stood_in
 
 
-def require_lineage(directory: Union[str, Path], pipeline: str, store: Optional[Store] = None) -> None:
+def require_lineage(directory: Union[str, Path], pipeline: str, store: Optional[Store] = None) -> dict:
     """Refuse a snapshot whose pins do not give its full lineage (:func:`lineage_gaps`).
 
+    :returns: For each dependency whose pinned snapshot the store does not
+        have, the snapshot of yours that stands in for it, by the
+        dependency's key: what the snapshot records it was made from.
     :raises SnapshotError: Listing each gap and what to run.
     """
     from chartbook.lock import LockError
 
     try:
-        gaps = lineage_gaps(directory, store)
+        gaps, stood_in = _lineage_of_pins(directory, store)
     except (LockError, ValueError) as error:
         raise SnapshotError(f"{pipeline} cannot have a snapshot: {error}") from None
     if gaps:
@@ -2043,6 +2836,7 @@ def require_lineage(directory: Union[str, Path], pipeline: str, store: Optional[
             f"{pipeline} cannot have a snapshot: its pins do not account for every dependency, and a "
             f"snapshot carries its lineage.\n{shown}\nThen commit chartbook.lock, and snapshot again."
         )
+    return stood_in
 
 
 def require_acyclic(directory: Union[str, Path], pipeline: str, store: Optional[Store] = None) -> None:
@@ -2153,23 +2947,35 @@ def _built_with(run: bool, lineage: str = "pins") -> dict:
     }
 
 
-def _inputs(directory: Path) -> list:
+def _inputs(directory: Path, stood_in: Optional[dict] = None) -> list:
     """What a pipeline is itself pinned to: the dependencies of its lockfile.
 
     Read from the file as it is, so that a snapshot says what it was built
-    from. They hold no absolute path and no password.
+    from. They hold no absolute path and no password. Where a snapshot of
+    yours stood in for the one an entry names, which the store does not
+    have, the entry gains ``stood_in``, when that snapshot was made: what
+    was read was read from it, and the lineage goes on up from it.
 
+    :param stood_in: The snapshots that stood in, by the dependency's key
+        (:func:`require_lineage`).
     :raises SnapshotError: If there is a lockfile and it cannot be read.
     """
     lockfile = directory / "chartbook.lock"
     if not lockfile.is_file():
         return []
     try:
-        with open(lockfile, encoding="utf-8") as f:
-            records = json.load(f)["records"]
+        from chartbook import tomlfile
+
+        # As lock.read_lock reads it: a byte-order mark an editor began it with is read past
+        with open(lockfile, "rb") as f:
+            records = json.loads(tomlfile.text_of(f.read(), lockfile))["records"]
         for record in records:
             if record.get("kind") == "Pipeline":
-                return list(record.get("dependencies") or [])
+                return [
+                    {**entry, "stood_in": stood_in[entry["id"]].made_at}
+                    if stood_in and isinstance(entry, dict) and entry.get("id") in stood_in else entry
+                    for entry in record.get("dependencies") or []
+                ]
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         raise SnapshotError(f"Cannot read {lockfile}: {error}") from None
     return []
@@ -2180,12 +2986,17 @@ def _inputs_key(inputs: object) -> list:
 
     An entry's ``pinned_from``, the ID its pins are kept under, says where
     they are and not what they are, so it is left out: a lockfile that
-    gained it says the same pins as before.
+    gained it says the same pins as before. So is ``stood_in``, the build
+    of the maker's own that was read in the place of a pinned snapshot:
+    the same bytes from the same pins are the same snapshot, whichever
+    build of the upstream is the newest today, and the one that stays
+    recorded is the one that stood in when those bytes were first
+    declared ready.
     """
     listed = inputs if isinstance(inputs, list) else []
     return sorted(
         json.dumps(
-            {k: v for k, v in entry.items() if k != "pinned_from"} if isinstance(entry, dict) else entry,
+            {k: v for k, v in entry.items() if k not in ("pinned_from", "stood_in")} if isinstance(entry, dict) else entry,
             sort_keys=True,
             default=str,
         )
@@ -2206,7 +3017,7 @@ def _scores(directory: Path, entry) -> Optional[dict]:
     try:
         return read_metrics(metrics_file)
     except ValueError:
-        return None  # `chartbook check` is what reports a malformed one
+        return None  # `chartbook run --check` is what reports a malformed one
 
 
 def pipeline_in(directory: Union[str, Path]) -> str:
@@ -2228,6 +3039,216 @@ def pipeline_in(directory: Union[str, Path]) -> str:
     return derive_pipeline_id(raw.get("project") or {}, directory)
 
 
+def check_store_takes_one(pipeline: str, store: Optional[Store] = None) -> None:
+    """Refuse a snapshot of a pipeline where the store it would be written to takes none: one laid out as ChartBook 0.5 laid one out.
+
+    Asked of the stores :func:`make` would write it to, with nothing
+    written: for a command that builds first (``chartbook run --snapshot``)
+    to find out before the build, as it finds out that work is uncommitted.
+
+    :param store: As for :func:`make`.
+    :raises StoreError: What the store says of itself
+        (:meth:`chartbook.store.Store.check_writable`): that it has the
+        layout of 0.5, and which command moves it; or that it has no
+        ``store.json`` and holds what such a store holds. Which stores a
+        snapshot goes to, where that cannot be said now (one that is
+        read-only, or cannot be reached), is left for :func:`make` to say.
+    """
+    from chartbook.multi_store import Stores
+
+    if store is None or isinstance(store, Stores):
+        try:
+            targets = (Stores.configured() if store is None else store).for_writing(pipeline, None)
+        except StoreNotAvailableError:
+            raise
+        except (StoreError, OSError):
+            return
+    else:
+        targets = [store]
+    for target in targets:
+        check = getattr(target, "check_writable", None)
+        if check is not None:
+            check()
+
+
+def _asked_which_stores(stores, pipeline: str, store_names, ask: bool = True) -> list:
+    """The stores a person at a terminal is asked to choose among for a pipeline's snapshot (:func:`make`); empty where nobody is asked.
+
+    Asked once, for a pipeline the catalog sends to no store by name,
+    where more than one store may be written and no ``--store`` says which.
+    """
+    if not ask or store_names is not None or not stores.catalog or any(pipeline in e.pipelines for e in stores.entries):
+        return []
+    writable = [e for e in stores.entries if not e.read_only]
+    import sys
+
+    try:
+        is_tty = sys.stdin is not None and sys.stdin.isatty()
+    except (AttributeError, ValueError, OSError):
+        is_tty = False
+    if len(writable) > 1 and is_tty and not os.environ.get("CI") and not os.environ.get("CHARTBOOK_BATCH"):
+        return writable
+    return []
+
+
+def check_stores_take_one(pipeline: str, store_names: Optional[list[str]] = None):
+    """Refuse a snapshot of a pipeline where a store it would be written to takes none, before anything is asked of the pipeline's folder: `chartbook snapshot` says this first.
+
+    The stores are the ones :func:`make` would write it to, and what is
+    raised is what :func:`make` would raise of them, with nothing
+    written: a store laid out as ChartBook 0.5 laid one out, and the
+    command that moves it; one the catalog marks read-only; one that
+    cannot be reached; a name the catalog does not have. A person told
+    first to build (a snapshot is held against what `chartbook run`
+    built) would have built for a snapshot that could not be made.
+    Nothing is checked where :func:`make` would first ask at a terminal
+    which stores to write to: they are not known until it is answered.
+
+    :param store_names: The stores named with ``--store``, if any.
+    :returns: The stores, as asked: handed to :func:`make`, a snapshot asks
+        no store again what this asked of it (a store in a synced folder
+        answers each question in tens of milliseconds).
+    :raises StoreError: What the store says of itself.
+    :raises ValueError: For a store name the catalog does not have.
+    """
+    from chartbook.multi_store import Stores
+
+    stores = Stores.configured()
+    if _asked_which_stores(stores, pipeline, store_names):
+        return stores
+    for target in stores.for_writing(pipeline, store_names):
+        check = getattr(target, "check_writable", None)
+        if check is not None:
+            check()
+    return stores
+
+
+def _files_listed(taken: Snapshot) -> dict[str, tuple]:
+    """Every file a snapshot's record lists, by its path in the pipeline: its hash, its size, and the folder that keeps it where the record says one.
+
+    Read where the record says how the store keeps each part (``stored``):
+    its assets, its index and its documents. A file that is of two assets
+    is one file.
+    """
+    listed: dict[str, tuple] = {}
+    for part in (*(taken.stored.get("records") or {}).values(), taken.stored.get("index"), taken.stored.get("documents")):
+        for entry in (part or {}).get("files") or []:
+            if isinstance(entry, dict) and isinstance(entry.get("path"), str) and isinstance(entry.get("size_bytes"), int):
+                listed.setdefault(entry["path"], (entry.get("content_hash"), entry["size_bytes"], entry.get("kept_in")))
+    return listed
+
+
+def _to_build_on(store: Store, taken: Snapshot, now: Optional[datetime] = None, listed: Optional[dict] = None) -> Optional[tuple]:
+    """The complete snapshot that a snapshot about to be written to a store would be an increment on, and what the increments on it have added up to: ``(its record there, bytes)``; None where there is none to build on.
+
+    The newest complete snapshot of the pipeline in that store that its
+    owner made (one a pin made from a repository is built on by nothing),
+    of the same repository as the records tell it, as a snapshot's making
+    tells it before it says two are one pipeline's (:func:`_make`), whole
+    (:meth:`chartbook.store.Store.holes_of`), and not dated after now.
+    Complete by what its record is
+    (:attr:`chartbook.store.KeptRecord.complete`): one of a pipeline's
+    folder that ChartBook 0.5 laid out, copied into the store by hand,
+    keeps files in earlier folders and is not built on. The
+    bytes are the largest count that any increment on it carries in its
+    record, whatever the dates of the two (a machine whose clock is ahead
+    or behind makes increments too, and one that had not been brought
+    another's writes one that counts from less): 0 where there is none,
+    or where none carries one. The count is of what snapshots made in this
+    store copied: an increment that ``chartbook store migrate`` wrote, or
+    that was copied in from another store (``store move``, ``store
+    import``), carries none, and the next snapshot counts from what this
+    store's own increments carry.
+    """
+    records = [
+        record for record in store.records()
+        if record.readable and record.pipeline == taken.pipeline and record.made_by == "snapshot"
+    ]
+    if listed is not None:
+        # Handed back to what makes the snapshot, which tells the pipeline's repositories from them
+        # and asks the store nothing more (repositories_under)
+        listed["records"] = records
+
+    def when(record) -> tuple:
+        return (record.made_at, record.folder.name)
+
+    for record in sorted((record for record in records if record.complete), key=when, reverse=True):
+        try:
+            complete = read(record.path)
+        except SnapshotError:
+            continue
+        keys, theirs = identity_keys(taken), identity_keys(complete)
+        # An empty identity is not the same repository as one that names one: it would
+        # build on any complete snapshot of this pipeline id, trusted by size alone.
+        same_repository = keys <= theirs if keys else not theirs
+        if not same_repository or made_in_the_future(complete, now) or store.holes_of(record.path):
+            continue
+        return record, max(
+            (other.increments_bytes for other in records if other.increment and other.builds_on == record.folder.name), default=0
+        )
+    return None
+
+
+def to_be_kept(
+    store: Store, taken: Snapshot, complete: bool = False, now: Optional[datetime] = None, listed: Optional[dict] = None
+) -> Kept:
+    """How one store is to keep a snapshot that is about to be written to it: the rule of adding up.
+
+    **A snapshot is kept as an increment until the increments since the
+    last complete snapshot, with this one, add up to the size of a complete
+    one. Then it is a complete one**
+    (``docs_src/design/snapshots-and-increments.md``, "Which one
+    ``chartbook snapshot`` makes"). The size of a complete one is the bytes
+    of every file the snapshot's record lists. An increment's is the bytes
+    of the files that the complete snapshot it builds on
+    (:func:`_to_build_on`) does not have, by their hashes and sizes,
+    whatever their names. So the first snapshot of a pipeline in a store
+    is complete, and so is one where every file differs. Each store
+    decides for itself, from its own records: this is the one place the
+    rule is written, and it reads no file of the snapshot.
+
+    :param taken: The snapshot, with where each of its files is listed
+        (``stored``): one its pipeline's owner made.
+    :param complete: Whether a complete one was asked for (``--complete``),
+        whatever the rule would choose.
+    :returns: How it is to be kept. An increment's ``increments_bytes`` is
+        what its record is to carry beside what it builds on.
+    """
+    files = _files_listed(taken)
+    size = sum(size for _, size, _ in files.values())
+    whole = Kept(len(files), size, own_files=len(files), own_bytes=size)
+    if complete or getattr(store, "increments_path", lambda: None)() is None:
+        return whole
+    found = _to_build_on(store, taken, now, listed)
+    if found is None:
+        return whole
+    on, since = found
+    has = {(file.content_hash, file.size_bytes) for asset in on.assets for file in asset.files}
+    own = [size for content_hash, size, _ in files.values() if (content_hash, size) not in has]
+    if since + sum(own) >= size:
+        # Said to have added up only where this one alone is less than the whole: one where every file differs is complete for that
+        return dataclasses.replace(whole, added_up=since > 0 and sum(own) < size)
+    return Kept(len(files), size, on.folder.name, on.made_at, len(own), sum(own), since + sum(own))
+
+
+def as_kept(store: Store, taken: Snapshot) -> Kept:
+    """How a store keeps a snapshot it has, as its record there says: complete, or as an increment on which one."""
+    from chartbook.store import read_kept_record
+
+    files = _files_listed(taken)
+    size = sum(size for _, size, _ in files.values())
+    folder = Path(taken.path).parent.parent if taken.path is not None else None
+    asked = getattr(store, "builds_on", None)
+    on = asked(taken.path) if asked is not None and taken.path is not None else None
+    if on is None:
+        return Kept(len(files), size, own_files=len(files), own_bytes=size, folder=folder)
+    own = [size for _, size, kept_in in files.values() if kept_in == folder.name]
+    return Kept(
+        len(files), size, on.parent.parent.name, read_kept_record(on).made_at, len(own), sum(own),
+        read_kept_record(Path(taken.path)).increments_bytes, folder=folder,
+    )
+
+
 def make(
     project_dir: Union[str, Path] = ".",
     store: Optional[Store] = None,
@@ -2236,6 +3257,8 @@ def make(
     ignoring: tuple = (),
     deep: bool = False,
     store_names: Optional[list[str]] = None,
+    ask: bool = True,
+    complete: bool = False,
 ) -> SnapshotReport:
     """Make a snapshot of a pipeline: what it has built, at the commit it is on.
 
@@ -2249,6 +3272,13 @@ def make(
     that one took its owner's word and this one follows a build, which is
     worth recording.
 
+    A folder store keeps the snapshot complete, every file of it in its
+    own folder, or as an increment, which holds only the files that one
+    complete snapshot of the pipeline does not have. Which, each store
+    decides for itself by the rule of adding up (:func:`to_be_kept`), and
+    the report says (:attr:`SnapshotReport.kept`). To whatever reads or
+    pins it, it is a snapshot either way.
+
     :param project_dir: The pipeline's folder.
     :param store: The store; this user's by default.
     :param made_at: The time to record, for a test; now by default.
@@ -2259,57 +3289,108 @@ def make(
     :param deep: Also refuse if any snapshot upstream has a gap in its own
         lineage (:func:`chartbook.lineage.walk`), not only this pipeline's
         pins.
+    :param store_names: The catalog's stores to write to; by default,
+        those the catalog sends the pipeline to, or its first.
+    :param ask: Whether, at a terminal, a pipeline the catalog sends
+        nowhere may be asked about when there are several stores to write
+        to. A run that makes a snapshot (``chartbook run --snapshot``, and
+        ``--upstream`` of what it builds first) passes False: it asks
+        nothing, and follows the catalog. A plain run makes none.
+    :param complete: Write a complete snapshot in every store it goes to,
+        whatever the rule of adding up would choose (``--complete``).
+        Where the newest snapshot of the same commit, bytes and pins is
+        kept as an increment, a new, complete one is made: the increment
+        is left as it is, since a snapshot's folder is not changed once
+        its record is written.
     :returns: The snapshot, and whether it is new.
     :raises SnapshotError: If the folder holds no pipeline, is not in git,
         has anything uncommitted, or has built nothing.
     """
     directory = Path(project_dir).resolve()
     if os.path.lexists(directory / "chartbook.links.toml"):
-        raise SnapshotError("Cannot snapshot while chartbook.links.toml exists. Delete it, run `chartbook update`, then snapshot.")
+        raise SnapshotError(
+            "Cannot snapshot while chartbook.links.toml exists. Delete it, run `chartbook pin --update`, "
+            "build again with `chartbook run`, then snapshot."
+        )
     pipeline = pipeline_in(directory)
+    from chartbook.manifest import names_only_case_tells_apart, section_that_is_no_table
+
+    no_table = section_that_is_no_table(_read_manifest_file(directory), MANIFEST_NAME)
+    if no_table:
+        # What walks the tables would stop on it, each in its own way: said once, in the manifest's words
+        raise SnapshotError(f"{pipeline} cannot have a snapshot: {no_table} `chartbook run --check` says more.")
+    alike = names_only_case_tells_apart(_read_manifest_file(directory), MANIFEST_NAME)
+    if alike:
+        # Two assets that would be one file in the store, on a disk that tells no letter case apart: said
+        # before anything is put there, and on every system, since a snapshot is read on other machines
+        raise SnapshotError(f"{pipeline} cannot have a snapshot: {alike} Then commit, and make the snapshot again.")
     code = require_committed(directory, pipeline, ignoring)
     from chartbook.multi_store import Stores
     if store is None or isinstance(store, Stores):
         stores = Stores.configured() if store is None else store
-        if store_names is None and stores.catalog and not any(pipeline in e.pipelines for e in stores.entries):
-            writable = [e for e in stores.entries if not e.read_only]
-            import sys
-            if len(writable) > 1 and sys.stdin.isatty() and not os.environ.get("CI") and not os.environ.get("CHARTBOOK_BATCH"):
-                import click
-                choices = ", ".join(e.name for e in writable)
-                answer = click.prompt(f"Write snapshots of {pipeline} to which stores? ({choices}; comma-separated)", default=writable[0].name)
-                store_names = [name.strip() for name in answer.split(",") if name.strip()]
-                stores.for_writing(pipeline, store_names)
-                from chartbook.catalog_config import route
-                route(pipeline, store_names, stores.catalog)
+        writable = _asked_which_stores(stores, pipeline, store_names, ask)
+        if writable:
+            import click
+            choices = ", ".join(e.name for e in writable)
+            answer = click.prompt(f"Write snapshots of {pipeline} to which stores? ({choices}; comma-separated)", default=writable[0].name)
+            store_names = [name.strip() for name in answer.split(",") if name.strip()]
+            if not store_names:
+                raise ValueError("No store name given")
+            stores.for_writing(pipeline, store_names)
+            from chartbook.catalog_config import route
+            route(pipeline, store_names, stores.catalog)
         targets = stores.for_writing(pipeline, store_names)
+        for target in targets:
+            # A store laid out as ChartBook 0.5 laid one out takes no snapshot: said before the first is written
+            check = getattr(target, "check_writable", None)
+            if check is not None:
+                check()
         # Validate every target before writing the first one. A partial fan-out
         # remains recoverable: repeating the command skips existing snapshots.
         # The lineage is checked in every store, where the pins were read
         # from: a snapshot pinned from a read-only store is written to another
-        _check_lineage(directory, pipeline, stores, deep)
-        report = _make_in(directory, pipeline, code, targets[0], made_at, built_by_run, deep)
+        stood_in = _check_lineage(directory, pipeline, stores, deep)
+        report = _make_in(
+            directory, pipeline, code, targets[0], made_at, built_by_run, deep, stood_in, also=tuple(targets[1:]), complete=complete,
+        )
         if len(targets) > 1:
-            from chartbook.transfer import copy_snapshot
+            from chartbook.transfer import NotWholeThere, copy_snapshot
             for target in targets[1:]:
                 try:
-                    copy_snapshot(report.snapshot, targets[0], target)
-                except (StoreError, OSError) as error:
-                    raise SnapshotError(f"Snapshot written to {targets[0]}, but copy to {target} failed: {error}. Rerun the snapshot to finish the remaining copies.") from error
+                    # Each store decides for itself how it keeps it, from its own snapshots (to_be_kept)
+                    there = copy_snapshot(report.snapshot, targets[0], target, complete=complete, decides=True)
+                    theirs = as_kept(target, read(there))
+                    if report.made and report.kept is not None and theirs.increment != report.kept.increment:
+                        # Kept the other way there: said, with that store's name
+                        report.kept_otherwise.append((next((e.name for e in stores.entries if e.store is target), str(target)), theirs))
+                except NotWholeThere as error:
+                    # That store's own copy of this snapshot lacks a file, and nothing is written over it
+                    raise NotInEveryStore(
+                        f"{error}. The snapshot in {targets[0]} is whole. If a sync is still bringing the file "
+                        f"there, it arrives with the sync. If it is lost for good, that store's copy stays as it "
+                        f"is until a later snapshot of {pipeline} is sent there, and then goes with `chartbook "
+                        f"store gc` there once nothing keeps it."
+                    ) from error
+                except (StoreError, SnapshotError, OSError) as error:
+                    raise NotInEveryStore(f"Snapshot written to {targets[0]}, but copy to {target} failed: {error}. Rerun the snapshot to finish the remaining copies.") from error
         report.stores = [e.name for e in stores.entries if e.store in targets]
+        report.several = len(stores.entries) > 1  # with one store there is nothing to tell apart
         return report
 
     store = store if store is not None else default_store()
-    _check_lineage(directory, pipeline, store, deep)
-    return _make_in(directory, pipeline, code, store, made_at, built_by_run, deep)
+    stood_in = _check_lineage(directory, pipeline, store, deep)
+    return _make_in(directory, pipeline, code, store, made_at, built_by_run, deep, stood_in, complete=complete)
 
 
-def _check_lineage(directory: Path, pipeline: str, store: Store, deep: bool) -> None:
+def _check_lineage(directory: Path, pipeline: str, store: Store, deep: bool) -> dict:
     """Refuse a snapshot whose lineage, read in ``store`` (one, or all of a catalog's), has a gap or a cycle.
 
+    :returns: The snapshots of yours that stood in for ones its pins name
+        and the store does not have, by the dependency's key
+        (:func:`require_lineage`).
     :raises SnapshotError: Saying what is wrong and what to run.
     """
-    require_lineage(directory, pipeline, store)
+    stood_in = require_lineage(directory, pipeline, store)
     require_acyclic(directory, pipeline, store)
     if deep:
         from chartbook.lineage import walk
@@ -2322,24 +3403,39 @@ def _check_lineage(directory: Path, pipeline: str, store: Store, deep: bool) -> 
                 f"{pipeline} cannot have a snapshot with --deep: a snapshot upstream has a gap in its "
                 f"own lineage.\n{shown}{more}\n`chartbook lineage` shows the whole graph."
             )
+    return stood_in
 
 
 def _make_in(directory: Path, pipeline: str, code: "Code", store: Store, made_at: Optional[str],
-             built_by_run: bool, deep: bool) -> SnapshotReport:
-    """Write the snapshot to one store, its lineage already checked (:func:`_check_lineage`)."""
+             built_by_run: bool, deep: bool, stood_in: Optional[dict] = None, also: tuple = (),
+             complete: bool = False) -> SnapshotReport:
+    """Write the snapshot to one store, its lineage already checked (:func:`_check_lineage`); *also* are the other stores it is then sent to."""
     raw = _read_manifest_file(directory)
     check_within(directory, pipeline)
     check_own_name(directory, pipeline, raw)
+    import tempfile
+
+    from chartbook.store import FolderStore
+
     made_at = made_at or _now()
-    pending = store.begin(pipeline, code.commit, made_at, base=directory)
-    try:
-        report = _make(directory, pipeline, code, raw, store, pending, made_at, built_by_run, deep)
-        report.stores = [str(store)]
-        return report
-    except BaseException:
-        # What was put in a snapshot that is not written goes with it
-        pending.discard()
-        raise
+    # A folder store keeps a snapshot complete or as an increment, which is decided once every file of it
+    # is known (to_be_kept): its folder there is claimed then, in the one place or the other
+    undecided = {"undecided": True} if isinstance(store, FolderStore) else {}
+    pending = store.begin(pipeline, code.commit, made_at, base=directory, **undecided)
+    # What is staged for the snapshot (its documents, its index, a table written out of a DuckDB file) is
+    # kept until the snapshot is written or let go (_staged)
+    with tempfile.TemporaryDirectory(prefix="chartbook-snapshot-") as staging:
+        try:
+            report = _make(
+                directory, pipeline, code, raw, store, pending, made_at, built_by_run, deep, stood_in, staging=Path(staging), also=also,
+                complete=complete,
+            )
+            report.stores = [str(store)]
+            return report
+        except BaseException:
+            # What was put in a snapshot that is not written goes with it
+            pending.discard()
+            raise
 
 
 def check_own_name(directory: Path, pipeline: str, raw: dict) -> None:
@@ -2359,41 +3455,163 @@ def check_own_name(directory: Path, pipeline: str, raw: dict) -> None:
             )
 
 
+def _holes_there(other: Store, taken: Snapshot) -> Optional[tuple]:
+    """What another store's own record of one snapshot lacks there: that record, the files, and the store; None where it lacks nothing.
+
+    Its record is found as any is (:func:`find`), by its commit and its
+    folder in the repository, and is this snapshot by its pipeline and its
+    time. A store with no record of it lacks nothing: the snapshot is
+    written there whole. Nor does one that keeps each file once (a bucket),
+    or one that cannot be asked now, whose copy then says what is wrong.
+    """
+    if getattr(type(other), "holes_of", Store.holes_of) is Store.holes_of:
+        return None
+    try:
+        for theirs in find(other, taken.commit, taken.subdirectory):
+            if theirs.pipeline == taken.pipeline and theirs.made_at == taken.made_at and theirs.path is not None:
+                holes = other.holes_of(theirs.path)
+                return (theirs, holes, other) if holes else None
+    except (SnapshotError, StoreError, OSError):
+        pass
+    return None
+
+
+def _kept_as_an_increment(taken: Snapshot, store: Store, also: tuple = ()) -> bool:
+    """Whether a snapshot is kept as an increment in a store, or in any other store of *also* that has a record of it (found as :func:`_holes_there` finds it)."""
+    def asked(one: Store, path) -> bool:
+        builds_on = getattr(one, "builds_on", None)
+        return builds_on is not None and path is not None and builds_on(path) is not None
+
+    if asked(store, taken.path):
+        return True
+    for other in also:
+        try:
+            for theirs in find(other, taken.commit, taken.subdirectory):
+                if theirs.pipeline == taken.pipeline and theirs.made_at == taken.made_at and asked(other, theirs.path):
+                    return True
+        except (SnapshotError, StoreError, OSError):
+            continue
+    return False
+
+
+def _complete_and_reads_right(taken: Snapshot, store: Store) -> bool:
+    """Whether the snapshot a store has is one ``--complete`` may name in place of making one: a complete snapshot of what its record says.
+
+    Complete by what its record is
+    (:attr:`chartbook.store.KeptRecord.complete`): not an increment, and
+    not one that keeps files in another snapshot's folder, as one that
+    ChartBook 0.5 laid out does. And each of its own files, read and
+    hashed, is what its record says
+    (:meth:`chartbook.store.Store.verify_snapshot`, as ``store move`` asks
+    before it takes a snapshot for there). So every byte of it is read:
+    only where a complete one was asked for, since the folder is then
+    named for a person to look at, to copy or to hand on.
+    """
+    from chartbook.store import FolderStore, read_kept_record
+
+    if taken.path is None:
+        return False
+    try:
+        if isinstance(store, FolderStore) and not read_kept_record(Path(taken.path)).complete:
+            return False
+        return not store.verify_snapshot(Path(taken.path), taken.hashes())
+    except (StoreError, OSError):
+        return False
+
+
 def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store, pending, made_at: str,
-          built_by_run: bool, deep: bool) -> SnapshotReport:
-    """The rest of :func:`make`, once the snapshot is begun: what is put in it, and whether it is written."""
+          built_by_run: bool, deep: bool, stood_in: Optional[dict] = None, staging: Optional[Path] = None,
+          also: tuple = (), complete: bool = False) -> SnapshotReport:
+    """The rest of :func:`make`, once the snapshot is begun: what is put in it, and whether it is written.
+
+    :param staging: A folder for what is staged for the snapshot, which the
+        caller removes once this has returned (:func:`_staged`).
+    :param also: The other stores this run sends the snapshot to: the one
+        it stands on must be whole in each that has a record of it.
+    :param complete: As for :func:`make`.
+    """
     assets: dict[str, dict] = {}
     held: dict[str, dict] = {}
     not_built: list[tuple[str, str]] = []
-    marked = keeps_of(raw)
+    marked, locked = keeps_of(raw), locks_of(raw)
+    earlier: list = []  # this pipeline's snapshots, read once if a dataframe asks
+
+    not_now: list[tuple[str, str]] = []  # the dataframes whose rows could not be hashed this time, each with why
+    index_columns: list[str] = []  # the dataframes whose file has the column pandas makes of an index with no name
+    index_names: dict = {}  # and which columns those are
+    # Each dataframe put from files of the folder: where they are, how they are read, and each as it was just before
+    # it was put (_as_they_are). What is said of its rows is told from the folder while they are still so (_rows_since)
+    put_from: dict = {}
+
+    def rows(name: str, record: dict, path: Path, entry, reading: Optional[dict]) -> dict:
+        """What a dataframe's record says of its rows, taken from an earlier snapshot of these bytes where there is one.
+
+        A snapshot is of the bytes, and is made whatever becomes of this:
+        where the rows could not be hashed, for want of room for the
+        scratch files say, the record says nothing of them and the report
+        says why. So too where the folder no longer holds the files the
+        dataframe was put from once its rows are hashed there: they are
+        not known to be the rows of the bytes the snapshot holds.
+        """
+        from chartbook import rowhash
+
+        if not earlier:
+            try:
+                earlier.append(history(directory, store))
+            except SnapshotError:
+                earlier.append([])
+        table = rowhash.Table(path, (reading or {}).get("format"), (reading or {}).get("read_options"))
+        made_of_an_index = rowhash.index_columns_of(table) if record.get("content_hash") else []
+        if made_of_an_index:
+            index_columns.append(record.get("id") or name)
+            index_names[record.get("id") or name] = made_of_an_index
+        put = put_from.get(name)
+        try:
+            return _rows_of(name, record, path, entry, reading, earlier[0], put if put is not None and put[0] == path else None)
+        except rowhash.NotNow as error:
+            not_now.append((record.get("id") or name, str(error)))
+            return {}
     for local, declared_path, absolute in declared_files(directory):
         ref = local.in_pipeline(pipeline)
         found = hashing.find_files(absolute)
-        if found is None or not found.files:
-            assets[str(local)] = asset_record(ref, pipeline, declared_path, None, True, keep=str(local) in marked)
-            not_built.append((str(ref), declared_path))
+        # Some of a folder's files, which a restore that was cut short left, are not the asset: not on disk, as one that is not there
+        left = hashing.cut_short(absolute) if found is not None and found.files else None
+        if found is None or not found.files or left is not None:
+            assets[str(local)] = asset_record(ref, pipeline, declared_path, None, True, keep=str(local) in marked, locked=str(local) in locked)
+            not_built.append((str(ref), declared_path if left is None else cut_short_said(declared_path, left)))
             continue
+        reading = formats.declared((raw.get("dataframes") or {}).get(local.name)) if local.kind == "dataframe" else None
+        if local.kind == "dataframe":
+            put_from[str(local)] = (absolute, reading, _as_they_are(found.files))  # before a byte of them is hashed
         stored = pending.put(absolute, links=LINKS)
         held[str(local)] = stored.stored
-        reading = formats.declared((raw.get("dataframes") or {}).get(local.name)) if local.kind == "dataframe" else None
-        record = asset_record(ref, pipeline, declared_path, stored, found.single, keep=str(local) in marked, reading=reading)
+        record = asset_record(ref, pipeline, declared_path, stored, found.single, keep=str(local) in marked, reading=reading,
+                              locked=str(local) in locked)
         if local.kind == "model":
             scores = _scores(directory, (raw.get("models") or {}).get(local.name))
             if scores is not None:
                 # Kept with the version, so two versions can be compared
                 # after the metrics file has been written over
                 record["metrics"] = scores
+        if local.kind == "dataframe":
+            # Its rows as well as its bytes, by period: what a rebuild can meet
+            record.update(rows(str(local), record, absolute, (raw.get("dataframes") or {}).get(local.name), reading))
         assets[str(local)] = record
 
     # A dataframe that is a table or a query in a DuckDB file has no file of
     # its own: it is written out as parquet into the store, so that a pin
     # copies it like any file and another pipeline reads it by name
-    for local, record, reason in materialize_in_source(directory, pipeline, raw, pending):
+    unread = []
+    for local, record, reason in materialize_in_source(directory, pipeline, raw, pending, rows=rows, staging=staging):
         if "stored" in record:
             held[str(local)] = record.pop("stored")
         assets[str(local)] = record
         if reason is not None:
-            not_built.append((record["id"], reason))
+            (unread if isinstance(reason, NotRead) else not_built).append((record["id"], reason))
+    if unread:
+        # Its DuckDB file is there, and the engine could not read the table or the query from it: no
+        # snapshot is made of a build in which a dataframe it declares is missing
+        raise SourceNotRead(_said_unread(pipeline, unread), unread)
 
     # What each model was trained on: the hashes staleness is later judged
     # against. A version keeps the inputs it was first made with, so a later
@@ -2410,14 +3628,15 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
             record["trained_on"] = now[model_name]
 
     if not assets:
-        raise SnapshotError(
+        raise NothingToSnapshot(
             f"{pipeline} declares nothing with a path, so there is nothing to "
             f"take a snapshot of."
         )
     if len(not_built) == len(assets):
-        raise SnapshotError(
+        raise NothingToSnapshot(
             f"{pipeline} has built nothing it declares, so there is nothing to "
-            f"take a snapshot of. Build it first: `chartbook run`."
+            f"take a snapshot of. Build it first: `chartbook run`.",
+            not_built,
         )
 
     snapshot = Snapshot(
@@ -2427,7 +3646,7 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
         made_at,
         assets,
         built_with=_built_with(built_by_run, "deep" if deep else "pins"),
-        inputs=_inputs(directory),
+        inputs=_inputs(directory, stood_in),
         labels=labels_of(raw),
         tags=_tags_at(directory, code.commit),
         repository=web_link(remote_to_web_url(get_git_remote_url(code.top))),
@@ -2448,37 +3667,86 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
     # whose own lockfile has moved, with nothing committed), would otherwise
     # be the one a pin takes. What it was pinned to is part of what a
     # snapshot says, so one whose pins have moved since is not given back
+    # Each that this could stand on is asked whether it is whole: its own files, at the sizes its
+    # record says, one question for each (Store.holes_of), here and in every other store this run
+    # sends it to that has a record of it already (one that has none is sent it whole). The newest
+    # that is whole in each of them is stood on. One that is not is not stood on, nor written to,
+    # since a snapshot's folder is not changed once its record is written; and only where none is
+    # whole is a new one made from the files at hand, the report saying which file the newest of
+    # them lacks, and in which store where that is not this one
     same = None
+    not_whole = None
+    rows_first_said, rows_first_count = None, 0  # the one of the same files that says nothing of the rows this one records
     for taken in before:
         if taken.content() != snapshot.content() or _inputs_key(taken.inputs) != _inputs_key(snapshot.inputs):
             break
         # One made under another ID is not this pipeline's, whose ID has
         # changed since (a remote added, a folder renamed): it gets its own
         if taken.pipeline == snapshot.pipeline and identity_keys(snapshot) <= identity_keys(taken):
-            same = taken
-            break
+            holed = (taken, store.holes_of(taken.path), None) if taken.path is not None else (taken, [], None)
+            for other in also:
+                if holed[1]:
+                    break
+                holed = _holes_there(other, taken) or holed
+            if not holed[1]:
+                same, not_whole = taken, None
+                break
+            not_whole = not_whole or holed
+    if not_whole is not None and not_whole[0].built_by_run:
+        # The bytes are still the ones a run built, from these same pins: the whole one says so too
+        snapshot = dataclasses.replace(snapshot, built_with=dict(snapshot.built_with, run=True))
     if same is not None:
         # The same bytes; made again only to say more than the one before:
         # its documents, that a run built them, or the commit's tags, since
         # a commit is often tagged after it is built. Or because the store
-        # has lost its index or its documents (its assets were put back
-        # above): an index is made again with the time it is made, so it is
-        # not the same object, and the new snapshot holds both
-        says_as_much = (same.documents is not None or not documents) and same.tags == snapshot.tags
+        # has lost its index or its documents, where it keeps each file
+        # once (a bucket): an index is made again with the time it is made,
+        # so it is not the same object, and the new snapshot holds both
+        # Or the rows of a dataframe, which a snapshot made before rows were hashed does not
+        # say, and one made before its entry named its dates says otherwise
+        from chartbook import rowhash
+
+        says_its_rows = all(
+            not any(key in record for key in ("rows", "not_hashed"))
+            or all(record.get(key) == (same.assets.get(name) or {}).get(key) for key in rowhash.FIELDS)
+            for name, record in snapshot.assets.items()
+        )
+        says_as_much = (same.documents is not None or not documents) and same.tags == snapshot.tags and says_its_rows
         lost = [
             part["content_hash"] for part in (same.index, same.documents)
-            if part and (not store.has(part["content_hash"]) or store.incomplete(part["content_hash"], part.get("size_bytes")))
+            if part and (not store.has(part["content_hash"], same.pipeline) or store.incomplete(part["content_hash"], part.get("size_bytes"), pipeline=same.pipeline))
         ]
-        # A file put back into this snapshot's own folder, the store having
-        # lost it, is kept only if this snapshot is written
-        if says_as_much and (same.built_by_run or not built_by_run) and not lost and not pending.placed:
+        # A file the store lacked (`placed`) is kept only if this snapshot is written
+        # Asked for complete, the one there is stood on only where it is a complete snapshot of what its record
+        # says: complete by its record, each of its own files read and hashed. Where it is kept as an increment
+        # (here, or in another store this run sends it to), keeps files in another folder, or does not read
+        # right, a new, complete one is made, and that one is left as it is. Not asked, nothing is read
+        tells = says_as_much and (same.built_by_run or not built_by_run) and not lost and not pending.placed
+        wanted_complete = tells and complete and (
+            _kept_as_an_increment(same, store, also) or not _complete_and_reads_right(same, store)
+        )
+        if tells and not wanted_complete:
             pending.discard()
             store.note_origin(code.commit, record_name(code.subdirectory), str(code.top))
-            return SnapshotReport(same, False, not_built, skipped_labels=labels_skipped(raw))
+            return SnapshotReport(
+                same, False, not_built, skipped_labels=labels_skipped(raw), not_hashed=_not_hashed(same), not_hashed_now=not_now,
+                index_columns=index_columns,
+                index_column_names=index_names,
+                kept=as_kept(store, same),
+                asked_complete=complete,
+            )
         if same.built_by_run:
             # Made again for what the one before lacks: the bytes are still
             # the ones a run built, from these same pins
             snapshot = dataclasses.replace(snapshot, built_with=dict(snapshot.built_with, run=True))
+        # The dataframes whose rows this one records and that one said nothing of. A table whose rows
+        # are not hashed is not of them: of it the command says why, and no rebuild meets a pin of it
+        rows_first_count = sum(
+            1 for name, record in snapshot.assets.items()
+            if "rows" in record and not any(key in (same.assets.get(name) or {}) for key in ("rows", "not_hashed"))
+        )
+        if rows_first_count:
+            rows_first_said = same
 
     # A model whose bytes no snapshot of this pipeline has had is a new version
     new_versions = []
@@ -2497,16 +3765,26 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
     index_skipped = None
     stored = dict(snapshot.stored)
     try:
-        index, stored["index"] = _put_index(_version_index(directory), pending)
+        index, stored["index"] = _put_index(_version_index(directory), pending, staging)
     except Exception as error:  # noqa: BLE001 - whatever the docs build would have raised
         said = str(error).strip()
         index, index_skipped = None, said.splitlines()[0].rstrip(".") if said else type(error).__name__
         stored.pop("index", None)
-    kept_documents, stored["documents"] = _put_documents(directory, documents, pending)
+    kept_documents, stored["documents"] = _put_documents(directory, documents, pending, staging)
     snapshot = dataclasses.replace(snapshot, index=index, documents=kept_documents, stored={k: v for k, v in stored.items() if v})
+    # Complete, or an increment: decided now that every file of it is listed, from the hashes and sizes
+    # the record is about to carry. If the snapshot it would build on goes before the record is written,
+    # or loses a file, the store writes this one complete (_FolderPending.write)
+    listed: dict = {}  # this pipeline's records in the store, where deciding how it is kept lists them
+    decided = to_be_kept(store, snapshot, complete, listed=listed)
+    if decided.increment and getattr(pending, "undecided", False):
+        pending.keep_as_increment(decided.builds_on, decided.increments_bytes)
     path = pending.write(snapshot.to_document())
     store.note_origin(code.commit, record_name(code.subdirectory), str(code.top))
     snapshot = dataclasses.replace(snapshot, path=path)
+    # As its record says it is kept, and whether it is complete because the increments had added up
+    kept = dataclasses.replace(as_kept(store, snapshot), added_up=decided.added_up)
+    beside, rows_said = _rows_since(directory, snapshot, store, put_from)
     return SnapshotReport(
         snapshot,
         True,
@@ -2515,7 +3793,217 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
         labels_skipped(raw),
         index_skipped=index_skipped,
         documents_skipped=documents_skipped,
+        not_hashed=_not_hashed(snapshot),
+        not_hashed_now=not_now,
+        rows_said=rows_said,
+        rows_beside=beside,
+        index_columns=index_columns,
+        index_column_names=index_names,
+        rows_first_said=rows_first_said,
+        rows_first_count=rows_first_count,
+        not_whole=not_whole,
+        kept=kept,
+        asked_complete=complete,
+        repositories=repositories_under(snapshot, store, listed.get("records")),
     )
+
+
+def _as_they_are(files) -> Optional[dict]:
+    """Each of some files with its size and when it was last written, as the disk has them now; None where one cannot be asked about."""
+    seen = {}
+    for file in files:
+        try:
+            looked = os.stat(file)
+        except OSError:
+            return None
+        seen[str(file)] = (looked.st_size, looked.st_mtime_ns)
+    return seen
+
+
+def _at_hand(put: Optional[tuple]):
+    """What gives a dataframe's table where it was put from, in the pipeline's folder, for as long as it is there as it was put; None for a dataframe put from no file of the folder.
+
+    Asked, it gives the table to read (:class:`chartbook.rowhash.Table`)
+    where the folder holds the files the dataframe was put from, no more
+    and no fewer, each at the size and the time it had just before it was
+    put. It gives None once any of that is no longer so (a build under
+    way again while the snapshot is made), and whoever asks reads the
+    store's copy.
+
+    A look, and no proof: a file written again and put back at the size
+    and the time it had passes it with other bytes. So it chooses where a
+    line of output is read, and what is read there is remembered as the
+    snapshot's by nobody (:func:`chartbook.standins.rows_compared`).
+
+    :param put: Where its files are, how they are read, and each as it was
+        (:func:`_as_they_are`), as :func:`_make` notes them.
+    """
+    if put is None or put[2] is None:
+        return None
+    path, reading, _ = put
+
+    def table():
+        from chartbook import rowhash
+
+        if not _still_as_put(put):
+            return None
+        return rowhash.Table(path, (reading or {}).get("format"), (reading or {}).get("read_options"))
+
+    return table
+
+
+def _still_as_put(put: tuple) -> bool:
+    """Whether the folder holds the files a dataframe was put from, no more and no fewer, each at the size and the time it had just before it was put.
+
+    :param put: As :func:`_make` notes it: where its files are, how they
+        are read, and each as it was (:func:`_as_they_are`), which is None
+        where one could not be asked about, and then nothing is known.
+    """
+    path, _, as_put = put
+    if as_put is None:
+        return False
+    found = hashing.find_files(path)
+    return found is not None and _as_they_are(found.files) == as_put
+
+
+def _rows_since(directory: Path, taken: Snapshot, store: Store, put_from: Optional[dict] = None) -> tuple:
+    """The snapshot of this pipeline before one just made, and what each dataframe's rows are beside it: ``(snapshot, [(asset ID, what)])``.
+
+    Only a dataframe whose file is another than the one before is told
+    of: ``24 new rows, through 2026-11-11; earlier rows unchanged``, or
+    ``earlier rows changed: …`` (:func:`chartbook.standins.since`). Telling
+    it reads nothing where the two records already show every period to
+    be the same. Otherwise the new table is read, every file of it, and
+    its rows hashed in the periods still to be told, which for a table
+    that gained rows is its last. Nothing here stops a snapshot: what
+    cannot be told is left unsaid.
+
+    **The table is read where it was put from, in the pipeline's folder,
+    and not in the store,** where its files are still as they were put
+    (:func:`_at_hand`). Its rows were hashed there a moment ago; the store
+    may be a folder a sync service keeps, where reading the table back was
+    more than a dozen questions of the disk for each of its files, and
+    every byte of it. Where the folder has changed since, the store's
+    copy is read, as it always was. What is read in the folder is said and
+    is not remembered: only what the store's copy gave is taken later for
+    what the snapshot's rows are. A table written out of a DuckDB file has
+    no file in the folder, and is read in the store.
+
+    :param put_from: The dataframes put from files of the folder, by name,
+        each as :func:`_make` notes it.
+    """
+    from chartbook import standins
+
+    try:
+        earlier = [one for one in history(directory, store) if one.made_at < taken.made_at]
+    except (SnapshotError, OSError):
+        return None, []
+    if not earlier:
+        return None, []
+    before = earlier[-1]
+    told = []
+    read = standins.reads_here(store)  # a line of output is not worth fetching a table for
+    for name, record in sorted(taken.assets.items()):
+        if (record.get("ref") or {}).get("kind") != "dataframe" or name not in before.assets:
+            continue
+        # A snapshot is made whatever becomes of what is said of it: since() raises nothing
+        what = standins.since(before.assets[name], record, taken, store, read=read, at_hand=_at_hand((put_from or {}).get(name)))
+        if what:
+            told.append((record["id"], what))
+    return (before, told) if told else (None, [])
+
+
+def _not_hashed(taken: Snapshot) -> list:
+    """The dataframes of a snapshot whose rows have no hash, each with why."""
+    return [
+        (record["id"], record["not_hashed"])
+        for name, record in sorted(taken.assets.items()) if isinstance(record.get("not_hashed"), str)
+    ]
+
+
+def _rows_of(name: str, record: dict, path: Path, entry, reading: Optional[dict], earlier: list, put: Optional[tuple] = None) -> dict:
+    """What a dataframe's record says of its rows: their hash by period, up to its last date (:mod:`chartbook.rowhash`).
+
+    ``date_col``, ``as_of``, ``rows`` and ``row_count``; or ``not_hashed``,
+    why its rows have no hash, with the ``date_col`` they would be dated
+    by; or nothing, for a file that cannot be read as a table
+    (``docs_src/design/pins-and-rebuilds.md``, "A dataframe's record").
+    Hashing reads every row, so what an earlier snapshot of the same bytes
+    said, read the same way and dated by the same column, is taken as it
+    is: its rows, or why it has none. The column is the one that dates
+    the rows now, which is the entry's ``date_col`` where the table has it
+    and it holds dates: so an entry that declares one since, or another,
+    is hashed again, and one that names a column of numbers is not hashed
+    again at every snapshot.
+
+    **The rows are hashed in the pipeline's folder, once its files are
+    put, and are said only where the folder still holds those files.**
+    *put* says each as it was just before it was put, and the folder is
+    looked at again when the rows are hashed: the same files, no more and
+    no fewer, each at that size and time, and the rows are those of the
+    bytes the snapshot holds. A build that writes the table again while
+    the snapshot is made gave the record the rows of a file it does not
+    hold; now nothing is said of the rows this time, with why, and a
+    snapshot of the same bytes made again says them. (Reading them from
+    what the store was given instead is not built: before the record, the
+    store has the files under other names, or in an earlier snapshot's
+    folder that nothing has looked at.)
+
+    :param record: Its record so far, with its ``content_hash``.
+    :param path: Its file, glob or folder, on disk.
+    :param entry: Its entry in the manifest, for its ``date_col``.
+    :param reading: Its ``format`` and ``read_options``, if it has them.
+    :param earlier: This pipeline's snapshots, oldest first.
+    :param put: Its files as they were just before they were put
+        (:func:`_make` notes them); None for a table put from no file of
+        the folder, which is hashed without the look.
+    :raises chartbook.rowhash.NotNow: If its rows could not be hashed this
+        time, for no fault of the table's, or were hashed from a folder
+        that no longer holds the files put.
+    """
+    from chartbook import rowhash
+
+    if not record.get("content_hash"):
+        return {}
+    declared = entry.get("date_col") if isinstance(entry, dict) else None
+    declared = declared if isinstance(declared, str) and declared else None
+    reading = reading or {}
+    table = rowhash.Table(path, reading.get("format"), reading.get("read_options"))
+
+    def folder_changed() -> None:
+        """The files the rows would be read from are not the ones that were put.
+
+        A read that fails is nothing to say of a file that was never a table.
+        The same failure after those files have gone, or been replaced, is
+        this snapshot's: the rows of the bytes it holds were not read, and
+        the report says why.
+        """
+        if put is not None and not _still_as_put(put):
+            raise rowhash.NotNow("its files in the pipeline's folder changed while the snapshot was made")
+
+    try:
+        dated = rowhash.dated_by(table, declared)
+    except rowhash.NotRead:
+        folder_changed()
+        return {}
+    except rowhash.NotHashed:
+        dated = None  # a file not read at all, its footer too large: said below, with why
+    except (OSError, MemoryError, RuntimeError) as error:
+        if rowhash._this_machines(error) is None:
+            folder_changed()
+            return {}
+        # A file that may not be opened now, no memory, no scratch dir: this machine's, this time
+        raise rowhash.NotNow(f"{type(error).__name__}: {rowhash._first_line(error)}") from None
+    for taken in reversed(earlier):
+        before = taken.assets.get(name) or {}
+        if before.get("content_hash") != record["content_hash"] or before.get("location") != record.get("location"):
+            continue
+        said = {key: before[key] for key in rowhash.FIELDS if key in before}
+        if ("rows" in said or "not_hashed" in said) and said.get("date_col") == dated:
+            return said
+    said = rowhash.fields_of(table, declared)
+    folder_changed()
+    return said
 
 
 #: The one file in a snapshot's index object.
@@ -2547,13 +4035,14 @@ def _version_index(directory: Path) -> dict:
     return index_module.published(built)
 
 
-def _put_index(published: dict, pending: PendingSnapshot) -> tuple[dict, Optional[dict]]:
-    """Put an index in a snapshot being made, as ``_chartbook/index.json``; its record, and where it is kept."""
-    import tempfile
+def _put_index(published: dict, pending: PendingSnapshot, staging: Optional[Path] = None) -> tuple[dict, Optional[dict]]:
+    """Put an index in a snapshot being made, as ``_chartbook/index.json``; its record, and where it is kept.
 
+    :param staging: Where the file is written first (:func:`_staged`).
+    """
     from chartbook import index as index_module
 
-    with tempfile.TemporaryDirectory(prefix="chartbook-index-") as scratch:
+    with _staged(staging, "index", pending, prefix="chartbook-index-") as scratch:
         path = Path(scratch) / INDEX_FILE
         index_module.write_index(published, path)
         stored = pending.put(path, place=f"{OWN_DIR}/{INDEX_FILE}", links=LINKS)
@@ -2739,41 +4228,389 @@ def _read_regular_file(path: Path, limit: int) -> bytes:
     return read
 
 
-def _copy_regular_file(source: Path, target: Path) -> bool:
-    """Copy a file only if it is a regular file, not a link, and the very file that was looked at.
+def _machine_mark() -> Optional[str]:
+    """Six hex digits that tell this machine from another, in the name of what a copy is still writing (:func:`_arriving`); None where the machine has no name to make them of."""
+    try:
+        from chartbook.store import this_machine
 
-    The file is looked at, then opened without following a final link, and
-    the two must be one file (device and inode): a file swapped for a link,
-    or a folder above it swapped for one, between the two is not copied.
+        name = this_machine(create=False)
+    except Exception:  # noqa: BLE001 - no home folder, no name: nothing here is worth stopping a copy for
+        return None
+    return hashlib.sha256(str(name).encode("utf-8")).hexdigest()[:6] if name else None
+
+
+def _in_base_36(number: int) -> str:
+    digits = "0123456789abcdefghijklmnopqrstuvwxyz"
+    written = ""
+    while True:
+        number, last = divmod(number, 36)
+        written = digits[last] + written
+        if not number:
+            return written
+
+
+def _arriving_name(process: Optional[int] = None, machine: Optional[str] = None) -> str:
+    """A name for what this process is still writing, which no other process has: ``.cb-restoring-<machine>-<process>-<twelve at random>``.
+
+    The mark of this machine and the number of this process say whose it
+    is, so that what a process that is gone left can be told from what
+    one is writing now (:func:`_left_by_the_dead`); the twelve hex digits
+    at random make each one of a process its own, among the thousands of
+    a folder of shards too, and a name that is taken all the same is
+    drawn again (:data:`_DRAWS`). The name says nothing of the file's own
+    name, so it is as long for every file (40 characters or less): the
+    path of what is being written is longer than the file's own only
+    where the file's name is shorter than that.
+    """
+    import secrets
+
+    machine = machine or _machine_mark() or secrets.token_hex(3)
+    return f"{hashing.ARRIVING_PREFIX}{machine}-{_in_base_36(os.getpid() if process is None else process)}-{secrets.token_hex(6)}"
+
+
+#: How many names :func:`_arriving` is asked for before a copy gives up for want of one that is free.
+_DRAWS = 20
+
+
+def _arriving(target: Path) -> Path:
+    """Where a file, or a folder, is written until it is whole: beside where it goes, under a name of this process's own (:func:`_arriving_name`), new each time.
+
+    A copy is written under such a name and put in place once all of it
+    is there, so that what is at a declared path is never part of an
+    asset: `chartbook restore` cut short (Ctrl-C, a kill, the power) left
+    part of a file where the whole was expected, and every later command
+    took it for the file. No asset's files include what is so named, or
+    anything inside it, and it is no change in the pipeline's folder
+    (:func:`chartbook.hashing.is_arriving`). Two restores at once write
+    under two names, and neither touches the other's.
+    """
+    return target.with_name(_arriving_name())
+
+
+def _process_is_there(number: int) -> bool:
+    """Whether this machine has a process of that number now. Where that cannot be told, it is taken to have one."""
+    import sys
+
+    if number <= 0:
+        return False
+    if number == os.getpid():
+        return True
+    if sys.platform == "win32":
+        # Asked of Windows itself: os.kill would end the process there
+        try:
+            import ctypes
+
+            kernel = ctypes.WinDLL("kernel32", use_last_error=True)
+            handle = kernel.OpenProcess(0x1000, False, number)  # PROCESS_QUERY_LIMITED_INFORMATION
+            if not handle:
+                return ctypes.get_last_error() != 87  # ERROR_INVALID_PARAMETER: there is no such process
+            try:
+                code = ctypes.c_ulong()
+                return not kernel.GetExitCodeProcess(handle, ctypes.byref(code)) or code.value == 259  # STILL_ACTIVE
+            finally:
+                kernel.CloseHandle(handle)
+        except Exception:  # noqa: BLE001
+            return True
+    try:
+        os.kill(number, 0)
+    except ProcessLookupError:
+        return False
+    except OSError:
+        return True  # another user's process (PermissionError), or it cannot be asked
+    return True
+
+
+def _left_by_the_dead(path: Path) -> bool:
+    """Whether what is under a name of :func:`_arriving_name` was left by a process that is gone for certain: one of this machine, by the mark in its name, whose number no process has now.
+
+    Anything else may be being written this moment (by another restore
+    here, or by one on another machine that shares the folder, whose
+    processes cannot be asked about from here), and is left alone.
+    """
+    told = hashing.arriving_parts(path.name)
+    own = _machine_mark()
+    return told is not None and own is not None and told[0] == own and not _process_is_there(told[1])
+
+
+def _clear_arriving(path: Path) -> None:
+    """Remove what is under a name of :func:`_arriving_name`, a file or a folder with all in it: this process's own, taken back; or what a process that is gone left. Nothing under any other name is touched."""
+    import shutil
+
+    if not hashing.is_arriving(path.name):
+        return
+    with contextlib.suppress(OSError):
+        if path.is_symlink() or not path.is_dir():
+            path.unlink()
+        else:
+            shutil.rmtree(path)
+
+
+def _sweep_arriving(folder: Path, below: bool = False) -> list[Path]:
+    """Look in a folder for what a restore left there or is writing there (:func:`chartbook.hashing.is_arriving`): what a process that is gone left is removed, and the rest is returned, to be said.
+
+    :param below: Whether to look in the folders below it too.
+    """
+    found: list[Path] = []
+    pending = [folder]
+    while pending:
+        here = pending.pop()
+        try:
+            with os.scandir(here) as listing:
+                entries = list(listing)
+        except OSError:
+            continue
+        for entry in entries:
+            if hashing.is_arriving(entry.name):
+                found.append(Path(entry.path))
+            elif below and entry.is_dir(follow_symlinks=False):
+                pending.append(Path(entry.path))
+    staying = []
+    for path in sorted(found):
+        if _left_by_the_dead(path):
+            _clear_arriving(path)
+        if os.path.lexists(path):
+            staying.append(path)
+    return staying
+
+
+def _make_folder(folder: Path) -> list[Path]:
+    """Make a folder and those above it that are not there; the ones made, the deepest first, for :func:`_take_back`."""
+    made = []
+    above = folder
+    while not os.path.lexists(above) and above != above.parent:
+        made.append(above)
+        above = above.parent
+    folder.mkdir(parents=True, exist_ok=True)
+    return made
+
+
+def _take_back(files=(), folders=(), arriving=()) -> None:
+    """Undo a copy that did not finish: the files it put in place, what it was still writing, and the folders it made, where they are empty."""
+    for file in files:
+        with contextlib.suppress(OSError):
+            file.unlink()
+    for path in arriving:
+        _clear_arriving(path)
+    for folder in sorted(folders, key=lambda made: len(made.parts), reverse=True):
+        with contextlib.suppress(OSError):
+            folder.rmdir()
+
+
+def _opened_to_copy(source: Path):
+    """*source* opened to be read, only if it is a regular file, not a link, and the very file that was looked at; None where it is not.
+
+    It is looked at, then opened without following a final link, and the
+    two must be one file (device and inode): a file swapped for a link, or
+    a folder above it swapped for one, between the two is not opened.
     """
     import stat
 
     try:
         looked = os.lstat(source)
         if not stat.S_ISREG(looked.st_mode):
-            return False
+            return None
         flags = os.O_RDONLY | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_NONBLOCK", 0) | getattr(os, "O_BINARY", 0)
         descriptor = os.open(source, flags)
     except OSError:
+        return None
+    reader = os.fdopen(descriptor, "rb")
+    opened = os.fstat(reader.fileno())
+    if not stat.S_ISREG(opened.st_mode) or (opened.st_dev, opened.st_ino) != (looked.st_dev, looked.st_ino):
+        reader.close()
+        return None
+    return reader
+
+
+def _write_all(reader, writer) -> None:
+    """Write all that *reader* gives to *writer*, a file just made, and close it."""
+    with writer:
+        while chunk := reader.read(1024 * 1024):
+            writer.write(chunk)
+
+
+def _copy_to_arriving(source: Path, target: Path) -> Optional[Path]:
+    """Copy a file to a name of this process's own beside *target* (:func:`_arriving`); that name, or None where it was not copied.
+
+    Only a regular file is copied, not a link, and the very file that was
+    looked at (:func:`_opened_to_copy`). The folder of *target* is there
+    already. A name that is taken (another process's, or one drawn twice)
+    is not written to, and another is drawn. Where the copy does not
+    finish, for an error or because it is interrupted, what it wrote goes.
+    """
+    reader = _opened_to_copy(source)
+    if reader is None:
+        return None
+    with reader:
+        for _ in range(_DRAWS):
+            temporary = _arriving(target)
+            try:
+                writer = open(temporary, "xb")
+            except FileExistsError:
+                continue  # someone else's, and left as it is: another name
+            except OSError:
+                return None
+            try:
+                _write_all(reader, writer)
+            except OSError:
+                _clear_arriving(temporary)
+                return None
+            except BaseException:  # interrupted (Ctrl-C): nothing of it is left
+                _clear_arriving(temporary)
+                raise
+            return temporary
+    return None
+
+
+def _copy_staged(source: Path, path: Path) -> bool:
+    """Copy a file into a staging folder of this process's own (:func:`_copy_kept`), straight to its name there; whether it was copied.
+
+    Nothing but this process writes in that folder, and nothing takes
+    what is in it for an asset until the whole folder is put in place, so
+    no file needs a name of its own on the way: a temporary, a hard link
+    and an unlink for every one of thousands of files made a restore, and
+    a version laid out for the catalog, take twice as long. Only a regular
+    file is copied, not a link, and the very file that was looked at
+    (:func:`_opened_to_copy`).
+    """
+    reader = _opened_to_copy(source)
+    if reader is None:
         return False
-    with os.fdopen(descriptor, "rb") as reader:
-        opened = os.fstat(reader.fileno())
-        if not stat.S_ISREG(opened.st_mode) or (opened.st_dev, opened.st_ino) != (looked.st_dev, looked.st_ino):
+    with reader:
+        try:
+            path.parent.mkdir(parents=True, exist_ok=True)
+            writer = open(path, "xb")
+        except OSError:
             return False
-        target.parent.mkdir(parents=True, exist_ok=True)
-        with open(target, "xb") as writer:
-            while chunk := reader.read(1024 * 1024):
-                writer.write(chunk)
+        try:
+            _write_all(reader, writer)
+        except BaseException as error:  # an error, or interrupted (Ctrl-C): nothing of it is left
+            with contextlib.suppress(OSError):
+                os.unlink(path)
+            if isinstance(error, OSError):
+                return False
+            raise
     return True
 
 
-def _put_documents(directory: Path, paths: list[str], pending: PendingSnapshot) -> tuple[Optional[dict], Optional[dict]]:
-    """Put a pipeline's documents in a snapshot being made, each at its own path; their record and where they are kept, or None if there are none."""
-    import tempfile
+def _put_in_place(temporary: Path, target: Path) -> bool:
+    """Give a file that is whole under its temporary name the name it is to have, and never in the place of one that is there; whether it was put there.
 
+    Looking first and renaming after would write over a file that came
+    to be there between the two (a build writing it, a second restore).
+    So the step itself refuses a name that is taken. On Windows a rename
+    does. Elsewhere a second name is made for the file (a hard link),
+    which the system refuses where the name is taken, and the temporary
+    name is then removed. Where a disk has no second names (exFAT, some
+    network and synced folders), the whole file is renamed into place
+    where nothing is there the moment before: at no moment is anything
+    but the whole file at *target*.
+
+    :returns: False where something is at *target*, which stays: the
+        file under its temporary name is the caller's to remove.
+    :raises OSError: Where it could not be put there for another reason.
+    """
+    import sys
+
+    from chartbook.replacing import rename_when_let
+
+    if sys.platform == "win32":
+        try:
+            rename_when_let(temporary, target)
+        except OSError:
+            if os.path.lexists(target):
+                return False
+            raise
+        return True
+    try:
+        os.link(temporary, target)
+    except FileExistsError:
+        return False
+    except (OSError, NotImplementedError, AttributeError):
+        # No second name can be made here: the whole file is renamed into place where nothing is there. Taking the name
+        # first with an empty file left that empty file at the path when the restore was killed between the two, and
+        # every command took it for the asset. What is left is a file put there between the look and the rename, which
+        # this rename would replace: in practice a second restore of the same bytes in the same instant, which loses
+        # nothing
+        if os.path.lexists(target):
+            return False
+        os.replace(temporary, target)
+        return True
+    with contextlib.suppress(OSError):
+        os.unlink(temporary)
+    return True
+
+
+@contextlib.contextmanager
+def _ends_held(arrived: list):
+    """Hold a request to end the process (SIGTERM, SIGHUP) that arrives in the block: it is added to *arrived*, for the caller to pass on (:func:`_pass_on`) once what it began is whole.
+
+    For the step that puts a folder's files in place one after another,
+    which takes no time to speak of: ended part way, it left some of the
+    files there. Ctrl-C is held by that step itself. A handler can be set
+    only in the main thread; elsewhere nothing is held.
+    """
+    import signal
+    import threading
+
+    before: dict = {}
+    if threading.current_thread() is threading.main_thread():
+        for name in ("SIGTERM", "SIGHUP"):
+            number = getattr(signal, name, None)
+            if number is not None:
+                with contextlib.suppress(OSError, ValueError):
+                    before[number] = signal.signal(number, lambda got, frame: arrived.append(got))
+    try:
+        yield
+    finally:
+        for number, handler in before.items():
+            with contextlib.suppress(OSError, ValueError, TypeError):
+                signal.signal(number, signal.SIG_DFL if handler is None else handler)
+
+
+def _pass_on(arrived: list) -> None:
+    """Send this process again the request to end it that :func:`_ends_held` held, as it came, to whatever was to take it."""
+    if arrived:
+        os.kill(os.getpid(), arrived[0])
+
+
+def _copy_regular_file(source: Path, target: Path) -> bool:
+    """Copy a file only if it is a regular file, not a link, and the very file that was looked at; whole, or not at all.
+
+    It is written beside *target* under a name of this process's own
+    (:func:`_copy_to_arriving`) and put in place once all of it is there
+    (:func:`_put_in_place`): a copy that is interrupted, or killed, leaves
+    nothing at *target*. Nothing is written over: a file that is there,
+    or comes to be there while this one is copied, stays, and the copy
+    is not made.
+    """
+    if os.path.lexists(target):
+        return False
+    made: list[Path] = []
+    temporary = None
+    try:
+        made = _make_folder(target.parent)
+        temporary = _copy_to_arriving(source, target)
+        if temporary is not None and _put_in_place(temporary, target):
+            return True
+    except OSError:
+        pass
+    except BaseException:
+        _take_back(folders=made, arriving=[temporary] if temporary is not None else [])
+        raise
+    _take_back(folders=made, arriving=[temporary] if temporary is not None else [])
+    return False
+
+
+def _put_documents(
+    directory: Path, paths: list[str], pending: PendingSnapshot, staging: Optional[Path] = None
+) -> tuple[Optional[dict], Optional[dict]]:
+    """Put a pipeline's documents in a snapshot being made, each at its own path; their record and where they are kept, or None if there are none.
+
+    :param staging: Where they are copied first (:func:`_staged`).
+    """
     if not paths:
         return None, None
-    with tempfile.TemporaryDirectory(prefix="chartbook-documents-") as scratch:
+    with _staged(staging, "documents", pending, prefix="chartbook-documents-") as scratch:
         staged = Path(scratch)
         copied = 0
         for relative in paths:
@@ -2872,7 +4709,17 @@ def materialize(taken: Snapshot, into: Union[str, Path], store: Optional[Store] 
     named = [taken.documents.get("content_hash")]
     named += [
         r["content_hash"] for r in taken.assets.values()
-        if r.get("content_hash") and (r.get("location") or {}).get("kind") == "file" and (data or r.get("kind") not in DATA_KINDS)
+        if r.get("content_hash")
+        and (
+            ((r.get("location") or {}).get("kind") == "file" and (data or r.get("kind") not in DATA_KINDS))
+            or (
+                data
+                and r.get("kind") == "Dataframe"
+                and (r.get("location") or {}).get("kind") in ("table", "query")
+                and isinstance(r.get("ref", {}).get("name"), str)
+                and plain_name(materialized_name(r)) is not None
+            )
+        )
     ]
     # The snapshot's own index: without its data laid out, a version's pages are built from it
     index_record = None
@@ -2880,7 +4727,7 @@ def materialize(taken: Snapshot, into: Union[str, Path], store: Optional[Store] 
         index_record = {**taken.index, "location": {"kind": "file", "path": INDEX_FILE}}
         named.append(taken.index["content_hash"])
     try:
-        missing = [h for h in named if not isinstance(h, str) or not store.has(h)]
+        missing = [h for h in named if not isinstance(h, str) or not store.has(h, taken.pipeline)]
     except ValueError as error:  # a hash that is not one: a record written to mislead
         raise SnapshotError(f"The snapshot of {taken.pipeline} names an object that is not a hash: {error}") from None
     if missing:
@@ -2892,11 +4739,19 @@ def materialize(taken: Snapshot, into: Union[str, Path], store: Optional[Store] 
     # Each object whole as its record has it: a site built from a file a
     # sync has half delivered would be wrong, and kept
     for record in [taken.documents, *taken.assets.values(), *([index_record] if index_record else [])]:
+        location_kind = (record.get("location") or {}).get("kind")
         declared = (record.get("location") or {}).get("path")
-        if record is not taken.documents and record is not index_record and safe_relative(declared) is None:
+        is_materialized_table = (
+            data
+            and record.get("kind") == "Dataframe"
+            and location_kind in ("table", "query")
+            and isinstance(record.get("ref", {}).get("name"), str)
+            and plain_name(materialized_name(record)) is not None
+        )
+        if record is not taken.documents and record is not index_record and not is_materialized_table and safe_relative(declared) is None:
             continue  # not laid out at all, and said so below
         if record.get("content_hash") in named:
-            unsynced = not_whole(store, record)
+            unsynced = not_whole(store, record, taken.pipeline)
             if unsynced:
                 raise StoreNotReadyError(
                     f"The snapshot of {taken.pipeline} at {taken.commit[:7]} names {record['content_hash']}, "
@@ -2915,7 +4770,7 @@ def materialize(taken: Snapshot, into: Union[str, Path], store: Optional[Store] 
     (folder / VERSION_FILE).write_text(json.dumps(marker, indent=2) + "\n", encoding="utf-8", newline="\n")
 
     # Each document where the store keeps it; a file that is a link, or under one, the store never hands out
-    kept = store.files(taken.documents["content_hash"]).by_relative()
+    kept = store.files(taken.documents["content_hash"], taken.pipeline, snapshot=(taken.commit, taken.made_at)).by_relative()
     for relative in taken.documents.get("files", []):
         plain = plain_name(relative) if isinstance(relative, str) else None
         if plain is None or plain.split("/")[0] == VERSION_FILE:
@@ -2933,8 +4788,8 @@ def materialize(taken: Snapshot, into: Union[str, Path], store: Optional[Store] 
             if (record.get("location") or {}).get("kind") == "file":
                 report.from_index.append(record["id"])
             continue  # shown from the index; a table or query is dealt with below
-        why = _place_asset(record, store, folder)
-        if why is not None:
+        why = _place_asset(record, store, folder, taken)
+        if why is not None and why != NOTHING_PLACED:
             report.left_out.append((record["id"], why))
             continue
         report.assets.append(record["id"])
@@ -2952,11 +4807,12 @@ def materialize(taken: Snapshot, into: Union[str, Path], store: Optional[Store] 
             continue
         relative = f"_chartbook/tables/{materialized_name(record)}"
         if data:
-            written = store.files(record["content_hash"], taken.pipeline, name=materialized_name(record)).one.location
+            written = store.files(record["content_hash"], taken.pipeline, name=materialized_name(record), snapshot=(taken.commit, taken.made_at)).one.location
             if not _copy_regular_file(written, folder / relative):
                 continue
         # The manifest names the database; here the table is a parquet file (laid out, or shown from the index)
-        entry = raw.get("dataframes", {}).get(name)
+        dataframes_table = raw.get("dataframes")
+        entry = dataframes_table.get(name) if isinstance(dataframes_table, dict) else None
         if isinstance(entry, dict):
             for key in ("source", "table", "query", "format", "read_options"):
                 entry.pop(key, None)
@@ -2973,7 +4829,7 @@ def materialize(taken: Snapshot, into: Union[str, Path], store: Optional[Store] 
         manifest_path.write_text(tomli_w.dumps(raw), encoding="utf-8", newline="\n")
     if index_record is not None:
         try:
-            held = store.files(taken.index["content_hash"], taken.pipeline, name=INDEX_FILE).one.location
+            held = store.files(taken.index["content_hash"], taken.pipeline, name=INDEX_FILE, snapshot=(taken.commit, taken.made_at)).one.location
             copied = _copy_regular_file(held, folder / "_chartbook" / INDEX_FILE)
         except StoreError as error:
             copied, error_said = False, str(error)
@@ -3000,8 +4856,13 @@ def materialize(taken: Snapshot, into: Union[str, Path], store: Optional[Store] 
     return report
 
 
-def _place_asset(record: dict, store: Store, folder: Path, at: Optional[str] = None) -> Optional[str]:
-    """Copy one asset's bytes from the store to its path under *folder*; why it was not, if it was not.
+#: What :func:`_place_asset` says of a folder or a glob whose every file was there already, or came to be there while it
+#: was copied (a second restore put them in place first): it is on disk, and nothing of it was written by this one.
+NOTHING_PLACED = "on disk already: each of its files was there, or came to be there while it was copied"
+
+
+def _place_asset(record: dict, store: Store, folder: Path, of: Snapshot, at: Optional[str] = None) -> Optional[str]:
+    """Copy one asset's bytes from the store to its path under *folder*; why it was not, if it was not: the copy in the snapshot *of* which it is, or in the newest of its pipeline that holds it whole.
 
     The path is the record's, or *at*, the path the manifest declares now,
     for :func:`restore`; either is judged as a record's is
@@ -3030,14 +4891,18 @@ def _place_asset(record: dict, store: Store, folder: Path, at: Optional[str] = N
         )
     single = not is_glob_pattern(plain) and not record.get("files")
     try:
-        kept = store.files(record["content_hash"], record.get("pipeline"), name=Path(plain).name if single else None)
+        kept = store.files(
+            record["content_hash"], of.pipeline, name=Path(plain).name if single else None, snapshot=(of.commit, of.made_at),
+        )
     except StoreError as error:
         # A file of it is a link, or not synced yet: the rest of the version is laid out
         return f"the store does not give it: {str(error).rstrip('.')}"
-    if is_glob_pattern(plain):
-        _copy_kept(kept, folder / glob_root(plain))
-    elif record.get("files") or not kept.single:
-        _copy_kept(kept, folder / plain)
+    if is_glob_pattern(plain) or record.get("files") or not kept.single:
+        copied = _copy_kept(kept, folder / (glob_root(plain) if is_glob_pattern(plain) else plain))
+        if copied is False:
+            return "its files could not be written where its path says"
+        if copied is None:
+            return NOTHING_PLACED
     else:
         if not kept.files:
             return "its object holds no file"
@@ -3069,9 +4934,9 @@ def newest_holder(snapshots: list, store: Store, name: str) -> tuple[Optional[Sn
             continue
         where = f"the newest snapshot holding it, at {taken.commit[:7]},"
         try:
-            if not store.has(content_hash):
+            if not store.has(content_hash, taken.pipeline):
                 return None, f"{where} names bytes the store does not have"
-            unsynced = not_whole(store, record)
+            unsynced = not_whole(store, record, taken.pipeline)
         except (ValueError, TypeError) as error:  # not a hash: a record written to mislead
             return None, f"{where} names an object that is not one: {error}"
         if unsynced:
@@ -3092,10 +4957,18 @@ class Restored:
             disk already, no snapshot of the pipeline holds it, the store
             does not have its bytes, it is a table or a query, or the
             manifest does not declare it.
+        arriving: What was found beside these assets under a name a
+            restore gives what it is still writing
+            (:func:`chartbook.hashing.is_arriving`) and was left alone,
+            since the process that wrote it may be writing it now:
+            another restore on this machine, or one on another machine
+            that shares the folder. What a process of this machine that
+            is gone left is removed, and is not listed.
     """
 
     put_back: list[tuple[str, str, Snapshot, int]] = field(default_factory=list)
     left: list[tuple[str, str]] = field(default_factory=list)
+    arriving: list[Path] = field(default_factory=list)
 
 
 def restore(
@@ -3110,7 +4983,19 @@ def restore(
     newest snapshot of this pipeline that holds it built, with its bytes
     in the store and whole (:func:`newest_holder`), and is written at the
     path the manifest declares now. Nothing on disk is written over: an
-    asset that is there is left, and said. The mirror of :func:`make`,
+    asset that is there is left, and said. An asset arrives whole or not
+    at all: a file is copied beside its path under a name of this
+    process's own and put in place once whole, a folder's or a glob's
+    files together (:func:`_copy_kept`), so a restore that is
+    interrupted leaves no part of an asset where the next command would
+    take it for the asset. Two restores at once each write under their
+    own names: the first to put a file in place does, and the other is
+    told it is on disk. What a restore that was killed left under such a
+    name is removed by the next one on that machine, once no process has
+    its number; what may still be being written is left, and said
+    (:attr:`Restored.arriving`). A folder or a glob that holds such a
+    name is not on disk whole (:func:`chartbook.hashing.cut_short`): the
+    files it lacks are put back beside those that are there. The mirror of :func:`make`,
     which copies the folder into the store (``docs_src/design/keep.md``).
     The snapshots are found through the commits the clone has
     (:func:`history`): a shallow clone sees only its own.
@@ -3149,15 +5034,29 @@ def restore(
                 report.left.append((name, "a table or a query in a source: it has no file to put back"))
             continue  # nothing of it is on disk to be missing
         if name not in declared:
-            report.left.append((name, f"not declared with a path in {MANIFEST_NAME}"))
+            # A chart or a model named bare, as a dataframe is: say its name, as `chartbook path` does
+            other = sorted(key for key in declared if "/" in key and key.split("/", 1)[1] == name)
+            if other:
+                report.left.append((name, f"not a dataframe: it is declared as {other[0].split('/', 1)[0]}; name it {other[0]}"))
+            else:
+                report.left.append((name, f"not declared with a path in {MANIFEST_NAME}"))
             continue
         path, absolute = declared[name]
+        # What a restore that was killed left beside it, under a name of its own: never the asset. Removed where the
+        # process that wrote it is gone for certain; and said where it may still be writing
+        plain = safe_relative(path)
+        goes = directory / (hashing.glob_root(plain) if is_glob_pattern(plain) else plain) if plain is not None else directory
+        if goes != directory:
+            _add_new(report.arriving, _sweep_arriving(goes.parent))
         found = hashing.find_files(absolute)
-        if found is not None and found.files:
+        # Where a restore that was cut short left some of a folder's files, they are not the asset: this one finishes it
+        if found is not None and found.files and hashing.cut_short(absolute) is None:
             if names is None:
                 continue  # a kept asset that is on disk needs nothing
             report.left.append((name, f"on disk at {path}; nothing is written over"))
             continue
+        if goes != directory and goes.is_dir():
+            _add_new(report.arriving, _sweep_arriving(goes, below=True))
         if snapshots is None:
             snapshots = history(directory, store)
         holder, why = newest_holder(snapshots, store, name)
@@ -3165,13 +5064,42 @@ def restore(
             report.left.append((name, why))
             continue
         record = holder.assets[name]
-        placed = _place_asset(record, store, directory, at=path)
+        placed = _place_asset(record, store, directory, holder, at=path)
         if placed is not None:
+            # A second restore, or a build, put it there while this one was copying: it is on disk, and that is said
+            now = hashing.find_files(absolute)
+            if now is not None and now.files:
+                placed = f"on disk at {path}; nothing is written over"
             report.left.append((name, placed))
             continue
         size = record.get("size_bytes")
         report.put_back.append((name, path, holder, size if type(size) is int else 0))
     return report
+
+
+def _add_new(listed: list, found: list) -> None:
+    listed += [path for path in found if path not in listed]
+
+
+def arriving_said(path: Path) -> str:
+    """What to say of a thing found under a name a restore gives what it is still writing, and left alone (:attr:`Restored.arriving`)."""
+    told = hashing.arriving_parts(path.name)
+    if told is not None and told[0] == _machine_mark():
+        whose = f"process {told[1]} of this machine began it, and a process of that number is running"
+    else:
+        whose = "a restore on another machine began it, and from here it cannot be told whether that one is still running"
+    return (
+        f"{path} is what a `chartbook restore` writes before it puts an asset in place: {whose}. It is no part of "
+        f"any asset, and is left alone. Where no restore is running, remove it."
+    )
+
+
+def cut_short_said(declared: str, left: Path) -> str:
+    """What to say of an asset whose folder holds what a restore writes before it puts a file in place (:func:`chartbook.hashing.cut_short`): it is not on disk."""
+    return (
+        f"{declared}, where a `chartbook restore` was cut short, or is running now: {left} is what it writes before "
+        f"it puts a file in place, so the files there may not be all of it. `chartbook restore` puts the rest back"
+    )
 
 
 def _write_back(taken: Snapshot, folder: Path, report: Materialized) -> None:
@@ -3182,7 +5110,8 @@ def _write_back(taken: Snapshot, folder: Path, report: Materialized) -> None:
         raw = _read_manifest_file(folder) if (folder / MANIFEST_NAME).is_file() else {}
     except (OSError, ValueError):
         return  # the docs build says what is wrong with a manifest
-    for name, entry in (raw.get("models") or {}).items():
+    models_table = raw.get("models")
+    for name, entry in (models_table if isinstance(models_table, dict) else {}).items():
         record = taken.assets.get(f"model/{name}") or {}
         plain = safe_relative(entry.get("metrics_path")) if isinstance(entry, dict) else None
         if plain is None or plain.split("/")[0] == VERSION_FILE:
@@ -3195,7 +5124,8 @@ def _write_back(taken: Snapshot, folder: Path, report: Materialized) -> None:
             target.write_text(json.dumps(record["metrics"], indent=2) + "\n", encoding="utf-8", newline="\n")
         except OSError:
             report.left_out.append((f"model/{name}", f"its scores could not be written to {plain}"))
-    site_dir = safe_relative((raw.get("project") or {}).get("site_dir"))
+    project_table = raw.get("project")
+    site_dir = safe_relative((project_table if isinstance(project_table, dict) else {}).get("site_dir"))
     if site_dir is not None and site_dir.split("/")[0] != VERSION_FILE:
         try:
             (folder / site_dir).mkdir(parents=True, exist_ok=True)
@@ -3203,22 +5133,41 @@ def _write_back(taken: Snapshot, folder: Path, report: Materialized) -> None:
             report.left_out.append((site_dir, "the site folder could not be made"))
 
 
-def _stored_records(taken: Snapshot, store: Store) -> list:
-    """The records of the index a snapshot holds; empty when it has none or it cannot be read.
+#: Why a snapshot's index gives no records, as a page or a listing says it after "whose index"
+INDEX_NOT_RECORDED = "was not recorded when the snapshot was made"
+INDEX_NOT_READ = "cannot be read here now"
+
+
+def stored_index(taken: Snapshot, store: Store) -> tuple:
+    """The records of the index a snapshot holds, and why there are none where it has no index that can be read.
 
     The index is whatever its owner put in the store, so nothing is assumed
     of its shape: anything but a JSON object with a list of records reads
     as none, and each record is still to be checked by what reads it.
+
+    A snapshot is made without an index where a site's build would refuse
+    the pipeline's manifest (``chartbook snapshot`` says ``index not
+    recorded`` and why), and its index may not have arrived yet in a store
+    that is a synced folder. Neither says that the snapshot holds nothing:
+    its own record lists its assets (:attr:`Snapshot.assets`).
+
+    :returns: The records, and ``""``; or no records and
+        :data:`INDEX_NOT_RECORDED` or :data:`INDEX_NOT_READ`.
     """
     if not isinstance(taken.index, dict) or not isinstance(taken.index.get("content_hash"), str):
-        return []
+        return [], INDEX_NOT_RECORDED
     try:
-        held = store.files(taken.index["content_hash"], taken.pipeline, name=INDEX_FILE).one.location
+        held = store.files(taken.index["content_hash"], taken.pipeline, name=INDEX_FILE, snapshot=(taken.commit, taken.made_at)).one.location
         recorded = json.loads(_read_regular_file(held, STORED_INDEX_LIMIT).decode("utf-8"))
     except (OSError, ValueError, KeyError, TypeError, RecursionError, StoreError):
-        return []
+        return [], INDEX_NOT_READ
     records = recorded.get("records") if isinstance(recorded, dict) else None
-    return records if isinstance(records, list) else []
+    return (records, "") if isinstance(records, list) else ([], INDEX_NOT_READ)
+
+
+def _stored_records(taken: Snapshot, store: Store) -> list:
+    """The records of the index a snapshot holds; empty when it has none or it cannot be read (:func:`stored_index`)."""
+    return stored_index(taken, store)[0]
 
 
 def stored_pipeline_record(taken: Snapshot, store: Store) -> dict:
@@ -3230,6 +5179,33 @@ def stored_pipeline_record(taken: Snapshot, store: Store) -> dict:
         if isinstance(record, dict) and record.get("kind") == "Pipeline" and record.get("id") == taken.pipeline:
             return record
     return {}
+
+
+def stored_document(taken: Snapshot, store: Store, path: object, limit: int = 1024 * 1024) -> Optional[str]:
+    """The text of one document a snapshot holds, a write-up say, by its path in the pipeline's folder.
+
+    For a catalog's page of an asset, whose write-up is in the store and
+    not in a folder here. The path is what a record's ``docs.path`` says,
+    and is judged as any path of a record is (:func:`safe_relative`); the
+    file is read as the stored index is, only a regular file and not
+    through a link.
+
+    :param limit: The most bytes read; a longer document is none.
+    :returns: Its text, or None when the snapshot has no documents, none at
+        that path, or one that cannot be read as UTF-8 text of that size.
+    """
+    plain = safe_relative(path)
+    if plain is None or not isinstance(taken.documents, dict) or not isinstance(taken.documents.get("content_hash"), str):
+        return None
+    listed = taken.documents.get("files")
+    if not isinstance(listed, list) or plain not in listed:
+        return None
+    try:
+        kept = store.files(taken.documents["content_hash"], taken.pipeline, snapshot=(taken.commit, taken.made_at)).by_relative()
+        held = kept.get(plain)
+        return _read_regular_file(held, limit).decode("utf-8") if held is not None else None
+    except (OSError, ValueError, KeyError, TypeError, StoreError):
+        return None
 
 
 #: How many of a pipeline's assets known from the store alone a page or ``chartbook ls`` lists,
@@ -3252,14 +5228,21 @@ def stored_assets(taken: Snapshot, store: Store) -> list[dict]:
     (:func:`chartbook.identity.plain_line`), empty when it has none, and
     so is its description.
     Anyone who can write to the store wrote these.
+
+    Where the snapshot has no index that can be read (:func:`stored_index`),
+    its assets are those its own record lists, which names and describes
+    none of them: a snapshot with no index still holds what it holds.
     """
     from chartbook.identity import plain_line
     from chartbook.refs import parse_asset_ref
 
     listed: dict[str, dict] = {}
-    for record in _stored_records(taken, store):
-        if not isinstance(record, dict) or record.get("kind") not in _ASSET_KINDS:
-            continue
+    records = _stored_records(taken, store)
+    if not records and stored_index(taken, store)[1]:
+        records = list(taken.assets.values())
+    for record in records:
+        if not isinstance(record, dict) or not isinstance(record.get("kind"), str) or record["kind"] not in _ASSET_KINDS:
+            continue  # a kind that is no text is no kind: one that cannot be looked up is not looked up
         text = record.get("id")
         if not isinstance(text, str) or len(text) > 500:
             continue
@@ -3282,12 +5265,140 @@ def _code_changed_at(taken: Snapshot, store: Store) -> Optional[str]:
     return changed if isinstance(changed, str) else None
 
 
-def _copy_kept(kept, target: Path) -> None:
-    """Copy an asset's files from where the store keeps them to a folder, under their paths inside the asset, writable; nothing on disk is written over."""
+def _identity(path: Path) -> Optional[tuple]:
+    """A file's device and number, by which it is known under another name; None where nothing is there, or the disk gives no number (some on Windows give 0)."""
+    try:
+        found = os.lstat(path)
+    except OSError:
+        return None
+    return (found.st_dev, found.st_ino) if found.st_ino else None
+
+
+def _copy_kept(kept, target: Path) -> Optional[bool]:
+    """Copy an asset's files from where the store keeps them to a folder, under their paths inside the asset, writable: all of them, or none; nothing on disk is written over.
+
+    :returns: True where it put them there; False where it could not;
+        None where it put none there, since each was there already or came
+        to be there while it copied (a second restore put the folder in
+        place first): the asset is on disk, and this one did not put it
+        there.
+
+    A file that is there already stays, and is not copied. The rest
+    arrive together. Where there is no folder yet, they are copied into
+    a folder of this process's own beside it (:func:`_arriving`), each
+    straight to its name there (:func:`_copy_staged`), and one rename
+    puts the folder in its place. Where the folder is there, empty or
+    not (a folder its build made ahead, a glob's folder with other files
+    in it, a link to another disk, a place where another disk is
+    mounted), each is copied beside where it goes, under a name of this
+    process's own, and only when every one is copied are they put in
+    place, one after another (:func:`_put_in_place`): that takes no time
+    to speak of, so an interruption (Ctrl-C, SIGTERM, SIGHUP) that arrives
+    then is held until the last is in place, and passed on after. A file
+    that came to be there meanwhile stays (a second restore put it there,
+    or a build did), and the copy of it is dropped.
+
+    A copy that fails, or is interrupted while it copies, takes back
+    what it began. One that is killed leaves only what no asset counts,
+    but for a kill that cannot be held (SIGKILL, the power) between two
+    of those last steps: that leaves some of the files with temporaries
+    beside them, and every command takes such a folder for an asset that
+    is not on disk (:func:`chartbook.hashing.cut_short`) until a restore
+    finishes it.
+    """
+    from chartbook.replacing import rename_when_let
+
+    if not kept.files:
+        return False
+    wanted = []
     for file in kept.files:
         parts = plain_parts(file.relative)
         if parts is None:
-            continue
-        destination = target.joinpath(*parts)
-        if not os.path.lexists(destination):
-            _copy_regular_file(file.location, destination)
+            return False
+        if not os.path.lexists(target.joinpath(*parts)):
+            wanted.append((file.location, parts))
+    if not wanted:
+        return None
+    made: list[Path] = []
+    placed: list[Path] = []
+    arriving: list[Path] = []
+    held = None  # an interruption that arrived as the files were being put in place
+    ended: list = []  # and a request to end the process
+    try:
+        pairs: Optional[list] = None  # each file whole under a name of this process's own, and where it goes
+        if not os.path.lexists(target):
+            made += _make_folder(target.parent)
+            for _ in range(_DRAWS):
+                staging = _arriving(target)
+                try:
+                    os.mkdir(staging)
+                except FileExistsError:
+                    continue  # someone else's, and left as it is: another name
+                break
+            else:
+                _take_back(folders=made)
+                return False
+            arriving.append(staging)
+            staged = []
+            for location, parts in wanted:
+                if not _copy_staged(location, staging.joinpath(*parts)):
+                    _take_back(folders=made, arriving=arriving)
+                    return False
+                staged.append((staging.joinpath(*parts), target.joinpath(*parts)))
+            # Every one is still there: a folder that something else removed part way is not put in place in part
+            if not all(file.is_file() and not file.is_symlink() for file, _ in staged):
+                _take_back(folders=made, arriving=arriving)
+                return False
+            try:
+                # Refused where a folder that holds something has come to be there, on every system; an empty one that
+                # has (which holds nothing to write over) gives way to the whole one where the system lets it
+                rename_when_let(staging, target)
+                return True
+            except OSError:
+                if not os.path.lexists(target):
+                    raise
+                pairs = staged  # a folder came to be there meanwhile: each file is put in beside what it holds
+        if pairs is None:
+            pairs = []
+            for folder in dict.fromkeys(target.joinpath(*parts).parent for _, parts in wanted):
+                if folder.is_dir():
+                    _sweep_arriving(folder)  # what a restore that is gone left where these go
+            for location, parts in wanted:
+                destination = target.joinpath(*parts)
+                made += _make_folder(destination.parent)
+                temporary = _copy_to_arriving(location, destination)
+                if temporary is None:
+                    _take_back(folders=made, arriving=arriving)
+                    return False
+                arriving.append(temporary)
+                pairs.append((temporary, destination))
+        with _ends_held(ended):
+            for file, destination in pairs:
+                # The file is known again by this under its new name, should an interruption come part way through
+                # the step that puts it there, before or after the temporary name is gone
+                written = _identity(file)
+                while True:
+                    try:
+                        made += _make_folder(destination.parent)
+                        if _put_in_place(file, destination) or (written is not None and _identity(destination) == written):
+                            placed.append(destination)
+                        # Else a file came to be there meanwhile, and stays
+                        _clear_arriving(file)
+                        break
+                    except (KeyboardInterrupt, SystemExit) as stop:
+                        if held is not None:
+                            if written is not None and _identity(destination) == written:
+                                placed.append(destination)  # put there just before the interruption: taken back too
+                            raise
+                        held = stop
+        _take_back(arriving=arriving)  # the folder they were staged in, where there was one
+    except OSError:
+        _take_back(placed, made, arriving)
+        return False
+    except BaseException:  # interrupted (Ctrl-C) while it copied, or a second time: the asset is as it was before, not part of it
+        _take_back(placed, made, arriving)
+        raise
+    _pass_on(ended)  # every file is in place: the asset is whole, and what would end the process is passed on
+    if held is not None:
+        raise held
+    return True if placed else None

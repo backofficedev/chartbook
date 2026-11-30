@@ -99,7 +99,7 @@ _MODEL_PAGE_TAIL = """
 
 | Metric | Value |
 |--------|-------|
-{% for name, value in metrics.items() %}| `{{name}}` | {{value}} |
+{% for name, value in metrics.items() %}| {{name | literal}} | {{value}} |
 {% endfor %}
 {% endif %}
 
@@ -109,7 +109,7 @@ _MODEL_PAGE_TAIL = """
 A version is made by a snapshot. Its name is the start of the model's content hash:
 `chartbook path model/{{model_id}}@<version>` gives its path.
 
-| Version | Made | Commit | Labels |{% for name in version_metrics %} `{{name}}` |{% endfor %}
+| Version | Made | Commit | Labels |{% for name in version_metrics %} {{name | literal}} |{% endfor %}
 |---------|------|--------|--------|{% for name in version_metrics %}------|{% endfor %}
 {% for version in versions %}| `{{version.name}}` | {{version.made}} | `{{version.commit}}` | {{version.labels}} |{% for name in version_metrics %} {{version.metrics.get(name, "")}} |{% endfor %}
 {% endfor %}
@@ -141,7 +141,7 @@ A version is made by a snapshot. Its name is the start of the model's content ha
 
 | File | Size |
 |------|------|
-{% for file in model_files %}| `{{file.path}}` | {{file.size}} |
+{% for file in model_files %}| {{file.path | literal}} | {{file.size}} |
 {% endfor %}
 {% endif %}
 
@@ -301,6 +301,16 @@ _COMMIT = re.compile(r"[0-9a-f]{7,64}")
 _MADE_AT = re.compile(r"\d{4}-\d{2}-\d{2}T\d{2}:\d{2}")
 
 
+def _is_commit(value: object) -> bool:
+    """Whether a record's value is a commit as text: one that can be matched and cut."""
+    return isinstance(value, str) and _COMMIT.fullmatch(value) is not None
+
+
+def _is_moment(value: object) -> bool:
+    """Whether a record's value is a time a snapshot was made, as text."""
+    return isinstance(value, str) and _MADE_AT.match(value) is not None
+
+
 #: The longest value set into a page as code; a longer one is cut, with an ellipsis
 _LONGEST_CODE = 200
 
@@ -344,6 +354,62 @@ def _literal(value: object, escape_pipes: bool = True) -> str:
     return f"{fence}{pad}{text}{pad}{fence}"
 
 
+def _in_a_table_cell(value: object) -> str:
+    """Text a template sets into a table's cell, with a backslash before each pipe, which would otherwise end the cell.
+
+    A source written ``CRSP | WRDS`` was cut at the pipe, and the rest of
+    it left off the page. Both site tools read ``\\|`` in a cell as a
+    pipe. One written that way already is left as it is.
+    """
+    return re.sub(r"(?<!\\)\|", r"\\|", str(value))
+
+
+def _inside_code(value: object, longest: int = _LONGEST_CODE) -> str:
+    """A value someone else wrote as one line that stays inside the inline code or the fence a template sets it in.
+
+    No backtick is left to end the code, and no pipe to end a table's
+    cell: each becomes a look-alike. Otherwise as written, cut to *longest*.
+    """
+    from chartbook.identity import plain_line
+
+    return plain_line(value if isinstance(value, str) else "", longest).replace("`", "‘").replace("|", "¦")
+
+
+def _one_printed_line(value: object) -> str:
+    """A value someone else wrote as one line of what can be seen, for the ``literal`` filter to set as code; empty if it is no text."""
+    from chartbook.identity import plain_line
+
+    return plain_line(value) if isinstance(value, str) else ""
+
+
+def _texts(value: object) -> list:
+    """A list of someone else's values, or one, as text each (:func:`_as_text`); what is not text, or shows nothing, is left out."""
+    values = [value] if isinstance(value, str) else value if isinstance(value, list) else []
+    return [text for text in (_as_text(item) for item in values[:200] if isinstance(item, str)) if text]
+
+
+def _links(value: object) -> list:
+    """A list of someone else's addresses, each a link when it is a plain web address, and its text otherwise."""
+    import html
+
+    from chartbook.identity import web_link
+
+    values = [value] if isinstance(value, str) else value if isinstance(value, list) else []
+    shown = []
+    for item in values[:200]:
+        if not isinstance(item, str) or not _as_text(item):
+            continue
+        address = web_link(item)
+        target = html.escape(address, quote=True).replace("|", "%7C") if address else ""
+        shown.append(f'<a href="{target}">{_as_text(item)}</a>' if target else _as_text(item))
+    return shown
+
+
+#: The most columns a catalog's page of a dataframe lists, and the most later snapshots a line of a history names
+COLUMNS_SHOWN = 500
+HISTORY_NAMED = 8
+
+
 def _link_text(text: str) -> str:
     """Text set into the assistant file, with a backslash before what would start a link, an autolink or code."""
     return "".join("\\" + c if c in "\\[]<>`" else c for c in text)
@@ -377,6 +443,21 @@ def _from_the_store(record: dict) -> dict:
     for key in ("repo_url", "site_url"):
         if web_link(record.get(key)):
             shown[key] = web_link(record[key])
+    for key in ("contributors", "os_compatibility"):
+        if _texts(record.get(key)):
+            shown[key] = _texts(record[key])
+    if isinstance(record.get("write_up"), str):
+        # Its README from the snapshot (chartbook.hubs), kept as written: a writer that shows it makes it inert first
+        shown["write_up"] = record["write_up"]
+    scripts = record.get("scripts") if isinstance(record.get("scripts"), dict) else {}
+    if _inside_code(scripts.get("build")):
+        # Set by the templates inside a fence and inside inline code
+        shown["scripts"] = {"build": _inside_code(scripts["build"], 500)}
+    try:
+        if _as_utc(record.get("code_changed_at")) is not None:
+            shown["code_changed_at"] = record["code_changed_at"]
+    except (ValueError, TypeError):
+        pass
     # Its assets, as its newest snapshot lists them: each an ID of this
     # pipeline's that reads as one, and its name as text
     shown["assets"] = [asset_id for asset_id in record.get("assets") or [] if _own_asset(record["id"], asset_id)]
@@ -418,6 +499,8 @@ class SphinxWriter:
 
     #: Whether the theme's ``_templates`` folder belongs in the site tree: Sphinx reads its HTML templates there.
     THEME_TEMPLATES_IN_SITE = True
+    #: Whether a pipe in code in a table's cell is written ``\|`` (:func:`_literal`): markdown-it reads it back, Python-Markdown shows it.
+    ESCAPE_PIPES_IN_CODE = True
 
     index: dict
     theme: str = "pipeline"
@@ -543,12 +626,17 @@ class SphinxWriter:
             recorded = record.get("glimpse")
             if isinstance(recorded, str):
                 glimpse = recorded
-            elif (record.get("content_hash") or record.get("definition_hash")) and not Path(resolved).exists():
-                # A version laid out without its data, from a snapshot whose index recorded no glimpse (ChartBook 0.4);
-                # a table or query has a definition hash, and its parquet is not laid out either
-                glimpse = NO_GLIMPSE_RECORDED
             else:
-                glimpse = get_dataframe_glimpse(Path(resolved), record.get("format"), record.get("read_options"))
+                from chartbook import hashing
+
+                found = hashing.find_files(resolved) if hashing.is_pattern(resolved) else None
+                has_local_files = Path(resolved).exists() or bool(found and found.files)
+                if (record.get("content_hash") or record.get("definition_hash")) and not has_local_files:
+                    # A version laid out without its data, from a snapshot whose index recorded no glimpse (ChartBook 0.4);
+                    # a table or query has a definition hash, and its parquet is not laid out either
+                    glimpse = NO_GLIMPSE_RECORDED
+                else:
+                    glimpse = get_dataframe_glimpse(Path(resolved), record.get("format"), record.get("read_options"))
             dates = record.get("last_dates")
             if isinstance(dates, dict) and isinstance(dates.get("min"), str) and isinstance(dates.get("max"), str):
                 first, last = dates["min"], dates["max"]
@@ -619,9 +707,8 @@ class SphinxWriter:
         # UTC is dated tomorrow in UTC. A time still to come (a skewed clock,
         # copied times, a commit dated ahead) is taken as now, for the same reason
         chart_updated = _as_utc(location.get("modified_at") or pipeline.get("code_changed_at"))
-        if chart_updated is not None:
-            chart_updated = min(chart_updated, datetime.now(timezone.utc))
-        chart_date = chart_updated.astimezone().strftime("%Y-%m-%d %H:%M:%S") if chart_updated is not None else None
+        chart_updated = min(chart_updated or datetime.now(timezone.utc), datetime.now(timezone.utc))
+        chart_date = chart_updated.astimezone().strftime("%Y-%m-%d %H:%M:%S")
         if dataframe is not None:
             dataframe_manifest = self._dataframe_manifest(dataframe, base_dir)
             data_updated = (dataframe.get("location") or {}).get("modified_at")
@@ -758,13 +845,18 @@ class SphinxWriter:
 
     def files_preview(self, record: dict) -> Optional[dict]:
         """What a files asset's page previews, from the files its record lists (:func:`chartbook.files.preview_of`)."""
+        from chartbook import hashing
         from chartbook.files import listing_root, preview_of
 
         resolved = (record.get("location") or {}).get("resolved_path")
         if not resolved or not record.get("content_hash"):
             return None
         # Only where the files are: an absent folder's listing root would be its parent, another asset's files
-        found = preview_of(record.get("files") or [], listing_root(resolved)) if Path(resolved).exists() else None
+        found = (
+            preview_of(record.get("files") or [], listing_root(resolved))
+            if hashing.is_pattern(resolved) or Path(resolved).exists()
+            else None
+        )
         if found is not None:
             return found
         # The files are not here (a version laid out from the store without
@@ -821,7 +913,15 @@ class SphinxWriter:
         site_pages = pipeline.get("site_pages") or []
         index_toc_content = ""
         if "index_toc.md" in site_pages and (pipeline.get("site_dir") or {}).get("resolved_path"):
-            index_toc_content = (Path(pipeline["site_dir"]["resolved_path"]) / "index_toc.md").read_text(encoding="utf-8")
+            from chartbook.config import untrusted_source
+            from chartbook.hashing import escapes
+
+            site_root = Path(pipeline["site_dir"]["resolved_path"])
+            toc_path = site_root / "index_toc.md"
+            if not untrusted_source() or escapes(toc_path, site_root) is None:
+                index_toc_content = toc_path.read_text(encoding="utf-8")
+        from chartbook.sitefiles import _a_site_page
+
         template = environment.get_template("index.md")
         return template.render(
             pipeline_manifest=self._pipeline_manifest(pipeline),
@@ -838,8 +938,11 @@ class SphinxWriter:
             ],
             notes_list=[f"cb/{_local_name(r)}.md" for r in notes],
             # The theme's front page lists the pipeline's own pages, but not
-            # the two it merges or replaces at the root
-            site_pages_list=[p for p in site_pages if "/" in p or p not in ("index_toc.md", "index.md")],
+            # the two it merges or replaces at the root, nor build config/templates
+            site_pages_list=[
+                p for p in site_pages
+                if ("/" in p or p.lower() not in ("index_toc.md", "index.md")) and _a_site_page(Path(p))
+            ],
             index_toc_content=index_toc_content,
             show_code_updated=True,
             freshness=[fact for fact in [_freshness("Code updated", pipeline.get("code_changed_at"))] if fact],
@@ -955,7 +1058,9 @@ class SphinxWriter:
         elif description:
             line += f" “{_link_text(description)}”"
         lines = [line]
-        listed = (record.get("snapshots") or []) if self.theme == "catalog" else []
+        every = (record.get("snapshots") or []) if self.theme == "catalog" else []
+        # Those with a site of their own: the newest, and any that is pinned or tagged
+        listed = [entry for entry in every if entry.get("site") is not False]
         for entry in listed[: self.ASSISTANT_VERSIONS]:
             try:
                 root = site_path(record["id"], entry["name"])
@@ -966,9 +1071,10 @@ class SphinxWriter:
                 lines.append(f"  - Version `{entry['commit'][:7]}`, made {made}, store {_link_text(_one_line(entry.get('store', 'default')))}: [its llms.txt]({root}/{self.ASSISTANT_FILE})")
             else:
                 lines.append(f"  - Version `{entry['commit'][:7]}`, made {made}, whose site could not be built: [why]({root}/index.html)")
-        older = len(listed) - self.ASSISTANT_VERSIONS
+        older = len(every) - min(len(listed), self.ASSISTANT_VERSIONS)
         if older > 0:
-            lines.append(f"  - {older} older version{'s' if older != 1 else ''}: [the versions page](cb/versions.html)")
+            word = "older" if len(listed) == len(every) else "more"
+            lines.append(f"  - {older} {word} version{'s' if older != 1 else ''}: [the versions page](cb/versions.html)")
         return lines
 
     # --- the catalog's own pages ---------------------------------------------
@@ -1011,7 +1117,7 @@ class SphinxWriter:
         # The record's text is already plain (see _from_the_store): never markup
         lines = [f"# `{pipeline['id']}` {pipeline.get('name', '')}", ""]
         lines.append(
-            "The catalog shows this pipeline’s stored snapshots, each "
+            "The catalog shows this pipeline as its newest snapshot in the store records it, "
             "as its owner declared it ready."
         )
         lines.append("")
@@ -1034,13 +1140,23 @@ class SphinxWriter:
             target = site_path(pipeline["id"], newest["name"])
             lines.append(
                 f'The newest snapshot: <a href="../../{target}/index.html">`{newest["commit"][:7]}`, made {made}</a>. '
+                f"Its notebooks, its write-ups and the pipeline’s own pages are in that snapshot’s site. "
                 f"[Every version](../versions.md)."
             )
+            if _as_text(newest.get("no_index")):
+                # Said, and never as a pipeline that holds nothing: its assets are those the snapshot's own record lists
+                lines += [
+                    "",
+                    f"**That snapshot’s index {_as_text(newest.get('no_index'))}**, so the catalog knows what it holds "
+                    f"by ID alone, and shows each asset as the newest snapshot whose index describes it records it. "
+                    f"An index is not recorded where a site’s build would refuse the pipeline’s `chartbook.toml` "
+                    f"(`chartbook run --check` in its folder says what); one in a synced folder may not have arrived yet.",
+                ]
             assets = self.from_the_store_assets(
                 ("dataframe", "chart", "model", "file"), self.pipeline_page_path(pipeline), pipeline["id"]
             )
             if assets:
-                lines += ["", "What its newest snapshot holds, each linked to its page there:", ""]
+                lines += ["", "What its newest snapshot holds:", ""]
                 lines += [
                     f'- and {a["more"]} more, in <a href="{a["link"]}">the snapshot\'s site</a>'
                     if a.get("more")
@@ -1056,28 +1172,84 @@ class SphinxWriter:
                     link = "../" * self.pipeline_page_path(pipeline).count("/") + version[0] + "/index.html" if version else ""
                     label = f"{_as_text(name)} · {_as_text((commit or '')[:7])} · {_as_text(dependency.get('snapshot', ''))}"
                     lines += [f'- <a href="{link}">{label}</a>' if link else "- " + label]
-            lines += ["", "## Versions", ""]
-            for entry in snapshots:
-                version_target = site_path(pipeline["id"], entry["name"])
-                store_name = _as_text(entry.get("store", "default"))
-                details = []
-                tags = [tag for tag in entry.get("tags", []) if isinstance(tag, str)]
-                if tags:
-                    details.append("tagged " + ", ".join(_as_text(tag) for tag in tags))
-                pinned_by = sorted({other["id"] for other in self.records.values() if other.get("kind") == "Pipeline"
-                                    for dependency in other.get("dependencies", [])
-                                    if dependency.get("id") == pipeline["id"] and
-                                    (dependency.get("location") or {}).get("commit") == entry["commit"] and
-                                    dependency.get("snapshot") == entry["made_at"]})
-                if pinned_by:
-                    details.append("pinned by " + ", ".join(_as_text(owner) for owner in pinned_by))
-                suffix = " · " + " · ".join(details) if details else ""
-                lines += [f'- <a href="../../{version_target}/index.html">`{entry["commit"][:7]}` · {entry["made_at"]}</a> · {store_name}{suffix}']
+            lines += [
+                "",
+                "## Versions",
+                "",
+                "Newest first. A snapshot that changed nothing is on the line of the one it matches. The newest "
+                "snapshot has a site of its own, as has one that is pinned or tagged.",
+                "",
+            ]
+            for group in self._version_groups(pipeline):
+                line = "- " + self._version_words(pipeline, group[0], "../../")
+                if len(group) > 1:
+                    earlier = "; ".join(self._version_words(pipeline, entry, "../../") for entry in group[1:][:HISTORY_NAMED])
+                    more = f"; and {len(group) - 1 - HISTORY_NAMED} more" if len(group) - 1 > HISTORY_NAMED else ""
+                    line += (
+                        f"<br>Nothing changed from {len(group) - 1} earlier snapshot{'s' if len(group) != 2 else ''}: "
+                        f"{earlier}{more}"
+                    )
+                lines.append(line)
         else:
             lines.append("No snapshot of it is in the store yet.")
         return "\n".join(lines) + "\n"
 
-    def from_the_store_assets(self, kinds: tuple, from_path: str, pipeline_id: Optional[str] = None) -> list:
+    def _version_groups(self, pipeline: dict) -> list:
+        """A pipeline's snapshots, newest first, in runs of the same content: each run's entries, newest first.
+
+        A snapshot the index says differs in nothing from the one before it
+        (``changes`` is 0, from :mod:`chartbook.hubs`) is in the run of
+        that one. One that differs, or that could not be compared, ends
+        the run.
+        """
+        groups: list = []
+        joins = False  # whether the entry before this one, a newer snapshot, changed nothing from this one
+        for entry in pipeline.get("snapshots") or []:
+            if not isinstance(entry, dict) or not _is_commit(entry.get("commit")) or not _is_moment(entry.get("made_at")):
+                continue
+            if joins and groups:
+                groups[-1].append(entry)
+            else:
+                groups.append([entry])
+            joins = entry.get("changes") == 0
+        return groups
+
+    def _pinned_by(self) -> dict:
+        """Which pipelines of the site pin each snapshot, by its pipeline, commit and time, as their records say."""
+        pinned: dict = {}
+        for record in self.records.values():
+            if record.get("kind") != "Pipeline":
+                continue
+            for dependency in record.get("dependencies") or []:
+                commit = (dependency.get("location") or {}).get("commit") if isinstance(dependency, dict) else None
+                if commit and dependency.get("snapshot"):
+                    pinned.setdefault((dependency.get("id"), commit, dependency["snapshot"]), []).append(record["id"])
+        return pinned
+
+    def _version_words(self, pipeline: dict, entry: dict, prefix: str) -> str:
+        """One snapshot as a list of versions says it: its commit and when it was made, linked to its site where it has one, then its store, tags and who pins it."""
+        made = f"{entry['made_at'][:10]} {entry['made_at'][11:16]} UTC"
+        label = f"`{entry['commit'][:7]}`, made {made}"
+        link = self._site_of(pipeline["id"], entry, prefix)
+        said = [f'<a href="{link}">{label}</a>' if link else label, _as_text(entry.get("store", "default"))]
+        tags = [tag for tag in entry.get("tags") or [] if isinstance(tag, str)]
+        if tags:
+            said.append("tagged " + ", ".join(_as_text(tag) for tag in tags))
+        pinned_by = sorted(self._pinned_by().get((pipeline["id"], entry["commit"], entry["made_at"]), []))
+        if pinned_by:
+            said.append("pinned by " + ", ".join(_as_text(owner) for owner in pinned_by))
+        if _as_text(entry.get("no_index")):
+            said.append(f"its index {_as_text(entry.get('no_index'))}")
+        return " · ".join(said)
+
+    def from_the_store_assets(
+        self,
+        kinds: tuple,
+        from_path: str,
+        pipeline_id: Optional[str] = None,
+        *,
+        exclude_indexed: bool = False,
+    ) -> list:
         """The assets of the pipelines shown from the store alone, as each one's newest snapshot lists them.
 
         Each is linked to its page in that snapshot's site, relative to the
@@ -1107,6 +1279,8 @@ class SphinxWriter:
                 ref = _own_asset(pipeline["id"], asset_id)
                 if ref is None or ref.kind not in kinds:
                     continue
+                if exclude_indexed and asset_id in self.records:
+                    continue
                 if asset_id in self.records:
                     import posixpath
                     link = posixpath.relpath(self.page_path(self.records[asset_id]), posixpath.dirname(from_path)).removesuffix(".md") + ".html"
@@ -1123,42 +1297,41 @@ class SphinxWriter:
         return listed
 
     def _versions(self) -> list:
-        """Each pipeline with its working version and its snapshots, for the versions page.
+        """Each pipeline with its snapshots, for the versions page: in runs of the same content, newest first.
 
         A snapshot is said to be pinned by each pipeline of the site whose
-        lockfile pins it, by commit and time, as its record says.
+        lockfile pins it, by commit and time, as its record says. It is
+        linked to its own site where it has one (``link`` is empty
+        otherwise). ``groups`` are the runs (:meth:`_version_groups`), each
+        its newest snapshot (``head``) and the earlier ones it changed
+        nothing from (``same``); ``versions`` is every snapshot in turn.
         """
-        from chartbook.versions import site_path
+        pinned = self._pinned_by()
 
-        pinned: dict = {}
-        for record in self.records.values():
-            if record["kind"] != "Pipeline":
-                continue
-            for dependency in record.get("dependencies") or []:
-                commit = (dependency.get("location") or {}).get("commit")
-                if commit and dependency.get("snapshot"):
-                    pinned.setdefault((dependency["id"], commit, dependency["snapshot"]), []).append(record["id"])
+        def shown(record: dict, entry: dict) -> dict:
+            return {
+                "short": entry["commit"][:7],
+                "store": entry.get("store", "default"),
+                "made": f"{entry['made_at'][:10]} {entry['made_at'][11:16]} UTC",
+                "link": self._site_of(record["id"], entry, "../"),
+                "built_by_run": bool(entry.get("built_by_run")),
+                "tags": [tag for tag in entry.get("tags") or [] if isinstance(tag, str)],
+                "pinned_by": sorted(pinned.get((record["id"], entry["commit"], entry["made_at"]), [])),
+                # Why it has no index that can be read, where it has none: said on its line
+                "no_index": _as_text(entry.get("no_index")),
+            }
+
         pipelines = []
         for record in sorted((r for r in self.records.values() if r["kind"] == "Pipeline"), key=lambda r: r["id"]):
-            versions = [
-                {
-                    "short": entry["commit"][:7],
-                    "store": entry.get("store", "default"),
-                    "made": f"{entry['made_at'][:10]} {entry['made_at'][11:16]} UTC",
-                    "link": f"../{site_path(record['id'], entry['name'])}/index.html",
-                    "built_by_run": bool(entry.get("built_by_run")),
-                    "tags": [tag for tag in entry.get("tags") or [] if isinstance(tag, str)],
-                    "pinned_by": sorted(pinned.get((record["id"], entry["commit"], entry["made_at"]), [])),
-                }
-                for entry in record.get("snapshots") or []
-            ]
+            groups = [[shown(record, entry) for entry in group] for group in self._version_groups(record)]
             pipelines.append(
                 {
                     "id": record["id"],
                     "name": record.get("name") or record["id"],
                     "readme": self.pipeline_page_path(record).removeprefix("cb/"),
                     "working": (record.get("location") or {}).get("kind") != "store",
-                    "versions": versions,
+                    "versions": [version for group in groups for version in group],
+                    "groups": [{"head": group[0], "same": group[1:]} for group in groups],
                 }
             )
         return pipelines
@@ -1207,7 +1380,7 @@ class SphinxWriter:
         if page_path == "cb/dataframes.md":
             return environment.get_template("dataframes.md").render(
                 dataframe_file_list=[p.removeprefix("cb/") for p in dataframes],
-                stored_dataframes=self.from_the_store_assets(("dataframe",), page_path),
+                stored_dataframes=self.from_the_store_assets(("dataframe",), page_path, exclude_indexed=True),
             )
         if page_path == "cb/models.md":
             return environment.get_template("models.md").render(
@@ -1287,7 +1460,7 @@ class SphinxWriter:
             if (pipeline.get("location") or {}).get("kind") == "store" and "metadata_present" in pipeline:
                 project = {field: True for field in pipeline["metadata_present"]}
             missing = _collect_missing_fields(project, required["project"])
-            pipeline_link = "./" + self.pipeline_page_path(pipeline).removeprefix("cb/").removesuffix(".md") + ".html" if self.index.get("stores") is not None else "../index.html"
+            pipeline_link = "./" + self.pipeline_page_path(pipeline).removeprefix("cb/").removesuffix(".md") + ".html"
             rows.append(self._row("pipeline", pipeline.get("name", pipeline_id), pipeline_id, pipeline_id, missing, pipeline_link))
             for kind, table in kinds.items():
                 if kind == "Notebook" and not required.get("notebooks"):
@@ -1376,9 +1549,15 @@ class SphinxWriter:
         docs = pipeline.get("docs") or {}
         if not docs.get("path"):
             return []
+        from chartbook.config import untrusted_source
+        from chartbook.hashing import escapes
+
+        readme_path = base_dir / docs["path"]
+        if untrusted_source() and escapes(readme_path, base_dir) is not None:
+            return []
         # readlines(), not splitlines(): a form feed or a NEL inside a line
         # is not a line break to the page
-        with open(base_dir / docs["path"], encoding="utf-8") as file:
+        with open(readme_path, encoding="utf-8") as file:
             return file.readlines()
 
     def _model_manifest(self, record: dict) -> dict:
@@ -1423,7 +1602,12 @@ class SphinxWriter:
         }
         if kind not in pages or not asset or any(c in asset for c in "#@"):
             return ""
-        page = f"{pages[kind]}.html" if entry.get("rendered", True) else "index.html"
+        if not entry.get("rendered", True):
+            page = "index.html"
+        elif entry.get("writer") == "react":  # its pages are routes of its index.html (writers/react.py page_path)
+            page = f"index.html#/p/{_slug(owner)}/{_REACT_SEGMENT[kind]}/{asset}"
+        else:
+            page = f"{pages[kind]}.html"
         return "../" * from_path.count("/") + f"{root}/{page}"
 
     def _version_site(self, owner: str, commit: Optional[str], made_at: Optional[str]) -> Optional[tuple]:
@@ -1439,8 +1623,8 @@ class SphinxWriter:
             ),
             None,
         )
-        if entry is None:
-            return None
+        if entry is None or entry.get("site") is False:
+            return None  # not a snapshot of the catalog, or one it has no site of (versions.wanted)
         try:
             return site_path(owner, entry.get("name")), entry  # named as versions.name_of names it
         except (ValueError, TypeError):
@@ -1522,7 +1706,7 @@ class SphinxWriter:
             held = trained_from.get(input_id) or {}
             if held and self._version_page(from_path, input_id, held.get("commit"), held.get("made_at")):
                 note = f"as trained: the snapshot at {held['commit'][:7]}, made {held['made_at'][:10]}"
-                if pin and (pin["commit"], pin["made_at"]) != (held["commit"], held["made_at"]):
+                if pin.get("commit") and (pin["commit"], pin["made_at"]) != (held["commit"], held["made_at"]):
                     note += f"; the pin has since moved to {pin['commit'][:7]}"
                 entries.append(
                     {
@@ -1673,59 +1857,539 @@ class SphinxWriter:
     # --- one entry point for the build ---------------------------------------
 
     def _asset_hub(self, record):
-        from chartbook.versions import site_path
+        """The page of an asset a catalog shows from the store (:meth:`_page_from_the_store`), or a page that says it could not be made.
+
+        Whoever can write to a store wrote the record. Its values are read
+        with care, and still one of a shape nobody thought of must not stop
+        the catalog's build, which is of every pipeline of every store: the
+        page then says so, and links the newest snapshot's own site.
+        """
+        try:
+            return self._page_from_the_store(record)
+        except Exception as error:  # noqa: BLE001 - one record a page cannot be made from is one page, not the build
+            name = _local_name(record) if isinstance(record.get("ref"), dict) and isinstance(record["ref"].get("name"), str) else ""
+            lines = [f"# {_as_text(record.get('name')) or _as_text(name) or 'An asset'}", ""]
+            lines += [
+                f"This page could not be made from what the pipeline’s newest snapshot records of it "
+                f"({_as_text(type(error).__name__)}). The snapshot’s own site may show it.",
+                "",
+            ]
+            try:
+                prefix = "../" * self.page_path(record).count("/")
+                held = next((e for e in record.get("snapshots") or [] if isinstance(e, dict) and e.get("present")), None)
+                site = self._site_of(record["pipeline"], held, prefix) if held else ""
+            except Exception:  # noqa: BLE001 - as above
+                site = ""
+            if site:
+                lines += [f'<a href="{site}">The newest snapshot’s site</a>.', ""]
+            return "\n".join(lines) + "\n"
+
+    def _page_from_the_store(self, record):
+        """The page of an asset a catalog shows from the store: all that its pipeline's newest snapshot says of it, then its history.
+
+        The same sections a pipeline's own site gives the asset (its
+        write-up, what its kind shows, the provenance panel, its manifest
+        and its pipeline's), made from the record the newest snapshot holds
+        (``stored``) and its write-up's text (``write_up``), which
+        :mod:`chartbook.hubs` put on the record. Whoever can write to the
+        store wrote both: every value is set into the page as text, or as
+        code that cannot end, a link only when it is a plain web address,
+        and the write-up as inert Markdown (:mod:`chartbook.writers.stored`).
+        The history lists the snapshots in which the asset's record changed,
+        and counts on each line the later ones that left it as it was.
+        """
+        from chartbook.writers.stored import fenced, inert_markdown
+
+        kind = record.get("kind")
+        stored = record.get("stored") if isinstance(record.get("stored"), dict) else {}
+        pipeline = self.records[record["pipeline"]]
         from_path = self.page_path(record)
         prefix = "../" * from_path.count("/")
-        lines = [f"# {_as_text(record.get('name') or record['id'])}", "", _as_text(record.get("description")), ""]
+        environment = self._catalog_environment()
+        name = _local_name(record)
+        word = {"Dataframe": "dataframe", "Chart": "chart", "Model": "model", "File": "files asset"}.get(kind, "asset")
+        pipeline_link = self.pipeline_page_link(record).removesuffix(".md") + ".html"
+        lines = [f"# {_as_text(record.get('name')) or _as_text(name)}", ""]
+        if _as_text(record.get("description")):
+            lines += [_as_text(record.get("description")), ""]
         try:
-            fact = _freshness("Data updated", (record.get("location") or {}).get("modified_at"))
+            label = {"Dataframe": "Data updated", "Chart": "Chart updated", "Model": "Model updated", "File": "Files updated"}.get(kind, "Updated")
+            facts = [_freshness(label, (record.get("location") or {}).get("modified_at"))]
         except (ValueError, TypeError):
-            fact = None
-        if fact:
-            lines[2:2] = [self._environment(Path(".")).get_template("freshness.md").render(freshness=[fact]), ""]
-        if record.get("kind") == "Chart":
+            facts = []
+        facts = [fact for fact in facts if fact]
+        if facts:
+            lines += [environment.get_template("freshness.md").render(freshness=facts), ""]
+        lines += [
+            f'`{record["id"]}` · a {word} of <a href="{pipeline_link}">{pipeline.get("name") or _as_text(pipeline["id"])}</a>',
+            "",
+            *self._as_of(record, prefix, word),
+        ]
+        if kind == "Chart":
             # A chart gone from the newest version stays out of the listings, as other kinds do
             front = self._chart_hub_front_matter(record) if record.get("current", True) else []
             lines = front + lines + self._chart_hub_embed(record, prefix)
-        if record.get("kind") == "Model":
-            lines += ["## Trained On", ""]
-            for entry in self._trained_on(record, from_path):
-                link = entry.get("html_link") or entry.get("link", "").removesuffix(".md") + (".html" if entry.get("link") else "")
-                label = _as_text(entry["label"])
-                shown = f'<a href="{link}">{label}</a>' if link else label
-                lines += [f"- {shown} - {_as_text(entry.get('name', ''))} {_as_text(entry.get('note', ''))}"]
-            lines += [""]
-        facts = self._panel(record["id"], from_path)
-        if facts and facts.get("inputs"):
-            lines += ["## Inputs", ""]
-            for entry in facts["inputs"]:
-                label = _as_text(entry["id"])
-                link = entry.get("link")
-                lines += [f'- <a href="{link}">{label}</a>: {_as_text(entry.get("words", ""))}' if link else f"- {label}: {_as_text(entry.get('words', ''))}"]
-            lines += [""]
-        columns = record.get("columns")
-        if isinstance(columns, list) and columns:
-            lines += ["## Current data dictionary", "", "| Column | Type |", "|---|---|"]
-            for column in columns:
-                if isinstance(column, dict):
-                    lines += [f"| {_as_text(column.get('name'))} | {_as_text(column.get('dtype'))} |"]
-            lines += [""]
-        # A version's page path is the pipeline writer's existing path.
-        lines += ["## Versions", ""]
-        for entry in record.get("snapshots", []):
-            label = f"{entry['commit'][:7]} · {entry['made_at']} · {_as_text(entry.get('store', ''))}"
-            if entry.get("present"):
-                target = self.page_path(record).removesuffix(".md") + ".html"
-                pipeline_entry = next((p for p in self.records[record["pipeline"]].get("snapshots", []) if p.get("name") == entry["name"]), {})
-                if pipeline_entry.get("rendered") is False:
-                    target = "index.html"
-                link = prefix + site_path(record["pipeline"], entry["name"]) + "/" + target
-                lines += [f'- <a href="{link}">{label}</a>']
-            else:
-                lines += [f"- {label}: this asset did not exist in this version."]
-            if entry.get("changes"):
-                lines += ["", _as_text(entry["changes"]), ""]
+        write_up = inert_markdown(record.get("write_up"))
+        if write_up:
+            lines += [write_up, ""]
+
+        common = dict(
+            pipeline_id=record["pipeline"],
+            pipeline_manifest=self._pipeline_manifest(pipeline),
+            pipeline_page_link=self.pipeline_page_link(record),
+            show_code_updated=True,
+            enable_data_download=False,
+        )
+        panel_lines = environment.get_template("provenance.md").render(
+            provenance=self._stored_panel(record, stored, pipeline, from_path)
+        ).strip("\n").split("\n")
+
+        if kind == "Dataframe":
+            columns = [c for c in stored.get("columns") or [] if isinstance(c, dict)] if isinstance(stored.get("columns"), list) else []
+            if columns:
+                lines += ["## Columns", "", "| Column | Type |", "|---|---|"]
+                lines += [f"| {_as_text(c.get('name'))} | {_as_text(c.get('dtype'))} |" for c in columns[:COLUMNS_SHOWN]]
+                every = record.get("column_count") if isinstance(record.get("column_count"), int) else len(columns)
+                if every > COLUMNS_SHOWN:
+                    lines += ["", f"And {every - COLUMNS_SHOWN:,} more columns."]
+                lines += [""]
+            if isinstance(stored.get("glimpse"), str) and stored["glimpse"].strip():
+                lines += ["## DataFrame Glimpse", "", *fenced(stored["glimpse"]), ""]
+            lines += self._stored_parts(stored)
+            lines += [*panel_lines, "", "## Dataframe Manifest", ""]
+            lines += [self._stored_dataframe_manifest(environment, record, "../..", self.link_to_dataframe(record), common), ""]
+        elif kind == "Chart":
+            dataframe = self._input_dataframe(record)
+            lines += [*panel_lines, "", *self._stored_chart_specs(record, stored, prefix)]
+            if dataframe is not None and (dataframe.get("location") or {}).get("kind") == "store":
+                lines += ["## Dataframe Manifest", ""]
+                lines += [
+                    self._stored_dataframe_manifest(
+                        environment, dataframe, "..", self.link_to_dataframe(dataframe, from_kind="Chart"), common
+                    ),
+                    "",
+                ]
+        elif kind == "Model":
+            lines += self._stored_model_sections(record, stored, from_path)
+            lines += [*panel_lines, "", "## Model Manifest", ""]
+            lines += [
+                environment.get_template("model_manifest.md").render(
+                    model_manifest={
+                        "description": _as_text(stored.get("description")),
+                        "tags": _texts(stored.get("tags")),
+                        "path": _inside_code((stored.get("location") or {}).get("path", "") if isinstance(stored.get("location"), dict) else ""),
+                    },
+                    model_name=_as_text(record.get("name")) or _as_text(name),
+                    model_id=name,
+                    link_to_model_docs=f"../../models/{_slug(record['pipeline'])}/{name}.md",
+                    **common,
+                ),
+                "",
+            ]
+        elif kind == "File":
+            lines += self._stored_files_sections(stored, name)
+            location = stored.get("location") if isinstance(stored.get("location"), dict) else {}
+            manifest = {key: _as_text(stored.get(key)) for key in ("description", "license", "license_expiration", "restrictions", "pull_method")}
+            manifest.update({key: _texts(stored.get(key)) for key in ("sources", "providers", "tags")})
+            manifest["provider_links"] = _links(stored.get("provider_links"))
+            manifest["path"] = _one_printed_line(location.get("path"))
+            lines += [*panel_lines, "", "## Files Manifest", ""]
+            lines += [
+                environment.get_template("file_manifest.md").render(
+                    files_manifest=manifest,
+                    files_name=_as_text(record.get("name")) or _as_text(name),
+                    files_id=name,
+                    link_to_files_docs=f"../../files/{_slug(record['pipeline'])}/{name}.md",
+                    **common,
+                ),
+                "",
+            ]
+        lines += ["## Pipeline Manifest", ""]
+        lines += [environment.get_template("pipeline_manifest.md").render(dot_or_dotdot=".." if kind == "Chart" else "../..", **common), ""]
+        lines += self._history(record, prefix, word)
         return "\n".join(lines) + "\n"
+
+    def _in_a_cell(self, value: object) -> str:
+        """A value that must stay as written, as code in a table's cell of this site tool (:func:`_literal`)."""
+        return _literal(value, escape_pipes=self.ESCAPE_PIPES_IN_CODE)
+
+    def _catalog_environment(self) -> jinja2.Environment:
+        """The catalog's templates, its own overrides first: what a page of the catalog's own is rendered with."""
+        catalog = next((r for r in self.records.values() if r.get("kind") == "Catalog"), None) or {}
+        return self._environment(Path((catalog.get("location") or {}).get("value") or self.docs_src_dir))
+
+    def _site_of(self, pipeline_id: str, entry: dict, prefix: str, page: str = "index.html", route: str = "") -> str:
+        """The link to a page of one snapshot's own site, from a page *prefix* below the site's root; empty where the catalog has no site of it.
+
+        A snapshot has a site of its own when it is its pipeline's newest,
+        or pinned, or tagged, or the catalog was built with every version's
+        (:func:`chartbook.versions.wanted`). One whose site could not be
+        built has a page that says why, and that is what is linked.
+
+        *page* is the page's file in a site this writer built; *route*, the
+        same page in a site the React writer built (``#/p/…``), whose pages
+        are routes of its ``index.html``. A file under ``_static/`` is in
+        both.
+        """
+        from chartbook.versions import site_path
+
+        listed = next(
+            (
+                e for e in (self.records.get(pipeline_id) or {}).get("snapshots") or []
+                if isinstance(e, dict) and e.get("commit") == entry.get("commit") and e.get("made_at") == entry.get("made_at")
+            ),
+            None,
+        )
+        if listed is None or listed.get("site") is False:
+            return ""
+        try:
+            root = site_path(pipeline_id, listed.get("name"))
+        except (ValueError, TypeError):
+            return ""
+        if not listed.get("rendered", True):
+            return f"{prefix}{root}/index.html"
+        if listed.get("writer") == "react" and not page.startswith("_static/"):
+            return f"{prefix}{root}/index.html{route}"
+        return f"{prefix}{root}/{page}"
+
+    def _snapshot_label(self, record: dict, entry: dict, prefix: str) -> str:
+        """One snapshot as a line names it: the start of its commit, linked to the asset's page in its own site where it has one."""
+        short = f"`{entry['commit'][:7]}`" if _is_commit(entry.get("commit")) else "(a snapshot)"
+        page = self.page_path(record).removesuffix(".md") + ".html"
+        link = self._site_of(record["pipeline"], entry, prefix, page, _react_route(record)) if entry.get("present") else ""
+        return f'<a href="{link}">{short}</a>' if link else short
+
+    def _as_of(self, record: dict, prefix: str, word: str) -> list:
+        """The line under an asset's title that says which snapshot the page shows, and since when it has been as it is.
+
+        The page is made of the newest snapshot whose index describes the
+        asset (``shown_from``, where that is not the pipeline's newest).
+        Where the newest snapshot has the asset and no index that can be
+        read, the line says so, and which snapshot the page shows instead:
+        it never says the asset is gone from a snapshot that holds it.
+        """
+        entries = [e for e in record.get("snapshots") or [] if isinstance(e, dict) and _is_moment(e.get("made_at"))]
+        held = next((e for e in entries if e.get("present")), None)
+        if held is None:
+            return []
+        source = record.get("shown_from") if isinstance(record.get("shown_from"), dict) else {}
+        shown = next(
+            (e for e in entries if e.get("commit") == source.get("commit") and e.get("made_at") == source.get("made_at")),
+            held,
+        )
+
+        def made(entry: dict) -> str:
+            return f"{entry['made_at'][:10]} {entry['made_at'][11:16]} UTC"
+
+        if record.get("current", True) and shown is held:
+            said = f"As its pipeline’s newest snapshot records it: {self._snapshot_label(record, held, prefix)}, made {made(held)}."
+        elif record.get("current", True):
+            why = _as_text(held.get("no_index")) or "does not describe it"
+            said = (
+                f"**Its pipeline’s newest snapshot, {self._snapshot_label(record, held, prefix)}, made {made(held)}, "
+                f"holds this {word}, and that snapshot’s index {why}.** The page shows it as the newest snapshot "
+                f"whose index describes it records it: {self._snapshot_label(record, shown, prefix)}, made {made(shown)}."
+            )
+        else:
+            last = "the last snapshot that had it" if shown is held else "the last snapshot whose index describes it"
+            said = (
+                f"**This {word} is not in its pipeline’s newest snapshot.** It is shown as recorded by "
+                f"{last}: {self._snapshot_label(record, shown, prefix)}, made {made(shown)}."
+            )
+        groups = self._history_groups(record)
+        if shown is held and groups and groups[0]["present"] and groups[0]["entries"][-1] is not held:
+            said += f" Unchanged since the snapshot made {groups[0]['entries'][-1]['made_at'][:10]}."
+        return [said, ""]
+
+    def _history_groups(self, record: dict) -> list:
+        """An asset's snapshots, newest first, in runs that left its record as it was: each run's entries, newest first.
+
+        A snapshot whose record differs from the one before starts a run,
+        as does one that cannot be compared (the first, or a record that
+        could not be read): only a snapshot the index says changed nothing
+        (``changed`` is False) is counted with the one before it.
+        """
+        groups: list = []
+        for entry in reversed([e for e in record.get("snapshots") or [] if isinstance(e, dict) and _is_moment(e.get("made_at"))]):
+            present = bool(entry.get("present"))
+            same = bool(groups) and groups[-1]["present"] == present and (not present or entry.get("changed") is False)
+            if same:
+                groups[-1]["entries"].insert(0, entry)
+            else:
+                groups.append({"present": present, "entries": [entry]})
+        return list(reversed(groups))
+
+    def _history(self, record: dict, prefix: str, word: str) -> list:
+        """The "History" section: one line for each snapshot in which the asset changed, newest first."""
+        groups = self._history_groups(record)
+        if not groups:
+            return []
+        lines = [
+            "## History",
+            "",
+            f"Each line is a snapshot in which this {word} changed, newest first. A later snapshot that left it as "
+            f"it was is counted on that line, and has no line of its own.",
+            "",
+        ]
+        for number, group in enumerate(groups):
+            first = group["entries"][-1]  # the snapshot the run began with
+            later = group["entries"][:-1]
+            said = [f"**{first['made_at'][:10]}**"]
+            if not group["present"]:
+                said.append(f"not in the snapshot {self._snapshot_label(record, first, prefix)}")
+            else:
+                if isinstance(first.get("row_count"), int):
+                    said.append(f"{first['row_count']:,} rows")
+                if isinstance(first.get("last"), str) and re.match(r"\d{4}-\d{2}-\d{2}", first["last"]):
+                    said.append(f"through {first['last'][:10]}")
+                if isinstance(first.get("file_count"), int) and record.get("kind") == "File":
+                    said.append(f"{first['file_count']:,} file{'s' if first['file_count'] != 1 else ''}")
+                if isinstance(first.get("size_bytes"), int):
+                    said.append(_format_size(first["size_bytes"]))
+                if _as_text(first.get("no_index")):
+                    # Held, and described by no index: what it was then is not known here, and it is not called gone
+                    said.append(f"its snapshot’s index {_as_text(first.get('no_index'))}")
+                elif number == len(groups) - 1:
+                    said.append("the first snapshot with it")
+                elif _as_text(first.get("words")):
+                    said.append(_as_text(first.get("words")))
+                elif first.get("changed") is None:
+                    said.append("could not be compared with the snapshot before")
+                said.append(f"snapshot {self._snapshot_label(record, first, prefix)}")
+            if later:
+                shown = ", ".join(self._snapshot_label(record, entry, prefix) for entry in reversed(later[-HISTORY_NAMED:]))
+                more = f", and {len(later) - HISTORY_NAMED} more" if len(later) > HISTORY_NAMED else ""
+                said.append(f"the same in {len(later)} later snapshot{'s' if len(later) != 1 else ''}: {shown}{more}")
+            lines.append("- " + " · ".join(said))
+        return lines + [""]
+
+    def _stored_panel(self, record: dict, stored: dict, pipeline: dict, from_path: str) -> dict:
+        """The provenance panel of an asset shown from the store: the facts its stored record gives, each as text or as code that cannot end."""
+        try:
+            facts = self._panel(record["id"], from_path) or {}
+        except (TypeError, ValueError, KeyError, AttributeError):
+            facts = {}  # a record of some other shape: the panel says what this reads of it, and no inputs
+        location = stored.get("location") if isinstance(stored.get("location"), dict) else {}
+        if location.get("kind") == "table":
+            where = f"table {self._in_a_cell(str(location.get('identifier')))} in source {self._in_a_cell(str(location.get('source')))}"
+        elif location.get("kind") == "query":
+            where = f"a query in source {self._in_a_cell(str(location.get('source')))}"
+        elif isinstance(location.get("path"), str) and location["path"].strip():
+            where = self._in_a_cell(location["path"])
+        else:
+            where = "(no location recorded)"
+        content = []
+        if isinstance(stored.get("content_hash"), str):
+            content.append(_code(stored["content_hash"]))
+        elif isinstance(stored.get("definition_hash"), str):
+            content.append(f"definition {_code(stored['definition_hash'])}")
+        else:
+            content.append("not built")
+        for key, unit in (("size_bytes", "bytes"), ("file_count", "files"), ("row_count", "rows")):
+            value = stored.get(key)
+            if isinstance(value, int) and not isinstance(value, bool) and (key != "file_count" or record.get("kind") == "File"):
+                content.append(f"{value:,} {unit}")
+        if isinstance(stored.get("columns"), list) and stored["columns"]:
+            every = record.get("column_count") if isinstance(record.get("column_count"), int) else len(stored["columns"])
+            content.append(f"{every:,} columns")
+        version = None
+        if record.get("kind") == "Model" and isinstance(stored.get("content_hash"), str):
+            for candidate in stored.get("versions") if isinstance(stored.get("versions"), list) else []:
+                if (
+                    isinstance(candidate, dict) and candidate.get("content_hash") == stored["content_hash"]
+                    and _is_moment(candidate.get("made_at")) and _is_commit(candidate.get("commit"))
+                ):
+                    version = {
+                        "name": _inside_code(candidate.get("version")),
+                        "made_at": candidate["made_at"],
+                        "commit": candidate["commit"],
+                        "labels": _texts(candidate.get("labels")),
+                    }
+                    break
+        inputs = []
+        for entry in facts.get("inputs") or []:
+            owner = str(entry.get("id")).rpartition(":")[0]
+            # A link only for an ID that reads as an asset's: what a record says is not set into an address otherwise
+            link = entry.get("link") if _own_asset(owner, entry.get("id")) is not None else ""
+            # The words set hashes in code, which a record's own text would end: as text, with no code
+            words = _as_text(str(entry.get("words") or "").replace("`", ""))
+            inputs.append({"id": _inside_code(entry.get("id")), "link": link or "", "words": words})
+        build = (pipeline.get("scripts") or {}).get("build")
+        return {
+            "kind": record["kind"],
+            "id": record["id"],
+            "pipeline": record["pipeline"],
+            "where": where,
+            "content": " · ".join(content),
+            "build": build.replace("|", "\\|") if isinstance(build, str) and build else None,
+            "version": version,
+            "series": record.get("series") if isinstance(record.get("series"), int) else 0,
+            "inputs": inputs,
+            "used_by": [other for other in facts.get("used_by") or [] if other in self.records],
+            "links": [],
+        }
+
+    def _stored_dataframe_manifest(self, environment, record: dict, dot_or_dotdot: str, link: str, common: dict) -> str:
+        """The "Dataframe Manifest" table of a dataframe shown from the store, through the theme's template."""
+        stored = record.get("stored") if isinstance(record.get("stored"), dict) else {}
+        location = stored.get("location") if isinstance(stored.get("location"), dict) else {}
+        name = _local_name(record)
+        shown = {
+            "name": _as_text(record.get("name")) or _as_text(name),
+            "pull_method": _as_text(stored.get("pull_method")),
+            "provider_links": _links(stored.get("provider_links")),
+            "linked_charts": sorted(
+                _local_name(other)
+                for other_id in self._reversed["used_by"].get(record["id"], [])
+                for other in [self.records.get(other_id, {})]
+                if other.get("kind") == "Chart" and other.get("pipeline") == record["pipeline"]
+            ),
+        }
+        shown.update({key: _texts(stored.get(key)) for key in ("sources", "providers", "tags", "access_types")})
+        if location.get("kind") == "table":
+            shown["table"], shown["source"] = _one_printed_line(location.get("identifier")), _one_printed_line(location.get("source"))
+        elif location.get("kind") == "query":
+            # In a fence the template writes: three backticks or more in the SQL would end it
+            sql = "".join(c if c == "\n" or c.isprintable() else " " for c in str(location.get("sql") or ""))
+            shown["query"] = re.sub(r"`{3,}", lambda run: "‘" * len(run.group()), sql)
+            shown["source"] = _one_printed_line(location.get("source"))
+        else:
+            shown["path"] = _one_printed_line(location.get("path"))
+        dates = stored.get("last_dates") if isinstance(stored.get("last_dates"), dict) else {}
+        return environment.get_template("dataframe_manifest.md").render(
+            dataframe_manifest=shown,
+            dataframe_id=name,
+            link_to_dataframe_docs=link,
+            most_recent_data_min=_as_text(dates.get("min")),
+            most_recent_data_max=_as_text(dates.get("max")),
+            dot_or_dotdot=dot_or_dotdot,
+            **common,
+        ).strip("\n")
+
+    def _stored_parts(self, stored: dict) -> list:
+        """The "Parts" section of a dataframe of many files shown from the store; nothing for one file, or a listing that does not read as one."""
+        try:
+            parts = _parts(stored) if isinstance(stored.get("file_count"), int) and stored["file_count"] > 1 else None
+        except (TypeError, ValueError, KeyError, AttributeError):
+            parts = None
+        if not parts or not parts["rows"]:
+            return []
+        keys = parts["partition_keys"]
+        lines = ["## Parts", "", parts["summary"], ""]
+        lines += ["| File | Size | Rows |" + "".join(f" {key} |" for key in keys), "|---|---|---|" + "---|" * len(keys)]
+        for part in parts["rows"]:
+            values = "".join(f" {self._in_a_cell(value)} |" for value in part["partition_values"])
+            lines.append(f"| {self._in_a_cell(part['path'])} | {part['size']} | {part['rows']} |{values}")
+        if parts["more"] > 0:
+            lines += ["", f"And {parts['more']:,} more."]
+        return lines + [""]
+
+    def _stored_chart_specs(self, record: dict, stored: dict, prefix: str) -> list:
+        """The "Chart Specs" table of a chart shown from the store: the fields its record gives, and its file in the newest snapshot's site that has it."""
+        rows = [("Chart Name", _as_text(record.get("name")) or _as_text(_local_name(record))), ("Chart ID", f"`{_local_name(record)}`")]
+        rows += [("Tags", ", ".join(_texts(stored.get("tags"))))]
+        for label, key in (
+            ("Data Series Start Date", "start_date"), ("Data Frequency", "frequency"), ("Observation Period", "observation_period"),
+            ("Lag in Data Release", "release_lag"), ("Data Release Timing", "release_timing"),
+            ("Seasonal Adjustment", "seasonal_adjustment"), ("Units", "units"),
+        ):
+            rows.append((label, _as_text(stored.get(key))))
+        rows.append(("Data Series", ", ".join(_texts(stored.get("series")))))
+        held = next((e for e in record.get("snapshots") or [] if isinstance(e, dict) and e.get("present")), None)
+        site = self._site_of(record["pipeline"], held, prefix, f"_static/{_slug(record['pipeline'])}/{_local_name(record)}.html") if held else ""
+        if site and not site.endswith("/index.html"):
+            rows.append(("HTML Chart", f'<a href="{site}">HTML</a>'))
+        lines = ["## Chart Specs", "", "| | |", "|---|---|"]
+        lines += [f"| {label} | {value} |" for label, value in rows if value]
+        return lines + [""]
+
+    def _stored_model_sections(self, record: dict, stored: dict, from_path: str) -> list:
+        """A model's scores, versions, what it was trained on and its files, from the record its snapshot holds."""
+        lines: list = []
+        metrics = stored.get("metrics") if isinstance(stored.get("metrics"), dict) else {}
+        scores = [(name, value) for name, value in metrics.items() if isinstance(value, (int, float)) and not isinstance(value, bool)]
+        if scores:
+            lines += ["## Scores", "", "| Metric | Value |", "|---|---|"]
+            lines += [f"| {_as_text(name)} | {_format_metric(value)} |" for name, value in scores[:100]]
+            lines += [""]
+        kept = [
+            v for v in (stored.get("versions") if isinstance(stored.get("versions"), list) else [])
+            if isinstance(v, dict) and _is_moment(v.get("made_at")) and _is_commit(v.get("commit"))
+        ]
+        if kept:
+            lines += [
+                "## Versions",
+                "",
+                "A version is made by a snapshot. Its name is the start of the model’s content hash.",
+                "",
+                "| Version | Made | Commit | Labels |",
+                "|---|---|---|---|",
+            ]
+            for version in list(reversed(kept))[:100]:
+                made = f"{version['made_at'][:10]} {version['made_at'][11:16]} UTC"
+                labels = ", ".join(_texts(version.get("labels")))
+                lines.append(f"| {_code(version.get('version', ''))} | {made} | `{version['commit'][:7]}` | {labels} |")
+            lines += [""]
+        lines += ["## Trained On", ""]
+        trained = self._trained_on(record, from_path)
+        for entry in trained:
+            link = entry.get("html_link") or (entry.get("link", "").removesuffix(".md") + ".html" if entry.get("link") else "")
+            label = _as_text(entry["label"])
+            if link and _own_asset(str(entry["label"]).rpartition(":")[0], entry["label"]) is None:
+                link = ""  # what a record says is not set into an address unless it reads as an asset's ID
+            shown = f'<a href="{link}">{label}</a>' if link else label
+            rest = " ".join(text for text in (_as_text(entry.get("name", "")), _as_text(entry.get("note", ""))) if text)
+            lines.append(f"- {shown}" + (f" - {rest}" if rest else ""))
+        if not trained:
+            lines.append("- Not declared")
+        lines += [""]
+        staleness = self._staleness(record)
+        if staleness:
+            lines += ["**Out of date.** It was trained on inputs that have since moved:", ""]
+            lines += [f"- {_as_text(name)}" for name in staleness["stale"][:50] if isinstance(name, str)]
+            lines += [""]
+        files = _listed(stored)
+        if files:
+            lines += ["## Files", "", "| File | Size |", "|---|---|"]
+            lines += [f"| {self._in_a_cell(file['path'])} | {_format_size(file['size_bytes'])} |" for file in files[:FILES_SHOWN]]
+            lines += [""]
+        return lines
+
+    def _stored_files_sections(self, stored: dict, name: str) -> list:
+        """A files asset's listing, its preview and how to read it, from the record its snapshot holds."""
+        from chartbook.writers.stored import fenced
+
+        lines = ["## Files", ""]
+        try:
+            listing = _listing(stored)
+        except (TypeError, ValueError, KeyError, AttributeError):
+            listing = None
+        if listing:
+            lines += [listing["summary"], "", "| File | Size |", "|---|---|"]
+            lines += [f"| {self._in_a_cell(file['path'])} | {file['size']} |" for file in listing["rows"]]
+            if listing["more"] > 0:
+                lines += ["", f"And {listing['more']:,} more: `assets.index(\"file/{name}\")` lists every one."]
+        else:
+            lines += ["Its snapshot lists no files."]
+        lines += [""]
+        preview = stored.get("preview") if isinstance(stored.get("preview"), dict) else {}
+        if preview.get("kind") == "text" and isinstance(preview.get("text"), str) and isinstance(preview.get("path"), str):
+            lines += ["## Preview", "", f"The first lines of {_code(preview['path'])}:", "", *fenced(preview["text"]), ""]
+        lines += [
+            "## Reading Them",
+            "",
+            "ChartBook keeps these files as they are and does not read them. In a pipeline that depends on this one, "
+            f"name it `<dependency>:file/{name}`:",
+            "",
+            "```python",
+            "from chartbook import assets",
+            "",
+            f'paths = assets.files("<dependency>:file/{name}")      # every file, sorted',
+            f'table = assets.index("<dependency>:file/{name}")      # path, size_bytes, sha256: a LazyFrame',
+            "```",
+            "",
+        ]
+        return lines
 
     def _chart_hub_front_matter(self, record: dict) -> list:
         """A chart hub's front matter, as a chart page has it: ABlog lists only a page with a date.
@@ -1763,15 +2427,13 @@ class SphinxWriter:
                 continue  # its site was not built, or its snapshot has left the store
             site = prefix + site_path(record["pipeline"], entry["name"])
             chart = f"{site}/_static/{_slug(record['pipeline'])}/{_local_name(record)}.html"
-            label = f"{entry['commit'][:7]} · {entry['made_at']}"
             return [
                 "## Chart",
                 "",
                 # Another person's chart: its scripts run, apart from the catalog's page
                 f'<iframe src="{chart}" height="500px" width="100%" sandbox="allow-scripts"></iframe>',
                 "",
-                f'As of the version <a href="{site}/{self.page_path(record).removesuffix(".md")}.html">{label}</a>. '
-                f'<a href="{chart}">Full screen chart</a>.',
+                f'<a href="{chart}">Full screen chart</a>, as the snapshot at `{entry["commit"][:7]}` holds it.',
                 "",
             ]
         return []
@@ -1839,6 +2501,7 @@ def _sandboxed(paths: list, own: Optional[Path] = None) -> jinja2.Environment:
     environment = SandboxedEnvironment(loader=loader)
     environment.filters["yaml_escape"] = yaml_escape
     environment.filters["literal"] = _literal
+    environment.filters["cell"] = _in_a_table_cell
     return environment
 
 
@@ -1853,6 +2516,26 @@ def _laid_out_version(pipeline: dict) -> Optional[dict]:
 
 def _local_name(record: dict) -> str:
     return record["ref"]["name"]
+
+
+#: A record's kind as a route of a site the React writer built names it
+REACT_SEGMENT = {"Dataframe": "data", "Chart": "chart", "Model": "model", "Notebook": "notebook", "File": "file"}
+#: An input's kind, as its ID says it, as such a route names it
+_REACT_SEGMENT = {"": "data", "dataframe": "data", "chart": "chart", "model": "model", "file": "file"}
+
+
+def react_route(record: dict) -> str:
+    """A record's page as a route of a site the React writer built: what follows its ``index.html``."""
+    if record["kind"] == "Pipeline":
+        return f"#/p/{_slug(record['id'])}"
+    return f"#/p/{_slug(record['pipeline'])}/{REACT_SEGMENT[record['kind']]}/{_local_name(record)}"
+
+
+def _react_route(record: dict) -> str:
+    try:
+        return react_route(record)
+    except (KeyError, TypeError):
+        return ""
 
 
 def _as_utc(modified_at: Optional[str]) -> Optional[datetime]:
@@ -1896,7 +2579,14 @@ def freshness_fact(label: str, moment: Optional[datetime]) -> Optional[dict]:
 
 def yaml_escape(value) -> str:
     """Escape a value for a YAML double-quoted scalar (the front matter of a chart page)."""
-    return str(value).replace("\\", "\\\\").replace('"', '\\"')
+    return (
+        str(value)
+        .replace("\\", "\\\\")
+        .replace('"', '\\"')
+        .replace("\r", "\\r")
+        .replace("\n", "\\n")
+        .replace("\t", "\\t")
+    )
 
 
 def check_front_matter(page: Path, pipeline_id: str, chart_id: str) -> None:
@@ -1905,13 +2595,11 @@ def check_front_matter(page: Path, pipeline_id: str, chart_id: str) -> None:
     :raises SystemExit: Through :class:`ChartBookError`, with the field to look at.
     """
     content = Path(page).read_text(encoding="utf-8")
-    if not content.startswith("---"):
-        return
-    parts = content.split("---", 2)
-    if len(parts) < 3:
+    match = re.match(r"^---\r?\n(.*?)\r?\n---(?:\r?\n|$)", content, re.DOTALL)
+    if match is None:
         return
     try:
-        yaml.safe_load(parts[1])
+        yaml.safe_load(match.group(1))
     except yaml.YAMLError as error:
         ChartBookError(
             message="Generated chart has malformed YAML frontmatter",
@@ -2028,12 +2716,14 @@ def _parts(record: dict) -> Optional[dict]:
 
 
 def _format_metric(value) -> str:
-    """A score for a table: whole numbers whole, others to six significant digits."""
+    """A score for a table: whole numbers whole, others to six significant digits, strings escaped."""
     if isinstance(value, bool):
         return "true" if value else "false"
-    if not isinstance(value, float):
+    if isinstance(value, int):
         return str(value)
-    return f"{value:.6g}"
+    if isinstance(value, float):
+        return f"{value:.6g}"
+    return _as_text(value)
 
 
 def _most_recent_valid_datapoints(

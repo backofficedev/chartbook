@@ -48,7 +48,7 @@ An asset of another pipeline has that pipeline's name in front::
 The pipeline must be one that ``[dependencies]`` declares, and the path is
 that of the copy ``chartbook.lock`` pins, in the store. It is not the other
 pipeline's working directory, so what it holds does not change until you
-run ``chartbook update``. Read it; do not write to it.
+run ``chartbook pin --update``. Read it; do not write to it.
 
 The full grammar, ``[registry/][scope/]pipeline:[kind/]name[#part][@rev]``,
 is specified in ``docs_src/design/references.md``. A part, a revision and a
@@ -99,9 +99,45 @@ def _path(ref: Union[str, AssetRef], kind: Optional[str], start_dirs: list) -> P
     location = resolve(asset, start_dirs=start_dirs)
     # Several files read from the store have no one path (require_single_path)
     path = require_single_path(location, f"The {asset.kind} {asset.name!r}", ref if isinstance(ref, str) else str(asset), asset.kind)
+    _say_newer_rows(asset, location)
     if asset.is_local and not getattr(location, "content_hash", None):
         _make_room(path, start_dirs)  # this pipeline's own, where its build writes: the folder is there for the first write
     return path
+
+
+#: The dataframes whose file a read has said holds rows the pin does not, in this process.
+_said_newer: set = set()
+
+
+def _say_newer_rows(asset: AssetRef, location) -> None:
+    """Say, once a process for each dataframe, that the file handed over holds rows after the pin's last date.
+
+    Where the store does not have a pinned dataframe's file and a build of
+    yours stands in for it, ``data.load()`` and ``data.sql()`` leave out
+    the rows after the pin's last date. A path is the file as it is, newer
+    rows and all: whoever reads it themselves is told, and told where the
+    pinned rows end (``docs_src/design/pins-and-rebuilds.md``, "Reads").
+    """
+    import sys
+
+    newer = getattr(location, "newer", 0)
+    if not getattr(location, "stands_in", False) or not getattr(location, "date_col", None) or not newer:
+        return
+    said = (str(asset), location.as_of, str(location.path))
+    if said in _said_newer:
+        return
+    _said_newer.add(said)
+    if location.as_of:
+        through = f"after {location.as_of}, the last date chartbook.lock pins"
+        yours = f"keeps the rows up to data.as_of({str(asset)!r})"
+    else:
+        # A pin of rows with no date alone: it has no last date, and data.as_of() gives None
+        through = "that the pin does not: it pins no dated row"
+        yours = f"keeps the rows with no {location.date_col}"
+    sys.stderr.write(
+        f"{asset}: this file is your own build's, and has {newer:,} row{'' if newer == 1 else 's'} {through}. "
+        f"data.load() and data.sql() leave them out; a reader of your own {yours}.\n"
+    )
 
 
 def _make_room(path: Path, start_dirs: list) -> None:
@@ -175,12 +211,13 @@ def path(
     >>> assets.path("fed_yield_curve:treasury_rates")  # doctest: +SKIP
 
     So it does not change while the other pipeline is being worked on, and
-    moves only when you run ``chartbook update``. It must have been pinned
+    moves only when you run ``chartbook pin --update``. It must have been pinned
     (``chartbook pin``), and is for reading: never write to it.
 
-    **Another pipeline's folder or glob of files has no one path.** The
-    store keeps each file once, so a snapshot's files may sit in other
-    snapshots' folders. Asking raises
+    **Another pipeline's folder or glob of files has no one path.** A
+    store may keep each file once (a bucket does, a store that ChartBook
+    0.5 laid out, and a snapshot kept as an increment), so a snapshot's
+    files may sit in other snapshots' folders. Asking raises
     :class:`~chartbook.errors.NoSinglePathError`, whatever the folders
     happen to hold today, so that a call that works does not stop working
     when the upstream takes another snapshot. :func:`files` lists the
@@ -231,6 +268,7 @@ def _located(ref: Union[str, AssetRef], kind: Optional[str], start_dirs: list) -
             f"The {asset.kind} {asset.name!r} is {location.kind}-backed, so it has no files. "
             f"Use data.load() to read it, data.sql() to query it, or data.ref() for its name in SQL."
         )
+    _say_newer_rows(asset, location)
     return asset, location
 
 
@@ -273,8 +311,11 @@ def files(
     under a folder or matched by a glob, but ``.DS_Store`` and the few
     others operating systems write by themselves. Of another pipeline's
     asset they are the files of the pinned copy, as its record lists them,
-    each where the store keeps it: the store keeps each file once, so they
-    may sit in several snapshots' folders, and this is the call to read
+    each where the store keeps it: a store may keep each file once (a
+    bucket does, a store that ChartBook 0.5 laid out, and a snapshot kept
+    as an increment, which keeps an unchanged file in the complete
+    snapshot it builds on, under the name it has there), so they may
+    sit in several snapshots' folders, and this is the call to read
     them by (polars and DuckDB take a list of files; so does a ``dodo.py``
     for its ``file_dep``). They are sorted by their path inside the asset,
     so a dataset of a file a year is read in order of the years.
@@ -297,8 +338,9 @@ def files(
 class _Gathered:
     """A temporary folder an asset's files are laid out in (:func:`gathered`)."""
 
-    def __init__(self, found: list):
+    def __init__(self, found: list, asset: AssetRef):
         self._found = found
+        self._asset = asset
         self._temporary = None
 
     def __enter__(self) -> Path:
@@ -308,10 +350,22 @@ class _Gathered:
         self._temporary = tempfile.TemporaryDirectory(prefix="chartbook-gathered-")
         root = Path(self._temporary.name)
         try:
+            laid: list[tuple[str, Path]] = []
             for relative, file in self._found:
                 target = root.joinpath(*relative.split("/"))
                 target.parent.mkdir(parents=True, exist_ok=True)
+                # A disk that does not tell capitals apart keeps Config.json and config.json as one file.
+                # normcase does not fold capitals here, so the disk is asked: the store holds both, each
+                # by its hash, and copying the second would replace the first.
+                other = next((name for name, path in laid if target.exists() and os.path.samefile(path, target)), None)
+                if other is not None:
+                    raise OSError(
+                        f"The {self._asset.kind} {str(self._asset)!r} has two files this disk cannot tell apart: "
+                        f"{other} and {relative}. assets.gathered lays them into one folder, and this disk "
+                        f"keeps one file under both names, so the second would replace the first. Rename one of them."
+                    )
                 shutil.copyfile(file, target)
+                laid.append((relative, target))
         except BaseException:
             self._temporary.cleanup()
             self._temporary = None
@@ -349,9 +403,10 @@ def gathered(
     :raises FileNotFoundError: If nothing is there: the asset is not built.
     :raises TypeError: If the asset is a table or a query in a source.
     :raises AssetNotDeclaredError: As for :func:`path`, and the rest of its errors.
+    :raises OSError: If two of its files are one file on this disk (``Config.json`` and ``config.json``).
     """
     asset, location = _located(ref, kind, caller_start_dirs(project_dir, sys._getframe(1)))
-    return _Gathered(_found(asset, location))
+    return _Gathered(_found(asset, location), asset)
 
 
 def _hash_cache(declared: Path):
@@ -363,13 +418,15 @@ def _hash_cache(declared: Path):
     return hashing.HashCache(get_cache_path() / "hashes" / f"{name}.json")
 
 
-def _rows(asset: AssetRef, location: FileLocation) -> list[tuple[Path, str, int, str]]:
+def _rows(asset: AssetRef, location: FileLocation, start_dirs=()) -> list[tuple[Path, str, int, str]]:
     """Each file of an asset with its path in the asset, its size and its hash.
 
     From the store's record when the store holds what is read: nothing is
     read but the record. Otherwise the files are hashed, each read only if
     it has changed since it was last hashed.
     """
+    import contextlib
+
     from chartbook import hashing
     from chartbook.files import listing_root
     from chartbook.store import default_store, on_disk, plain_parts
@@ -377,8 +434,18 @@ def _rows(asset: AssetRef, location: FileLocation) -> list[tuple[Path, str, int,
 
     declared = Path(location.path)
     inside = getattr(location, "inside", None)
-    single = not location.listed if inside else not is_glob_pattern(str(declared)) and declared.is_file()
-    listed = default_store().listing(location.content_hash, single) if location.content_hash else None
+    single = not location.listed if inside else declared.is_file()
+    listed = None
+    if location.content_hash:
+        with contextlib.suppress(Exception):
+            store = default_store()
+            if start_dirs:
+                with contextlib.suppress(Exception):
+                    from chartbook.multi_store import with_dependencies
+                    from chartbook.resolve import find_manifest_dir
+
+                    store = with_dependencies(find_manifest_dir(*start_dirs), store)
+            listed = store.listing(location.content_hash, single)
     if listed is not None and inside:
         if single:
             # One file, read by the name its asset gives it: the same bytes may be two assets'
@@ -396,6 +463,20 @@ def _rows(asset: AssetRef, location: FileLocation) -> list[tuple[Path, str, int,
             if plain_parts(entry.path)
         ]
     cache = _hash_cache(declared)
+    if inside:
+        rows = []
+        for relative, where in inside.items():
+            file_path = Path(where)
+            if not file_path.is_file():
+                raise _not_there(asset, location)
+            try:
+                content = hashing.hash_file(file_path, cache)
+            except OSError as error:
+                raise FileNotFoundError(f"The {asset.kind} {str(asset)!r} could not be read: {error}") from None
+            rows.append((file_path, relative, content.size_bytes, content.content_hash))
+        with contextlib.suppress(OSError):
+            cache.save()
+        return rows
     try:
         content = hashing.hash_path(declared, cache)
     except OSError as error:
@@ -452,8 +533,9 @@ def index(
 
     from chartbook.files import partitions
 
-    asset, location = _located(ref, kind, caller_start_dirs(project_dir, sys._getframe(1)))
-    rows = sorted(_rows(asset, location), key=lambda row: row[1])
+    start_dirs = caller_start_dirs(project_dir, sys._getframe(1))
+    asset, location = _located(ref, kind, start_dirs)
+    rows = sorted(_rows(asset, location, start_dirs), key=lambda row: row[1])
     keys: dict = {}
     for _, relative, _, _ in rows:
         for key in partitions(relative):
@@ -485,11 +567,11 @@ def _newest_snapshot(manifest: dict, pipeline_key: str):
     :raises KeyError: If the stores hold no snapshot of it.
     """
     from chartbook import snapshot
-    from chartbook.hubs import selected_snapshots
+    from chartbook.hubs import said_which, selected_snapshots
 
     stores = manifest["stores"]
     found, _ = snapshot.readable_snapshots(stores)
-    chosen = selected_snapshots(found, pipeline_key, manifest.get("pipeline_notes", {}).get(pipeline_key, {}).get("repository"))
+    chosen = selected_snapshots(found, pipeline_key, **said_which(manifest.get("pipeline_notes", {}).get(pipeline_key)))
     if not chosen:
         raise KeyError(f"{pipeline_key} has no snapshot. Run `chartbook snapshot` in its pipeline.")
     return stores, max(chosen, key=lambda t: t.made_at)
@@ -535,18 +617,20 @@ def _docs_info(
     if manifest.get("stores") is not None:
         import tomli
 
+        from chartbook import tomlfile
+
         from chartbook import snapshot
 
         stores, taken = newest if newest is not None else _newest_snapshot(manifest, pipeline_key)
         if not taken.documents:
             raise KeyError(f"The newest snapshot of {pipeline_key} has no stored documents")
-        kept = stores.files(taken.documents["content_hash"], pipeline_key).by_relative()
+        kept = stores.files(taken.documents["content_hash"], taken.pipeline, snapshot=(taken.commit, taken.made_at)).by_relative()
         manifest_file = kept.get("chartbook.toml")
         if manifest_file is None:
             raise KeyError(f"The newest snapshot of {pipeline_key} keeps no chartbook.toml among its documents")
         try:
-            raw = tomli.loads(snapshot._read_regular_file(Path(manifest_file), WRITE_UP_LIMIT).decode("utf-8"))
-        except (OSError, UnicodeDecodeError, tomli.TOMLDecodeError) as error:
+            raw = tomlfile.loads(tomlfile.text_of(snapshot._read_regular_file(Path(manifest_file), WRITE_UP_LIMIT)))
+        except (OSError, tomlfile.NotUtf8Error, tomli.TOMLDecodeError) as error:
             raise ValueError(f"The newest snapshot of {pipeline_key} keeps a chartbook.toml that cannot be read: {error}") from None
 
         def table(key):
@@ -576,7 +660,7 @@ def _docs_info(
             record = taken.assets.get(str(ref)) or {}
             if not record.get("content_hash"):
                 raise KeyError(f"The newest snapshot of {pipeline_key} keeps no file of {shown}")
-            files = stores.files(record["content_hash"], pipeline_key).files
+            files = stores.files(record["content_hash"], taken.pipeline, snapshot=(taken.commit, taken.made_at)).files
             if len(files) != 1:
                 raise KeyError(f"{pipeline_key}'s {shown} is {len(files)} files, not one page")
             return "path", declared, Path(files[0].location)
@@ -631,7 +715,6 @@ def get_docs_path(
         ``"note/methodology"``) or a bare name for a dataframe; None for the
         pipeline's README.
     :param catalog_path: The catalog to look in; the default one if None.
-    :raises CatalogNotConfiguredError: If no catalog is configured.
     :raises KeyError: If the pipeline, the asset or its write-up is not there.
     :raises ValueError: If the asset is a notebook, which has no write-up.
     """
@@ -662,7 +745,6 @@ def get_docs(
     :param pipeline: The pipeline reference, as for :func:`get_docs_path`.
     :param asset: The asset, as for :func:`get_docs_path`.
     :param catalog_path: The catalog to look in; the default one if None.
-    :raises CatalogNotConfiguredError: If no catalog is configured.
     :raises KeyError: If the pipeline, the asset or its write-up is not there.
     :raises ValueError: If the asset is a notebook, which has no write-up.
     """
@@ -708,7 +790,6 @@ def get_docs_page(
     :param pipeline: The pipeline reference, as for :func:`get_docs_path`.
     :param asset: The asset, as for :func:`get_docs_path`.
     :param catalog_path: The catalog to look in; the default one if None.
-    :raises CatalogNotConfiguredError: If no catalog is configured.
     :raises KeyError: If the pipeline or the asset is not there, or an
         asset other than a dataframe has no write-up.
     :raises ValueError: If the asset is a notebook, which has no write-up.

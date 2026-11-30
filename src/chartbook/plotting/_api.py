@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any, Sequence
 
 from chartbook.plotting._config import get_config
+from chartbook.plotting._exceptions import DataValidationError
 from chartbook.plotting._output import create_chart_result
 from chartbook.plotting._types import ChartConfig, ChartResult, OverlayConfig
 from chartbook.plotting._validation import (
@@ -28,9 +29,12 @@ def _normalize_y(y: str | Sequence[str]) -> list[str]:
     :returns: List of y column names.
     :rtype: list[str]
     """
-    if isinstance(y, str):
+    if isinstance(y, (str, bytes)) or not isinstance(y, Sequence):
         return [y]
-    return list(y)
+    cols = list(y)
+    if not cols:
+        raise DataValidationError(column=None, message="At least one y column must be specified")
+    return cols
 
 
 def _build_overlay_config(
@@ -400,9 +404,9 @@ def scatter(
     """
     df = validate_dataframe(df)
     cols_to_check = [x, y]
-    if size:
+    if size is not None:
         cols_to_check.append(size)
-    if color_by:
+    if color_by is not None:
         cols_to_check.append(color_by)
     validate_columns_exist(df, cols_to_check)
 

@@ -147,7 +147,7 @@ class TestTheManifest:
         _set_writer(pipeline_project, "mkdocs")
         assert load_manifest(pipeline_project)["project"]["writer"] == "mkdocs"
         _set_writer(pipeline_project, "hugo")
-        with pytest.raises(ValueError, match="writer = 'hugo' names a site tool ChartBook does not write for; the writers are: sphinx, mkdocs"):
+        with pytest.raises(ValueError, match="writer = 'hugo' names a site tool ChartBook does not write for; the writers are: sphinx, mkdocs, react"):
             load_manifest(pipeline_project)
         assert writer_class("mkdocs") is MkDocsWriter and writer_class("sphinx") is SphinxWriter
 

@@ -1,0 +1,209 @@
+// The site's data: what the writer dropped beside the shell (site.js), and
+// the per-chart and per-notebook files it loads when a page opens. The shapes
+// are the index's records (docs_src/design/index-schema.md) plus the few
+// things the writer read from the files they name.
+
+export type Kind = "Catalog" | "Pipeline" | "Dataframe" | "Chart" | "Model" | "Notebook" | "File";
+
+export interface Snapshot {
+  commit: string;
+  made_at: string;
+  name: string;
+  store: string;
+  changes?: string | number;
+  changed?: boolean;
+  words?: string;
+  row_count?: number;
+  size_bytes?: number;
+  last?: string;
+  content_hash?: string;
+  /** This snapshot's own site (notebooks, write-ups), when the catalog built one */
+  href?: string;
+}
+
+export interface Rec {
+  kind: Kind;
+  id: string;
+  key: string;
+  name: string;
+  description?: string;
+  pipeline?: string;
+  tags?: string[];
+  location?: { kind: string; path?: string; modified_at?: string; sql?: string; backend?: string; source?: string };
+  snapshots?: Snapshot[];
+  docs_text?: string | null;
+  content_hash?: string;
+  size_bytes?: number;
+  inputs?: string[];
+  [k: string]: any;
+}
+
+export interface Site {
+  mode: "catalog" | "pipeline";
+  name: string;
+  /** A site laid out from a store (someone else's files): raw HTML is never inserted, only shown in a sandbox. */
+  untrusted?: boolean;
+  generated_at: string;
+  generator: { name: string; version: string };
+  catalog: { name: string; pipelines: string[]; policy?: any; stores?: any[] } | null;
+  stores: any[];
+  /** In a catalog: each pipeline's recent commits, read where this machine's settings said (chartbook.recent). */
+  recent?: Recent | null;
+  records: Rec[];
+}
+
+export interface Commit {
+  commit: string;
+  /** UTC, YYYY-MM-DDTHH:MM:SSZ */
+  at: string;
+  subject: string;
+}
+
+export interface Recent {
+  /** The window the page opens with, and how many pipelines "last worked on" lists */
+  days: number;
+  count: number;
+  /** What this machine's settings asked for: "snapshots" when git was not to be read at all */
+  source?: "local" | "remote" | "snapshots";
+  pipelines: Record<string, { source: "local" | "remote" | "snapshots"; repository: string; commits: Commit[] }>;
+}
+
+declare global {
+  interface Window {
+    __CHARTBOOK__: Site;
+    __cb_load: (key: string, payload: unknown) => void;
+    Plotly: any;
+  }
+}
+
+export const site: Site = window.__CHARTBOOK__;
+export const records = site.records;
+export const byId = new Map(records.map((r) => [r.id, r]));
+export const byKey = new Map(records.map((r) => [r.key, r]));
+export const ofKind = (k: Kind) => records.filter((r) => r.kind === k);
+
+export const pipelines = ofKind("Pipeline");
+export const charts = ofKind("Chart");
+export const dataframes = ofKind("Dataframe");
+export const models = ofKind("Model");
+export const notebooks = ofKind("Notebook");
+export const fileAssets = ofKind("File");
+
+export const siteName = site.name || (site.mode === "catalog" ? site.catalog?.name : pipelines[0]?.name) || "ChartBook";
+
+/** Each pipeline keeps one categorical hue, in a fixed order, everywhere it appears. */
+const pipelineOrder = pipelines.map((p) => p.id);
+export function pipelineColor(id?: string) {
+  const i = Math.max(0, pipelineOrder.indexOf(id ?? ""));
+  return `var(--s${(i % 8) + 1})`;
+}
+
+export const pipelineOf = (r: Rec) => byId.get(r.pipeline ?? "") ?? (r.kind === "Pipeline" ? r : undefined);
+export const shortName = (id: string) => id.split(":").pop()!.split("/").pop()!;
+/** A pipeline's name in a route: its ID with "/" as "--", as the writer and the versions folder name it. */
+export const pipeKey = (id: string) => id.split(":")[0].split("/").join("--");
+
+const SEGMENT: Record<string, string> = { Chart: "chart", Dataframe: "data", Model: "model", Notebook: "notebook", File: "file" };
+
+/** The route of a record's page. */
+export function linkOf(r: Rec): { to: string; params: Record<string, string> } {
+  if (r.kind === "Pipeline") return { to: "/p/$pipe", params: { pipe: r.key } };
+  return {
+    to: `/p/$pipe/${SEGMENT[r.kind]}/$name`,
+    params: { pipe: pipeKey(r.id), name: shortName(r.id) },
+  };
+}
+export function recordAt(pipe: string, name: string, kind: Kind) {
+  return records.find((r) => r.kind === kind && pipeKey(r.id) === pipe && shortName(r.id) === name);
+}
+
+// ---- lineage --------------------------------------------------------------
+
+/** What reads each record: charts and models that name it as an input. */
+export const usedBy = new Map<string, Rec[]>();
+for (const r of records) {
+  for (const i of r.inputs ?? []) {
+    if (!usedBy.has(i)) usedBy.set(i, []);
+    usedBy.get(i)!.push(r);
+  }
+}
+export const assetsOf = (p: Rec) => records.filter((r) => r.pipeline === p.id);
+
+/** Every snapshot of every pipeline, newest first: the catalog's activity. */
+export function activity() {
+  const out: { pipeline: Rec; snap: Snapshot; changed: Rec[] }[] = [];
+  for (const p of pipelines) {
+    for (const s of p.snapshots ?? []) {
+      const changed = assetsOf(p).filter((a) => a.snapshots?.some((x) => x.name === s.name && x.changed));
+      out.push({ pipeline: p, snap: s, changed });
+    }
+  }
+  return out.sort((a, b) => b.snap.made_at.localeCompare(a.snap.made_at));
+}
+
+export const allSnapshots = pipelines.flatMap((p) => p.snapshots ?? []);
+export const newestSnapshot = allSnapshots.map((s) => s.made_at).sort().pop();
+
+// ---- lazily loaded files ---------------------------------------------------
+
+const waiting = new Map<string, ((v: any) => void)[]>();
+const loaded = new Map<string, any>();
+window.__cb_load = (key, payload) => {
+  loaded.set(key, payload);
+  for (const f of waiting.get(key) ?? []) f(payload);
+  waiting.delete(key);
+};
+
+export function loadScript(src: string) {
+  return new Promise<void>((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = src;
+    s.onload = () => resolve();
+    s.onerror = () => reject(new Error(`Could not load ${src}`));
+    document.head.appendChild(s);
+  });
+}
+
+/** A chart's figure or a notebook's cells, loaded once, by a classic script (file:// works). */
+export function loadData<T>(kind: "chart" | "notebook", key: string): Promise<T> {
+  const k = `${kind}:${key}`;
+  if (loaded.has(k)) return Promise.resolve(loaded.get(k));
+  return new Promise<T>((resolve, reject) => {
+    const first = !waiting.has(k);
+    waiting.set(k, [...(waiting.get(k) ?? []), resolve]);
+    if (first) loadScript(`./data/${kind}s/${key}.js`).catch(reject);
+  });
+}
+
+let plotly: Promise<any> | null = null;
+export function loadPlotly() {
+  plotly ??= loadScript("./vendor/plotly.min.js").then(() => window.Plotly);
+  return plotly;
+}
+
+// ---- formatting -------------------------------------------------------------
+
+const rtf = new Intl.RelativeTimeFormat("en", { numeric: "auto" });
+export function ago(iso?: string) {
+  if (!iso) return "";
+  const s = (new Date(iso).getTime() - Date.now()) / 1000;
+  const units: [Intl.RelativeTimeFormatUnit, number][] = [
+    ["year", 31536000], ["month", 2592000], ["week", 604800], ["day", 86400], ["hour", 3600], ["minute", 60],
+  ];
+  for (const [u, n] of units) if (Math.abs(s) >= n) return rtf.format(Math.round(s / n), u);
+  return "just now";
+}
+export const fmtDate = (iso?: string, opts: Intl.DateTimeFormatOptions = { year: "numeric", month: "short", day: "numeric" }) =>
+  iso ? new Date(iso.replace(" ", "T")).toLocaleDateString("en-US", opts) : "";
+export const fmtDateTime = (iso?: string) =>
+  iso ? new Date(iso).toLocaleString("en-US", { year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
+export function fmtBytes(n?: number) {
+  if (n == null) return "";
+  const u = ["B", "KB", "MB", "GB"];
+  let i = 0;
+  while (n >= 1024 && i < u.length - 1) (n /= 1024), i++;
+  return `${n < 10 && i ? n.toFixed(1) : Math.round(n)} ${u[i]}`;
+}
+export const fmtInt = (n?: number) => (n == null ? "" : n.toLocaleString("en-US"));
+export const shortHash = (h?: string) => (h ? h.replace("sha256:", "").slice(0, 10) : "");
+export const titleCase = (s: string) => s.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());

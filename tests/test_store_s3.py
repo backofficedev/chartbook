@@ -220,9 +220,20 @@ class TestTheBucketIsAFolderStore:
         assert json.loads(client.get_object(Bucket=BUCKET, Key="stores/one/store.json")["Body"].read()) == {"schema": store_module.SCHEMA}
 
     def test_a_folder_store_synced_into_the_bucket_is_read(self, work, client):
+        """A folder store laid out as ChartBook 0.5 laid one out, which is the layout a bucket has still.
+
+        A folder store of this version keeps its snapshots under
+        ``snapshots/``, and is not this store until the bucket has that
+        layout too (``docs_src/design/snapshots-and-increments.md``, step 4
+        of its order of work).
+        """
+        from tests.store_of_0_5 import laid_out_as_0_5
+
         local = FolderStore(work / "folder")
         folder = _pipeline(work, {"_data/rates.parquet": b"rates-1", "_data/parts/a.txt": b"a", "_data/parts/b.txt": b"b"})
         record, put = _snapshot(local, folder, {"rates": "_data/rates.parquet", "parts": "_data/parts"})
+        local = laid_out_as_0_5(local.root)
+        (record,) = local.all_snapshot_files()
         for file in sorted(p for p in local.root.rglob("*") if p.is_file()):
             client.put_object(Bucket=BUCKET, Key="synced/" + file.relative_to(local.root).as_posix(), Body=file.read_bytes())
         bucket = S3Store(f"s3://{BUCKET}/synced", cache=work / "cache", client=client)
@@ -261,6 +272,26 @@ class TestTheBucketIsAFolderStore:
         store = S3Store(URL, cache=work / "cache", client=client)
         with pytest.raises(StoreError, match="has the layout 'chartbook/store/v9'"):
             store.has("sha256:" + "0" * 64)
+
+    def test_a_folder_store_copied_into_a_bucket_is_said_to_be_one(self, work, client):
+        """A bucket synced from a folder store of this layout: no newer ChartBook reads it, and the message does not say one does."""
+        client.put_object(Bucket=BUCKET, Key="stores/one/store.json", Body=b'{"schema": "chartbook/store/v3"}\n')
+        client.put_object(Bucket=BUCKET, Key="stores/one/snapshots/acme+rates/README.txt", Body=b"x")
+        store = S3Store(URL, cache=work / "cache", client=client)
+        with pytest.raises(StoreError) as refused:
+            store.has("sha256:" + "0" * 64)
+        said = str(refused.value)
+        assert said == (
+            f"The store {store} has the layout 'chartbook/store/v3': that of a folder store of this ChartBook, copied "
+            f"into the bucket as it is (by a sync, or by hand). A bucket is laid out as 'chartbook/store/v2', and this "
+            f"one is not read. Point CHARTBOOK_STORE at the folder it was copied from; `chartbook store move PIPELINE "
+            f"--to NAME --keep` copies a pipeline's snapshots from one of a catalog's stores into another, a bucket "
+            f"among them."
+        )
+        assert "newer ChartBook" not in said
+        with pytest.raises(StoreError, match="that of a folder store of this ChartBook"):
+            store.begin("acme/rates", COMMIT, FIRST)
+        assert _keys(client, "stores/one/") == ["stores/one/snapshots/acme+rates/README.txt", "stores/one/store.json"]
 
 
 class TestTheCache:
@@ -432,8 +463,10 @@ class TestTheCache:
         body = client.get_object(Bucket=BUCKET, Key=note)["Body"].read()
         client.put_object(Bucket=BUCKET, Key=note.replace(".json", " (1).json"), Body=body)
         client.put_object(Bucket=BUCKET, Key=f"{HERE}/_chartbook/snapshot (1).json", Body=Path(written).read_bytes())
+        # _root_path keeps POSIX paths without adding a Windows drive letter
+        expected_lockfile = str(Path("/somewhere/chartbook.lock"))
         assert sorted((str(root.lockfile), root.copy) for root in store.roots()) == [
-            (os.path.abspath("/somewhere/chartbook.lock"), False), (os.path.abspath("/somewhere/chartbook.lock"), True)  # with a drive on Windows
+            (expected_lockfile, False), (expected_lockfile, True)
         ]
         client.put_object(Bucket=BUCKET, Key=note.replace(".json", " (2).json"), Body=b'{"lock')
         with pytest.raises(StoreError, match="if it is a copy nobody needs"):
@@ -796,7 +829,9 @@ class TestASnapshotBeingMade:
         monkeypatch.setattr(pending, "_note_line", lambda *lines: (notes.append(lines), original(*lines))[1])
         pending.put(folder / "_data" / "b.txt")
         assert notes == []  # written a moment ago
-        monkeypatch.setattr(s3, "ALIVE_SECONDS", 0)
+        # Below zero, not zero: Windows ticks time.monotonic() every ~15 ms, so two
+        # reads a moment apart can be equal, and 0 > 0 would leave the note as it was
+        monkeypatch.setattr(s3, "ALIVE_SECONDS", -1)
         pending.put(folder / "_data" / "a.txt")
         assert notes  # written again, so that gc sees it is still going
 
@@ -1160,7 +1195,7 @@ class TestReadOnly:
         with pytest.raises(ReadOnlyStoreError) as caught:
             reader.add_root(work / "chartbook.lock", [])
         explained = _explain_os_error(caught.value)
-        assert explained.startswith(f"The store {URL} refused to write") and "use --frozen" in explained
+        assert explained.startswith(f"The store {URL} refused to write") and "use `run --frozen` (or `pin --check` to only check)" in explained
 
     def test_a_bucket_that_is_not_there(self, work, client):
         store = S3Store("s3://no-such-bucket/p", cache=work / "c", client=client)
@@ -1224,7 +1259,7 @@ class TestTwoPipelinesOnAnS3Store:
         assert report.unrooted and "refused to write" in report.unrooted
         assert (forecast / lock.LOCK_FILE).is_file()
 
-        # And offline, what it read before: `pin --frozen` and a read
+        # And offline, what it read before: `pin --check` and a read
         _offline(client, monkeypatch)
         store_module._found_whole.clear()
         assert lock.verify(forecast).problems == []
@@ -1324,7 +1359,7 @@ class TestWhatTheFourthReviewFound:
         target = str(work / named) if named == "notes.txt" else named
         if named == "notes.txt":
             Path(target).write_text("not a lockfile", encoding="utf-8", newline="\n")
-        (note,) = (work / "store" / "roots").glob("*.json")
+        (note,) = (work / "store" / "_chartbook" / "roots").glob("*.json")
         note.write_text(json.dumps({**json.loads(note.read_text(encoding="utf-8")), "lockfile": target, "hashes": [stored.content_hash]}), encoding="utf-8", newline="\n")
         assert [str(root.lockfile) for root in store.roots()] == [str(Path(target))]
         read = []
@@ -1342,7 +1377,7 @@ class TestWhatTheFourthReviewFound:
         store = FolderStore(work / "store")
         stored = store.put(a_file)
         store.add_root(work / "chartbook.lock", [stored.content_hash])
-        (note,) = (work / "store" / "roots").glob("*.json")
+        (note,) = (work / "store" / "_chartbook" / "roots").glob("*.json")
         note.write_text(json.dumps({**json.loads(note.read_text(encoding="utf-8")), "lockfile": named, "hashes": [stored.content_hash]}), encoding="utf-8", newline="\n")
         plan = lock.plan_gc(store=store, forget_missing=True, recent_seconds=0)
         assert [str(p) for p in plan.not_read] == [str(Path(named))] and plan.forget == []
@@ -1385,7 +1420,7 @@ def _pinned_commit(forecast: Path) -> str:
 
 
 class TestASnapshotHalfUploaded:
-    """A record whose files are not all in the bucket: `pin`, `update`, `pin --frozen` and a read
+    """A record whose files are not all in the bucket: `pin`, `update`, `pin --check` and a read
     all say it is not fully uploaded yet, as they say of a half-synced folder, and making the
     snapshot again puts back what is missing."""
 
@@ -1449,9 +1484,9 @@ class TestASnapshotHalfUploaded:
         (problem,) = lock.verify(forecast).problems
         assert "does not have _data/parts/part-1.parquet yet: it is not fully uploaded yet" in problem.message
         assert {e.status for e in lock.pin(forecast).problems} == {"unsynced"}
-        frozen = CliRunner().invoke(main, ["pin", "--frozen", "--project-dir", str(forecast)])
+        frozen = CliRunner().invoke(main, ["pin", "--check", "--project-dir", str(forecast)])
         assert frozen.exit_code == 1 and "not fully uploaded yet" in frozen.output
-        updated = CliRunner().invoke(main, ["update", "--project-dir", str(forecast)])
+        updated = CliRunner().invoke(main, ["pin", "--update", "--project-dir", str(forecast)])
         assert updated.exit_code == 1 and "not fully synced: rates:parts" in updated.output
         monkeypatch.chdir(forecast)
         with pytest.raises((AssetNotPinnedError, StoreError), match="not fully uploaded yet"):

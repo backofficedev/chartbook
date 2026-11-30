@@ -22,8 +22,8 @@ import tomli_w
 from click.testing import CliRunner
 
 from chartbook import store as store_module
-from chartbook import data, index, lock, snapshot
-from chartbook.cli import main
+from chartbook import config, data, index, lock, snapshot
+from chartbook.cli import _format_bytes, main
 from chartbook.manifest import load_manifest
 from chartbook.snapshot import SnapshotError
 from chartbook.store import default_store
@@ -72,13 +72,18 @@ def work(tmp_path):
 
 @pytest.fixture
 def maker(work):
-    """A pipeline that declares a dataframe and a chart, built and committed."""
+    """A pipeline that declares a dataframe and a chart, built and committed.
+
+    Its owner marks the chart ``lock = true``, so a pipeline that depends
+    on it pins both: what a pin does with a chart that is not marked is in
+    ``tests/test_lock_by_kind.py``.
+    """
     directory = _manifest(
         work / "maker",
         {
             "project": {"id": "acme/maker"},
             "dataframes": {"rates": {"path": "./_data/rates.parquet", "docs": "d"}},
-            "charts": {"curve": {"path": "./_output/curve.html", "dataframe": "rates", "docs": "d"}},
+            "charts": {"curve": {"path": "./_output/curve.html", "dataframe": "rates", "docs": "d", "lock": True}},
         },
     )
     _build(directory)
@@ -118,7 +123,7 @@ class TestMaking:
         assert sorted(taken.assets) == ["chart/curve", "rates"]
         # In the pipeline's folder, in a folder named by when it was made and its commit
         store = default_store()
-        folder = store.root / "pipelines" / "acme+maker" / store_module.snapshot_folder_name(taken.made_at, commit)
+        folder = store.root / "snapshots" / "acme+maker" / store_module.snapshot_folder_name(taken.made_at, commit)
         assert taken.path == folder / "_chartbook" / "snapshot.json"
 
         # The bytes are in the store, at their path in the pipeline, under the hash the record gives
@@ -166,7 +171,7 @@ class TestMaking:
             snapshot.make(maker)
         assert "'acme/maker:other' at '../secret.txt'" in str(e.value)
         assert "outside the pipeline's folder" in str(e.value)
-        assert not (default_store().root / "pipelines").exists()
+        assert not (default_store().root / "snapshots").exists()
 
     def test_a_path_naming_a_folder_with_a_glob_character_is_refused(self, maker, work):
         """Found by a reviewer: `_data/[raw]` was stored as the folder, and its record read back as a pattern."""
@@ -268,7 +273,7 @@ class TestEverythingMustBeCommitted:
         assert "acme/maker has changes that are not committed:" in said
         assert " M maker/chartbook.toml" in said
         assert "everything in the pipeline's folder must be committed first." in said
-        assert not (default_store().root / "pipelines").exists()
+        assert not (default_store().root / "snapshots").exists()
 
     def test_a_new_file_git_does_not_ignore(self, maker):
         (maker / "pull.py").write_text("print('new')\n", encoding="utf-8", newline="\n")
@@ -949,7 +954,9 @@ class TestClearingOldSnapshots:
         content_hash = next(iter(report.events)).new or [e.new for e in report.events if e.new][0]
         store.delete(content_hash)
         (problem,) = lock.verify(user, store).problems
-        assert "`chartbook update acme/maker` moves to a snapshot the store has, or `chartbook snapshot`" in problem.message
+        # The store has the snapshot it was pinned from: that one is the pin, and no other build stands in for it
+        assert "`chartbook pin --update acme/maker` moves to a snapshot the store has, or `chartbook snapshot`" in problem.message
+        assert "build it yourself" not in problem.message
 
     @pytest.mark.skipif(os.name != "posix" or os.geteuid() == 0, reason="needs a store this user cannot write")
     def test_pinning_from_a_snapshot_needs_no_write_to_the_store(self, maker, user):
@@ -1046,22 +1053,26 @@ class TestClearingOldSnapshots:
         plan = _plan(default_store())
         assert (only, "it is the newest of its pipeline") in plan.keep
 
-    def test_a_pin_that_lands_while_someone_is_deciding_is_honoured(self, user, maker, work):
+    @pytest.mark.parametrize("complete", [True, False], ids=["a complete one", "an increment on the first"])
+    def test_a_pin_that_lands_while_someone_is_deciding_is_honoured(self, user, maker, work, complete):
         """Found by a reviewer: the plan was made before the yes, and run after.
 
         A `pin` in between took the old snapshot (the folder was checked out
         at that commit), and the removal then took the pin's only bytes.
+        Where the snapshot the pin took is kept as an increment on the
+        first, the first stays too: it keeps the rest of that one's files.
         """
         first = snapshot.make(maker, made_at=OLDER).snapshot
         (maker / "pull.py").write_text("print(1)\n", encoding="utf-8", newline="\n")
         second_commit = _commit(work)
         _build(maker, rates=b"rates-2")
-        second = snapshot.make(maker, made_at=OLD).snapshot
+        second = snapshot.make(maker, made_at=OLD, complete=complete).snapshot
         (maker / "pull.py").write_text("print(2)\n", encoding="utf-8", newline="\n")
         _commit(work)
         _build(maker, rates=b"rates-3")
-        snapshot.make(maker)
+        snapshot.make(maker, complete=True)  # complete: neither of the two before it is then kept for it
         store = default_store()
+        assert (store.builds_on(second.path) is None) is complete
         plan = lock.plan_gc(store, recent_seconds=0)
         assert [t for t, _ in plan.snapshots_delete] == [first, second]
 
@@ -1071,9 +1082,10 @@ class TestClearingOldSnapshots:
         _git(work, "checkout", "--quiet", "main")
         assert report.snapshots["acme/maker"] == second
         removed_snapshots, removed = lock.run_gc(plan, store)
-        assert removed_snapshots == 1 and second.path.exists() and not first.path.exists()
+        assert removed_snapshots == (1 if complete else 0) and second.path.exists() and first.path.exists() is not complete
         for content_hash in second.hashes():
             assert store.has(content_hash)
+        assert default_store().holes_of(second.path) == []
 
     def test_the_newest_a_branch_or_tag_can_pin_from_is_kept(self, maker, work):
         """A release branch's last snapshot is what its users pin; it stays."""
@@ -1118,7 +1130,7 @@ class TestClearingOldSnapshots:
         (maker / "pull.py").write_text("print(1)\n", encoding="utf-8", newline="\n")
         _commit(work)
         _build(maker, rates=b"rates-2")
-        snapshot.make(maker)
+        snapshot.make(maker, complete=True)  # complete, so that the first is one gc removes, and not one the newest builds on
         store = default_store()
         being_made = store.pipeline_path("acme/maker") / "2026-10-28T120000Z_0123456789ab"
         (being_made / "_data").mkdir(parents=True)
@@ -1148,10 +1160,11 @@ class TestClearingOldSnapshots:
         store = default_store()
         plan = lock.plan_gc(store, recent_seconds=0)
         lock.run_gc(plan, store)
-        # Its folder goes, or keeps only what a later snapshot uses, and says so
+        # Its folder goes whole: every snapshot holds its own files, and no later one keeps any in it
         folder = first.path.parent.parent
         assert not first.path.exists()
-        assert not folder.exists() or (folder / "_chartbook" / "CLEARED.txt").is_file()
+        assert not folder.exists() and not second.path.parent.parent.exists()
+        assert not list(store.root.rglob("CLEARED.txt"))
         assert third.path.exists() and _origins_note(third).exists()
 
     def test_the_command(self, three, monkeypatch):
@@ -1162,12 +1175,14 @@ class TestClearingOldSnapshots:
         # No lockfile names them: the kept snapshot does
         assert said.startswith(f"Kept: {len(third.hashes())} object(s), named by 0 lockfile(s) or a kept snapshot\n")
         assert f"Kept: 1 snapshot(s), naming {len(third.hashes())} object(s): 1 because it is the newest of its pipeline" in said
-        assert "Would remove 2 snapshot(s):" in said
-        assert f"  acme/maker at {first.commit[:7]}, made 2025-12-01 00:00 UTC: nothing pins it" in said
-        # Their objects were stored a moment ago, so this run spares them;
-        # the next run, an hour on, removes them
+        # What only they hold goes with their folders, though it was stored a moment ago: a snapshot's
+        # folder goes whole, and an object is spared for being new only where something of it stays.
+        # One line says both, with the one size of all that goes
         only_theirs = (first.hashes() | second.hashes()) - third.hashes()
-        assert f"Kept: {len(only_theirs)} object(s) nothing names, stored in the last hour" in said
+        freed = _format_bytes(lock.plan_gc(default_store()).freed_bytes)
+        assert f"Would remove 2 snapshot(s) and {len(only_theirs)} object(s) that nothing names, {freed}:\n" in said
+        assert f"  acme/maker at {first.commit[:7]}, made 2025-12-01 00:00 UTC: nothing pins it" in said
+        assert "stored in the last hour" not in said
         assert first.path.exists()  # a dry run
 
         kept = CliRunner().invoke(main, ["store", "gc", "--dry-run", "--keep-days", "100000"])
@@ -1177,9 +1192,41 @@ class TestClearingOldSnapshots:
 
         done = CliRunner().invoke(main, ["store", "gc", "--yes"])
         assert done.exit_code == 0, done.output
-        assert "Removed 2 snapshot(s) and 0 object(s)" in done.output
+        assert done.output.splitlines()[-1] == f"Moved 2 snapshot(s) and {len(only_theirs)} object(s), {freed}, to the store's trash for 30 days: `chartbook store gc --undo` puts them back."
         assert not first.path.exists() and third.path.exists()
+        assert not first.path.parent.parent.exists() and not second.path.parent.parent.exists()  # no folder left behind
         assert snapshot.all_snapshots(default_store()) == [third]
+
+    def test_dry_run_says_the_stray_files_a_real_gc_removes(self, maker, monkeypatch):
+        """A sync service's copy beside a kept snapshot: dry-run used to say nothing, and the real gc removed it."""
+        import time
+        import types
+
+        kept = snapshot.make(maker).snapshot
+        stray = Path(kept.path).parent.parent / "README (1).md"
+        stray.write_text("copy", encoding="utf-8", newline="\n")
+        # An hour on: the sweep asks mtime and ctime, and creating the file sets ctime to now
+        later = time.time() + store_module.PENDING_SECONDS + 1
+        clock = types.SimpleNamespace(**{name: getattr(time, name) for name in dir(time) if not name.startswith("_")})
+        clock.time = lambda: later
+        monkeypatch.setattr(store_module, "time", clock)
+        store = default_store()
+        name = stray.relative_to(store.root).as_posix()
+        plan = lock.plan_gc(store, keep_days=100000)
+        assert plan.unused == [(name, stray.stat().st_size)]
+        assert plan.freed_bytes == plan.unused_bytes == stray.stat().st_size
+        dry = CliRunner().invoke(main, ["store", "gc", "--dry-run", "--keep-days", "100000"])
+        assert dry.exit_code == 0, dry.output
+        assert dry.output.splitlines()[-2:] == [
+            f"Would remove 1 file(s) no snapshot uses, {_format_bytes(plan.unused_bytes)}:",
+            f"  {name}  {_format_bytes(stray.stat().st_size)}",
+        ]
+        assert stray.is_file()
+        done = CliRunner().invoke(main, ["store", "gc", "--yes", "--keep-days", "100000"])
+        assert done.exit_code == 0, done.output
+        assert f"Would remove 1 file(s) no snapshot uses, {_format_bytes(plan.unused_bytes)}." in done.output
+        assert done.output.splitlines()[-1] == f"Moved 0 snapshot(s) and 0 object(s), {_format_bytes(plan.unused_bytes)}, to the store's trash for 30 days: `chartbook store gc --undo` puts them back."
+        assert not stray.exists() and kept.path.exists()
 
     def test_what_no_snapshot_and_no_lockfile_names_is_cleared(self, maker, work):
         snapshot.make(maker)
@@ -1203,27 +1250,33 @@ class TestCommands:
     def test_snapshot(self, maker, work, monkeypatch):
         commit = _git(work, "rev-parse", "HEAD")
         monkeypatch.chdir(maker)
-        result = self._run("snapshot")
+        result = self._run("snapshot", "--as-is")
         assert result.exit_code == 0, result.output
+        (record,) = default_store().records()
+        size = sum(file.size_bytes for asset in record.assets for file in asset.files)
         assert result.output.splitlines() == [
             f"acme/maker at {commit[:7]}: 2 asset(s) in the store",
-            "Snapshot made. A pipeline that depends on this one gets it with "
-            "`chartbook update`.",
-            "Stores: default",
+            # The first of a pipeline is complete: its two assets, its manifest and its index
+            f"Snapshot made: 4 files, {_format_bytes(size)}.",
+            "A pipeline that depends on this one gets it with `chartbook pin --update`.",
+            # By default a store and a catalog are one unit: the first snapshot makes the catalog that shows it
+            f"Made {config.get_global_catalog_path()}: a catalog over your store at {config.get_store_url()}.",
+            "`chartbook catalog build` renders its site, and `chartbook catalog open` opens it.",
         ]
+        assert config.get_global_catalog_path().is_file()
 
     def test_snapshot_again(self, maker, monkeypatch):
         monkeypatch.chdir(maker)
-        self._run("snapshot")
-        result = self._run("snapshot")
+        self._run("snapshot", "--as-is")
+        result = self._run("snapshot", "--as-is")
         assert result.exit_code == 0
-        last = result.output.splitlines()[-2]
-        assert last.startswith("Nothing has changed since the snapshot of 20")
-        assert last.endswith(" UTC. No new one was made.")
+        last = result.output.splitlines()[-1]  # and no line of which store, where there is one
+        assert last.startswith("No new snapshot: the same bytes and the same pins as the one made 20")
+        assert last.endswith(" UTC.")
 
     def test_snapshot_says_what_is_not_built(self, maker, work):
         (maker / "_output" / "curve.html").unlink()
-        result = self._run("snapshot", "--project-dir", maker)
+        result = self._run("snapshot", "--as-is", "--project-dir", maker)
         assert result.exit_code == 0, result.output
         said = result.output.splitlines()
         assert said[0].endswith(": 1 asset(s) in the store, 1 not built")
@@ -1232,7 +1285,7 @@ class TestCommands:
     def test_snapshot_with_uncommitted_changes_is_refused(self, maker, monkeypatch):
         (maker / "pull.py").write_text("print('new')\n", encoding="utf-8", newline="\n")
         monkeypatch.chdir(maker)
-        result = self._run("snapshot")
+        result = self._run("snapshot", "--as-is")
         assert result.exit_code == 1
         assert result.output.startswith("Error: acme/maker has changes that are not committed:")
         assert "  ?? maker/pull.py" in result.output.splitlines()
@@ -1249,16 +1302,29 @@ class TestCommands:
             "Wrote chartbook.lock.",
         ]
 
-    def test_pin_with_no_snapshot(self, user, work, monkeypatch):
+    def test_pin_with_no_snapshot(self, user, maker, work, monkeypatch):
         commit = _git(work, "rev-parse", "HEAD")
         monkeypatch.chdir(user)
+        import shlex
+
+        # A word of a command, as this system's shells take it
+        typed = f'"{maker}"' if os.name == "nt" else shlex.quote(str(maker))
         result = self._run("pin")
-        assert result.exit_code == 1
-        assert result.output.splitlines()[0] == (
-            f"acme/maker: cannot be pinned: it has no snapshot at or before {commit[:7]}, "
-            f"the commit its folder is on. In ../maker: commit, then run `chartbook snapshot`"
-        )
-        assert "1 thing(s) could not be pinned." in result.output
+        assert result.exit_code == 1 and commit
+        # The list of what is not in the store (tests/test_not_in_your_store.py). Its files are there and
+        # committed, and no run of ChartBook's left them, so a snapshot of them would be refused: the list
+        # says to build
+        assert result.output.splitlines()[:7] == [
+            "Wrote chartbook.lock.",
+            f"acme/user cannot be pinned yet: 1 pipeline it reads is not in the store at {default_store()}.",
+            "Build it first, with the commands below, one at a time. They end with a snapshot, which is what this one reads.",
+            "",
+            f"1. acme/maker    {os.path.join('..', 'maker')} (a folder on this machine)",
+            # It has no `build` script, and what it declares is not committed: taking its files as they are is typed
+            f"     chartbook snapshot --as-is --project-dir {typed}",
+            "",
+        ]
+        assert "could not be pinned" not in result.output
 
     def test_pin_then_update(self, user, maker, monkeypatch):
         snapshot.make(maker)
@@ -1272,9 +1338,9 @@ class TestCommands:
             stays.output
         )
         assert "chartbook.lock is unchanged." in stays.output
-        assert "`chartbook update` moves the pins." in stays.output
+        assert "`chartbook pin --update` moves the pins." in stays.output
 
-        moves = self._run("update")
+        moves = self._run("pin", "--update")
         assert moves.exit_code == 0, moves.output
         assert "acme/maker: 1 moved, 1 already pinned" in moves.output
         assert "Wrote chartbook.lock." in moves.output
@@ -1286,7 +1352,7 @@ class TestCommands:
         (maker / "_output" / "curve.html").unlink()
         (maker / "_data" / "rates.parquet").write_bytes(b"rates-2")
         snapshot.make(maker)
-        result = self._run("update")
+        result = self._run("pin", "--update")
         assert "  let go: acme/maker:chart/curve (./_output/curve.html)" in result.output
         assert "  What was let go is not built in the snapshot this moved to." in result.output
 
@@ -1369,7 +1435,7 @@ class TestNamesAndAggressiveGc:
         (maker / "pull.py").write_text("print('main moves on')\n", encoding="utf-8", newline="\n")
         _commit(work)
         _build(maker, rates=b"rates-2")
-        snapshot.make(maker)
+        snapshot.make(maker, complete=True)  # complete, so that it does not build on the release, which gc then keeps for it
         monkeypatch.chdir(maker)
         listed = CliRunner().invoke(main, ["store", "gc", "--dry-run", "--aggressive"])
         assert listed.exit_code == 0 and release.commit[:7] in listed.output, listed.output

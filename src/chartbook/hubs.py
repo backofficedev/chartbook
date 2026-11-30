@@ -1,18 +1,110 @@
-"""Store-only catalog records. Stored text remains data, never templates."""
+"""Store-only catalog records. Stored text remains data, never templates.
+
+A catalog shows each asset as its pipeline's newest snapshot records it:
+the asset's record in a catalog's index (its "hub") carries that stored
+record (``stored``) and its write-up's text (``write_up``), for the page a
+writer makes of them, and its ``snapshots``, each with whether the asset's
+record differs from the snapshot before and the facts a history line
+gives. A stored record is whatever its owner put in the store: it is kept
+as plain JSON of bounded size (:func:`kept_for_a_page`) and never trusted
+for its shape; the writer sets every value into a page as text.
+
+Whether a snapshot has an asset is what the snapshot's own record lists
+(:attr:`chartbook.snapshot.Snapshot.assets`), not what its index does: a
+snapshot may have been made without an index, and one in a synced folder
+may not have arrived. Such a snapshot is marked ``no_index``, with why,
+and an asset's page is then made of the newest snapshot whose index
+describes it (``shown_from``).
+"""
 from __future__ import annotations
 from chartbook import snapshot
 from chartbook.identity import plain_line
 from chartbook.refs import parse_asset_ref
+
+#: How much of a stored record a catalog's page is given: whoever can write to the store chose its size
+STORED_TEXT = 20_000
+STORED_ITEMS = 2_000
+STORED_DEPTH = 6
+#: Past this a number a record gives is no size, count or score: JSON allows any, and formatting one is not free
+BIGGEST = 2**63
+#: The longest write-up a catalog's page shows, in characters; a longer one is cut there
+WRITE_UP_LIMIT = 200_000
+
+
+def kept_for_a_page(value, depth: int = 0):
+    """A stored value as plain JSON of bounded size and depth: text, numbers, lists and tables of them; anything else is None."""
+    import math
+
+    if value is None or isinstance(value, bool):
+        return value
+    if isinstance(value, int):
+        return value if abs(value) < BIGGEST else None  # a size or a count: nothing a page can say is larger
+    if isinstance(value, float):
+        return value if math.isfinite(value) else None
+    if isinstance(value, str):
+        return value[:STORED_TEXT]
+    if depth >= STORED_DEPTH:
+        return None
+    if isinstance(value, list):
+        return [kept_for_a_page(item, depth + 1) for item in value[:STORED_ITEMS]]
+    if isinstance(value, dict):
+        return {
+            key[:200]: kept_for_a_page(item, depth + 1)
+            for key, item in list(value.items())[:STORED_ITEMS]
+            if isinstance(key, str)
+        }
+    return None
+
+
+def _write_up(record: dict, taken, stores) -> str:
+    """An asset's write-up as its snapshot holds it: the text its record gives, or the document it names; empty when there is none."""
+    docs = record.get("docs") if isinstance(record.get("docs"), dict) else {}
+    text = docs.get("text")
+    if not isinstance(text, str) or not text.strip():
+        text = snapshot.stored_document(taken, stores, docs.get("path"), WRITE_UP_LIMIT * 4) if isinstance(docs.get("path"), str) else None
+    return text[:WRITE_UP_LIMIT] if isinstance(text, str) else ""
+
+
+def _facts(record: dict) -> dict:
+    """What a line of an asset's history gives of one snapshot's record: its hash, size, rows and last date, where they read as such."""
+    facts = {}
+    for key in ("content_hash", "definition_hash"):
+        if isinstance(record.get(key), str):
+            facts[key] = record[key][:200]
+    for key in ("size_bytes", "row_count", "file_count"):
+        if isinstance(record.get(key), int) and not isinstance(record.get(key), bool) and 0 <= record[key] < BIGGEST:
+            facts[key] = record[key]
+    span = record.get("date_range") if isinstance(record.get("date_range"), dict) else {}
+    if isinstance(span.get("last"), str):
+        facts["last"] = span["last"][:40]
+    return facts
 
 
 def enrich(records, stores, notes=None):
     found, _ = snapshot.readable_snapshots(stores)
     pipelines = [r for r in records if r.get("kind") == "Pipeline"]
     for pipeline in pipelines:
-        versions = sorted(selected_snapshots(found, pipeline["id"], (notes or {}).get(pipeline["id"], {}).get("repository")), key=lambda t: t.made_at, reverse=True)
+        versions = sorted(selected_snapshots(found, pipeline["id"], **said_which((notes or {}).get(pipeline["id"]))), key=lambda t: t.made_at, reverse=True)
         if not versions:
             continue
         indexes = [(taken, snapshot._stored_records(taken, stores)) for taken in versions]
+        # The pipeline's README, as the newest snapshot whose index has the pipeline holds it: a catalog's page
+        # of the pipeline has no folder to read it from
+        for taken, listed in indexes:
+            own = next((r for r in _records_of(listed) if r["kind"] == "Pipeline" and r["id"] == pipeline["id"]), None)
+            if own is not None:
+                readme = _write_up(own, taken, stores)
+                if readme:
+                    pipeline["write_up"] = readme
+                break
+        # Why a snapshot's index gave no records, where it has none that can be read: such a snapshot
+        # still holds what its own record lists, and nothing here says an asset of it is gone
+        no_index = {
+            (taken.commit, taken.made_at): why
+            for taken, listed in indexes if not listed
+            for why in [snapshot.stored_index(taken, stores)[1]] if why
+        }
+        held = [{record.get("id") for record in _own_records(taken)} for taken in versions]
         assets = {}
         from chartbook import indexdiff
         for taken, listed in indexes:
@@ -28,10 +120,26 @@ def enrich(records, stores, notes=None):
                 expected = {"Dataframe": "dataframe", "Chart": "chart", "Model": "model", "File": "file"}[record["kind"]]
                 if ref.kind != expected:
                     continue
-                assets.setdefault(record["id"], []).append((taken, record))
+                assets.setdefault(record["id"], []).append((taken, record, listed))
         newest_records = {r.get("id"): r for r in indexes[0][1] if isinstance(r, dict) and isinstance(r.get("id"), str)}
+        # How many records of the pipeline differ from the snapshot before, on each of its snapshots:
+        # the versions page says a snapshot that changed nothing as that, and not as a version to read
+        by_moment = {(e.get("commit"), e.get("made_at")): e for e in pipeline.get("snapshots") or [] if isinstance(e, dict)}
+        for moment, why in no_index.items():
+            if moment in by_moment:
+                by_moment[moment]["no_index"] = why
+        for i, (taken, listed) in enumerate(indexes[:-1]):
+            listing = by_moment.get((taken.commit, taken.made_at))
+            if listing is None or not _records_of(listed) or not _records_of(indexes[i + 1][1]):
+                continue  # an index that is not there, or cannot be read, is not one that changed nothing
+            try:
+                found_diff = indexdiff.diff({"records": _records_of(indexes[i + 1][1])}, {"records": _records_of(listed)})
+                listing["changes"] = len(found_diff.added) + len(found_diff.removed) + len(found_diff.changed)
+            except (ValueError, TypeError, AttributeError, KeyError, RecursionError):
+                pass  # not said: a record that cannot be compared is not called unchanged
         for asset_id, history in assets.items():
-            current = asset_id in newest_records
+            # In the newest snapshot by that snapshot's own record, which it has with or without an index
+            current = asset_id in newest_records or asset_id in held[0]
             latest = newest_records.get(asset_id) or history[0][1]
             if latest.get("kind") not in ("Dataframe", "Chart", "Model", "File"):
                 continue
@@ -46,15 +154,45 @@ def enrich(records, stores, notes=None):
                 entry["name"] = name_of(taken, found)
                 entry["store"] = stores.name_of(taken.path)
                 own = next((r for r in listed if isinstance(r, dict) and r.get("id") == asset_id), None)
-                entry["present"] = own is not None
-                if own is not None and i + 1 < len(indexes):
+                entry["present"] = own is not None or asset_id in held[i]
+                if own is not None:
+                    entry.update(_facts(own))
+                elif entry["present"]:
+                    # Held, by the snapshot's own record, and described by no index: its hash and size are in that record
+                    kept = next((r for r in _own_records(taken) if r.get("id") == asset_id), {})
+                    entry.update(_facts(kept))
+                    if (taken.commit, taken.made_at) in no_index:
+                        entry["no_index"] = no_index[(taken.commit, taken.made_at)]
+                if own is not None and i + 1 < len(indexes) and _records_of(indexes[i + 1][1]):
+                    # (An index before that is not there, or cannot be read, says nothing of whether this was added)
                     before = [r for r in indexes[i + 1][1] if isinstance(r, dict) and r.get("id") == asset_id]
                     try:
                         diff = indexdiff.diff({"records": before}, {"records": [own]})
                         entry["changes"] = indexdiff.format_diff(diff)
-                    except (ValueError, TypeError, AttributeError, KeyError):
+                        # Whether this snapshot's record of the asset differs from the one before, and how, in a
+                        # reviewer's words: a history lists the changes, and counts the snapshots that made none
+                        entry["changed"] = not diff.empty
+                        if diff.changed:
+                            entry["words"] = "; ".join(diff.changed[0].words)[:500]
+                        elif diff.added:
+                            entry["words"] = "added"
+                    except (ValueError, TypeError, AttributeError, KeyError, RecursionError):
                         entry["changes"] = "The stored metadata could not be compared."
                 hub["snapshots"].append(entry)
+            # What the page is made of: the record as the newest snapshot that has the asset holds it, and its write-up
+            hub["stored"] = kept_for_a_page(latest)
+            if isinstance(latest.get("columns"), list):
+                hub["column_count"] = len(latest["columns"])  # all of them: a page lists the first, and says how many more
+            write_up = _write_up(latest, history[0][0], stores)
+            if write_up:
+                hub["write_up"] = write_up
+            if history[0][0] is not versions[0]:
+                # The page is made of an earlier snapshot's index: the newest has none, or does not have the asset
+                hub["shown_from"] = {"commit": history[0][0].commit, "made_at": history[0][0].made_at}
+            hub["series"] = sum(
+                1 for r in history[0][2]
+                if isinstance(r, dict) and r.get("kind") == "Series" and r.get("dataframe") == asset_id
+            )
             if latest["kind"] == "Dataframe":
                 present = set(hub["metadata_present"])
                 current_records = indexes[0][1]
@@ -73,11 +211,17 @@ def enrich(records, stores, notes=None):
                         "frequency", "units", "category", "provider", "license_expiration", "maintainer"):
                 if key in latest:
                     hub[key] = latest[key]
-            for field in ("inputs",):
+            # A page and a listing print these as numbers and as a hash: anything else a record says there is no fact
+            for field in ("row_count", "size_bytes"):
+                if field in hub and (not isinstance(hub[field], int) or isinstance(hub[field], bool) or not 0 <= hub[field] < BIGGEST):
+                    del hub[field]
+            if "content_hash" in hub and not isinstance(hub["content_hash"], str):
+                del hub["content_hash"]
+            for field in ("inputs", "stale_inputs"):
                 value = hub.get(field)
                 if value is not None:
                     hub[field] = [v for v in value if isinstance(v, str)] if isinstance(value, list) else []
-            for field in ("pinned_inputs", "trained_with"):
+            for field in ("pinned_inputs", "trained_with", "inputs_now"):
                 value = hub.get(field)
                 if value is not None:
                     hub[field] = {k: v for k, v in value.items() if isinstance(k, str) and isinstance(v, str)} if isinstance(value, dict) else {}
@@ -85,8 +229,8 @@ def enrich(records, stores, notes=None):
             def canonical(value):
                 owner, separator, local = value.rpartition(":")
                 return aliases.get(owner, owner) + separator + local if separator else value
-            hub["inputs"] = [canonical(v) for v in hub.get("inputs", [])]
-            hub["pinned_inputs"] = {canonical(k): v for k, v in hub.get("pinned_inputs", {}).items()}
+            hub["inputs"] = [canonical(v) for v in (hub.get("inputs") or [])]
+            hub["pinned_inputs"] = {canonical(k): v for k, v in (hub.get("pinned_inputs") or {}).items()}
             hub.pop("trained_from", None)  # computed from verified snapshot identities below
             records.append(hub)
     result = []
@@ -107,16 +251,59 @@ def enrich(records, stores, notes=None):
     return result
 
 
-def selected_snapshots(found, pipeline, repository=None):
-    """Keep a catalog's versions within its selected repository identity."""
+def _own_records(taken) -> list:
+    """The records a snapshot's own record lists of its assets, each a table; none where it lists none."""
+    assets = getattr(taken, "assets", None)
+    return [record for record in assets.values() if isinstance(record, dict)] if isinstance(assets, dict) else []
+
+
+def _records_of(listed) -> list:
+    """The records of a stored index that can be compared: each a table with a kind and an ID."""
+    return [r for r in listed if isinstance(r, dict) and isinstance(r.get("kind"), str) and isinstance(r.get("id"), str)]
+
+
+def said_which(note) -> dict:
+    """What a catalog's ``[pipelines."<id>"]`` table says of which repository an ID means, as :func:`selected_snapshots` takes it."""
+    note = note if isinstance(note, dict) else {}
+    return {"repository": note.get("repository"), "first_commit": note.get("first_commit")}
+
+
+def selected_snapshots(found, pipeline, repository=None, first_commit=None):
+    """Keep a catalog's versions within its selected repository identity.
+
+    One ID is one pipeline, so where snapshots from several repositories
+    claim an ID the catalog stops rather than guess, until its
+    ``[pipelines."<id>"]`` table says which: by its address
+    (*repository*), or, for a repository with no remote, by its first
+    commit (*first_commit*), which is all that tells such a repository
+    from another. The error prints the line to write for each of them.
+
+    :raises ValueError: If several repositories claim the ID and neither says which.
+    """
     from chartbook.identity import repository_key
     chosen = [taken for taken in found if taken.pipeline == pipeline]
     groups = snapshot.by_repository(chosen)
     if repository:
         key = repository_key(repository)
         return [taken for group in groups if any(repository_key(t.repository) == key for t in group if t.repository) for taken in group]
+    if first_commit:
+        return [taken for group in groups if any(t.first_commit == first_commit for t in group) for taken in group]
     if len(groups) > 1:
-        raise ValueError(f"Several repositories claim {pipeline!r}; set [pipelines.\"{pipeline}\"] repository = \"URL\" in catalog.toml")
+        lines = [
+            f"Several repositories claim {pipeline!r}; say which one the catalog shows, in catalog.toml.",
+            "One ID is one pipeline. Write one of these lines under",
+            "",
+            f'    [pipelines."{pipeline}"]',
+        ]
+        lines += [f"    {one['line']}    # {snapshot.said_of_claiming(one)}" for one in snapshot.claiming(chosen)]
+        lines += [
+            "",
+            "A repository with no remote is told from another by its first commit alone: amending the first commit, "
+            "or `git init` anew, makes it another repository. Where the others are that pipeline's earlier history, "
+            "name the newest; where one is another pipeline, give it an ID of its own ([project] id in its "
+            f"chartbook.toml). `chartbook catalog disable {pipeline}` leaves the pipeline out of the catalog instead.",
+        ]
+        raise ValueError("\n".join(lines))
     return chosen
 
 
@@ -126,13 +313,14 @@ def dependency_records(dependencies, pins=()):
     from chartbook.identity import validate_pipeline_id
     if not isinstance(dependencies, list):
         return []
-    pinned = {p.get("id"): p for p in pins if isinstance(p, dict)}
+    pinned = {p.get("id"): p for p in pins if isinstance(p, dict) and isinstance(p.get("id"), str)}
     result = []
     for entry in dependencies:
         if not isinstance(entry, dict):
             continue
         pin = pinned.get(entry.get("key") or entry.get("id"), {})
-        identity = pin.get("pinned_from") or (pin.get("location") or {}).get("pipeline") or entry.get("pinned_from") or entry.get("id")
+        pin_location = pin.get("location") if isinstance(pin.get("location"), dict) else {}
+        identity = pin.get("pinned_from") or pin_location.get("pipeline") or entry.get("pinned_from") or entry.get("id")
         try:
             validate_pipeline_id(identity)
         except ValueError:
@@ -142,7 +330,7 @@ def dependency_records(dependencies, pins=()):
             location = {}
         commit = location.get("commit")
         moment = entry.get("snapshot")
-        safe = {"id": identity, "location": {"kind": "store"}}
+        safe = {"id": identity, "via": "store", "location": {"kind": "store"}}
         alias = entry.get("key") or (entry.get("id") if identity != entry.get("id") else None)
         if isinstance(alias, str):
             try:

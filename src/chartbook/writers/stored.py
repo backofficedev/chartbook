@@ -1,0 +1,277 @@
+"""Text from a store, set into a catalog's page: a write-up as inert Markdown, and an asset's history.
+
+A catalog's page of an asset is made from what the pipeline's newest
+snapshot holds (:mod:`chartbook.hubs`): its record, and its write-up, a
+Markdown file its owner wrote. The catalog's site is built as the
+catalog's own, where a directive could read a file of this machine, and a
+store may be one that others write to. So a write-up is never handed to
+the site tool as it is. :func:`inert_markdown` reads it as CommonMark, with
+no HTML, and writes it again from what it read: the structure (headings,
+paragraphs, lists, tables, code) is this module's, and every piece of the
+owner's text is set in as text (:func:`inert`), which no Markdown reader
+takes as syntax. What it does not carry over: raw HTML (shown as its
+text), MyST's directives and roles (shown as the text or the code they
+are), math (shown as its source), pictures (their alternative text), and
+a link that is not a plain web address (its text).
+
+The result is ordinary Markdown, the same for both site tools, and real
+text of the page: it is searched, and its headings are in the page's
+contents, as when the catalog rendered a pipeline's folder.
+
+What the two site tools read differently is kept out of it. A fence is
+written only at the left margin: Python-Markdown (MkDocs) takes no fence
+inside a list or a quotation, and would read the code there as text, so
+code in either is written line by line as inline code (:func:`_code_lines`),
+which no reader takes for anything else. A list's later blocks are indented
+by the width of its marker and never less than four spaces, which both
+read as the item's own. Nesting stops at :data:`DEPTH`, below which blocks
+are written one under the other.
+"""
+
+from __future__ import annotations
+
+import html
+import re
+import string
+
+#: The most blocks of a write-up a page carries; the rest is said to be in the snapshot's own site
+BLOCKS_SHOWN = 2_000
+#: How deep lists and quotations are nested; deeper ones are written flat
+DEPTH = 6
+#: What a line of a list item or a quotation begins with when it is itself a list, a quotation, a table, code or a heading
+_STRUCTURE = re.compile(r"(- |\d+\. |> |>$|\||`{3}|#{2,6} |\*{3}$)")
+_INFO = re.compile(r"[A-Za-z0-9_+-]{1,20}\Z")
+_INDENT = "    "
+
+
+def inert(text: object) -> str:
+    """Text someone else wrote, as Markdown that shows it and is never read as syntax; line breaks become spaces.
+
+    As the writer's ``_as_text`` without its limit of one short line: a
+    character that does not print is a space, HTML's own characters and
+    whatever normalizes to one are look-alikes, and every other ASCII
+    punctuation character is its numeric character reference.
+    """
+    from chartbook.writers.sphinx import _without_html
+
+    if not isinstance(text, str):
+        return ""
+    shown = "".join(_without_html(c) if c.isprintable() else " " for c in text)
+    shown = " ".join(shown.split())
+    return "".join(f"&#{ord(c)};" if c in string.punctuation else c for c in shown)
+
+
+def fenced(text: object, info: str = "text") -> list:
+    """Text as a fenced block of code, in lines: the fence outruns any run of backticks in it, and nothing in it is a control character."""
+    shown = "".join(c if c == "\n" or c.isprintable() else " " for c in str(text).replace("\r\n", "\n").replace("\t", "    "))
+    longest = max((len(run) for run in re.findall(r"`+", shown)), default=0)
+    fence = "`" * max(3, longest + 1)
+    return [f"{fence}{info if _INFO.match(info or '') else 'text'}", *shown.rstrip("\n").split("\n"), fence]
+
+
+def inert_markdown(text: object) -> str:
+    """A write-up from a store as Markdown a catalog's page can hold: its structure kept, its text inert.
+
+    :returns: The Markdown, or the write-up as a block of plain text where
+        it cannot be read as Markdown at all.
+    """
+    if not isinstance(text, str) or not text.strip():
+        return ""
+    try:
+        from markdown_it import MarkdownIt
+
+        # Deeper than the reader's own default limit, below which it drops what is nested: what is too deep is written flat here
+        tokens = MarkdownIt("commonmark", {"html": False, "maxNesting": 200}).enable("table").parse(text)
+        lines, _ = _blocks(tokens, 0, len(tokens), [BLOCKS_SHOWN], 0)
+    except Exception:  # noqa: BLE001 - someone else's text: shown as text rather than not at all
+        return "\n".join(fenced(text)) + "\n"
+    return "\n".join(lines).strip("\n") + "\n"
+
+
+def _blocks(tokens, start: int, end: int, left: list, depth: int) -> tuple:
+    """The lines of the blocks from *start* to *end*, a blank line between blocks; and where it stopped.
+
+    *left* counts the blocks still to be written, for the whole write-up;
+    once none is left the rest is said, once, to be in the snapshot's own
+    site. *depth* is how many lists and quotations these blocks are in.
+    """
+    lines: list = []
+    i = start
+    while i < end:
+        token = tokens[i]
+        kind = token.type
+        if left[0] <= 0:
+            if left[0] == 0:
+                left[0] = -1  # said once, wherever the count ran out
+                lines += ["", "<em>The rest of this write-up is in the snapshot’s own site.</em>"]
+            return lines, end
+        block: list = []
+        if kind == "heading_open":
+            level = max(2, min(6, int(token.tag[1:]) if token.tag[1:].isdigit() else 2))
+            said = _inline(tokens[i + 1]) if i + 1 < end else ""
+            if said:
+                # A heading is a heading only at the margin: in a list or a quotation it is said in bold
+                block = [f"{'#' * level} {said}"] if depth == 0 else [f"<strong>{said}</strong>"]
+            i = _close(tokens, i, end)
+        elif kind == "paragraph_open":
+            said = _inline(tokens[i + 1]) if i + 1 < end else ""
+            if said:
+                block = [said]
+            i = _close(tokens, i, end)
+        elif kind in ("bullet_list_open", "ordered_list_open") and depth < DEPTH:
+            close = _close(tokens, i, end)
+            first = token.attrGet("start") if kind == "ordered_list_open" else None
+            number = int(first) - 1 if isinstance(first, (int, str)) and str(first).isdigit() and int(first) < 10**9 else 0
+            j = i + 1
+            while j < close:
+                if tokens[j].type != "list_item_open":
+                    j += 1
+                    continue
+                item_close = _close(tokens, j, close)
+                inner, _ = _blocks(tokens, j + 1, item_close, left, depth + 1)
+                inner = _without_blank_ends(inner)
+                number += 1
+                marker = "- " if kind == "bullet_list_open" else f"{number}. "
+                if not inner or _STRUCTURE.match(inner[0]):
+                    # An item that begins with a list, a quotation, a table or code: a line of its own first,
+                    # so that what follows is read as inside this item and not as the marker's own text
+                    inner = ["&nbsp;", "", *inner] if inner else ["&nbsp;"]
+                indent = " " * max(len(_INDENT), len(marker))
+                block.append(marker + inner[0])
+                block += [(indent + line) if line else "" for line in inner[1:]]
+                j = item_close + 1
+            i = close
+        elif kind == "blockquote_open" and depth < DEPTH:
+            close = _close(tokens, i, end)
+            inner, _ = _blocks(tokens, i + 1, close, left, depth + 1)
+            block = [("> " + line) if line else ">" for line in _without_blank_ends(inner)]
+            i = close
+        elif kind in ("fence", "code_block"):
+            info = (token.info or "").strip().split(" ")[0] if kind == "fence" else ""
+            block = fenced(token.content, info if _INFO.match(info) else "text") if depth == 0 else _code_lines(token.content)
+        elif kind == "hr":
+            block = ["***"]
+        elif kind == "table_open":
+            close = _close(tokens, i, end)
+            block = _table(tokens, i + 1, close)
+            i = close
+        elif kind == "inline":
+            said = _inline(token)
+            if said:
+                block = [said]
+        elif token.nesting == 1:
+            # A block this does not know, or a list or quotation past the depth kept: what is inside it, as blocks
+            close = _close(tokens, i, end)
+            block, _ = _blocks(tokens, i + 1, close, left, depth)
+            block = _without_blank_ends(block)
+            i = close
+            if block:
+                lines += ["", *block]
+            i += 1
+            continue
+        if block:
+            left[0] -= 1
+            lines += ["", *block]
+        i += 1
+    return lines, i
+
+
+def _code_lines(text: object) -> list:
+    """Code inside a list or a quotation, as one paragraph of lines of inline code, each followed by a line break.
+
+    Not a fence: Python-Markdown reads a fence only at the left margin, and
+    would take the code for the text it holds. Each line is its text, inert,
+    with its spaces kept, between ``<code>`` tags.
+    """
+    shown = []
+    for line in str(text).replace("\r\n", "\n").replace("\t", "    ").rstrip("\n").split("\n")[:BLOCKS_SHOWN]:
+        indent = len(line) - len(line.lstrip(" "))
+        said = "&nbsp;" * indent + inert(line).replace(" ", "&nbsp;")
+        shown.append(f"<code>{said or '&nbsp;'}</code><br>")
+    return shown
+
+
+def _close(tokens, opened: int, end: int) -> int:
+    """Where the block opened at *opened* closes: the next token at its level that closes one."""
+    level = tokens[opened].level
+    for i in range(opened + 1, end):
+        if tokens[i].level == level and tokens[i].nesting == -1:
+            return i
+    return end - 1 if end > opened else opened
+
+
+def _without_blank_ends(lines: list) -> list:
+    start, stop = 0, len(lines)
+    while start < stop and not lines[start]:
+        start += 1
+    while stop > start and not lines[stop - 1]:
+        stop -= 1
+    return lines[start:stop]
+
+
+def _table(tokens, start: int, end: int) -> list:
+    """A table as a pipe table: each cell its inline text, a header row first."""
+    rows: list = []
+    row = None
+    for i in range(start, end):
+        kind = tokens[i].type
+        if kind == "tr_open":
+            row = []
+        elif kind == "tr_close" and row is not None:
+            rows.append(row)
+            row = None
+        elif kind == "inline" and row is not None:
+            row.append(_inline(tokens[i], in_table=True))
+    if not rows:
+        return []
+    width = max(len(r) for r in rows)
+    rows = [r + [""] * (width - len(r)) for r in rows]
+    lines = ["| " + " | ".join(rows[0]) + " |", "|" + "---|" * width]
+    lines += ["| " + " | ".join(r) + " |" for r in rows[1:]]
+    return lines
+
+
+def _inline(token, in_table: bool = False) -> str:
+    """The text of an inline token: its words inert, its emphasis and code kept, a link only to a plain web address."""
+    from chartbook.identity import web_link
+    from chartbook.writers.sphinx import _literal
+
+    said: list = []
+    links: list = []  # whether each open link was written as one
+    skip = 0  # inside a picture's alternative text, which is given once
+    for child in token.children or []:
+        kind = child.type
+        if kind == "text":
+            said.append(_keeping_edges(child.content))
+        elif kind in ("softbreak", "hardbreak"):
+            said.append(" " if kind == "softbreak" or in_table else "<br>")
+        elif kind == "code_inline":
+            code = _literal(child.content.replace("\n", " "), escape_pipes=False)
+            # A pipe would end a table's cell in either site tool: a look-alike there
+            said.append(code.replace("|", "¦") if in_table else code)
+        elif kind in ("em_open", "em_close", "strong_open", "strong_close"):
+            tag = "em" if kind.startswith("em") else "strong"
+            said.append(f"<{tag}>" if kind.endswith("open") else f"</{tag}>")
+        elif kind == "link_open":
+            target = web_link(child.attrGet("href"))
+            links.append(bool(target))
+            if target:
+                said.append(f'<a href="{html.escape(target, quote=True)}">')
+        elif kind == "link_close":
+            if links and links.pop():
+                said.append("</a>")
+        elif kind == "image":
+            alt = inert(child.content)
+            if alt:
+                said.append(f"<em>(picture: {alt})</em>")
+        elif child.content:
+            said.append(_keeping_edges(child.content))
+    return "".join(said).strip()
+
+
+def _keeping_edges(text: str) -> str:
+    """:func:`inert`, with one space kept at an end that had space: words on either side of emphasis or a link stay apart."""
+    shown = inert(text)
+    if not shown:
+        return " " if text else ""
+    return (" " if text[:1].isspace() else "") + shown + (" " if text[-1:].isspace() else "")

@@ -11,7 +11,7 @@ dependencies:
   - holidays
   - ipython
   - matplotlib==3.9.2
-  - numpy==1.26.4
+  - numpy>=1.26.4
   - openpyxl==3.1.5
   - pandas-datareader==0.10.0
   - pandas-market-calendars==4.4.1
@@ -26,7 +26,7 @@ dependencies:
   - pyxlsb==1.0.10
   - requests==2.32.3
   - scikit-learn==1.5.2
-  - scipy==1.12.0
+  - scipy>=1.12.0
   - seaborn==0.13.2
   - statsmodels==0.14.4
   - xlrd==2.0.1
@@ -58,6 +58,7 @@ dependencies:
   - r-zoo
   - r-stargazer
 {% endif %}
+{% if cookiecutter.include_chartbook or cookiecutter.include_jupyter_notebooks or cookiecutter.include_crsp_stock or cookiecutter.include_crsp_compustat %}
   - pip
   - pip:
 {% if cookiecutter.include_chartbook or cookiecutter.include_jupyter_notebooks %}
@@ -65,4 +66,5 @@ dependencies:
 {% endif %}
 {% if cookiecutter.include_crsp_stock or cookiecutter.include_crsp_compustat %}
       - wrds==3.*
+{% endif %}
 {% endif %}

@@ -1,0 +1,234 @@
+import { BookOpen, Cpu, FolderOpen, Search } from "lucide-react";
+import { useMemo, useState } from "react";
+import { charts, dataframes, fileAssets, fmtBytes, fmtDate, fmtInt, models, notebooks, pipelineColor, pipelineOf, pipelines, site } from "../data";
+import { ChartCard, Lineage } from "../components/parts";
+import { Badge, Card, cx, Empty, PageHeader, RecLink } from "../components/ui";
+import { PipelineGrid } from "./Home";
+
+function Chip({ on, onClick, children, dot }: { on: boolean; onClick: () => void; children: React.ReactNode; dot?: string }) {
+  return (
+    <button
+      onClick={onClick}
+      className={cx(
+        "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-[12.5px] font-medium transition",
+        on ? "border-ink bg-ink text-bg" : "border-line bg-surface text-ink-2 hover:border-line-strong hover:text-ink",
+      )}
+    >
+      {dot && <span className="size-1.5 rounded-full" style={{ background: dot }} />}
+      {children}
+    </button>
+  );
+}
+
+export function ChartsPage() {
+  const [pipe, setPipe] = useState<string | null>(null);
+  const [tag, setTag] = useState<string | null>(null);
+  const [q, setQ] = useState("");
+  const tags = useMemo(() => {
+    const n = new Map<string, number>();
+    for (const c of charts) for (const t of c.tags ?? []) n.set(t, (n.get(t) ?? 0) + 1);
+    return [...n.entries()].sort((a, b) => b[1] - a[1]).map(([t]) => t);
+  }, []);
+  const shown = charts.filter(
+    (c) =>
+      (!pipe || c.pipeline === pipe) &&
+      (!tag || (c.tags ?? []).includes(tag)) &&
+      (!q || `${c.name} ${c.description}`.toLowerCase().includes(q.toLowerCase())),
+  );
+  return (
+    <>
+      <PageHeader title="Charts" description={`${charts.length} charts${site.mode === "catalog" ? ` from ${pipelines.length} pipelines` : ""}, each with the data it was drawn from.`} />
+      <div className="mb-8 flex flex-col gap-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="mr-2 flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-[13px] text-ink-3 focus-within:border-line-strong">
+            <Search className="size-3.5" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter" className="w-36 bg-transparent text-ink outline-none placeholder:text-ink-3" />
+          </label>
+          {site.mode === "catalog" && (
+            <>
+              <Chip on={!pipe} onClick={() => setPipe(null)}>
+                All pipelines
+              </Chip>
+              {pipelines.map((p) => (
+                <Chip key={p.id} on={pipe === p.id} onClick={() => setPipe(pipe === p.id ? null : p.id)} dot={pipelineColor(p.id)}>
+                  {p.name}
+                </Chip>
+              ))}
+            </>
+          )}
+        </div>
+        <div className="flex flex-wrap gap-1.5">
+          {tags.map((t) => (
+            <button
+              key={t}
+              onClick={() => setTag(tag === t ? null : t)}
+              className={cx("rounded-md px-2 py-0.5 text-[12px] transition", tag === t ? "bg-accent-soft font-medium text-accent-ink" : "text-ink-3 hover:bg-surface-2 hover:text-ink-2")}
+            >
+              #{t.toLowerCase().replace(/\s+/g, "-")}
+            </button>
+          ))}
+        </div>
+      </div>
+      {shown.length ? (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {shown.map((c) => (
+            <ChartCard key={c.id} r={c} />
+          ))}
+        </div>
+      ) : (
+        <Empty>No chart matches these filters.</Empty>
+      )}
+    </>
+  );
+}
+
+export function DataListPage() {
+  return (
+    <>
+      <PageHeader title="Data" description="Every dataset the pipelines publish: what it is, how far it reaches, and who uses it." />
+      <Card className="overflow-hidden">
+        <div className="overflow-x-auto scrollbar-thin">
+          <table className="w-full text-[13.5px]">
+            <thead>
+              <tr className="border-b border-line text-left text-[12px] text-ink-3">
+                <th className="px-5 py-3 font-medium">Dataset</th>
+                <th className="px-3 py-3 font-medium">Pipeline</th>
+                <th className="px-3 py-3 text-right font-medium">Rows</th>
+                <th className="px-3 py-3 text-right font-medium">Columns</th>
+                <th className="px-3 py-3 font-medium">Covers</th>
+                <th className="px-5 py-3 text-right font-medium">Size</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {dataframes.map((d) => (
+                <tr key={d.id} className="group hover:bg-surface-2/60">
+                  <td className="px-5 py-3.5">
+                    <RecLink r={d} className="font-medium text-ink group-hover:underline" />
+                    <div className="mt-0.5 line-clamp-1 max-w-md text-[12.5px] text-ink-3">{d.description}</div>
+                  </td>
+                  <td className="whitespace-nowrap px-3 py-3.5 text-ink-2">
+                    <span className="inline-flex items-center gap-1.5">
+                      <span className="size-1.5 rounded-full" style={{ background: pipelineColor(d.pipeline) }} />
+                      {pipelineOf(d)?.name}
+                    </span>
+                  </td>
+                  <td className="tnum px-3 py-3.5 text-right text-ink-2">{fmtInt(d.row_count)}</td>
+                  <td className="tnum px-3 py-3.5 text-right text-ink-2">{d.column_count ?? d.columns?.length}</td>
+                  <td className="tnum whitespace-nowrap px-3 py-3.5 text-ink-2">
+                    {d.date_range ? `${fmtDate(d.date_range.first, { year: "numeric", month: "short" })} – ${fmtDate(d.date_range.last, { year: "numeric", month: "short" })}` : ""}
+                    {d.location?.kind === "query" && (
+                      <span className="ml-2">
+                        <Badge>query</Badge>
+                      </span>
+                    )}
+                  </td>
+                  <td className="tnum px-5 py-3.5 text-right text-ink-3">{fmtBytes(d.size_bytes)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+    </>
+  );
+}
+
+export function ModelsPage() {
+  return (
+    <>
+      <PageHeader title="Models" description="Trained models, the data each was trained on, and whether that data has moved since." />
+      <div className="grid gap-4 md:grid-cols-2">
+        {models.map((m) => (
+          <RecLink key={m.id} r={m} className="group rounded-xl border border-line bg-surface p-5 shadow-card transition hover:border-line-strong">
+            <div className="flex items-center justify-between">
+              <span className="grid size-9 place-items-center rounded-lg bg-surface-2">
+                <Cpu className="size-4 text-ink-2" />
+              </span>
+              {(m.stale_inputs ?? []).length ? <Badge tone="warn">Out of date</Badge> : <Badge tone="good">Up to date</Badge>}
+            </div>
+            <h3 className="mt-4 text-[16px] font-semibold tracking-tight text-ink">{m.name}</h3>
+            <p className="mt-1 text-[13.5px] text-ink-3">{m.description}</p>
+            <div className="tnum mt-5 flex gap-6 border-t border-line pt-4 text-[12.5px]">
+              {Object.entries(m.metrics ?? {})
+                .slice(0, 3)
+                .map(([k, v]) => (
+                  <div key={k}>
+                    <div className="text-ink-3">{k.toUpperCase()}</div>
+                    <div className="mt-0.5 font-medium text-ink">{Number.isInteger(v) ? fmtInt(v as number) : (v as number).toFixed(4)}</div>
+                  </div>
+                ))}
+            </div>
+          </RecLink>
+        ))}
+      </div>
+    </>
+  );
+}
+
+export function NotebooksPage() {
+  return (
+    <>
+      <PageHeader title="Notebooks" description="Executed notebooks, as they ran in the last build." />
+      <Card className="divide-y divide-line overflow-hidden">
+        {notebooks.map((n) => (
+          <RecLink key={n.id} r={n} className="group flex items-center gap-4 px-5 py-4 hover:bg-surface-2">
+            <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface-2">
+              <BookOpen className="size-4 text-ink-2" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[14px] font-medium text-ink group-hover:underline">{n.name}</span>
+              <span className="block truncate text-[12.5px] text-ink-3">{n.description}</span>
+            </span>
+            <span className="hidden items-center gap-1.5 text-[12.5px] text-ink-3 sm:flex">
+              <span className="size-1.5 rounded-full" style={{ background: pipelineColor(n.pipeline) }} />
+              {pipelineOf(n)?.name}
+            </span>
+            <span className="tnum hidden w-20 text-right text-[12.5px] text-ink-3 md:block">{n.cell_count} cells</span>
+          </RecLink>
+        ))}
+      </Card>
+    </>
+  );
+}
+
+export function LineagePage() {
+  return (
+    <>
+      <PageHeader title="Lineage" description={site.mode === "catalog" ? "From each pipeline to the data it makes and every chart and model drawn from it. Click a box to open it; hover to follow its path; a dashed line crosses from one pipeline to another." : "From each source to every chart and model it feeds. Hover a box to follow its path; a dashed line crosses from one pipeline to another."} />
+      <Card className="p-6">
+        <Lineage />
+      </Card>
+    </>
+  );
+}
+
+export function FilesPage() {
+  return (
+    <>
+      <PageHeader title="Files" description="Folders and files the pipelines publish as they are: documents, archives, partitioned data." />
+      <Card className="divide-y divide-line overflow-hidden">
+        {fileAssets.map((f) => (
+          <RecLink key={f.id} r={f} className="group flex items-center gap-4 px-5 py-4 hover:bg-surface-2">
+            <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface-2">
+              <FolderOpen className="size-4 text-ink-2" />
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[14px] font-medium text-ink group-hover:underline">{f.name}</span>
+              <span className="block truncate text-[12.5px] text-ink-3">{f.description}</span>
+            </span>
+            <span className="tnum hidden text-[12.5px] text-ink-3 sm:block">{f.file_count != null ? `${fmtInt(f.file_count)} files` : ""}</span>
+          </RecLink>
+        ))}
+      </Card>
+    </>
+  );
+}
+
+export function PipelinesPage() {
+  return (
+    <>
+      <PageHeader title="Pipelines" description={`${pipelines.length} pipelines, each with the charts, data and models it makes.`} />
+      <PipelineGrid />
+    </>
+  );
+}

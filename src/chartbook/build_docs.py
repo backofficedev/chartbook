@@ -220,7 +220,7 @@ def _write_sphinx_project(
         site_config = validate_conf_py_values(manifest, pipeline_theme)
     except ValidationError as e:
         # Handle with user-friendly CLI output
-        handle_validation_error(e, config_path=project_dir / "chartbook.toml")
+        handle_validation_error(e, config_path=_manifest_file(project_dir))
 
     # Render conf.py from the package's own template, never from the build
     # tree, where a site page could stand in for it and Sphinx runs conf.py
@@ -263,9 +263,11 @@ def _chartbook_keep_inside(app, doctree):
             if "://" in target or target.startswith("data:") or not target:
                 continue
             # Sphinx reads a target that starts with / from the site's root
+            from pathlib import Path
+
             base = root if target.startswith("/") else here
             full = os.path.realpath(os.path.join(base, target.lstrip("/")))
-            if full != root and not full.startswith(root + os.sep):
+            if not Path(full).is_relative_to(Path(root)):
                 node.replace_self(nodes.literal(text=f"[{target}: outside the site, not included]"))
                 break
 
@@ -279,6 +281,12 @@ def setup(app):
         _chartbook_template_setup(app)
     app.connect("doctree-read", _chartbook_keep_inside, priority=100)
 """
+
+
+def _manifest_file(project_dir) -> Path:
+    """The file a project's ``[project]`` table is in, for an error that names it: a catalog's ``catalog.toml``, else ``chartbook.toml``."""
+    project_dir = Path(project_dir)
+    return project_dir / ("catalog.toml" if (project_dir / "catalog.toml").is_file() else "chartbook.toml")
 
 
 def _not_shown_from_the_index(missing_files: list, project_dir) -> list:
@@ -425,6 +433,7 @@ def generate_docs(
     strip_mathjax2: bool = True,
     incremental: bool = False,
     after_build: bool = False,
+    all_versions: bool = False,
 ):
     """Generate documentation by running both pipeline publish and sphinx build.
 
@@ -461,9 +470,13 @@ def generate_docs(
         The output directory is updated in place. Defaults to False, a clean build.
     :type incremental: bool
     :param after_build: True when the pipeline's build script has just run,
-        as in ``chartbook build``. An output still missing then is one the
+        as in ``chartbook run``. An output still missing then is one the
         build did not make, and is an error even when it is all of them.
     :type after_build: bool
+    :param all_versions: In a catalog, render a site of its own for every
+        snapshot in its stores, and not only for those a reader is led to
+        (:func:`chartbook.versions.wanted`).
+    :type all_versions: bool
     :returns: For an incremental build, a summary of what was redone. None otherwise.
     :rtype: IncrementalBuildSummary or None
     """
@@ -473,14 +486,34 @@ def generate_docs(
     _docs_dir = Path(_docs_dir).resolve()
     temp_docs_src_dir = Path(temp_docs_src_dir).resolve()
 
+    # Before anything is read, written or removed: a build replaces the site
+    # and empties its two working folders, so each is ChartBook's own or empty
+    from chartbook.incremental import refuse_files_not_chartbooks
+
+    refuse_files_not_chartbooks(output_dir, _docs_dir, temp_docs_src_dir)
+
     # Load configuration
     manifest = load_manifest(project_dir)
     pipeline_theme = manifest["project"]["type"]
+    if all_versions and pipeline_theme != "catalog":
+        raise ValueError(
+            "--all-versions is for a catalog, which lists every snapshot of its pipelines and renders a site for "
+            "some. A pipeline's own site is of its folder as it is: run it without the option."
+        )
+    # Read where a catalog's versions are rendered (_render_versions), whichever way the site is built
+    manifest["all_versions"] = bool(all_versions)
+
+    # The site's name, maintainer and copyright line are written into its configuration. One that a
+    # build refuses is said now: a catalog otherwise built the site of every version first
+    try:
+        validate_conf_py_values(manifest, pipeline_theme)
+    except ValidationError as e:
+        handle_validation_error(e, config_path=_manifest_file(project_dir))
 
     # Validate that all source files exist
     from chartbook.config import untrusted_source
 
-    missing_files = validate_source_files(manifest, project_dir)
+    missing_files = validate_source_files(manifest, project_dir, allow_empty_dirs=True)
     if untrusted_source():
         missing_files = _not_shown_from_the_index(missing_files, project_dir)
     skip_pipelines: set[str] = set()
@@ -525,17 +558,28 @@ def generate_docs(
                 raise SystemExit(1)
 
     writer = manifest["project"].get("writer", "sphinx")
-    if writer == "mkdocs":
-        if incremental:
-            import click
+    if writer != "sphinx" and incremental:
+        import click
 
-            click.echo(
-                click.style("Error: ", fg="red", bold=True)
-                + "--incremental and --watch build with Sphinx; a site with [project] writer = "
-                "\"mkdocs\" is built whole. Run `chartbook docs build` without them.",
-                err=True,
-            )
-            raise SystemExit(1)
+        click.echo(
+            click.style("Error: ", fg="red", bold=True)
+            + "--incremental and --watch build with Sphinx; a site with [project] writer = "
+            f"\"{writer}\" is built whole. Run `chartbook docs build` without them.",
+            err=True,
+        )
+        raise SystemExit(1)
+    if writer == "react":
+        return _generate_docs_react(
+            manifest=manifest,
+            output_dir=output_dir,
+            project_dir=project_dir,
+            _docs_dir=_docs_dir,
+            keep_build_dirs=keep_build_dirs,
+            should_remove_existing=should_remove_existing,
+            size_threshold=size_threshold,
+            skip_pipelines=skip_pipelines,
+        )
+    if writer == "mkdocs":
         return _generate_docs_mkdocs(
             manifest=manifest,
             output_dir=output_dir,
@@ -565,9 +609,10 @@ def generate_docs(
         )
 
     # FULLY clean temp_docs_src_dir first
-    if temp_docs_src_dir.exists():
-        shutil.rmtree(temp_docs_src_dir)
-    temp_docs_src_dir.mkdir(exist_ok=True)
+    from chartbook.incremental import KEPT_IN_A_TREE, mark_own, remove_own
+
+    remove_own(temp_docs_src_dir, keep=KEPT_IN_A_TREE, ignore_errors=False)
+    mark_own(temp_docs_src_dir)
 
     try:
         # The index first, once: the pages' provenance panels read it, and
@@ -576,7 +621,7 @@ def generate_docs(
         from chartbook.manifest import apply_code_change_times
 
         code_times = apply_code_change_times(manifest)
-        _docs_dir.mkdir(parents=True, exist_ok=True)
+        mark_own(_docs_dir)
         cache = hashing.HashCache(_docs_dir / hashing.CACHE_FILE)
         built = index.build_index(manifest, cache=cache, skip_pipelines=skip_pipelines, size_threshold=size_threshold)
         _refuse_unreadable(built)
@@ -609,8 +654,9 @@ def generate_docs(
 
     finally:
         if not keep_build_dirs:
-            shutil.rmtree(_docs_dir, ignore_errors=True)
-            shutil.rmtree(temp_docs_src_dir, ignore_errors=True)
+            # Each with its mark last: Ctrl-C here leaves folders the next build still knows as its own
+            remove_own(_docs_dir, keep=KEPT_IN_A_TREE)
+            remove_own(temp_docs_src_dir, keep=KEPT_IN_A_TREE)
         else:
             print(f"Keeping temporary build directory: {_docs_dir.resolve()}")
 
@@ -628,10 +674,28 @@ def _render_versions(manifest: dict, built: dict, into: tuple = ()) -> Optional[
 
     from chartbook import versions
 
+    # Two pipelines whose IDs differ only in letter case: a page is named by its pipeline's ID, and a
+    # disk that ignores case has one file for both. Said, since the pages cannot say it themselves
+    alike: dict = {}
+    for record in built.get("records", []):
+        if record.get("kind") == "Pipeline" and isinstance(record.get("id"), str):
+            alike.setdefault(record["id"].casefold(), []).append(record["id"])
+    for ids in alike.values():
+        if len(ids) > 1:
+            click.echo(
+                click.style("warning: ", fg="yellow")
+                + f"{' and '.join(sorted(ids))} differ only in letter case. A page is named by its pipeline's ID, and "
+                f"on a disk that ignores case (macOS, Windows) the pages of both are one file, so the catalog shows "
+                f"one of them under both names. Give one another ID ([project] id in its chartbook.toml), or leave "
+                f"one out: `chartbook catalog disable {sorted(ids)[0]}`.",
+                err=True,
+            )
+
     return versions.render_listed(
         built,
         store=manifest.get("stores"),
         into=into,
+        all_versions=bool(manifest.get("all_versions")),
         echo=lambda line: click.echo(click.style("warning: ", fg="yellow") + line.removeprefix("warning: "), err=True),
         progress=lambda line: click.echo(line, err=True),
     )
@@ -655,7 +719,14 @@ def _add_versions(manifest: dict, built: dict, html_build_dir: Path, rendered: O
 
 
 def _install_site(html_build_dir: Path, output_dir: Path, should_remove_existing: bool) -> None:
-    """Put a rendered site in the output directory, whole or not at all when one is replaced."""
+    """Put a rendered site in the output directory, whole or not at all when one is replaced.
+
+    The directory is ChartBook's own by now (:func:`generate_docs` refuses
+    one that holds someone else's files), and the file that says so is left
+    in it for the next build.
+    """
+    from chartbook.incremental import KEPT_IN_A_SITE, mark_own, remove_own
+
     if should_remove_existing and output_dir.exists():
         # Use atomic replacement: copy to temp, remove old, rename temp
         import tempfile
@@ -664,14 +735,24 @@ def _install_site(html_build_dir: Path, output_dir: Path, should_remove_existing
         try:
             copy_tree(html_build_dir, temp_output_dir)
             (temp_output_dir / ".nojekyll").touch()
-            shutil.rmtree(output_dir)
-            move_tree(temp_output_dir, output_dir)
+            mark_own(temp_output_dir)
+            # The site that is there goes, its mark last. What a person keeps at its top stays (.git,
+            # CNAME, a placeholder), and the folder with it: the new site is then copied in beside it
+            remove_own(output_dir, keep=KEPT_IN_A_SITE, ignore_errors=False)
+            if output_dir.exists():
+                # Marked first: a copy stopped part-way leaves a folder the next build knows as its own
+                mark_own(output_dir)
+                copy_tree(temp_output_dir, output_dir)
+                shutil.rmtree(temp_output_dir, ignore_errors=True)
+            else:
+                move_tree(temp_output_dir, output_dir)
         except Exception:
             if temp_output_dir.exists():
                 shutil.rmtree(temp_output_dir, ignore_errors=True)
             raise
     else:
-        output_dir.mkdir(parents=True, exist_ok=True)
+        # Marked before it is filled: a build stopped half-way leaves a folder the next one still knows as its own
+        mark_own(output_dir)
         copy_tree(html_build_dir, output_dir)
         (output_dir / ".nojekyll").touch()
 
@@ -711,11 +792,13 @@ def _generate_docs_mkdocs(
         )
         raise SystemExit(1)
     pipeline_theme = manifest["project"]["type"]
-    if temp_docs_src_dir.exists():
-        shutil.rmtree(temp_docs_src_dir)
-    temp_docs_src_dir.mkdir(exist_ok=True)
+    from chartbook.incremental import KEPT_IN_A_TREE, mark_own, remove_own
+
+    remove_own(temp_docs_src_dir, keep=KEPT_IN_A_TREE, ignore_errors=False)
+    mark_own(temp_docs_src_dir)
     try:
         code_times = apply_code_change_times(manifest)
+        mark_own(_docs_dir)
         pages_dir = _docs_dir / mkdocs_writer.PAGES_DIR
         pages_dir.mkdir(parents=True, exist_ok=True)
         cache = hashing.HashCache(_docs_dir / hashing.CACHE_FILE)
@@ -738,13 +821,33 @@ def _generate_docs_mkdocs(
         )
         if strip_mathjax2:
             _strip_mathjax2_from_notebooks(pages_dir)
-        # The theme's second copy of the logo and favicon is for Sphinx's conf.py; Material shares that folder name
-        shutil.rmtree(pages_dir / "assets", ignore_errors=True)
+        # The theme's second copy of the logo and favicon is for Sphinx's conf.py; Material shares that folder name.
+        # Remove only theme assets not provided by any pipeline's own site_dir/assets/.
+        theme_assets = temp_docs_src_dir / "assets"
+        user_assets: set[str] = set()
+        for record in built.get("records", []):
+            if record.get("kind") == "Pipeline":
+                site_dir = (record.get("site_dir") or {}).get("resolved_path")
+                if site_dir and (Path(site_dir) / "assets").is_dir():
+                    for item in (Path(site_dir) / "assets").rglob("*"):
+                        if item.is_file():
+                            user_assets.add(item.relative_to(Path(site_dir) / "assets").as_posix())
+        if theme_assets.is_dir() and (pages_dir / "assets").is_dir():
+            for item in theme_assets.rglob("*"):
+                if item.is_file():
+                    rel = item.relative_to(theme_assets).as_posix()
+                    if rel not in user_assets:
+                        (pages_dir / "assets" / rel).unlink(missing_ok=True)
+            try:
+                if not any((pages_dir / "assets").iterdir()):
+                    (pages_dir / "assets").rmdir()
+            except OSError:
+                pass
         _warn_about_sphinx_syntax_in_site_pages(built, pages_dir)
         try:
             site_config = validate_conf_py_values(manifest, pipeline_theme)
         except ValidationError as e:
-            handle_validation_error(e, config_path=project_dir / "chartbook.toml")
+            handle_validation_error(e, config_path=_manifest_file(project_dir))
         writer = mkdocs_writer.MkDocsWriter(built, theme=pipeline_theme, docs_src_dir=temp_docs_src_dir)
         configuration = writer.config(
             site_name=manifest["project"].get("name", ""),
@@ -759,10 +862,91 @@ def _generate_docs_mkdocs(
         _write_index(manifest, _docs_dir, output_dir, skip_pipelines, built=built, cache=cache)
     finally:
         if not keep_build_dirs:
-            shutil.rmtree(_docs_dir, ignore_errors=True)
-            shutil.rmtree(temp_docs_src_dir, ignore_errors=True)
+            # Each with its mark last: Ctrl-C here leaves folders the next build still knows as its own
+            remove_own(_docs_dir, keep=KEPT_IN_A_TREE)
+            remove_own(temp_docs_src_dir, keep=KEPT_IN_A_TREE)
         else:
             print(f"Keeping temporary build directory: {_docs_dir.resolve()}")
+
+
+def _generate_docs_react(
+    manifest: dict,
+    output_dir: Path,
+    project_dir: Path,
+    _docs_dir: Path,
+    keep_build_dirs: bool,
+    should_remove_existing: bool,
+    size_threshold: float,
+    skip_pipelines: set[str],
+) -> None:
+    """Build a site for the React shell: the shell copied from the package, and the data the writer reads from the index.
+
+    The same index, the same checks and, in a catalog, the same versions as
+    the Sphinx build (:func:`_write_sphinx_project`). No site tool runs: the
+    shell was built when ChartBook was released, and the pages are drawn in
+    the reader's browser from ``site.js`` (``docs_src/design/react-writer.md``).
+    """
+    import click
+
+    from chartbook.incremental import KEPT_IN_A_TREE, mark_own, remove_own
+    from chartbook.manifest import apply_code_change_times
+    from chartbook.writers import react
+
+    if not react.is_installed():
+        click.echo(click.style("Error: ", fg="red", bold=True) + react.NOT_INSTALLED, err=True)
+        raise SystemExit(1)
+    pipeline_theme = manifest["project"]["type"]
+    try:
+        apply_code_change_times(manifest)  # into the manifest, for the index; the pages read the index
+        mark_own(_docs_dir)
+        html_dir = _docs_dir / "_build" / "html"
+        # The build directory is ChartBook's own (marked above): a site kept from an earlier build goes
+        shutil.rmtree(html_dir, ignore_errors=True)
+        html_dir.mkdir(parents=True, exist_ok=True)
+        cache = hashing.HashCache(_docs_dir / hashing.CACHE_FILE)
+        built = index.build_index(manifest, cache=cache, skip_pipelines=skip_pipelines, size_threshold=size_threshold)
+        _refuse_unreadable(built)
+        _check_policy(manifest, generate_metadata_diagnostics(manifest=manifest, docs_build_dir=_docs_dir, skip_pipelines=skip_pipelines))
+        try:
+            validate_conf_py_values(manifest, pipeline_theme)
+        except ValidationError as e:
+            handle_validation_error(e, config_path=_manifest_file(project_dir))
+        rendered = _render_versions(manifest, built, (html_dir, output_dir))
+        # In a catalog, each snapshot's own site first: a chart from the store is read from there
+        _add_versions(manifest, built, html_dir, rendered)
+        writer = react.ReactWriter(built, theme=pipeline_theme, size_threshold=size_threshold)
+        if pipeline_theme == "catalog":
+            writer.recent = _recent_work(manifest, built)
+        writer.write(html_dir, site_name=manifest["project"].get("name", ""))
+        _install_site(html_dir, output_dir, should_remove_existing)
+        _write_index(manifest, _docs_dir, output_dir, skip_pipelines, built=built, cache=cache)
+    finally:
+        if not keep_build_dirs:
+            remove_own(_docs_dir, keep=KEPT_IN_A_TREE)
+        else:
+            print(f"Keeping temporary build directory: {_docs_dir.resolve()}")
+
+
+def _recent_work(manifest: dict, built: dict) -> dict:
+    """What a catalog's front page says was worked on lately (:mod:`chartbook.recent`), as this machine's settings ask."""
+    import click
+
+    from chartbook import recent
+    from chartbook.store import default_store
+
+    try:
+        chosen = recent.settings()
+    except ValueError as error:
+        click.echo(click.style("Error: ", fg="red", bold=True) + str(error), err=True)
+        raise SystemExit(1)
+    store = manifest.get("stores")
+    store = store if store is not None else default_store()
+    return {
+        "days": chosen["days"],
+        "count": chosen["count"],
+        "source": chosen["source"],
+        "pipelines": recent.recent_work(built.get("records", []), store, chosen["source"]),
+    }
 
 
 def _warn_about_sphinx_syntax_in_site_pages(built: dict, pages_dir: Path) -> None:
@@ -792,8 +976,10 @@ def run_mkdocs_build(_docs_dir: Path) -> str:
     import sys
 
     result = subprocess.run(
-        [sys.executable, "-m", "mkdocs", "build", "-f", str(_docs_dir / "mkdocs.yml")],
+        [sys.executable, "-m", "mkdocs", "build", "-f", str(Path(_docs_dir).resolve() / "mkdocs.yml")],
         capture_output=True,
+        # In the build directory: mkdocs-jupyter keeps a .cache/ where it is run, which was the project's folder
+        cwd=str(Path(_docs_dir).resolve()),
         text=True, encoding="utf-8", errors="replace"
     )
     if result.returncode != 0:
@@ -990,7 +1176,12 @@ def _generate_docs_incremental(
     # read other pipelines' records, so whether its pages can be reused
     # depends on what those panels would say as well as on its own files
     cache = hashing.HashCache(_docs_dir / hashing.CACHE_FILE)
-    built = index.build_index(manifest, cache=cache, skip_pipelines=skip_pipelines)
+    built = index.build_index(
+        manifest,
+        cache=cache,
+        skip_pipelines=skip_pipelines,
+        size_threshold=size_threshold,
+    )
     _refuse_unreadable(built)
     rendered = _render_versions(manifest, built, (_docs_dir / incremental.SPHINX_BUILD_DIR / "html", output_dir))
     records = {record["id"]: record for record in built["records"]}
@@ -1027,9 +1218,8 @@ def _generate_docs_incremental(
     index.apply_code_times(built, manifest)
 
     # FULLY clean temp_docs_src_dir first
-    if temp_docs_src_dir.exists():
-        shutil.rmtree(temp_docs_src_dir)
-    temp_docs_src_dir.mkdir(exist_ok=True)
+    incremental.remove_own(temp_docs_src_dir, keep=incremental.KEPT_IN_A_TREE, ignore_errors=False)
+    incremental.mark_own(temp_docs_src_dir)
 
     try:
         with tempfile.TemporaryDirectory(prefix="chartbook_staging_") as staging:
@@ -1056,6 +1246,7 @@ def _generate_docs_incremental(
                 preserve=[
                     Path(incremental.SPHINX_BUILD_DIR),
                     Path(incremental.STATE_FILE),
+                    Path(incremental.OWN_FILE),
                     Path(incremental.GITIGNORE_FILE),
                     Path(index.INDEX_FILE),
                     Path(hashing.CACHE_FILE),
@@ -1089,11 +1280,16 @@ def _generate_docs_incremental(
         output_written = 0
         if html_build_dir.exists():
             _add_versions(manifest, built, html_build_dir, rendered)
-            output_dir.mkdir(parents=True, exist_ok=True)
+            # Marked before it is filled: a build stopped half-way leaves a folder the next one still knows as its own
+            incremental.mark_own(output_dir)
             output = incremental.sync_tree(
                 html_build_dir,
                 output_dir,
-                preserve=[Path(".nojekyll"), Path(index.INDEX_FILE), Path(ASSISTANT_FILE)],
+                # The build's own beside the pages, and what a person keeps at the top of a site (.git, CNAME, ...)
+                preserve=[
+                    Path(".nojekyll"), Path(incremental.OWN_FILE), Path(index.INDEX_FILE), Path(ASSISTANT_FILE),
+                    *(Path(name) for name in incremental.KEPT_IN_A_SITE),
+                ],
                 same=incremental.same_size_and_not_newer,
             )
             (output_dir / ".nojekyll").touch()
@@ -1102,7 +1298,7 @@ def _generate_docs_incremental(
     finally:
         # The theme copy is rebuilt every time; only the Sphinx project is kept
         if not keep_build_dirs:
-            shutil.rmtree(temp_docs_src_dir, ignore_errors=True)
+            incremental.remove_own(temp_docs_src_dir, keep=incremental.KEPT_IN_A_TREE)
 
     return IncrementalBuildSummary(
         fresh=plan.fresh,

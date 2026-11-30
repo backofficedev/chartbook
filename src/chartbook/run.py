@@ -30,7 +30,7 @@ touching another pipeline's working directory:
   that is pulled from outside is refreshed on purpose.
 - **What has no pin yet is pinned**, just before the build, so the
   pipeline's code can read it. **A pin that exists is never moved.**
-  ``chartbook update`` is the only thing that moves one.
+  ``chartbook pin --update`` is the only thing that moves one.
 
 In a catalog, the script is run in each of the catalog's pipelines, one
 that another of them depends on first.
@@ -54,9 +54,9 @@ import sys
 import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Callable, Optional, Union
+from typing import Callable, Iterable, Optional, Union
 
-from chartbook import lock
+from chartbook import built, lock
 from chartbook import snapshot as snapshots
 from chartbook.gitcache import (
     GitCache,
@@ -78,8 +78,8 @@ from chartbook.manifest import (
     resolve_project_type,
     validate_dependencies,
 )
-from chartbook.resolve import BATCH_ENV_VAR, MANIFEST_NAME
-from chartbook.store import Store, StoreError, default_store
+from chartbook.resolve import BATCH_ENV_VAR, MANIFEST_NAME, UNDECLARED_ENV_VAR
+from chartbook.store import ReadOnlyStoreError, Store, StoreError, StoreNotAvailableError, default_store
 
 
 #: Set for a script while ChartBook runs it: the pipeline's directory, and
@@ -99,11 +99,13 @@ RUN_STACK_ENV_VAR = "CHARTBOOK_RUN_STACK"
 def _stack() -> list[tuple[str, str]]:
     """The scripts this process is running inside, outermost first."""
     text = os.environ.get(RUN_STACK_ENV_VAR, "")
-    if not text:
-        return []
-    try:
-        entries = json.loads(text)
-    except ValueError:
+    entries: object = []
+    if text:
+        try:
+            entries = json.loads(text)
+        except ValueError:
+            entries = []
+    if not isinstance(entries, list):
         entries = []
     found = [
         (entry[0], entry[1])
@@ -184,26 +186,39 @@ def _in_python(text: str) -> Optional[tuple[int, str]]:
         tokens = list(tokenize.generate_tokens(io.StringIO(text).readline))
     except (tokenize.TokenError, SyntaxError, IndentationError):
         return None
+    def _flush() -> Optional[tuple[int, str]]:
+        if len(strings) >= 2:
+            for i in range(len(strings) - 1):
+                if strings[i][1] == "chartbook" and strings[i + 1][1] == "build":
+                    joined = " ".join(s for _, s in strings[i:])
+                    if _runs_build(joined):
+                        return strings[i][0], "chartbook build"
+        return None
+
     for token in tokens:
         if token.type == tokenize.STRING:
             raw = token.string
             body = raw.lstrip("rRbBuUfF")
             if body.startswith(('"""', "'''")):
+                hit = _flush()
+                if hit is not None:
+                    return hit
                 strings = []
                 continue
             value = body[1:-1] if len(body) >= 2 else body
             if _runs_build(value):
                 return token.start[0], value
             strings.append((token.start[0], value))
-            if len(strings) >= 2 and strings[-2][1] == "chartbook" and strings[-1][1] == "build":
-                return strings[-2][0], "chartbook build"
         elif token.type == tokenize.OP and token.string == ",":
             continue
         elif token.type in (tokenize.NL, tokenize.NEWLINE, tokenize.COMMENT, tokenize.INDENT, tokenize.DEDENT):
             continue
         else:
+            hit = _flush()
+            if hit is not None:
+                return hit
             strings = []
-    return None
+    return _flush()
 
 
 def _in_recipes(text: str) -> Optional[tuple[int, str]]:
@@ -247,6 +262,10 @@ def build_tool_runs_chartbook_build(
 def kept_missing(directory: Union[str, Path], store: Optional[Store] = None) -> list:
     """The assets a pipeline marks ``keep = true`` that are not on disk while a snapshot in the store holds them.
 
+    Not on disk too is a folder, or a glob, where a ``chartbook restore``
+    was cut short, or is running now (:func:`kept_cut_short`): some of its
+    files may be there, and are not the asset.
+
     For each: its reference within the pipeline, its path as declared, and
     the newest snapshot of the pipeline holding its bytes, in the store and
     whole (:func:`chartbook.snapshot.newest_holder`). This is the one
@@ -270,7 +289,7 @@ def kept_missing(directory: Union[str, Path], store: Optional[Store] = None) -> 
         if name not in declared:
             continue  # a table or a query: nothing on disk to miss
         found = hashing.find_files(declared[name][1])
-        if found is None or not found.files:
+        if found is None or not found.files or hashing.cut_short(declared[name][1]) is not None:
             missing.append(name)
     if not missing:
         return []
@@ -288,6 +307,29 @@ def kept_missing(directory: Union[str, Path], store: Optional[Store] = None) -> 
         if holder is not None:
             held.append((name, declared[name][0], holder))
     return held
+
+
+def kept_cut_short(directory: Union[str, Path], declared: str) -> Optional[Path]:
+    """Of an asset :func:`kept_missing` names, by its declared path: what a ``chartbook restore`` that was cut short, or is running now, has where its files go (:func:`chartbook.hashing.cut_short`); None where it is simply not there."""
+    from chartbook import hashing
+
+    return hashing.cut_short(Path(os.path.normpath(Path(directory).resolve() / declared)))
+
+
+def in_its_folder(folder: Union[str, Path]) -> str:
+    """`` --project-dir FOLDER`` for a pipeline that is not in the folder the command was typed in, to follow a command a message names; else empty.
+
+    Quoted as this system's shell takes it, as the list of what is not in
+    a store quotes a folder, so that the command can be pasted.
+    """
+    from chartbook.missing import _quoted
+
+    try:
+        if os.path.samefile(folder, Path.cwd()):  # however either is spelled
+            return ""
+    except OSError:
+        pass
+    return " --project-dir " + _quoted(folder)
 
 
 class RunError(Exception):
@@ -340,17 +382,202 @@ class RunReport:
         failed: The pipeline in which it failed, if it did.
         exit_code: 0, or the exit code of what failed.
         reason: What went wrong, when it was not the script itself.
-        snapshots: The snapshot made of each pipeline after its build, when
-            that was asked for, as :class:`chartbook.snapshot.SnapshotReport`.
+        snapshots: The snapshot made of each pipeline after its build, as
+            :class:`chartbook.snapshot.SnapshotReport`.
+        undeclared: Where a build failed: the pipelines its code read, from
+            the pipeline's own folder, that its manifest does not declare,
+            as the reads named them and in the order they were refused.
+            ``chartbook run`` offers to declare the first.
+        to_snapshot: The pipelines asked for that were built and not
+            snapshotted, the run not having been asked to, and that declare
+            something a snapshot holds. A run makes no snapshot unless it
+            is told to (``docs_src/design/one-command.md``), and
+            ``chartbook run`` ends by naming the command that makes one.
+        not_noted: Of those, by ID, the ones of whose build no note could
+            be kept because git does not trust the repository they are in,
+            with what :func:`chartbook.snapshot.code_of` says of it: the
+            command that makes git trust it. A snapshot of one would be
+            refused, so ``chartbook run`` ends by saying this instead.
+        linked: Of those, by ID, the ones whose build read a dependency
+            by ``chartbook.links.toml``, or left a file that an earlier
+            such build made, with why a snapshot of it is refused
+            (:func:`chartbook.built.linked`). ``chartbook run`` ends by
+            saying so, and what to do.
+        not_in_store: Where the pipeline asked for could not be pinned for
+            want of pipelines to build: what it reads that is not in the
+            store, each after everything it reads
+            (:class:`chartbook.missing.Listing`). ``reason`` is
+            :data:`NOT_IN_STORE` where that is all that stopped the run.
     """
 
     script: str
     ran: list[Step] = field(default_factory=list)
     skipped: list[tuple[Step, str]] = field(default_factory=list)
     snapshots: list = field(default_factory=list)
+    to_snapshot: list[Step] = field(default_factory=list)
+    not_noted: dict[str, str] = field(default_factory=dict)
+    linked: dict = field(default_factory=dict)
+    undeclared: list[str] = field(default_factory=list)
+    not_in_store: Optional[object] = None
     failed: Optional[Step] = None
     exit_code: int = 0
     reason: str = ""
+
+
+#: A run's ``reason`` where all that stopped it is in its ``not_in_store``: the list says the rest.
+NOT_IN_STORE = "what it reads is not in your store"
+
+
+def _a_store_to_send_it_to(store: Optional[Store], pipeline: str) -> Optional[str]:
+    """For a snapshot refused because the catalog sends its pipeline nowhere and its first store may only be read: the name of the first store that may be written; None otherwise.
+
+    A catalog's first store is where everything goes that it sends nowhere
+    by name (a pin's copies, a lockfile's note, a snapshot), so a class's
+    read-only store listed ahead of one's own stops every snapshot until
+    the catalog says where this pipeline goes. Where no store of the
+    catalog may be written, there is nowhere to send it, and nothing to say.
+    """
+    try:
+        entries = getattr(store if store is not None else default_store(), "entries", None) or []
+    except Exception:  # noqa: BLE001 - only to say more of an error already had
+        return None
+    if not entries or not entries[0].read_only or any(pipeline in entry.pipelines for entry in entries):
+        return None
+    return next((entry.name for entry in entries if not entry.read_only), None)
+
+
+def way_out_said(store: Optional[Store], pipeline: str) -> str:
+    """How to send a pipeline to a store that can be written, where the catalog's first store refused its snapshot because it may only be read: one sentence, or nothing where there is no such way.
+
+    Said by ``chartbook snapshot`` after its error, and by a run that is
+    asked for a snapshot before it builds. It says to add the pipeline to
+    the store's ``pipelines``, and not what the line is to be: the store
+    may be sent other pipelines already, and a line pasted over that one
+    would send them back. The catalog's file is named whole.
+    """
+    other = _a_store_to_send_it_to(store, pipeline)
+    if other is None:
+        return ""
+    try:
+        catalog = getattr(store if store is not None else default_store(), "catalog", None)
+    except Exception:  # noqa: BLE001 - only to say more of an error already had
+        catalog = None
+    return f'To send this one to {other}: add "{pipeline}" to `pipelines` under [stores.{other}] in {catalog or "catalog.toml"}.'
+
+
+def only_read_said(error: Exception, store: Optional[Store], pipeline: str) -> str:
+    """A store's refusal of a snapshot because it may only be read, with the way out where there is one: what a run that is asked for a snapshot says before it builds."""
+    said = str(error).rstrip(".")
+    way = way_out_said(store, pipeline)
+    if not way:
+        return said + "."
+    return f"{said}, and it is the catalog's first, where a pipeline the catalog sends nowhere is written.\n  {way}"
+
+
+def _no_store_to_write(store: Optional[Store], pipeline: str) -> str:
+    """Why a snapshot of a pipeline would be refused by a store that may only be read, asked before anything is built; empty where it would not be.
+
+    Asked of the catalog's stores as the snapshot asks it
+    (``Stores.for_writing``), and only for this: a store that the catalog
+    says may only be read is how the catalog is written, and an hour of
+    building mends nothing. A store that is away may be back by the end
+    of a build, and is the snapshot's to say then, as it was. So is a
+    folder that the system will not let this user write, which no catalog
+    says: nothing here tries a write.
+    """
+    try:
+        stores = store if store is not None else default_store()
+        for_writing = getattr(stores, "for_writing", None)
+        if for_writing is None:
+            return ""
+        for_writing(pipeline)
+    except ReadOnlyStoreError as error:
+        return only_read_said(error, store, pipeline)
+    except Exception:  # noqa: BLE001 - whatever else is wrong with the stores is said where it was, by what meets it next
+        return ""
+    return ""
+
+
+def _declares_what_a_snapshot_holds(directory: Path) -> bool:
+    """Whether a pipeline declares anything a snapshot could hold: an asset with a path, or a dataframe in a source.
+
+    One that does not yet is told nothing of snapshots at the end of a
+    run: there is nothing of it for one to take.
+    """
+    from chartbook.manifest import section_that_is_no_table
+    from chartbook.resolve import declared_files, declared_in_source
+
+    try:
+        if section_that_is_no_table(_read_manifest(directory), MANIFEST_NAME):
+            return True  # it means to declare something: the snapshot says what is wrong with how
+        return bool(declared_files(directory)) or bool(declared_in_source(directory))
+    except (OSError, ValueError):
+        return True  # a manifest that cannot be read is said by what reads it next
+
+
+def what_a_build_writes(directory: Union[str, Path]) -> list[tuple[str, str, list]]:
+    """What a pipeline's manifest declares with a path that a build is to write: each as ``chartbook path`` names it, its path as declared, and its files that are there.
+
+    Read from the raw ``chartbook.toml``, as a snapshot reads it, and asked
+    as a snapshot asks: an asset is there when its path holds a file, so a
+    folder with nothing in it, or a pattern that matches nothing, is not.
+    A dataframe, a chart, a notebook, a model, the scores a model declares
+    (``metrics_path``), a files asset and the file of a DuckDB source are
+    looked for. A dataframe that is a table or a query in a source has no
+    file of its own (its source's file is what the build writes), and a
+    note is prose kept in git, which no build writes: neither is.
+
+    :raises OSError: If there is no ``chartbook.toml`` there to read.
+    :raises ValueError: If it is not valid TOML.
+    """
+    from chartbook import hashing
+    from chartbook.resolve import declared_files
+
+    # Whole, so that a source's file is not looked for under the folder's own name a second time
+    directory = Path(os.path.abspath(directory))
+    written = []
+    for local, declared, absolute in declared_files(directory):
+        if local.kind == "note":
+            continue
+        found = hashing.find_files(absolute)
+        written.append((str(local), declared, list(found.files) if found is not None else []))
+    models = _read_manifest(directory).get("models") or {}
+    for name in sorted(models) if isinstance(models, dict) else ():
+        scores = models[name].get("metrics_path") if isinstance(models[name], dict) else None
+        if isinstance(scores, str) and scores.strip():
+            path = Path(os.path.normpath(directory / scores))
+            written.append((f"model/{name}'s scores", scores, [path] if path.is_file() else []))
+    # The file of a DuckDB source: what its tables and queries are read from, and what a snapshot writes them out of
+    from chartbook.backends import MEMORY_URL, duckdb_path
+    from chartbook.manifest import validate_sources
+
+    declared_sources = _read_manifest(directory).get("sources")
+    for name in sorted(declared_sources) if isinstance(declared_sources, dict) else ():
+        try:
+            # One at a time: a source that does not read (`chartbook run --check` says which, and why)
+            # is passed over, and does not take the look at the others with it
+            source = validate_sources({name: declared_sources[name]}, directory)[name]
+            url = source.get("_resolved_url")
+            if source.get("backend") != "duckdb" or not url or url == MEMORY_URL:
+                continue
+            path = Path(duckdb_path(url, directory))
+        except (ValueError, KeyError, TypeError):
+            continue
+        try:
+            shown = "./" + path.resolve().relative_to(directory.resolve()).as_posix()
+        except ValueError:
+            shown = str(path)
+        written.append((f"source {name}", shown, [path] if path.is_file() else []))
+    return written
+
+
+def unwritten(directory: Union[str, Path]) -> list[tuple[str, str]]:
+    """What a pipeline's manifest declares with a path that a build is to write, and that is not there: each as ``chartbook path`` names it, with its path as declared.
+
+    :raises OSError: If there is no ``chartbook.toml`` there to read.
+    :raises ValueError: If it is not valid TOML.
+    """
+    return [(shown, declared) for shown, declared, files in what_a_build_writes(directory) if not files]
 
 
 def _read_manifest(directory: Path) -> dict:
@@ -388,7 +615,8 @@ def _working_copy(
     """A git dependency's writable copy, at the commit it is pinned at.
 
     The commit is the lockfile's if it names one, since a pin does not
-    move; otherwise it is what the ``rev`` means now.
+    move; otherwise it is what the ``rev`` means now. A pinned commit that
+    no branch or tag leads to is fetched by its hash.
 
     :returns: The working copy, or None and why there is none.
     """
@@ -398,7 +626,8 @@ def _working_copy(
         if commit is None:
             commit = git_cache.get(url, entry.get("rev")).commit
         elif git_cache.files(url, commit) is None:
-            git_cache.fetch(url)
+            # The pin names a commit. Branches and tags may no longer lead to it.
+            git_cache.fetch_commit(url, commit)
         return git_cache.work_copy(url, commit), ""
     except (GitError, ValueError, OSError) as error:
         return None, f"could not fetch {strip_url_credentials(entry['git'])}: {error}"
@@ -462,7 +691,7 @@ def plan(
     done: set[Path] = set()
     visiting: list[Path] = []
     caches = [git_cache]  # made only if some pipeline has a git dependency
-    found_in_store: list = [None]  # read only if some pipeline names a dependency by its ID
+    found_in_store: dict = {}  # read only if some pipeline names a dependency by its ID, keyed by directory
     host: list = [None]  # the default host, read likewise
     by_id: list = [None]
 
@@ -522,9 +751,11 @@ def plan(
                 host[0] = get_default_host()
 
             def in_store() -> list:
-                if found_in_store[0] is None:
-                    found_in_store[0] = snapshots.readable_snapshots(store if store is not None else default_store())[0]
-                return found_in_store[0]
+                if directory not in found_in_store:
+                    from chartbook.multi_store import with_dependencies
+
+                    found_in_store[directory] = snapshots.readable_snapshots(with_dependencies(directory, store))[0]
+                return found_in_store[directory]
 
             try:
                 locked = lock.read_lock(directory)
@@ -533,7 +764,7 @@ def plan(
             listed = {entry.get("id"): entry for entry in (locked.dependencies if locked else [])}
             own = derive_pipeline_id(raw.get("project") if isinstance(raw.get("project"), dict) else {}, directory)
             def as_pin_will(key: str, entry: dict) -> dict:
-                pinned = bool(locked) and any(r.get("content_hash") for r in locked.assets_of(key).values())
+                pinned = bool(locked) and lock.holds_a_pin(listed.get(key), locked.assets_of(key))
                 if entry.get("_store") and entry.get("rev") and entry["_store"] not in asked_by_id():
                     # What `rev` means is asked of its repository, as pin asks it
                     if caches[0] is None:
@@ -662,7 +893,7 @@ def _snapshot_first(loop, steps: list, script: str, store: Optional[Store]) -> s
     back unchanged), and the pin takes its newest (not narrowed to a
     commit, a revision or a repository).
     """
-    import shlex
+    from chartbook import missing
 
     snapshotted = {
         step.id: step for step in steps
@@ -686,7 +917,7 @@ def _snapshot_first(loop, steps: list, script: str, store: Optional[Store]) -> s
         return (
             f"\nThe pin of {member.id} is of the snapshot the store has of it now, which this run would replace "
             f"with --snapshot. If {member.id} no longer depends on what leads back here, make its new snapshot "
-            f"first (`chartbook run --snapshot --project-dir {shlex.quote(str(member.directory))}`), and run this again."
+            f"first (`chartbook run --snapshot --project-dir {missing._quoted(member.directory)}`), and run this again."
         )
     return ""
 
@@ -745,6 +976,8 @@ def _nothing_to_pin(directory: Path, key: str, entry: dict, there: Path, store: 
         return True  # not in git: refused, saying so, before anything runs
     try:
         newest, _ = snapshots.newest_for(there, store if store is not None else default_store())
+    except StoreNotAvailableError:
+        raise
     except (snapshots.SnapshotError, StoreError, OSError, ValueError):
         return False  # a record that cannot be read now: the pin says so, and nothing is built for it
     return newest is None
@@ -790,20 +1023,19 @@ def _require_trust_to_run(steps: list, script: str, here: Path) -> None:
         f"  {step.id}: {step.directory} ({standing(level)}{', an upstream --upstream would build' if step.source == 'upstream' else ''})"
         for step, level in refused
     )
-    if any(step.source == "upstream" for step, _ in refused):
-        remedy = "`chartbook trust` in a folder trusts that one, once you have read what its build runs."
-    else:
-        remedy = (
-            f"`chartbook trust --members` in {here} trusts the catalog's folder and each member folder "
-            f"on this machine; `chartbook trust` in one folder trusts that one."
-        )
+    remedy = (
+        "`chartbook trust` in a folder trusts that one, once you have read what its build runs; "
+        "`chartbook trust FOLDER` trusts a folder and every pipeline under it."
+    )
     raise RunError(
         f"These pipelines are not trusted to run, so nothing was run:\n{listed}\n"
         f"A build script is code, and it runs here once you say the pipeline is yours to run: {remedy}"
     )
 
 
-def execute(script: str, directory: Path, name: Optional[str] = None, foreign: bool = False) -> int:
+def execute(
+    script: str, directory: Path, name: Optional[str] = None, foreign: bool = False, undeclared: Optional[list] = None
+) -> int:
     """Run one script in a directory, and return its exit code.
 
     The script is handed to a shell whole, so a value of several lines is
@@ -821,6 +1053,10 @@ def execute(script: str, directory: Path, name: Optional[str] = None, foreign: b
     :param foreign: Whether the directory is a git dependency's working
         copy, the cache's: then git in the script is not told of any other
         repository the environment names (a git hook's ``GIT_DIR``).
+    :param undeclared: A list that each read the script was refused, of a
+        pipeline its manifest does not declare, is added to: the pipeline
+        asked for, the reference as written and the folder of the pipeline
+        that asked (:func:`chartbook.resolve._note_an_undeclared_read`).
     :returns: The script's exit code. One that a signal stopped gives 128
         plus the signal's number, as a shell reports it.
     """
@@ -852,15 +1088,82 @@ def execute(script: str, directory: Path, name: Optional[str] = None, foreign: b
         environment[RUN_DIR_ENV_VAR] = where
         environment[RUN_SCRIPT_ENV_VAR] = name
         environment[RUN_STACK_ENV_VAR] = json.dumps([*_stack(), [where, name]])
-    code = _execute(script, directory, environment)
+    # A run that started this one, where this is a script a build runs (`build = "chartbook run analyze"`):
+    # its file is left named for a script that is not asked about, and is told what this one's reads were
+    outer = environment.get(UNDECLARED_ENV_VAR, "").strip()
+    notes = None
+    if undeclared is not None:
+        try:
+            # A file of its own for this script's refused reads, which the reads are told of by its name
+            handle, notes = tempfile.mkstemp(prefix="chartbook-undeclared-", suffix=".jsonl")
+            os.close(handle)
+            environment[UNDECLARED_ENV_VAR] = notes
+        except OSError:
+            notes = None  # nowhere to note them: the build runs all the same, and nothing is offered
+    try:
+        code = _execute(script, directory, environment)
+        if notes is not None:
+            found = _undeclared_reads(notes)
+            undeclared.extend(found)
+            if outer and found:
+                try:
+                    descriptor = os.open(outer, os.O_WRONLY | os.O_APPEND)
+                    try:
+                        os.write(descriptor, "".join(json.dumps(note) + "\n" for note in found).encode("utf-8"))
+                    finally:
+                        os.close(descriptor)
+                except OSError:
+                    pass
+    finally:
+        if notes is not None:
+            try:
+                os.remove(notes)
+            except OSError:
+                pass
     return 128 - code if code < 0 else code
+
+
+def _undeclared_reads(notes: str) -> list[dict]:
+    """The reads a script was refused, as it noted them: each a pipeline, a reference and a folder; a line that is not one is passed over."""
+    found = []
+    try:
+        # Whatever a build wrote there: bytes that are no text are no note, and never the failure of a build that went well
+        with open(notes, encoding="utf-8", errors="replace") as f:
+            lines = f.read().splitlines()
+    except (OSError, ValueError):
+        return found
+    for line in lines:
+        try:
+            note = json.loads(line)
+        except ValueError:
+            continue
+        if isinstance(note, dict) and all(isinstance(note.get(key), str) and note[key] for key in ("pipeline", "reference", "from")):
+            found.append(note)
+    return found
 
 
 def _execute(script: str, directory: Path, environment: dict) -> int:
     if os.name == "nt":
+        named = directory
+        try:
+            directory = _as_cmd_takes_it(directory)
+        except RunError as error:
+            raise RunError(f"{error} The script was not run.") from None
+        above = os.fspath(named).replace("/", "\\").rstrip("\\").rsplit("\\", 1)[0]
+        if directory is not named and environment.get("GIT_CEILING_DIRECTORIES", "").replace("/", "\\").rstrip("\\") == above:
+            # Git in the script stands on the letter: the folder it is to look no further up than, by that name
+            # too. Only where that folder is this one's own, as it is set for a git dependency's copy: one the
+            # person set for themselves is theirs, and is left as it is
+            parent_dir = directory.rstrip("\\").rsplit("\\", 1)[0]
+            if len(parent_dir) == 2 and parent_dir[1] == ":":
+                parent_dir += "\\"
+            environment = {
+                **environment,
+                "GIT_CEILING_DIRECTORIES": environment["GIT_CEILING_DIRECTORIES"] + os.pathsep + parent_dir,
+            }
         if "\n" not in script.strip():
             return subprocess.run(
-                script, shell=True, cwd=directory, env=environment
+                script.strip(), shell=True, cwd=directory, env=environment
             ).returncode
         # cmd takes one line; several go in a file, which cmd reads in the
         # console's code page (the OEM one), with \r\n line endings
@@ -884,6 +1187,131 @@ def _execute(script: str, directory: Path, environment: dict) -> int:
     return subprocess.run(
         [shell, "-e", "-c", script], cwd=directory, env=environment
     ).returncode
+
+
+def _as_cmd_takes_it(directory: Union[str, Path]) -> Union[str, Path]:
+    """A folder as ``cmd.exe`` can stand in it: one that is a share (``\\\\server\\…``), by a drive letter the share is connected under.
+
+    ``cmd.exe`` runs a script on Windows, and takes no share as its
+    current folder. Started in one, it says "UNC paths are not
+    supported", goes to ``C:\\Windows``, runs the script there, and ends
+    with whatever the script ends with: a build that is one line of shell
+    ran in the Windows folder, and the run said it had built. A folder on
+    a drive letter that is a share is such a folder too, since a folder
+    is followed to where it really is, and ``Z:\\work`` really is
+    ``\\\\server\\home\\work``: a home folder on a network is met so, by
+    someone who never typed a ``\\\\``.
+
+    So the script is run from the letter, found among the drive letters
+    that are connected to a share. Where the share has none, nothing is
+    run, and the way on is said.
+
+    :raises RunError: For a share that no drive letter is connected to.
+        Its words end with the way on: whoever raises it on says what was
+        not done.
+    """
+    text = os.fspath(directory)
+    if text[:4] in ("\\\\?\\", "\\\\.\\") and text[4:8].upper() != "UNC\\":
+        # The long spelling of a folder on a drive, which is that folder; and whatever else is spelled so
+        # (a device, a volume) is no share, and is left as it was given
+        return text[4:] if text[5:7] == ":\\" else directory
+    if not text.replace("/", "\\").startswith("\\\\"):
+        return directory  # as it was given: nothing of it is changed
+    lettered = _by_its_drive_letter(text, _connected_drives())
+    if lettered is None:
+        from chartbook.missing import _quoted
+
+        share = "\\".join(_share_parts(text)[:4])
+        raise RunError(
+            f"{text} is a network folder with no drive letter, and cmd.exe, which runs a script on Windows, takes "
+            f"no such folder as its own: it would have run the script in C:\\Windows. Connect the share to a drive "
+            f"letter (`net use Q: {_quoted(share, windows=True, backslashes=True)}`, with a letter that is free; in Git Bash, "
+            f"with the share in single quotes), and run this again."
+        )
+    return lettered
+
+
+def _share_parts(text: str) -> list[str]:
+    """A share's path in parts, as ``\\\\server\\share\\folder`` has them: two empty ones, the server, the share, and the rest."""
+    text = text.replace("/", "\\")
+    if text.upper().startswith("\\\\?\\UNC\\"):
+        text = "\\\\" + text[8:]  # the long spelling of the same share
+    return text.rstrip("\\").split("\\")
+
+
+def _by_its_drive_letter(text: str, connected: Iterable[tuple[str, str]]) -> Optional[str]:
+    """A folder of a share by a drive letter connected to that share, or to a folder of it above this one; None where there is none.
+
+    :param connected: Each letter with a share it is connected to, as
+        Windows names it: ``[("Z:", "\\\\server\\home")]``. A letter
+        may be there under more than one name of its share.
+    """
+    parts = _share_parts(text)
+    found = None
+    for letter, remote in connected:
+        under = _share_parts(remote)
+        if len(under) < 4:
+            continue  # no share: a server alone, or nothing
+        if len(under) > len(parts) or [part.lower() for part in parts[:len(under)]] != [part.lower() for part in under]:
+            continue
+        if found is None or len(under) > found[0]:  # the letter nearest the folder: the shortest path, and a share's own letter
+            found = (len(under), "\\".join([letter.rstrip("\\"), *parts[len(under):]]))
+    if found is None:
+        return None
+    return found[1] if "\\" in found[1] else found[1] + "\\"  # `Z:` alone is wherever one last stood on it
+
+
+def _connected_drives() -> list[tuple[str, str]]:
+    """The drive letters that are connected to a share, each with its share; none on another system.
+
+    A letter is given under each name its share has here: the one Windows
+    says it was connected as, and the one its own folder is followed to,
+    which is how a pipeline's folder on it was named. They differ where a
+    share is reached through a name that stands for several servers.
+    """
+    import string
+
+    found: list[tuple[str, str]] = []
+    try:
+        import ctypes
+
+        ask = ctypes.WinDLL("mpr").WNetGetConnectionW
+    except (AttributeError, ImportError, OSError):
+        return found
+    for letter in string.ascii_uppercase:
+        try:
+            size = ctypes.c_ulong(1024)
+            share = ctypes.create_unicode_buffer(size.value)
+            if ask(f"{letter}:", share, ctypes.byref(size)) != 0 or not share.value:
+                continue
+            found.append((f"{letter}:", share.value))
+            followed = os.path.realpath(f"{letter}:\\")
+            if followed.startswith("\\\\") and followed.rstrip("\\").lower() != share.value.rstrip("\\").lower():
+                found.append((f"{letter}:", followed))
+        except (OSError, ValueError):
+            continue
+    return found
+
+
+def _no_script_in_a_share_without_a_letter(steps: Iterable, script: str, windows: Optional[bool] = None) -> None:
+    """Stop a run on Windows, before anything is built, where a pipeline that was asked for is in a share that no drive letter is connected to.
+
+    Its script could not be run (:func:`_as_cmd_takes_it`), and that is
+    known now: not after an hour of building what it depends on. Only of
+    a pipeline that was asked for and has the script: what it depends on
+    may not be built at all (an upstream that has its snapshot, a git
+    dependency that is built), and is refused when its script is reached,
+    if it is.
+    """
+    if not (os.name == "nt" if windows is None else windows):
+        return
+    for step in steps:
+        if step.source != "asked" or step.directory is None or script not in step.scripts:
+            continue
+        try:
+            _as_cmd_takes_it(step.directory)
+        except RunError as error:
+            raise RunError(f"{step.id}: {error} Nothing was built.") from None
 
 
 def _batch_encoding() -> str:
@@ -957,6 +1385,7 @@ def run(
     remake: bool = False,
     remake_command: str = "chartbook run --remake",
     upstream: bool = False,
+    complete: bool = False,
 ) -> RunReport:
     """Run a script in a pipeline, or in every pipeline of a catalog.
 
@@ -985,7 +1414,11 @@ def run(
         of it (:mod:`chartbook.snapshot`): build, and declare the build
         ready, in one command. Everything in its folder must be committed
         before the build starts and still be when it ends. The snapshot
-        records that the build ran in the same command.
+        records that the build ran in the same command. It refuses to
+        build where that is not so, and fails if no snapshot can be made
+        (``--snapshot``). Without it no snapshot is made of a pipeline
+        asked for, which is what ``chartbook run`` does when it is told
+        nothing: the report's ``to_snapshot`` then names what was built.
     :param on_snapshot: Called with a pipeline's step and its
         :class:`chartbook.snapshot.SnapshotReport` after its snapshot is made.
     :param frozen: Write nothing before the build but, where the store can
@@ -1010,6 +1443,10 @@ def run(
         (``--upstream``). Each must be trusted to run and have everything
         committed, as a snapshot needs, and its build must leave it so; the
         first that fails stops the run, before anything that depends on it.
+    :param complete: With *snapshot*: keep the snapshot of a pipeline that
+        was asked for complete in the store, whatever the store would
+        choose (:func:`chartbook.snapshot.make`). A pipeline built first
+        for *upstream* is kept as the store chooses.
     :returns: What was run, and what failed if anything did.
     :raises RunError: If the pipelines cannot be put in an order, the one
         asked for has no such script, a pipeline it builds depends, through
@@ -1021,9 +1458,14 @@ def run(
         and the report says so.
     """
     here = Path(project_dir).resolve()
-    if snapshot and os.path.lexists(here / "chartbook.links.toml"):
-        raise RunError("Cannot snapshot while chartbook.links.toml exists. Remove it, update pins, then snapshot.")
     building = script == BUILD_SCRIPT
+    snapshot = bool(snapshot)
+    if snapshot and os.path.lexists(here / "chartbook.links.toml"):
+        # Before anything is built: a build made with a link is not one to snapshot, with the file there or gone
+        raise RunError(
+            "Cannot snapshot while chartbook.links.toml exists. Delete it, run `chartbook pin --update`, "
+            "then `chartbook run --snapshot` again, which builds without the link and then snapshots. Nothing was built."
+        )
     if frozen and snapshot:
         raise RunError(
             "--frozen pins nothing and writes no object, and --snapshot writes a snapshot. One or the other."
@@ -1064,6 +1506,7 @@ def run(
     if not any(script in step.scripts for step in steps if step.source == "asked"):
         raise RunError(f"No pipeline here has a script named {script!r}.")
     _require_trust_to_run(steps, script, here)
+    _no_script_in_a_share_without_a_letter(steps, script)
     if snapshot and not building:
         raise RunError(
             f"A snapshot is of what `{BUILD_SCRIPT}` makes, so `chartbook run "
@@ -1077,6 +1520,12 @@ def run(
         for step in steps:
             snapshotted = (snapshot and step.source == "asked") or step.snapshot_first
             if snapshotted and step.directory and script in step.scripts:
+                if os.path.lexists(step.directory / "chartbook.links.toml"):
+                    raise RunError(
+                        f"{step.id}: Cannot snapshot while chartbook.links.toml exists. Delete it, run "
+                        f"`chartbook pin --update` there, then run this again, which builds it without the link "
+                        f"and then snapshots. Nothing was built."
+                    )
                 try:
                     code = snapshots.require_committed(
                         step.directory, step.id, ignoring=(lock.LOCK_FILE,)
@@ -1088,8 +1537,30 @@ def run(
                         if step.snapshot_first and step.source == "asked" and not snapshot else ""
                     )
                     raise RunError(f"{error}{why} Nothing was built.") from None
-                commits_before[step.directory] = code.commit
+                # Two names of one kind that only the case of their letters tells apart are one file in a
+                # snapshot, which is refused (snapshot.make): said now too
+                from chartbook.manifest import names_only_case_tells_apart
 
+                try:
+                    alike = names_only_case_tells_apart(_read_manifest(step.directory), MANIFEST_NAME)
+                except (OSError, ValueError):
+                    alike = None  # a manifest that cannot be read is said by what reads it next
+                if alike:
+                    raise RunError(f"{step.id} cannot have a snapshot: {alike} Nothing was built.")
+                try:
+                    # A store that takes no snapshot (laid out as ChartBook 0.5 laid one out, say) says so now too
+                    snapshots.check_store_takes_one(step.id, store)
+                except StoreNotAvailableError:
+                    raise
+                except StoreError as error:
+                    raise RunError(f"{error} Nothing was built.") from None
+                except OSError:
+                    pass  # a store that cannot be reached is said where the snapshot is made, as before
+                # And a store that may only be read would refuse it after the build: said now, with the way out
+                only_read = _no_store_to_write(store, step.id)
+                if only_read:
+                    raise RunError(f"{step.id} cannot have a snapshot: {only_read} Nothing was built.")
+                commits_before[step.directory] = code.commit
     # Dependencies between pipelines form a directed acyclic graph. Each
     # pipeline the run builds is walked now, before anything is pinned,
     # written or run, with the pins the run would make worked out and not
@@ -1116,6 +1587,8 @@ def run(
                     continue  # it pins nothing in this run
                 try:
                     after = lock.would_pin(step.directory, store, git_cache, built_here=set(members))
+                except StoreNotAvailableError:
+                    raise
                 except (lock.LockError, StoreError, ValueError, OSError) as error:
                     # What its pin would say in its turn, said before anything is built
                     raise RunError(f"{step.id}: {error}\nNothing was pinned or built.") from None
@@ -1139,8 +1612,14 @@ def run(
             if step.source not in ("asked", "upstream") or step.directory is None or script not in step.scripts:
                 continue
             for name, declared, taken in kept_missing(step.directory, store):
+                left = kept_cut_short(step.directory, declared)
+                where = (
+                    f"is not on disk ({declared})" if left is None else
+                    f"a `chartbook restore` of it was cut short, or is running now ({declared}: {left} is what it "
+                    f"writes before it puts a file in place), so the files there may not be all of it"
+                )
                 said.append(
-                    f"{step.id}: {name} is kept, and is not on disk ({declared}). The store has its version "
+                    f"{step.id}: {name} is kept, and {where}. The store has its version "
                     f"from {taken.commit[:7]}, made {taken.made_at[:10]} {taken.made_at[11:16]} UTC."
                 )
                 if step.source == "upstream":
@@ -1149,14 +1628,17 @@ def run(
                 else:
                     own = True
         if said:
-            import shlex
+            from chartbook import missing
 
             them = "them" if len(said) > 1 else "it"
-            # An upstream's own are put back from its own folder
-            restore = (["chartbook restore"] if own else []) + [
-                f"chartbook restore --project-dir {shlex.quote(str(folder))}" for folder in upstream_folders
+            # An upstream's own are put back from its own folder; and the pipeline asked for is named
+            # by its folder where the run was typed somewhere else (--project-dir), so that each line
+            # can be typed where the run was
+            there = in_its_folder(here)
+            restore = ([f"chartbook restore{there}"] if own else []) + [
+                f"chartbook restore --project-dir {missing._quoted(folder)}" for folder in upstream_folders
             ]
-            again = f"{remake_command} --upstream" if upstream else remake_command
+            again = (f"{remake_command} --upstream" if upstream else remake_command) + there
             lines = [f"\n  {command}{' ' * max(1, 28 - len(command))}puts {them} back" for command in restore]
             raise RunError(
                 "\n".join(said)
@@ -1198,6 +1680,8 @@ def run(
                 # Another run may have made its snapshot while this one waited: then it is not built again
                 try:
                     newest, _ = snapshots.newest_for(step.directory, store if store is not None else default_store())
+                except StoreNotAvailableError:
+                    raise
                 except (snapshots.SnapshotError, StoreError, OSError, ValueError):
                     echo(f"{step.id}: its snapshots cannot be read now; not built")
                     report.skipped.append((step, "its snapshots cannot be read now"))
@@ -1236,6 +1720,21 @@ def run(
                     f"{script!r} script, which would then run itself without end. "
                     f"Take it out of the script."
                 )
+
+            # Which of what it depends on its build reads by a link (chartbook.links.toml), asked once, as a
+            # read asks it (chartbook.links.link_of). A line a read would be refused at, or a file that cannot
+            # be read, is said here: the build's own read would stop at it half-way, with a traceback. A
+            # frozen run reads no link
+            linked: dict = {}
+            if building and not frozen and step.source in ("asked", "upstream"):
+                from chartbook import links
+
+                try:
+                    linked = links.followed(step.directory)
+                except (ValueError, OSError) as error:
+                    report.failed, report.exit_code = step, 1
+                    report.reason = f"{str(error).rstrip('.')}. It was not built"
+                    break
 
             if building and frozen:
                 # Nothing is written but the store's note that this machine
@@ -1280,11 +1779,35 @@ def run(
                     break
                 would_be.pop(step.directory, None)  # written now: its file is what holds
                 wrote_lockfile = pins.written
+                no_order = None
+                # What its build reads by a link (chartbook.links.toml) is read from a working folder, and
+                # not from the store: what could not be pinned of it stops nothing. Its build is then no
+                # snapshot's (chartbook.built), and a run that is to end with one was refused above
+                pins.linked = linked
+                problems = [event for event in pins.problems if event.dependency not in pins.linked]
+                if problems and step.source == "asked":
+                    # What it reads that is not in the store, and what each of those reads: the
+                    # list, in the order to build it (docs_src/design/one-command.md)
+                    from chartbook import missing
+
+                    try:
+                        pins.not_in_store = missing.after_pin(step.directory, pins, store, git_cache, echo)
+                    except missing.NoOrder as error:
+                        no_order = error
+                    report.not_in_store = pins.not_in_store
                 if on_pin is not None:
                     on_pin(step, pins)
-                if pins.problems:
+                if no_order is not None:
                     report.failed, report.exit_code = step, 1
-                    report.reason = "what it depends on could not be pinned"
+                    report.reason = f"{no_order}\nIt was not built"
+                    break
+                if problems:
+                    report.failed, report.exit_code = step, 1
+                    listed = pins.not_in_store.keys if pins.not_in_store is not None else set()
+                    report.reason = (
+                        NOT_IN_STORE if listed and all(event.dependency in listed for event in problems)
+                        else "what it depends on could not be pinned"
+                    )
                     break
 
             if building and ((snapshot and step.source == "asked") or step.snapshot_first):
@@ -1302,26 +1825,128 @@ def run(
                     ).rstrip(".")
                     break
 
+            # What this build runs on, noted now that it has pinned and its script is about to start: a
+            # snapshot is held against it (chartbook.built). Of a pipeline of one's own, which a snapshot is
+            # made of; a git dependency's is the pin's
+            noted = None
+            if building and step.source in ("asked", "upstream"):
+                try:
+                    # The links a read of what it depends on follows, and no other line of the file: one
+                    # for a pipeline it does not depend on is read by nothing (`chartbook link` wrote such
+                    # lines before 0.6.0), and a build beside it read its pins
+                    noted = built.began(
+                        step.directory, built.pipeline_of(step.directory, step.id),
+                        links=tuple(sorted(set(linked.values()))),
+                    )
+                except (OSError, ValueError):
+                    noted = None  # a manifest that cannot be read is said by what reads it next
+
             where = "" if step.directory == here else f"    in {step.directory}"
             echo(f"{step.id}: {script}{where}")
             old_frozen = os.environ.get("CHARTBOOK_FROZEN")
             if frozen:
                 os.environ["CHARTBOOK_FROZEN"] = "1"
+            refused: list = []
             try:
-                code = execute(command, step.directory, script, foreign=step.source == "git")
+                code = execute(
+                    command, step.directory, script, foreign=step.source == "git",
+                    undeclared=refused if building and step.source == "asked" else None,
+                )
+            except RunError:
+                # Refused as its script was to be started (a share with no drive letter, a line cmd cannot
+                # read): nothing was built, and the note is as it was
+                if noted is not None:
+                    built.never_started(noted)
+                raise
             finally:
                 if frozen:
                     if old_frozen is None:
                         os.environ.pop("CHARTBOOK_FROZEN", None)
                     else:
                         os.environ["CHARTBOOK_FROZEN"] = old_frozen
+            # What its own code read and its manifest does not declare: only reads made from this
+            # pipeline's folder, since another's manifest is not this run's to write. Said of a build
+            # that fails, by its script or by what it did not write
+            its_own = []
+            for note in refused:
+                try:
+                    same = os.path.samefile(note["from"], step.directory)  # however either is spelled
+                except OSError:
+                    same = note["from"] == str(step.directory.resolve())
+                if same and note["pipeline"] not in its_own:
+                    its_own.append(note["pipeline"])
             if code != 0:
                 report.failed, report.exit_code = step, code
                 report.reason = f"its {script!r} script exited with {code}"
+                report.undeclared = its_own
                 break
             if step.source == "git":
                 mark_built(step.directory)
             report.ran.append(step)
+
+            if building and step.source in ("asked", "upstream"):
+                # What chartbook.toml declares, the build is to write: one it did not is a build
+                # that went wrong, whatever its script exited with, and nothing of it is a version
+                try:
+                    forgotten = unwritten(step.directory)
+                except (ValueError, OSError) as error:
+                    # Nothing else in a plain run reads the manifest. A build that exits 0 and leaves
+                    # it gone or unreadable used to be a run that exited 0, with a missing output unsaid.
+                    if isinstance(error, FileNotFoundError):
+                        why = f"its build left no {MANIFEST_NAME}, so what it was to write cannot be checked"
+                    else:
+                        why = (
+                            f"its build left {MANIFEST_NAME} unreadable, so what it was to write cannot be "
+                            f"checked ({error})"
+                        )
+                    report.failed, report.exit_code = step, 1
+                    report.undeclared = its_own
+                    report.reason = why
+                    break
+                if forgotten:
+                    things = "1 thing" if len(forgotten) == 1 else f"{len(forgotten)} things"
+                    report.failed, report.exit_code = step, 1
+                    report.undeclared = its_own  # a build that went on past a read it was refused, and wrote less
+                    report.reason = (
+                        f"its build did not write {things} {MANIFEST_NAME} declares: "
+                        + ", ".join(f"{name} ({path})" for name, path in forgotten[:10])
+                        + (f", and {len(forgotten) - 10} more" if len(forgotten) > 10 else "")
+                    )
+                    break
+
+            left = None
+            if noted is not None:
+                # Built, and everything it declares is there: what it left, noted
+                try:
+                    left = built.finished(noted)
+                except (OSError, ValueError):
+                    left = None
+                if left is None or not noted.kept:
+                    echo(
+                        f"{step.id}: the note of this build could not be kept, so `chartbook snapshot` "
+                        f"will ask for it to be built again, or for `{built.AS_IS}`."
+                    )
+
+            if building and step.source == "asked" and not snapshot and not step.snapshot_first:
+                # Built, and no snapshot asked for: none is made, and the run's last line names the
+                # command that makes one. One that declares nothing a snapshot could hold is told nothing
+                if _declares_what_a_snapshot_holds(step.directory):
+                    report.to_snapshot.append(step)
+                    refusal = built.linked(left) if left is not None else None
+                    if refusal is not None:
+                        report.linked[step.id] = refusal
+                    if noted is None:
+                        # No note was begun: which files are source could not be asked. In no git repository
+                        # there is no snapshot to hold against one, and nothing to say. In one git does not
+                        # trust (on Windows, any on a network share) there is, once git is told to trust it:
+                        # the run's last lines say so, in place of the command that makes a snapshot, which
+                        # would be refused twice
+                        try:
+                            snapshots.code_of(step.directory)
+                        except snapshots.RepositoryNotTrusted as error:
+                            report.not_noted[step.id] = str(error)
+                        except snapshots.SnapshotError:
+                            pass
 
             if (snapshot and step.source == "asked") or step.snapshot_first:
                 # A build that changes a committed file, or that commits, leaves
@@ -1330,7 +1955,7 @@ def run(
                 try:
                     changed = snapshots.uncommitted(step.directory, ignoring=(lock.LOCK_FILE,))
                     if changed:
-                        echo(f"{step.id}: its build changed files that are committed:")
+                        echo(f"{step.id}: its build left files that are not committed:")
                         for line in changed[:10]:
                             echo(f"  {line}")
                         raise snapshots.SnapshotError(
@@ -1344,8 +1969,27 @@ def run(
                             f"{commits_before[step.directory][:7]} to {now[:7]}, so no "
                             f"snapshot was made: the label would not say which code ran"
                         )
+                    if left is not None:
+                        # Held against what this very build ran on and left, as a typed snapshot is
+                        try:
+                            built.held(step.directory, left)
+                        except built.NotHeld as refusal:
+                            if refusal.why in ("links", "linked"):
+                                # Its build found files that a build which read a link had made, and did not
+                                # make them again. What to do is said, since building again is not it
+                                what, _ = built.linked_said(refusal)
+                                raise snapshots.SnapshotError(
+                                    f"{what}, so no snapshot was made. Delete them, and run this again: a build "
+                                    f"that makes only what is out of date (doit, make) leaves what is there as it "
+                                    f"is, and makes again what is not"
+                                ) from None
+                            raise snapshots.SnapshotError(
+                                "; ".join(line.strip().rstrip(".") for line in built.said(refusal, step.id)[:-1])
+                                + ", so no snapshot was made"
+                            ) from None
                     made = snapshots.make(
-                        step.directory, store, built_by_run=True, ignoring=(lock.LOCK_FILE,)
+                        step.directory, store, built_by_run=True, ignoring=(lock.LOCK_FILE,), ask=False,
+                        complete=complete and snapshot and step.source == "asked",
                     )
                 except snapshots.SnapshotError as error:
                     report.failed, report.exit_code = step, 1

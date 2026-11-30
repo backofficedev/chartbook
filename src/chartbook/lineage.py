@@ -23,9 +23,9 @@ is written.
 
 :func:`cycle` walks the same graph for another reason: dependencies between
 pipelines must form a directed acyclic graph, and a pipeline that depends,
-through what it depends on, on itself is refused by ``chartbook run``,
-``chartbook build`` and ``chartbook snapshot``, and reported by ``chartbook
-check``. That walk reads a folder on this machine before the store, so a
+through what it depends on, on itself is refused by ``chartbook run``
+and ``chartbook snapshot``, and reported by ``chartbook run --check``.
+That walk reads a folder on this machine before the store, so a
 cycle is found as soon as it is declared.
 """
 
@@ -37,11 +37,9 @@ from pathlib import Path
 import os
 from typing import Iterable, Optional, Union
 
-import tomli
-
-from chartbook import lock, snapshot
+from chartbook import lock, snapshot, tomlfile
 from chartbook.refs import AssetRef
-from chartbook.store import Store, StoreError, default_store
+from chartbook.store import Store, StoreError, StoreNotAvailableError, default_store
 
 #: How many snapshots up the walk goes before it stops and says so:
 #: deeper than any real graph, and a bound on one a store was made to loop
@@ -81,6 +79,11 @@ class Node:
         checked: How the snapshot's lineage was checked when it was made,
             as its record says: ``pins``, ``deep``, or empty for one made
             before snapshots checked their pins.
+        stands_in: Whether the snapshot is one of yours standing in for the
+            one the lockfile names, which the store does not have: of the
+            same pipeline at the same commit, and holding every pin of it,
+            by the same bytes or by the same rows
+            (:mod:`chartbook.standins`).
     """
 
     label: str
@@ -94,6 +97,9 @@ class Node:
     checked: str = ""
     tags: list = field(default_factory=list)
     hashes: set = field(default_factory=set, repr=False)
+    stands_in: bool = False
+    #: The snapshot found, as the walk read it: what a read of its assets is handed is checked from it
+    taken: object = field(default=None, repr=False, compare=False)
 
     def to_dict(self) -> dict:
         """The node and everything under it, as JSON can hold it."""
@@ -103,6 +109,8 @@ class Node:
                 shown[key] = getattr(self, key)
         if self.seen:
             shown["seen"] = True
+        if self.stands_in:
+            shown["stands_in"] = True
         if self.kind == "snapshot":
             shown["checked"] = self.checked or None
             shown["tags"] = list(self.tags)
@@ -159,20 +167,33 @@ def walk(project_dir: Union[str, Path] = ".", store: Optional[Store] = None, reh
         model version a label pinned, which reads all their bytes.
     :raises chartbook.snapshot.SnapshotError: If the folder holds no pipeline.
     """
+    from chartbook.multi_store import with_dependencies
+
     directory = Path(project_dir).resolve()
-    store = store if store is not None else default_store()
+    store = with_dependencies(directory, store)
     pipeline = snapshot.pipeline_in(directory)
     root = Node(label=pipeline, pipeline=pipeline, kind="working")
     locked = None
     try:
         root.gaps = snapshot.lineage_gaps(directory, store)
         locked = lock.read_lock(directory / lock.LOCK_FILE)
+    except StoreNotAvailableError:
+        raise  # a store this version does not open stops every command with its one line, this one too
     except Exception as error:  # a lockfile written by hand: said, not raised
         root.gaps = [f"its lockfile cannot be checked: {error}"]
     found, unreadable = snapshot.readable_snapshots(store)
     walker = _Walker(store, found, unreadable)
+    try:
+        # The folder of each dependency named by its path, which says whose snapshots its pins came from
+        folders = {key: declared.get("_resolved_path") for key, declared in lock._read_pipeline(directory)[1].items()}
+    except Exception:  # noqa: BLE001 - a manifest that cannot be read: said above, with its lockfile
+        folders = {}
     for entry in locked.dependencies if locked is not None else []:
-        root.children.append(walker.guarded(lambda: walker.from_lockfile(entry, locked.assets_of(entry.get("id"))), entry))
+        root.children.append(
+            walker.guarded(
+                lambda: walker.from_lockfile(entry, locked.assets_of(entry.get("id")), folders.get(entry.get("id"))), entry
+            )
+        )
     lineage = Lineage(root, snapshots=len(walker.visited))
     walker.check_objects(lineage, rehash)
     return lineage
@@ -203,8 +224,11 @@ class _Walker:
             node.gaps.append(f"its record is not one ChartBook wrote ({type(error).__name__}: {error})")
             return node
 
-    def _at(self, commit: str, made_at: str) -> list:
-        return [taken for taken in self.found if taken.same_moment(commit, made_at)]
+    def _at(self, commit: str, made_at: str, pipeline: Optional[str] = None) -> list:
+        return [
+            taken for taken in self.found
+            if taken.same_moment(commit, made_at) and (pipeline is None or taken.pipeline == pipeline)
+        ]
 
     def _missing(self, commit: str, made_at: str) -> str:
         why = next((reason for path, reason in self.unreadable if snapshot.is_at(path, commit)), None)
@@ -214,8 +238,30 @@ class _Walker:
         )
         return f"its snapshot at {commit[:7]}, made {made_at}, is not in the store{said}"
 
-    def from_lockfile(self, entry: dict, records: dict) -> Node:
-        """A dependency of the pipeline's own lockfile. Its gaps are the pipeline's, said at the top."""
+    def _stood_in(self, entry: dict, node: Node):
+        """The build of yours a snapshot recorded as standing in for the one its pin names (``stood_in``, when it was made), if the store has it; else None."""
+        stood = entry.get("stood_in")
+        if not isinstance(stood, str) or not stood:
+            return None
+        pipeline = lock.pinned_pipeline(entry)
+        return next(
+            (taken for taken in self._at(node.commit, stood) if pipeline is None or taken.pipeline == pipeline), None
+        )
+
+    def _missing_both(self, entry: dict, node: Node) -> str:
+        """What to say where neither the snapshot a pin names nor the build recorded as standing in for it is in the store."""
+        said = self._missing(node.commit, node.made_at)
+        stood = entry.get("stood_in")
+        if isinstance(stood, str) and stood:
+            return f"{said}; nor is the build of {node.commit[:7]}, made {stood}, that stood in for it"
+        return said
+
+    def from_lockfile(self, entry: dict, records: dict, folder=None) -> Node:
+        """A dependency of the pipeline's own lockfile. Its gaps are the pipeline's, said at the top.
+
+        :param folder: The folder of a ``path`` dependency, as the manifest
+            resolves it (:func:`chartbook.lock.pinned_pipeline`).
+        """
         key = _text(entry.get("id")) or "?"
         location = entry.get("location") if isinstance(entry.get("location"), dict) else {}
         node = Node(label=key, commit=_text(location.get("commit")), made_at=_text(entry.get("snapshot")))
@@ -226,19 +272,31 @@ class _Walker:
         if location.get("kind") == "git":
             node.kind = "git"
             return node
-        if not hashed:
+        if not hashed and not lock.names_a_snapshot(entry):
             node.kind = "nothing"
             return node
         if not (node.commit and node.made_at):
             node.kind = "no_snapshot"
             return node
+        # With nothing of it in the lockfile (its assets are all drawn anew
+        # by every build), the snapshot its entry names is what was read
         plain = [record for record in hashed.values() if not (record.get("ref") or {}).get("rev")]
         labels = {record["content_hash"] for record in hashed.values() if (record.get("ref") or {}).get("rev")}
-        at = self._at(node.commit, node.made_at)
+        at = self._at(node.commit, node.made_at, lock.pinned_pipeline(entry, folder))
         held = [
             taken for taken in at
             if all(taken.content().get(snapshot.local_name(record)) == record["content_hash"] for record in plain)
         ]
+        if not held and not at:
+            # The snapshot the lockfile names is not here. One of yours of
+            # that commit that meets every pin of it stands in, as for
+            # `chartbook pin --check`: what is read is read from it
+            from chartbook import standins
+
+            stood = standins.find(entry, hashed, self.store, self.found, folder)
+            if stood.stands_in:
+                node.stands_in = True
+                return self._up(node, stood.snapshot, depth=1, labels=labels)
         if not held:
             node.kind = "missing" if not at else "mismatch"
             return node
@@ -251,7 +309,21 @@ class _Walker:
         if location.get("kind") == "git":
             node.kind = "git"
             return node
+        pipeline = lock.pinned_pipeline(entry)
         expected = entry.get("pinned_hash")
+        if not expected and lock.names_a_snapshot(entry):
+            # Nothing of it was in the lockfile (its assets are all drawn anew
+            # by every build): the snapshot the entry names is what was read
+            at = self._at(node.commit, node.made_at, pipeline)
+            if not at:
+                yours = self._stood_in(entry, node)
+                if yours is not None:
+                    node.stands_in = True
+                    return self._up(node, yours, depth)
+                node.kind = "missing"
+                node.gaps.append(self._missing_both(entry, node))
+                return node
+            return self._up(node, at[0], depth)
         if not expected:
             node.kind = "nothing"
             return node
@@ -263,7 +335,15 @@ class _Walker:
                 "its pin named no snapshot, so nothing says which commit its bytes came from"
             )
             return node
-        at = self._at(node.commit, node.made_at)
+        at = self._at(node.commit, node.made_at, pipeline)
+        if not at:
+            # The snapshot that recorded this input read a build of its maker's own in the
+            # place of the one pinned, having checked that it met every pin: the lineage
+            # goes on up from that build
+            yours = self._stood_in(entry, node)
+            if yours is not None:
+                node.stands_in = True
+                return self._up(node, yours, depth)
         matching = []
         for taken in at:
             made, labels = self._pinned_hash(taken, key, expected)
@@ -272,7 +352,7 @@ class _Walker:
         if not matching:
             node.kind = "missing" if not at else "mismatch"
             if not at:
-                node.gaps.append(self._missing(node.commit, node.made_at))
+                node.gaps.append(self._missing_both(entry, node))
             else:
                 unlisted = getattr(self, "listing_error", "")
                 said = f"; the store's objects could not be listed ({unlisted})" if unlisted else ""
@@ -288,6 +368,7 @@ class _Walker:
     def _up(self, node: Node, taken, depth: int, labels: frozenset = frozenset()) -> Node:
         """A snapshot found: what it is, whether its inputs are complete, and what it was pinned to."""
         node.kind = "snapshot"
+        node.taken = taken
         node.pipeline, node.commit, node.made_at = taken.pipeline, taken.commit, taken.made_at
         recorded = (taken.built_with or {}).get("lineage") if isinstance(taken.built_with, dict) else None
         node.checked = recorded if recorded in ("pins", "deep") else ""
@@ -298,6 +379,8 @@ class _Walker:
             return node
         place = str(taken.path)
         if place in self.visited:
+            if labels:
+                self.visited[place].hashes.update(labels)
             node.seen = True
             return node
         self.visited[place] = node
@@ -331,11 +414,11 @@ class _Walker:
                 "so whether its inputs are complete cannot be checked"
             )
         try:
-            kept = self.store.files(documents["content_hash"]).by_relative()
+            kept = self.store.files(documents["content_hash"], taken.pipeline, snapshot=(taken.commit, taken.made_at)).by_relative()
             manifest = kept.get("chartbook.toml")
             if manifest is None:
                 raise StoreError("its documents keep no chartbook.toml")
-            raw = tomli.loads(snapshot._read_regular_file(Path(manifest), MANIFEST_LIMIT).decode("utf-8"))
+            raw = tomlfile.loads(tomlfile.text_of(snapshot._read_regular_file(Path(manifest), MANIFEST_LIMIT)))
         except (OSError, ValueError, StoreError, UnicodeDecodeError, RecursionError) as error:
             return None, f"its manifest kept with it cannot be read ({error}), so whether its inputs are complete cannot be checked"
         dependencies = raw.get("dependencies")
@@ -350,21 +433,29 @@ class _Walker:
         """
         import itertools
 
-        records = {}
+        every = {}
         for name in sorted(taken.assets):
             record = snapshot.renamed(taken.assets[name], key)
-            records[record["id"]] = record
+            every[record["id"]] = record
         labelled = self._label_records(taken, key)
         choices = [[(label_id, record) for record in options] for label_id, options in sorted(labelled.items())]
-        made = None
-        for picked in itertools.islice(itertools.product(*choices), 64):
-            trial = {**records, **dict(picked)}
-            made = lock.pinned_hash(trial.values())
-            if expected is None or made == expected:
-                return made, frozenset(record["content_hash"] for _, record in picked)
-        if not choices:
-            return lock.pinned_hash(records.values()), frozenset()
-        return made, frozenset()
+        # As a lockfile holds it now, the assets code reads
+        # (lock.in_lockfile); then as a lockfile of version 1 held it, every
+        # asset, which is what a snapshot made from one recorded
+        held = {asset_id: record for asset_id, record in every.items() if lock.in_lockfile(record)}
+        first = None
+        for records in (held, every) if expected is not None and len(held) != len(every) else (held,):
+            made = None
+            for picked in itertools.islice(itertools.product(*choices), 64):
+                trial = {**records, **dict(picked)}
+                made = lock.pinned_hash(trial.values())
+                if expected is None or made == expected:
+                    return made, frozenset(record["content_hash"] for _, record in picked)
+            if not choices:
+                made = lock.pinned_hash(records.values())
+            if first is None:
+                first = made
+        return first, frozenset()
 
     def _label_records(self, taken, key: str) -> dict:
         """The records a pin may have made of the snapshot's labels, by ID, each with the readings possible.
@@ -398,7 +489,7 @@ class _Walker:
                 options = []
                 for content_hash in sorted(named_hashes):
                     try:
-                        if not self.store.has(content_hash):
+                        if not self.store.has(content_hash, taken.pipeline):
                             continue
                     except (StoreError, OSError, ValueError):
                         continue
@@ -421,28 +512,96 @@ class _Walker:
         return self._listed
 
     def check_objects(self, lineage: Lineage, rehash: bool) -> None:
-        """Each walked snapshot's assets, and each label version pinned: in the store, and with ``rehash``, still what their names say."""
-        owners: dict[str, list[Node]] = {}
+        """Each walked snapshot's assets, and each label version pinned: in the store, and with ``rehash``, still what their names say.
+
+        Asked of each snapshot's own pipeline: an asset of a pipeline is
+        read from that pipeline's own snapshots, never from another's copy
+        of the same bytes, so another's copy does not make it present here.
+        """
+        owners: dict[tuple, list[Node]] = {}
         for node in self.visited.values():
             for content_hash in sorted(node.hashes):
-                owners.setdefault(content_hash, []).append(node)
-        present = []
-        for content_hash, nodes in sorted(owners.items()):
+                owners.setdefault((node.pipeline or "", content_hash), []).append(node)
+        present: dict[str, list] = {}
+        for (pipeline, content_hash), nodes in sorted(owners.items()):
             try:
-                there = self.store.has(content_hash)
+                there = self.store.has(content_hash, pipeline or None)
             except (StoreError, OSError, ValueError):
                 there = False
             if there:
-                present.append(content_hash)
+                present.setdefault(pipeline, []).append(content_hash)
                 continue
             for node in nodes:
                 node.gaps.append(f"holds {content_hash[:19]}…, which the store does not have")
         if not rehash:
             return
-        for problem in self.store.verify(present):
-            for node in owners.get(problem.content_hash, []):
-                node.gaps.append(f"holds {problem.content_hash[:19]}…, which is not what its name says: {problem.message}")
-        lineage.rehashed = len(present)
+        # Each snapshot's assets as a read of them is handed them: that
+        # snapshot's own copy, by the asset's name (:func:`chartbook.resolve.read_name`).
+        # Another copy of the same bytes, whole in an older snapshot or under
+        # another asset's name, is not what that read opens. A file is read
+        # once, however many snapshots name it where it is
+        read: dict = {}
+        checked: dict[str, set] = {}
+        for node in self.visited.values():
+            taken = node.taken
+            if taken is None or not isinstance(taken.assets, dict):
+                continue
+            for name, record in sorted(taken.assets.items()):
+                content_hash = record.get("content_hash") if isinstance(record, dict) else None
+                if content_hash not in present.get(node.pipeline or "", ()):
+                    continue  # not in the store: said above
+                message = self._handed_is_wrong(node, record, read)
+                checked.setdefault(node.pipeline or "", set()).add(content_hash)
+                if message is not None:
+                    node.gaps.append(f"holds {content_hash[:19]}… as {name}, which is not what its name says: {message}")
+        # What no snapshot's own asset names, a model version a label pinned: as the store hands it by its hash
+        for pipeline, hashes in sorted(present.items()):
+            rest = [content_hash for content_hash in hashes if content_hash not in checked.get(pipeline, ())]
+            if not rest:
+                continue
+            for problem in (self.store.verify(rest, pipeline) if pipeline else self.store.verify(rest)):
+                for node in owners.get((pipeline, problem.content_hash), []):
+                    node.gaps.append(f"holds {problem.content_hash[:19]}…, which is not what its name says: {problem.message}")
+        lineage.rehashed = sum(len(hashes) for hashes in present.values())
+
+    def _handed_is_wrong(self, node: Node, record: dict, read: dict) -> Optional[str]:
+        """What is wrong with the copy of one asset of a walked snapshot that a read of it is handed, reading every byte; None if nothing is.
+
+        :param read: What each file read so far hashed to, by where it is.
+        """
+        from chartbook import hashing
+        from chartbook.resolve import read_name
+
+        content_hash = record["content_hash"]
+        taken = node.taken
+        try:
+            kept = self.store.files(
+                content_hash, node.pipeline or None, name=read_name(record), snapshot=(taken.commit, taken.made_at)
+            )
+        except (StoreError, OSError, ValueError, KeyError, TypeError) as error:
+            return str(error)
+        if not kept.files or any(not file.content_hash for file in kept.files):
+            # An object no pipeline owns lists no hashes of its files: it is hashed whole
+            problems = self.store.verify([content_hash], node.pipeline) if node.pipeline else self.store.verify([content_hash])
+            return problems[0].message if problems else None
+        entries = []
+        for file in kept.files:
+            key = str(file.location)
+            if key not in read:
+                try:
+                    read[key] = hashing.format_hash(hashing.HashCache().file_hex(Path(file.location)))  # fresh, so every byte is read
+                except OSError as error:
+                    read[key] = error
+            actual = read[key]
+            if isinstance(actual, OSError):
+                return f"{file.path} cannot be read: {actual}"
+            if actual != file.content_hash:
+                return f"{file.path} is no longer what its record says (now {actual})"
+            entries.append(hashing.FileEntry(file.relative, file.size_bytes, file.content_hash))
+        made = entries[0].content_hash if kept.single else hashing.hash_listing(entries).content_hash
+        if made != content_hash:
+            return f"its record's files make {made}, not its hash: the record is not one a store wrote"
+        return None
 
 
 @dataclass
@@ -526,7 +685,7 @@ def cycle(
     Nothing is said of what cannot be read here: a dependency with no pin
     and no folder, a ``git`` one not fetched, a folder whose manifest or
     lockfile cannot be read, or a record in the store that is not one
-    ChartBook wrote. ``chartbook check`` and ``chartbook pin`` say what is
+    ChartBook wrote. ``chartbook run --check`` and ``chartbook pin`` say what is
     wrong with those.
 
     :param project_dir: The pipeline's folder.
@@ -564,6 +723,10 @@ def cycle(
 
     directory = Path(project_dir).resolve()
     root = pipeline or snapshot.pipeline_in(directory)
+    if follow_pins:
+        from chartbook.multi_store import with_dependencies
+
+        store = with_dependencies(directory, store)
     finder = _Finder(store, follow_pins, git_cache, lockfiles, shared, members)
     # The pipeline's own table is read as the command would read it: an
     # error in it is the command's to say, where one upstream is passed over
@@ -651,7 +814,7 @@ def explain_cycle(found: Cycle) -> str:
     lines.append(
         "Dependencies between pipelines must form a graph with no cycles. Take one of these out of its "
         "[dependencies]; where a snapshot records it, that pipeline makes a new snapshot, and what pins "
-        "it runs `chartbook update`."
+        "it runs `chartbook pin --update`."
     )
     return "\n".join(lines)
 
@@ -783,12 +946,16 @@ class _Finder:
         if there is not None and (there / MANIFEST_NAME).is_file():
             theirs = snapshot._read_manifest_file(there)
             if resolve_project_type(theirs, source=str(there / MANIFEST_NAME)) != "pipeline":
-                return []  # a catalog: `chartbook check` says so
+                return []  # a catalog: `chartbook run --check` says so
             project = theirs.get("project")
             named = derive_pipeline_id(project if isinstance(project, dict) else {}, there)
             children.append((Edge(pipeline, named, key, where), there, str(there)))
         # The snapshot its pin names, if the store has it
-        taken = self._pinned(_text(location.get("commit")), _text(listed.get("snapshot")))
+        taken = self._pinned(
+            _text(location.get("commit")),
+            _text(listed.get("snapshot")),
+            lock.pinned_pipeline(listed, there),
+        )
         if taken is not None:
             at = _text(taken.commit)[:7]
             said = f"{where}; it would now be pinned to its snapshot at {at}" if new else f"{where}; pinned to its snapshot at {at}"
@@ -904,26 +1071,27 @@ class _Finder:
             except Exception:  # noqa: BLE001 - no clone to be found from this record: known by its ID
                 pass
             return Edge(pipeline, named, key, where), None, f"id:{named}"
-        below = self._pinned(_text(location.get("commit")), _text(entry.get("snapshot")))
+        below = self._pinned(_text(location.get("commit")), _text(entry.get("snapshot")), lock.pinned_pipeline(entry))
         if below is not None:
             return Edge(pipeline, below.pipeline, key, where), below, str(below.path)
         if location.get("kind") == "store" and _text(location.get("pipeline")):
             return Edge(pipeline, location["pipeline"], key, where), None, f"id:{location['pipeline']}"
         return None
 
-    def _pinned(self, commit: str, made_at: str):
+    def _pinned(self, commit: str, made_at: str, pipeline: Optional[str] = None):
         """The snapshot a pin names, if the store has one whose record names a pipeline."""
         if not (commit and made_at) or not self.follow_pins:
             return None
         if "found" not in self.shared:
             self._read()
+        key = (commit, made_at, pipeline)
         while True:
             for taken in self.shared["found"]:
-                if taken.same_moment(commit, made_at) and _text(taken.pipeline):
+                if taken.same_moment(commit, made_at) and _text(taken.pipeline) and (pipeline is None or taken.pipeline == pipeline):
                     return taken
             missing = self.shared.setdefault("missing", set())
-            if self.read_here or not self.shared.get("may_be_old") or (commit, made_at) in missing:
-                missing.add((commit, made_at))
+            if self.read_here or not self.shared.get("may_be_old") or key in missing:
+                missing.add(key)
                 return None
             # Another walk's reading, made before snapshots this pin may name: read once more
             self._read()
@@ -933,6 +1101,8 @@ class _Finder:
         try:
             store = self.store if self.store is not None else default_store()
             self.shared["found"] = snapshot.readable_snapshots(store)[0]
+        except StoreNotAvailableError:
+            raise
         except (StoreError, OSError, ValueError):
             self.shared["found"] = []
         #: The pins this reading was found not to have: not read again for

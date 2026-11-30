@@ -61,6 +61,29 @@ class SiteConfig:
         r"^[a-zA-Z0-9\s\-_.,!?&:'\u00C0-\u00FF]+$"
     )
 
+    # What a value may hold besides what the pattern takes: the copyright
+    # sign, which a copyright line is written with. And, by its Unicode
+    # category, a letter of any script (Jiří, Łukasz, 金利), a mark that
+    # makes one of a letter and an accent written apart, and a decimal
+    # digit of any script. None of them can end the Python string the value
+    # is rendered into, or begin markup: what does (a quotation mark, a
+    # backslash, a bracket of any kind, a semicolon, a control or format
+    # character) is in none of these categories, and stays refused.
+    ALSO_SAFE: ClassVar[frozenset[str]] = frozenset("©")
+    SAFE_CATEGORIES: ClassVar[frozenset[str]] = frozenset({"Lu", "Ll", "Lt", "Lm", "Lo", "Mn", "Mc", "Nd"})
+
+    @classmethod
+    def first_unsafe(cls, value: str) -> str:
+        """The first character of a value that a name, a title or a copyright line may not hold; empty when there is none."""
+        import unicodedata
+
+        for character in value:
+            if cls.SAFE_TEXT_PATTERN.match(character) or character in cls.ALSO_SAFE:
+                continue
+            if unicodedata.category(character) not in cls.SAFE_CATEGORIES:
+                return character
+        return ""
+
     # Maximum length for any text field
     MAX_TEXT_LENGTH: ClassVar[int] = 200
 
@@ -130,14 +153,16 @@ class SiteConfig:
         if not value.strip():
             return
 
-        if not self.SAFE_TEXT_PATTERN.match(value):
+        unsafe = self.first_unsafe(value)
+        if unsafe:
             raise ValidationError(
                 message="Field contains invalid characters",
                 field_name=toml_key,
                 invalid_value=value,
                 hint=(
-                    "Only alphanumeric characters, spaces, accented letters "
-                    "(e.g., e, n, u), and basic punctuation (-_.,!?&:') are allowed. "
+                    "Letters of any script (é, ñ, ü, ř, Ł, 金), digits, spaces, the punctuation -_.,!?&:' "
+                    "and the copyright sign © are allowed: the value is written into the site's configuration. "
+                    f"The first character that is not is {unsafe!r}. "
                     "Remove quotes, semicolons, parentheses, or other special characters."
                 ),
             )
@@ -219,7 +244,33 @@ OUTPUT_FILE_TYPES = frozenset(
 )
 
 
-def validate_source_files(manifest: dict, base_dir) -> list:
+def _output_is_there(path, *, allow_empty_dir: bool = False) -> bool:
+    """Whether a declared output is there, as ``chartbook run`` counts it.
+
+    A file is. So is a directory that holds a file. A directory with nothing
+    in it, or only a file a build ignores (``.DS_Store``, ``Thumbs.db``,
+    ``desktop.ini``), is not: ``chartbook run`` says the build did not write
+    it, and ``chartbook run --check`` lists it. A path that is not there at
+    all is not either. When *allow_empty_dir* is True (``docs build``), an
+    existing empty directory still renders its page instead of failing the
+    site build.
+    """
+    from pathlib import Path
+
+    from chartbook.hashing import find_files
+
+    path = Path(path)
+    if path.is_file():
+        return True
+    if not path.is_dir():
+        return False
+    if allow_empty_dir:
+        return True
+    found = find_files(path)
+    return found is not None and bool(found.files)
+
+
+def validate_source_files(manifest: dict, base_dir, *, allow_empty_dirs: bool = False) -> list:
     """Validate that all source files referenced in the manifest exist.
 
     Checks for the existence of:
@@ -286,7 +337,7 @@ def validate_source_files(manifest: dict, base_dir) -> list:
                         )
                 else:
                     full_path = (pipeline_base_dir / data_path).resolve()
-                    if not full_path.exists():
+                    if not _output_is_there(full_path, allow_empty_dir=allow_empty_dirs):
                         missing_files.append(
                             MissingFile(
                                 file_path=full_path,
@@ -317,7 +368,7 @@ def validate_source_files(manifest: dict, base_dir) -> list:
             chart_path = chart_config.get("path")
             if chart_path and chart_path.strip():
                 full_path = (pipeline_base_dir / chart_path).resolve()
-                if not full_path.exists():
+                if not _output_is_there(full_path):
                     missing_files.append(
                         MissingFile(
                             file_path=full_path,
@@ -348,7 +399,7 @@ def validate_source_files(manifest: dict, base_dir) -> list:
             notebook_path = notebook_config.get("path")
             if notebook_path and notebook_path.strip():
                 full_path = (pipeline_base_dir / notebook_path).resolve()
-                if not full_path.exists():
+                if not _output_is_there(full_path):
                     missing_files.append(
                         MissingFile(
                             file_path=full_path,
@@ -383,7 +434,14 @@ def validate_source_files(manifest: dict, base_dir) -> list:
                 declared = model_config.get(key)
                 if declared and declared.strip():
                     full_path = (pipeline_base_dir / declared).resolve()
-                    if not full_path.exists():
+                    # Scores are one file, as a run counts them. A model may be a file or a directory of them
+                    if key == "metrics_path":
+                        there = full_path.is_file()
+                    elif key == "docs_path":
+                        there = full_path.exists()
+                    else:
+                        there = _output_is_there(full_path, allow_empty_dir=allow_empty_dirs)
+                    if not there:
                         missing_files.append(
                             MissingFile(
                                 file_path=full_path,
@@ -477,8 +535,11 @@ def built_nothing(manifest: dict, missing_files: list) -> bool:
     pipelines = {missing.pipeline_id for missing in missing_files}
     if len(pipelines) != 1 or any(m.file_type not in OUTPUT_FILE_TYPES for m in missing_files):
         return False
-    pipeline_manifest = get_pipeline_manifest(manifest, pipelines.pop())
-    # Every path a build makes, as validate_source_files counts them
+    return len(missing_files) == declared_outputs(get_pipeline_manifest(manifest, pipelines.pop()))
+
+
+def declared_outputs(pipeline_manifest: dict) -> int:
+    """How many paths a pipeline's manifest declares that a build makes, as :func:`validate_source_files` counts them."""
     declared = 0
     for section, keys in (
         ("dataframes", ("path",)),
@@ -489,4 +550,4 @@ def built_nothing(manifest: dict, missing_files: list) -> bool:
     ):
         for entry in (pipeline_manifest.get(section) or {}).values():
             declared += sum(1 for key in keys if (entry.get(key) or "").strip())
-    return len(missing_files) == declared
+    return declared

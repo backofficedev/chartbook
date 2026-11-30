@@ -226,7 +226,7 @@ class TestNamingAVersion:
         assert e.value.reason == "no_such_version"
         assert str(e.value) == (
             f"No version 000000000000 of model/m is on this machine. Its versions here "
-            f"are: {name}. A version is made by a snapshot: `chartbook run --snapshot`."
+            f"are: {name}. A version is made by a snapshot: `chartbook snapshot`."
         )
 
     def test_another_algorithm_is_not_a_version(self, forecast):
@@ -274,7 +274,7 @@ class TestNamingAVersion:
         assert "Give more digits." in str(e.value)
 
         # One more digit names one of them
-        monkeypatch.setattr(default_store().__class__, "has", lambda self, h: False)
+        monkeypatch.setattr(default_store().__class__, "has", lambda self, h, pipeline=None: False)
         with pytest.raises(VersionNotFoundError) as e:
             models.path("m@7f3a9c2e41b0a", project_dir=forecast)
         assert e.value.reason == "not_in_store"  # found, which is the point
@@ -315,6 +315,35 @@ class TestNamingAVersion:
             assert folder.is_dir() and (folder / "weights.bin").read_bytes() == b"w"
         assert not folder.exists()
 
+    def test_two_files_one_disk_keeps_as_one_are_not_collapsed(self, tmp_path):
+        """The store holds both. A folder on a disk that ignores capitals would keep the second's bytes under both names."""
+        import shutil
+        import tempfile
+
+        from chartbook import assets
+
+        one, two = tmp_path / "one.bin", tmp_path / "two.bin"
+        one.write_bytes(b"ONE")
+        two.write_bytes(b"TWO")
+        probe = Path(tempfile.mkdtemp(prefix="chartbook-case-"))
+        try:
+            (probe / "A").write_bytes(b"A")
+            (probe / "a").write_bytes(b"a")
+            tells_apart = (probe / "A").read_bytes() == b"A" and (probe / "a").read_bytes() == b"a"
+        finally:
+            shutil.rmtree(probe)
+        found = [("Model/Config.json", one), ("Model/config.json", two)]
+        laid = assets._Gathered(found, assets.parse("model/enc"))
+        if tells_apart:
+            with laid as folder:
+                assert (folder / "Model" / "Config.json").read_bytes() == b"ONE"
+                assert (folder / "Model" / "config.json").read_bytes() == b"TWO"
+            return
+        with pytest.raises(OSError, match="cannot tell apart") as error:
+            with laid:
+                pass
+        assert "Model/Config.json" in str(error.value) and "Model/config.json" in str(error.value)
+
     def test_only_models_have_versions_so_far(self, forecast):
         from chartbook import data
 
@@ -326,6 +355,12 @@ class TestNamingAVersion:
 
         with pytest.raises(DependencyNotDeclaredError, match="not declared in \\[dependencies\\]"):
             models.path("other:m@champion", project_dir=forecast)
+
+
+def _kept(taken) -> Path:
+    """Where the store keeps the model of one snapshot, asked of the store: in the snapshot's own folder, or, for one kept as an increment, in the complete snapshot it builds on."""
+    held = default_store().files(taken.content()["model/m"], taken.pipeline, name="m.json", snapshot=(taken.commit, taken.made_at))
+    return held.one.location
 
 
 def _serve(forecast: Path, key: str = "forecast") -> Path:
@@ -454,7 +489,7 @@ class TestStaleness:
 
     def test_check_on_a_store_of_0_2_says_so_and_does_not_crash(self, trained, monkeypatch):
         """Found trying 0.3.0 on a real store before migrating it: every other command
-        said what to do, and `chartbook check` raised the StoreError as a traceback."""
+        said what to do, and `chartbook run --check` raised the StoreError as a traceback."""
         import os
 
         rates, forecast = trained
@@ -472,7 +507,7 @@ class TestStaleness:
         with pytest.warns(UserWarning, match=r"\[models.m.aliases\] not checked. The store at .* has the layout of ChartBook 0.2"):
             check.check_model_labels(load_manifest(forecast), forecast)
         monkeypatch.chdir(forecast)
-        result = CliRunner().invoke(main, ["check", "--skip-outputs"])
+        result = CliRunner().invoke(main, ["run", "--check"])
         assert result.exception is None or isinstance(result.exception, SystemExit), result.output
         assert "trained_on: not checked" in result.output
         # A site of a pipeline with a model needs the store: it stops, saying what to do
@@ -516,7 +551,7 @@ class TestStaleness:
 
 class TestAnotherPipelinesVersion:
     """``other:model/m@champion``: the label is looked up when pinning and frozen
-    in the lockfile, so a build is repeatable; ``chartbook update`` moves it."""
+    in the lockfile, so a build is repeatable; ``chartbook pin --update`` moves it."""
 
     def test_a_label_is_pinned_from_the_snapshot_and_resolves(self, forecast):
         from chartbook import lock
@@ -547,7 +582,7 @@ class TestAnotherPipelinesVersion:
         lock.pin(serve)
         with pytest.raises(AssetNotPinnedError, match="'champion' was not a label of forecast:model/m when") as e:
             models.path("forecast:m@champion", project_dir=serve)
-        assert "Its labels then: (none)" in str(e.value) and "`chartbook update forecast`" in str(e.value)
+        assert "Its labels then: (none)" in str(e.value) and "`chartbook pin --update forecast`" in str(e.value)
         with pytest.raises(AssetNotPinnedError, match="No snapshot of .acme/forecast. in the store names a version deadbeef of forecast:model/m"):
             models.path("forecast:m@deadbeef", project_dir=serve)
 
@@ -631,7 +666,7 @@ class TestAnotherPipelinesVersion:
         assert report.skipped_labels == [("model/m", "deadbeef"), ("model/m", "my label")]
         monkeypatch.chdir(forecast)
         _train(forecast, b"weights-3", 0.1)
-        result = CliRunner().invoke(main, ["snapshot"])
+        result = CliRunner().invoke(main, ["snapshot", "--as-is"])
         assert result.exit_code == 0, result.output
         assert "label not recorded: model/m 'my label'" in result.output
         assert "label not recorded: model/m 'deadbeef'" in result.output
@@ -651,6 +686,111 @@ class TestAnotherPipelinesVersion:
         lock.pin(serve)
         for reference in (f"acme/forecast:m@{first}", f"forecast:m@{first}", "acme/forecast:m@champion", "forecast:m@champion"):
             assert models.path(reference, project_dir=serve).read_bytes() == b"weights-1", reference
+
+    def test_the_pinned_models_path_stays_and_a_version_by_its_hash_or_label_is_in_the_newest_snapshot_holding_it(self, forecast):
+        """Which snapshot's copy a read is handed:
+
+        the pinned snapshot's for the model as pinned, while it is in the
+        store and whole; and for a version named by its label or by its
+        hash, that of the newest snapshot of the pipeline that holds it,
+        which is the one `store gc` keeps (the second and third reviews of
+        the store's layout, 2026-11-20). Where a snapshot keeps the file
+        is asked of the store: its own folder, or, for one kept as an
+        increment, the complete snapshot it builds on.
+        """
+        from chartbook import lock
+
+        first, second = _labelled(forecast)
+        serve = _serve(forecast)
+        lock.pin(serve)
+        store = default_store()
+        # The two snapshots, in the order they were made (their folders' names tell only to the second)
+        made = sorted(snapshot.all_snapshots(store), key=lambda taken: taken.made_at)
+        references =("forecast:m", "forecast:m@champion", f"forecast:m@{first}", f"forecast:m@{second}")
+        before = {reference: models.path(reference, project_dir=serve) for reference in references}
+        assert before == {
+            "forecast:m": _kept(made[1]),
+            "forecast:m@champion": _kept(made[0]),
+            f"forecast:m@{first}": _kept(made[0]),
+            f"forecast:m@{second}": _kept(made[1]),
+        }
+        # Something else of the pipeline changes, and it makes a third snapshot, which holds the second version again
+        (forecast / "README.md").write_text("# Forecast, with a word more\n", encoding="utf-8", newline="\n")
+        _commit(forecast)
+        assert snapshot.make(forecast).made and len(store.all_snapshot_files()) == 3
+        newest = max(snapshot.all_snapshots(store), key=lambda taken: taken.made_at)
+        assert {reference: models.path(reference, project_dir=serve) for reference in references} == {
+            **before, f"forecast:m@{second}": _kept(newest),
+        }
+
+    def test_which_reads_of_a_version_move_when_a_later_snapshot_holds_it_too(self, forecast):
+        """What stays and what moves, said exactly (the fourth review of the store's layout, 2026-11-20).
+
+        Through a lockfile, an asset read by its plain name is the pinned
+        snapshot's own copy until the pin moves, and so is a version read by
+        a label where the pinned snapshot itself holds that version. Every
+        other read of a version is handed the newest snapshot of the
+        pipeline that holds it, and so moves each time a later snapshot
+        holds it too, though no pin has moved: a version named by its hash,
+        in its own pipeline or through a lockfile; a label read in its own
+        pipeline; and a label read through a lockfile whose pinned snapshot
+        does not hold that version.
+
+        The copy of a snapshot is where the store keeps that snapshot's
+        file, asked of the store: one kept as an increment keeps an
+        unchanged file in the complete snapshot it builds on.
+        """
+        from chartbook import lock
+
+        first, second = _labelled(forecast)
+        _manifest(forecast, {"champion": first, "challenger": second})
+        _commit(forecast)
+        assert snapshot.make(forecast).made  # the third: it holds the second version, and both labels
+        serve = _serve(forecast)
+        lock.pin(serve)
+        store = default_store()
+        pins = (serve / lock.LOCK_FILE).read_bytes()
+
+        def read() -> dict:
+            through = ("forecast:m", "forecast:m@challenger", f"forecast:m@{second}", "forecast:m@champion", f"forecast:m@{first}")
+            own = ("m@challenger", f"m@{second}", "m@champion", f"m@{first}")
+            return {
+                **{reference: models.path(reference, project_dir=serve) for reference in through},
+                **{reference: models.path(reference, project_dir=forecast) for reference in own},
+            }
+
+        def another(note: str) -> Path:
+            """One more snapshot of the pipeline, of a commit that changes its README; where it keeps the model.
+
+            Complete, so that it has a copy of the model of its own: which
+            snapshot's copy a read is handed is what this is about, and one
+            kept as an increment would keep the model in an earlier one's
+            folder, the very file handed out before it was made.
+            """
+            (forecast / "README.md").write_text(f"# Forecast, {note}\n", encoding="utf-8", newline="\n")
+            _commit(forecast)
+            assert snapshot.make(forecast, complete=True).made
+            newest = max(snapshot.all_snapshots(store), key=lambda taken: taken.made_at)
+            assert _kept(newest).is_relative_to(Path(newest.path).parent.parent)
+            return _kept(newest)
+
+        made = [_kept(taken) for taken in sorted(snapshot.all_snapshots(store), key=lambda taken: taken.made_at)]
+        oldest, pinned = made[0], made[2]
+        assert oldest != pinned  # two files: the two versions
+        stays = ("forecast:m", "forecast:m@challenger")  # the pinned snapshot's own copy: it holds the second version itself
+        of_the_second = (f"forecast:m@{second}", "m@challenger", f"m@{second}")
+        of_the_first = ("forecast:m@champion", f"forecast:m@{first}", "m@champion", f"m@{first}")
+        assert read() == {**dict.fromkeys(stays, pinned), **dict.fromkeys(of_the_second, pinned), **dict.fromkeys(of_the_first, oldest)}
+        # A fourth snapshot, which holds the second version again
+        fourth = another("with a word more")
+        assert fourth not in (oldest, pinned)  # its own copy, another file than the pinned snapshot's
+        assert read() == {**dict.fromkeys(stays, pinned), **dict.fromkeys(of_the_second, fourth), **dict.fromkeys(of_the_first, oldest)}
+        # And a fifth, in which the model is the first version again: the pinned snapshot does not hold that one
+        (forecast / "_models" / "m.json").write_bytes(b"weights-1")
+        fifth = another("and the model as it first was")
+        assert fifth not in (oldest, pinned, fourth)
+        assert read() == {**dict.fromkeys(stays, pinned), **dict.fromkeys(of_the_second, fourth), **dict.fromkeys(of_the_first, fifth)}
+        assert (serve / lock.LOCK_FILE).read_bytes() == pins  # and no pin has moved
 
     def test_a_label_the_owner_spells_illegally_is_not_recorded(self, forecast):
         """Found by a reviewer: `check` refuses it, `snapshot` recorded it, and every
@@ -679,7 +819,7 @@ class TestAnotherPipelinesVersion:
         name_no_snapshot(serve, "forecast")
         with pytest.raises(AssetNotPinnedError, match="the pin of 'forecast' in the lockfile names no snapshot") as e:
             models.path(f"forecast:m@{first}", project_dir=serve)
-        assert "`chartbook update forecast` pins it from a snapshot" in str(e.value)
+        assert "`chartbook pin --update forecast` pins it from a snapshot" in str(e.value)
 
     def test_a_labelled_version_pinned_keeps_the_snapshot_that_holds_it(self, forecast):
         """The lockfile pins the version by label, so gc keeps a snapshot holding it, as it keeps
@@ -888,12 +1028,12 @@ class TestCommands:
 
     def test_snapshot_says_when_it_makes_a_version(self, forecast, monkeypatch):
         monkeypatch.chdir(forecast)
-        result = self._run("snapshot")
+        result = self._run("snapshot", "--as-is")
         assert result.exit_code == 0, result.output
         (version,) = models.versions("m", project_dir=forecast)
         assert f"  model/m: new version {version.name}" in result.output.splitlines()
 
-        again = self._run("snapshot")  # nothing new, so nothing to say
+        again = self._run("snapshot", "--as-is")  # nothing new, so nothing to say
         assert "new version" not in again.output
 
     def test_path_takes_a_version_and_a_label(self, forecast, monkeypatch):
@@ -976,7 +1116,7 @@ class TestALabelPinnedKeepsItsSnapshot:
         assert lock.pin(user).problems == []
         locked = lock.read_lock(user)
         champion = locked.assets["acme/maker:model/m@champion"]["content_hash"]
-        assert locked.snapshots() == {(second.commit, second.made_at)}
+        assert locked.snapshots() == {("acme/maker", second.commit, second.made_at)}
         assert champion == first.assets["model/m"]["content_hash"] != second.assets["model/m"]["content_hash"]
         assert locked.labelled() == {(second.commit, second.made_at, "model/m", champion)}
         manifest(version(v2), "three")
