@@ -92,7 +92,8 @@ export function RecentWork() {
     return Math.max(0, ...counts.values());
   }));
   const last = [...all].sort((a, b) => Date.parse(b.commits[0].at) - Date.parse(a.commits[0].at)).slice(0, recent.count ?? 10);
-  const fromSnapshots = all.some((r) => r.source === "snapshots");
+  // said only where git was to be read and was not; a catalog set to snapshots alone says nothing
+  const fromSnapshots = recent.source !== "snapshots" && all.some((r) => r.source === "snapshots");
 
   return (
     <section className="mb-14">
@@ -171,7 +172,7 @@ export function RecentWork() {
       </div>
       {fromSnapshots && (
         <p className="mt-3 text-[12.5px] text-ink-3">
-          A pipeline whose repository is not on the machine that built this catalog shows its snapshots, not its commits.
+          A pipeline whose repository could not be read when this catalog was built shows its snapshots, not its commits.
         </p>
       )}
     </section>

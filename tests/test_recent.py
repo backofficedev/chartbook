@@ -200,3 +200,58 @@ class TestTheSite:
         assert '"recent":{"days":7,"count":10,"pipelines":{"acme/rates"' in text
         ReactWriter({"records": []}, theme="pipeline").write(tmp_path / "own", shell=folder)
         assert '"recent":null' in (tmp_path / "own" / react.DATA_FILE).read_text(encoding="utf-8")
+
+
+class TestWhatTheReviewFound:
+    """Found by the review of the change, 2026-11-29."""
+
+    def test_two_repositories_from_one_template_are_two(self, repo, tmp_path, monkeypatch):
+        """One first commit, two remotes: the remote decides, as identity.same_pipeline_checked_out does."""
+        other = tmp_path / "copy"
+        _git(tmp_path, "clone", "-q", str(repo), str(other))
+        _git(other, "remote", "set-url", "origin", "https://github.com/acme/other")
+        _commit(other, "x.py", "the other repository's work", "2026-11-28T11:00:00Z")
+        _git(repo, "remote", "add", "origin", "https://github.com/acme/work")
+        taken = [_snapshot("acme/work", _git(repo, "rev-parse", "HEAD"), "2026-11-27T10:00:00Z", "",
+                           repository="https://github.com/acme/work", first_commit=_first(repo))]
+        _with_store(monkeypatch, taken)
+        record_trust(other, "run")  # first in the record
+        record_trust(repo, "run")
+        subjects = [c["subject"] for c in recent.recent_work(_records(taken), store=None, now=NOW)["acme/work"]["commits"]]
+        assert "the other repository's work" not in subjects and "rates: this week" in subjects
+
+    def test_a_stash_is_not_work(self, repo, monkeypatch):
+        (repo / "rates" / "b.py").write_text("half done", encoding="utf-8")
+        _git(repo, "stash", "push", "-q", "-m", "try the new password", when="2026-11-28T12:00:00Z")
+        taken = [_snapshot("acme/rates", _git(repo, "rev-parse", "HEAD"), "2026-11-27T10:00:00Z", "rates", first_commit=_first(repo))]
+        _with_store(monkeypatch, taken)
+        record_trust(repo, "run")
+        subjects = [c["subject"] for c in recent.recent_work(_records(taken), store=None, now=NOW)["acme/rates"]["commits"]]
+        assert not any("password" in s for s in subjects)
+
+    def test_a_folder_named_like_a_glob_is_that_folder(self, repo, monkeypatch):
+        _commit(repo, "r[1]/a.py", "the bracketed one", "2026-11-28T12:00:00Z")
+        _commit(repo, "r1/a.py", "what a glob would match", "2026-11-28T13:00:00Z")
+        taken = [_snapshot("acme/r", _git(repo, "rev-parse", "HEAD"), "2026-11-28T14:00:00Z", "r[1]", first_commit=_first(repo))]
+        _with_store(monkeypatch, taken)
+        record_trust(repo, "run")
+        subjects = [c["subject"] for c in recent.recent_work(_records(taken), store=None, now=NOW)["acme/r"]["commits"]]
+        assert subjects == ["the bracketed one"]
+
+    def test_an_index_entry_of_another_shape_is_passed_over(self, monkeypatch):
+        _with_store(monkeypatch, [])
+        records = [{"kind": "Pipeline", "id": "a", "snapshots": [5, None]}, {"kind": "Pipeline", "id": "b", "snapshots": "x"}]
+        assert recent.recent_work(records, store=None, now=NOW) == {"a": {"source": "snapshots", "repository": "", "commits": []}}
+
+    def test_a_fetch_that_does_not_finish_is_stopped(self, tmp_path, monkeypatch):
+        import subprocess as sp
+
+        from chartbook.gitcache import GitCache, GitError
+
+        def slow(*arguments, **options):
+            assert options.get("timeout") == 3
+            raise sp.TimeoutExpired(arguments[0], 3)
+
+        monkeypatch.setattr("chartbook.gitcache.subprocess.run", slow)
+        with pytest.raises(GitError, match="did not finish in 3 seconds"):
+            GitCache(tmp_path / "c").fetch("https://example.org/acme/rates", timeout=3)

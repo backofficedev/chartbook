@@ -61,6 +61,8 @@ export interface Recent {
   /** The window the page opens with, and how many pipelines "last worked on" lists */
   days: number;
   count: number;
+  /** What this machine's settings asked for: "snapshots" when git was not to be read at all */
+  source?: "local" | "remote" | "snapshots";
   pipelines: Record<string, { source: "local" | "remote" | "snapshots"; repository: string; commits: Commit[] }>;
 }
 

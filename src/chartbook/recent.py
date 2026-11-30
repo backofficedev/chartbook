@@ -43,6 +43,8 @@ DEFAULT_COUNT = 10
 LOOKBACK_DAYS = 90
 #: At most this many commits of one pipeline
 MOST_COMMITS = 200
+#: Seconds a fetch of a remote may take before the snapshots are said instead
+FETCH_TIMEOUT = 120
 _SUBJECT_LONGEST = 200
 _GIT_TIMEOUT = 30
 _FIELD, _RECORD = "\x1f", "\x1e"
@@ -94,10 +96,12 @@ def git_log(where: list[str], subdirectory: str = "") -> Optional[list[dict]]:
     from chartbook.identity import _git_environment
 
     command = [
-        "git", *where, "log", "--all", f"-n{MOST_COMMITS}", f"--format=%H{_FIELD}%cI{_FIELD}%s{_RECORD}",
+        # Branches, tags and remote branches: not --all, which would read a stash's message and git notes
+        "git", *where, "log", "--branches", "--tags", "--remotes", f"-n{MOST_COMMITS}",
+        f"--format=%H{_FIELD}%cI{_FIELD}%s{_RECORD}",
     ]
     if subdirectory:
-        command += ["--", f":(top){subdirectory}"]
+        command += ["--", f":(top,literal){subdirectory}"]
     try:
         result = subprocess.run(
             command, capture_output=True, text=True, timeout=_GIT_TIMEOUT,
@@ -150,13 +154,19 @@ def local_folders() -> list[tuple]:
 
 
 def same_repository(checkout, taken) -> bool:
-    """Whether a folder on this machine is in the repository a snapshot was made in: by first commit, or by remote."""
+    """Whether a folder on this machine is in the repository a snapshot was made in.
+
+    As :func:`chartbook.identity.same_pipeline_checked_out` says it: by the
+    remote where both have one, so that two repositories made from one
+    template (one first commit, two remotes) are two; by the first commit
+    where either has none.
+    """
     from chartbook.identity import repository_key
 
-    if taken.first_commit and checkout.first_commit == taken.first_commit:
-        return True
     key = repository_key(taken.repository) if taken.repository else ""
-    return bool(key) and checkout.address == key
+    if key and checkout.address:
+        return checkout.address == key
+    return bool(taken.first_commit) and checkout.first_commit == taken.first_commit
 
 
 def _from_snapshots(own: Iterable) -> list[dict]:
@@ -172,7 +182,7 @@ def _fetched(repository: str, git_cache) -> Optional[Path]:
     from chartbook.gitcache import GitError, default_git_cache
 
     try:
-        return (git_cache or default_git_cache()).fetch(repository)
+        return (git_cache or default_git_cache()).fetch(repository, timeout=FETCH_TIMEOUT)
     except (GitError, ValueError, OSError):
         return None
 
@@ -191,7 +201,9 @@ def recent_work(records: list[dict], store, source: str = DEFAULT_SOURCE, git_ca
     from chartbook.identity import web_link
 
     now = now or datetime.now(timezone.utc)
-    pipelines = [r for r in records if r.get("kind") == "Pipeline" and r.get("snapshots")]
+    pipelines = [
+        r for r in records if r.get("kind") == "Pipeline" and isinstance(r.get("snapshots"), list) and r["snapshots"]
+    ]
     if not pipelines:
         return {}
     try:
@@ -205,7 +217,7 @@ def recent_work(records: list[dict], store, source: str = DEFAULT_SOURCE, git_ca
     fetched: dict = {}
     result = {}
     for record in pipelines:
-        listed = {(s.get("commit"), s.get("made_at")) for s in record["snapshots"]}
+        listed = {(s.get("commit"), s.get("made_at")) for s in record["snapshots"] if isinstance(s, dict)}
         own = [t for t in by_pipeline.get(record["id"], []) if (t.commit, t.made_at) in listed]
         newest = max(own, key=lambda t: t.made_at, default=None)
         repository = web_link(newest.repository) if newest is not None and newest.repository else ""

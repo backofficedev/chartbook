@@ -944,6 +944,7 @@ def _recent_work(manifest: dict, built: dict) -> dict:
     return {
         "days": chosen["days"],
         "count": chosen["count"],
+        "source": chosen["source"],
         "pipelines": recent.recent_work(built.get("records", []), store, chosen["source"]),
     }
 
