@@ -455,6 +455,8 @@ class ReactWriter(SphinxWriter):
     """A site for the React shell, from one index. The parameters are :class:`SphinxWriter`'s."""
 
     THEME_TEMPLATES_IN_SITE = False
+    #: In a catalog, what its front page says was worked on lately (:func:`chartbook.build_docs._recent_work`)
+    recent = None
 
     # --- the link scheme: the shell's routes ---------------------------------------
 
@@ -605,6 +607,7 @@ class ReactWriter(SphinxWriter):
             "catalog": {k: catalog[k] for k in ("name", "pipelines", "policy") if k in catalog} if catalog else None,
             "stores": self.index.get("stores") or [],
             "untrusted": untrusted_source(),
+            "recent": self.recent,
             "records": views,
         }
         text = "window.__CHARTBOOK__=" + json.dumps(site, separators=(",", ":"), default=_jsonable) + ";\n"

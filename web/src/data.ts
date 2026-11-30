@@ -45,7 +45,23 @@ export interface Site {
   generator: { name: string; version: string };
   catalog: { name: string; pipelines: string[]; policy?: any; stores?: any[] } | null;
   stores: any[];
+  /** In a catalog: each pipeline's recent commits, read where this machine's settings said (chartbook.recent). */
+  recent?: Recent | null;
   records: Rec[];
+}
+
+export interface Commit {
+  commit: string;
+  /** UTC, YYYY-MM-DDTHH:MM:SSZ */
+  at: string;
+  subject: string;
+}
+
+export interface Recent {
+  /** The window the page opens with, and how many pipelines "last worked on" lists */
+  days: number;
+  count: number;
+  pipelines: Record<string, { source: "local" | "remote" | "snapshots"; repository: string; commits: Commit[] }>;
 }
 
 declare global {

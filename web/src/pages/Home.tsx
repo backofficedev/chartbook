@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
 import { activity, ago, allSnapshots, assetsOf, byId, charts, dataframes, fmtDateTime, models, newestSnapshot, pipelineColor, pipelines, site, siteName } from "../data";
 import { ChartCard } from "../components/parts";
+import { RecentWork } from "../components/Recent";
 import { Card, RecLink, SectionTitle, Stat } from "../components/ui";
 import { PipelinePage } from "./PipelinePage";
 
@@ -39,6 +40,8 @@ export function Home() {
         <Stat label="Models" value={models.length} />
         <Stat label="Snapshots" value={allSnapshots.length} sub={site.stores.map((s) => `store “${s.name}”`).join(", ")} />
       </Card>
+
+      <RecentWork />
 
       <section className="mb-14">
         <SectionTitle
