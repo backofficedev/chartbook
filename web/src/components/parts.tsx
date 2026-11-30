@@ -1,8 +1,8 @@
 import { useNavigate } from "@tanstack/react-router";
 import { ArrowUpRight, GitCommitHorizontal } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ago, byId, fmtDate, fmtDateTime, fmtInt, linkOf, pipelineColor, pipelineOf, records, type Rec, type Snapshot } from "../data";
-import { Thumb } from "./Thumb";
+import { ago, assetsOf, byId, fmtDate, fmtDateTime, fmtInt, linkOf, pipelineColor, pipelineOf, records, site, type Rec, type Snapshot } from "../data";
+import { ChartPreview } from "./Thumb";
 import { Badge, cx, RecLink } from "./ui";
 
 export function ChartCard({ r, showPipeline = true }: { r: Rec; showPipeline?: boolean }) {
@@ -12,8 +12,8 @@ export function ChartCard({ r, showPipeline = true }: { r: Rec; showPipeline?: b
       r={r}
       className="group flex flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-card transition duration-200 hover:-translate-y-0.5 hover:border-line-strong hover:shadow-pop"
     >
-      <div className="border-b border-line bg-gradient-to-b from-surface to-surface-2/60 px-2 pt-4">
-        <Thumb r={r} height={128} />
+      <div className="border-b border-line bg-gradient-to-b from-surface to-surface-2/60 px-2 pt-2">
+        <ChartPreview r={r} height={136} />
       </div>
       <div className="flex flex-1 flex-col p-4">
         <div className="flex items-start justify-between gap-3">
@@ -64,6 +64,11 @@ export function Snapshots({ snaps }: { snaps?: Snapshot[] }) {
               </span>
               {i === 0 && <Badge tone="accent">Newest</Badge>}
               {s.changed && <Badge tone="warn">Changed</Badge>}
+              {s.href && (
+                <a href={s.href} className="text-[12.5px] font-medium text-ink-2 underline decoration-line-strong underline-offset-2 hover:text-ink">
+                  Full site
+                </a>
+              )}
             </div>
             <div className="mt-0.5 text-[13px] text-ink-2">{changeWords(s)}</div>
             {(s.row_count != null || s.last) && (
@@ -146,6 +151,9 @@ export function Coverage({ cov }: { cov: { from: string; to: string; columns: { 
 
 type Node = { id: string; label: string; sub: string; col: number; rec?: Rec; color: string };
 
+/** A catalog's lineage starts at its pipelines; a pipeline's own site, at the sources its data name. */
+const BY_PIPELINE = site.mode === "catalog";
+
 function graph(focus?: Rec, only?: string) {
   const assets = records.filter((r) => r.kind === "Dataframe" || r.kind === "Chart" || r.kind === "Model");
   const edges: [string, string][] = [];
@@ -154,7 +162,17 @@ function graph(focus?: Rec, only?: string) {
     const col = r.kind === "Dataframe" ? 1 : 2;
     nodes.set(r.id, { id: r.id, label: r.name, sub: r.kind === "Dataframe" ? "Data" : r.kind, col, rec: r, color: pipelineColor(r.pipeline) });
     for (const i of r.inputs ?? []) if (byId.has(i)) edges.push([i, r.id]);
-    if (r.kind === "Dataframe") {
+    if (r.kind === "Dataframe" && BY_PIPELINE) {
+      // in a catalog the first column is the pipelines: each one a box that opens its page
+      const p = pipelineOf(r);
+      if (p) {
+        if (!nodes.has(p.id)) {
+          const count = assetsOf(p).filter((a) => a.kind === "Dataframe").length;
+          nodes.set(p.id, { id: p.id, label: p.name, sub: `Pipeline · ${count} dataset${count === 1 ? "" : "s"}`, col: 0, rec: p, color: pipelineColor(p.id) });
+        }
+        edges.push([p.id, r.id]);
+      }
+    } else if (r.kind === "Dataframe") {
       for (const s of r.providers ?? r.sources ?? []) {
         const sid = `source:${s}`;
         if (!nodes.has(sid)) nodes.set(sid, { id: sid, label: s, sub: "Source", col: 0, color: "var(--ink-3)" });
@@ -177,7 +195,9 @@ function graph(focus?: Rec, only?: string) {
   }
   if (only) {
     keep = new Set([...nodes.values()].filter((n) => n.rec?.pipeline === only).map((n) => n.id));
-    for (const [a, b] of edges) if (keep.has(a) || keep.has(b)) (keep.add(a), keep.add(b));
+    // one step out from the pipeline's own boxes, not on from what that step added (record order must not matter)
+    const own = new Set(keep);
+    for (const [a, b] of edges) if (own.has(a) || own.has(b)) (keep.add(a), keep.add(b));
   }
   const cols: Node[][] = [[], [], []];
   for (const n of nodes.values()) if (keep.has(n.id)) cols[n.col].push(n);
@@ -209,14 +229,29 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
   const NODE_H = 46;
   const GAP = 12;
   const NODE_W = Math.min(250, (w - 160) / 3);
-  const rows = Math.max(...cols.map((c) => c.length));
-  const H = rows * (NODE_H + GAP) - GAP + 8;
+  const STEP = NODE_H + GAP;
   const colX = [0, (w - NODE_W) / 2, w - NODE_W];
   const at = new Map<string, { x: number; y: number }>();
-  cols.forEach((c, ci) => {
-    const off = ((rows - c.length) * (NODE_H + GAP)) / 2;
-    c.forEach((n, i) => at.set(n.id, { x: colX[ci], y: off + i * (NODE_H + GAP) + 4 }));
-  });
+  // the data in a column from the top; each box beside it level with the data it touches, never overlapping
+  cols[1].forEach((n, i) => at.set(n.id, { x: colX[1], y: i * STEP + 4 }));
+  const data = new Set(cols[1].map((n) => n.id));
+  for (const ci of [0, 2]) {
+    const ideal = (n: Node) => {
+      const ys = edges
+        .filter((e) => e[0] === n.id || e[1] === n.id)
+        .map((e) => (e[0] === n.id ? e[1] : e[0]))
+        .filter((id) => data.has(id))
+        .map((id) => at.get(id)!.y);
+      return ys.length ? ys.reduce((a, b) => a + b, 0) / ys.length : 0;
+    };
+    let next = 4;
+    for (const [n, y] of cols[ci].map((n) => [n, ideal(n)] as const).sort((a, b) => a[1] - b[1])) {
+      const top = Math.max(y, next);
+      at.set(n.id, { x: colX[ci], y: top });
+      next = top + STEP;
+    }
+  }
+  const H = Math.max(8, ...[...at.values()].map((p) => p.y + NODE_H + 4));
 
   const lit = useMemo(() => {
     if (!hover) return null;
@@ -233,7 +268,7 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
     return s;
   }, [hover, edges]);
 
-  const headers = ["Sources", "Data", "Charts & models"];
+  const headers = [BY_PIPELINE ? "Pipelines" : "Sources", "Data", "Charts & models"];
   return (
     <div className="overflow-x-auto scrollbar-thin">
       <div ref={wrap} className="min-w-[760px]">
@@ -294,7 +329,7 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
                 <span className="h-6 w-[3px] shrink-0 rounded-full" style={{ background: n.color }} />
                 <span className="min-w-0">
                   <span className="block truncate text-[13px] font-medium text-ink">{n.label}</span>
-                  <span className="block truncate text-[11.5px] text-ink-3">{n.rec ? `${n.sub} · ${pipelineOf(n.rec)?.name ?? ""}` : n.sub}</span>
+                  <span className="block truncate text-[11.5px] text-ink-3">{n.rec && n.rec.kind !== "Pipeline" ? `${n.sub} · ${pipelineOf(n.rec)?.name ?? ""}` : n.sub}</span>
                 </span>
               </button>
             );

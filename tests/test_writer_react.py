@@ -232,6 +232,38 @@ class TestTheStore:
         pipeline = next(r for r in site["records"] if r["kind"] == "Pipeline")
         assert not pipeline.get("repo_url")  # only a plain web link is kept
 
+    def test_a_store_pipelines_words_are_shown_as_written_not_as_character_references(self, tmp_path, shell):
+        index = self._index()
+        pipeline = next(r for r in index["records"] if r["kind"] == "Pipeline")
+        pipeline.update({
+            "name": "Case Study - FedWatch (2006), v3.0", "description": "Fama-French & <b>bold</b>; 50% *not em*",
+            "maintainer": "J. O'Neil", "contributors": ["A-B", "C_D"], "os_compatibility": ["linux/mac"],
+        })
+        ReactWriter(index, theme="catalog").write(tmp_path / "html", shell=shell)
+        shown = next(r for r in _site(tmp_path / "html")["records"] if r["kind"] == "Pipeline")
+        assert shown["name"] == "Case Study - FedWatch (2006), v3.0"
+        assert shown["maintainer"] == "J. O’Neil"  # HTML's own characters are look-alikes
+        assert shown["contributors"] == ["A-B", "C_D"] and shown["os_compatibility"] == ["linux/mac"]
+        assert shown["description"].startswith("Fama-French and ") and shown["description"].endswith("; 50% *not em*")
+        assert "<b>" not in shown["description"]  # HTML's own characters stay look-alikes, as on a Sphinx page
+
+    def test_a_snapshot_links_its_own_site_only_where_the_catalog_built_it(self, tmp_path, shell):
+        from chartbook.versions import site_path
+
+        html_dir = tmp_path / "html"
+        index = self._index()
+        pipeline = next(r for r in index["records"] if r["kind"] == "Pipeline")
+        unbuilt = {**pipeline["snapshots"][0], "name": "def5678-20260102T000000Z", "commit": "def5678" * 5}
+        pipeline["snapshots"] = [pipeline["snapshots"][0], unbuilt]
+        built = html_dir / site_path("acme/p", "abc1234-20260101T000000Z") / "index.html"
+        built.parent.mkdir(parents=True)
+        built.write_text("<html></html>", encoding="utf-8", newline="\n")
+        ReactWriter(index, theme="catalog").write(html_dir, shell=shell)
+        shown = next(r for r in _site(html_dir)["records"] if r["kind"] == "Pipeline")
+        hrefs = {s["name"]: s.get("href") for s in shown["snapshots"]}
+        assert hrefs["abc1234-20260101T000000Z"] == site_path("acme/p", "abc1234-20260101T000000Z") + "/index.html"
+        assert hrefs["def5678-20260102T000000Z"] is None  # not rendered: no site, no link
+
     def test_a_site_built_from_a_store_says_so_to_the_shell(self, tmp_path, shell, monkeypatch):
         from chartbook.config import UNTRUSTED_ENV_VAR
 

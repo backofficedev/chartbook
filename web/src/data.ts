@@ -17,6 +17,8 @@ export interface Snapshot {
   size_bytes?: number;
   last?: string;
   content_hash?: string;
+  /** This snapshot's own site (notebooks, write-ups), when the catalog built one */
+  href?: string;
 }
 
 export interface Rec {

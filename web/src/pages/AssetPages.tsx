@@ -1,6 +1,6 @@
-import { AlertTriangle, ArrowRight, CheckCircle2, Database, ExternalLink } from "lucide-react";
+import { AlertTriangle, ArrowRight, BookOpen, CheckCircle2, Database, ExternalLink } from "lucide-react";
 import { useState } from "react";
-import { ago, assetsOf, byId, fmtBytes, fmtDate, fmtDateTime, fmtInt, pipelineOf, recordAt, shortHash, usedBy, type Kind, type Rec } from "../data";
+import { ago, assetsOf, byId, fmtBytes, fmtDate, fmtDateTime, fmtInt, pipelineColor, pipelineOf, recordAt, shortHash, usedBy, type Kind, type Rec } from "../data";
 import { Markdown } from "../components/Myst";
 import { ChartCard, Coverage, Lineage, Snapshots } from "../components/parts";
 import { Plot } from "../components/Plot";
@@ -30,6 +30,37 @@ export function AssetCrumbs({ r }: { r: Rec }) {
         { label: r.name },
       ]}
     />
+  );
+}
+
+/** The side column's first section: the pipeline that made this, as a card to its page, and its newest snapshot's own site. */
+function PipelineSide({ r }: { r: Rec }) {
+  const p = pipelineOf(r);
+  if (!p) return null;
+  const fullSite = p.snapshots?.[0]?.href as string | undefined;
+  return (
+    <div>
+      <SectionTitle>Pipeline</SectionTitle>
+      <RecLink r={p} className="group flex items-center gap-3 rounded-xl border border-line bg-surface p-3.5 shadow-card hover:border-line-strong">
+        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface-2">
+          <span className="size-2.5 rounded-full" style={{ background: pipelineColor(p.id) }} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[13.5px] font-medium text-ink">{p.name}</span>
+          <span className="block truncate font-mono text-[11.5px] text-ink-3">{p.id}</span>
+        </span>
+        <ArrowRight className="size-4 shrink-0 text-ink-3 transition group-hover:translate-x-0.5" />
+      </RecLink>
+      {fullSite && (
+        <a
+          href={fullSite}
+          title="The newest snapshot's own site: its notebooks, write-ups and pages"
+          className="mt-2 inline-flex items-center gap-1.5 px-1 text-[12.5px] text-ink-2 underline decoration-line-strong underline-offset-2 hover:text-ink"
+        >
+          <BookOpen className="size-3.5" /> The pipeline's full site
+        </a>
+      )}
+    </div>
   );
 }
 
@@ -87,11 +118,11 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
       </PageHeader>
 
       <Card className="mb-3 p-4 sm:p-6">
-        {r.figure ? (
+        {r.file ? (
+          // the chart's own file, as the pipeline made it: its scripts apart from this page
+          <iframe src={r.file} title={r.name} sandbox="allow-scripts" className="h-[560px] w-full rounded-lg bg-white" />
+        ) : r.figure ? (
           <Plot chartKey={r.key} height={480} />
-        ) : r.file ? (
-          // not a Plotly figure: the chart's own file, its scripts apart from this page
-          <iframe src={r.file} title={r.name} sandbox="allow-scripts" className="h-[480px] w-full rounded-lg bg-white" />
         ) : (
           <Empty>{r.too_large ? "This chart is too large to show here." : "This chart's file was not found when the site was built."}</Empty>
         )}
@@ -99,7 +130,7 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
       <p className="mb-12 px-1 text-[12.5px] text-ink-3">
         {sources.length > 0 && <>Source: {sources.join(", ")}. </>}
         {r.units && <>Units: {r.units}. </>}
-        {r.figure ? "Drawn from the figure the pipeline made, in this site's type and colours." : ""}
+        {!r.file && r.figure ? "Drawn from the figure the pipeline made, in this site's type and colours." : ""}
         {r.file && !r.from_store && (
           // a chart from the store is never opened as a page of this site: it is shown only in the sandboxed frame
           <>
@@ -112,7 +143,7 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
         )}
       </p>
 
-      <div className="grid gap-12 lg:grid-cols-[1fr_320px]">
+      <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0">
           {r.docs_text ? (
             <>
@@ -124,6 +155,7 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
           )}
         </div>
         <aside className="space-y-10">
+          <PipelineSide r={r} />
           <div>
             <SectionTitle>Specification</SectionTitle>
             <KV
@@ -148,7 +180,10 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[13.5px] font-medium text-ink">{d.name}</span>
-                      <span className="tnum block text-[12px] text-ink-3">{d.row_count != null ? `${fmtInt(d.row_count)} rows` : d.location?.kind}</span>
+                      <span className="tnum block truncate text-[12px] text-ink-3">
+                        {d.row_count != null ? `${fmtInt(d.row_count)} rows` : d.location?.kind}
+                        {d.pipeline !== r.pipeline && pipelineOf(d) && ` · from ${pipelineOf(d)!.name}`}
+                      </span>
                     </span>
                     <ArrowRight className="size-4 text-ink-3 transition group-hover:translate-x-0.5" />
                   </RecLink>
@@ -238,7 +273,7 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
       />
 
       {tab === "overview" && (
-        <div className="grid gap-12 lg:grid-cols-[1fr_320px]">
+        <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_320px]">
           <div className="min-w-0 space-y-12">
             {r.coverage && (
               <section>
@@ -276,6 +311,7 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
             )}
           </div>
           <aside className="space-y-10">
+            <PipelineSide r={r} />
             <div>
               <SectionTitle>Provenance</SectionTitle>
               <KV
@@ -455,7 +491,7 @@ export function ModelPage({ pipe, name }: { pipe: string; name: string }) {
         </Card>
       )}
 
-      <div className="grid gap-12 lg:grid-cols-[1fr_340px]">
+      <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0 space-y-12">
           {r.docs_text && (
             <section>
@@ -471,6 +507,7 @@ export function ModelPage({ pipe, name }: { pipe: string; name: string }) {
           )}
         </div>
         <aside className="space-y-10">
+          <PipelineSide r={r} />
           <div>
             <SectionTitle>Trained on</SectionTitle>
             <div className="space-y-2">
@@ -535,7 +572,7 @@ export function FilePage({ pipe, name }: { pipe: string; name: string }) {
         <Stat label="Size" value={fmtBytes(r.size_bytes) || "—"} />
         <Stat label="Kinds" value={(r.extensions ?? []).join(", ") || "—"} />
       </Card>
-      <div className="grid gap-12 lg:grid-cols-[1fr_320px]">
+      <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0 space-y-10">
           {r.docs_text && (
             <section>
@@ -563,6 +600,7 @@ export function FilePage({ pipe, name }: { pipe: string; name: string }) {
           )}
         </div>
         <aside className="space-y-10">
+          <PipelineSide r={r} />
           <div>
             <SectionTitle>Provenance</SectionTitle>
             <KV

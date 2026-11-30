@@ -23,6 +23,7 @@ from __future__ import annotations
 import array
 import base64
 import hashlib
+import html
 import importlib.resources
 import json
 import math
@@ -449,6 +450,10 @@ _SHOWN_FIELDS = (
     "scripts", "dependencies", "file_count", "extensions", "files", "series",
 )
 
+#: A store pipeline's words that sphinx._from_the_store writes as Markdown text, and the shell shows as plain text.
+_STORE_WORDS = ("name", "description", "maintainer")
+_STORE_WORD_LISTS = ("contributors", "os_compatibility")
+
 
 @dataclass
 class ReactWriter(SphinxWriter):
@@ -511,7 +516,17 @@ class ReactWriter(SphinxWriter):
         if "provider_links" in view:
             view["provider_links"] = [link for link in map(web_link, view.get("provider_links") or []) if link]
         view["from_store"] = location.get("kind") == "store"
-        return _typed(view)
+        view = _typed(view)
+        if view["from_store"] and view.get("kind") == "Pipeline":
+            # What a pipeline from the store says of itself came as Markdown that cannot be read as syntax
+            # (sphinx._from_the_store: punctuation as &#NN;); the shell draws these as text, which React escapes
+            for k in _STORE_WORDS:
+                if _is_text(view.get(k)):
+                    view[k] = html.unescape(view[k])
+            for k in _STORE_WORD_LISTS:
+                if isinstance(view.get(k), list):
+                    view[k] = [html.unescape(v) for v in view[k]]
+        return view
 
     def _write_up_text(self, record: dict) -> Optional[str]:
         """The write-up as MyST: read from the pipeline's folder, or, for a record from the store, made inert."""
@@ -577,6 +592,8 @@ class ReactWriter(SphinxWriter):
             if kind not in ("Pipeline", "Dataframe", "Chart", "Model", "Notebook", "File"):
                 continue
             view = self._view(record)
+            if kind == "Pipeline":
+                self._snapshot_sites(record, view, html_dir)
             text = self._write_up_text(record)
             if text:
                 view["docs_text"] = text
@@ -631,6 +648,20 @@ class ReactWriter(SphinxWriter):
                 view.update(describe_frame(path, record.get("date_col")))
         except Exception as error:  # an unreadable file: the page shows the glimpse the index has
             view["preview_error"] = f"{type(error).__name__}: {error}"[:300]
+
+    def _snapshot_sites(self, record: dict, view: dict, html_dir: Path) -> None:
+        """Each snapshot's own site, as a link, where the catalog built it (``versions/``): its notebooks and write-ups."""
+        from chartbook.versions import site_path
+
+        for entry in view.get("snapshots") or []:
+            if entry.get("rendered") is not True:
+                continue
+            try:
+                target = f"{site_path(record['id'], entry['name'])}/index.html"
+            except (ValueError, TypeError):  # a name no version's site can have
+                continue
+            if (html_dir / target).is_file():
+                entry["href"] = target
 
     def _chart_file(self, record: dict, html_dir: Path) -> Optional[Path]:
         """The chart's HTML: the file the index names, or, from the store, the copy in its newest version's site."""

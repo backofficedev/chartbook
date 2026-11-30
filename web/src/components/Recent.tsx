@@ -119,8 +119,8 @@ export function RecentWork() {
       >
         Recently worked on
       </SectionTitle>
-      <div className="grid gap-6 xl:grid-cols-[1.35fr_1fr]">
-        <Card className="p-2">
+      <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
+        <Card className="min-w-0 self-start p-2">
           {inWindow.length ? (
             <ul>
               {inWindow.map(({ row, within }) => {
@@ -154,7 +154,7 @@ export function RecentWork() {
             <p className="px-3 py-6 text-center text-[13.5px] text-ink-3">Nothing in the last {days} days.</p>
           )}
         </Card>
-        <Card className="p-2">
+        <Card className="min-w-0 self-start p-2">
           <div className="px-3 pb-1 pt-2 text-[12px] font-medium text-ink-3">Last {last.length} worked on</div>
           <ol>
             {last.map((row, i) => (
