@@ -2686,7 +2686,8 @@ class FolderStore(Store):
                 with contextlib.suppress(OSError):
                     changed = os.lstat(path).st_mtime
                     if changed <= now + 60:  # a time to come is another machine's clock, kept by the rename: not a change here
-                        newest = max(newest, changed)
+                        # a little ahead is as new as now: a file system's clock (Windows') can be a moment past time.time()
+                        newest = max(newest, min(changed, now))
         if now - newest >= TRASH_BUSY_SECONDS:
             return  # cut short a while ago: what is in its folder is what moved
         where = f" on {run.host}" if run.host else ""
