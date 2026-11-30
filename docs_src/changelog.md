@@ -7,7 +7,47 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-What a review found before 0.6.0 was published, and fixed. Three of these could lose a file or a snapshot; they are first.
+## [0.6.0] - 2026-11-29
+
+### Read this first: upgrading from 0.5
+
+A 0.5.2 was prepared on 2026-11-04 and never published; what it held is at the end of this release's entries, under "Earlier in this release". Two names from it that a script or code may hold are gone: `CatalogNotConfiguredError` (a catalog is now made by the first command that needs one) and `chartbook trust --members` (`chartbook trust FOLDER` trusts a folder and every pipeline under it).
+
+**A store of 0.5 is read as it is, and no snapshot is made in it.** This version lays a store out anew (below, "the store"), and a store it makes is one ChartBook 0.5 does not read: 0.5 says its layout is a later one, and writes nothing. A store that 0.5 made is read by this version as it stands: `chartbook pin`, `pin --update`, every read, the catalog, `store ls` and `store verify` work in it, the notes of lockfiles are written where 0.5 keeps them, and 0.5's `store gc` keeps what a lockfile of this version reads (on the machine that has that lockfile it stops, says it cannot read it, and removes nothing). What this version does not do there is make a snapshot or remove anything: `chartbook snapshot`, `chartbook run --snapshot` and `chartbook store gc` stop, say so, and name `chartbook store migrate`. A plain `chartbook run` builds there as it does anywhere: a run makes no snapshot in any store, and ends with `commit, then chartbook snapshot`, which is the command such a store refuses. To make snapshots in it again, move it with `chartbook store migrate`: upgrade ChartBook on every machine that uses the store first, since an earlier one will not read it afterwards; run the command on one machine, with nothing else using the store; and, in a synced folder, let the sync finish before another machine uses it. `chartbook store migrate --dry-run` says what would happen and moves nothing.
+
+**A store that 0.5's `store verify` called OK may fail this version's, before it is moved.** ChartBook 0.5 found a file by its hash anywhere in its pipeline's folder, and this version asks each snapshot for its own files. `chartbook store migrate` takes such a file from where another snapshot of the pipeline keeps the same bytes, and says how many it took.
+
+**On a synced folder the move takes longer.** Measured on Google Drive for desktop on Windows, it took 40 to 55 ms a file, against 3 ms on a local disk: minutes for a store of a few thousand files, and up to an hour for one of 50,000 to 75,000. If it stops, type the command again, and it goes on where it stopped.
+
+**Where the move would copy much, remove old snapshots first, with ChartBook 0.5.** `chartbook store migrate --dry-run` says what the store takes now and what it will take: older snapshots that share files with each other that the newest lacks are each given their own copy, and in a synced folder every copied byte is uploaded again. A snapshot that is removed first is not copied, and this version removes nothing from a store of 0.5. So that is done with `chartbook store gc` of ChartBook 0.5, from an environment that still has it (`uvx --from 'chartbook==0.5.1' chartbook store gc --dry-run`), on a machine whose lockfiles this version has not written again yet (0.5 stops at a lockfile it cannot read, and removes nothing); and then the store is moved.
+
+**A lockfile is written again once, and 0.5 cannot read what this version writes.** The first `chartbook pin`, `pin --update` or `run` after you upgrade writes `chartbook.lock` in its new version, without its charts and notebooks, and says so. No pin moves. ChartBook 0.5, given that lockfile, says only `its schema is 'chartbook/lock/v2', and this version of ChartBook reads 'chartbook/lock/v1'`. So where your `chartbook.toml` says which ChartBook it needs, `chartbook pin` and `chartbook pin --update` raise that line, and 0.5 then says what to install, with the command:
+
+```text
+$ chartbook pin
+ftsfr/fed_yield_curve: 1 already pinned
+chartbook.lock was in an earlier form, which pinned every asset. It is written again without its 1 chart and 2 notebooks: they are not pinned, and are read from the snapshot the lockfile names, or from your own build of that commit where the store does not have that snapshot.
+1 dataframe is pinned by its file alone: its snapshot is from before ChartBook 0.6.0, which recorded no rows, and no rebuild meets such a pin. To pin its rows: `chartbook snapshot` again in its pipeline, with this version, then `chartbook pin --update` here. Nothing has to be built again: where a table's rows can be recorded, the same commit and the same files make a new snapshot, once.
+chartbook.toml: requires_chartbook is now ">=0.6.0" (it was ">=0.5.0"). chartbook.lock is of a version that began with ChartBook 0.6.0, and an earlier one cannot read it: with this line it is told to upgrade, and how. Commit the manifest with the lockfile.
+Wrote chartbook.lock.
+```
+
+**A pin made under 0.5 is met by the same file only,** since its snapshot recorded no rows. A team that shares a store reads the same files as before and needs no more than the upgrade. For pins that a build of someone's own can meet (the reason for this release), the other pipeline is snapshotted again, which takes no new build.
+
+**`chartbook run` is stricter.** It fails when its build did not write something `chartbook.toml` declares (below, "`chartbook run` builds, and looks for what it was to make"). A manifest that declares an output its build does not make yet will stop the run: take the entry out, or make it.
+
+**`chartbook snapshot` is held against a build.** It stops where what is committed, or what is on disk, is not what the last `chartbook run` here built from and left (below, "a snapshot is held against what `chartbook run` built"). A `dodo.py`, a Makefile or a CI file that built some other way and then ran `chartbook snapshot` stops there: build with `chartbook run`, or have it run `chartbook snapshot --as-is`.
+
+In order:
+
+1. Upgrade: `pip install -U chartbook`, or `uv add "chartbook>=0.6.0"` in a uv project, where everyone else then gets it at their next `uv sync`.
+2. Once every machine that uses a store has upgraded, move the store: `chartbook store migrate` (above). Where your catalog names several stores, one is moved at a time, by its name: `chartbook store migrate --store NAME`; typed bare there, the command moves nothing and lists the stores that have something to move, with the command for each. Until a store is moved, step 3 stops there and names the command for it.
+3. In each pipeline that others pin: `chartbook run`, and then `chartbook snapshot`. The same commit and the same files make one new snapshot, which records each dataframe's rows, and the command says that is why it was made. The run comes first because a snapshot is now held against what `chartbook run` built (below): with nothing to rebuild it takes a moment. Or `chartbook snapshot --as-is`, which takes the files as they are.
+4. In each pipeline that pins them: `chartbook pin --update`, which says `already pinned`, since no file changed, and then what did: `1 dataframe has its rows pinned now, as well as its file: a build of someone's own that holds the same rows meets the pin.` Commit `chartbook.lock` and `chartbook.toml` together.
+5. A script that ran `chartbook pin --frozen` runs `chartbook pin --check` (below), and one that ran `chartbook update` runs `chartbook pin --update`.
+6. A CI file, a `dodo.py` or a Makefile that ran `chartbook check` runs `chartbook run --check`, without `--skip-outputs` (below).
+
+A dataframe whose file has the column pandas makes of an index with no name is told of at step 3, and is worth mending there (`to_parquet(index=False)`): with it, no later build has the pinned rows.
 
 ### Added — `chartbook store gc` keeps what it removes in the store's trash for 30 days, and `--undo` puts it back
 
@@ -96,48 +136,6 @@ Stopped part way (Ctrl-C, a kill), it left a cut-off file, or some of a folder's
 ### Added — a third site tool: `[project] writer = "react"`
 
 A pipeline's or a catalog's site can be laid out for a React app that comes with ChartBook (the **shell**), in place of Sphinx: `writer = "react"` in `[project]`. No site tool runs and nothing more is installed: the shell was compiled when ChartBook was released and is copied beside the site's data (`site.js`, and a file per chart and per notebook), and its pages are drawn in the reader's browser. The site is still a folder of files that opens from disk or from any web server. Its charts are the pipeline's own Plotly figures drawn again in the site's type and colours, with ranges of 1, 5 and 10 years; a dataframe's page shows its newest rows, where each of its columns has values, and how to read it; notebooks and write-ups are MyST, with math, numbered equations and their references, admonitions and the cell tags myst-nb honours; there is a page of lineage from each source to every chart and model, a search, and a dark theme. Sphinx stays the default. `--incremental` and `catalog build --watch` are refused for it, as for MkDocs. A wheel or sdist built from a checkout compiles the shell with Node (`npm`), which `hatch_build.py` runs; without npm the package is built without it, with a warning, and a wheel built from the sdist needs no Node ({design}`react-writer`).
-
-## [0.6.0] - 2026-11-28
-
-### Read this first: upgrading from 0.5
-
-A 0.5.2 was prepared on 2026-11-04 and never published; what it held is at the end of this release's entries, under "Earlier in this release". Two names from it that a script or code may hold are gone: `CatalogNotConfiguredError` (a catalog is now made by the first command that needs one) and `chartbook trust --members` (`chartbook trust FOLDER` trusts a folder and every pipeline under it).
-
-**A store of 0.5 is read as it is, and no snapshot is made in it.** This version lays a store out anew (below, "the store"), and a store it makes is one ChartBook 0.5 does not read: 0.5 says its layout is a later one, and writes nothing. A store that 0.5 made is read by this version as it stands: `chartbook pin`, `pin --update`, every read, the catalog, `store ls` and `store verify` work in it, the notes of lockfiles are written where 0.5 keeps them, and 0.5's `store gc` keeps what a lockfile of this version reads (on the machine that has that lockfile it stops, says it cannot read it, and removes nothing). What this version does not do there is make a snapshot or remove anything: `chartbook snapshot`, `chartbook run --snapshot` and `chartbook store gc` stop, say so, and name `chartbook store migrate`. A plain `chartbook run` builds there as it does anywhere: a run makes no snapshot in any store, and ends with `commit, then chartbook snapshot`, which is the command such a store refuses. To make snapshots in it again, move it with `chartbook store migrate`: upgrade ChartBook on every machine that uses the store first, since an earlier one will not read it afterwards; run the command on one machine, with nothing else using the store; and, in a synced folder, let the sync finish before another machine uses it. `chartbook store migrate --dry-run` says what would happen and moves nothing.
-
-**A store that 0.5's `store verify` called OK may fail this version's, before it is moved.** ChartBook 0.5 found a file by its hash anywhere in its pipeline's folder, and this version asks each snapshot for its own files. `chartbook store migrate` takes such a file from where another snapshot of the pipeline keeps the same bytes, and says how many it took.
-
-**On a synced folder the move takes longer.** Measured on Google Drive for desktop on Windows, it took 40 to 55 ms a file, against 3 ms on a local disk: minutes for a store of a few thousand files, and up to an hour for one of 50,000 to 75,000. If it stops, type the command again, and it goes on where it stopped.
-
-**Where the move would copy much, remove old snapshots first, with ChartBook 0.5.** `chartbook store migrate --dry-run` says what the store takes now and what it will take: older snapshots that share files with each other that the newest lacks are each given their own copy, and in a synced folder every copied byte is uploaded again. A snapshot that is removed first is not copied, and this version removes nothing from a store of 0.5. So that is done with `chartbook store gc` of ChartBook 0.5, from an environment that still has it (`uvx --from 'chartbook==0.5.1' chartbook store gc --dry-run`), on a machine whose lockfiles this version has not written again yet (0.5 stops at a lockfile it cannot read, and removes nothing); and then the store is moved.
-
-**A lockfile is written again once, and 0.5 cannot read what this version writes.** The first `chartbook pin`, `pin --update` or `run` after you upgrade writes `chartbook.lock` in its new version, without its charts and notebooks, and says so. No pin moves. ChartBook 0.5, given that lockfile, says only `its schema is 'chartbook/lock/v2', and this version of ChartBook reads 'chartbook/lock/v1'`. So where your `chartbook.toml` says which ChartBook it needs, `chartbook pin` and `chartbook pin --update` raise that line, and 0.5 then says what to install, with the command:
-
-```text
-$ chartbook pin
-ftsfr/fed_yield_curve: 1 already pinned
-chartbook.lock was in an earlier form, which pinned every asset. It is written again without its 1 chart and 2 notebooks: they are not pinned, and are read from the snapshot the lockfile names, or from your own build of that commit where the store does not have that snapshot.
-1 dataframe is pinned by its file alone: its snapshot is from before ChartBook 0.6.0, which recorded no rows, and no rebuild meets such a pin. To pin its rows: `chartbook snapshot` again in its pipeline, with this version, then `chartbook pin --update` here. Nothing has to be built again: where a table's rows can be recorded, the same commit and the same files make a new snapshot, once.
-chartbook.toml: requires_chartbook is now ">=0.6.0" (it was ">=0.5.0"). chartbook.lock is of a version that began with ChartBook 0.6.0, and an earlier one cannot read it: with this line it is told to upgrade, and how. Commit the manifest with the lockfile.
-Wrote chartbook.lock.
-```
-
-**A pin made under 0.5 is met by the same file only,** since its snapshot recorded no rows. A team that shares a store reads the same files as before and needs no more than the upgrade. For pins that a build of someone's own can meet (the reason for this release), the other pipeline is snapshotted again, which takes no new build.
-
-**`chartbook run` is stricter.** It fails when its build did not write something `chartbook.toml` declares (below, "`chartbook run` builds, and looks for what it was to make"). A manifest that declares an output its build does not make yet will stop the run: take the entry out, or make it.
-
-**`chartbook snapshot` is held against a build.** It stops where what is committed, or what is on disk, is not what the last `chartbook run` here built from and left (below, "a snapshot is held against what `chartbook run` built"). A `dodo.py`, a Makefile or a CI file that built some other way and then ran `chartbook snapshot` stops there: build with `chartbook run`, or have it run `chartbook snapshot --as-is`.
-
-In order:
-
-1. Upgrade: `pip install -U chartbook`, or `uv add "chartbook>=0.6.0"` in a uv project, where everyone else then gets it at their next `uv sync`.
-2. Once every machine that uses a store has upgraded, move the store: `chartbook store migrate` (above). Where your catalog names several stores, one is moved at a time, by its name: `chartbook store migrate --store NAME`; typed bare there, the command moves nothing and lists the stores that have something to move, with the command for each. Until a store is moved, step 3 stops there and names the command for it.
-3. In each pipeline that others pin: `chartbook run`, and then `chartbook snapshot`. The same commit and the same files make one new snapshot, which records each dataframe's rows, and the command says that is why it was made. The run comes first because a snapshot is now held against what `chartbook run` built (below): with nothing to rebuild it takes a moment. Or `chartbook snapshot --as-is`, which takes the files as they are.
-4. In each pipeline that pins them: `chartbook pin --update`, which says `already pinned`, since no file changed, and then what did: `1 dataframe has its rows pinned now, as well as its file: a build of someone's own that holds the same rows meets the pin.` Commit `chartbook.lock` and `chartbook.toml` together.
-5. A script that ran `chartbook pin --frozen` runs `chartbook pin --check` (below), and one that ran `chartbook update` runs `chartbook pin --update`.
-6. A CI file, a `dodo.py` or a Makefile that ran `chartbook check` runs `chartbook run --check`, without `--skip-outputs` (below).
-
-A dataframe whose file has the column pandas makes of an index with no name is told of at step 3, and is worth mending there (`to_parquet(index=False)`): with it, no later build has the pinned rows.
 
 ### Withdrawn for now — a store in a bucket (breaking)
 
