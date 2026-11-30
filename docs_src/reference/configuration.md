@@ -774,6 +774,23 @@ df = data.load(pipeline="yield_curve", dataframe="repo_public")
 
 An explicit `catalog_path` argument always takes priority over the global setting. See the {doc}`cli` reference for details.
 
+**Recently worked on.** A catalog built with `writer = "react"` opens with the pipelines that had commits in the last few days, and the last ten worked on, each a link to its page. The browser counts the days when the page opens, and offers 7, 30 and 90. A catalog is built from the store, which knows only when each snapshot was made; where it can, the build also reads each pipeline's git history, in this order:
+
+1. a folder of the pipeline's repository on this machine: one you have trusted (`chartbook trust`), matched by its first commit or its remote, read on every branch at the pipeline's place in the repository, unpushed work included;
+2. with `recent = "remote"`, the repository's remote, as the newest snapshot recorded it, fetched into the git cache (`~/.chartbook/git`, over the network);
+3. the snapshots in the store.
+
+Three settings of this machine choose, never of the catalog:
+
+```toml
+[catalog]
+recent = "local"      # "local" (the default), "remote" (local, then the remote), or "snapshots"
+recent_days = 7       # the window the page opens with, 1 to 90
+recent_count = 10     # how many pipelines "last worked on" lists, 1 to 100
+```
+
+The page shows each commit's date and first line. A catalog you publish therefore shows them too, unpushed branches included; `recent = "snapshots"` shows only what the store already does.
+
 The same file says where the store is, if it is not at `~/.chartbook/store/`:
 
 ```toml

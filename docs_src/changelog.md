@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — a catalog shows what was worked on lately
+
+A React catalog (`writer = "react"`) opens with **Recently worked on**: the pipelines with commits in the last 7, 30 or 90 days, each with its count, its newest commit's first line and a bar of each day's work, and the last ten worked on. Each name opens the pipeline's page. The commits are read from the pipeline's folder on the machine that builds the catalog (a folder you have trusted, matched to the snapshot's repository), or, with `[catalog] recent = "remote"`, from its remote; failing both, the row says the snapshots instead. `[catalog] recent_days` and `recent_count` set the window and the list; all three are this machine's settings ({doc}`reference/configuration`).
+
 ## [0.6.0] - 2026-11-29
 
 ### Read this first: upgrading from 0.5

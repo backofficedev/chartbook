@@ -379,8 +379,12 @@ class GitCache:
                 _remove_staging(staging)
         return final
 
-    def _git(self, *arguments: str, url: Optional[str] = None, env=None) -> str:
-        """Run git, and return what it printed. Never shows a URL's credentials."""
+    def _git(self, *arguments: str, url: Optional[str] = None, env=None, timeout: Optional[float] = None) -> str:
+        """Run git, and return what it printed. Never shows a URL's credentials.
+
+        With a *timeout*, git that has not finished by then is stopped (a
+        :class:`GitError`), and no credential helper may wait for a person.
+        """
 
         def shown(text: str) -> str:
             if url:
@@ -407,11 +411,17 @@ class GitCache:
             **(env or {}),
         }
         environment.setdefault("GIT_SSH_COMMAND", "ssh -o BatchMode=yes")
+        unattended = ["-c", "credential.interactive=never"] if timeout is not None else []
+        if timeout is not None:
+            environment["GCM_INTERACTIVE"] = "never"
         try:
             result = subprocess.run(
-                [*GIT, "-c", f"core.attributesFile={self.root / NO_ATTRIBUTES}", *arguments],
+                [*GIT, "-c", f"core.attributesFile={self.root / NO_ATTRIBUTES}", *unattended, *arguments],
                 capture_output=True, text=True, env=environment, encoding="utf-8", errors="replace",
+                timeout=timeout,
             )
+        except subprocess.TimeoutExpired:
+            raise GitError(f"git {shown(arguments[0])} did not finish in {timeout:g} seconds") from None
         except FileNotFoundError:
             raise GitError(
                 "git is not installed, or is not on the PATH. A git dependency "
@@ -422,13 +432,14 @@ class GitCache:
             raise GitError(message or f"git {shown(arguments[0])} failed")
         return result.stdout
 
-    def fetch(self, url: str) -> Path:
+    def fetch(self, url: str, timeout: Optional[float] = None) -> Path:
         """Bring the clone of a repository up to date. This uses the network.
 
         The first time, the clone is made. Every branch and tag is fetched,
         and the repository's default branch is noted.
 
         :param url: The repository, as ``[dependencies]`` writes it.
+        :param timeout: Seconds each git command may take; none by default.
         :returns: The bare clone's directory.
         :raises GitError: If the repository cannot be reached.
         :raises ValueError: If the URL is one git could misread.
@@ -439,7 +450,7 @@ class GitCache:
             repo.parent.mkdir(parents=True, exist_ok=True)
             staging = repo.with_name(_staging_name())
             try:
-                self._git("init", "--quiet", "--bare", str(staging))
+                self._git("init", "--quiet", "--bare", str(staging), timeout=timeout)
             except BaseException:
                 _remove_staging(staging)
                 raise
@@ -470,6 +481,7 @@ class GitCache:
             "+refs/tags/*:refs/tags/*",
             f"+HEAD:{DEFAULT_REF}",
             url=url,
+            timeout=timeout,
         )
         return repo
 

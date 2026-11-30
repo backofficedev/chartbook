@@ -915,6 +915,8 @@ def _generate_docs_react(
         # In a catalog, each snapshot's own site first: a chart from the store is read from there
         _add_versions(manifest, built, html_dir, rendered)
         writer = react.ReactWriter(built, theme=pipeline_theme, size_threshold=size_threshold)
+        if pipeline_theme == "catalog":
+            writer.recent = _recent_work(manifest, built)
         writer.write(html_dir, site_name=manifest["project"].get("name", ""))
         _install_site(html_dir, output_dir, should_remove_existing)
         _write_index(manifest, _docs_dir, output_dir, skip_pipelines, built=built, cache=cache)
@@ -923,6 +925,28 @@ def _generate_docs_react(
             remove_own(_docs_dir, keep=KEPT_IN_A_TREE)
         else:
             print(f"Keeping temporary build directory: {_docs_dir.resolve()}")
+
+
+def _recent_work(manifest: dict, built: dict) -> dict:
+    """What a catalog's front page says was worked on lately (:mod:`chartbook.recent`), as this machine's settings ask."""
+    import click
+
+    from chartbook import recent
+    from chartbook.store import default_store
+
+    try:
+        chosen = recent.settings()
+    except ValueError as error:
+        click.echo(click.style("Error: ", fg="red", bold=True) + str(error), err=True)
+        raise SystemExit(1)
+    store = manifest.get("stores")
+    store = store if store is not None else default_store()
+    return {
+        "days": chosen["days"],
+        "count": chosen["count"],
+        "source": chosen["source"],
+        "pipelines": recent.recent_work(built.get("records", []), store, chosen["source"]),
+    }
 
 
 def _warn_about_sphinx_syntax_in_site_pages(built: dict, pages_dir: Path) -> None:
