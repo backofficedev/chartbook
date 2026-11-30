@@ -1,5 +1,30 @@
 import type { Rec } from "../data";
 
+/** How small a card draws a chart: its file is laid out at 1/SCALE the card's size, then shrunk to fit. */
+const SCALE = 0.3;
+
+/**
+ * A chart card's picture: the chart's own file, as the pipeline made it, shrunk into the card.
+ * Sandboxed as on its page (scripts, no same origin); loaded when the card nears the screen;
+ * it takes no clicks, so the card stays one link. Without a file, the writer's line picture.
+ */
+export function ChartPreview({ r, height = 120 }: { r: Rec; height?: number }) {
+  if (!r.file) return <Thumb r={r} height={height} />;
+  return (
+    <div className="relative overflow-hidden rounded-t-md bg-white" style={{ height }} aria-hidden>
+      <iframe
+        src={r.file}
+        title=""
+        tabIndex={-1}
+        loading="lazy"
+        sandbox="allow-scripts"
+        className="pointer-events-none absolute left-0 top-0 origin-top-left border-0"
+        style={{ width: `${100 / SCALE}%`, height: height / SCALE, transform: `scale(${SCALE})` }}
+      />
+    </div>
+  );
+}
+
 /** A chart's card picture: its first few lines, downsampled by the writer, drawn in the site's own hues. */
 export function Thumb({ r, height = 120 }: { r: Rec; height?: number }) {
   const lines: { pts: [number, number][]; bar?: boolean; mode?: string }[] = r.thumb ?? [];

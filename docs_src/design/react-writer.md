@@ -58,7 +58,7 @@ records made plain by `_from_the_store`) and the assistant file, whose links bec
 |---|---|
 | Write-ups, a README, the pipeline's own site pages | the files the records name (`docs.path`, `site_pages`) |
 | A dataframe's newest rows, where each column has values, a trend per column | its parquet file, under `size_threshold` |
-| A chart | its file as made, in a sandboxed frame; the figure in its Plotly HTML (`Plotly.newPlot`) is read for the previews on cards |
+| A chart | its file as made, in a sandboxed frame, on its page and shrunk on its card; the figure in its Plotly HTML (`Plotly.newPlot`) is read only for a chart whose file is missing |
 | A notebook | its `.ipynb`: MyST in markdown cells, every output by its best representation, myst-nb's cell tags |
 | A catalog's record from the store | its `stored` record and `write_up`; a chart from its version's site under `versions/`, which the build copies in first |
 
@@ -88,8 +88,9 @@ A catalog shows what anyone who can write to a store wrote. The rules the Sphinx
   and on a site laid out from a store (`untrusted_source()`) every HTML output is.
 - A chart's page shows the chart's own file, as the pipeline made it, in a sandboxed frame
   (`allow-scripts`, no same origin), as the Sphinx catalog shows it; a chart from the store is never
-  opened as a page of the site. Its figure's data, read by this site's Plotly, draws only the small
-  previews on cards, and a chart page whose file is missing.
+  opened as a page of the site. A chart's card shows the same file, shrunk, in the same frame (loaded
+  as it nears the screen). Its figure's data, read by this site's Plotly, draws only a chart whose
+  file is missing.
 - Every field of a record is held to the type its page reads (`_typed`): a number where a page reads
   text, or a map where it reads a list, is left out rather than stopping the page or the site's search.
 - A chart or a notebook that cannot be read is shown without its figure or cells; it never stops the build.

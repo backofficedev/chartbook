@@ -3,6 +3,7 @@ import { useMemo, useState } from "react";
 import { charts, dataframes, fileAssets, fmtBytes, fmtDate, fmtInt, models, notebooks, pipelineColor, pipelineOf, pipelines, site } from "../data";
 import { ChartCard, Lineage } from "../components/parts";
 import { Badge, Card, cx, Empty, PageHeader, RecLink } from "../components/ui";
+import { PipelineGrid } from "./Home";
 
 function Chip({ on, onClick, children, dot }: { on: boolean; onClick: () => void; children: React.ReactNode; dot?: string }) {
   return (
@@ -219,6 +220,15 @@ export function FilesPage() {
           </RecLink>
         ))}
       </Card>
+    </>
+  );
+}
+
+export function PipelinesPage() {
+  return (
+    <>
+      <PageHeader title="Pipelines" description={`${pipelines.length} pipelines, each with the charts, data and models it makes.`} />
+      <PipelineGrid />
     </>
   );
 }

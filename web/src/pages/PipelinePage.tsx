@@ -33,7 +33,7 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
   const a = assetsOf(p);
   const of = (k: string) => a.filter((r) => r.kind === k);
   // the newest snapshot whose own site the catalog built: its notebooks, write-ups and the pipeline's pages
-  const fullSite = p.snapshots?.find((s: any) => s.href)?.href as string | undefined;
+  const fullSite = p.snapshots?.[0]?.href as string | undefined; // only the newest: an older one would be a different version
   const charts = of("Chart");
   const data = of("Dataframe");
   const models = of("Model");

@@ -1,6 +1,6 @@
-import { AlertTriangle, ArrowRight, CheckCircle2, Database, ExternalLink } from "lucide-react";
+import { AlertTriangle, ArrowRight, BookOpen, CheckCircle2, Database, ExternalLink } from "lucide-react";
 import { useState } from "react";
-import { ago, assetsOf, byId, fmtBytes, fmtDate, fmtDateTime, fmtInt, pipelineOf, recordAt, shortHash, usedBy, type Kind, type Rec } from "../data";
+import { ago, assetsOf, byId, fmtBytes, fmtDate, fmtDateTime, fmtInt, pipelineColor, pipelineOf, recordAt, shortHash, usedBy, type Kind, type Rec } from "../data";
 import { Markdown } from "../components/Myst";
 import { ChartCard, Coverage, Lineage, Snapshots } from "../components/parts";
 import { Plot } from "../components/Plot";
@@ -23,13 +23,61 @@ export function AssetCrumbs({ r }: { r: Rec }) {
   const p = pipelineOf(r);
   const [label, to] = KIND_LIST[r.kind];
   return (
-    <Crumbs
-      items={[
-        { label, to },
-        ...(p ? [{ label: p.name, to: "/p/$pipe", params: { pipe: p.key } }] : []),
-        { label: r.name },
-      ]}
-    />
+    <>
+      <Crumbs
+        items={[
+          { label, to },
+          ...(p ? [{ label: p.name, to: "/p/$pipe", params: { pipe: p.key } }] : []),
+          { label: r.name },
+        ]}
+      />
+      {p && <FromPipeline p={p} r={r} />}
+    </>
+  );
+}
+
+const BUTTON =
+  "inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-[13px] font-medium text-ink shadow-card hover:border-line-strong";
+
+/** Which pipeline made this, and the way to it: its page here, and its newest snapshot's own site. */
+function FromPipeline({ p, r }: { p: Rec; r: Rec }) {
+  const fullSite = p.snapshots?.[0]?.href as string | undefined;
+  // a chart or a model is made from dataframes: each one a step between it and its pipeline
+  const madeFrom = r.kind === "Dataframe" ? [] : ((r.inputs ?? []).map((i) => byId.get(i)).filter(Boolean) as Rec[]);
+  return (
+    <div className="mb-8 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-line bg-surface-2/60 px-4 py-3">
+      <span className="size-2.5 shrink-0 rounded-full" style={{ background: pipelineColor(p.id) }} />
+      <span className="min-w-0 text-[13.5px] text-ink-2">
+        From the pipeline{" "}
+        <RecLink r={p} className="font-semibold text-ink underline decoration-line-strong underline-offset-2 hover:decoration-ink" />
+        <span className="ml-2 font-mono text-[12px] text-ink-3">{p.id}</span>
+        {madeFrom.length > 0 && (
+          <span className="mt-1 block">
+            Made from{" "}
+            {madeFrom.map((d, i) => (
+              <span key={d.id}>
+                {i > 0 && ", "}
+                <RecLink r={d} className="inline-flex items-center gap-1 font-medium text-ink underline decoration-line-strong underline-offset-2 hover:decoration-ink">
+                  <Database className="size-3.5 text-ink-3" strokeWidth={1.8} />
+                  {d.name}
+                </RecLink>
+                {d.pipeline !== p.id && pipelineOf(d) && <span className="text-ink-3"> (from {pipelineOf(d)!.name})</span>}
+              </span>
+            ))}
+          </span>
+        )}
+      </span>
+      <span className="ml-auto flex flex-wrap gap-2">
+        <RecLink r={p} className={BUTTON}>
+          Open pipeline <ArrowRight className="size-3.5" />
+        </RecLink>
+        {fullSite && (
+          <a href={fullSite} title="The newest snapshot's own site: its notebooks, write-ups and pages" className={BUTTON}>
+            <BookOpen className="size-3.5" /> Full site
+          </a>
+        )}
+      </span>
+    </div>
   );
 }
 

@@ -2,7 +2,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { ArrowUpRight, GitCommitHorizontal } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ago, byId, fmtDate, fmtDateTime, fmtInt, linkOf, pipelineColor, pipelineOf, records, type Rec, type Snapshot } from "../data";
-import { Thumb } from "./Thumb";
+import { ChartPreview } from "./Thumb";
 import { Badge, cx, RecLink } from "./ui";
 
 export function ChartCard({ r, showPipeline = true }: { r: Rec; showPipeline?: boolean }) {
@@ -12,8 +12,8 @@ export function ChartCard({ r, showPipeline = true }: { r: Rec; showPipeline?: b
       r={r}
       className="group flex flex-col overflow-hidden rounded-xl border border-line bg-surface shadow-card transition duration-200 hover:-translate-y-0.5 hover:border-line-strong hover:shadow-pop"
     >
-      <div className="border-b border-line bg-gradient-to-b from-surface to-surface-2/60 px-2 pt-4">
-        <Thumb r={r} height={128} />
+      <div className="border-b border-line bg-gradient-to-b from-surface to-surface-2/60 px-2 pt-2">
+        <ChartPreview r={r} height={136} />
       </div>
       <div className="flex flex-1 flex-col p-4">
         <div className="flex items-start justify-between gap-3">

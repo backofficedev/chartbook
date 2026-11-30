@@ -1,5 +1,5 @@
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
-import { BookOpen, Boxes, ChartLine, Cpu, Database, FolderOpen, Menu, Moon, Network, Search, Sun, X } from "lucide-react";
+import { BookOpen, Boxes, ChartLine, Cpu, Database, FolderOpen, Menu, Moon, Network, Search, Sun, Workflow, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ago, charts, dataframes, fileAssets, linkOf, models, newestSnapshot, notebooks, pipelineColor, pipelineOf, pipelines, records, site, siteName, type Rec } from "../data";
 import { setTheme, useTheme } from "../theme";
@@ -60,27 +60,10 @@ function Sidebar({ onSearch }: { onSearch: () => void }) {
         {models.length > 0 && <NavItem to="/models" icon={Cpu} label="Models" count={models.length} />}
         {notebooks.length > 0 && <NavItem to="/notebooks" icon={BookOpen} label="Notebooks" count={notebooks.length} />}
         {fileAssets.length > 0 && <NavItem to="/files" icon={FolderOpen} label="Files" count={fileAssets.length} />}
+        {catalog && <NavItem to="/pipelines" icon={Workflow} label="Pipelines" count={pipelines.length} />}
         <NavItem to="/lineage" icon={Network} label="Lineage" />
       </nav>
 
-      {catalog && (
-        <>
-          <div className="mb-1.5 mt-7 px-3.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-3">Pipelines</div>
-          <nav className="flex flex-col gap-0.5 px-1">
-            {pipelines.map((p) => (
-              <Link
-                key={p.id}
-                to="/p/$pipe"
-                params={{ pipe: p.key }}
-                className="flex items-center gap-2.5 rounded-lg px-2.5 py-[6px] text-[13.5px] text-ink-2 transition hover:bg-surface-2 hover:text-ink data-[status=active]:bg-surface-2 data-[status=active]:text-ink"
-              >
-                <span className="size-2 rounded-full" style={{ background: pipelineColor(p.id) }} />
-                <span className="truncate">{p.name}</span>
-              </Link>
-            ))}
-          </nav>
-        </>
-      )}
 
       <div className="mt-auto flex items-center justify-between gap-2 border-t border-line px-3 pt-4 text-[11.5px] text-ink-3">
         <div className="leading-snug">
@@ -224,7 +207,7 @@ export function Shell({ children }: { children?: ReactNode }) {
 
   return (
     <div className="min-h-screen">
-      <aside className="fixed inset-y-0 left-0 hidden w-[260px] border-r border-line bg-bg px-3 py-5 lg:block">
+      <aside className="fixed inset-y-0 left-0 hidden w-[260px] overflow-y-auto border-r border-line bg-bg px-3 py-5 scrollbar-thin lg:block">
         <Sidebar onSearch={() => setSearch(true)} />
       </aside>
 
