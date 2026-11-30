@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from "react";
 import type { Rec } from "../data";
 
 /** How small a card draws a chart: its file is laid out at 1/SCALE the card's size, then shrunk to fit. */
@@ -5,27 +6,38 @@ const SCALE = 0.3;
 
 /**
  * A chart card's picture: the chart's own file, as the pipeline made it, shrunk into the card.
- * Sandboxed as on its page (scripts, no same origin); loaded when the card nears the screen;
- * it takes no clicks, so the card stays one link. Without a file, the writer's line picture.
+ * Sandboxed as on its page (scripts, no same origin) and inert (no focus, no clicks: the card
+ * stays one link). The frame exists only while the card is on or near the screen, so a page of
+ * hundreds of charts runs only the few in view. A chart too large for its page, or without a
+ * file, is the writer's line picture.
  */
 export function ChartPreview({ r, height = 120 }: { r: Rec; height?: number }) {
-  if (!r.file) return <Thumb r={r} height={height} />;
+  const box = useRef<HTMLDivElement>(null);
+  const [near, setNear] = useState(false);
+  const framed = Boolean(r.file) && !r.too_large;
+  useEffect(() => {
+    if (!framed || !box.current) return;
+    const io = new IntersectionObserver(([e]) => setNear(e.isIntersecting), { rootMargin: "300px 0px" });
+    io.observe(box.current);
+    return () => io.disconnect();
+  }, [framed]);
+  if (!framed) return <Thumb r={r} height={height} />;
   return (
-    <div className="relative overflow-hidden rounded-t-md bg-white" style={{ height }} aria-hidden>
-      <iframe
-        src={r.file}
-        title=""
-        tabIndex={-1}
-        loading="lazy"
-        sandbox="allow-scripts"
-        className="pointer-events-none absolute left-0 top-0 origin-top-left border-0"
-        style={{ width: `${100 / SCALE}%`, height: height / SCALE, transform: `scale(${SCALE})` }}
-      />
+    <div ref={box} className="relative overflow-hidden rounded-t-md bg-white" style={{ height }} aria-hidden inert>
+      {near && (
+        <iframe
+          src={r.file}
+          title=""
+          tabIndex={-1}
+          sandbox="allow-scripts"
+          className="pointer-events-none absolute left-0 top-0 origin-top-left border-0"
+          style={{ width: `${100 / SCALE}%`, height: height / SCALE, transform: `scale(${SCALE})` }}
+        />
+      )}
     </div>
   );
 }
 
-/** A chart's card picture: its first few lines, downsampled by the writer, drawn in the site's own hues. */
 export function Thumb({ r, height = 120 }: { r: Rec; height?: number }) {
   const lines: { pts: [number, number][]; bar?: boolean; mode?: string }[] = r.thumb ?? [];
   const W = 320;

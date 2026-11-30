@@ -195,7 +195,9 @@ function graph(focus?: Rec, only?: string) {
   }
   if (only) {
     keep = new Set([...nodes.values()].filter((n) => n.rec?.pipeline === only).map((n) => n.id));
-    for (const [a, b] of edges) if (keep.has(a) || keep.has(b)) (keep.add(a), keep.add(b));
+    // one step out from the pipeline's own boxes, not on from what that step added (record order must not matter)
+    const own = new Set(keep);
+    for (const [a, b] of edges) if (own.has(a) || own.has(b)) (keep.add(a), keep.add(b));
   }
   const cols: Node[][] = [[], [], []];
   for (const n of nodes.values()) if (keep.has(n.id)) cols[n.col].push(n);
