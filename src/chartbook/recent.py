@@ -88,7 +88,11 @@ def _utc(text: object) -> Optional[str]:
 
 
 def git_log(where: list[str], subdirectory: str = "") -> Optional[list[dict]]:
-    """The commits on every branch that touch a part of a repository, newest first; None if git cannot say.
+    """The commits on every branch and worktree that touch a part of a repository, newest first; None if git cannot say.
+
+    Each commit is dated when it was written (its author date), not when it
+    was last rebased or cherry-picked: a branch of August rebased today is
+    August's work.
 
     :param where: What tells git the repository: ``["-C", folder]`` or ``["--git-dir=…"]``.
     :param subdirectory: The pipeline's folder within it, ``/`` between parts; empty for all of it.
@@ -96,9 +100,10 @@ def git_log(where: list[str], subdirectory: str = "") -> Optional[list[dict]]:
     from chartbook.identity import _git_environment
 
     command = [
-        # Branches, tags and remote branches: not --all, which would read a stash's message and git notes
-        "git", *where, "log", "--branches", "--tags", "--remotes", f"-n{MOST_COMMITS}",
-        f"--format=%H{_FIELD}%cI{_FIELD}%s{_RECORD}",
+        # Every ref and each worktree's HEAD (an agent's detached worktree among them), but not a stash's
+        # message or git notes
+        "git", *where, "log", "--exclude=refs/stash", "--exclude=refs/notes/*", "--all", f"-n{MOST_COMMITS}",
+        f"--format=%H{_FIELD}%aI{_FIELD}%s{_RECORD}",
     ]
     if subdirectory:
         command += ["--", f":(top,literal){subdirectory}"]

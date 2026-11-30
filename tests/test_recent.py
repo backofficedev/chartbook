@@ -229,6 +229,24 @@ class TestWhatTheReviewFound:
         subjects = [c["subject"] for c in recent.recent_work(_records(taken), store=None, now=NOW)["acme/rates"]["commits"]]
         assert not any("password" in s for s in subjects)
 
+    def test_a_detached_worktree_is_work_too(self, repo, monkeypatch):
+        """An agent's worktree made with --detach has its commits on no branch."""
+        _git(repo, "worktree", "add", "-q", "--detach", str(repo.parent / "agent-wt"))
+        _commit(repo.parent / "agent-wt", "rates/d.py", "rates: in a detached worktree", "2026-11-29T08:00:00Z")
+        taken = [_snapshot("acme/rates", _git(repo, "rev-parse", "HEAD"), "2026-11-27T10:00:00Z", "rates", first_commit=_first(repo))]
+        _with_store(monkeypatch, taken)
+        record_trust(repo, "run")
+        subjects = [c["subject"] for c in recent.recent_work(_records(taken), store=None, now=NOW)["acme/rates"]["commits"]]
+        assert subjects[0] == "rates: in a detached worktree"
+
+    def test_a_rebased_commit_keeps_the_date_it_was_written(self, repo):
+        _git(repo, "checkout", "-q", "-b", "old", "HEAD~2")
+        _commit(repo, "rates/e.py", "rates: written in August", "2026-08-15T00:00:00Z")
+        env_when = "2026-11-29T11:00:00Z"
+        _git(repo, "rebase", "-q", "main", when=env_when)  # the committer date is today
+        found = {c["subject"]: c["at"] for c in recent.git_log(["-C", str(repo)], "rates")}
+        assert found["rates: written in August"] == "2026-08-15T00:00:00Z"
+
     def test_a_folder_named_like_a_glob_is_that_folder(self, repo, monkeypatch):
         _commit(repo, "r[1]/a.py", "the bracketed one", "2026-11-28T12:00:00Z")
         _commit(repo, "r1/a.py", "what a glob would match", "2026-11-28T13:00:00Z")
