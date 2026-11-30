@@ -87,11 +87,11 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
       </PageHeader>
 
       <Card className="mb-3 p-4 sm:p-6">
-        {r.figure ? (
+        {r.file ? (
+          // the chart's own file, as the pipeline made it: its scripts apart from this page
+          <iframe src={r.file} title={r.name} sandbox="allow-scripts" className="h-[560px] w-full rounded-lg bg-white" />
+        ) : r.figure ? (
           <Plot chartKey={r.key} height={480} />
-        ) : r.file ? (
-          // not a Plotly figure: the chart's own file, its scripts apart from this page
-          <iframe src={r.file} title={r.name} sandbox="allow-scripts" className="h-[480px] w-full rounded-lg bg-white" />
         ) : (
           <Empty>{r.too_large ? "This chart is too large to show here." : "This chart's file was not found when the site was built."}</Empty>
         )}
@@ -99,7 +99,7 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
       <p className="mb-12 px-1 text-[12.5px] text-ink-3">
         {sources.length > 0 && <>Source: {sources.join(", ")}. </>}
         {r.units && <>Units: {r.units}. </>}
-        {r.figure ? "Drawn from the figure the pipeline made, in this site's type and colours." : ""}
+        {!r.file && r.figure ? "Drawn from the figure the pipeline made, in this site's type and colours." : ""}
         {r.file && !r.from_store && (
           // a chart from the store is never opened as a page of this site: it is shown only in the sandboxed frame
           <>

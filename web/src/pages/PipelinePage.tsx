@@ -32,6 +32,8 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
   if (!p) return <Empty>No pipeline is called “{pipe}”.</Empty>;
   const a = assetsOf(p);
   const of = (k: string) => a.filter((r) => r.kind === k);
+  // the newest snapshot whose own site the catalog built: its notebooks, write-ups and the pipeline's pages
+  const fullSite = p.snapshots?.find((s: any) => s.href)?.href as string | undefined;
   const charts = of("Chart");
   const data = of("Dataframe");
   const models = of("Model");
@@ -51,10 +53,19 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
         title={p.name}
         description={p.description !== p.name ? p.description : undefined}
         aside={
-          p.repo_url && (
-            <a href={p.repo_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-lg border border-line bg-surface px-3.5 py-2 text-[13.5px] font-medium text-ink shadow-card hover:border-line-strong">
-              <GitBranch className="size-4" /> Repository <ExternalLink className="size-3.5 text-ink-3" />
-            </a>
+          (p.repo_url || fullSite) && (
+            <div className="flex flex-wrap gap-2">
+              {fullSite && (
+                <a href={fullSite} title="The newest snapshot's own site: its notebooks, write-ups and pages" className="inline-flex items-center gap-2 rounded-lg border border-line bg-surface px-3.5 py-2 text-[13.5px] font-medium text-ink shadow-card hover:border-line-strong">
+                  <BookOpen className="size-4" /> Full site
+                </a>
+              )}
+              {p.repo_url && (
+                <a href={p.repo_url} target="_blank" rel="noreferrer" className="inline-flex items-center gap-2 rounded-lg border border-line bg-surface px-3.5 py-2 text-[13.5px] font-medium text-ink shadow-card hover:border-line-strong">
+                  <GitBranch className="size-4" /> Repository <ExternalLink className="size-3.5 text-ink-3" />
+                </a>
+              )}
+            </div>
           )
         }
       >

@@ -64,6 +64,11 @@ export function Snapshots({ snaps }: { snaps?: Snapshot[] }) {
               </span>
               {i === 0 && <Badge tone="accent">Newest</Badge>}
               {s.changed && <Badge tone="warn">Changed</Badge>}
+              {s.href && (
+                <a href={s.href} className="text-[12.5px] font-medium text-ink-2 underline decoration-line-strong underline-offset-2 hover:text-ink">
+                  Full site
+                </a>
+              )}
             </div>
             <div className="mt-0.5 text-[13px] text-ink-2">{changeWords(s)}</div>
             {(s.row_count != null || s.last) && (

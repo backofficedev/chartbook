@@ -592,6 +592,8 @@ class ReactWriter(SphinxWriter):
             if kind not in ("Pipeline", "Dataframe", "Chart", "Model", "Notebook", "File"):
                 continue
             view = self._view(record)
+            if kind == "Pipeline":
+                self._snapshot_sites(record, view, html_dir)
             text = self._write_up_text(record)
             if text:
                 view["docs_text"] = text
@@ -646,6 +648,20 @@ class ReactWriter(SphinxWriter):
                 view.update(describe_frame(path, record.get("date_col")))
         except Exception as error:  # an unreadable file: the page shows the glimpse the index has
             view["preview_error"] = f"{type(error).__name__}: {error}"[:300]
+
+    def _snapshot_sites(self, record: dict, view: dict, html_dir: Path) -> None:
+        """Each snapshot's own site, as a link, where the catalog built it (``versions/``): its notebooks and write-ups."""
+        from chartbook.versions import site_path
+
+        for entry in view.get("snapshots") or []:
+            if entry.get("rendered") is not True:
+                continue
+            try:
+                target = f"{site_path(record['id'], entry['name'])}/index.html"
+            except (ValueError, TypeError):  # a name no version's site can have
+                continue
+            if (html_dir / target).is_file():
+                entry["href"] = target
 
     def _chart_file(self, record: dict, html_dir: Path) -> Optional[Path]:
         """The chart's HTML: the file the index names, or, from the store, the copy in its newest version's site."""

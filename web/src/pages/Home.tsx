@@ -53,7 +53,7 @@ export function Home() {
         >
           Recently updated, across pipelines
         </SectionTitle>
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {recent.map((c) => (
             <ChartCard key={c.id} r={c} />
           ))}
@@ -87,7 +87,7 @@ export function Home() {
 
       <section>
         <SectionTitle>Pipelines</SectionTitle>
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {pipelines.map((p) => {
             const a = assetsOf(p);
             const count = (k: string) => a.filter((r) => r.kind === k).length;
@@ -98,13 +98,13 @@ export function Home() {
               [count("Notebook"), "notebook"],
             ].filter(([n]) => n) as [number, string][];
             return (
-              <RecLink key={p.id} r={p} className="group block h-full">
+              <RecLink key={p.id} r={p} className="group block h-full min-w-0">
                 <Card className="relative flex h-full flex-col overflow-hidden p-5 transition group-hover:border-line-strong">
                   <span className="absolute inset-y-0 left-0 w-[3px]" style={{ background: pipelineColor(p.id) }} />
                   <div className="flex items-start justify-between gap-4">
                     <div className="min-w-0">
-                      <h3 className="text-[16px] font-semibold tracking-tight text-ink">{p.name}</h3>
-                      <p className="mt-1 line-clamp-3 text-[13.5px] text-ink-3" title={p.description}>{p.description}</p>
+                      <h3 className="text-[16px] font-semibold tracking-tight text-ink [overflow-wrap:anywhere]">{p.name}</h3>
+                      <p className="mt-1 line-clamp-3 text-[13.5px] text-ink-3 [overflow-wrap:anywhere]" title={p.description}>{p.description}</p>
                     </div>
                     <ArrowRight className="mt-1 size-4 shrink-0 text-ink-3 transition group-hover:translate-x-0.5 group-hover:text-ink" />
                   </div>
