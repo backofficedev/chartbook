@@ -194,7 +194,7 @@ export function NotebooksPage() {
 export function LineagePage() {
   return (
     <>
-      <PageHeader title="Lineage" description="From each source to every chart and model it feeds. Hover a box to follow its path; a dashed line crosses from one pipeline to another." />
+      <PageHeader title="Lineage" description={site.mode === "catalog" ? "From each pipeline to the data it makes and every chart and model drawn from it. Click a box to open it; hover to follow its path; a dashed line crosses from one pipeline to another." : "From each source to every chart and model it feeds. Hover a box to follow its path; a dashed line crosses from one pipeline to another."} />
       <Card className="p-6">
         <Lineage />
       </Card>
