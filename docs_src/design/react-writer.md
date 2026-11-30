@@ -12,7 +12,7 @@ is listed at the end.
 A **writer** turns the index into a site ({design}`writer`). The Sphinx and MkDocs writers write
 Markdown pages and run a site tool over them. The React writer runs no site tool. Its pages are drawn
 in the reader's browser by a **shell**: a React app, compiled once when ChartBook is released, that
-ships in the wheel as plain files (`chartbook/web/`: `index.html`, a script, a stylesheet, fonts). The
+ships in the wheel as plain files (`chartbook/web/`: `index.html`, a script that also puts in the styles, fonts). The
 writer copies the shell and writes, beside it, the **data** its pages read:
 
 ```
@@ -68,7 +68,7 @@ Write-ups and notebook cells are MyST, as on the Sphinx sites, parsed and transf
 mystmd's own packages (`myst-parser`, `myst-transforms`, the packages Jupyter Book 2 is built from) and
 drawn by the shell's own components. Math is KaTeX; equations are numbered across a notebook's cells and
 `{eq}` references resolve; admonitions, definition lists, task lists, footnotes and tables are drawn.
-The MyST script (~320 KB) is loaded the first time a page needs it.
+The MyST script (about 1 MB) is loaded the first time a page needs it.
 
 Measured on a test notebook that uses each feature (`web/fixtures/kitchen_sink.ipynb`), against myst-nb
 under Sphinx with ChartBook's own MyST settings, the React page also shows four things the Sphinx page

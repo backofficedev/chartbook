@@ -1164,6 +1164,20 @@ def _run_docs_build(manifest_dir, incremental, watch, watch_interval, **build_kw
     from chartbook import incremental as incremental_builds
     from chartbook.manifest import load_manifest
 
+    # Said once, before the loop, which would otherwise take the refusal for a failed build and keep watching
+    try:
+        writer = load_manifest(base_dir=manifest_dir)["project"].get("writer", "sphinx")
+    except (ValueError, OSError, TypeError, KeyError, StoreError) as e:
+        report(e)
+        raise SystemExit(1)
+    if writer != "sphinx":
+        tool = {"mkdocs": "MkDocs", "react": "the React shell"}.get(writer, writer)
+        report(
+            f"--watch rebuilds with Sphinx; this site is built with {tool} ([project] writer = \"{writer}\"), "
+            "whole, each time. Run `chartbook docs build` without --watch."
+        )
+        raise SystemExit(1)
+
     def build_once():
         try:
             summary = generate_docs(incremental=True, **build_kwargs)
