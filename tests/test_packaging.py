@@ -468,7 +468,7 @@ def test_a_shell_built_without_a_file_it_needs_stops_the_build(hook, tmp_path, m
 def test_building_the_shell_without_npm_says_what_to_install(monkeypatch, tmp_path):
     module = _hook_module(monkeypatch)
     monkeypatch.setattr(module.shutil, "which", lambda name: None)
-    with pytest.raises(module.NpmMissing, match="with npm, which is not installed: .*Install Node 20 or later"):
+    with pytest.raises(module.NpmMissing, match="with npm, which is not installed: .*Install Node 24 or later"):
         module.build_shell(tmp_path, tmp_path / "out")
 
 

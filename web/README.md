@@ -5,7 +5,7 @@ shipped in the wheel as `chartbook/web/`. The Python writer (`src/chartbook/writ
 and writes the data its pages read. Why it is built this way, and what it does not do yet:
 `docs_src/design/react-writer.md`.
 
-Nobody who installs ChartBook needs anything here. You need Node 20 or later to change the shell, and
+Nobody who installs ChartBook needs anything here. You need Node 24 or later (npm 11, which wrote package-lock.json) to change the shell, and
 the release needs it to build ChartBook (`hatch_build.py` runs `npm ci` and `npm run build`).
 
 ## Build it

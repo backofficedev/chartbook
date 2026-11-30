@@ -139,7 +139,7 @@ def build_shell(root, out) -> None:
         raise NpmMissing(
             f"A wheel or an sdist built from a checkout carries the React shell, built from {Path(root) / SHELL_SOURCE} "
             f"with npm, which is not installed: this build of ChartBook is made without it, and cannot lay out a "
-            f"site with [project] writer = \"react\". Install Node 20 or later (it brings npm) and build again, "
+            f"site with [project] writer = \"react\". Install Node 24 or later (it brings npm 11, which wrote web/package-lock.json) and build again, "
             f"or install ChartBook from PyPI, whose wheel carries the shell."
         )
     environment = {**os.environ, "CB_SHELL_OUT": str(out)}
