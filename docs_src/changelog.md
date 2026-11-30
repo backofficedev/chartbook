@@ -25,6 +25,10 @@ Every fault below in which `store gc` removed a snapshot still pinned was a lock
 - **`--forget-note` on the note of a lockfile on this machine** keeps what that lockfile pins on every branch and tag, and lets go only of what the note kept beyond that; it removed the pinned snapshot.
 - **`--keep-days 0` keeps a snapshot made on a machine whose clock is ahead,** up to 7 days ahead, the only copy of a `keep = true` version among them; the tolerance had shrunk to ten minutes.
 
+### Fixed — a notebook's Plotly figures were missing from its page
+
+A notebook run outside Jupyter (`jupyter nbconvert --execute`, as a pipeline's `doit` runs it) with Plotly's default renderer saves each figure only as Plotly's JSON (`application/vnd.plotly.v1+json`), which neither myst-nb (Sphinx) nor mkdocs-jupyter (MkDocs) renders: the page left each figure out, and the build said so only as a warning in its log. The example `yield_curve` site's notebook 04 showed none of its three charts. The build now gives each such output an HTML form that draws it, with Plotly loaded once a page from its CDN at the version plotly.py bundles, in the copy of the notebook it renders; the pipeline's notebook is not changed. An output that has HTML already is left as it is.
+
 ### Fixed — `chartbook snapshot` in a build script
 
 - **A `chartbook snapshot` that a `dodo.py` or a Makefile runs inside `chartbook run`'s build is refused, with what to change:** take it out of the script and use `chartbook run --snapshot`, or make it `chartbook snapshot --as-is` there. It said "Build again: `chartbook run`", the command already running, on every run.

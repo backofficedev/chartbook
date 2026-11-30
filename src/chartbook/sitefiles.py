@@ -12,6 +12,7 @@ the index says what the site has.
 from __future__ import annotations
 
 import json
+import math
 import shutil
 import warnings
 from pathlib import Path
@@ -294,6 +295,110 @@ def ensure_notebook_titles(index: dict, docs_build_dir: Path, skip: Iterable[str
             file.write("\n")
 
 
+#: The MIME type Plotly saves a figure under in a notebook's output, when the renderer writes no HTML
+PLOTLY_MIME = "application/vnd.plotly.v1+json"
+
+
+def plotly_html(figure: dict, element_id: str) -> str:
+    """HTML that draws a Plotly figure saved as JSON: an element, and a script that loads Plotly once and draws.
+
+    Plotly is loaded from its CDN, at the version plotly.py bundles, as
+    Plotly's own HTML files load it, once a page. Where the page has an AMD
+    loader (the Sphinx themes load require.js), Plotly is asked of it, as
+    Plotly's own connected renderer does: plotly.js 2 (plotly.py 5) defines
+    itself as a module there, and a plain script would leave no
+    ``window.Plotly``. Animation frames are added as Plotly's ``to_html``
+    adds them. The figure is written into the script as JSON with every
+    ``<`` escaped, so no text in it (a trace's name, a title) can end the
+    script.
+    """
+    import plotly.offline
+
+    def as_script(value) -> str:
+        return json.dumps(value, ensure_ascii=False).replace("<", "\\u003c").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
+
+    layout = figure.get("layout") if isinstance(figure.get("layout"), dict) else {}
+    height = layout.get("height")
+    if not (isinstance(height, (int, float)) and not isinstance(height, bool) and math.isfinite(height) and 0 < height < 100_000):
+        height = 450
+    config = {"responsive": True, **(figure.get("config") if isinstance(figure.get("config"), dict) else {})}
+    frames = figure.get("frames") if isinstance(figure.get("frames"), list) else []
+    source = f"https://cdn.plot.ly/plotly-{plotly.offline.get_plotlyjs_version()}.min.js"
+    then = f".then(function () {{ return Plotly.addFrames({as_script(element_id)}, {as_script(frames)}); }})" if frames else ""
+    return (
+        f'<div id="{element_id}" class="plotly-graph-div" style="height:{int(height)}px; width:100%;"></div>\n'
+        "<script>(function () {\n"
+        "  window.PlotlyConfig = window.PlotlyConfig || {MathJaxConfig: 'local'};\n"
+        f"  var draw = function () {{ Plotly.newPlot({as_script(element_id)}, {as_script(figure.get('data') or [])}, "
+        f"{as_script(layout)}, {as_script(config)}){then}; }};\n"
+        "  if (window.Plotly) { draw(); return; }\n"
+        "  if (typeof define === 'function' && define.amd && typeof require === 'function') {\n"
+        f"    require([{as_script(source)}], function (Plotly) {{ window.Plotly = window.Plotly || Plotly; draw(); }});\n"
+        "    return;\n"
+        "  }\n"
+        "  var loading = document.querySelector('script[data-chartbook-plotly]');\n"
+        "  if (!loading) {\n"
+        "    loading = document.createElement('script');\n"
+        f"    loading.src = {as_script(source)};\n"
+        "    loading.setAttribute('data-chartbook-plotly', '');\n"
+        "    document.head.appendChild(loading);\n"
+        "  }\n"
+        "  loading.addEventListener('load', draw);\n"
+        "})();</script>\n"
+    )
+
+
+def draw_plotly_outputs(notebook: dict, name: str) -> int:
+    """Give each Plotly figure a notebook saved as JSON alone an HTML form that draws it; how many were given one.
+
+    myst-nb (Sphinx) and mkdocs-jupyter (MkDocs) render no
+    ``application/vnd.plotly.v1+json`` output, and leave it out of the page
+    without a word: a notebook run with Plotly's default renderer outside
+    Jupyter (``nbconvert --execute``, ``doit``) saves only that, and its
+    page showed none of its figures. An output that has HTML already is left
+    as it is. *name* makes each figure's element id its own on the page.
+    """
+    import hashlib
+
+    given = 0
+    cells = notebook.get("cells") if isinstance(notebook, dict) else None
+    for c, cell in enumerate(cells if isinstance(cells, list) else []):
+        outputs = cell.get("outputs") if isinstance(cell, dict) else None
+        for o, output in enumerate(outputs if isinstance(outputs, list) else []):
+            data = output.get("data") if isinstance(output, dict) else None
+            figure = data.get(PLOTLY_MIME) if isinstance(data, dict) else None
+            if "text/html" in (data or {}) or not (isinstance(figure, dict) and isinstance(figure.get("data", []), list)):
+                continue
+            element = "chartbook-plotly-" + hashlib.sha256(f"{name}:{c}:{o}".encode("utf-8")).hexdigest()[:12]
+            data["text/html"] = plotly_html(data[PLOTLY_MIME], element)
+            given += 1
+    return given
+
+
+def draw_notebook_figures(index: dict, docs_build_dir: Path, skip: Iterable[str] = ()) -> None:
+    """In each copied notebook, an HTML form for each Plotly figure saved as JSON alone (:func:`draw_plotly_outputs`).
+
+    The copy in the build tree is changed, never the pipeline's notebook.
+    """
+    root = Path(docs_build_dir)
+    skipped = set(skip)
+    for record in index.get("records", []):
+        if record.get("kind") != "Notebook" or record.get("pipeline") in skipped:
+            continue
+        location = record.get("location") or {}
+        if not location.get("path"):
+            continue
+        copied = root / "cb" / "notebooks" / _slug(record["pipeline"]) / Path(location["path"]).name
+        if not copied.exists():
+            continue
+        with open(copied, "r", encoding="utf-8") as file:
+            notebook = json.load(file)
+        if draw_plotly_outputs(notebook, record["id"]):
+            with open(copied, "w", encoding="utf-8", newline="\n") as file:
+                json.dump(notebook, file, indent=1, ensure_ascii=False)
+                file.write("\n")
+
+
 def copy_theme_files(docs_src_dir: Path, docs_build_dir: Path, charts: bool = True, templates: bool = True) -> None:
     """Copy the theme's own files to the root of the site tree, and its charts listing under ``cb/``.
 
@@ -479,6 +584,7 @@ def write_site(
     )
     write_not_built(built_index, docs_build_dir, skip=not_generated)
     ensure_notebook_titles(built_index, docs_build_dir, skip=not_generated)
+    draw_notebook_figures(built_index, docs_build_dir, skip=not_generated)
     own_pages = writer.own_page_paths()
     copy_theme_files(docs_src_dir, docs_build_dir, charts="cb/charts.md" not in own_pages, templates=writer.THEME_TEMPLATES_IN_SITE)
     if pipeline_theme == "pipeline":
