@@ -1,0 +1,63 @@
+import "./index.css";
+import { createHashHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
+import { StrictMode } from "react";
+import { createRoot } from "react-dom/client";
+import { Shell } from "./components/Shell";
+import { siteName } from "./data";
+import { ChartPage, DataPage, FilePage, ModelPage } from "./pages/AssetPages";
+import { NotebookPage } from "./pages/NotebookPage";
+import { Home } from "./pages/Home";
+import { ChartsPage, DataListPage, FilesPage, LineagePage, ModelsPage, NotebooksPage } from "./pages/Lists";
+import { PipelinePage } from "./pages/PipelinePage";
+
+document.title = siteName;
+
+// Code-based routes: the same tree a TanStack Start app would have, so moving to
+// server rendering later keeps every page and every link.
+const root = createRootRoute({ component: Shell, notFoundComponent: () => <p className="text-ink-3">Nothing is here.</p> });
+const r = (path: string, component: any) => createRoute({ getParentRoute: () => root, path, component });
+
+const pipeRoute = createRoute({
+  getParentRoute: () => root,
+  path: "/p/$pipe",
+  component: function Pipe() {
+    const { pipe } = pipeRoute.useParams();
+    return <PipelinePage pipe={pipe} />;
+  },
+});
+const asset = (seg: string, C: any) => {
+  const rt = createRoute({
+    getParentRoute: () => root,
+    path: `/p/$pipe/${seg}/$name`,
+    component: function Asset() {
+      const { pipe, name } = rt.useParams() as any;
+      return <C key={`${pipe}/${name}`} pipe={pipe} name={name} />;
+    },
+  });
+  return rt;
+};
+
+const tree = root.addChildren([
+  r("/", Home),
+  r("/charts", ChartsPage),
+  r("/data", DataListPage),
+  r("/models", ModelsPage),
+  r("/notebooks", NotebooksPage),
+  r("/files", FilesPage),
+  r("/lineage", LineagePage),
+  pipeRoute,
+  asset("chart", ChartPage),
+  asset("data", DataPage),
+  asset("model", ModelPage),
+  asset("notebook", NotebookPage),
+  asset("file", FilePage),
+]);
+
+// Hash history: every page works from a folder of files, opened with file://, with no server.
+const router = createRouter({ routeTree: tree, history: createHashHistory(), defaultPreload: "intent" });
+
+createRoot(document.getElementById("root")!).render(
+  <StrictMode>
+    <RouterProvider router={router} />
+  </StrictMode>,
+);

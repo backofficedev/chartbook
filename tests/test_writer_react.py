@@ -1,0 +1,284 @@
+"""The React writer: the same index, a prebuilt shell, and the data its pages read.
+
+The shell itself (``web/``, built by npm into ``chartbook/web``) is not
+needed here: every build below is given a stand-in shell of the files the
+writer requires, since what this file holds the writer to is the data it
+writes, read from the index and the files the index names. The real shell
+is built and shipped by ``hatch_build.py`` (``tests/test_packaging.py``).
+"""
+
+import json
+from pathlib import Path
+
+import numpy as np
+import plotly.graph_objects as go
+import polars as pl
+import pytest
+from click.testing import CliRunner
+
+from chartbook.cli import main
+from chartbook.writers import react, writer_class
+from chartbook.writers.react import ReactWriter, describe_frame, figure_from_html, notebook_cells, thumbnail
+from tests.test_writer_mkdocs import _set_writer
+
+
+@pytest.fixture
+def shell(tmp_path, monkeypatch):
+    """A stand-in for the built shell, where the writer looks for it."""
+    folder = tmp_path / "_shell"
+    for name in (*react.SHELL_FILES, "assets/app.js"):
+        (folder / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / name).write_text(f"/* {name} */\n", encoding="utf-8", newline="\n")
+    monkeypatch.setattr(react, "shell_path", lambda: folder)
+    return folder
+
+
+def _site(folder: Path) -> dict:
+    text = (folder / react.DATA_FILE).read_text(encoding="utf-8")
+    assert text.startswith("window.__CHARTBOOK__=") and text.endswith(";\n")
+    return json.loads(text[len("window.__CHARTBOOK__="):-2])
+
+
+def _loaded(path: Path):
+    """What a data file hands the shell: its key and its payload."""
+    text = path.read_text(encoding="utf-8")
+    assert text.startswith("window.__cb_load(") and text.endswith(");\n")
+    key, _, payload = text[len("window.__cb_load("):-3].partition(",")
+    return json.loads(key), json.loads(payload)
+
+
+def _plotly_html(path: Path) -> None:
+    """A chart as plotly.py writes one: NumPy arrays as typed arrays (``bdata``), dates as text."""
+    figure = go.Figure(go.Scatter(x=np.arange(200, dtype="float64"), y=np.sin(np.arange(200) / 10.0), name="sine"))
+    figure.add_trace(go.Scatter(x=["2024-01-01", "2024-06-01", "2025-01-01"], y=[1, 3, 2], name="dated"))
+    path.write_text(figure.to_html(include_plotlyjs="cdn", full_html=True), encoding="utf-8", newline="\n")
+
+
+class TestReadingFiles:
+    def test_a_plotly_figure_is_read_from_its_html_with_typed_arrays_decoded(self, tmp_path):
+        path = tmp_path / "c.html"
+        _plotly_html(path)
+        figure = figure_from_html(path.read_text(encoding="utf-8"))
+        assert [t["name"] for t in figure["data"]] == ["sine", "dated"]
+        assert isinstance(figure["layout"], dict)
+        lines = thumbnail(figure)
+        assert len(lines) == 2 and all(0 <= v <= 1 for line in lines for p in line["pts"] for v in p)
+        assert len(lines[0]["pts"]) <= 90  # 200 points, as bucket means
+
+    def test_html_that_is_not_a_plotly_figure_has_none(self):
+        assert figure_from_html("<html><body><svg></svg></body></html>") is None
+        assert figure_from_html("<script>Plotly.newPlot(</script>") is None
+
+    def test_a_dataframe_is_previewed_newest_first_with_where_each_column_has_values(self, tmp_path):
+        path = tmp_path / "d.parquet"
+        dates = pl.date_range(pl.date(2000, 1, 1), pl.date(2000, 1, 30), eager=True)
+        pl.DataFrame({"date": dates, "a": list(range(30)), "late": [None] * 15 + list(range(15))}).write_parquet(path)
+        shown = describe_frame(path, "date")
+        assert shown["preview"]["rows"][0][0].startswith("2000-01-30")  # newest first
+        assert [c["dtype"] for c in shown["preview"]["columns"]] == ["date", "i64", "i64"]
+        late = next(c for c in shown["coverage"]["columns"] if c["name"] == "late")
+        assert late["start"] == pytest.approx(15 / 29, abs=1e-3) and late["end"] == 1 and late["fill"] == 0.5
+        assert set(shown["sparks"]) == {"a", "late"}
+
+
+class TestNotebooks:
+    def _notebook(self):
+        cell = lambda source, tags=(), outputs=(): {  # noqa: E731
+            "cell_type": "code", "source": source, "metadata": {"tags": list(tags)}, "execution_count": 1, "outputs": list(outputs),
+        }
+        return {
+            "cells": [
+                {"cell_type": "markdown", "source": "# T\n\n![p](attachment:p.png)", "metadata": {}, "attachments": {"p.png": {"image/png": "AAAA"}}},
+                cell("gone", ["remove-cell"]),
+                cell("hidden source", ["remove-input"], [{"output_type": "stream", "name": "stdout", "text": "out"}]),
+                cell("no output", ["remove-output"], [{"output_type": "stream", "name": "stdout", "text": "x"}]),
+                cell("folded", ["hide-input"]),
+                cell("outputs", outputs=[
+                    {"output_type": "display_data", "data": {"application/vnd.plotly.v1+json": {"data": []}, "text/html": "<div/>"}},
+                    {"output_type": "display_data", "data": {"text/html": "<script>x()</script>", "text/plain": "x"}},
+                    {"output_type": "display_data", "data": {"image/svg+xml": "<svg/>", "text/plain": "svg"}},
+                    {"output_type": "display_data", "data": {"text/latex": "$x^2$", "text/plain": "x^2"}},
+                    {"output_type": "stream", "name": "stderr", "text": ["a ", "warning"]},
+                    {"output_type": "error", "ename": "E", "evalue": "v", "traceback": ["\x1b[31mE\x1b[0m", "line"]},
+                ]),
+            ]
+        }
+
+    def test_the_tags_myst_nb_honours_are_applied_or_passed_on(self):
+        cells = notebook_cells(self._notebook())
+        assert [c["src"] for c in cells if c["t"] == "code"] == ["", "no output", "folded", "outputs"]  # remove-cell, remove-input
+        assert cells[1]["out"][0]["v"] == "out" and cells[2]["out"] == []  # remove-output
+        assert cells[3]["hide"] == ["hide-input"]
+
+    def test_a_pasted_image_becomes_a_data_url(self):
+        assert "](data:image/png;base64,AAAA)" in notebook_cells(self._notebook())[0]["src"]
+
+    def test_each_output_is_shown_by_its_best_representation(self):
+        out = notebook_cells(self._notebook())[-1]["out"]
+        assert [o["t"] for o in out] == ["plotly", "html", "image", "latex", "stream", "error"]
+        assert out[1]["script"] is True  # drawn in a sandboxed frame, never inserted
+        assert out[2]["mime"] == "image/svg+xml" and out[2]["v"] == "PHN2Zy8+"
+        assert out[4] == {"t": "stream", "name": "stderr", "v": "a warning"}
+        assert out[5]["v"] == "\x1b[31mE\x1b[0m\nline"  # the colours are the page's to draw
+
+
+class TestTheBuild:
+    def test_a_pipeline_site_is_the_shell_and_its_data(self, pipeline_project, shell, monkeypatch):
+        project = pipeline_project.resolve()
+        _set_writer(project, "react")
+        charts = sorted((project / "_output").rglob("*.html"))
+        _plotly_html(charts[0])
+        monkeypatch.chdir(project)
+        result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f"])
+        assert result.exit_code == 0, result.output
+        out = project / "docs"
+        assert (out / "index.html").read_text(encoding="utf-8") == "/* index.html */\n"
+        assert (out / "vendor" / "myst.js").is_file() and (out / "assets" / "app.js").is_file()
+        site = _site(out)
+        assert site["mode"] == "pipeline" and site["untrusted"] is False
+        kinds = {r["kind"] for r in site["records"]}
+        assert {"Pipeline", "Dataframe", "Chart"} <= kinds
+        frame = next(r for r in site["records"] if r["kind"] == "Dataframe")
+        assert frame["preview"]["rows"] and "resolved_path" not in frame["location"]
+        drawn = [r for r in site["records"] if r["kind"] == "Chart" and r.get("figure")]
+        assert len(drawn) == 1
+        key, figure = _loaded(out / "data" / "charts" / f"{drawn[0]['key']}.js")
+        assert key == f"chart:{drawn[0]['key']}" and figure["data"][0]["name"] == "sine"
+        for chart in (r for r in site["records"] if r["kind"] == "Chart"):
+            assert (out / chart["file"]).is_file()  # as made: shown in a frame when it is not a figure, and a download
+        assistant = (out / "llms.txt").read_text(encoding="utf-8")
+        assert f"(index.html#/p/{drawn[0]['key'].split('--chart--')[0]}/chart/" in assistant
+        assert json.loads((out / "index.json").read_text(encoding="utf-8"))["records"]
+
+    def test_the_build_says_what_to_do_when_the_shell_is_missing(self, pipeline_project, tmp_path, monkeypatch):
+        monkeypatch.setattr(react, "shell_path", lambda: tmp_path / "nowhere")
+        project = pipeline_project.resolve()
+        _set_writer(project, "react")
+        monkeypatch.chdir(project)
+        result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f"])
+        assert result.exit_code == 1
+        assert "npm run build" in result.output and "PyPI" in result.output
+
+    def test_an_incremental_build_is_refused(self, pipeline_project, shell, monkeypatch):
+        project = pipeline_project.resolve()
+        _set_writer(project, "react")
+        monkeypatch.chdir(project)
+        result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f", "--incremental"])
+        assert result.exit_code == 1
+        assert 'writer = "react" is built whole' in result.output
+
+    def test_a_catalog_of_pipelines_in_folders_is_built(self, catalog_project, shell, monkeypatch):
+        catalog = catalog_project.resolve()
+        _set_writer(catalog, "react")
+        monkeypatch.chdir(catalog)
+        result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f"])
+        assert result.exit_code == 0, result.output
+        site = _site(catalog / "docs")
+        assert site["mode"] == "catalog" and site["catalog"]["name"]
+        assert len([r for r in site["records"] if r["kind"] == "Pipeline"]) >= 2
+
+    def test_the_writer_is_named_in_the_manifest(self, pipeline_project):
+        from chartbook.manifest import load_manifest
+
+        _set_writer(pipeline_project, "react")
+        assert load_manifest(pipeline_project)["project"]["writer"] == "react"
+        assert writer_class("react") is ReactWriter
+
+
+class TestTheStore:
+    """A catalog's records from the store: someone else's words, and a chart from its version's site."""
+
+    def _index(self) -> dict:
+        snapshot = {"name": "abc1234-20260101T000000Z", "commit": "abc1234" * 5, "made_at": "2026-01-01T00:00:00Z", "store": "s"}
+        return {
+            "schema": "chartbook/index/v1",
+            "generated_at": "2026-01-02T00:00:00Z",
+            "records": [
+                {"kind": "Catalog", "id": "c", "name": "C", "pipelines": ["acme/p"], "location": {"kind": "path", "value": "/x"}},
+                {"kind": "Pipeline", "id": "acme/p", "name": "P", "location": {"kind": "store"},
+                 "repo_url": "javascript:alert(1)", "snapshots": [{**snapshot, "rendered": True}]},
+                {"kind": "Chart", "id": "acme/p:chart/c", "pipeline": "acme/p", "name": "C", "location": {"kind": "store"}, "ref": {"name": "c", "kind": "chart"},
+                 "snapshots": [{**snapshot, "present": True}], "stored": {"frequency": "Daily", "units": "%"},
+                 "write_up": "Hi <script>alert(1)</script>\n\n```{include} /etc/passwd\n```\n"},
+            ],
+        }
+
+    def test_a_chart_is_read_from_its_versions_site_and_its_words_are_inert(self, tmp_path, shell):
+        from chartbook.versions import site_path
+
+        html_dir = tmp_path / "html"
+        chart = html_dir / site_path("acme/p", "abc1234-20260101T000000Z") / "_static" / "acme--p" / "c.html"
+        chart.parent.mkdir(parents=True)
+        _plotly_html(chart)
+        ReactWriter(self._index(), theme="catalog").write(html_dir, shell=shell)
+        site = _site(html_dir)
+        record = next(r for r in site["records"] if r["kind"] == "Chart")
+        assert record["figure"] is True and record["from_store"] is True
+        assert record["frequency"] == "Daily" and record["units"] == "%"
+        assert record["file"].startswith("versions/")
+        assert "<script" not in record["docs_text"] and "{include}" not in record["docs_text"]
+        pipeline = next(r for r in site["records"] if r["kind"] == "Pipeline")
+        assert not pipeline.get("repo_url")  # only a plain web link is kept
+
+    def test_a_site_built_from_a_store_says_so_to_the_shell(self, tmp_path, shell, monkeypatch):
+        from chartbook.config import UNTRUSTED_ENV_VAR
+
+        monkeypatch.setenv(UNTRUSTED_ENV_VAR, "1")
+        ReactWriter(self._index(), theme="catalog").write(tmp_path / "html", shell=shell)
+        assert _site(tmp_path / "html")["untrusted"] is True
+
+
+class TestWhatAReviewFound:
+    """Found by the review of the writer before its first merge, 2026-11-29."""
+
+    def test_a_chart_saved_with_plotly_inside_it_is_read(self, tmp_path):
+        """`write_html` puts Plotly's own bundle in the file by default, and the bundle holds `Plotly.newPlot(` too."""
+        figure = go.Figure(go.Scatter(x=[1, 2, 3], y=[3, 1, 2], name="inline"))
+        drawn = figure.to_html(include_plotlyjs=False, full_html=False)
+        # what a bundle holds (plotly.js's own source names the call), before the call that draws
+        bundle = "<script>/* plotly.js */ function f(){return Plotly.newPlot(gd, data, layout)}</script>"
+        assert [t["name"] for t in figure_from_html(bundle + drawn)["data"]] == ["inline"]
+        assert figure_from_html(figure.to_html(include_plotlyjs=True, full_html=True))["data"][0]["name"] == "inline"
+
+    @pytest.mark.parametrize("html", [
+        'Plotly.newPlot("a", [1, 2], {})',  # traces that are not objects
+        'Plotly.newPlot("a", ' + "[" * 100_000,  # deeper than the parser goes
+        'Plotly.newPlot("a", {"data": []}, {})',
+    ])
+    def test_a_figure_no_one_can_draw_is_none(self, html):
+        assert figure_from_html(html) is None
+
+    def test_a_store_chart_that_cannot_be_drawn_does_not_stop_the_catalog(self, tmp_path, shell):
+        from chartbook.versions import site_path
+
+        index = TestTheStore()._index()
+        html_dir = tmp_path / "html"
+        chart = html_dir / site_path("acme/p", "abc1234-20260101T000000Z") / "_static" / "acme--p" / "c.html"
+        chart.parent.mkdir(parents=True)
+        bad = {"dtype": "f8", "bdata": "AAAA"}  # 3 bytes: no whole number
+        chart.write_text(f'<script>Plotly.newPlot("x", [{{"type": "scatter", "y": {json.dumps(bad)}, "x": [1e999999]}}], {{}})</script>',
+                         encoding="utf-8", newline="\n")
+        ReactWriter(index, theme="catalog").write(html_dir, shell=shell)
+        record = next(r for r in _site(html_dir)["records"] if r["kind"] == "Chart")
+        assert record["figure"] is True and "thumb" not in record
+
+    def test_a_store_record_of_the_wrong_types_is_shown_as_the_pages_read_it(self, tmp_path, shell):
+        index = TestTheStore()._index()
+        chart = index["records"][2]
+        chart.update({"frequency": {}, "tags": [1, "ok", None], "metrics": {"rmse": "x", "mae": 0.5, "n": float("nan")},
+                      "date_range": {"first": 1}, "columns": {}, "row_count": "many",
+                      "snapshots": [{"name": 1}, *chart["snapshots"]]})
+        ReactWriter(index, theme="catalog").write(tmp_path / "html", shell=shell)
+        record = next(r for r in _site(tmp_path / "html")["records"] if r["kind"] == "Chart")
+        assert "frequency" not in record and record["tags"] == ["ok"]
+        assert record["metrics"] == {"mae": 0.5} and "date_range" not in record and record["columns"] == []
+        assert "row_count" not in record and [s["name"] for s in record["snapshots"]] == ["abc1234-20260101T000000Z"]
+
+    def test_ids_that_read_alike_have_files_of_their_own(self):
+        writer = ReactWriter({"records": []}, theme="catalog")
+        one = {"kind": "Chart", "id": "p:chart/q--chart--r", "pipeline": "p", "ref": {"name": "q--chart--r"}}
+        two = {"kind": "Chart", "id": "p--chart--q:chart/r", "pipeline": "p--chart--q", "ref": {"name": "r"}}
+        upper = {"kind": "Chart", "id": "p:chart/GDP", "pipeline": "p", "ref": {"name": "GDP"}}
+        lower = {"kind": "Chart", "id": "p:chart/gdp", "pipeline": "p", "ref": {"name": "gdp"}}
+        assert writer.key(one) != writer.key(two)
+        assert writer.key(upper).lower() != writer.key(lower).lower()

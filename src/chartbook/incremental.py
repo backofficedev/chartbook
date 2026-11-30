@@ -605,6 +605,8 @@ _AT_THE_TOP_OF_A_SITE = _ONLY_SPHINX_WRITES + (
     "charts", "charts.html", "dataframes", "dataframes.html", "notebooks", "pipelines.html", "diagnostics.html", "contributing.html",
     # MkDocs
     "404.html", "sitemap.xml", "sitemap.xml.gz", "search", "assets",
+    # The React shell (chartbook.writers.react): its data, its scripts loaded on demand
+    "site.js", "data", "vendor",
 )
 #: The names at the top of a build directory or of the theme's copy that a stopped build may have left
 _AT_THE_TOP_OF_A_TREE = (

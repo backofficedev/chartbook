@@ -150,7 +150,8 @@ in the files the index names.
 - **Golden tests:** one page of each kind, rendered from a fixed index and fixed files, compared
   whole. The index is small enough to keep as a fixture.
 - **MkDocs and Next.js** are later writers reading the same index; they are why the index stays
-  free of renderings. MkDocs is built (below); Next.js is not scheduled.
+  free of renderings. MkDocs is built (below); in place of Next.js, a React shell is built
+  ({design}`react-writer`).
 
 ## A second writer: MkDocs
 

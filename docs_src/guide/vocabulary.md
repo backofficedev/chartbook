@@ -23,12 +23,12 @@ transformation of the one before:
 | **repository** | A pipeline's folder in git: its manifest, its code, its write-ups and the data it builds. For a catalog, several of these. The **source**: when anything disagrees with the repository, the repository is right | People |
 | **index** | One JSON file, `index.json`, describing everything a site contains: every pipeline and asset by ID, where each is, its content hash, what it was made from and at which hashes, what pins what. The record of what was true when the build ran | `chartbook docs build`, which a build script usually runs last. Never `chartbook snapshot` or `chartbook pin` |
 | **pages** | The files a site tool reads: Markdown for Sphinx or MkDocs. Text, never data | A **writer**: one per site tool, reading the index and the write-ups it points at |
-| **site** | HTML | The site tool, by its name: Sphinx by default, or MkDocs when `[project] writer = "mkdocs"` |
+| **site** | HTML | The site tool, by its name: Sphinx by default, MkDocs when `[project] writer = "mkdocs"`, or the React shell when `[project] writer = "react"` |
 
 Two roles, named by what each does and not by what it produces:
 
 - A **writer** turns the index into pages for one site tool. ChartBook's writers are its own:
-  `chartbook.writers.sphinx` and `chartbook.writers.mkdocs`, reading the same index.
+  `chartbook.writers.sphinx`, `chartbook.writers.mkdocs` and `chartbook.writers.react`, reading the same index.
   `[project] writer` chooses one; `sphinx` is the default.
 - A **site tool** turns pages into a site: Sphinx or MkDocs. ChartBook writes neither and calls
   each by its name.

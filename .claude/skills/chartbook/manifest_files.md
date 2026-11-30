@@ -63,7 +63,7 @@ All keys are optional:
 | `requires_chartbook` | a version specifier, as a pip requirement has it after the name (`">=0.5.0"`); every command that acts on the manifest stops first, saying how to install a ChartBook that meets it; a bare version, or the name with it, is refused with the specifier to write. `chartbook pin` and `pin --update` raise it in place (`">=0.5.0"` to `">=0.6.0"`) when they leave a `chartbook.lock` an earlier ChartBook cannot read, and say so: commit both files (`chartbook run` writes no manifest, and says that `chartbook pin` does) | `""` (any) |
 | `site_dir` | string (path) | `"./docs_src/site/"` when that directory exists, else disabled |
 | `enable_data_download` | bool | `false` |
-| `writer` | `"sphinx"` or `"mkdocs"`: the site tool (MkDocs needs `pip install chartbook[mkdocs]`) | `"sphinx"` |
+| `writer` | `"sphinx"`, `"mkdocs"` or `"react"`: the site tool (MkDocs needs `pip install chartbook[mkdocs]`; `"react"` needs nothing more) | `"sphinx"` |
 | `scratch` | string (path inside the pipeline): where `data.scratch()` puts throwaway files; refused inside, holding, or where a glob reaches, a declared asset | `"./_data/_scratch"` |
 
 ### Scripts

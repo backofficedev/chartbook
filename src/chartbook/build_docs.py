@@ -558,17 +558,28 @@ def generate_docs(
                 raise SystemExit(1)
 
     writer = manifest["project"].get("writer", "sphinx")
-    if writer == "mkdocs":
-        if incremental:
-            import click
+    if writer != "sphinx" and incremental:
+        import click
 
-            click.echo(
-                click.style("Error: ", fg="red", bold=True)
-                + "--incremental and --watch build with Sphinx; a site with [project] writer = "
-                "\"mkdocs\" is built whole. Run `chartbook docs build` without them.",
-                err=True,
-            )
-            raise SystemExit(1)
+        click.echo(
+            click.style("Error: ", fg="red", bold=True)
+            + "--incremental and --watch build with Sphinx; a site with [project] writer = "
+            f"\"{writer}\" is built whole. Run `chartbook docs build` without them.",
+            err=True,
+        )
+        raise SystemExit(1)
+    if writer == "react":
+        return _generate_docs_react(
+            manifest=manifest,
+            output_dir=output_dir,
+            project_dir=project_dir,
+            _docs_dir=_docs_dir,
+            keep_build_dirs=keep_build_dirs,
+            should_remove_existing=should_remove_existing,
+            size_threshold=size_threshold,
+            skip_pipelines=skip_pipelines,
+        )
+    if writer == "mkdocs":
         return _generate_docs_mkdocs(
             manifest=manifest,
             output_dir=output_dir,
@@ -854,6 +865,62 @@ def _generate_docs_mkdocs(
             # Each with its mark last: Ctrl-C here leaves folders the next build still knows as its own
             remove_own(_docs_dir, keep=KEPT_IN_A_TREE)
             remove_own(temp_docs_src_dir, keep=KEPT_IN_A_TREE)
+        else:
+            print(f"Keeping temporary build directory: {_docs_dir.resolve()}")
+
+
+def _generate_docs_react(
+    manifest: dict,
+    output_dir: Path,
+    project_dir: Path,
+    _docs_dir: Path,
+    keep_build_dirs: bool,
+    should_remove_existing: bool,
+    size_threshold: float,
+    skip_pipelines: set[str],
+) -> None:
+    """Build a site for the React shell: the shell copied from the package, and the data the writer reads from the index.
+
+    The same index, the same checks and, in a catalog, the same versions as
+    the Sphinx build (:func:`_write_sphinx_project`). No site tool runs: the
+    shell was built when ChartBook was released, and the pages are drawn in
+    the reader's browser from ``site.js`` (``docs_src/design/react-writer.md``).
+    """
+    import click
+
+    from chartbook.incremental import KEPT_IN_A_TREE, mark_own, remove_own
+    from chartbook.manifest import apply_code_change_times
+    from chartbook.writers import react
+
+    if not react.is_installed():
+        click.echo(click.style("Error: ", fg="red", bold=True) + react.NOT_INSTALLED, err=True)
+        raise SystemExit(1)
+    pipeline_theme = manifest["project"]["type"]
+    try:
+        apply_code_change_times(manifest)  # into the manifest, for the index; the pages read the index
+        mark_own(_docs_dir)
+        html_dir = _docs_dir / "_build" / "html"
+        # The build directory is ChartBook's own (marked above): a site kept from an earlier build goes
+        shutil.rmtree(html_dir, ignore_errors=True)
+        html_dir.mkdir(parents=True, exist_ok=True)
+        cache = hashing.HashCache(_docs_dir / hashing.CACHE_FILE)
+        built = index.build_index(manifest, cache=cache, skip_pipelines=skip_pipelines, size_threshold=size_threshold)
+        _refuse_unreadable(built)
+        _check_policy(manifest, generate_metadata_diagnostics(manifest=manifest, docs_build_dir=_docs_dir, skip_pipelines=skip_pipelines))
+        try:
+            validate_conf_py_values(manifest, pipeline_theme)
+        except ValidationError as e:
+            handle_validation_error(e, config_path=_manifest_file(project_dir))
+        rendered = _render_versions(manifest, built, (html_dir, output_dir))
+        # In a catalog, each snapshot's own site first: a chart from the store is read from there
+        _add_versions(manifest, built, html_dir, rendered)
+        writer = react.ReactWriter(built, theme=pipeline_theme, size_threshold=size_threshold)
+        writer.write(html_dir, site_name=manifest["project"].get("name", ""))
+        _install_site(html_dir, output_dir, should_remove_existing)
+        _write_index(manifest, _docs_dir, output_dir, skip_pipelines, built=built, cache=cache)
+    finally:
+        if not keep_build_dirs:
+            remove_own(_docs_dir, keep=KEPT_IN_A_TREE)
         else:
             print(f"Keeping temporary build directory: {_docs_dir.resolve()}")
 

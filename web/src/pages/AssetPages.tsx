@@ -1,0 +1,587 @@
+import { AlertTriangle, ArrowRight, CheckCircle2, Database, ExternalLink } from "lucide-react";
+import { useState } from "react";
+import { ago, assetsOf, byId, fmtBytes, fmtDate, fmtDateTime, fmtInt, pipelineOf, recordAt, shortHash, usedBy, type Kind, type Rec } from "../data";
+import { Markdown } from "../components/Myst";
+import { ChartCard, Coverage, Lineage, Snapshots } from "../components/parts";
+import { Plot } from "../components/Plot";
+import { Spark } from "../components/Thumb";
+import { Badge, Card, CodeBlock, Crumbs, cx, Empty, KV, PageHeader, PipelineChip, RecLink, SectionTitle, Stat, Tabs, Tag } from "../components/ui";
+
+const KIND_LIST: Record<string, [string, string]> = {
+  Chart: ["Charts", "/charts"],
+  Dataframe: ["Data", "/data"],
+  Model: ["Models", "/models"],
+  Notebook: ["Notebooks", "/notebooks"],
+  File: ["Files", "/files"],
+};
+
+export function useRecord(pipe: string, name: string, kind: Kind) {
+  return recordAt(pipe, name, kind);
+}
+
+export function AssetCrumbs({ r }: { r: Rec }) {
+  const p = pipelineOf(r);
+  const [label, to] = KIND_LIST[r.kind];
+  return (
+    <Crumbs
+      items={[
+        { label, to },
+        ...(p ? [{ label: p.name, to: "/p/$pipe", params: { pipe: p.key } }] : []),
+        { label: r.name },
+      ]}
+    />
+  );
+}
+
+export function Eyebrow({ r }: { r: Rec }) {
+  return (
+    <>
+      <PipelineChip r={r} />
+      <span className="text-line-strong">/</span>
+      <span className="font-mono text-[12px] text-ink-3">{r.id.split(":")[1]}</span>
+    </>
+  );
+}
+
+export function Freshness({ r }: { r: Rec }) {
+  const t = r.location?.modified_at;
+  if (!t) return null;
+  return (
+    <div className="text-[12.5px] text-ink-3 md:text-right">
+      <div>Updated</div>
+      <div className="mt-0.5 text-[15px] font-medium text-ink" title={fmtDateTime(t)}>
+        {ago(t)}
+      </div>
+    </div>
+  );
+}
+
+function Fingerprint({ r }: { r: Rec }) {
+  return (
+    <KV
+      rows={[
+        ["Kind of location", r.location?.kind],
+        ["File", r.location?.path && <span className="font-mono text-[12.5px]">{r.location.path.replace(/^\.\//, "")}</span>],
+        ["Size", fmtBytes(r.size_bytes)],
+        ["Content hash", r.content_hash && <span className="font-mono text-[12.5px]" title={r.content_hash}>{shortHash(r.content_hash)}</span>],
+      ]}
+    />
+  );
+}
+
+// ---- chart --------------------------------------------------------------------
+
+export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
+  const r = useRecord(pipe, name, "Chart");
+  if (!r) return <Empty>No chart is called “{name}”.</Empty>;
+  const inputs = (r.inputs ?? []).map((i) => byId.get(i)).filter(Boolean) as Rec[];
+  const siblings = assetsOf(pipelineOf(r)!).filter((x) => x.kind === "Chart" && x.id !== r.id).slice(0, 3);
+  const sources = [...new Set(inputs.flatMap((d) => d.sources ?? []))];
+  return (
+    <>
+      <AssetCrumbs r={r} />
+      <PageHeader eyebrow={<Eyebrow r={r} />} title={r.name} description={r.description} aside={<Freshness r={r} />}>
+        {(r.tags ?? []).map((t) => (
+          <Tag key={t}>{t}</Tag>
+        ))}
+      </PageHeader>
+
+      <Card className="mb-3 p-4 sm:p-6">
+        {r.figure ? (
+          <Plot chartKey={r.key} height={480} />
+        ) : r.file ? (
+          // not a Plotly figure: the chart's own file, its scripts apart from this page
+          <iframe src={r.file} title={r.name} sandbox="allow-scripts" className="h-[480px] w-full rounded-lg bg-white" />
+        ) : (
+          <Empty>{r.too_large ? "This chart is too large to show here." : "This chart's file was not found when the site was built."}</Empty>
+        )}
+      </Card>
+      <p className="mb-12 px-1 text-[12.5px] text-ink-3">
+        {sources.length > 0 && <>Source: {sources.join(", ")}. </>}
+        {r.units && <>Units: {r.units}. </>}
+        {r.figure ? "Drawn from the figure the pipeline made, in this site's type and colours." : ""}
+        {r.file && !r.from_store && (
+          // a chart from the store is never opened as a page of this site: it is shown only in the sandboxed frame
+          <>
+            {" "}
+            <a href={r.file} target="_blank" rel="noreferrer" className="underline decoration-line-strong underline-offset-2 hover:text-ink">
+              The chart as made
+            </a>
+            .
+          </>
+        )}
+      </p>
+
+      <div className="grid gap-12 lg:grid-cols-[1fr_320px]">
+        <div className="min-w-0">
+          {r.docs_text ? (
+            <>
+              <SectionTitle>About this chart</SectionTitle>
+              <Markdown text={r.docs_text} />
+            </>
+          ) : (
+            <Empty>No write-up for this chart yet.</Empty>
+          )}
+        </div>
+        <aside className="space-y-10">
+          <div>
+            <SectionTitle>Specification</SectionTitle>
+            <KV
+              rows={[
+                ["Frequency", r.frequency],
+                ["Units", r.units],
+                ["Observation period", r.observation_period],
+                ["Release lag", r.release_lag],
+                ["Release timing", r.release_timing],
+                ["Series", (r.traces ?? []).join(", ")],
+              ]}
+            />
+          </div>
+          {inputs.length > 0 && (
+            <div>
+              <SectionTitle>Made from</SectionTitle>
+              <div className="space-y-2">
+                {inputs.map((d) => (
+                  <RecLink key={d.id} r={d} className="group flex items-center gap-3 rounded-xl border border-line bg-surface p-3.5 shadow-card hover:border-line-strong">
+                    <span className="grid size-9 place-items-center rounded-lg bg-surface-2">
+                      <Database className="size-4 text-ink-2" strokeWidth={1.8} />
+                    </span>
+                    <span className="min-w-0 flex-1">
+                      <span className="block truncate text-[13.5px] font-medium text-ink">{d.name}</span>
+                      <span className="tnum block text-[12px] text-ink-3">{d.row_count != null ? `${fmtInt(d.row_count)} rows` : d.location?.kind}</span>
+                    </span>
+                    <ArrowRight className="size-4 text-ink-3 transition group-hover:translate-x-0.5" />
+                  </RecLink>
+                ))}
+              </div>
+            </div>
+          )}
+          <div>
+            <SectionTitle>File</SectionTitle>
+            <Fingerprint r={r} />
+          </div>
+          <div>
+            <SectionTitle>Snapshots</SectionTitle>
+            <Snapshots snaps={r.snapshots} />
+          </div>
+        </aside>
+      </div>
+
+      {siblings.length > 0 && (
+        <section className="mt-16">
+          <SectionTitle>More from {pipelineOf(r)?.name}</SectionTitle>
+          <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+            {siblings.map((c) => (
+              <ChartCard key={c.id} r={c} showPipeline={false} />
+            ))}
+          </div>
+        </section>
+      )}
+    </>
+  );
+}
+
+// ---- dataframe ------------------------------------------------------------------
+
+function cell(v: unknown, dtype: string) {
+  if (v == null) return <span className="text-ink-3/60">null</span>;
+  if (dtype.startsWith("datetime") || dtype === "date") return String(v).replace("T00:00:00", "").replace("T", " ");
+  if (typeof v === "number") return Number.isInteger(v) ? v.toLocaleString("en-US") : v.toLocaleString("en-US", { maximumFractionDigits: 4 });
+  return String(v);
+}
+
+function DtypeBadge({ t }: { t: string }) {
+  const tone = t.startsWith("f") || t.startsWith("i") || t.startsWith("u") ? "text-[var(--s1)]" : t.startsWith("date") ? "text-[var(--s7)]" : "text-ink-2";
+  return <span className={cx("rounded bg-surface-2 px-1.5 py-0.5 font-mono text-[11px]", tone)}>{t}</span>;
+}
+
+export function DataPage({ pipe, name }: { pipe: string; name: string }) {
+  const r = useRecord(pipe, name, "Dataframe");
+  const [tab, setTab] = useState<"overview" | "columns" | "preview" | "use" | "versions">("overview");
+  if (!r) return <Empty>No dataset is called “{name}”.</Empty>;
+  const feeds = usedBy.get(r.id) ?? [];
+  const cols: { name: string; dtype: string }[] = r.columns ?? r.preview?.columns ?? [];
+  const covBy = new Map<string, any>((r.coverage?.columns ?? []).map((c: any) => [c.name, c]));
+  const docs: Record<string, string> = r.series_docs ?? {};
+  const loc = r.location ?? { kind: "" };
+
+  return (
+    <>
+      <AssetCrumbs r={r} />
+      <PageHeader eyebrow={<Eyebrow r={r} />} title={r.name} description={r.description} aside={<Freshness r={r} />}>
+        {(r.tags ?? []).map((t) => (
+          <Tag key={t}>{t}</Tag>
+        ))}
+      </PageHeader>
+
+      <Card className="mb-10 grid grid-cols-2 gap-6 p-6 md:grid-cols-4">
+        <Stat label="Rows" value={fmtInt(r.row_count) || "—"} />
+        <Stat label="Columns" value={r.column_count ?? cols.length} sub={r.date_col && `indexed by ${r.date_col}`} />
+        <Stat label="Size" value={fmtBytes(r.size_bytes) || "—"} sub={loc.kind === "query" ? `${loc.backend} query` : "parquet"} />
+        <Stat
+          label="Covers"
+          value={r.date_range ? `${new Date(r.date_range.first).getFullYear()}–${new Date(r.date_range.last).getFullYear()}` : "—"}
+          sub={r.date_range && `through ${fmtDate(r.date_range.last)}`}
+        />
+      </Card>
+
+      <Tabs
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          { id: "overview", label: "Overview" },
+          { id: "columns", label: "Columns", count: cols.length },
+          { id: "preview", label: "Preview" },
+          { id: "use", label: "Use it" },
+          { id: "versions", label: "Versions", count: r.snapshots?.length },
+        ]}
+      />
+
+      {tab === "overview" && (
+        <div className="grid gap-12 lg:grid-cols-[1fr_320px]">
+          <div className="min-w-0 space-y-12">
+            {r.coverage && (
+              <section>
+                <SectionTitle aside="hover a row">Where each column has values</SectionTitle>
+                <Card className="p-5">
+                  <Coverage cov={r.coverage} />
+                </Card>
+              </section>
+            )}
+            {r.docs_text && (
+              <section>
+                <SectionTitle>About this data</SectionTitle>
+                <Markdown text={r.docs_text} />
+              </section>
+            )}
+            {feeds.length > 0 && (
+              <section>
+                <SectionTitle aside={`${feeds.length}`}>Used by</SectionTitle>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  {feeds.filter((f) => f.kind === "Chart").map((c) => (
+                    <ChartCard key={c.id} r={c} />
+                  ))}
+                  {feeds.filter((f) => f.kind !== "Chart").map((m) => (
+                    <RecLink key={m.id} r={m} className="flex flex-col justify-between rounded-xl border border-line bg-surface p-4 shadow-card hover:border-line-strong">
+                      <div>
+                        <Badge tone="accent">Model</Badge>
+                        <div className="mt-3 text-[15px] font-semibold text-ink">{m.name}</div>
+                        <div className="mt-1 text-[13px] text-ink-3">{m.description}</div>
+                      </div>
+                      <div className="mt-4 text-[12px] text-ink-3">{pipelineOf(m)?.name}</div>
+                    </RecLink>
+                  ))}
+                </div>
+              </section>
+            )}
+          </div>
+          <aside className="space-y-10">
+            <div>
+              <SectionTitle>Provenance</SectionTitle>
+              <KV
+                rows={[
+                  ["Sources", (r.sources ?? []).join(", ")],
+                  ["Providers", (r.providers ?? []).join(", ")],
+                  ["Pulled by", r.pull_method],
+                  [
+                    "Links",
+                    (r.provider_links ?? []).length > 0 && (
+                      <span className="flex flex-col gap-1">
+                        {r.provider_links.map((l: string) => (
+                          <a key={l} href={l} target="_blank" rel="noreferrer" className="inline-flex items-center gap-1 truncate text-accent-ink hover:underline">
+                            {new URL(l).hostname} <ExternalLink className="size-3" />
+                          </a>
+                        ))}
+                      </span>
+                    ),
+                  ],
+                ]}
+              />
+            </div>
+            <div>
+              <SectionTitle>{loc.kind === "query" ? "Query" : "File"}</SectionTitle>
+              {loc.kind === "query" && loc.sql && <CodeBlock code={loc.sql.replace(/ (from|order by|where|group by) /gi, "\n$1 ").replace(/, /g, ",\n       ")} lang="sql" className="mb-3" />}
+              <Fingerprint r={r} />
+            </div>
+          </aside>
+        </div>
+      )}
+
+      {tab === "columns" && (
+        <Card className="overflow-hidden">
+          <div className="overflow-x-auto scrollbar-thin">
+            <table className="w-full text-[13.5px]">
+              <thead>
+                <tr className="border-b border-line text-left text-[12px] font-medium text-ink-3">
+                  <th className="px-5 py-3 font-medium">Column</th>
+                  <th className="px-3 py-3 font-medium">Type</th>
+                  <th className="px-3 py-3 font-medium">Shape</th>
+                  <th className="px-3 py-3 font-medium">Filled</th>
+                  <th className="px-3 py-3 font-medium">Last value</th>
+                  <th className="px-5 py-3 font-medium">Description</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {cols.map((c) => {
+                  const cv = covBy.get(c.name);
+                  return (
+                    <tr key={c.name} className="hover:bg-surface-2/60">
+                      <td className="whitespace-nowrap px-5 py-2.5 font-mono text-[12.5px] text-ink">
+                        {c.name}
+                        {c.name === r.date_col && <Badge tone="neutral">date index</Badge>}
+                      </td>
+                      <td className="px-3 py-2.5">
+                        <DtypeBadge t={c.dtype.replace("datetime[us]", "datetime").replace("float64", "f64")} />
+                      </td>
+                      <td className="px-3 py-2.5">{r.sparks?.[c.name] && <Spark values={r.sparks[c.name]} />}</td>
+                      <td className="tnum px-3 py-2.5 text-ink-2">
+                        {cv && (
+                          <span className="flex items-center gap-2">
+                            <span className="h-1.5 w-12 overflow-hidden rounded-full bg-surface-3">
+                              <span className="block h-full rounded-full bg-[var(--s1)]" style={{ width: `${cv.fill * 100}%` }} />
+                            </span>
+                            {Math.round(cv.fill * 100)}%
+                          </span>
+                        )}
+                      </td>
+                      <td className="tnum whitespace-nowrap px-3 py-2.5 text-ink-2">{cv?.last ? fmtDate(cv.last) : ""}</td>
+                      <td className="px-5 py-2.5 text-ink-2">{docs[c.name] ?? ""}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
+
+      {tab === "preview" &&
+        (r.preview ? (
+          <Card className="overflow-hidden">
+            <div className="border-b border-line px-5 py-3 text-[12.5px] text-ink-3">
+              The newest {r.preview.rows.length} rows{r.preview.truncated && `, first ${r.preview.columns.length} of ${cols.length} columns`}.
+            </div>
+            <div className="overflow-x-auto scrollbar-thin">
+              <table className="tnum w-full text-[12.5px]">
+                <thead>
+                  <tr className="border-b border-line">
+                    {r.preview.columns.map((c: any) => (
+                      <th key={c.name} className="whitespace-nowrap px-4 py-2.5 text-right font-mono font-medium text-ink first:text-left">
+                        {c.name}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-line">
+                  {r.preview.rows.map((row: any[], i: number) => (
+                    <tr key={i} className="hover:bg-surface-2/60">
+                      {row.map((v, j) => (
+                        <td key={j} className="whitespace-nowrap px-4 py-2 text-right text-ink-2 first:text-left">
+                          {cell(v, r.preview.columns[j].dtype)}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Card>
+        ) : (
+          r.glimpse ? (
+            <Card className="overflow-hidden">
+              <div className="border-b border-line px-5 py-3 text-[12.5px] text-ink-3">The first rows, as the build read them.</div>
+              <pre className="overflow-x-auto px-5 py-4 font-mono text-[12px] leading-relaxed text-ink-2 scrollbar-thin">{r.glimpse}</pre>
+            </Card>
+          ) : (
+            <Empty>No preview of this data.</Empty>
+          )
+        ))}
+
+      {tab === "use" && (
+        <div className="max-w-3xl space-y-6">
+          <p className="text-[14.5px] leading-relaxed text-ink-2">
+            Read it from another pipeline. ChartBook pins the snapshot you read, so your results stay the same until you choose to update.
+          </p>
+          <CodeBlock
+            title="Python"
+            code={`from chartbook import data\n\n# a polars LazyFrame, as pinned in your chartbook.toml\nframe = data.load("${r.id}")\n\n# or as pandas\ndf = data.load("${r.id}", format="pandas")`}
+          />
+          <CodeBlock title="Its file, for any tool" code={`from chartbook import data\n\npath = data.path("${r.id}")`} />
+        </div>
+      )}
+
+      {tab === "versions" && <Snapshots snaps={r.snapshots} />}
+
+      <section className="mt-16">
+        <SectionTitle>Lineage</SectionTitle>
+        <Card className="p-5">
+          <Lineage focus={r} />
+        </Card>
+      </section>
+    </>
+  );
+}
+
+// ---- model ----------------------------------------------------------------------
+
+export function ModelPage({ pipe, name }: { pipe: string; name: string }) {
+  const r = useRecord(pipe, name, "Model");
+  if (!r) return <Empty>No model is called “{name}”.</Empty>;
+  const stale: string[] = r.stale_inputs ?? [];
+  const metrics = Object.entries(r.metrics ?? {}) as [string, number][];
+  return (
+    <>
+      <AssetCrumbs r={r} />
+      <PageHeader eyebrow={<Eyebrow r={r} />} title={r.name} description={r.description} aside={<Freshness r={r} />}>
+        {stale.length ? (
+          <Badge tone="warn" icon={<AlertTriangle className="size-3" />}>
+            Out of date: {stale.length} input moved
+          </Badge>
+        ) : (
+          <Badge tone="good" icon={<CheckCircle2 className="size-3" />}>
+            Up to date with its data
+          </Badge>
+        )}
+        {(r.tags ?? []).map((t) => (
+          <Tag key={t}>{t}</Tag>
+        ))}
+      </PageHeader>
+
+      {metrics.length > 0 && (
+        <Card className="mb-12 grid grid-cols-2 gap-6 p-6 md:grid-cols-4">
+          {metrics.map(([k, v]) => (
+            <Stat key={k} label={k.length <= 4 ? k.toUpperCase() : k.replace(/_/g, " ")} value={Number.isInteger(v) ? fmtInt(v) : v.toFixed(4)} />
+          ))}
+        </Card>
+      )}
+
+      <div className="grid gap-12 lg:grid-cols-[1fr_340px]">
+        <div className="min-w-0 space-y-12">
+          {r.docs_text && (
+            <section>
+              <SectionTitle>About this model</SectionTitle>
+              <Markdown text={r.docs_text} />
+            </section>
+          )}
+          {r.model_file && (
+            <section>
+              <SectionTitle>The model</SectionTitle>
+              <CodeBlock code={r.model_file} lang="python" title={r.location?.path?.replace(/^\.\//, "")} />
+            </section>
+          )}
+        </div>
+        <aside className="space-y-10">
+          <div>
+            <SectionTitle>Trained on</SectionTitle>
+            <div className="space-y-2">
+              {(r.inputs ?? []).map((i) => {
+                const d = byId.get(i);
+                const from = r.trained_from?.[i];
+                return (
+                  <div key={i} className="rounded-xl border border-line bg-surface p-4 shadow-card">
+                    {d ? <RecLink r={d} className="text-[14px] font-medium text-ink hover:underline" /> : <span className="font-mono text-[13px]">{i}</span>}
+                    {d && <div className="mt-0.5 text-[12px] text-ink-3">{pipelineOf(d)?.name}</div>}
+                    <div className="mt-3 space-y-1 font-mono text-[11.5px] text-ink-3">
+                      <div>hash {shortHash(r.trained_with?.[i])}</div>
+                      {from && (
+                        <div>
+                          snapshot {from.commit.slice(0, 7)} · {fmtDate(from.made_at)}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+          <div>
+            <SectionTitle>File</SectionTitle>
+            <Fingerprint r={r} />
+          </div>
+          <div>
+            <SectionTitle>Versions</SectionTitle>
+            <Snapshots snaps={r.snapshots} />
+          </div>
+        </aside>
+      </div>
+
+      <section className="mt-16">
+        <SectionTitle>Lineage</SectionTitle>
+        <Card className="p-5">
+          <Lineage focus={r} />
+        </Card>
+      </section>
+    </>
+  );
+}
+
+
+// ---- files ------------------------------------------------------------------------
+
+export function FilePage({ pipe, name }: { pipe: string; name: string }) {
+  const r = useRecord(pipe, name, "File");
+  if (!r) return <Empty>No files asset is called “{name}”.</Empty>;
+  const files: { path: string; size_bytes?: number; row_count?: number; partitions?: Record<string, string> }[] = r.files ?? [];
+  return (
+    <>
+      <AssetCrumbs r={r} />
+      <PageHeader eyebrow={<Eyebrow r={r} />} title={r.name} description={r.description} aside={<Freshness r={r} />}>
+        {(r.tags ?? []).map((t) => (
+          <Tag key={t}>{t}</Tag>
+        ))}
+      </PageHeader>
+      <Card className="mb-10 grid grid-cols-2 gap-6 p-6 md:grid-cols-3">
+        <Stat label="Files" value={fmtInt(r.file_count ?? files.length)} />
+        <Stat label="Size" value={fmtBytes(r.size_bytes) || "—"} />
+        <Stat label="Kinds" value={(r.extensions ?? []).join(", ") || "—"} />
+      </Card>
+      <div className="grid gap-12 lg:grid-cols-[1fr_320px]">
+        <div className="min-w-0 space-y-10">
+          {r.docs_text && (
+            <section>
+              <SectionTitle>About these files</SectionTitle>
+              <Markdown text={r.docs_text} />
+            </section>
+          )}
+          {files.length > 0 && (
+            <section>
+              <SectionTitle aside={r.file_count > files.length ? `first ${files.length} of ${fmtInt(r.file_count)}` : undefined}>Files</SectionTitle>
+              <Card className="overflow-hidden">
+                <table className="tnum w-full text-[13px]">
+                  <tbody className="divide-y divide-line">
+                    {files.map((f) => (
+                      <tr key={f.path} className="hover:bg-surface-2/60">
+                        <td className="px-5 py-2.5 font-mono text-[12px] text-ink">{f.path}</td>
+                        <td className="px-3 py-2.5 text-right text-ink-3">{f.row_count != null ? `${fmtInt(f.row_count)} rows` : ""}</td>
+                        <td className="px-5 py-2.5 text-right text-ink-3">{fmtBytes(f.size_bytes)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </Card>
+            </section>
+          )}
+        </div>
+        <aside className="space-y-10">
+          <div>
+            <SectionTitle>Provenance</SectionTitle>
+            <KV
+              rows={[
+                ["Sources", (r.sources ?? []).join(", ")],
+                ["Providers", (r.providers ?? []).join(", ")],
+              ]}
+            />
+          </div>
+          <div>
+            <SectionTitle>Where</SectionTitle>
+            <Fingerprint r={r} />
+          </div>
+          <div>
+            <SectionTitle>Snapshots</SectionTitle>
+            <Snapshots snaps={r.snapshots} />
+          </div>
+        </aside>
+      </div>
+    </>
+  );
+}

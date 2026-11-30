@@ -149,7 +149,19 @@ def hook(monkeypatch):
     for role in ("AUTHOR", "COMMITTER"):
         monkeypatch.setenv(f"GIT_{role}_NAME", "Test Author")
         monkeypatch.setenv(f"GIT_{role}_EMAIL", "test@example.com")
-    return _hook_module(monkeypatch)
+    module = _hook_module(monkeypatch)
+    # npm stands aside: the shell it would build is the files the hook requires (tested on its own below)
+    built_shells = []
+
+    def build_shell(root, out):
+        built_shells.append(Path(root))
+        for name in module.SHELL_FILES:
+            (Path(out) / name).parent.mkdir(parents=True, exist_ok=True)
+            (Path(out) / name).write_text("built\n", encoding="utf-8", newline="\n")
+
+    monkeypatch.setattr(module, "build_shell", build_shell)
+    module.built_shells = built_shells
+    return module
 
 
 def _git(folder, *arguments):
@@ -264,16 +276,20 @@ def test_a_wheel_built_from_the_sdist_ships_the_sdists_commit(hook, tmp_path):
     (unpacked / "PKG-INFO").write_text("Metadata-Version: 2.4\nName: chartbook\nVersion: 0.2.0\n", encoding="utf-8", newline="\n")
     for source, shipped in build_data["force_include"].items():
         (unpacked / shipped).parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(source, unpacked / shipped)
+        if Path(source).is_dir():
+            shutil.copytree(source, unpacked / shipped)
+        else:
+            shutil.copy2(source, unpacked / shipped)
     built.finalize("standard", build_data, "")
     assert (unpacked / "src" / "chartbook" / "built_from.txt").read_text(encoding="utf-8").strip() == head
 
     built, build_data = _run(hook, unpacked, "wheel")
-    # Its own file goes in with the package; the hook adds only the sdist's template
+    # Its own file goes in with the package; the hook adds only the sdist's template, and its shell
     assert sorted(build_data["force_include"].values()) == [
         "chartbook/template/cookiecutter.json",
         "chartbook/template/{{cookiecutter.project_slug}}/.gitignore",
         "chartbook/template/{{cookiecutter.project_slug}}/README.md",
+        "chartbook/web",
     ]
     assert (unpacked / "src" / "chartbook" / "built_from.txt").read_text(encoding="utf-8").strip() == head
     built.finalize("standard", build_data, "")
@@ -287,6 +303,9 @@ def _sdist(folder, commit):
         (folder / "src" / "chartbook" / "built_from.txt").write_text(commit + "\n", encoding="utf-8", newline="\n")
     (folder / "template").mkdir()
     (folder / "template" / "cookiecutter.json").write_text("{}\n", encoding="utf-8", newline="\n")
+    for name in ("index.html", "vendor/myst.js", "vendor/plotly.min.js"):  # the React shell, built, as an sdist carries it
+        (folder / "shell" / name).parent.mkdir(parents=True, exist_ok=True)
+        (folder / "shell" / name).write_text("built\n", encoding="utf-8", newline="\n")
     return folder
 
 
@@ -303,7 +322,8 @@ def test_a_build_from_an_sdist_with_its_commit_goes_on(hook, tmp_path):
     root = _sdist(tmp_path / "chartbook-0.2.0", "a" * 40)
     built, build_data = _run(hook, root, "wheel")
     assert built.app.warnings == []
-    assert sorted(build_data["force_include"].values()) == ["chartbook/template/cookiecutter.json"]
+    assert sorted(build_data["force_include"].values()) == ["chartbook/template/cookiecutter.json", "chartbook/web"]
+    assert hook.built_shells == []  # the sdist's shell: no npm
 
 
 @needs_git
@@ -314,7 +334,7 @@ def test_an_sdist_unpacked_into_a_repository_of_its_own_is_the_sdist(hook, tmp_p
         subprocess.run(["git", "-C", str(root), *command], check=True, capture_output=True)
     built, build_data = _run(hook, root, "wheel")
     assert built.app.warnings == []
-    assert list(build_data["force_include"].values()) == ["chartbook/template/cookiecutter.json"]
+    assert list(build_data["force_include"].values()) == ["chartbook/template/cookiecutter.json", "chartbook/web"]
 
 
 @needs_git
@@ -378,6 +398,92 @@ def test_a_copy_that_is_neither_a_checkout_nor_an_sdist_stops_the_build(hook, tm
     (root / "template" / "cookiecutter.json").write_text("{}\n", encoding="utf-8", newline="\n")
     with pytest.raises(RuntimeError, match="neither a git checkout nor an sdist.*clone of the repository.*PyPI"):
         _run(hook, root, "wheel")
+
+
+@needs_git
+@pytest.mark.parametrize("target, shipped", [("wheel", "chartbook/web"), ("sdist", "shell")])
+def test_a_build_from_a_checkout_builds_the_shell_aside_and_ships_it(hook, tmp_path, target, shipped):
+    """The React shell is built from web/ every time, never taken from the tree, and goes in once:
+    under the package in a wheel, beside it in an sdist (whose package files would carry a second copy)."""
+    root = tmp_path / "checkout"
+    _checkout(root)
+    built, build_data = _run(hook, root, target)
+    (source,) = [s for s, where in build_data["force_include"].items() if where == shipped]
+    assert hook.built_shells == [root]
+    assert not Path(source).is_relative_to(root) and (Path(source) / "index.html").is_file()
+    built.finalize("standard", build_data, "")
+    assert not Path(source).exists()
+
+
+def test_an_sdist_without_the_shell_builds_with_a_warning(hook, tmp_path):
+    """ChartBook works without the shell; only a site with writer = "react" needs it, and says so then."""
+    root = _sdist(tmp_path / "chartbook-0.2.0", "a" * 40)
+    (root / "shell" / "vendor" / "myst.js").unlink()
+    built, build_data = _run(hook, root, "wheel")
+    assert "chartbook/web" not in build_data["force_include"].values()
+    assert any("an sdist without the React shell (vendor/myst.js missing" in w for w in built.app.warnings)
+
+
+@needs_git
+def test_a_checkout_without_npm_builds_without_the_shell_with_a_warning(hook, tmp_path, monkeypatch):
+    """`pip install git+https://…` on a machine without Node still installs ChartBook."""
+    root = tmp_path / "checkout"
+    _checkout(root)
+
+    def no_npm(root, out):
+        raise hook.NpmMissing("npm, which is not installed")
+
+    monkeypatch.setattr(hook, "build_shell", no_npm)
+    built, build_data = _run(hook, root, "wheel")
+    assert "chartbook/web" not in build_data["force_include"].values()
+    assert built.app.warnings == ["npm, which is not installed"]
+    built.finalize("standard", build_data, "")
+
+
+@needs_git
+def test_a_shell_that_fails_to_build_stops_the_build_and_leaves_no_folder(hook, tmp_path, monkeypatch):
+    root = tmp_path / "checkout"
+    _checkout(root)
+    made = []
+
+    def fails(root, out):
+        made.append(Path(out).parent)
+        raise RuntimeError("`npm run build` in web/ failed")
+
+    monkeypatch.setattr(hook, "build_shell", fails)
+    with pytest.raises(RuntimeError, match="npm run build"):
+        _run(hook, root, "wheel")
+    assert made and not made[0].exists()  # finalize is not called when initialize raises
+
+
+@needs_git
+def test_a_shell_built_without_a_file_it_needs_stops_the_build(hook, tmp_path, monkeypatch):
+    root = tmp_path / "checkout"
+    _checkout(root)
+    monkeypatch.setattr(hook, "build_shell", lambda root, out: Path(out, "index.html").parent.mkdir(parents=True) or Path(out, "index.html").write_text("x", encoding="utf-8"))
+    with pytest.raises(RuntimeError, match="built without vendor/myst.js, vendor/plotly.min.js"):
+        _run(hook, root, "wheel")
+
+
+def test_building_the_shell_without_npm_says_what_to_install(monkeypatch, tmp_path):
+    module = _hook_module(monkeypatch)
+    monkeypatch.setattr(module.shutil, "which", lambda name: None)
+    with pytest.raises(module.NpmMissing, match="with npm, which is not installed: .*Install Node 24 or later"):
+        module.build_shell(tmp_path, tmp_path / "out")
+
+
+def test_the_shell_the_hook_requires_is_the_one_the_writer_requires(monkeypatch):
+    from chartbook.writers import react
+
+    assert _hook_module(monkeypatch).SHELL_FILES == react.SHELL_FILES
+
+
+def test_git_ignores_the_shell_built_into_the_package():
+    """`npm run build` in web/ builds into src/chartbook/web for development; git never takes it, the hook ships a fresh one."""
+    ignored = subprocess.run(
+        ["git", "check-ignore", "-q", "src/chartbook/web/index.html"], cwd=PYPROJECT.parent, capture_output=True
+    )
+    assert ignored.returncode == 0
 
 
 def _dodo(relative="dodo.py"):

@@ -134,6 +134,10 @@ uv run doit      # run notebooks, docs, examples, package build, and test matrix
 
 `uv run doit build_package` skips the test matrix, and `uv run doit test` runs the suite on one Python.
 
+### Building from source needs Node for one part
+
+A site built with `[project] writer = "react"` is drawn by a React app that comes compiled in the wheel on PyPI, so installing from PyPI needs nothing more. Building ChartBook from source (`pip install git+https://github.com/backofficedev/chartbook`, `pip install .`, `uv build`) compiles that app with [Node](https://nodejs.org/) 24 or later. Without Node the build still succeeds, with a warning, and leaves the React app out: everything else works, and a site with `writer = "react"` says what is missing. In a development checkout (`uv sync`), build it once yourself: `cd web && npm ci && npm run build` ([web/README.md](web/README.md)).
+
 ## License
 
 Modified BSD License

@@ -77,3 +77,42 @@ jobs:
 
     - name: Run tests on polars 1.33 and DuckDB 1.5
       run: uv run --with "polars==1.33.1" --with "duckdb==1.5.6" pytest -n logical -rfE
+
+  # The React shell (web/), as a release builds it: hatch_build.py runs `npm ci` and `npm run build`
+  # (a type check, then Vite) into the sdist, and a wheel is built from the sdist without npm. The
+  # tests above need none of it: an editable install skips the hook, and they give the writer a
+  # stand-in shell (tests/test_writer_react.py).
+  shell:
+    runs-on: ubuntu-latest
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+
+    - name: Set up Node
+      uses: actions/setup-node@v4
+      with:
+        node-version: "24"
+        cache: npm
+        cache-dependency-path: web/package-lock.json
+
+    - name: Set up uv and Python 3.13
+      uses: astral-sh/setup-uv@v6
+      with:
+        version: "0.13.6"
+        python-version: "3.13"
+        enable-cache: true
+
+    - name: Build an sdist, and a wheel from it
+      run: uv build --out-dir _shell_check
+
+    - name: The wheel carries the shell, once
+      run: |
+        uv run --no-project python - <<'PY'
+        import glob, zipfile
+        names = zipfile.ZipFile(glob.glob("_shell_check/*.whl")[0]).namelist()
+        shell = [n for n in names if n.startswith("chartbook/web/")]
+        for needed in ("index.html", "vendor/myst.js", "vendor/plotly.min.js"):
+            assert f"chartbook/web/{needed}" in shell, needed
+        assert len(shell) == len(set(shell))
+        print(len(shell), "files of the shell in the wheel")
+        PY
