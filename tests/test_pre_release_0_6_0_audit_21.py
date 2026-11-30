@@ -572,9 +572,9 @@ class TestAudit21WhyAVersionsSiteCouldNotBeBuilt:
         output = (
             "Error: Missing source files referenced in chartbook.toml\n\n"
             "The following files were not found:\n"
-            f"  - Readme: {tmp_path}/README.md\n"
+            f"  - Readme: {tmp_path / 'README.md'}\n"
             "    Referenced by: readmes.. in pipeline news\n"
-            f"  - Chart: {tmp_path}/_output/c.html\n"
+            f"  - Chart: {tmp_path / '_output' / 'c.html'}\n"
             "    Referenced by: charts.c in pipeline news\n"
         )
         said = versions._what_the_build_said(output, tmp_path)
