@@ -232,6 +232,21 @@ class TestTheStore:
         pipeline = next(r for r in site["records"] if r["kind"] == "Pipeline")
         assert not pipeline.get("repo_url")  # only a plain web link is kept
 
+    def test_a_store_pipelines_words_are_shown_as_written_not_as_character_references(self, tmp_path, shell):
+        index = self._index()
+        pipeline = next(r for r in index["records"] if r["kind"] == "Pipeline")
+        pipeline.update({
+            "name": "Case Study - FedWatch (2006), v3.0", "description": "Fama-French & <b>bold</b>; 50% *not em*",
+            "maintainer": "J. O'Neil", "contributors": ["A-B", "C_D"], "os_compatibility": ["linux/mac"],
+        })
+        ReactWriter(index, theme="catalog").write(tmp_path / "html", shell=shell)
+        shown = next(r for r in _site(tmp_path / "html")["records"] if r["kind"] == "Pipeline")
+        assert shown["name"] == "Case Study - FedWatch (2006), v3.0"
+        assert shown["maintainer"] == "J. O’Neil"  # HTML's own characters are look-alikes
+        assert shown["contributors"] == ["A-B", "C_D"] and shown["os_compatibility"] == ["linux/mac"]
+        assert shown["description"].startswith("Fama-French and ") and shown["description"].endswith("; 50% *not em*")
+        assert "<b>" not in shown["description"]  # HTML's own characters stay look-alikes, as on a Sphinx page
+
     def test_a_site_built_from_a_store_says_so_to_the_shell(self, tmp_path, shell, monkeypatch):
         from chartbook.config import UNTRUSTED_ENV_VAR
 

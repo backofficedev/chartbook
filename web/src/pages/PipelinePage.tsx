@@ -74,7 +74,7 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
         ]}
       />
 
-      <div className="grid gap-10 xl:grid-cols-[1fr_300px]">
+      <div className="grid gap-10 xl:grid-cols-[minmax(0,1fr)_300px]">
         <div className="min-w-0">
           {tab === "overview" && (
             <div className="space-y-12">

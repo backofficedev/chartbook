@@ -60,69 +60,67 @@ export function Home() {
         </div>
       </section>
 
-      <div className="grid gap-10 xl:grid-cols-[1.35fr_1fr]">
-        <section>
-          <SectionTitle>Pipelines</SectionTitle>
-          <div className="space-y-3">
-            {pipelines.map((p) => {
-              const a = assetsOf(p);
-              const count = (k: string) => a.filter((r) => r.kind === k).length;
-              const parts = [
-                [count("Chart"), "chart"],
-                [count("Dataframe"), "dataset"],
-                [count("Model"), "model"],
-                [count("Notebook"), "notebook"],
-              ].filter(([n]) => n) as [number, string][];
-              return (
-                <RecLink key={p.id} r={p} className="group block">
-                  <Card className="relative overflow-hidden p-5 transition group-hover:border-line-strong">
-                    <span className="absolute inset-y-0 left-0 w-[3px]" style={{ background: pipelineColor(p.id) }} />
-                    <div className="flex items-start justify-between gap-4">
-                      <div className="min-w-0">
-                        <h3 className="text-[16px] font-semibold tracking-tight text-ink">{p.name}</h3>
-                        <p className="mt-1 text-[13.5px] text-ink-3">{p.description}</p>
-                      </div>
-                      <ArrowRight className="mt-1 size-4 shrink-0 text-ink-3 transition group-hover:translate-x-0.5 group-hover:text-ink" />
-                    </div>
-                    <div className="tnum mt-4 flex flex-wrap gap-x-4 gap-y-1 text-[12.5px] text-ink-3">
-                      <span className="text-ink-2">{parts.map(([n, w]) => `${n} ${w}${n > 1 ? "s" : ""}`).join(" · ")}</span>
-                      {(p.dependencies ?? []).map((d: any) => (
-                        <span key={d.id}>reads {byId.get(d.id)?.name ?? d.id}</span>
-                      ))}
-                      <span>snapshot {ago(p.snapshots?.[0]?.made_at)}</span>
-                    </div>
-                  </Card>
-                </RecLink>
-              );
-            })}
-          </div>
-        </section>
-
-        <section>
-          <SectionTitle>Activity</SectionTitle>
-          <Card className="p-2">
-            <ul>
-              {feed.map(({ pipeline, snap, changed }) => (
-                <li key={pipeline.id + snap.name} className="flex gap-3 rounded-lg px-3 py-3 hover:bg-surface-2">
-                  <span className="mt-1.5 size-2 shrink-0 rounded-full" style={{ background: pipelineColor(pipeline.id) }} />
-                  <div className="min-w-0 flex-1 text-[13.5px]">
-                    <div className="text-ink">
-                      <RecLink r={pipeline} className="font-medium hover:underline" /> <span className="text-ink-3">snapshot</span>{" "}
-                      <span className="font-mono text-[12px] text-ink-2">{snap.commit.slice(0, 7)}</span>
-                    </div>
-                    <div className="mt-0.5 truncate text-[12.5px] text-ink-3">
-                      {changed.length ? <>Changed: {changed.map((c) => c.name).join(", ")}</> : snap.changes === 0 ? "Nothing changed" : "First snapshot in this store"}
-                    </div>
+      <section className="mb-14">
+        <SectionTitle>Activity</SectionTitle>
+        <Card className="p-2">
+          <ul>
+            {feed.map(({ pipeline, snap, changed }) => (
+              <li key={pipeline.id + snap.name} className="flex gap-3 rounded-lg px-3 py-3 hover:bg-surface-2">
+                <span className="mt-1.5 size-2 shrink-0 rounded-full" style={{ background: pipelineColor(pipeline.id) }} />
+                <div className="min-w-0 flex-1 text-[13.5px]">
+                  <div className="text-ink">
+                    <RecLink r={pipeline} className="font-medium hover:underline" /> <span className="text-ink-3">snapshot</span>{" "}
+                    <span className="font-mono text-[12px] text-ink-2">{snap.commit.slice(0, 7)}</span>
                   </div>
-                  <span className="tnum shrink-0 text-[12px] text-ink-3" title={fmtDateTime(snap.made_at)}>
-                    {ago(snap.made_at)}
-                  </span>
-                </li>
-              ))}
-            </ul>
-          </Card>
-        </section>
-      </div>
+                  <div className="mt-0.5 truncate text-[12.5px] text-ink-3">
+                    {changed.length ? <>Changed: {changed.map((c) => c.name).join(", ")}</> : snap.changes === 0 ? "Nothing changed" : "First snapshot in this store"}
+                  </div>
+                </div>
+                <span className="tnum shrink-0 text-[12px] text-ink-3" title={fmtDateTime(snap.made_at)}>
+                  {ago(snap.made_at)}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      </section>
+
+      <section>
+        <SectionTitle>Pipelines</SectionTitle>
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          {pipelines.map((p) => {
+            const a = assetsOf(p);
+            const count = (k: string) => a.filter((r) => r.kind === k).length;
+            const parts = [
+              [count("Chart"), "chart"],
+              [count("Dataframe"), "dataset"],
+              [count("Model"), "model"],
+              [count("Notebook"), "notebook"],
+            ].filter(([n]) => n) as [number, string][];
+            return (
+              <RecLink key={p.id} r={p} className="group block h-full">
+                <Card className="relative flex h-full flex-col overflow-hidden p-5 transition group-hover:border-line-strong">
+                  <span className="absolute inset-y-0 left-0 w-[3px]" style={{ background: pipelineColor(p.id) }} />
+                  <div className="flex items-start justify-between gap-4">
+                    <div className="min-w-0">
+                      <h3 className="text-[16px] font-semibold tracking-tight text-ink">{p.name}</h3>
+                      <p className="mt-1 line-clamp-3 text-[13.5px] text-ink-3" title={p.description}>{p.description}</p>
+                    </div>
+                    <ArrowRight className="mt-1 size-4 shrink-0 text-ink-3 transition group-hover:translate-x-0.5 group-hover:text-ink" />
+                  </div>
+                  <div className="tnum mt-auto flex pt-4 flex-wrap gap-x-4 gap-y-1 text-[12.5px] text-ink-3">
+                    <span className="text-ink-2">{parts.map(([n, w]) => `${n} ${w}${n > 1 ? "s" : ""}`).join(" · ")}</span>
+                    {(p.dependencies ?? []).map((d: any) => (
+                      <span key={d.id}>reads {byId.get(d.id)?.name ?? d.id}</span>
+                    ))}
+                    <span>snapshot {ago(p.snapshots?.[0]?.made_at)}</span>
+                  </div>
+                </Card>
+              </RecLink>
+            );
+          })}
+        </div>
+      </section>
     </>
   );
 }
