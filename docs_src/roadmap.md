@@ -158,6 +158,8 @@ Found by reviews and by the first runs on Windows, and left for a later version:
 - The React writer ({design}`react-writer`) has no incremental build, no HTML per page for a reader
   without JavaScript, no search of a write-up's text, no theming from the manifest, no download of a
   dataframe's file, no ipywidgets from a notebook's saved state, and no diagnostics page in a catalog.
+  A site built again by a newer shell keeps the older shell's scripts in `assets/` (named by their
+  hash, so unused, not harmful), and a site that was Sphinx's keeps Sphinx's pages beside it.
 - After a run at a pinned commit, the `chartbook.lock` it wrote can stop the next `git checkout` in
   the same clone, where that commit has no lockfile and the next one has.
 - Two lists of what is not in your store cannot be followed to their end: a pipeline that is built
