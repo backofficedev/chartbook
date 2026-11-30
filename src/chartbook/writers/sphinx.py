@@ -446,6 +446,9 @@ def _from_the_store(record: dict) -> dict:
     for key in ("contributors", "os_compatibility"):
         if _texts(record.get(key)):
             shown[key] = _texts(record[key])
+    if isinstance(record.get("write_up"), str):
+        # Its README from the snapshot (chartbook.hubs), kept as written: a writer that shows it makes it inert first
+        shown["write_up"] = record["write_up"]
     scripts = record.get("scripts") if isinstance(record.get("scripts"), dict) else {}
     if _inside_code(scripts.get("build")):
         # Set by the templates inside a fence and inside inline code

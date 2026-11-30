@@ -88,6 +88,15 @@ def enrich(records, stores, notes=None):
         if not versions:
             continue
         indexes = [(taken, snapshot._stored_records(taken, stores)) for taken in versions]
+        # The pipeline's README, as the newest snapshot whose index has the pipeline holds it: a catalog's page
+        # of the pipeline has no folder to read it from
+        for taken, listed in indexes:
+            own = next((r for r in _records_of(listed) if r["kind"] == "Pipeline" and r["id"] == pipeline["id"]), None)
+            if own is not None:
+                readme = _write_up(own, taken, stores)
+                if readme:
+                    pipeline["write_up"] = readme
+                break
         # Why a snapshot's index gave no records, where it has none that can be read: such a snapshot
         # still holds what its own record lists, and nothing here says an asset of it is gone
         no_index = {
