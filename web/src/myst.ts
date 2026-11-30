@@ -41,6 +41,116 @@ const oneNumberPlugin = () => (tree: MystNode) =>
     if (m.value) for (const [re, to] of ONE_NUMBER) m.value = m.value.replace(re, to);
   });
 
+/*
+ * Raw HTML split across nodes: "10<sup>th</sup>" is parsed as three, the
+ * opening tag, the text and the closing tag, and htmlPlugin turns each html
+ * node into elements on its own: the <sup> comes out empty, the </sup> is
+ * dropped, and "th" is left outside. Same for a <details> whose body is
+ * Markdown, between blank lines. So before htmlPlugin, a lone opening tag is
+ * marked and a lone closing tag becomes a marker; after it, what lies between
+ * a pair of markers is moved into the element the opening tag became.
+ */
+const VOID = new Set(["area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"]);
+const TAG = /<(\/?)([a-zA-Z][\w-]*)\b[^>]*?(\/?)>/g;
+
+/** The element an html node opens and leaves open, as its one outermost element; "" when it opens none or more than one. */
+export function opensOnly(html: string): string {
+  if (/<!--|<!\[CDATA\[/.test(html)) return "";
+  const stack: string[] = [];
+  let outer = 0; // how many elements are opened at the top
+  for (const m of html.matchAll(TAG)) {
+    const [, close, raw, self] = m;
+    const name = raw.toLowerCase();
+    if (VOID.has(name) || self) {
+      if (!stack.length) outer++;
+      continue;
+    }
+    if (close) {
+      if (stack[stack.length - 1] !== name) return "";
+      stack.pop();
+    } else {
+      if (!stack.length) outer++;
+      stack.push(name);
+    }
+  }
+  return stack.length === 1 && outer === 1 && /^\s*</.test(html) ? stack[0] : "";
+}
+
+/** The element an html node only closes; "" when it is anything else. */
+export function closesOnly(html: string): string {
+  const m = /^\s*<\/([a-zA-Z][\w-]*)\s*>\s*$/.exec(html);
+  return m ? m[1].toLowerCase() : "";
+}
+
+function visitParents(n: MystNode, f: (parent: MystNode) => void) {
+  if (!n.children) return;
+  f(n);
+  for (const c of n.children) visitParents(c, f);
+}
+
+const START = "chartbookHtmlStart";
+const OPEN = "chartbookHtmlOpen";
+const CLOSE = "chartbookHtmlClose";
+
+/**
+ * Before htmlPlugin: markers on either side of each html node that only opens
+ * an element, and one in place of each that only closes one. Both sides, as
+ * htmlPlugin makes no element of some tags (mark, small, cite, …): what is
+ * between the markers then is not one element, and nothing is moved.
+ */
+export const markHtmlPairsPlugin = () => (tree: MystNode) =>
+  visitParents(tree, (parent) => {
+    const out: MystNode[] = [];
+    for (const c of parent.children!) {
+      const opens = c.type === "html" ? opensOnly(c.value ?? "") : "";
+      const closes = c.type === "html" ? closesOnly(c.value ?? "") : "";
+      if (closes) out.push({ type: CLOSE, tag: closes });
+      else if (opens) out.push({ type: START }, c, { type: OPEN, tag: opens });
+      else out.push(c);
+    }
+    parent.children = out;
+  });
+
+/** After htmlPlugin: what is between an opening marker and its closing one goes into the one element the opening tag became; markers left unpaired are dropped. */
+export const joinHtmlPairsPlugin = () => (tree: MystNode) => {
+  const join = (parent: MystNode) => {
+    const kids = parent.children!;
+    const out: MystNode[] = [];
+    for (let i = 0; i < kids.length; i++) {
+      const c = kids[i];
+      if (c.type === CLOSE || c.type === START) continue;
+      if (c.type !== OPEN) {
+        out.push(c);
+        continue;
+      }
+      let depth = 0;
+      let end = -1;
+      for (let j = i + 1; j < kids.length; j++) {
+        if (kids[j].type === OPEN && kids[j].tag === c.tag) depth++;
+        else if (kids[j].type === CLOSE && kids[j].tag === c.tag && depth-- === 0) {
+          end = j;
+          break;
+        }
+      }
+      // the opening tag's element: the one node between its two markers
+      const start = kids.slice(0, i).map((k) => k.type).lastIndexOf(START);
+      const made = start < 0 ? [] : kids.slice(start + 1, i);
+      const element = made.length === 1 ? made[0] : undefined;
+      if (end < 0 || !element || !Array.isArray(element.children) || out[out.length - 1] !== element) continue;
+      element.children.push(...kids.slice(i + 1, end));
+      i = end;
+    }
+    parent.children = out;
+  };
+  // the innermost first would join a pair inside one not joined yet: so from the top, again into what was joined
+  const walk = (n: MystNode) => {
+    if (!n.children) return;
+    join(n);
+    for (const c of n.children) walk(c);
+  };
+  walk(tree);
+};
+
 function transform(text: string, numbered: boolean): MystNode {
   const file = new VFile();
   const tree = mystParse(text, {
@@ -51,7 +161,9 @@ function transform(text: string, numbered: boolean): MystNode {
   const state = new ReferenceState("page", { frontmatter: { numbering: { equation: { enabled: numbered } } } as any, vfile: file });
   unified()
     .use(basicTransformationsPlugin as any, { parser: mystParse })
+    .use(markHtmlPairsPlugin as any)
     .use(htmlPlugin as any, {})
+    .use(joinHtmlPairsPlugin as any)
     .use(oneNumberPlugin as any)
     .use(mathPlugin as any, { macros: {} })
     .use(footnotesPlugin as any)

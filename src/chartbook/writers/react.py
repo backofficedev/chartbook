@@ -34,7 +34,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Optional
 
-from chartbook.writers.sphinx import SphinxWriter, _local_name, _slug
+from chartbook.writers.sphinx import REACT_SEGMENT, SphinxWriter, _local_name, _slug, react_route
 
 #: The shell's folder in the package: index.html, assets/ and vendor/, as the release build made them.
 SHELL_DIR = "web"
@@ -433,7 +433,7 @@ def _typed(view: dict) -> dict:
 
 # --- the writer ------------------------------------------------------------------
 
-_SEGMENT = {"Dataframe": "data", "Chart": "chart", "Model": "model", "Notebook": "notebook", "File": "file"}
+_SEGMENT = REACT_SEGMENT
 #: The fields of a record from the store the pages show, beside those every record has.
 _STORED_FIELDS = (
     "frequency", "units", "observation_period", "release_lag", "release_timing", "sources", "providers",
@@ -479,9 +479,7 @@ class ReactWriter(SphinxWriter):
 
     def page_path(self, record: dict) -> str:
         """A record's page: a route of the shell, relative to the site's root (the assistant file links it)."""
-        if record["kind"] == "Pipeline":
-            return f"index.html#/p/{self.pipeline_key(record['id'])}"
-        return f"index.html#/p/{self.pipeline_key(record['pipeline'])}/{_SEGMENT[record['kind']]}/{_local_name(record)}"
+        return "index.html" + react_route(record)
 
     def own_page_paths(self) -> list:
         return []

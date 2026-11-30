@@ -499,3 +499,58 @@ def test_a_stored_record_whose_kind_is_no_text_is_passed_over(tmp_path, monkeypa
     monkeypatch.setattr(snapshot, "_stored_records", lambda taken, store: [*real(taken, store), {"kind": {}, "id": "x"}, {"kind": ["Dataframe"], "id": 3}])
     built = index.build_index(load_manifest(path.parent))
     assert any(r["kind"] == "Dataframe" for r in built["records"])
+
+
+@pytest.mark.parametrize("writer_class", [SphinxWriter, MkDocsWriter])
+class TestAVersionBuiltByTheReactWriter:
+    """A snapshot of a pipeline with writer = "react" has a site of one index.html whose pages are routes: a catalog links those."""
+
+    def _built(self, tmp_path, monkeypatch):
+        path, first, second = _two_snapshots_of_the_same_data(tmp_path, monkeypatch)
+        built = index.build_index(load_manifest(path.parent))
+        own = next(r for r in built["records"] if r["kind"] == "Pipeline")
+        for entry in own["snapshots"]:
+            entry.update(rendered=True, writer="react")
+        return built, own
+
+    def test_an_assets_page_links_its_route_in_the_version(self, tmp_path, monkeypatch, writer_class):
+        built, own = self._built(tmp_path, monkeypatch)
+        record = next(r for r in built["records"] if r["kind"] == "Dataframe")
+        page = html.unescape(writer_class(built, theme="catalog").page(record))
+        name = record["ref"]["name"]
+        root = f"versions/acme--upstream/{own['snapshots'][0]['name']}/"
+        assert f"{root}index.html#/p/acme--upstream/data/{name}" in page
+        assert f"{root}cb/" not in page, "a React-built site has no cb/ pages"
+
+    def test_a_pinned_input_links_its_route_in_the_version(self, tmp_path, monkeypatch, writer_class):
+        built, own = self._built(tmp_path, monkeypatch)
+        record = next(r for r in built["records"] if r["kind"] == "Dataframe")
+        held = own["snapshots"][0]
+        writer = writer_class(built, theme="catalog")
+        link = writer._version_page("cb/dataframes/x/y.md", record["id"], held["commit"], held["made_at"])
+        assert link == f"../../../versions/acme--upstream/{held['name']}/index.html#/p/acme--upstream/data/{record['ref']['name']}"
+        held["writer"] = None
+        assert writer._version_page("cb/dataframes/x/y.md", record["id"], held["commit"], held["made_at"]).endswith(
+            f"/cb/dataframes/acme--upstream/{record['ref']['name']}.html"
+        )
+
+    def test_a_charts_html_file_is_the_same_file_in_either(self, tmp_path, monkeypatch, writer_class):
+        built, own = self._built(tmp_path, monkeypatch)
+        writer = writer_class(built, theme="catalog")
+        page = "_static/acme--upstream/c.html"
+        assert writer._site_of(own["id"], own["snapshots"][0], "", page, "#/p/x").endswith(page)
+
+    def test_render_listed_says_which_writer_built_a_version(self, tmp_path, monkeypatch, writer_class):
+        path, first, second = _two_snapshots_of_the_same_data(tmp_path, monkeypatch)
+        built = index.build_index(load_manifest(path.parent))
+        manifest = load_manifest(path.parent)
+        site = tmp_path / "site"
+        site.mkdir()
+        (site / "index.html").write_text("<html></html>", encoding="utf-8", newline="\n")
+        monkeypatch.setattr(versions, "render", lambda taken, store=None: versions.Rendered(site, built=True))
+        versions.render_listed(built, store=manifest["stores"])
+        own = next(r for r in built["records"] if r["kind"] == "Pipeline")
+        assert all("writer" not in e for e in own["snapshots"])
+        (site / "site.js").write_text("window.__CHARTBOOK__ = {};", encoding="utf-8", newline="\n")
+        versions.render_listed(built, store=manifest["stores"])
+        assert [e.get("writer") for e in own["snapshots"] if e.get("site") is not False] == ["react"]
