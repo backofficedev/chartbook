@@ -23,60 +23,43 @@ export function AssetCrumbs({ r }: { r: Rec }) {
   const p = pipelineOf(r);
   const [label, to] = KIND_LIST[r.kind];
   return (
-    <>
-      <Crumbs
-        items={[
-          { label, to },
-          ...(p ? [{ label: p.name, to: "/p/$pipe", params: { pipe: p.key } }] : []),
-          { label: r.name },
-        ]}
-      />
-      {p && <FromPipeline p={p} r={r} />}
-    </>
+    <Crumbs
+      items={[
+        { label, to },
+        ...(p ? [{ label: p.name, to: "/p/$pipe", params: { pipe: p.key } }] : []),
+        { label: r.name },
+      ]}
+    />
   );
 }
 
-const BUTTON =
-  "inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 py-1.5 text-[13px] font-medium text-ink shadow-card hover:border-line-strong";
-
-/** Which pipeline made this, and the way to it: its page here, and its newest snapshot's own site. */
-function FromPipeline({ p, r }: { p: Rec; r: Rec }) {
+/** The side column's first section: the pipeline that made this, as a card to its page, and its newest snapshot's own site. */
+function PipelineSide({ r }: { r: Rec }) {
+  const p = pipelineOf(r);
+  if (!p) return null;
   const fullSite = p.snapshots?.[0]?.href as string | undefined;
-  // a chart or a model is made from dataframes: each one a step between it and its pipeline
-  const madeFrom = r.kind === "Dataframe" ? [] : ((r.inputs ?? []).map((i) => byId.get(i)).filter(Boolean) as Rec[]);
   return (
-    <div className="mb-8 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-xl border border-line bg-surface-2/60 px-4 py-3">
-      <span className="size-2.5 shrink-0 rounded-full" style={{ background: pipelineColor(p.id) }} />
-      <span className="min-w-0 text-[13.5px] text-ink-2">
-        From the pipeline{" "}
-        <RecLink r={p} className="font-semibold text-ink underline decoration-line-strong underline-offset-2 hover:decoration-ink" />
-        <span className="ml-2 font-mono text-[12px] text-ink-3">{p.id}</span>
-        {madeFrom.length > 0 && (
-          <span className="mt-1 block">
-            Made from{" "}
-            {madeFrom.map((d, i) => (
-              <span key={d.id}>
-                {i > 0 && ", "}
-                <RecLink r={d} className="inline-flex items-center gap-1 font-medium text-ink underline decoration-line-strong underline-offset-2 hover:decoration-ink">
-                  <Database className="size-3.5 text-ink-3" strokeWidth={1.8} />
-                  {d.name}
-                </RecLink>
-                {d.pipeline !== p.id && pipelineOf(d) && <span className="text-ink-3"> (from {pipelineOf(d)!.name})</span>}
-              </span>
-            ))}
-          </span>
-        )}
-      </span>
-      <span className="ml-auto flex flex-wrap gap-2">
-        <RecLink r={p} className={BUTTON}>
-          Open pipeline <ArrowRight className="size-3.5" />
-        </RecLink>
-        {fullSite && (
-          <a href={fullSite} title="The newest snapshot's own site: its notebooks, write-ups and pages" className={BUTTON}>
-            <BookOpen className="size-3.5" /> Full site
-          </a>
-        )}
-      </span>
+    <div>
+      <SectionTitle>Pipeline</SectionTitle>
+      <RecLink r={p} className="group flex items-center gap-3 rounded-xl border border-line bg-surface p-3.5 shadow-card hover:border-line-strong">
+        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface-2">
+          <span className="size-2.5 rounded-full" style={{ background: pipelineColor(p.id) }} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-[13.5px] font-medium text-ink">{p.name}</span>
+          <span className="block truncate font-mono text-[11.5px] text-ink-3">{p.id}</span>
+        </span>
+        <ArrowRight className="size-4 shrink-0 text-ink-3 transition group-hover:translate-x-0.5" />
+      </RecLink>
+      {fullSite && (
+        <a
+          href={fullSite}
+          title="The newest snapshot's own site: its notebooks, write-ups and pages"
+          className="mt-2 inline-flex items-center gap-1.5 px-1 text-[12.5px] text-ink-2 underline decoration-line-strong underline-offset-2 hover:text-ink"
+        >
+          <BookOpen className="size-3.5" /> The pipeline's full site
+        </a>
+      )}
     </div>
   );
 }
@@ -172,6 +155,7 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
           )}
         </div>
         <aside className="space-y-10">
+          <PipelineSide r={r} />
           <div>
             <SectionTitle>Specification</SectionTitle>
             <KV
@@ -196,7 +180,10 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
                     </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate text-[13.5px] font-medium text-ink">{d.name}</span>
-                      <span className="tnum block text-[12px] text-ink-3">{d.row_count != null ? `${fmtInt(d.row_count)} rows` : d.location?.kind}</span>
+                      <span className="tnum block truncate text-[12px] text-ink-3">
+                        {d.row_count != null ? `${fmtInt(d.row_count)} rows` : d.location?.kind}
+                        {d.pipeline !== r.pipeline && pipelineOf(d) && ` · from ${pipelineOf(d)!.name}`}
+                      </span>
                     </span>
                     <ArrowRight className="size-4 text-ink-3 transition group-hover:translate-x-0.5" />
                   </RecLink>
@@ -324,6 +311,7 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
             )}
           </div>
           <aside className="space-y-10">
+            <PipelineSide r={r} />
             <div>
               <SectionTitle>Provenance</SectionTitle>
               <KV
@@ -519,6 +507,7 @@ export function ModelPage({ pipe, name }: { pipe: string; name: string }) {
           )}
         </div>
         <aside className="space-y-10">
+          <PipelineSide r={r} />
           <div>
             <SectionTitle>Trained on</SectionTitle>
             <div className="space-y-2">
@@ -611,6 +600,7 @@ export function FilePage({ pipe, name }: { pipe: string; name: string }) {
           )}
         </div>
         <aside className="space-y-10">
+          <PipelineSide r={r} />
           <div>
             <SectionTitle>Provenance</SectionTitle>
             <KV
