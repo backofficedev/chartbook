@@ -72,8 +72,8 @@ The MyST script (~320 KB) is loaded the first time a page needs it.
 
 Measured on a test notebook that uses each feature (`web/fixtures/kitchen_sink.ipynb`), against myst-nb
 under Sphinx with ChartBook's own MyST settings, the React page also shows four things the Sphinx page
-loses: a Plotly figure in a notebook's output (myst-nb skips its MIME type: **the example yield_curve
-site's notebook 04 has none of its three charts today**), a picture pasted into a markdown cell, the
+loses: a Plotly figure in a notebook's output (myst-nb skips its MIME type; found here, the Sphinx and
+MkDocs builds now give such an output an HTML form, `sitefiles.draw_plotly_outputs`), a picture pasted into a markdown cell, the
 LaTeX of an IPython `Latex` output, and math in a `Markdown` output.
 
 ## Someone else's text

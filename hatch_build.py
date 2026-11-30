@@ -149,7 +149,9 @@ def build_shell(root, out) -> None:
             encoding="utf-8", errors="replace",
         )
         if result.returncode != 0:
-            said = (result.stdout + result.stderr).strip()[-3000:]
+            said = (result.stdout + result.stderr).strip()
+            if len(said) > 4000:  # npm says what went wrong first, then its usage: keep both ends
+                said = said[:2500] + "\n…\n" + said[-1500:]
             raise RuntimeError(f"`npm {' '.join(arguments)}` in {SHELL_SOURCE}/ failed, so the React shell was not built:\n{said}")
 
 

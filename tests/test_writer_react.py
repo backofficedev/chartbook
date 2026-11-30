@@ -234,9 +234,11 @@ class TestWhatAReviewFound:
     def test_a_chart_saved_with_plotly_inside_it_is_read(self, tmp_path):
         """`write_html` puts Plotly's own bundle in the file by default, and the bundle holds `Plotly.newPlot(` too."""
         figure = go.Figure(go.Scatter(x=[1, 2, 3], y=[3, 1, 2], name="inline"))
-        html = figure.to_html(include_plotlyjs=True, full_html=True)
-        assert html.count("Plotly.newPlot(") > 1
-        assert [t["name"] for t in figure_from_html(html)["data"]] == ["inline"]
+        drawn = figure.to_html(include_plotlyjs=False, full_html=False)
+        # what a bundle holds (plotly.js's own source names the call), before the call that draws
+        bundle = "<script>/* plotly.js */ function f(){return Plotly.newPlot(gd, data, layout)}</script>"
+        assert [t["name"] for t in figure_from_html(bundle + drawn)["data"]] == ["inline"]
+        assert figure_from_html(figure.to_html(include_plotlyjs=True, full_html=True))["data"][0]["name"] == "inline"
 
     @pytest.mark.parametrize("html", [
         'Plotly.newPlot("a", [1, 2], {})',  # traces that are not objects
