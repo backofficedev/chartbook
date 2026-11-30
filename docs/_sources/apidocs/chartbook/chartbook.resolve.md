@@ -131,6 +131,10 @@
   - ```{autodoc2-docstring} chartbook.resolve.RESOLVABLE_KINDS
     :summary:
     ```
+* - {py:obj}`UNDECLARED_ENV_VAR <chartbook.resolve.UNDECLARED_ENV_VAR>`
+  - ```{autodoc2-docstring} chartbook.resolve.UNDECLARED_ENV_VAR
+    :summary:
+    ```
 ````
 
 ### API
@@ -163,6 +167,17 @@ Bases: {py:obj}`chartbook.resolve.Location`
 ```{autodoc2-docstring} chartbook.resolve.FileLocation
 ```
 
+````{py:attribute} as_of
+:canonical: chartbook.resolve.FileLocation.as_of
+:type: typing.Optional[str]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.resolve.FileLocation.as_of
+```
+
+````
+
 ````{py:attribute} content_hash
 :canonical: chartbook.resolve.FileLocation.content_hash
 :type: typing.Optional[str]
@@ -170,6 +185,17 @@ Bases: {py:obj}`chartbook.resolve.Location`
    'field(...)'
 
 ```{autodoc2-docstring} chartbook.resolve.FileLocation.content_hash
+```
+
+````
+
+````{py:attribute} date_col
+:canonical: chartbook.resolve.FileLocation.date_col
+:type: typing.Optional[str]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.resolve.FileLocation.date_col
 ```
 
 ````
@@ -229,6 +255,17 @@ Bases: {py:obj}`chartbook.resolve.Location`
 
 ````
 
+````{py:attribute} newer
+:canonical: chartbook.resolve.FileLocation.newer
+:type: int
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.resolve.FileLocation.newer
+```
+
+````
+
 ````{py:attribute} path
 :canonical: chartbook.resolve.FileLocation.path
 :type: pathlib.Path
@@ -247,6 +284,17 @@ Bases: {py:obj}`chartbook.resolve.Location`
    'field(...)'
 
 ```{autodoc2-docstring} chartbook.resolve.FileLocation.read_options
+```
+
+````
+
+````{py:attribute} stands_in
+:canonical: chartbook.resolve.FileLocation.stands_in
+:type: bool
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.resolve.FileLocation.stands_in
 ```
 
 ````
@@ -532,6 +580,16 @@ Bases: {py:obj}`chartbook.resolve.Location`
 ````
 
 `````
+
+````{py:data} UNDECLARED_ENV_VAR
+:canonical: chartbook.resolve.UNDECLARED_ENV_VAR
+:value: >
+   'CHARTBOOK_RUN_UNDECLARED'
+
+```{autodoc2-docstring} chartbook.resolve.UNDECLARED_ENV_VAR
+```
+
+````
 
 ````{py:exception} UnrecordedReadWarning()
 :canonical: chartbook.resolve.UnrecordedReadWarning

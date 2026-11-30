@@ -1,471 +1,342 @@
-<!DOCTYPE html>
 
-
-<html lang="en" data-content_root="../../" >
-
+<!doctype html>
+<html
+  lang="en"
+  data-content_root="../../"
+  class="scroll-smooth [--header-height:calc(var(--spacing)*18)] [--header-padding:calc(var(--spacing)*12)]"
+  id="top"
+  
+>
   <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>chartbook.build_docs &#8212; ChartBook Documentation</title>
-  
-  
-  
-  <script data-cfasync="false">
-    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
-    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
-  </script>
-  <!--
-    this give us a css class that will be invisible only if js is disabled
-  -->
-  <noscript>
-    <style>
-      .pst-js-only { display: none !important; }
+    <title>chartbook.build_docs &mdash; ChartBook Documentation</title>
 
-    </style>
-  </noscript>
-  
-  <!-- Loaded before other Sphinx assets -->
-  <link href="../../_static/styles/theme.css?digest=18bd87630a240e9c25be" rel="stylesheet" />
-<link href="../../_static/styles/pydata-sphinx-theme.css?digest=18bd87630a240e9c25be" rel="stylesheet" />
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta
+  name="generator"
+  content="Sphinx 9.2.0, Clarity Theme for Sphinx 2.1.0 (https://readcraft.io/sphinx-clarity-theme/)"
+/>
 
-    <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=8f2a1f02" />
-    <link rel="stylesheet" type="text/css" href="../../_static/styles/sphinx-book-theme.css?v=a3416100" />
+
+
+
+
+<script src="../../_static/scripts/dark-mode.js"></script>
+    <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=75810a84" />
+    <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../../_static/pygments_dark.css?v=a5519fdd" />
+    <link rel="stylesheet" type="text/css" href="../../_static/styles/output.css?v=f62a8d1b" />
     <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
-    <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=f4c13ce8" />
-  
-  <!-- So that users can add custom icons -->
-  <script defer src="../../_static/scripts/fontawesome.js?digest=18bd87630a240e9c25be"></script>
-  <!-- Pre-loaded scripts that we'll load fully later -->
-  <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=18bd87630a240e9c25be" />
-<link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=18bd87630a240e9c25be" />
+    <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
 
-    <script src="../../_static/documentation_options.js?v=002b6000"></script>
-    <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
-    <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
-    <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
-    <script src="../../_static/copybutton.js?v=f281be69"></script>
-    <script src="../../_static/scripts/sphinx-book-theme.js?v=887ef09a"></script>
-    <script src="../../_static/design-tabs.js?v=f930bc37"></script>
-    <script>DOCUMENTATION_OPTIONS.pagename = '_modules/chartbook/build_docs';</script>
-    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
-    <link rel="icon" href="../../_static/logo.png"/>
-    <link rel="index" title="Index" href="../../genindex.html" />
-    <link rel="search" title="Search" href="../../search.html" />
 
-  <meta name="viewport" content="width=device-width, initial-scale=1"/>
-  <meta name="color-scheme" content="light dark"/>
-  <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="" />
-  
+  <link rel="icon" href="../../_static/logo.png" />
+
     
-    <script src="../../_static/searchtools.js"></script>
-    <script src="../../_static/language_data.js"></script>
-    <script src="../../searchindex.js"></script>
-  
+
+    
 <meta property="og:type" content="website">
 <meta property="og:title" content="chartbook.build_docs · ChartBook">
-<meta property="og:description" content="Data pipelines with provenance: each builds on another&#39;s exact, versioned output, traced to its sources and verified by hash, in one catalog for people and agents.">
+<meta property="og:description" content="Composable data pipelines for humans and agents. Give your coding agents a living catalog of every dataset, chart, and model—snapshot pipelines like packages and verify every number.">
 <meta property="og:image" content="https://backofficedev.github.io/chartbook/_static/social-card.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
-<meta name="description" content="Data pipelines with provenance: each builds on another&#39;s exact, versioned output, traced to its sources and verified by hash, in one catalog for people and agents.">
+<meta name="description" content="Composable data pipelines for humans and agents. Give your coding agents a living catalog of every dataset, chart, and model—snapshot pipelines like packages and verify every number.">
   </head>
-  <body data-default-mode="">
-  
-  
-  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
 
-  
-  <div id="pst-scroll-pixel-helper"></div>
-  
-  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
-    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
-  
-  
-  
-  
-  <dialog id="pst-search-dialog">
+  <body >
     
-<form class="bd-search d-flex align-items-center"
-      action="../../search.html"
-      method="get">
-  <i class="fa-solid fa-magnifying-glass"></i>
-  <input type="search"
-         class="form-control"
-         name="q"
-         placeholder="Search..."
-         aria-label="Search..."
-         autocomplete="off"
-         autocorrect="off"
-         autocapitalize="off"
-         spellcheck="false"/>
-  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
-</form>
-  </dialog>
+  <!-- ============================================================== -->
+  <!-- Primary drawer before markup -->
+  <!-- ============================================================== -->
+  <div class="drawer">
+    <input id="primary-drawer" type="checkbox" class="drawer-toggle" />
+    <div class="drawer-content">
+      <!-- ========================================================== -->
+      <!-- Secondary drawer before markup -->
+      <!-- ========================================================== -->
+      <div class="drawer drawer-end">
+        <input id="secondary-drawer" type="checkbox" class="drawer-toggle" />
+        <div class="drawer-content">
+          <!-- ====================================================== -->
+          <!-- Page content -->
+          <!-- ====================================================== -->
+          <div class="bg-base-100 divide-base-200 divide-y">
+            
+<!-- Header -->
+<header id="main-header" class="bg-base-100 sticky top-0 z-50">
+  <!-- Announcement banner -->
 
-  <div class="pst-async-banner-revealer d-none">
-  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
-</div>
+<!-- .Announcement banner -->
 
-  
-    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
-<div class="bd-header__inner bd-page-width">
-  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation">
-    <span class="fa-solid fa-bars"></span>
-  </button>
-  
-  
-  <div class="col-lg-9 navbar-header-items">
-    
-    
-    <div class="navbar-header-items__end">
-      
-      
-        <div class="navbar-item">
-
-<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
-  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
-    <i class="theme-switch fa-solid fa-sun fa-lg fa-fw" data-mode="light" title="Light"></i>
-    <i class="theme-switch fa-solid fa-moon fa-lg fa-fw" data-mode="dark" title="Dark"></i>
-    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg fa-fw" data-mode="auto" title="System Settings"></i>
-  </button>
-  <ul class="dropdown-menu dropdown-menu-end">
-    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg fa-fw me-1"></i>System Settings</button></li>
-    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg fa-fw me-1"></i>Light</button></li>
-    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg fa-fw me-1"></i>Dark</button></li>
-  </ul>
-</div></div>
-      
-        <div class="navbar-item"><ul class="navbar-icon-links"
-    aria-label="Icon Links">
-        <li class="nav-item">
-          
-          
-          
-          
-          
-          
-          
-          
-          <a href="https://github.com/backofficedev/chartbook" title="Repository" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-solid fa-code-branch fa-lg" aria-hidden="true"></i><span class="visually-hidden">Repository</span></a>
-        </li>
-</ul></div>
-      
-    </div>
-    
-  </div>
-  
-  
-
-  
-</div>
-
-    </header>
-  
-
-  <div class="bd-container">
-    <div class="bd-container__inner bd-page-width">
-      
-      
-      
-        
-      
-      <dialog id="pst-primary-sidebar-modal"></dialog>
-      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
-        
-
-  
-  <div class="sidebar-header-items sidebar-primary__section">
-    
-    
-    
-    
-      <div class="sidebar-header-items__end">
-        
-          <div class="navbar-item">
-
-<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
-  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
-    <i class="theme-switch fa-solid fa-sun fa-lg fa-fw" data-mode="light" title="Light"></i>
-    <i class="theme-switch fa-solid fa-moon fa-lg fa-fw" data-mode="dark" title="Dark"></i>
-    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg fa-fw" data-mode="auto" title="System Settings"></i>
-  </button>
-  <ul class="dropdown-menu dropdown-menu-end">
-    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg fa-fw me-1"></i>System Settings</button></li>
-    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg fa-fw me-1"></i>Light</button></li>
-    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg fa-fw me-1"></i>Dark</button></li>
-  </ul>
-</div></div>
-        
-          <div class="navbar-item"><ul class="navbar-icon-links"
-    aria-label="Icon Links">
-        <li class="nav-item">
-          
-          
-          
-          
-          
-          
-          
-          
-          <a href="https://github.com/backofficedev/chartbook" title="Repository" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-solid fa-code-branch fa-lg" aria-hidden="true"></i><span class="visually-hidden">Repository</span></a>
-        </li>
-</ul></div>
-        
-      </div>
-    
-  </div>
-  
-    <div class="sidebar-primary-items__start sidebar-primary__section">
-        <div class="sidebar-primary-item">
-
-  
-    
-  
-
-<a class="navbar-brand logo" href="../../index.html">
-  
-  
-  
-  
-  
-    
-    
-      
-    
-    
-    <img src="../../_static/logo-light.png" class="logo__image only-light" alt="ChartBook Documentation - Home"/>
-    <img src="../../_static/logo-dark.png" class="logo__image only-dark pst-js-only" alt="ChartBook Documentation - Home"/>
-  
-  
-</a></div>
-        <div class="sidebar-primary-item">
-
-<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
- <i class="fa-solid fa-magnifying-glass"></i>
- <span class="search-button__default-text">Search</span>
- <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
-</button></div>
-        <div class="sidebar-primary-item"><nav class="bd-links bd-docs-nav" aria-label="Main">
-    <div class="bd-toc-item navbar-nav active">
-        
-        <ul class="nav bd-sidenav bd-sidenav__home-link">
-            <li class="toctree-l1">
-                <a class="reference internal" href="../../index.html">
-                    ChartBook
-                </a>
-            </li>
-        </ul>
-        <p aria-level="2" class="caption" role="heading"><span class="caption-text">Get started</span></p>
-<ul class="nav bd-sidenav">
-<li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
-</ul>
-<p aria-level="2" class="caption" role="heading"><span class="caption-text">How-to guides</span></p>
-<ul class="nav bd-sidenav">
-<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start a Project From the Template</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-and-writing-data.html">Reading and Writing Data</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/documenting-a-pipeline.html">Documenting a Pipeline</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Depending on Another Pipeline</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Catalogs and Stores</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Let Your Agent Use the Catalog</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Keeping Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-a-warehouse.html">Reading From a Databricks Warehouse</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Plotting</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting-backends.html">Writing a Plotting Backend</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/gallery.html">ChartBook Plotting Gallery</a></li>
-</ul>
-<p aria-level="2" class="caption" role="heading"><span class="caption-text">Concepts</span></p>
-<ul class="nav bd-sidenav">
-<li class="toctree-l1"><a class="reference internal" href="../../guide/vocabulary.html">Vocabulary</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/how-the-build-works.html">How the Build Works</a></li>
-</ul>
-<p aria-level="2" class="caption" role="heading"><span class="caption-text">Reference</span></p>
-<ul class="nav bd-sidenav">
-<li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
-<li class="toctree-l1 has-children"><a class="reference internal" href="../../reference/api.html">API Reference</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.data.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.data</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.formats.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.formats</span></code></a></li>
-<li class="toctree-l2 has-children"><a class="reference internal" href="../../apidocs/chartbook/chartbook.backends.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.backends</span></code></a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
-<li class="toctree-l3"><a class="reference internal" href="../../apidocs/chartbook/chartbook.backends.databricks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.backends.databricks</span></code></a></li>
-</ul>
-</details></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.backends.databricks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.backends.databricks</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.assets.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.assets</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.models.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.models</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.files.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.files</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
-<li class="toctree-l2 has-children"><a class="reference internal" href="../../apidocs/chartbook/chartbook.plotting.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.plotting</span></code></a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
-<li class="toctree-l3"><a class="reference internal" href="../../apidocs/chartbook/chartbook.plotting.backends.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.plotting.backends</span></code></a></li>
-</ul>
-</details></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.claude_skill.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.claude_skill</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.config.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.config</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.identity.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.identity</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.incremental.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.incremental</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.index.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.index</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.indexdiff.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.indexdiff</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.provenance.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.provenance</span></code></a></li>
-<li class="toctree-l2 has-children"><a class="reference internal" href="../../apidocs/chartbook/chartbook.writers.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers</span></code></a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
-<li class="toctree-l3"><a class="reference internal" href="../../apidocs/chartbook/chartbook.writers.mkdocs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.mkdocs</span></code></a></li>
-<li class="toctree-l3"><a class="reference internal" href="../../apidocs/chartbook/chartbook.writers.sphinx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.sphinx</span></code></a></li>
-</ul>
-</details></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.writers.sphinx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.sphinx</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.writers.mkdocs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.mkdocs</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.hashing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.hashing</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.store.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.store</span></code></a></li>
-<li class="toctree-l2 has-children"><a class="reference internal" href="../../apidocs/chartbook/chartbook.stores.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.stores</span></code></a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
-<li class="toctree-l3"><a class="reference internal" href="../../apidocs/chartbook/chartbook.stores.s3.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.stores.s3</span></code></a></li>
-</ul>
-</details></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.stores.s3.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.stores.s3</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.migrate.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.migrate</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.sharing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.sharing</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.snapshot.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.snapshot</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.versions.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.versions</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.lock.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.lock</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.lineage.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.lineage</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.gitcache.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.gitcache</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.replacing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.replacing</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.errors.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.errors</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.manifest.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.manifest</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.refs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.refs</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.resolve.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.resolve</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.scaffold.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.scaffold</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.sitefiles.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.sitefiles</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.conf_validation.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.conf_validation</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.path_validation.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.path_validation</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.multi_store.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.multi_store</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.catalog_config.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.catalog_config</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.links.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.links</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.hubs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.hubs</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.transfer.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.transfer</span></code></a></li>
-</ul>
-</details></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
-</ul>
-<p aria-level="2" class="caption" role="heading"><span class="caption-text">Project</span></p>
-<ul class="nav bd-sidenav">
-<li class="toctree-l1"><a class="reference internal" href="../../examples.html">Examples</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
-</ul>
-
-    </div>
-</nav></div>
-    </div>
-  
-  
-  <div class="sidebar-primary-items__end sidebar-primary__section">
-      <div class="sidebar-primary-item">
-<div id="ethical-ad-placement"
-      class="flat"
-      data-ea-publisher="readthedocs"
-      data-ea-type="readthedocs-sidebar"
-      data-ea-manual="true">
-</div></div>
-  </div>
-
-
-      </div>
-      
-      <main id="main-content" class="bd-main" role="main">
-        
-        
-
-<div class="sbt-scroll-pixel-helper"></div>
-
-          <div class="bd-content">
-            <div class="bd-article-container">
-              
-              <div class="bd-header-article d-print-none">
-<div class="header-article-items header-article__inner">
-  
-    <div class="header-article-items__start">
-      
-        <div class="header-article-item"><button class="sidebar-toggle primary-toggle btn btn-sm" title="Toggle primary sidebar" data-bs-placement="bottom" data-bs-toggle="tooltip">
-  <span class="fa-solid fa-bars"></span>
-</button></div>
-      
-    </div>
-  
-  
-    <div class="header-article-items__end">
-      
-        <div class="header-article-item">
-
-<div class="article-header-buttons">
-
-
-
-<button onclick="toggleFullScreen()"
-  class="btn btn-sm btn-fullscreen-button"
-  title="Fullscreen mode"
-  data-bs-placement="bottom" data-bs-toggle="tooltip"
+  <div
+    class="container mx-auto flex h-[var(--header-height)] items-center px-4 md:px-0"
+  >
+    <!-- Left side -->
+    <div class="min-w-0 flex-1">
+      <div class="flex items-center gap-1 overflow-hidden md:gap-4">
+        <div class="min-w-0">
+<a
+  href="../../index.html"
+  class="header-branding flex items-center gap-4"
 >
   
+  
+    
+    
+    
+    <img
+      src="../../_static/logo-light.png"
+      class="header-branding__logo h-8 dark:hidden"
+      alt="Logo of chartbook"
+    />
+    <img
+      src="../../_static/logo-dark.png"
+      class="header-branding__logo h-8  hidden dark:block"
+      alt="Logo of chartbook"
+    />
+  
 
-<span class="btn__icon-container">
-  <i class="fas fa-expand"></i>
-  </span>
+  
+</a></div>
+        <div class="flex-shrink-0">
+          <!-- #Version select -->
 
-</button>
+<!-- .#Version select -->
+        </div>
+      </div>
+    </div>
 
+    <!-- Right side -->
+    <div class="flex min-w-0 flex-1 items-center justify-end">
+      
+        <!-- #Header menu (desktop) -->
+        <div class="header-menu header-menu--desktop">
+          <div class="hidden lg:block">
+            
+            
+            <ul
+              class="menu menu-horizontal gap-2 text-[var(--btn-fg)] [&_li]:self-center [&_li>a]:px-2 [&_li>a]:py-3"
+            >
+              
+    <li>
+      
+      
+        <a
+          href="../../getting-started.html"
+          class="flex items-center gap-1 "
+          
+        >Quickstart
+        </a>
+      
+    </li>
+    <li>
+      
+      
+        <a
+          href="../../guide/agents.html"
+          class="flex items-center gap-1 "
+          
+        >AI Agents
+        </a>
+      
+    </li>
+    <li>
+      
+      
+        <a
+          href="../../reference/cli.html"
+          class="flex items-center gap-1 "
+          
+        >CLI
+        </a>
+      
+    </li>
+    <li>
+      
+      <div class="tooltip tooltip-bottom" data-tip="View ChartBook on GitHub">
+      
+      
+        <a
+          href="https://github.com/backofficedev/chartbook"
+          class="flex items-center gap-1 btn btn-primary"
+          role="button"
+        >GitHub
+        </a>
+      </div>
+    </li>
+            </ul>
+          </div>
+        </div>
+      
+      <!-- .#Header menu (desktop) -->
 
+      <!-- #Search button -->
+      <div class="tooltip tooltip-bottom" data-tip="Search">
+        <button
+          class="btn btn-ghost btn-secondary"
+          onclick="searchModal.showModal()"
+        >
+          <span class="icon-[prime--search] text-2xl"></span>
+        </button>
+      </div>
+      <!-- .#Search button -->
 
-<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
-  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
-    <i class="theme-switch fa-solid fa-sun fa-lg fa-fw" data-mode="light" title="Light"></i>
-    <i class="theme-switch fa-solid fa-moon fa-lg fa-fw" data-mode="dark" title="Dark"></i>
-    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg fa-fw" data-mode="auto" title="System Settings"></i>
-  </button>
-  <ul class="dropdown-menu dropdown-menu-end">
-    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg fa-fw me-1"></i>System Settings</button></li>
-    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg fa-fw me-1"></i>Light</button></li>
-    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg fa-fw me-1"></i>Dark</button></li>
-  </ul>
+      
+<!-- #Language select -->
+
+<!-- .#Language select -->
+      
+<!-- #Mode select -->
+<div class="mode-select hidden md:block">
+  <div class="tooltip tooltip-bottom" data-tip="Light/dark mode">
+    <button class="btn btn-ghost btn-secondary">
+      <label class="swap swap-rotate">
+        <!-- this hidden checkbox controls the state -->
+        <input type="checkbox" onclick="toggleMode()" />
+        <!-- light mode icon -->
+        <span class="icon-[prime--sun] swap-on text-2xl"></span>
+        <!-- dark mode icon -->
+        <span class="icon-[prime--moon] swap-off text-2xl"></span>
+      </label>
+    </button>
+  </div>
 </div>
+<!-- .#Mode select -->
 
-
-<button type="button" class="btn btn-sm pst-navbar-icon search-button search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
-    <i class="fa-solid fa-magnifying-glass fa-lg"></i>
-</button>
-
-</div></div>
+      <!-- #Header menu (mobile) -->
+      
+        <div class="header-menu header-menu--mobile">
+          <details class="dropdown dropdown-left lg:hidden">
+            <summary class="btn btn-secondary aspect-square" aria-label="Menu">
+              <span class="icon-[prime--bars]"></span>
+              <span class="sr-only">Menu</span>
+            </summary>
+            <!-- `[&_li>a.btn]:justify-start` - If a content of <li> is the button, it should be aligned to the start (left) -->
+            <ul
+              class="menu dropdown-content bg-base-100 rounded-box dark:border-base-200 z-1 w-52 p-2 shadow-sm dark:border [&_li>a.btn]:justify-start"
+            >
+              
+    <li>
+      
+      
+        <a
+          href="../../getting-started.html"
+          class="flex items-center gap-1 "
+          
+        >Quickstart
+        </a>
+      
+    </li>
+    <li>
+      
+      
+        <a
+          href="../../guide/agents.html"
+          class="flex items-center gap-1 "
+          
+        >AI Agents
+        </a>
+      
+    </li>
+    <li>
+      
+      
+        <a
+          href="../../reference/cli.html"
+          class="flex items-center gap-1 "
+          
+        >CLI
+        </a>
+      
+    </li>
+    <li>
+      
+      <div class="tooltip tooltip-bottom" data-tip="View ChartBook on GitHub">
+      
+      
+        <a
+          href="https://github.com/backofficedev/chartbook"
+          class="flex items-center gap-1 btn btn-primary"
+          role="button"
+        >GitHub
+        </a>
+      </div>
+    </li>
+            </ul>
+          </details>
+        </div>
+      
+      <!-- .#Header menu (mobile) -->
+    </div>
+  </div>
+</header>
+            
+<!-- #Sidebar toggles (mobile) -->
+<nav class="p-4 lg:hidden">
+  <div class="container mx-auto flex items-center justify-between text-sm">
+    <!-- Left side -->
+    <div>
+      
+        <button
+          class="btn btn-secondary btn-sm text-secondary-content/80 font-normal"
+        >
+          <label
+            for="primary-drawer"
+            class="flex cursor-pointer items-center gap-1"
+          >
+            <span class="icon-[prime--align-left] text-xl"></span>
+            Table of Contents
+          </label>
+        </button>
       
     </div>
-  
-</div>
-</div>
-              
-              
-
-<div id="jb-print-docs-body" class="onlyprint">
-    <h1></h1>
-    <!-- Table of contents -->
-    <div id="print-main-content">
-        <div id="jb-print-toc">
-            
-        </div>
+    <!-- .Left side -->
+    <!-- Right side -->
+    <div>
+      
     </div>
-</div>
+    <!-- .Right side -->
+  </div>
+</nav>
+<!-- .#Sidebar toggles (mobile) -->
 
-              
-                
-<div id="searchbox"></div>
-                <article class="bd-article">
+            <main class="p-4 lg:pt-[var(--header-padding)]">
+              <div class="container mx-auto lg:flex lg:items-start">
+                <article class="lg:order-2 lg:w-8/12 lg:flex-none lg:px-12">
                   
+<!-- #Breadcrumb -->
+<nav class="flex flex-wrap items-center gap-1 text-sm">
+  
+  <a
+    href="../../index.html"
+    class="text-secondary-content/80 hover:text-accent-content hover:underline"
+  >
+    ChartBook Documentation
+  </a>
+
+  
+    <span
+      class="icon-[prime--arrow-right] text-secondary-content/50"
+    ></span>
+    <a
+      class="text-secondary-content/80 hover:text-accent-content hover:underline"
+      href="../index.html"
+      >Module code</a
+    >
+
+  
+  <span
+    class="icon-[prime--arrow-right] text-secondary-content/50"
+  ></span>
+  <span class="text-secondary-content/80">chartbook.build_docs</span>
+</nav>
+<!-- .#Breadcrumb -->
+
+                  
+                  <main role="main">
   <h1>Source code for chartbook.build_docs</h1><div class="highlight"><pre>
 <span></span><span class="kn">import</span><span class="w"> </span><span class="nn">importlib.resources</span>
 <span class="kn">import</span><span class="w"> </span><span class="nn">re</span>
@@ -698,7 +569,7 @@
         <span class="n">site_config</span> <span class="o">=</span> <span class="n">validate_conf_py_values</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">pipeline_theme</span><span class="p">)</span>
     <span class="k">except</span> <span class="n">ValidationError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
         <span class="c1"># Handle with user-friendly CLI output</span>
-        <span class="n">handle_validation_error</span><span class="p">(</span><span class="n">e</span><span class="p">,</span> <span class="n">config_path</span><span class="o">=</span><span class="n">project_dir</span> <span class="o">/</span> <span class="s2">"chartbook.toml"</span><span class="p">)</span>
+        <span class="n">handle_validation_error</span><span class="p">(</span><span class="n">e</span><span class="p">,</span> <span class="n">config_path</span><span class="o">=</span><span class="n">_manifest_file</span><span class="p">(</span><span class="n">project_dir</span><span class="p">))</span>
 
     <span class="c1"># Render conf.py from the package's own template, never from the build</span>
     <span class="c1"># tree, where a site page could stand in for it and Sphinx runs conf.py</span>
@@ -741,9 +612,11 @@
 <span class="s2">            if "://" in target or target.startswith("data:") or not target:</span>
 <span class="s2">                continue</span>
 <span class="s2">            # Sphinx reads a target that starts with / from the site's root</span>
+<span class="s2">            from pathlib import Path</span>
+
 <span class="s2">            base = root if target.startswith("/") else here</span>
 <span class="s2">            full = os.path.realpath(os.path.join(base, target.lstrip("/")))</span>
-<span class="s2">            if full != root and not full.startswith(root + os.sep):</span>
+<span class="s2">            if not Path(full).is_relative_to(Path(root)):</span>
 <span class="s2">                node.replace_self(nodes.literal(text=f"[</span><span class="si">{target}</span><span class="s2">: outside the site, not included]"))</span>
 <span class="s2">                break</span>
 
@@ -757,6 +630,12 @@
 <span class="s2">        _chartbook_template_setup(app)</span>
 <span class="s2">    app.connect("doctree-read", _chartbook_keep_inside, priority=100)</span>
 <span class="s2">"""</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_manifest_file</span><span class="p">(</span><span class="n">project_dir</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Path</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""The file a project's ``[project]`` table is in, for an error that names it: a catalog's ``catalog.toml``, else ``chartbook.toml``."""</span>
+    <span class="n">project_dir</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">project_dir</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">project_dir</span> <span class="o">/</span> <span class="p">(</span><span class="s2">"catalog.toml"</span> <span class="k">if</span> <span class="p">(</span><span class="n">project_dir</span> <span class="o">/</span> <span class="s2">"catalog.toml"</span><span class="p">)</span><span class="o">.</span><span class="n">is_file</span><span class="p">()</span> <span class="k">else</span> <span class="s2">"chartbook.toml"</span><span class="p">)</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_not_shown_from_the_index</span><span class="p">(</span><span class="n">missing_files</span><span class="p">:</span> <span class="nb">list</span><span class="p">,</span> <span class="n">project_dir</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">:</span>
@@ -905,6 +784,7 @@
     <span class="n">strip_mathjax2</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">True</span><span class="p">,</span>
     <span class="n">incremental</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="n">after_build</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+    <span class="n">all_versions</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
 <span class="p">):</span>
 <span class="w">    </span><span class="sd">"""Generate documentation by running both pipeline publish and sphinx build.</span>
 
@@ -941,9 +821,13 @@
 <span class="sd">        The output directory is updated in place. Defaults to False, a clean build.</span>
 <span class="sd">    :type incremental: bool</span>
 <span class="sd">    :param after_build: True when the pipeline's build script has just run,</span>
-<span class="sd">        as in ``chartbook build``. An output still missing then is one the</span>
+<span class="sd">        as in ``chartbook run``. An output still missing then is one the</span>
 <span class="sd">        build did not make, and is an error even when it is all of them.</span>
 <span class="sd">    :type after_build: bool</span>
+<span class="sd">    :param all_versions: In a catalog, render a site of its own for every</span>
+<span class="sd">        snapshot in its stores, and not only for those a reader is led to</span>
+<span class="sd">        (:func:`chartbook.versions.wanted`).</span>
+<span class="sd">    :type all_versions: bool</span>
 <span class="sd">    :returns: For an incremental build, a summary of what was redone. None otherwise.</span>
 <span class="sd">    :rtype: IncrementalBuildSummary or None</span>
 <span class="sd">    """</span>
@@ -953,14 +837,34 @@
     <span class="n">_docs_dir</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">_docs_dir</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
     <span class="n">temp_docs_src_dir</span> <span class="o">=</span> <span class="n">Path</span><span class="p">(</span><span class="n">temp_docs_src_dir</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span>
 
+    <span class="c1"># Before anything is read, written or removed: a build replaces the site</span>
+    <span class="c1"># and empties its two working folders, so each is ChartBook's own or empty</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.incremental</span><span class="w"> </span><span class="kn">import</span> <span class="n">refuse_files_not_chartbooks</span>
+
+    <span class="n">refuse_files_not_chartbooks</span><span class="p">(</span><span class="n">output_dir</span><span class="p">,</span> <span class="n">_docs_dir</span><span class="p">,</span> <span class="n">temp_docs_src_dir</span><span class="p">)</span>
+
     <span class="c1"># Load configuration</span>
     <span class="n">manifest</span> <span class="o">=</span> <span class="n">load_manifest</span><span class="p">(</span><span class="n">project_dir</span><span class="p">)</span>
     <span class="n">pipeline_theme</span> <span class="o">=</span> <span class="n">manifest</span><span class="p">[</span><span class="s2">"project"</span><span class="p">][</span><span class="s2">"type"</span><span class="p">]</span>
+    <span class="k">if</span> <span class="n">all_versions</span> <span class="ow">and</span> <span class="n">pipeline_theme</span> <span class="o">!=</span> <span class="s2">"catalog"</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+            <span class="s2">"--all-versions is for a catalog, which lists every snapshot of its pipelines and renders a site for "</span>
+            <span class="s2">"some. A pipeline's own site is of its folder as it is: run it without the option."</span>
+        <span class="p">)</span>
+    <span class="c1"># Read where a catalog's versions are rendered (_render_versions), whichever way the site is built</span>
+    <span class="n">manifest</span><span class="p">[</span><span class="s2">"all_versions"</span><span class="p">]</span> <span class="o">=</span> <span class="nb">bool</span><span class="p">(</span><span class="n">all_versions</span><span class="p">)</span>
+
+    <span class="c1"># The site's name, maintainer and copyright line are written into its configuration. One that a</span>
+    <span class="c1"># build refuses is said now: a catalog otherwise built the site of every version first</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">validate_conf_py_values</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">pipeline_theme</span><span class="p">)</span>
+    <span class="k">except</span> <span class="n">ValidationError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+        <span class="n">handle_validation_error</span><span class="p">(</span><span class="n">e</span><span class="p">,</span> <span class="n">config_path</span><span class="o">=</span><span class="n">_manifest_file</span><span class="p">(</span><span class="n">project_dir</span><span class="p">))</span>
 
     <span class="c1"># Validate that all source files exist</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.config</span><span class="w"> </span><span class="kn">import</span> <span class="n">untrusted_source</span>
 
-    <span class="n">missing_files</span> <span class="o">=</span> <span class="n">validate_source_files</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">project_dir</span><span class="p">)</span>
+    <span class="n">missing_files</span> <span class="o">=</span> <span class="n">validate_source_files</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">project_dir</span><span class="p">,</span> <span class="n">allow_empty_dirs</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="k">if</span> <span class="n">untrusted_source</span><span class="p">():</span>
         <span class="n">missing_files</span> <span class="o">=</span> <span class="n">_not_shown_from_the_index</span><span class="p">(</span><span class="n">missing_files</span><span class="p">,</span> <span class="n">project_dir</span><span class="p">)</span>
     <span class="n">skip_pipelines</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
@@ -1005,17 +909,28 @@
                 <span class="k">raise</span> <span class="ne">SystemExit</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
 
     <span class="n">writer</span> <span class="o">=</span> <span class="n">manifest</span><span class="p">[</span><span class="s2">"project"</span><span class="p">]</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"writer"</span><span class="p">,</span> <span class="s2">"sphinx"</span><span class="p">)</span>
-    <span class="k">if</span> <span class="n">writer</span> <span class="o">==</span> <span class="s2">"mkdocs"</span><span class="p">:</span>
-        <span class="k">if</span> <span class="n">incremental</span><span class="p">:</span>
-            <span class="kn">import</span><span class="w"> </span><span class="nn">click</span>
+    <span class="k">if</span> <span class="n">writer</span> <span class="o">!=</span> <span class="s2">"sphinx"</span> <span class="ow">and</span> <span class="n">incremental</span><span class="p">:</span>
+        <span class="kn">import</span><span class="w"> </span><span class="nn">click</span>
 
-            <span class="n">click</span><span class="o">.</span><span class="n">echo</span><span class="p">(</span>
-                <span class="n">click</span><span class="o">.</span><span class="n">style</span><span class="p">(</span><span class="s2">"Error: "</span><span class="p">,</span> <span class="n">fg</span><span class="o">=</span><span class="s2">"red"</span><span class="p">,</span> <span class="n">bold</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-                <span class="o">+</span> <span class="s2">"--incremental and --watch build with Sphinx; a site with [project] writer = "</span>
-                <span class="s2">"</span><span class="se">\"</span><span class="s2">mkdocs</span><span class="se">\"</span><span class="s2"> is built whole. Run `chartbook docs build` without them."</span><span class="p">,</span>
-                <span class="n">err</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
-            <span class="p">)</span>
-            <span class="k">raise</span> <span class="ne">SystemExit</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+        <span class="n">click</span><span class="o">.</span><span class="n">echo</span><span class="p">(</span>
+            <span class="n">click</span><span class="o">.</span><span class="n">style</span><span class="p">(</span><span class="s2">"Error: "</span><span class="p">,</span> <span class="n">fg</span><span class="o">=</span><span class="s2">"red"</span><span class="p">,</span> <span class="n">bold</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+            <span class="o">+</span> <span class="s2">"--incremental and --watch build with Sphinx; a site with [project] writer = "</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="se">\"</span><span class="si">{</span><span class="n">writer</span><span class="si">}</span><span class="se">\"</span><span class="s2"> is built whole. Run `chartbook docs build` without them."</span><span class="p">,</span>
+            <span class="n">err</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+        <span class="p">)</span>
+        <span class="k">raise</span> <span class="ne">SystemExit</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">writer</span> <span class="o">==</span> <span class="s2">"react"</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">_generate_docs_react</span><span class="p">(</span>
+            <span class="n">manifest</span><span class="o">=</span><span class="n">manifest</span><span class="p">,</span>
+            <span class="n">output_dir</span><span class="o">=</span><span class="n">output_dir</span><span class="p">,</span>
+            <span class="n">project_dir</span><span class="o">=</span><span class="n">project_dir</span><span class="p">,</span>
+            <span class="n">_docs_dir</span><span class="o">=</span><span class="n">_docs_dir</span><span class="p">,</span>
+            <span class="n">keep_build_dirs</span><span class="o">=</span><span class="n">keep_build_dirs</span><span class="p">,</span>
+            <span class="n">should_remove_existing</span><span class="o">=</span><span class="n">should_remove_existing</span><span class="p">,</span>
+            <span class="n">size_threshold</span><span class="o">=</span><span class="n">size_threshold</span><span class="p">,</span>
+            <span class="n">skip_pipelines</span><span class="o">=</span><span class="n">skip_pipelines</span><span class="p">,</span>
+        <span class="p">)</span>
+    <span class="k">if</span> <span class="n">writer</span> <span class="o">==</span> <span class="s2">"mkdocs"</span><span class="p">:</span>
         <span class="k">return</span> <span class="n">_generate_docs_mkdocs</span><span class="p">(</span>
             <span class="n">manifest</span><span class="o">=</span><span class="n">manifest</span><span class="p">,</span>
             <span class="n">output_dir</span><span class="o">=</span><span class="n">output_dir</span><span class="p">,</span>
@@ -1045,9 +960,10 @@
         <span class="p">)</span>
 
     <span class="c1"># FULLY clean temp_docs_src_dir first</span>
-    <span class="k">if</span> <span class="n">temp_docs_src_dir</span><span class="o">.</span><span class="n">exists</span><span class="p">():</span>
-        <span class="n">shutil</span><span class="o">.</span><span class="n">rmtree</span><span class="p">(</span><span class="n">temp_docs_src_dir</span><span class="p">)</span>
-    <span class="n">temp_docs_src_dir</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.incremental</span><span class="w"> </span><span class="kn">import</span> <span class="n">KEPT_IN_A_TREE</span><span class="p">,</span> <span class="n">mark_own</span><span class="p">,</span> <span class="n">remove_own</span>
+
+    <span class="n">remove_own</span><span class="p">(</span><span class="n">temp_docs_src_dir</span><span class="p">,</span> <span class="n">keep</span><span class="o">=</span><span class="n">KEPT_IN_A_TREE</span><span class="p">,</span> <span class="n">ignore_errors</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+    <span class="n">mark_own</span><span class="p">(</span><span class="n">temp_docs_src_dir</span><span class="p">)</span>
 
     <span class="k">try</span><span class="p">:</span>
         <span class="c1"># The index first, once: the pages' provenance panels read it, and</span>
@@ -1056,7 +972,7 @@
         <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.manifest</span><span class="w"> </span><span class="kn">import</span> <span class="n">apply_code_change_times</span>
 
         <span class="n">code_times</span> <span class="o">=</span> <span class="n">apply_code_change_times</span><span class="p">(</span><span class="n">manifest</span><span class="p">)</span>
-        <span class="n">_docs_dir</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="n">mark_own</span><span class="p">(</span><span class="n">_docs_dir</span><span class="p">)</span>
         <span class="n">cache</span> <span class="o">=</span> <span class="n">hashing</span><span class="o">.</span><span class="n">HashCache</span><span class="p">(</span><span class="n">_docs_dir</span> <span class="o">/</span> <span class="n">hashing</span><span class="o">.</span><span class="n">CACHE_FILE</span><span class="p">)</span>
         <span class="n">built</span> <span class="o">=</span> <span class="n">index</span><span class="o">.</span><span class="n">build_index</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">cache</span><span class="o">=</span><span class="n">cache</span><span class="p">,</span> <span class="n">skip_pipelines</span><span class="o">=</span><span class="n">skip_pipelines</span><span class="p">,</span> <span class="n">size_threshold</span><span class="o">=</span><span class="n">size_threshold</span><span class="p">)</span>
         <span class="n">_refuse_unreadable</span><span class="p">(</span><span class="n">built</span><span class="p">)</span>
@@ -1089,8 +1005,9 @@
 
     <span class="k">finally</span><span class="p">:</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">keep_build_dirs</span><span class="p">:</span>
-            <span class="n">shutil</span><span class="o">.</span><span class="n">rmtree</span><span class="p">(</span><span class="n">_docs_dir</span><span class="p">,</span> <span class="n">ignore_errors</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-            <span class="n">shutil</span><span class="o">.</span><span class="n">rmtree</span><span class="p">(</span><span class="n">temp_docs_src_dir</span><span class="p">,</span> <span class="n">ignore_errors</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+            <span class="c1"># Each with its mark last: Ctrl-C here leaves folders the next build still knows as its own</span>
+            <span class="n">remove_own</span><span class="p">(</span><span class="n">_docs_dir</span><span class="p">,</span> <span class="n">keep</span><span class="o">=</span><span class="n">KEPT_IN_A_TREE</span><span class="p">)</span>
+            <span class="n">remove_own</span><span class="p">(</span><span class="n">temp_docs_src_dir</span><span class="p">,</span> <span class="n">keep</span><span class="o">=</span><span class="n">KEPT_IN_A_TREE</span><span class="p">)</span>
         <span class="k">else</span><span class="p">:</span>
             <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Keeping temporary build directory: </span><span class="si">{</span><span class="n">_docs_dir</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span></div>
 
@@ -1109,10 +1026,28 @@
 
     <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">versions</span>
 
+    <span class="c1"># Two pipelines whose IDs differ only in letter case: a page is named by its pipeline's ID, and a</span>
+    <span class="c1"># disk that ignores case has one file for both. Said, since the pages cannot say it themselves</span>
+    <span class="n">alike</span><span class="p">:</span> <span class="nb">dict</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="k">for</span> <span class="n">record</span> <span class="ow">in</span> <span class="n">built</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"records"</span><span class="p">,</span> <span class="p">[]):</span>
+        <span class="k">if</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"kind"</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"Pipeline"</span> <span class="ow">and</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"id"</span><span class="p">),</span> <span class="nb">str</span><span class="p">):</span>
+            <span class="n">alike</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="n">record</span><span class="p">[</span><span class="s2">"id"</span><span class="p">]</span><span class="o">.</span><span class="n">casefold</span><span class="p">(),</span> <span class="p">[])</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">record</span><span class="p">[</span><span class="s2">"id"</span><span class="p">])</span>
+    <span class="k">for</span> <span class="n">ids</span> <span class="ow">in</span> <span class="n">alike</span><span class="o">.</span><span class="n">values</span><span class="p">():</span>
+        <span class="k">if</span> <span class="nb">len</span><span class="p">(</span><span class="n">ids</span><span class="p">)</span> <span class="o">&gt;</span> <span class="mi">1</span><span class="p">:</span>
+            <span class="n">click</span><span class="o">.</span><span class="n">echo</span><span class="p">(</span>
+                <span class="n">click</span><span class="o">.</span><span class="n">style</span><span class="p">(</span><span class="s2">"warning: "</span><span class="p">,</span> <span class="n">fg</span><span class="o">=</span><span class="s2">"yellow"</span><span class="p">)</span>
+                <span class="o">+</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="s1">' and '</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="nb">sorted</span><span class="p">(</span><span class="n">ids</span><span class="p">))</span><span class="si">}</span><span class="s2"> differ only in letter case. A page is named by its pipeline's ID, and "</span>
+                <span class="sa">f</span><span class="s2">"on a disk that ignores case (macOS, Windows) the pages of both are one file, so the catalog shows "</span>
+                <span class="sa">f</span><span class="s2">"one of them under both names. Give one another ID ([project] id in its chartbook.toml), or leave "</span>
+                <span class="sa">f</span><span class="s2">"one out: `chartbook catalog disable </span><span class="si">{</span><span class="nb">sorted</span><span class="p">(</span><span class="n">ids</span><span class="p">)[</span><span class="mi">0</span><span class="p">]</span><span class="si">}</span><span class="s2">`."</span><span class="p">,</span>
+                <span class="n">err</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+            <span class="p">)</span>
+
     <span class="k">return</span> <span class="n">versions</span><span class="o">.</span><span class="n">render_listed</span><span class="p">(</span>
         <span class="n">built</span><span class="p">,</span>
         <span class="n">store</span><span class="o">=</span><span class="n">manifest</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"stores"</span><span class="p">),</span>
         <span class="n">into</span><span class="o">=</span><span class="n">into</span><span class="p">,</span>
+        <span class="n">all_versions</span><span class="o">=</span><span class="nb">bool</span><span class="p">(</span><span class="n">manifest</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"all_versions"</span><span class="p">)),</span>
         <span class="n">echo</span><span class="o">=</span><span class="k">lambda</span> <span class="n">line</span><span class="p">:</span> <span class="n">click</span><span class="o">.</span><span class="n">echo</span><span class="p">(</span><span class="n">click</span><span class="o">.</span><span class="n">style</span><span class="p">(</span><span class="s2">"warning: "</span><span class="p">,</span> <span class="n">fg</span><span class="o">=</span><span class="s2">"yellow"</span><span class="p">)</span> <span class="o">+</span> <span class="n">line</span><span class="o">.</span><span class="n">removeprefix</span><span class="p">(</span><span class="s2">"warning: "</span><span class="p">),</span> <span class="n">err</span><span class="o">=</span><span class="kc">True</span><span class="p">),</span>
         <span class="n">progress</span><span class="o">=</span><span class="k">lambda</span> <span class="n">line</span><span class="p">:</span> <span class="n">click</span><span class="o">.</span><span class="n">echo</span><span class="p">(</span><span class="n">line</span><span class="p">,</span> <span class="n">err</span><span class="o">=</span><span class="kc">True</span><span class="p">),</span>
     <span class="p">)</span>
@@ -1136,7 +1071,14 @@
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_install_site</span><span class="p">(</span><span class="n">html_build_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">output_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">should_remove_existing</span><span class="p">:</span> <span class="nb">bool</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
-<span class="w">    </span><span class="sd">"""Put a rendered site in the output directory, whole or not at all when one is replaced."""</span>
+<span class="w">    </span><span class="sd">"""Put a rendered site in the output directory, whole or not at all when one is replaced.</span>
+
+<span class="sd">    The directory is ChartBook's own by now (:func:`generate_docs` refuses</span>
+<span class="sd">    one that holds someone else's files), and the file that says so is left</span>
+<span class="sd">    in it for the next build.</span>
+<span class="sd">    """</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.incremental</span><span class="w"> </span><span class="kn">import</span> <span class="n">KEPT_IN_A_SITE</span><span class="p">,</span> <span class="n">mark_own</span><span class="p">,</span> <span class="n">remove_own</span>
+
     <span class="k">if</span> <span class="n">should_remove_existing</span> <span class="ow">and</span> <span class="n">output_dir</span><span class="o">.</span><span class="n">exists</span><span class="p">():</span>
         <span class="c1"># Use atomic replacement: copy to temp, remove old, rename temp</span>
         <span class="kn">import</span><span class="w"> </span><span class="nn">tempfile</span>
@@ -1145,14 +1087,24 @@
         <span class="k">try</span><span class="p">:</span>
             <span class="n">copy_tree</span><span class="p">(</span><span class="n">html_build_dir</span><span class="p">,</span> <span class="n">temp_output_dir</span><span class="p">)</span>
             <span class="p">(</span><span class="n">temp_output_dir</span> <span class="o">/</span> <span class="s2">".nojekyll"</span><span class="p">)</span><span class="o">.</span><span class="n">touch</span><span class="p">()</span>
-            <span class="n">shutil</span><span class="o">.</span><span class="n">rmtree</span><span class="p">(</span><span class="n">output_dir</span><span class="p">)</span>
-            <span class="n">move_tree</span><span class="p">(</span><span class="n">temp_output_dir</span><span class="p">,</span> <span class="n">output_dir</span><span class="p">)</span>
+            <span class="n">mark_own</span><span class="p">(</span><span class="n">temp_output_dir</span><span class="p">)</span>
+            <span class="c1"># The site that is there goes, its mark last. What a person keeps at its top stays (.git,</span>
+            <span class="c1"># CNAME, a placeholder), and the folder with it: the new site is then copied in beside it</span>
+            <span class="n">remove_own</span><span class="p">(</span><span class="n">output_dir</span><span class="p">,</span> <span class="n">keep</span><span class="o">=</span><span class="n">KEPT_IN_A_SITE</span><span class="p">,</span> <span class="n">ignore_errors</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">output_dir</span><span class="o">.</span><span class="n">exists</span><span class="p">():</span>
+                <span class="c1"># Marked first: a copy stopped part-way leaves a folder the next build knows as its own</span>
+                <span class="n">mark_own</span><span class="p">(</span><span class="n">output_dir</span><span class="p">)</span>
+                <span class="n">copy_tree</span><span class="p">(</span><span class="n">temp_output_dir</span><span class="p">,</span> <span class="n">output_dir</span><span class="p">)</span>
+                <span class="n">shutil</span><span class="o">.</span><span class="n">rmtree</span><span class="p">(</span><span class="n">temp_output_dir</span><span class="p">,</span> <span class="n">ignore_errors</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+            <span class="k">else</span><span class="p">:</span>
+                <span class="n">move_tree</span><span class="p">(</span><span class="n">temp_output_dir</span><span class="p">,</span> <span class="n">output_dir</span><span class="p">)</span>
         <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>
             <span class="k">if</span> <span class="n">temp_output_dir</span><span class="o">.</span><span class="n">exists</span><span class="p">():</span>
                 <span class="n">shutil</span><span class="o">.</span><span class="n">rmtree</span><span class="p">(</span><span class="n">temp_output_dir</span><span class="p">,</span> <span class="n">ignore_errors</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
             <span class="k">raise</span>
     <span class="k">else</span><span class="p">:</span>
-        <span class="n">output_dir</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="c1"># Marked before it is filled: a build stopped half-way leaves a folder the next one still knows as its own</span>
+        <span class="n">mark_own</span><span class="p">(</span><span class="n">output_dir</span><span class="p">)</span>
         <span class="n">copy_tree</span><span class="p">(</span><span class="n">html_build_dir</span><span class="p">,</span> <span class="n">output_dir</span><span class="p">)</span>
         <span class="p">(</span><span class="n">output_dir</span> <span class="o">/</span> <span class="s2">".nojekyll"</span><span class="p">)</span><span class="o">.</span><span class="n">touch</span><span class="p">()</span>
 
@@ -1192,11 +1144,13 @@
         <span class="p">)</span>
         <span class="k">raise</span> <span class="ne">SystemExit</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
     <span class="n">pipeline_theme</span> <span class="o">=</span> <span class="n">manifest</span><span class="p">[</span><span class="s2">"project"</span><span class="p">][</span><span class="s2">"type"</span><span class="p">]</span>
-    <span class="k">if</span> <span class="n">temp_docs_src_dir</span><span class="o">.</span><span class="n">exists</span><span class="p">():</span>
-        <span class="n">shutil</span><span class="o">.</span><span class="n">rmtree</span><span class="p">(</span><span class="n">temp_docs_src_dir</span><span class="p">)</span>
-    <span class="n">temp_docs_src_dir</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.incremental</span><span class="w"> </span><span class="kn">import</span> <span class="n">KEPT_IN_A_TREE</span><span class="p">,</span> <span class="n">mark_own</span><span class="p">,</span> <span class="n">remove_own</span>
+
+    <span class="n">remove_own</span><span class="p">(</span><span class="n">temp_docs_src_dir</span><span class="p">,</span> <span class="n">keep</span><span class="o">=</span><span class="n">KEPT_IN_A_TREE</span><span class="p">,</span> <span class="n">ignore_errors</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+    <span class="n">mark_own</span><span class="p">(</span><span class="n">temp_docs_src_dir</span><span class="p">)</span>
     <span class="k">try</span><span class="p">:</span>
         <span class="n">code_times</span> <span class="o">=</span> <span class="n">apply_code_change_times</span><span class="p">(</span><span class="n">manifest</span><span class="p">)</span>
+        <span class="n">mark_own</span><span class="p">(</span><span class="n">_docs_dir</span><span class="p">)</span>
         <span class="n">pages_dir</span> <span class="o">=</span> <span class="n">_docs_dir</span> <span class="o">/</span> <span class="n">mkdocs_writer</span><span class="o">.</span><span class="n">PAGES_DIR</span>
         <span class="n">pages_dir</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
         <span class="n">cache</span> <span class="o">=</span> <span class="n">hashing</span><span class="o">.</span><span class="n">HashCache</span><span class="p">(</span><span class="n">_docs_dir</span> <span class="o">/</span> <span class="n">hashing</span><span class="o">.</span><span class="n">CACHE_FILE</span><span class="p">)</span>
@@ -1219,13 +1173,33 @@
         <span class="p">)</span>
         <span class="k">if</span> <span class="n">strip_mathjax2</span><span class="p">:</span>
             <span class="n">_strip_mathjax2_from_notebooks</span><span class="p">(</span><span class="n">pages_dir</span><span class="p">)</span>
-        <span class="c1"># The theme's second copy of the logo and favicon is for Sphinx's conf.py; Material shares that folder name</span>
-        <span class="n">shutil</span><span class="o">.</span><span class="n">rmtree</span><span class="p">(</span><span class="n">pages_dir</span> <span class="o">/</span> <span class="s2">"assets"</span><span class="p">,</span> <span class="n">ignore_errors</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="c1"># The theme's second copy of the logo and favicon is for Sphinx's conf.py; Material shares that folder name.</span>
+        <span class="c1"># Remove only theme assets not provided by any pipeline's own site_dir/assets/.</span>
+        <span class="n">theme_assets</span> <span class="o">=</span> <span class="n">temp_docs_src_dir</span> <span class="o">/</span> <span class="s2">"assets"</span>
+        <span class="n">user_assets</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
+        <span class="k">for</span> <span class="n">record</span> <span class="ow">in</span> <span class="n">built</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"records"</span><span class="p">,</span> <span class="p">[]):</span>
+            <span class="k">if</span> <span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"kind"</span><span class="p">)</span> <span class="o">==</span> <span class="s2">"Pipeline"</span><span class="p">:</span>
+                <span class="n">site_dir</span> <span class="o">=</span> <span class="p">(</span><span class="n">record</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"site_dir"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"resolved_path"</span><span class="p">)</span>
+                <span class="k">if</span> <span class="n">site_dir</span> <span class="ow">and</span> <span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">site_dir</span><span class="p">)</span> <span class="o">/</span> <span class="s2">"assets"</span><span class="p">)</span><span class="o">.</span><span class="n">is_dir</span><span class="p">():</span>
+                    <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">site_dir</span><span class="p">)</span> <span class="o">/</span> <span class="s2">"assets"</span><span class="p">)</span><span class="o">.</span><span class="n">rglob</span><span class="p">(</span><span class="s2">"*"</span><span class="p">):</span>
+                        <span class="k">if</span> <span class="n">item</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
+                            <span class="n">user_assets</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">item</span><span class="o">.</span><span class="n">relative_to</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">site_dir</span><span class="p">)</span> <span class="o">/</span> <span class="s2">"assets"</span><span class="p">)</span><span class="o">.</span><span class="n">as_posix</span><span class="p">())</span>
+        <span class="k">if</span> <span class="n">theme_assets</span><span class="o">.</span><span class="n">is_dir</span><span class="p">()</span> <span class="ow">and</span> <span class="p">(</span><span class="n">pages_dir</span> <span class="o">/</span> <span class="s2">"assets"</span><span class="p">)</span><span class="o">.</span><span class="n">is_dir</span><span class="p">():</span>
+            <span class="k">for</span> <span class="n">item</span> <span class="ow">in</span> <span class="n">theme_assets</span><span class="o">.</span><span class="n">rglob</span><span class="p">(</span><span class="s2">"*"</span><span class="p">):</span>
+                <span class="k">if</span> <span class="n">item</span><span class="o">.</span><span class="n">is_file</span><span class="p">():</span>
+                    <span class="n">rel</span> <span class="o">=</span> <span class="n">item</span><span class="o">.</span><span class="n">relative_to</span><span class="p">(</span><span class="n">theme_assets</span><span class="p">)</span><span class="o">.</span><span class="n">as_posix</span><span class="p">()</span>
+                    <span class="k">if</span> <span class="n">rel</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">user_assets</span><span class="p">:</span>
+                        <span class="p">(</span><span class="n">pages_dir</span> <span class="o">/</span> <span class="s2">"assets"</span> <span class="o">/</span> <span class="n">rel</span><span class="p">)</span><span class="o">.</span><span class="n">unlink</span><span class="p">(</span><span class="n">missing_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="k">if</span> <span class="ow">not</span> <span class="nb">any</span><span class="p">((</span><span class="n">pages_dir</span> <span class="o">/</span> <span class="s2">"assets"</span><span class="p">)</span><span class="o">.</span><span class="n">iterdir</span><span class="p">()):</span>
+                    <span class="p">(</span><span class="n">pages_dir</span> <span class="o">/</span> <span class="s2">"assets"</span><span class="p">)</span><span class="o">.</span><span class="n">rmdir</span><span class="p">()</span>
+            <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
+                <span class="k">pass</span>
         <span class="n">_warn_about_sphinx_syntax_in_site_pages</span><span class="p">(</span><span class="n">built</span><span class="p">,</span> <span class="n">pages_dir</span><span class="p">)</span>
         <span class="k">try</span><span class="p">:</span>
             <span class="n">site_config</span> <span class="o">=</span> <span class="n">validate_conf_py_values</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">pipeline_theme</span><span class="p">)</span>
         <span class="k">except</span> <span class="n">ValidationError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
-            <span class="n">handle_validation_error</span><span class="p">(</span><span class="n">e</span><span class="p">,</span> <span class="n">config_path</span><span class="o">=</span><span class="n">project_dir</span> <span class="o">/</span> <span class="s2">"chartbook.toml"</span><span class="p">)</span>
+            <span class="n">handle_validation_error</span><span class="p">(</span><span class="n">e</span><span class="p">,</span> <span class="n">config_path</span><span class="o">=</span><span class="n">_manifest_file</span><span class="p">(</span><span class="n">project_dir</span><span class="p">))</span>
         <span class="n">writer</span> <span class="o">=</span> <span class="n">mkdocs_writer</span><span class="o">.</span><span class="n">MkDocsWriter</span><span class="p">(</span><span class="n">built</span><span class="p">,</span> <span class="n">theme</span><span class="o">=</span><span class="n">pipeline_theme</span><span class="p">,</span> <span class="n">docs_src_dir</span><span class="o">=</span><span class="n">temp_docs_src_dir</span><span class="p">)</span>
         <span class="n">configuration</span> <span class="o">=</span> <span class="n">writer</span><span class="o">.</span><span class="n">config</span><span class="p">(</span>
             <span class="n">site_name</span><span class="o">=</span><span class="n">manifest</span><span class="p">[</span><span class="s2">"project"</span><span class="p">]</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"name"</span><span class="p">,</span> <span class="s2">""</span><span class="p">),</span>
@@ -1240,10 +1214,91 @@
         <span class="n">_write_index</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">_docs_dir</span><span class="p">,</span> <span class="n">output_dir</span><span class="p">,</span> <span class="n">skip_pipelines</span><span class="p">,</span> <span class="n">built</span><span class="o">=</span><span class="n">built</span><span class="p">,</span> <span class="n">cache</span><span class="o">=</span><span class="n">cache</span><span class="p">)</span>
     <span class="k">finally</span><span class="p">:</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">keep_build_dirs</span><span class="p">:</span>
-            <span class="n">shutil</span><span class="o">.</span><span class="n">rmtree</span><span class="p">(</span><span class="n">_docs_dir</span><span class="p">,</span> <span class="n">ignore_errors</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-            <span class="n">shutil</span><span class="o">.</span><span class="n">rmtree</span><span class="p">(</span><span class="n">temp_docs_src_dir</span><span class="p">,</span> <span class="n">ignore_errors</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+            <span class="c1"># Each with its mark last: Ctrl-C here leaves folders the next build still knows as its own</span>
+            <span class="n">remove_own</span><span class="p">(</span><span class="n">_docs_dir</span><span class="p">,</span> <span class="n">keep</span><span class="o">=</span><span class="n">KEPT_IN_A_TREE</span><span class="p">)</span>
+            <span class="n">remove_own</span><span class="p">(</span><span class="n">temp_docs_src_dir</span><span class="p">,</span> <span class="n">keep</span><span class="o">=</span><span class="n">KEPT_IN_A_TREE</span><span class="p">)</span>
         <span class="k">else</span><span class="p">:</span>
             <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Keeping temporary build directory: </span><span class="si">{</span><span class="n">_docs_dir</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_generate_docs_react</span><span class="p">(</span>
+    <span class="n">manifest</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span>
+    <span class="n">output_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span>
+    <span class="n">project_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span>
+    <span class="n">_docs_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span>
+    <span class="n">keep_build_dirs</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span>
+    <span class="n">should_remove_existing</span><span class="p">:</span> <span class="nb">bool</span><span class="p">,</span>
+    <span class="n">size_threshold</span><span class="p">:</span> <span class="nb">float</span><span class="p">,</span>
+    <span class="n">skip_pipelines</span><span class="p">:</span> <span class="nb">set</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span>
+<span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""Build a site for the React shell: the shell copied from the package, and the data the writer reads from the index.</span>
+
+<span class="sd">    The same index, the same checks and, in a catalog, the same versions as</span>
+<span class="sd">    the Sphinx build (:func:`_write_sphinx_project`). No site tool runs: the</span>
+<span class="sd">    shell was built when ChartBook was released, and the pages are drawn in</span>
+<span class="sd">    the reader's browser from ``site.js`` (``docs_src/design/react-writer.md``).</span>
+<span class="sd">    """</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">click</span>
+
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.incremental</span><span class="w"> </span><span class="kn">import</span> <span class="n">KEPT_IN_A_TREE</span><span class="p">,</span> <span class="n">mark_own</span><span class="p">,</span> <span class="n">remove_own</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.manifest</span><span class="w"> </span><span class="kn">import</span> <span class="n">apply_code_change_times</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.writers</span><span class="w"> </span><span class="kn">import</span> <span class="n">react</span>
+
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">react</span><span class="o">.</span><span class="n">is_installed</span><span class="p">():</span>
+        <span class="n">click</span><span class="o">.</span><span class="n">echo</span><span class="p">(</span><span class="n">click</span><span class="o">.</span><span class="n">style</span><span class="p">(</span><span class="s2">"Error: "</span><span class="p">,</span> <span class="n">fg</span><span class="o">=</span><span class="s2">"red"</span><span class="p">,</span> <span class="n">bold</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="o">+</span> <span class="n">react</span><span class="o">.</span><span class="n">NOT_INSTALLED</span><span class="p">,</span> <span class="n">err</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="k">raise</span> <span class="ne">SystemExit</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+    <span class="n">pipeline_theme</span> <span class="o">=</span> <span class="n">manifest</span><span class="p">[</span><span class="s2">"project"</span><span class="p">][</span><span class="s2">"type"</span><span class="p">]</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">apply_code_change_times</span><span class="p">(</span><span class="n">manifest</span><span class="p">)</span>  <span class="c1"># into the manifest, for the index; the pages read the index</span>
+        <span class="n">mark_own</span><span class="p">(</span><span class="n">_docs_dir</span><span class="p">)</span>
+        <span class="n">html_dir</span> <span class="o">=</span> <span class="n">_docs_dir</span> <span class="o">/</span> <span class="s2">"_build"</span> <span class="o">/</span> <span class="s2">"html"</span>
+        <span class="c1"># The build directory is ChartBook's own (marked above): a site kept from an earlier build goes</span>
+        <span class="n">shutil</span><span class="o">.</span><span class="n">rmtree</span><span class="p">(</span><span class="n">html_dir</span><span class="p">,</span> <span class="n">ignore_errors</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="n">html_dir</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="n">cache</span> <span class="o">=</span> <span class="n">hashing</span><span class="o">.</span><span class="n">HashCache</span><span class="p">(</span><span class="n">_docs_dir</span> <span class="o">/</span> <span class="n">hashing</span><span class="o">.</span><span class="n">CACHE_FILE</span><span class="p">)</span>
+        <span class="n">built</span> <span class="o">=</span> <span class="n">index</span><span class="o">.</span><span class="n">build_index</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">cache</span><span class="o">=</span><span class="n">cache</span><span class="p">,</span> <span class="n">skip_pipelines</span><span class="o">=</span><span class="n">skip_pipelines</span><span class="p">,</span> <span class="n">size_threshold</span><span class="o">=</span><span class="n">size_threshold</span><span class="p">)</span>
+        <span class="n">_refuse_unreadable</span><span class="p">(</span><span class="n">built</span><span class="p">)</span>
+        <span class="n">_check_policy</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">generate_metadata_diagnostics</span><span class="p">(</span><span class="n">manifest</span><span class="o">=</span><span class="n">manifest</span><span class="p">,</span> <span class="n">docs_build_dir</span><span class="o">=</span><span class="n">_docs_dir</span><span class="p">,</span> <span class="n">skip_pipelines</span><span class="o">=</span><span class="n">skip_pipelines</span><span class="p">))</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">validate_conf_py_values</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">pipeline_theme</span><span class="p">)</span>
+        <span class="k">except</span> <span class="n">ValidationError</span> <span class="k">as</span> <span class="n">e</span><span class="p">:</span>
+            <span class="n">handle_validation_error</span><span class="p">(</span><span class="n">e</span><span class="p">,</span> <span class="n">config_path</span><span class="o">=</span><span class="n">_manifest_file</span><span class="p">(</span><span class="n">project_dir</span><span class="p">))</span>
+        <span class="n">rendered</span> <span class="o">=</span> <span class="n">_render_versions</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">built</span><span class="p">,</span> <span class="p">(</span><span class="n">html_dir</span><span class="p">,</span> <span class="n">output_dir</span><span class="p">))</span>
+        <span class="c1"># In a catalog, each snapshot's own site first: a chart from the store is read from there</span>
+        <span class="n">_add_versions</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">built</span><span class="p">,</span> <span class="n">html_dir</span><span class="p">,</span> <span class="n">rendered</span><span class="p">)</span>
+        <span class="n">writer</span> <span class="o">=</span> <span class="n">react</span><span class="o">.</span><span class="n">ReactWriter</span><span class="p">(</span><span class="n">built</span><span class="p">,</span> <span class="n">theme</span><span class="o">=</span><span class="n">pipeline_theme</span><span class="p">,</span> <span class="n">size_threshold</span><span class="o">=</span><span class="n">size_threshold</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">pipeline_theme</span> <span class="o">==</span> <span class="s2">"catalog"</span><span class="p">:</span>
+            <span class="n">writer</span><span class="o">.</span><span class="n">recent</span> <span class="o">=</span> <span class="n">_recent_work</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">built</span><span class="p">)</span>
+        <span class="n">writer</span><span class="o">.</span><span class="n">write</span><span class="p">(</span><span class="n">html_dir</span><span class="p">,</span> <span class="n">site_name</span><span class="o">=</span><span class="n">manifest</span><span class="p">[</span><span class="s2">"project"</span><span class="p">]</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"name"</span><span class="p">,</span> <span class="s2">""</span><span class="p">))</span>
+        <span class="n">_install_site</span><span class="p">(</span><span class="n">html_dir</span><span class="p">,</span> <span class="n">output_dir</span><span class="p">,</span> <span class="n">should_remove_existing</span><span class="p">)</span>
+        <span class="n">_write_index</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">_docs_dir</span><span class="p">,</span> <span class="n">output_dir</span><span class="p">,</span> <span class="n">skip_pipelines</span><span class="p">,</span> <span class="n">built</span><span class="o">=</span><span class="n">built</span><span class="p">,</span> <span class="n">cache</span><span class="o">=</span><span class="n">cache</span><span class="p">)</span>
+    <span class="k">finally</span><span class="p">:</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">keep_build_dirs</span><span class="p">:</span>
+            <span class="n">remove_own</span><span class="p">(</span><span class="n">_docs_dir</span><span class="p">,</span> <span class="n">keep</span><span class="o">=</span><span class="n">KEPT_IN_A_TREE</span><span class="p">)</span>
+        <span class="k">else</span><span class="p">:</span>
+            <span class="nb">print</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Keeping temporary build directory: </span><span class="si">{</span><span class="n">_docs_dir</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_recent_work</span><span class="p">(</span><span class="n">manifest</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">built</span><span class="p">:</span> <span class="nb">dict</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">    </span><span class="sd">"""What a catalog's front page says was worked on lately (:mod:`chartbook.recent`), as this machine's settings ask."""</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">click</span>
+
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">recent</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.store</span><span class="w"> </span><span class="kn">import</span> <span class="n">default_store</span>
+
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">chosen</span> <span class="o">=</span> <span class="n">recent</span><span class="o">.</span><span class="n">settings</span><span class="p">()</span>
+    <span class="k">except</span> <span class="ne">ValueError</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
+        <span class="n">click</span><span class="o">.</span><span class="n">echo</span><span class="p">(</span><span class="n">click</span><span class="o">.</span><span class="n">style</span><span class="p">(</span><span class="s2">"Error: "</span><span class="p">,</span> <span class="n">fg</span><span class="o">=</span><span class="s2">"red"</span><span class="p">,</span> <span class="n">bold</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="o">+</span> <span class="nb">str</span><span class="p">(</span><span class="n">error</span><span class="p">),</span> <span class="n">err</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+        <span class="k">raise</span> <span class="ne">SystemExit</span><span class="p">(</span><span class="mi">1</span><span class="p">)</span>
+    <span class="n">store</span> <span class="o">=</span> <span class="n">manifest</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"stores"</span><span class="p">)</span>
+    <span class="n">store</span> <span class="o">=</span> <span class="n">store</span> <span class="k">if</span> <span class="n">store</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">default_store</span><span class="p">()</span>
+    <span class="k">return</span> <span class="p">{</span>
+        <span class="s2">"days"</span><span class="p">:</span> <span class="n">chosen</span><span class="p">[</span><span class="s2">"days"</span><span class="p">],</span>
+        <span class="s2">"count"</span><span class="p">:</span> <span class="n">chosen</span><span class="p">[</span><span class="s2">"count"</span><span class="p">],</span>
+        <span class="s2">"source"</span><span class="p">:</span> <span class="n">chosen</span><span class="p">[</span><span class="s2">"source"</span><span class="p">],</span>
+        <span class="s2">"pipelines"</span><span class="p">:</span> <span class="n">recent</span><span class="o">.</span><span class="n">recent_work</span><span class="p">(</span><span class="n">built</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"records"</span><span class="p">,</span> <span class="p">[]),</span> <span class="n">store</span><span class="p">,</span> <span class="n">chosen</span><span class="p">[</span><span class="s2">"source"</span><span class="p">]),</span>
+    <span class="p">}</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_warn_about_sphinx_syntax_in_site_pages</span><span class="p">(</span><span class="n">built</span><span class="p">:</span> <span class="nb">dict</span><span class="p">,</span> <span class="n">pages_dir</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
@@ -1275,8 +1330,10 @@
     <span class="kn">import</span><span class="w"> </span><span class="nn">sys</span>
 
     <span class="n">result</span> <span class="o">=</span> <span class="n">subprocess</span><span class="o">.</span><span class="n">run</span><span class="p">(</span>
-        <span class="p">[</span><span class="n">sys</span><span class="o">.</span><span class="n">executable</span><span class="p">,</span> <span class="s2">"-m"</span><span class="p">,</span> <span class="s2">"mkdocs"</span><span class="p">,</span> <span class="s2">"build"</span><span class="p">,</span> <span class="s2">"-f"</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">_docs_dir</span> <span class="o">/</span> <span class="s2">"mkdocs.yml"</span><span class="p">)],</span>
+        <span class="p">[</span><span class="n">sys</span><span class="o">.</span><span class="n">executable</span><span class="p">,</span> <span class="s2">"-m"</span><span class="p">,</span> <span class="s2">"mkdocs"</span><span class="p">,</span> <span class="s2">"build"</span><span class="p">,</span> <span class="s2">"-f"</span><span class="p">,</span> <span class="nb">str</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">_docs_dir</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">()</span> <span class="o">/</span> <span class="s2">"mkdocs.yml"</span><span class="p">)],</span>
         <span class="n">capture_output</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span>
+        <span class="c1"># In the build directory: mkdocs-jupyter keeps a .cache/ where it is run, which was the project's folder</span>
+        <span class="n">cwd</span><span class="o">=</span><span class="nb">str</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">_docs_dir</span><span class="p">)</span><span class="o">.</span><span class="n">resolve</span><span class="p">()),</span>
         <span class="n">text</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">errors</span><span class="o">=</span><span class="s2">"replace"</span>
     <span class="p">)</span>
     <span class="k">if</span> <span class="n">result</span><span class="o">.</span><span class="n">returncode</span> <span class="o">!=</span> <span class="mi">0</span><span class="p">:</span>
@@ -1480,7 +1537,12 @@
     <span class="c1"># read other pipelines' records, so whether its pages can be reused</span>
     <span class="c1"># depends on what those panels would say as well as on its own files</span>
     <span class="n">cache</span> <span class="o">=</span> <span class="n">hashing</span><span class="o">.</span><span class="n">HashCache</span><span class="p">(</span><span class="n">_docs_dir</span> <span class="o">/</span> <span class="n">hashing</span><span class="o">.</span><span class="n">CACHE_FILE</span><span class="p">)</span>
-    <span class="n">built</span> <span class="o">=</span> <span class="n">index</span><span class="o">.</span><span class="n">build_index</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">cache</span><span class="o">=</span><span class="n">cache</span><span class="p">,</span> <span class="n">skip_pipelines</span><span class="o">=</span><span class="n">skip_pipelines</span><span class="p">)</span>
+    <span class="n">built</span> <span class="o">=</span> <span class="n">index</span><span class="o">.</span><span class="n">build_index</span><span class="p">(</span>
+        <span class="n">manifest</span><span class="p">,</span>
+        <span class="n">cache</span><span class="o">=</span><span class="n">cache</span><span class="p">,</span>
+        <span class="n">skip_pipelines</span><span class="o">=</span><span class="n">skip_pipelines</span><span class="p">,</span>
+        <span class="n">size_threshold</span><span class="o">=</span><span class="n">size_threshold</span><span class="p">,</span>
+    <span class="p">)</span>
     <span class="n">_refuse_unreadable</span><span class="p">(</span><span class="n">built</span><span class="p">)</span>
     <span class="n">rendered</span> <span class="o">=</span> <span class="n">_render_versions</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">built</span><span class="p">,</span> <span class="p">(</span><span class="n">_docs_dir</span> <span class="o">/</span> <span class="n">incremental</span><span class="o">.</span><span class="n">SPHINX_BUILD_DIR</span> <span class="o">/</span> <span class="s2">"html"</span><span class="p">,</span> <span class="n">output_dir</span><span class="p">))</span>
     <span class="n">records</span> <span class="o">=</span> <span class="p">{</span><span class="n">record</span><span class="p">[</span><span class="s2">"id"</span><span class="p">]:</span> <span class="n">record</span> <span class="k">for</span> <span class="n">record</span> <span class="ow">in</span> <span class="n">built</span><span class="p">[</span><span class="s2">"records"</span><span class="p">]}</span>
@@ -1517,9 +1579,8 @@
     <span class="n">index</span><span class="o">.</span><span class="n">apply_code_times</span><span class="p">(</span><span class="n">built</span><span class="p">,</span> <span class="n">manifest</span><span class="p">)</span>
 
     <span class="c1"># FULLY clean temp_docs_src_dir first</span>
-    <span class="k">if</span> <span class="n">temp_docs_src_dir</span><span class="o">.</span><span class="n">exists</span><span class="p">():</span>
-        <span class="n">shutil</span><span class="o">.</span><span class="n">rmtree</span><span class="p">(</span><span class="n">temp_docs_src_dir</span><span class="p">)</span>
-    <span class="n">temp_docs_src_dir</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+    <span class="n">incremental</span><span class="o">.</span><span class="n">remove_own</span><span class="p">(</span><span class="n">temp_docs_src_dir</span><span class="p">,</span> <span class="n">keep</span><span class="o">=</span><span class="n">incremental</span><span class="o">.</span><span class="n">KEPT_IN_A_TREE</span><span class="p">,</span> <span class="n">ignore_errors</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span>
+    <span class="n">incremental</span><span class="o">.</span><span class="n">mark_own</span><span class="p">(</span><span class="n">temp_docs_src_dir</span><span class="p">)</span>
 
     <span class="k">try</span><span class="p">:</span>
         <span class="k">with</span> <span class="n">tempfile</span><span class="o">.</span><span class="n">TemporaryDirectory</span><span class="p">(</span><span class="n">prefix</span><span class="o">=</span><span class="s2">"chartbook_staging_"</span><span class="p">)</span> <span class="k">as</span> <span class="n">staging</span><span class="p">:</span>
@@ -1546,6 +1607,7 @@
                 <span class="n">preserve</span><span class="o">=</span><span class="p">[</span>
                     <span class="n">Path</span><span class="p">(</span><span class="n">incremental</span><span class="o">.</span><span class="n">SPHINX_BUILD_DIR</span><span class="p">),</span>
                     <span class="n">Path</span><span class="p">(</span><span class="n">incremental</span><span class="o">.</span><span class="n">STATE_FILE</span><span class="p">),</span>
+                    <span class="n">Path</span><span class="p">(</span><span class="n">incremental</span><span class="o">.</span><span class="n">OWN_FILE</span><span class="p">),</span>
                     <span class="n">Path</span><span class="p">(</span><span class="n">incremental</span><span class="o">.</span><span class="n">GITIGNORE_FILE</span><span class="p">),</span>
                     <span class="n">Path</span><span class="p">(</span><span class="n">index</span><span class="o">.</span><span class="n">INDEX_FILE</span><span class="p">),</span>
                     <span class="n">Path</span><span class="p">(</span><span class="n">hashing</span><span class="o">.</span><span class="n">CACHE_FILE</span><span class="p">),</span>
@@ -1579,11 +1641,16 @@
         <span class="n">output_written</span> <span class="o">=</span> <span class="mi">0</span>
         <span class="k">if</span> <span class="n">html_build_dir</span><span class="o">.</span><span class="n">exists</span><span class="p">():</span>
             <span class="n">_add_versions</span><span class="p">(</span><span class="n">manifest</span><span class="p">,</span> <span class="n">built</span><span class="p">,</span> <span class="n">html_build_dir</span><span class="p">,</span> <span class="n">rendered</span><span class="p">)</span>
-            <span class="n">output_dir</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+            <span class="c1"># Marked before it is filled: a build stopped half-way leaves a folder the next one still knows as its own</span>
+            <span class="n">incremental</span><span class="o">.</span><span class="n">mark_own</span><span class="p">(</span><span class="n">output_dir</span><span class="p">)</span>
             <span class="n">output</span> <span class="o">=</span> <span class="n">incremental</span><span class="o">.</span><span class="n">sync_tree</span><span class="p">(</span>
                 <span class="n">html_build_dir</span><span class="p">,</span>
                 <span class="n">output_dir</span><span class="p">,</span>
-                <span class="n">preserve</span><span class="o">=</span><span class="p">[</span><span class="n">Path</span><span class="p">(</span><span class="s2">".nojekyll"</span><span class="p">),</span> <span class="n">Path</span><span class="p">(</span><span class="n">index</span><span class="o">.</span><span class="n">INDEX_FILE</span><span class="p">),</span> <span class="n">Path</span><span class="p">(</span><span class="n">ASSISTANT_FILE</span><span class="p">)],</span>
+                <span class="c1"># The build's own beside the pages, and what a person keeps at the top of a site (.git, CNAME, ...)</span>
+                <span class="n">preserve</span><span class="o">=</span><span class="p">[</span>
+                    <span class="n">Path</span><span class="p">(</span><span class="s2">".nojekyll"</span><span class="p">),</span> <span class="n">Path</span><span class="p">(</span><span class="n">incremental</span><span class="o">.</span><span class="n">OWN_FILE</span><span class="p">),</span> <span class="n">Path</span><span class="p">(</span><span class="n">index</span><span class="o">.</span><span class="n">INDEX_FILE</span><span class="p">),</span> <span class="n">Path</span><span class="p">(</span><span class="n">ASSISTANT_FILE</span><span class="p">),</span>
+                    <span class="o">*</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">name</span><span class="p">)</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">incremental</span><span class="o">.</span><span class="n">KEPT_IN_A_SITE</span><span class="p">),</span>
+                <span class="p">],</span>
                 <span class="n">same</span><span class="o">=</span><span class="n">incremental</span><span class="o">.</span><span class="n">same_size_and_not_newer</span><span class="p">,</span>
             <span class="p">)</span>
             <span class="p">(</span><span class="n">output_dir</span> <span class="o">/</span> <span class="s2">".nojekyll"</span><span class="p">)</span><span class="o">.</span><span class="n">touch</span><span class="p">()</span>
@@ -1592,7 +1659,7 @@
     <span class="k">finally</span><span class="p">:</span>
         <span class="c1"># The theme copy is rebuilt every time; only the Sphinx project is kept</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">keep_build_dirs</span><span class="p">:</span>
-            <span class="n">shutil</span><span class="o">.</span><span class="n">rmtree</span><span class="p">(</span><span class="n">temp_docs_src_dir</span><span class="p">,</span> <span class="n">ignore_errors</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+            <span class="n">incremental</span><span class="o">.</span><span class="n">remove_own</span><span class="p">(</span><span class="n">temp_docs_src_dir</span><span class="p">,</span> <span class="n">keep</span><span class="o">=</span><span class="n">incremental</span><span class="o">.</span><span class="n">KEPT_IN_A_TREE</span><span class="p">)</span>
 
     <span class="k">return</span> <span class="n">IncrementalBuildSummary</span><span class="p">(</span>
         <span class="n">fresh</span><span class="o">=</span><span class="n">plan</span><span class="o">.</span><span class="n">fresh</span><span class="p">,</span>
@@ -1648,71 +1715,286 @@
     <span class="k">for</span> <span class="n">dest_dir</span> <span class="ow">in</span> <span class="p">[</span><span class="s2">"_static"</span><span class="p">,</span> <span class="s2">"assets"</span><span class="p">]:</span>
         <span class="n">copy_file</span><span class="p">(</span><span class="n">favicon_path</span><span class="p">,</span> <span class="n">temp_docs_src_dir</span> <span class="o">/</span> <span class="n">dest_dir</span> <span class="o">/</span> <span class="s2">"favicon.ico"</span><span class="p">)</span>
 </pre></div>
+</main>
 
-                </article>
-              
-
-              
-              
-              
-              
-                <footer class="prev-next-footer d-print-none">
                   
-<div class="prev-next-area">
-</div>
-                </footer>
-              
-            </div>
-            
-            
-              
-            
-          </div>
-          <footer class="bd-footer-content">
-            
-<div class="bd-footer-content__inner container">
-  
-  <div class="footer-item">
-    
-<p class="component-author">
-By Jeremiah Bejarano
-</p>
-
-  </div>
-  
-  <div class="footer-item">
-    
-
-  <p class="copyright">
-    
-      © Copyright 2026, Jeremiah Bejarano.
-      <br/>
-    
-  </p>
-
-  </div>
-  
-  <div class="footer-item">
-    
-  </div>
-  
-  <div class="footer-item">
-    
-  </div>
-  
-</div>
-          </footer>
+<!-- #Article navigation -->
+<nav class="clear-both py-8">
+  <ul class="text-secondary-content flex justify-between gap-4">
+    <li class="flex flex-col gap-1">
+      
+    </li>
+    <li class="flex flex-col gap-1 lg:items-end">
+      
+    </li>
+  </ul>
+</nav>
+<!-- .#Article navigation -->
+                  
+<!-- #Article footer -->
+<footer
+  class="article-footer border-base-200 text-secondary-content/80 my-4 border-t pt-8 text-sm"
+>
+  <div class="flex flex-col justify-between gap-4 lg:flex-row">
+    <div class="article-footer__left">
+      
+      
+    </div>
+    <div class="article-footer__right flex items-center gap-2">
+      
+        
         
 
-      </main>
+      
     </div>
   </div>
-  
-  <!-- Scripts loaded after <body> so the DOM is not blocked -->
-  <script defer src="../../_static/scripts/bootstrap.js?digest=18bd87630a240e9c25be"></script>
-<script defer src="../../_static/scripts/pydata-sphinx-theme.js?digest=18bd87630a240e9c25be"></script>
+</footer>
+<!-- .#Article footer -->
+                </article>
 
-  <footer class="bd-footer">
-  </footer>
-  </body>
+                <!-- #Primary drawer (desktop) -->
+                <nav
+                  class="lg:sticky lg:top-[calc(var(--header-height)+var(--announcement-height,0px)+var(--header-padding))] lg:h-[calc(100vh-var(--header-height)-var(--announcement-height,0px)-calc(var(--header-padding)*2))] lg:overflow-y-auto scrollbar-overlay hidden lg:order-1 lg:block lg:w-2/12 lg:flex-none"
+                >
+                  
+<div class="global-toc">
+  <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Core Use Cases</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Working with AI Agents</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Linking Pipelines Together</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Catalogs and Shared Stores</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/documenting-a-pipeline.html">Documenting a Pipeline</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Guides</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start from the Full Template</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-and-writing-data.html">Reading and Writing Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protecting Expensive Outputs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Plotting</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-a-warehouse.html">Reading From a Databricks Warehouse</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting-backends.html">Writing a Plotting Backend</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/gallery.html">ChartBook Plotting Gallery</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/vocabulary.html">Vocabulary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/how-the-build-works.html">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Project</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../examples.html">Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
+</ul>
+
+</div>
+                </nav>
+                <!-- .#Primary drawer (desktop) -->
+
+                <!-- #Secondary drawer (desktop) -->
+                <aside
+                  class="lg:sticky lg:top-[calc(var(--header-height)+var(--announcement-height,0px)+var(--header-padding))] lg:h-[calc(100vh-var(--header-height)-var(--announcement-height,0px)-calc(var(--header-padding)*2))] lg:overflow-y-auto scrollbar-overlay hidden lg:order-3 lg:block lg:w-2/12 lg:flex-none"
+                >
+                  
+
+                </aside>
+                <!-- .#Secondary drawer (desktop) -->
+              </div>
+            </main>
+
+            
+<footer class="p-4">
+  <div
+    class="text-secondary-content container mx-auto flex h-8 items-center justify-center text-center text-sm"
+  >
+    <div>
+        Copyright &copy;
+        2026, Jeremiah Bejarano.
+      <br class="lg:hidden" />
+      Made with
+      <a
+        href="https://www.sphinx-doc.org"
+        class="hover:text-accent-content underline"
+        >Sphinx</a
+      >
+      and
+      <a
+        href="https://readcraft.io/sphinx-clarity-theme/?utm_source=sphinx_clarity_theme"
+        class="hover:text-accent-content underline"
+        >Clarity Theme for Sphinx </a
+      >.
+    </div>
+  </div>
+</footer>
+          </div>
+
+          
+<!-- #Scroll to top -->
+<div id="scroll-to-top" class="toast toast-end">
+  <a
+    class="btn btn-secondary btn-sm"
+    href="#top"
+    aria-label="Scroll to top"
+  >
+    Back to top
+    <span class="icon-[prime--arrow-up] text-base"></span>
+  </a>
+</div>
+<!-- .#Scroll to top -->
+          
+<!-- #Search dialog -->
+<dialog id="searchModal" class="modal">
+  <div class="modal-box absolute top-8 lg:top-16">
+    <search>
+      <form action="../../search.html" method="get">
+        <label class="input input-xl w-full">
+          <span class="icon-[prime--search] text-4xl"></span>
+          <input
+            type="search"
+            class="grow"
+            placeholder="Search the docs"
+            name="q"
+            placeholder="Search the documentation"
+            aria-label="Search the documentation"
+          />
+          <kbd class="kbd kbd-lg p-4">Enter</kbd>
+        </label>
+      </form>
+    </search>
+    <p class="mt-4 text-sm">
+      Press <kbd class="kbd">Enter</kbd> to search. Press
+      <kbd class="kbd">Esc</kbd> or click outside to close.
+    </p>
+  </div>
+  <form method="dialog" class="modal-backdrop">
+    <button>close</button>
+  </form>
+</dialog>
+<!-- .#Search dialog -->
+
+          <!-- ====================================================== -->
+          <!-- .Page content -->
+          <!-- ====================================================== -->
+
+          <!-- ====================================================== -->
+          <!-- Secondary drawer after markup -->
+          <!-- ====================================================== -->
+        </div>
+        <div class="drawer-side">
+          <label
+            for="secondary-drawer"
+            class="drawer-overlay"
+            aria-label="Close secondary sidebar"
+          ></label>
+          
+          <div
+            class="bg-base-100 text-base-content mt-[calc(var(--header-height)+var(--announcement-height,0px))] min-h-full w-80 overflow-y-auto p-4"
+          >
+            <!-- ==================================================== -->
+            <!-- Secondary drawer (mobile) content -->
+            <!-- ==================================================== -->
+            <div class="text-xs">
+</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ========================================================== -->
+      <!-- Primary drawer after markup -->
+      <!-- ========================================================== -->
+    </div>
+
+    <div class="drawer-side">
+      <label
+        for="primary-drawer"
+        aria-label="Close primary sidebar"
+        class="drawer-overlay"
+      ></label>
+      
+      <div
+        class="bg-base-100 text-base-content mt-[calc(var(--header-height)+var(--announcement-height,0px))] min-h-full w-80 overflow-y-auto p-4"
+      >
+        <!-- ===================================================== -->
+        <!-- Primary drawer (mobile) content -->
+        <!-- ===================================================== -->
+        <div class="text-xs">
+<div class="global-toc">
+  <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Core Use Cases</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Working with AI Agents</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Linking Pipelines Together</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Catalogs and Shared Stores</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/documenting-a-pipeline.html">Documenting a Pipeline</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Guides</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start from the Full Template</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-and-writing-data.html">Reading and Writing Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protecting Expensive Outputs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Plotting</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-a-warehouse.html">Reading From a Databricks Warehouse</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting-backends.html">Writing a Plotting Backend</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/gallery.html">ChartBook Plotting Gallery</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/vocabulary.html">Vocabulary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/how-the-build-works.html">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Project</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../examples.html">Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
+</ul>
+
+</div></div>
+      </div>
+    </div>
+  </div>
+
+
+    
+    <script
+  defer
+  src="../../_static/scripts/scroll-to-top.js"
+></script>
+
+<script>
+  window.ScrollspyConfig = {
+    rootMargin: "-120px 0px -60% 0px",
+  };
+</script>
+<script defer src="../../_static/scripts/scrollspy.js"></script>
+
+
+
+
+  <script src="../../_static/documentation_options.js?v=f12864dd"></script>
+  <script src="../../_static/doctools.js?v=c73fddf3"></script>
+  <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
+  <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
+  <script src="../../_static/copybutton.js?v=f281be69"></script>
+  <script src="../../_static/design-tabs.js?v=f930bc37"></script>
+    </body>
 </html>

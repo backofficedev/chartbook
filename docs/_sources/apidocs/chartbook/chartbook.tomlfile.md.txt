@@ -1,0 +1,138 @@
+# {py:mod}`chartbook.tomlfile`
+
+```{py:module} chartbook.tomlfile
+```
+
+```{autodoc2-docstring} chartbook.tomlfile
+:allowtitles:
+```
+
+## Module Contents
+
+### Functions
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`load <chartbook.tomlfile.load>`
+  - ```{autodoc2-docstring} chartbook.tomlfile.load
+    :summary:
+    ```
+* - {py:obj}`loads <chartbook.tomlfile.loads>`
+  - ```{autodoc2-docstring} chartbook.tomlfile.loads
+    :summary:
+    ```
+* - {py:obj}`read <chartbook.tomlfile.read>`
+  - ```{autodoc2-docstring} chartbook.tomlfile.read
+    :summary:
+    ```
+* - {py:obj}`read_text <chartbook.tomlfile.read_text>`
+  - ```{autodoc2-docstring} chartbook.tomlfile.read_text
+    :summary:
+    ```
+* - {py:obj}`text_of <chartbook.tomlfile.text_of>`
+  - ```{autodoc2-docstring} chartbook.tomlfile.text_of
+    :summary:
+    ```
+* - {py:obj}`unmarked <chartbook.tomlfile.unmarked>`
+  - ```{autodoc2-docstring} chartbook.tomlfile.unmarked
+    :summary:
+    ```
+````
+
+### Data
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`BOM <chartbook.tomlfile.BOM>`
+  - ```{autodoc2-docstring} chartbook.tomlfile.BOM
+    :summary:
+    ```
+* - {py:obj}`TOMLDecodeError <chartbook.tomlfile.TOMLDecodeError>`
+  - ```{autodoc2-docstring} chartbook.tomlfile.TOMLDecodeError
+    :summary:
+    ```
+````
+
+### API
+
+````{py:data} BOM
+:canonical: chartbook.tomlfile.BOM
+:value: >
+   '\ufeff'
+
+```{autodoc2-docstring} chartbook.tomlfile.BOM
+```
+
+````
+
+````{py:exception} NotUtf8Error(path: typing.Optional[typing.Union[str, pathlib.Path]], reason: UnicodeError)
+:canonical: chartbook.tomlfile.NotUtf8Error
+
+Bases: {py:obj}`ValueError`
+
+```{autodoc2-docstring} chartbook.tomlfile.NotUtf8Error
+```
+
+```{rubric} Initialization
+```
+
+```{autodoc2-docstring} chartbook.tomlfile.NotUtf8Error.__init__
+```
+
+````
+
+````{py:data} TOMLDecodeError
+:canonical: chartbook.tomlfile.TOMLDecodeError
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.tomlfile.TOMLDecodeError
+```
+
+````
+
+````{py:function} load(stream: typing.BinaryIO, path: typing.Optional[typing.Union[str, pathlib.Path]] = None) -> dict[str, typing.Any]
+:canonical: chartbook.tomlfile.load
+
+```{autodoc2-docstring} chartbook.tomlfile.load
+```
+````
+
+````{py:function} loads(text: str) -> dict[str, typing.Any]
+:canonical: chartbook.tomlfile.loads
+
+```{autodoc2-docstring} chartbook.tomlfile.loads
+```
+````
+
+````{py:function} read(path: typing.Union[str, pathlib.Path]) -> dict[str, typing.Any]
+:canonical: chartbook.tomlfile.read
+
+```{autodoc2-docstring} chartbook.tomlfile.read
+```
+````
+
+````{py:function} read_text(path: typing.Union[str, pathlib.Path]) -> str
+:canonical: chartbook.tomlfile.read_text
+
+```{autodoc2-docstring} chartbook.tomlfile.read_text
+```
+````
+
+````{py:function} text_of(data: bytes, path: typing.Optional[typing.Union[str, pathlib.Path]] = None) -> str
+:canonical: chartbook.tomlfile.text_of
+
+```{autodoc2-docstring} chartbook.tomlfile.text_of
+```
+````
+
+````{py:function} unmarked(text: str) -> str
+:canonical: chartbook.tomlfile.unmarked
+
+```{autodoc2-docstring} chartbook.tomlfile.unmarked
+```
+````

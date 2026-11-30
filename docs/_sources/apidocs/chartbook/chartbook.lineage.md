@@ -375,6 +375,17 @@
 
 ````
 
+````{py:attribute} stands_in
+:canonical: chartbook.lineage.Node.stands_in
+:type: bool
+:value: >
+   False
+
+```{autodoc2-docstring} chartbook.lineage.Node.stands_in
+```
+
+````
+
 ````{py:attribute} tags
 :canonical: chartbook.lineage.Node.tags
 :type: list

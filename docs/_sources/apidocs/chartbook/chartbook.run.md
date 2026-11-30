@@ -43,6 +43,10 @@
   - ```{autodoc2-docstring} chartbook.run.kept_missing
     :summary:
     ```
+* - {py:obj}`only_read_said <chartbook.run.only_read_said>`
+  - ```{autodoc2-docstring} chartbook.run.only_read_said
+    :summary:
+    ```
 * - {py:obj}`plan <chartbook.run.plan>`
   - ```{autodoc2-docstring} chartbook.run.plan
     :summary:
@@ -55,6 +59,18 @@
   - ```{autodoc2-docstring} chartbook.run.running
     :summary:
     ```
+* - {py:obj}`unwritten <chartbook.run.unwritten>`
+  - ```{autodoc2-docstring} chartbook.run.unwritten
+    :summary:
+    ```
+* - {py:obj}`way_out_said <chartbook.run.way_out_said>`
+  - ```{autodoc2-docstring} chartbook.run.way_out_said
+    :summary:
+    ```
+* - {py:obj}`what_a_build_writes <chartbook.run.what_a_build_writes>`
+  - ```{autodoc2-docstring} chartbook.run.what_a_build_writes
+    :summary:
+    ```
 ````
 
 ### Data
@@ -65,6 +81,10 @@
 
 * - {py:obj}`BUILD_TOOL_FILES <chartbook.run.BUILD_TOOL_FILES>`
   - ```{autodoc2-docstring} chartbook.run.BUILD_TOOL_FILES
+    :summary:
+    ```
+* - {py:obj}`NOT_IN_STORE <chartbook.run.NOT_IN_STORE>`
+  - ```{autodoc2-docstring} chartbook.run.NOT_IN_STORE
     :summary:
     ```
 * - {py:obj}`RUN_DIR_ENV_VAR <chartbook.run.RUN_DIR_ENV_VAR>`
@@ -89,6 +109,16 @@
    None
 
 ```{autodoc2-docstring} chartbook.run.BUILD_TOOL_FILES
+```
+
+````
+
+````{py:data} NOT_IN_STORE
+:canonical: chartbook.run.NOT_IN_STORE
+:value: >
+   'what it reads is not in your store'
+
+```{autodoc2-docstring} chartbook.run.NOT_IN_STORE
 ```
 
 ````
@@ -167,6 +197,28 @@ Bases: {py:obj}`Exception`
 
 ````
 
+````{py:attribute} not_in_store
+:canonical: chartbook.run.RunReport.not_in_store
+:type: typing.Optional[object]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.run.RunReport.not_in_store
+```
+
+````
+
+````{py:attribute} not_noted
+:canonical: chartbook.run.RunReport.not_noted
+:type: dict[str, str]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.run.RunReport.not_noted
+```
+
+````
+
 ````{py:attribute} ran
 :canonical: chartbook.run.RunReport.ran
 :type: list[chartbook.run.Step]
@@ -217,6 +269,28 @@ Bases: {py:obj}`Exception`
    'field(...)'
 
 ```{autodoc2-docstring} chartbook.run.RunReport.snapshots
+```
+
+````
+
+````{py:attribute} to_snapshot
+:canonical: chartbook.run.RunReport.to_snapshot
+:type: list[chartbook.run.Step]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.run.RunReport.to_snapshot
+```
+
+````
+
+````{py:attribute} undeclared
+:canonical: chartbook.run.RunReport.undeclared
+:type: list[str]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.run.RunReport.undeclared
 ```
 
 ````
@@ -325,7 +399,7 @@ Bases: {py:obj}`Exception`
 ```
 ````
 
-````{py:function} execute(script: str, directory: pathlib.Path, name: typing.Optional[str] = None, foreign: bool = False) -> int
+````{py:function} execute(script: str, directory: pathlib.Path, name: typing.Optional[str] = None, foreign: bool = False, undeclared: typing.Optional[list] = None) -> int
 :canonical: chartbook.run.execute
 
 ```{autodoc2-docstring} chartbook.run.execute
@@ -339,6 +413,13 @@ Bases: {py:obj}`Exception`
 ```
 ````
 
+````{py:function} only_read_said(error: Exception, store: typing.Optional[chartbook.store.Store], pipeline: str) -> str
+:canonical: chartbook.run.only_read_said
+
+```{autodoc2-docstring} chartbook.run.only_read_said
+```
+````
+
 ````{py:function} plan(project_dir: typing.Union[str, pathlib.Path] = '.', git_cache: typing.Optional[chartbook.gitcache.GitCache] = None, git: bool = True, force: bool = False, store: typing.Optional[chartbook.store.Store] = None, upstream: bool = False) -> list[chartbook.run.Step]
 :canonical: chartbook.run.plan
 
@@ -346,7 +427,7 @@ Bases: {py:obj}`Exception`
 ```
 ````
 
-````{py:function} run(project_dir: typing.Union[str, pathlib.Path] = '.', script: str = BUILD_SCRIPT, store: typing.Optional[chartbook.store.Store] = None, git_cache: typing.Optional[chartbook.gitcache.GitCache] = None, echo: typing.Callable[[str], None] = print, on_pin: typing.Optional[typing.Callable] = None, force: bool = False, snapshot: bool = False, frozen: bool = False, on_verify: typing.Optional[typing.Callable] = None, on_snapshot: typing.Optional[typing.Callable] = None, remake: bool = False, remake_command: str = 'chartbook run --remake', upstream: bool = False) -> chartbook.run.RunReport
+````{py:function} run(project_dir: typing.Union[str, pathlib.Path] = '.', script: str = BUILD_SCRIPT, store: typing.Optional[chartbook.store.Store] = None, git_cache: typing.Optional[chartbook.gitcache.GitCache] = None, echo: typing.Callable[[str], None] = print, on_pin: typing.Optional[typing.Callable] = None, force: bool = False, snapshot: bool = False, frozen: bool = False, on_verify: typing.Optional[typing.Callable] = None, on_snapshot: typing.Optional[typing.Callable] = None, remake: bool = False, remake_command: str = 'chartbook run --remake', upstream: bool = False, complete: bool = False) -> chartbook.run.RunReport
 :canonical: chartbook.run.run
 
 ```{autodoc2-docstring} chartbook.run.run
@@ -357,5 +438,26 @@ Bases: {py:obj}`Exception`
 :canonical: chartbook.run.running
 
 ```{autodoc2-docstring} chartbook.run.running
+```
+````
+
+````{py:function} unwritten(directory: typing.Union[str, pathlib.Path]) -> list[tuple[str, str]]
+:canonical: chartbook.run.unwritten
+
+```{autodoc2-docstring} chartbook.run.unwritten
+```
+````
+
+````{py:function} way_out_said(store: typing.Optional[chartbook.store.Store], pipeline: str) -> str
+:canonical: chartbook.run.way_out_said
+
+```{autodoc2-docstring} chartbook.run.way_out_said
+```
+````
+
+````{py:function} what_a_build_writes(directory: typing.Union[str, pathlib.Path]) -> list[tuple[str, str, list]]
+:canonical: chartbook.run.what_a_build_writes
+
+```{autodoc2-docstring} chartbook.run.what_a_build_writes
 ```
 ````

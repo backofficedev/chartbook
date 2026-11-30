@@ -1,0 +1,257 @@
+# {py:mod}`chartbook.writers.react`
+
+```{py:module} chartbook.writers.react
+```
+
+```{autodoc2-docstring} chartbook.writers.react
+:allowtitles:
+```
+
+## Module Contents
+
+### Classes
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`ReactWriter <chartbook.writers.react.ReactWriter>`
+  - ```{autodoc2-docstring} chartbook.writers.react.ReactWriter
+    :summary:
+    ```
+````
+
+### Functions
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`describe_frame <chartbook.writers.react.describe_frame>`
+  - ```{autodoc2-docstring} chartbook.writers.react.describe_frame
+    :summary:
+    ```
+* - {py:obj}`figure_from_html <chartbook.writers.react.figure_from_html>`
+  - ```{autodoc2-docstring} chartbook.writers.react.figure_from_html
+    :summary:
+    ```
+* - {py:obj}`is_installed <chartbook.writers.react.is_installed>`
+  - ```{autodoc2-docstring} chartbook.writers.react.is_installed
+    :summary:
+    ```
+* - {py:obj}`notebook_cells <chartbook.writers.react.notebook_cells>`
+  - ```{autodoc2-docstring} chartbook.writers.react.notebook_cells
+    :summary:
+    ```
+* - {py:obj}`shell_path <chartbook.writers.react.shell_path>`
+  - ```{autodoc2-docstring} chartbook.writers.react.shell_path
+    :summary:
+    ```
+* - {py:obj}`thumbnail <chartbook.writers.react.thumbnail>`
+  - ```{autodoc2-docstring} chartbook.writers.react.thumbnail
+    :summary:
+    ```
+````
+
+### Data
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`DATA_FILE <chartbook.writers.react.DATA_FILE>`
+  - ```{autodoc2-docstring} chartbook.writers.react.DATA_FILE
+    :summary:
+    ```
+* - {py:obj}`MAX_DATA_BYTES <chartbook.writers.react.MAX_DATA_BYTES>`
+  - ```{autodoc2-docstring} chartbook.writers.react.MAX_DATA_BYTES
+    :summary:
+    ```
+* - {py:obj}`MIME_ORDER <chartbook.writers.react.MIME_ORDER>`
+  - ```{autodoc2-docstring} chartbook.writers.react.MIME_ORDER
+    :summary:
+    ```
+* - {py:obj}`NOT_INSTALLED <chartbook.writers.react.NOT_INSTALLED>`
+  - ```{autodoc2-docstring} chartbook.writers.react.NOT_INSTALLED
+    :summary:
+    ```
+* - {py:obj}`SHELL_DIR <chartbook.writers.react.SHELL_DIR>`
+  - ```{autodoc2-docstring} chartbook.writers.react.SHELL_DIR
+    :summary:
+    ```
+* - {py:obj}`SHELL_FILES <chartbook.writers.react.SHELL_FILES>`
+  - ```{autodoc2-docstring} chartbook.writers.react.SHELL_FILES
+    :summary:
+    ```
+````
+
+### API
+
+````{py:data} DATA_FILE
+:canonical: chartbook.writers.react.DATA_FILE
+:value: >
+   'site.js'
+
+```{autodoc2-docstring} chartbook.writers.react.DATA_FILE
+```
+
+````
+
+````{py:data} MAX_DATA_BYTES
+:canonical: chartbook.writers.react.MAX_DATA_BYTES
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.writers.react.MAX_DATA_BYTES
+```
+
+````
+
+````{py:data} MIME_ORDER
+:canonical: chartbook.writers.react.MIME_ORDER
+:value: >
+   ('application/vnd.plotly.v1+json', 'text/html', 'image/svg+xml', 'image/png', 'image/jpeg', 'text/ma...
+
+```{autodoc2-docstring} chartbook.writers.react.MIME_ORDER
+```
+
+````
+
+````{py:data} NOT_INSTALLED
+:canonical: chartbook.writers.react.NOT_INSTALLED
+:value: >
+   'this site is built with the React shell ([project] writer = "react"), and this copy of ChartBook doe...'
+
+```{autodoc2-docstring} chartbook.writers.react.NOT_INSTALLED
+```
+
+````
+
+`````{py:class} ReactWriter
+:canonical: chartbook.writers.react.ReactWriter
+
+Bases: {py:obj}`chartbook.writers.sphinx.SphinxWriter`
+
+```{autodoc2-docstring} chartbook.writers.react.ReactWriter
+```
+
+````{py:attribute} THEME_TEMPLATES_IN_SITE
+:canonical: chartbook.writers.react.ReactWriter.THEME_TEMPLATES_IN_SITE
+:value: >
+   False
+
+```{autodoc2-docstring} chartbook.writers.react.ReactWriter.THEME_TEMPLATES_IN_SITE
+```
+
+````
+
+````{py:method} key(record: dict) -> str
+:canonical: chartbook.writers.react.ReactWriter.key
+
+```{autodoc2-docstring} chartbook.writers.react.ReactWriter.key
+```
+
+````
+
+````{py:method} own_page_paths() -> list
+:canonical: chartbook.writers.react.ReactWriter.own_page_paths
+
+````
+
+````{py:method} page_path(record: dict) -> str
+:canonical: chartbook.writers.react.ReactWriter.page_path
+
+```{autodoc2-docstring} chartbook.writers.react.ReactWriter.page_path
+```
+
+````
+
+````{py:method} pipeline_key(pipeline_id: str) -> str
+:canonical: chartbook.writers.react.ReactWriter.pipeline_key
+
+```{autodoc2-docstring} chartbook.writers.react.ReactWriter.pipeline_key
+```
+
+````
+
+````{py:attribute} recent
+:canonical: chartbook.writers.react.ReactWriter.recent
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.writers.react.ReactWriter.recent
+```
+
+````
+
+````{py:method} write(html_dir: pathlib.Path, shell: typing.Optional[pathlib.Path] = None, site_name: str = '') -> dict
+:canonical: chartbook.writers.react.ReactWriter.write
+
+```{autodoc2-docstring} chartbook.writers.react.ReactWriter.write
+```
+
+````
+
+`````
+
+````{py:data} SHELL_DIR
+:canonical: chartbook.writers.react.SHELL_DIR
+:value: >
+   'web'
+
+```{autodoc2-docstring} chartbook.writers.react.SHELL_DIR
+```
+
+````
+
+````{py:data} SHELL_FILES
+:canonical: chartbook.writers.react.SHELL_FILES
+:value: >
+   ('index.html', 'vendor/myst.js', 'vendor/plotly.min.js')
+
+```{autodoc2-docstring} chartbook.writers.react.SHELL_FILES
+```
+
+````
+
+````{py:function} describe_frame(path: pathlib.Path, date_col: typing.Optional[str]) -> dict
+:canonical: chartbook.writers.react.describe_frame
+
+```{autodoc2-docstring} chartbook.writers.react.describe_frame
+```
+````
+
+````{py:function} figure_from_html(html: str) -> typing.Optional[dict]
+:canonical: chartbook.writers.react.figure_from_html
+
+```{autodoc2-docstring} chartbook.writers.react.figure_from_html
+```
+````
+
+````{py:function} is_installed(shell: typing.Optional[pathlib.Path] = None) -> bool
+:canonical: chartbook.writers.react.is_installed
+
+```{autodoc2-docstring} chartbook.writers.react.is_installed
+```
+````
+
+````{py:function} notebook_cells(notebook: dict) -> list
+:canonical: chartbook.writers.react.notebook_cells
+
+```{autodoc2-docstring} chartbook.writers.react.notebook_cells
+```
+````
+
+````{py:function} shell_path() -> pathlib.Path
+:canonical: chartbook.writers.react.shell_path
+
+```{autodoc2-docstring} chartbook.writers.react.shell_path
+```
+````
+
+````{py:function} thumbnail(figure: dict, points: int = 90) -> typing.Optional[list]
+:canonical: chartbook.writers.react.thumbnail
+
+```{autodoc2-docstring} chartbook.writers.react.thumbnail
+```
+````

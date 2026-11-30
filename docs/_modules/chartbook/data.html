@@ -1,469 +1,342 @@
-<!DOCTYPE html>
 
-
-<html lang="en" data-content_root="../../" >
-
+<!doctype html>
+<html
+  lang="en"
+  data-content_root="../../"
+  class="scroll-smooth [--header-height:calc(var(--spacing)*18)] [--header-padding:calc(var(--spacing)*12)]"
+  id="top"
+  
+>
   <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>chartbook.data &#8212; ChartBook Documentation</title>
-  
-  
-  
-  <script data-cfasync="false">
-    document.documentElement.dataset.mode = localStorage.getItem("mode") || "";
-    document.documentElement.dataset.theme = localStorage.getItem("theme") || "";
-  </script>
-  <!--
-    this give us a css class that will be invisible only if js is disabled
-  -->
-  <noscript>
-    <style>
-      .pst-js-only { display: none !important; }
+    <title>chartbook.data &mdash; ChartBook Documentation</title>
 
-    </style>
-  </noscript>
-  
-  <!-- Loaded before other Sphinx assets -->
-  <link href="../../_static/styles/theme.css?digest=18bd87630a240e9c25be" rel="stylesheet" />
-<link href="../../_static/styles/pydata-sphinx-theme.css?digest=18bd87630a240e9c25be" rel="stylesheet" />
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta
+  name="generator"
+  content="Sphinx 9.2.0, Clarity Theme for Sphinx 2.1.0 (https://readcraft.io/sphinx-clarity-theme/)"
+/>
 
-    <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=8f2a1f02" />
-    <link rel="stylesheet" type="text/css" href="../../_static/styles/sphinx-book-theme.css?v=a3416100" />
+
+
+
+
+<script src="../../_static/scripts/dark-mode.js"></script>
+    <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=75810a84" />
+    <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../../_static/pygments_dark.css?v=a5519fdd" />
+    <link rel="stylesheet" type="text/css" href="../../_static/styles/output.css?v=f62a8d1b" />
     <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
-    <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=83f9ed06" />
-  
-  <!-- So that users can add custom icons -->
-  <script defer src="../../_static/scripts/fontawesome.js?digest=18bd87630a240e9c25be"></script>
-  <!-- Pre-loaded scripts that we'll load fully later -->
-  <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=18bd87630a240e9c25be" />
-<link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=18bd87630a240e9c25be" />
+    <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
 
-    <script src="../../_static/documentation_options.js?v=f7ee7eb5"></script>
-    <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
-    <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
-    <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
-    <script src="../../_static/copybutton.js?v=f281be69"></script>
-    <script src="../../_static/scripts/sphinx-book-theme.js?v=887ef09a"></script>
-    <script src="../../_static/design-tabs.js?v=f930bc37"></script>
-    <script>DOCUMENTATION_OPTIONS.pagename = '_modules/chartbook/data';</script>
-    <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
-    <link rel="icon" href="../../_static/logo.png"/>
-    <link rel="index" title="Index" href="../../genindex.html" />
-    <link rel="search" title="Search" href="../../search.html" />
-  <meta name="viewport" content="width=device-width, initial-scale=1"/>
-  <meta name="color-scheme" content="light dark"/>
-  <meta name="docsearch:language" content="en"/>
-  <meta name="docsearch:version" content="" />
-  
+
+  <link rel="icon" href="../../_static/logo.png" />
+
     
-    <script src="../../_static/searchtools.js"></script>
-    <script src="../../_static/language_data.js"></script>
-    <script src="../../searchindex.js"></script>
-  
+
+    
+<meta property="og:type" content="website">
+<meta property="og:title" content="chartbook.data · ChartBook">
+<meta property="og:description" content="Composable data pipelines for humans and agents. Give your coding agents a living catalog of every dataset, chart, and model—snapshot pipelines like packages and verify every number.">
+<meta property="og:image" content="https://backofficedev.github.io/chartbook/_static/social-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="description" content="Composable data pipelines for humans and agents. Give your coding agents a living catalog of every dataset, chart, and model—snapshot pipelines like packages and verify every number.">
   </head>
-  <body data-default-mode="">
-  
-  
-  <div id="pst-skip-link" class="skip-link d-print-none"><a href="#main-content">Skip to main content</a></div>
 
-  
-  <div id="pst-scroll-pixel-helper"></div>
-  
-  <button type="button" class="btn rounded-pill" id="pst-back-to-top">
-    <i class="fa-solid fa-arrow-up"></i>Back to top</button>
-  
-  
-  
-  
-  <dialog id="pst-search-dialog">
+  <body >
     
-<form class="bd-search d-flex align-items-center"
-      action="../../search.html"
-      method="get">
-  <i class="fa-solid fa-magnifying-glass"></i>
-  <input type="search"
-         class="form-control"
-         name="q"
-         placeholder="Search..."
-         aria-label="Search..."
-         autocomplete="off"
-         autocorrect="off"
-         autocapitalize="off"
-         spellcheck="false"/>
-  <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd>K</kbd></span>
-</form>
-  </dialog>
+  <!-- ============================================================== -->
+  <!-- Primary drawer before markup -->
+  <!-- ============================================================== -->
+  <div class="drawer">
+    <input id="primary-drawer" type="checkbox" class="drawer-toggle" />
+    <div class="drawer-content">
+      <!-- ========================================================== -->
+      <!-- Secondary drawer before markup -->
+      <!-- ========================================================== -->
+      <div class="drawer drawer-end">
+        <input id="secondary-drawer" type="checkbox" class="drawer-toggle" />
+        <div class="drawer-content">
+          <!-- ====================================================== -->
+          <!-- Page content -->
+          <!-- ====================================================== -->
+          <div class="bg-base-100 divide-base-200 divide-y">
+            
+<!-- Header -->
+<header id="main-header" class="bg-base-100 sticky top-0 z-50">
+  <!-- Announcement banner -->
 
-  <div class="pst-async-banner-revealer d-none">
-  <aside id="bd-header-version-warning" class="d-none d-print-none" aria-label="Version warning"></aside>
-</div>
+<!-- .Announcement banner -->
 
-  
-    <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
-<div class="bd-header__inner bd-page-width">
-  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation">
-    <span class="fa-solid fa-bars"></span>
-  </button>
-  
-  
-  <div class="col-lg-9 navbar-header-items">
-    
-    
-    <div class="navbar-header-items__end">
-      
-      
-        <div class="navbar-item">
-
-<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
-  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
-    <i class="theme-switch fa-solid fa-sun fa-lg fa-fw" data-mode="light" title="Light"></i>
-    <i class="theme-switch fa-solid fa-moon fa-lg fa-fw" data-mode="dark" title="Dark"></i>
-    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg fa-fw" data-mode="auto" title="System Settings"></i>
-  </button>
-  <ul class="dropdown-menu dropdown-menu-end">
-    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg fa-fw me-1"></i>System Settings</button></li>
-    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg fa-fw me-1"></i>Light</button></li>
-    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg fa-fw me-1"></i>Dark</button></li>
-  </ul>
-</div></div>
-      
-        <div class="navbar-item"><ul class="navbar-icon-links"
-    aria-label="Icon Links">
-        <li class="nav-item">
-          
-          
-          
-          
-          
-          
-          
-          
-          <a href="https://github.com/backofficedev/chartbook" title="Repository" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-solid fa-code-branch fa-lg" aria-hidden="true"></i><span class="visually-hidden">Repository</span></a>
-        </li>
-</ul></div>
-      
-    </div>
-    
-  </div>
-  
-  
-
-  
-</div>
-
-    </header>
-  
-
-  <div class="bd-container">
-    <div class="bd-container__inner bd-page-width">
-      
-      
-      
-        
-      
-      <dialog id="pst-primary-sidebar-modal"></dialog>
-      <div id="pst-primary-sidebar" class="bd-sidebar-primary bd-sidebar">
-        
-
-  
-  <div class="sidebar-header-items sidebar-primary__section">
-    
-    
-    
-    
-      <div class="sidebar-header-items__end">
-        
-          <div class="navbar-item">
-
-<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
-  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
-    <i class="theme-switch fa-solid fa-sun fa-lg fa-fw" data-mode="light" title="Light"></i>
-    <i class="theme-switch fa-solid fa-moon fa-lg fa-fw" data-mode="dark" title="Dark"></i>
-    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg fa-fw" data-mode="auto" title="System Settings"></i>
-  </button>
-  <ul class="dropdown-menu dropdown-menu-end">
-    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg fa-fw me-1"></i>System Settings</button></li>
-    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg fa-fw me-1"></i>Light</button></li>
-    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg fa-fw me-1"></i>Dark</button></li>
-  </ul>
-</div></div>
-        
-          <div class="navbar-item"><ul class="navbar-icon-links"
-    aria-label="Icon Links">
-        <li class="nav-item">
-          
-          
-          
-          
-          
-          
-          
-          
-          <a href="https://github.com/backofficedev/chartbook" title="Repository" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-solid fa-code-branch fa-lg" aria-hidden="true"></i><span class="visually-hidden">Repository</span></a>
-        </li>
-</ul></div>
-        
-      </div>
-    
-  </div>
-  
-    <div class="sidebar-primary-items__start sidebar-primary__section">
-        <div class="sidebar-primary-item">
-
-  
-    
-  
-
-<a class="navbar-brand logo" href="../../index.html">
-  
-  
-  
-  
-  
-    
-    
-      
-    
-    
-    <img src="../../_static/logo.png" class="logo__image only-light" alt="ChartBook Documentation - Home"/>
-    <img src="../../_static/logo.png" class="logo__image only-dark pst-js-only" alt="ChartBook Documentation - Home"/>
-  
-  
-</a></div>
-        <div class="sidebar-primary-item">
-
-<button type="button" class="btn search-button-field search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
- <i class="fa-solid fa-magnifying-glass"></i>
- <span class="search-button__default-text">Search</span>
- <span class="search-button__kbd-shortcut"><kbd class="kbd-shortcut__modifier">Ctrl</kbd>+<kbd class="kbd-shortcut__modifier">K</kbd></span>
-</button></div>
-        <div class="sidebar-primary-item"><nav class="bd-links bd-docs-nav" aria-label="Main">
-    <div class="bd-toc-item navbar-nav active">
-        
-        <ul class="nav bd-sidenav bd-sidenav__home-link">
-            <li class="toctree-l1">
-                <a class="reference internal" href="../../index.html">
-                    ChartBook
-                </a>
-            </li>
-        </ul>
-        <p aria-level="2" class="caption" role="heading"><span class="caption-text">User guide</span></p>
-<ul class="nav bd-sidenav">
-<li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Getting Started</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/vocabulary.html">Vocabulary</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-and-writing-data.html">Reading and Writing Data</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/documenting-a-pipeline.html">Documenting a Pipeline</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Depending on Another Pipeline</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Keeping Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Catalogs and Stores</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-a-warehouse.html">Reading From a Databricks Warehouse</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Plotting</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting-backends.html">Writing a Plotting Backend</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/gallery.html">ChartBook Plotting Gallery</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/how-the-build-works.html">How the Build Works</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../examples.html">Examples</a></li>
-</ul>
-<p aria-level="2" class="caption" role="heading"><span class="caption-text">Reference</span></p>
-<ul class="nav bd-sidenav">
-<li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
-<li class="toctree-l1 has-children"><a class="reference internal" href="../../reference/api.html">API Reference</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.data.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.data</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.formats.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.formats</span></code></a></li>
-<li class="toctree-l2 has-children"><a class="reference internal" href="../../apidocs/chartbook/chartbook.backends.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.backends</span></code></a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
-<li class="toctree-l3"><a class="reference internal" href="../../apidocs/chartbook/chartbook.backends.databricks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.backends.databricks</span></code></a></li>
-</ul>
-</details></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.backends.databricks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.backends.databricks</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.assets.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.assets</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.models.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.models</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.files.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.files</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
-<li class="toctree-l2 has-children"><a class="reference internal" href="../../apidocs/chartbook/chartbook.plotting.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.plotting</span></code></a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
-<li class="toctree-l3"><a class="reference internal" href="../../apidocs/chartbook/chartbook.plotting.backends.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.plotting.backends</span></code></a></li>
-</ul>
-</details></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.claude_skill.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.claude_skill</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.config.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.config</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.identity.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.identity</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.incremental.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.incremental</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.index.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.index</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.indexdiff.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.indexdiff</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.provenance.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.provenance</span></code></a></li>
-<li class="toctree-l2 has-children"><a class="reference internal" href="../../apidocs/chartbook/chartbook.writers.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers</span></code></a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
-<li class="toctree-l3"><a class="reference internal" href="../../apidocs/chartbook/chartbook.writers.mkdocs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.mkdocs</span></code></a></li>
-<li class="toctree-l3"><a class="reference internal" href="../../apidocs/chartbook/chartbook.writers.sphinx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.sphinx</span></code></a></li>
-</ul>
-</details></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.writers.sphinx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.sphinx</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.writers.mkdocs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.mkdocs</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.hashing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.hashing</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.store.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.store</span></code></a></li>
-<li class="toctree-l2 has-children"><a class="reference internal" href="../../apidocs/chartbook/chartbook.stores.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.stores</span></code></a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
-<li class="toctree-l3"><a class="reference internal" href="../../apidocs/chartbook/chartbook.stores.s3.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.stores.s3</span></code></a></li>
-</ul>
-</details></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.stores.s3.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.stores.s3</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.migrate.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.migrate</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.sharing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.sharing</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.snapshot.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.snapshot</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.versions.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.versions</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.lock.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.lock</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.lineage.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.lineage</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.gitcache.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.gitcache</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.replacing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.replacing</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.errors.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.errors</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.manifest.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.manifest</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.refs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.refs</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.resolve.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.resolve</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.scaffold.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.scaffold</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.sitefiles.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.sitefiles</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.conf_validation.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.conf_validation</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.path_validation.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.path_validation</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.multi_store.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.multi_store</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.catalog_config.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.catalog_config</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.links.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.links</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.hubs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.hubs</span></code></a></li>
-<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.transfer.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.transfer</span></code></a></li>
-</ul>
-</details></li>
-<li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
-</ul>
-<p aria-level="2" class="caption" role="heading"><span class="caption-text">Project</span></p>
-<ul class="nav bd-sidenav">
-<li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../design/overview.html">Design: start here</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../design/toml-format-v2.html">Design: <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code> Format v2</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../design/references.html">Design: references</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../design/asset-graph.html">Design: the asset graph</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../design/index-schema.html">Design: the index</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../design/writer.html">Design: the writer, and what every page shows</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../design/models.html">Design: models</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../design/data-access.html">Design: data access</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../design/stores-and-backends.html">Design: stores and backends</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../design/versioned-catalog.html">Design: the versioned catalog</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../design/trust.html">Design: trust, for a build of files on this machine</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../design/keep.html">Design: keeping costly outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../design/reading-other-pipelines.html">Design: reading another pipeline while you work</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../design/plan-0.3.0.html">Design: the plan for 0.3.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../design/plan-0.4.0.html">Design: the plan for 0.4.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../design/plan-data-reads.html">Design: the plan for data reads</a></li>
-</ul>
-
-    </div>
-</nav></div>
-    </div>
-  
-  
-  <div class="sidebar-primary-items__end sidebar-primary__section">
-      <div class="sidebar-primary-item">
-<div id="ethical-ad-placement"
-      class="flat"
-      data-ea-publisher="readthedocs"
-      data-ea-type="readthedocs-sidebar"
-      data-ea-manual="true">
-</div></div>
-  </div>
-
-
-      </div>
-      
-      <main id="main-content" class="bd-main" role="main">
-        
-        
-
-<div class="sbt-scroll-pixel-helper"></div>
-
-          <div class="bd-content">
-            <div class="bd-article-container">
-              
-              <div class="bd-header-article d-print-none">
-<div class="header-article-items header-article__inner">
-  
-    <div class="header-article-items__start">
-      
-        <div class="header-article-item"><button class="sidebar-toggle primary-toggle btn btn-sm" title="Toggle primary sidebar" data-bs-placement="bottom" data-bs-toggle="tooltip">
-  <span class="fa-solid fa-bars"></span>
-</button></div>
-      
-    </div>
-  
-  
-    <div class="header-article-items__end">
-      
-        <div class="header-article-item">
-
-<div class="article-header-buttons">
-
-
-
-<button onclick="toggleFullScreen()"
-  class="btn btn-sm btn-fullscreen-button"
-  title="Fullscreen mode"
-  data-bs-placement="bottom" data-bs-toggle="tooltip"
+  <div
+    class="container mx-auto flex h-[var(--header-height)] items-center px-4 md:px-0"
+  >
+    <!-- Left side -->
+    <div class="min-w-0 flex-1">
+      <div class="flex items-center gap-1 overflow-hidden md:gap-4">
+        <div class="min-w-0">
+<a
+  href="../../index.html"
+  class="header-branding flex items-center gap-4"
 >
   
+  
+    
+    
+    
+    <img
+      src="../../_static/logo-light.png"
+      class="header-branding__logo h-8 dark:hidden"
+      alt="Logo of chartbook"
+    />
+    <img
+      src="../../_static/logo-dark.png"
+      class="header-branding__logo h-8  hidden dark:block"
+      alt="Logo of chartbook"
+    />
+  
 
-<span class="btn__icon-container">
-  <i class="fas fa-expand"></i>
-  </span>
+  
+</a></div>
+        <div class="flex-shrink-0">
+          <!-- #Version select -->
 
-</button>
+<!-- .#Version select -->
+        </div>
+      </div>
+    </div>
 
+    <!-- Right side -->
+    <div class="flex min-w-0 flex-1 items-center justify-end">
+      
+        <!-- #Header menu (desktop) -->
+        <div class="header-menu header-menu--desktop">
+          <div class="hidden lg:block">
+            
+            
+            <ul
+              class="menu menu-horizontal gap-2 text-[var(--btn-fg)] [&_li]:self-center [&_li>a]:px-2 [&_li>a]:py-3"
+            >
+              
+    <li>
+      
+      
+        <a
+          href="../../getting-started.html"
+          class="flex items-center gap-1 "
+          
+        >Quickstart
+        </a>
+      
+    </li>
+    <li>
+      
+      
+        <a
+          href="../../guide/agents.html"
+          class="flex items-center gap-1 "
+          
+        >AI Agents
+        </a>
+      
+    </li>
+    <li>
+      
+      
+        <a
+          href="../../reference/cli.html"
+          class="flex items-center gap-1 "
+          
+        >CLI
+        </a>
+      
+    </li>
+    <li>
+      
+      <div class="tooltip tooltip-bottom" data-tip="View ChartBook on GitHub">
+      
+      
+        <a
+          href="https://github.com/backofficedev/chartbook"
+          class="flex items-center gap-1 btn btn-primary"
+          role="button"
+        >GitHub
+        </a>
+      </div>
+    </li>
+            </ul>
+          </div>
+        </div>
+      
+      <!-- .#Header menu (desktop) -->
 
+      <!-- #Search button -->
+      <div class="tooltip tooltip-bottom" data-tip="Search">
+        <button
+          class="btn btn-ghost btn-secondary"
+          onclick="searchModal.showModal()"
+        >
+          <span class="icon-[prime--search] text-2xl"></span>
+        </button>
+      </div>
+      <!-- .#Search button -->
 
-<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
-  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
-    <i class="theme-switch fa-solid fa-sun fa-lg fa-fw" data-mode="light" title="Light"></i>
-    <i class="theme-switch fa-solid fa-moon fa-lg fa-fw" data-mode="dark" title="Dark"></i>
-    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg fa-fw" data-mode="auto" title="System Settings"></i>
-  </button>
-  <ul class="dropdown-menu dropdown-menu-end">
-    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg fa-fw me-1"></i>System Settings</button></li>
-    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg fa-fw me-1"></i>Light</button></li>
-    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg fa-fw me-1"></i>Dark</button></li>
-  </ul>
+      
+<!-- #Language select -->
+
+<!-- .#Language select -->
+      
+<!-- #Mode select -->
+<div class="mode-select hidden md:block">
+  <div class="tooltip tooltip-bottom" data-tip="Light/dark mode">
+    <button class="btn btn-ghost btn-secondary">
+      <label class="swap swap-rotate">
+        <!-- this hidden checkbox controls the state -->
+        <input type="checkbox" onclick="toggleMode()" />
+        <!-- light mode icon -->
+        <span class="icon-[prime--sun] swap-on text-2xl"></span>
+        <!-- dark mode icon -->
+        <span class="icon-[prime--moon] swap-off text-2xl"></span>
+      </label>
+    </button>
+  </div>
 </div>
+<!-- .#Mode select -->
 
-
-<button type="button" class="btn btn-sm pst-navbar-icon search-button search-button__button pst-js-only" title="Search" aria-label="Search" data-bs-placement="bottom" data-bs-toggle="tooltip">
-    <i class="fa-solid fa-magnifying-glass fa-lg"></i>
-</button>
-
-</div></div>
+      <!-- #Header menu (mobile) -->
+      
+        <div class="header-menu header-menu--mobile">
+          <details class="dropdown dropdown-left lg:hidden">
+            <summary class="btn btn-secondary aspect-square" aria-label="Menu">
+              <span class="icon-[prime--bars]"></span>
+              <span class="sr-only">Menu</span>
+            </summary>
+            <!-- `[&_li>a.btn]:justify-start` - If a content of <li> is the button, it should be aligned to the start (left) -->
+            <ul
+              class="menu dropdown-content bg-base-100 rounded-box dark:border-base-200 z-1 w-52 p-2 shadow-sm dark:border [&_li>a.btn]:justify-start"
+            >
+              
+    <li>
+      
+      
+        <a
+          href="../../getting-started.html"
+          class="flex items-center gap-1 "
+          
+        >Quickstart
+        </a>
+      
+    </li>
+    <li>
+      
+      
+        <a
+          href="../../guide/agents.html"
+          class="flex items-center gap-1 "
+          
+        >AI Agents
+        </a>
+      
+    </li>
+    <li>
+      
+      
+        <a
+          href="../../reference/cli.html"
+          class="flex items-center gap-1 "
+          
+        >CLI
+        </a>
+      
+    </li>
+    <li>
+      
+      <div class="tooltip tooltip-bottom" data-tip="View ChartBook on GitHub">
+      
+      
+        <a
+          href="https://github.com/backofficedev/chartbook"
+          class="flex items-center gap-1 btn btn-primary"
+          role="button"
+        >GitHub
+        </a>
+      </div>
+    </li>
+            </ul>
+          </details>
+        </div>
+      
+      <!-- .#Header menu (mobile) -->
+    </div>
+  </div>
+</header>
+            
+<!-- #Sidebar toggles (mobile) -->
+<nav class="p-4 lg:hidden">
+  <div class="container mx-auto flex items-center justify-between text-sm">
+    <!-- Left side -->
+    <div>
+      
+        <button
+          class="btn btn-secondary btn-sm text-secondary-content/80 font-normal"
+        >
+          <label
+            for="primary-drawer"
+            class="flex cursor-pointer items-center gap-1"
+          >
+            <span class="icon-[prime--align-left] text-xl"></span>
+            Table of Contents
+          </label>
+        </button>
       
     </div>
-  
-</div>
-</div>
-              
-              
-
-<div id="jb-print-docs-body" class="onlyprint">
-    <h1></h1>
-    <!-- Table of contents -->
-    <div id="print-main-content">
-        <div id="jb-print-toc">
-            
-        </div>
+    <!-- .Left side -->
+    <!-- Right side -->
+    <div>
+      
     </div>
-</div>
+    <!-- .Right side -->
+  </div>
+</nav>
+<!-- .#Sidebar toggles (mobile) -->
 
-              
-                
-<div id="searchbox"></div>
-                <article class="bd-article">
+            <main class="p-4 lg:pt-[var(--header-padding)]">
+              <div class="container mx-auto lg:flex lg:items-start">
+                <article class="lg:order-2 lg:w-8/12 lg:flex-none lg:px-12">
                   
+<!-- #Breadcrumb -->
+<nav class="flex flex-wrap items-center gap-1 text-sm">
+  
+  <a
+    href="../../index.html"
+    class="text-secondary-content/80 hover:text-accent-content hover:underline"
+  >
+    ChartBook Documentation
+  </a>
+
+  
+    <span
+      class="icon-[prime--arrow-right] text-secondary-content/50"
+    ></span>
+    <a
+      class="text-secondary-content/80 hover:text-accent-content hover:underline"
+      href="../index.html"
+      >Module code</a
+    >
+
+  
+  <span
+    class="icon-[prime--arrow-right] text-secondary-content/50"
+  ></span>
+  <span class="text-secondary-content/80">chartbook.data</span>
+</nav>
+<!-- .#Breadcrumb -->
+
+                  
+                  <main role="main">
   <h1>Source code for chartbook.data</h1><div class="highlight"><pre>
 <span></span><span class="sd">"""Data access for chartbook: where dataframes live, and loading them.</span>
 
@@ -563,10 +436,17 @@
 <span class="sd">    ``chartbook.lock`` pins, in the store, not the other pipeline's working</span>
 <span class="sd">    directory; see :func:`chartbook.assets.path`. Read it; never write to it.</span>
 <span class="sd">    Another pipeline's dataframe of several files, a Hive folder or a glob,</span>
-<span class="sd">    has no one path: the store keeps each file once, so its files may sit</span>
-<span class="sd">    in several snapshot folders. Asking raises</span>
+<span class="sd">    has no one path: a store may keep each file once (a bucket does, a</span>
+<span class="sd">    store that ChartBook 0.5 laid out, and a snapshot kept as an</span>
+<span class="sd">    increment), so its files may sit in several snapshot folders. Asking raises</span>
 <span class="sd">    :class:`~chartbook.errors.NoSinglePathError`; :func:`load` and</span>
 <span class="sd">    :func:`sql` read it where it is, and :func:`files` lists the files.</span>
+
+<span class="sd">    Where the store does not have the pinned file and a build of yours</span>
+<span class="sd">    stands in for it, the path is that build's file as it is, newer rows</span>
+<span class="sd">    and all. :func:`load` and :func:`sql` leave the rows after the pin's</span>
+<span class="sd">    last date out; a reader of your own keeps them up to :func:`as_of`.</span>
+<span class="sd">    Stderr says so once per dataframe in the process.</span>
 
 <span class="sd">    The rest of the reference grammar, ``asset#part`` and ``@rev``, is</span>
 <span class="sd">    reserved and raises "not yet supported".</span>
@@ -619,12 +499,15 @@
 <span class="sd">    This is :func:`chartbook.assets.files` with ``kind="dataframe"``. Of</span>
 <span class="sd">    your own pipeline's dataframe, the files at its declared path. Of</span>
 <span class="sd">    another pipeline's, the files of the pinned copy in the store, each</span>
-<span class="sd">    where the store keeps it: the store keeps each file once, so a dataset</span>
-<span class="sd">    that grew over several snapshots has files in several snapshot folders,</span>
-<span class="sd">    and no one folder (:func:`path` says so). Where a file is kept need</span>
-<span class="sd">    not say its Hive keys: the store keeps each file once, so a partition's</span>
-<span class="sd">    file may sit at another partition's path, and an S3 store names its</span>
-<span class="sd">    copies by their hashes. Read the dataset with :func:`load` or</span>
+<span class="sd">    where the store keeps it: a store may keep each file once (a bucket</span>
+<span class="sd">    does, a store that ChartBook 0.5 laid out, and a snapshot kept as an</span>
+<span class="sd">    increment, which keeps an unchanged file in the complete snapshot it</span>
+<span class="sd">    builds on), so a dataset that grew over several snapshots may have</span>
+<span class="sd">    files in several snapshot folders, and no one folder (:func:`path`</span>
+<span class="sd">    says so). Where a file is kept need not say its Hive keys or its</span>
+<span class="sd">    name: a partition's file may sit at another partition's path, a file</span>
+<span class="sd">    renamed with the same bytes under the name it had, and an S3 store</span>
+<span class="sd">    names its copies by their hashes. Read the dataset with :func:`load` or</span>
 <span class="sd">    :func:`sql`, which take each file's keys from its path inside the</span>
 <span class="sd">    dataset. A ``dodo.py`` names the files as ``file_dep``.</span>
 
@@ -662,12 +545,11 @@
 <span class="sd">    path inside the pipeline (``../tmp``, an absolute path, the root itself)</span>
 <span class="sd">    is refused by name.</span>
 <span class="sd">    """</span>
-    <span class="kn">import</span><span class="w"> </span><span class="nn">tomli</span>
-
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">tomlfile</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.snapshot</span><span class="w"> </span><span class="kn">import</span> <span class="n">safe_relative</span>
 
     <span class="k">try</span><span class="p">:</span>
-        <span class="n">raw</span> <span class="o">=</span> <span class="n">tomli</span><span class="o">.</span><span class="n">loads</span><span class="p">((</span><span class="n">root</span> <span class="o">/</span> <span class="s2">"chartbook.toml"</span><span class="p">)</span><span class="o">.</span><span class="n">read_text</span><span class="p">(</span><span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">))</span>
+        <span class="n">raw</span> <span class="o">=</span> <span class="n">tomlfile</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="n">root</span> <span class="o">/</span> <span class="s2">"chartbook.toml"</span><span class="p">)</span>
     <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">):</span>
         <span class="k">return</span> <span class="n">SCRATCH_DIR</span>
     <span class="n">declared</span> <span class="o">=</span> <span class="p">(</span><span class="n">raw</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"project"</span><span class="p">)</span> <span class="ow">or</span> <span class="p">{})</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"scratch"</span><span class="p">)</span> <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">raw</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"project"</span><span class="p">),</span> <span class="nb">dict</span><span class="p">)</span> <span class="k">else</span> <span class="kc">None</span>
@@ -684,12 +566,11 @@
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_scratch_in_no_asset</span><span class="p">(</span><span class="n">root</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">relative</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">    </span><span class="sd">"""Refuse the scratch folder, the default too, where it would join a declared asset (:func:`chartbook.manifest._refuse_scratch_in_an_asset`)."""</span>
-    <span class="kn">import</span><span class="w"> </span><span class="nn">tomli</span>
-
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">tomlfile</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.manifest</span><span class="w"> </span><span class="kn">import</span> <span class="n">_refuse_scratch_in_an_asset</span>
 
     <span class="k">try</span><span class="p">:</span>
-        <span class="n">raw</span> <span class="o">=</span> <span class="n">tomli</span><span class="o">.</span><span class="n">loads</span><span class="p">((</span><span class="n">root</span> <span class="o">/</span> <span class="s2">"chartbook.toml"</span><span class="p">)</span><span class="o">.</span><span class="n">read_text</span><span class="p">(</span><span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">))</span>
+        <span class="n">raw</span> <span class="o">=</span> <span class="n">tomlfile</span><span class="o">.</span><span class="n">read</span><span class="p">(</span><span class="n">root</span> <span class="o">/</span> <span class="s2">"chartbook.toml"</span><span class="p">)</span>
     <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">):</span>
         <span class="k">return</span>
     <span class="n">_refuse_scratch_in_an_asset</span><span class="p">(</span><span class="n">raw</span><span class="p">,</span> <span class="n">root</span><span class="p">,</span> <span class="n">relative</span><span class="o">.</span><span class="n">as_posix</span><span class="p">())</span>
@@ -782,8 +663,6 @@
 <span class="sd">    :raises NoSinglePathError: If the dataframe is several files read from</span>
 <span class="sd">        the store, a Hive folder or a glob, which have no one path: read it</span>
 <span class="sd">        with :func:`load`, or list the files with :func:`files`.</span>
-<span class="sd">    :raises CatalogNotConfiguredError: If no catalog is configured, and the</span>
-<span class="sd">        store has no snapshot of the pipeline.</span>
 <span class="sd">    :raises AssetNotPinnedError: If the dataframe has no copy to read: no</span>
 <span class="sd">        pin in a batch run, a batch run outside any pipeline, and otherwise</span>
 <span class="sd">        no snapshot and no folder here.</span>
@@ -793,7 +672,13 @@
     <span class="n">start_dirs</span> <span class="o">=</span> <span class="n">caller_start_dirs</span><span class="p">(</span><span class="n">project_dir</span><span class="p">,</span> <span class="n">sys</span><span class="o">.</span><span class="n">_getframe</span><span class="p">(</span><span class="mi">1</span><span class="p">))</span>
     <span class="n">location</span> <span class="o">=</span> <span class="n">resolve</span><span class="p">(</span><span class="n">dataframe</span><span class="p">,</span> <span class="n">pipeline</span><span class="o">=</span><span class="n">pipeline</span><span class="p">,</span> <span class="n">catalog_path</span><span class="o">=</span><span class="n">catalog_path</span><span class="p">,</span> <span class="n">start_dirs</span><span class="o">=</span><span class="n">start_dirs</span><span class="p">)</span>
     <span class="c1"># A dataset of several files read from the store has no one path (as data.path says)</span>
-    <span class="k">return</span> <span class="n">require_single_path</span><span class="p">(</span><span class="n">location</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"Dataframe </span><span class="si">{</span><span class="n">dataframe</span><span class="si">!r}</span><span class="s2">"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">pipeline</span><span class="si">}</span><span class="s2">:</span><span class="si">{</span><span class="n">dataframe</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="s2">"dataframe"</span><span class="p">)</span></div>
+    <span class="n">found</span> <span class="o">=</span> <span class="n">require_single_path</span><span class="p">(</span><span class="n">location</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"Dataframe </span><span class="si">{</span><span class="n">dataframe</span><span class="si">!r}</span><span class="s2">"</span><span class="p">,</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">pipeline</span><span class="si">}</span><span class="s2">:</span><span class="si">{</span><span class="n">dataframe</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="s2">"dataframe"</span><span class="p">)</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">shown_ref</span> <span class="o">=</span> <span class="n">_assets</span><span class="o">.</span><span class="n">parse</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">pipeline</span><span class="si">}</span><span class="s2">:</span><span class="si">{</span><span class="n">dataframe</span><span class="si">}</span><span class="s2">"</span><span class="p">,</span> <span class="n">kind</span><span class="o">=</span><span class="s2">"dataframe"</span><span class="p">)</span>
+    <span class="k">except</span> <span class="ne">ValueError</span><span class="p">:</span>
+        <span class="n">shown_ref</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">pipeline</span><span class="si">}</span><span class="s2">:</span><span class="si">{</span><span class="n">dataframe</span><span class="si">}</span><span class="s2">"</span>
+    <span class="n">_assets</span><span class="o">.</span><span class="n">_say_newer_rows</span><span class="p">(</span><span class="n">shown_ref</span><span class="p">,</span> <span class="n">location</span><span class="p">)</span>
+    <span class="k">return</span> <span class="n">found</span></div>
 
 
 
@@ -822,7 +707,6 @@
 <span class="sd">    :type catalog_path: Optional[Union[str, Path]]</span>
 <span class="sd">    :returns: The resolved path to the documentation source file.</span>
 <span class="sd">    :rtype: Path</span>
-<span class="sd">    :raises CatalogNotConfiguredError: If no catalog is configured.</span>
 <span class="sd">    :raises KeyError: If the pipeline or dataframe is not found.</span>
 <span class="sd">    """</span>
     <span class="k">return</span> <span class="n">_assets</span><span class="o">.</span><span class="n">get_docs_path</span><span class="p">(</span><span class="n">pipeline</span><span class="p">,</span> <span class="n">_assets</span><span class="o">.</span><span class="n">parse</span><span class="p">(</span><span class="n">dataframe</span><span class="p">,</span> <span class="n">kind</span><span class="o">=</span><span class="s2">"dataframe"</span><span class="p">),</span> <span class="n">catalog_path</span><span class="p">)</span></div>
@@ -856,7 +740,6 @@
 <span class="sd">    :type catalog_path: Optional[Union[str, Path]]</span>
 <span class="sd">    :returns: The documentation content as a string.</span>
 <span class="sd">    :rtype: str</span>
-<span class="sd">    :raises CatalogNotConfiguredError: If no catalog is configured.</span>
 <span class="sd">    :raises KeyError: If the pipeline or dataframe is not found.</span>
 <span class="sd">    """</span>
     <span class="k">return</span> <span class="n">_assets</span><span class="o">.</span><span class="n">get_docs</span><span class="p">(</span><span class="n">pipeline</span><span class="p">,</span> <span class="n">_assets</span><span class="o">.</span><span class="n">parse</span><span class="p">(</span><span class="n">dataframe</span><span class="p">,</span> <span class="n">kind</span><span class="o">=</span><span class="s2">"dataframe"</span><span class="p">),</span> <span class="n">catalog_path</span><span class="p">)</span></div>
@@ -882,7 +765,7 @@
 <span class="sd">    runs it and the frame is fetched whole when it is collected. A</span>
 <span class="sd">    dataframe of another pipeline is loaded from the copy that</span>
 <span class="sd">    ``chartbook.lock`` pins, so it does not change until you run</span>
-<span class="sd">    ``chartbook update``:</span>
+<span class="sd">    ``chartbook pin --update``:</span>
 
 <span class="sd">    &gt;&gt;&gt; from chartbook import data</span>
 <span class="sd">    &gt;&gt;&gt; mine = data.load("term_premium")  # doctest: +SKIP</span>
@@ -943,8 +826,6 @@
 <span class="sd">    :raises AssetNotPinnedError: If another pipeline's dataframe has no</span>
 <span class="sd">        copy to read: no pin in a batch run, a batch run outside any</span>
 <span class="sd">        pipeline, and otherwise no snapshot and no folder here.</span>
-<span class="sd">    :raises CatalogNotConfiguredError: If a catalog is needed and none is</span>
-<span class="sd">        configured, and the store has no snapshot of the pipeline.</span>
 <span class="sd">    :raises KeyError: If the pipeline or dataframe is in neither the store</span>
 <span class="sd">        nor the catalog.</span>
 <span class="sd">    :raises TypeError: If the arguments are neither one reference nor a</span>
@@ -1027,6 +908,17 @@
             <span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
         <span class="n">location</span> <span class="o">=</span> <span class="n">resolve</span><span class="p">(</span><span class="n">asset</span><span class="p">,</span> <span class="n">start_dirs</span><span class="o">=</span><span class="n">start_dirs</span><span class="p">)</span>
         <span class="n">dataframe</span> <span class="o">=</span> <span class="nb">str</span><span class="p">(</span><span class="n">asset</span><span class="p">)</span>
+    <span class="k">if</span> <span class="nb">format</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"polars"</span><span class="p">,</span> <span class="s2">"polars_eager"</span><span class="p">,</span> <span class="s2">"pandas"</span><span class="p">,</span> <span class="s2">"polars-lazyframe"</span><span class="p">):</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="n">_invalid_format</span><span class="p">(</span><span class="nb">format</span><span class="p">))</span>
+    <span class="k">if</span> <span class="nb">format</span> <span class="o">==</span> <span class="s2">"polars-lazyframe"</span><span class="p">:</span>
+        <span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
+
+        <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span>
+            <span class="s2">"format='polars-lazyframe' is deprecated. Use format='polars' instead "</span>
+            <span class="s2">"(polars format now returns LazyFrame by default)."</span><span class="p">,</span>
+            <span class="ne">DeprecationWarning</span><span class="p">,</span>
+            <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
+        <span class="p">)</span>
     <span class="k">if</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">location</span><span class="p">,</span> <span class="n">FileLocation</span><span class="p">):</span>
         <span class="c1"># A table or a query in a source: the backend binds it now, runs it</span>
         <span class="c1"># when the frame is collected, Arrow comes back, Polars wraps it.</span>
@@ -1037,30 +929,89 @@
             <span class="k">return</span> <span class="n">frame</span>
         <span class="k">if</span> <span class="nb">format</span> <span class="o">==</span> <span class="s2">"polars_eager"</span><span class="p">:</span>
             <span class="k">return</span> <span class="n">frame</span><span class="o">.</span><span class="n">collect</span><span class="p">()</span>
-        <span class="k">if</span> <span class="nb">format</span> <span class="o">==</span> <span class="s2">"pandas"</span><span class="p">:</span>
-            <span class="k">return</span> <span class="n">frame</span><span class="o">.</span><span class="n">collect</span><span class="p">()</span><span class="o">.</span><span class="n">to_pandas</span><span class="p">()</span>
-        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="n">_invalid_format</span><span class="p">(</span><span class="nb">format</span><span class="p">))</span>
-    <span class="k">if</span> <span class="nb">format</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="s2">"polars"</span><span class="p">,</span> <span class="s2">"polars_eager"</span><span class="p">,</span> <span class="s2">"pandas"</span><span class="p">,</span> <span class="s2">"polars-lazyframe"</span><span class="p">):</span>
-        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span><span class="n">_invalid_format</span><span class="p">(</span><span class="nb">format</span><span class="p">))</span>
+        <span class="k">return</span> <span class="n">frame</span><span class="o">.</span><span class="n">collect</span><span class="p">()</span><span class="o">.</span><span class="n">to_pandas</span><span class="p">()</span>
     <span class="c1"># A file, read as its format is: parquet, CSV, JSON lines or Arrow IPC</span>
     <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">formats</span>
 
     <span class="n">where</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"Dataframe </span><span class="si">{</span><span class="n">dataframe</span><span class="si">!r}</span><span class="s2">"</span>
+    <span class="n">cut</span> <span class="o">=</span> <span class="n">_cut</span><span class="p">(</span><span class="n">location</span><span class="p">)</span>
     <span class="k">if</span> <span class="nb">format</span> <span class="o">==</span> <span class="s2">"pandas"</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">formats</span><span class="o">.</span><span class="n">to_pandas</span><span class="p">(</span><span class="n">location</span><span class="p">,</span> <span class="n">where</span><span class="p">)</span>
+        <span class="n">frame</span> <span class="o">=</span> <span class="n">formats</span><span class="o">.</span><span class="n">to_pandas</span><span class="p">(</span><span class="n">location</span><span class="p">,</span> <span class="n">where</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">cut</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="k">return</span> <span class="n">frame</span>
+        <span class="n">kept</span> <span class="o">=</span> <span class="n">_cut_pandas</span><span class="p">(</span><span class="n">frame</span><span class="p">,</span> <span class="o">*</span><span class="n">cut</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">kept</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="c1"># The date column is nowhere pandas put it: the rows as polars tells them, never the whole frame</span>
+            <span class="n">kept</span> <span class="o">=</span> <span class="n">formats</span><span class="o">.</span><span class="n">_pandas_of</span><span class="p">(</span><span class="n">_pinned</span><span class="p">(</span><span class="n">formats</span><span class="o">.</span><span class="n">scan_location</span><span class="p">(</span><span class="n">location</span><span class="p">,</span> <span class="n">where</span><span class="p">),</span> <span class="n">cut</span><span class="p">))</span>
+        <span class="k">return</span> <span class="n">kept</span>
     <span class="k">if</span> <span class="nb">format</span> <span class="o">==</span> <span class="s2">"polars_eager"</span><span class="p">:</span>
-        <span class="k">return</span> <span class="n">formats</span><span class="o">.</span><span class="n">scan_location</span><span class="p">(</span><span class="n">location</span><span class="p">,</span> <span class="n">where</span><span class="p">)</span><span class="o">.</span><span class="n">collect</span><span class="p">()</span>
-    <span class="k">if</span> <span class="nb">format</span> <span class="o">==</span> <span class="s2">"polars-lazyframe"</span><span class="p">:</span>
-        <span class="kn">import</span><span class="w"> </span><span class="nn">warnings</span>
+        <span class="k">return</span> <span class="n">_pinned</span><span class="p">(</span><span class="n">formats</span><span class="o">.</span><span class="n">scan_location</span><span class="p">(</span><span class="n">location</span><span class="p">,</span> <span class="n">where</span><span class="p">),</span> <span class="n">cut</span><span class="p">)</span><span class="o">.</span><span class="n">collect</span><span class="p">()</span>
+    <span class="k">return</span> <span class="n">_pinned</span><span class="p">(</span><span class="n">formats</span><span class="o">.</span><span class="n">scan_location</span><span class="p">(</span><span class="n">location</span><span class="p">,</span> <span class="n">where</span><span class="p">),</span> <span class="n">cut</span><span class="p">)</span></div>
 
-        <span class="n">warnings</span><span class="o">.</span><span class="n">warn</span><span class="p">(</span>
-            <span class="s2">"format='polars-lazyframe' is deprecated. Use format='polars' instead "</span>
-            <span class="s2">"(polars format now returns LazyFrame by default)."</span><span class="p">,</span>
-            <span class="ne">DeprecationWarning</span><span class="p">,</span>
-            <span class="n">stacklevel</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span>
-        <span class="p">)</span>
-    <span class="k">return</span> <span class="n">formats</span><span class="o">.</span><span class="n">scan_location</span><span class="p">(</span><span class="n">location</span><span class="p">,</span> <span class="n">where</span><span class="p">)</span></div>
 
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_cut</span><span class="p">(</span><span class="n">location</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">tuple</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""Where a read of a pinned dataframe stops: the column its rows are dated by and the pin's last date, when what is read is a build of yours that stands in for the pin; else None.</span>
+
+<span class="sd">    A build that stands in holds the pinned rows and whatever has come</span>
+<span class="sd">    since (``docs_src/design/pins-and-rebuilds.md``, "Reads"). A read</span>
+<span class="sd">    through a pin gives the pinned rows, on every machine, so the rows</span>
+<span class="sd">    after the pin's last date are left out; only ``chartbook pin --update``</span>
+<span class="sd">    brings later rows. The pinned file itself is read as it is.</span>
+<span class="sd">    """</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">location</span><span class="p">,</span> <span class="s2">"stands_in"</span><span class="p">,</span> <span class="kc">False</span><span class="p">)</span> <span class="ow">or</span> <span class="ow">not</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">location</span><span class="p">,</span> <span class="s2">"date_col"</span><span class="p">,</span> <span class="kc">None</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">return</span> <span class="n">location</span><span class="o">.</span><span class="n">date_col</span><span class="p">,</span> <span class="n">location</span><span class="o">.</span><span class="n">as_of</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_pinned</span><span class="p">(</span><span class="n">frame</span><span class="p">,</span> <span class="n">cut</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">tuple</span><span class="p">]):</span>
+<span class="w">    </span><span class="sd">"""A scan of a build that stands in, without the rows after the pin's last date."""</span>
+    <span class="k">if</span> <span class="n">cut</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">frame</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">rowhash</span>
+
+    <span class="k">return</span> <span class="n">rowhash</span><span class="o">.</span><span class="n">pinned_rows</span><span class="p">(</span><span class="n">frame</span><span class="p">,</span> <span class="o">*</span><span class="n">cut</span><span class="p">)</span>
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_cut_pandas</span><span class="p">(</span><span class="n">frame</span><span class="p">,</span> <span class="n">date_col</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">as_of</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]):</span>
+<span class="w">    </span><span class="sd">"""A pandas frame of a build that stands in, without the rows after the pin's last date.</span>
+
+<span class="sd">    The rows are told as a rows hash tells them, by polars, from the date</span>
+<span class="sd">    column wherever pandas put it: a column, or the index, or one level of</span>
+<span class="sd">    it, by its name or, for a level with no name, by its place (the file's</span>
+<span class="sd">    ``__index_level_1__`` is the index's second level). The frame keeps</span>
+<span class="sd">    its own types and its index.</span>
+
+<span class="sd">    :returns: The frame's pinned rows; None where the column is nowhere</span>
+<span class="sd">        pandas put it, so that the caller cuts the table another way and</span>
+<span class="sd">        never hands over the whole of it.</span>
+<span class="sd">    """</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">polars</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pl</span>
+
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">rowhash</span>
+
+    <span class="n">names</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">frame</span><span class="o">.</span><span class="n">index</span><span class="o">.</span><span class="n">names</span> <span class="ow">or</span> <span class="p">[])</span>
+    <span class="n">unnamed</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">fullmatch</span><span class="p">(</span><span class="sa">r</span><span class="s2">"__index_level_(\d+)__"</span><span class="p">,</span> <span class="n">date_col</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">date_col</span> <span class="ow">in</span> <span class="n">frame</span><span class="o">.</span><span class="n">columns</span><span class="p">:</span>
+        <span class="n">dates</span> <span class="o">=</span> <span class="n">frame</span><span class="p">[</span><span class="n">date_col</span><span class="p">]</span>
+    <span class="k">elif</span> <span class="n">names</span><span class="o">.</span><span class="n">count</span><span class="p">(</span><span class="n">date_col</span><span class="p">)</span> <span class="o">==</span> <span class="mi">1</span><span class="p">:</span>
+        <span class="n">dates</span> <span class="o">=</span> <span class="n">frame</span><span class="o">.</span><span class="n">index</span><span class="o">.</span><span class="n">get_level_values</span><span class="p">(</span><span class="n">names</span><span class="o">.</span><span class="n">index</span><span class="p">(</span><span class="n">date_col</span><span class="p">))</span><span class="o">.</span><span class="n">to_series</span><span class="p">()</span>
+    <span class="k">elif</span> <span class="n">unnamed</span> <span class="ow">and</span> <span class="nb">int</span><span class="p">(</span><span class="n">unnamed</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">1</span><span class="p">))</span> <span class="o">&lt;</span> <span class="nb">len</span><span class="p">(</span><span class="n">names</span><span class="p">)</span> <span class="ow">and</span> <span class="n">date_col</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">names</span><span class="p">:</span>
+        <span class="c1"># What pandas makes of an index, or a level of one, with no name: told by its place</span>
+        <span class="n">dates</span> <span class="o">=</span> <span class="n">frame</span><span class="o">.</span><span class="n">index</span><span class="o">.</span><span class="n">get_level_values</span><span class="p">(</span><span class="nb">int</span><span class="p">(</span><span class="n">unnamed</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">1</span><span class="p">)))</span><span class="o">.</span><span class="n">to_series</span><span class="p">()</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>  <span class="c1"># nowhere, or under a name two levels share</span>
+    <span class="k">if</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">dates</span><span class="p">,</span> <span class="s2">"ndim"</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span> <span class="o">!=</span> <span class="mi">1</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>  <span class="c1"># two columns of one name</span>
+    <span class="n">held</span> <span class="o">=</span> <span class="n">pl</span><span class="o">.</span><span class="n">from_pandas</span><span class="p">(</span><span class="n">dates</span><span class="o">.</span><span class="n">reset_index</span><span class="p">(</span><span class="n">drop</span><span class="o">=</span><span class="kc">True</span><span class="p">))</span><span class="o">.</span><span class="n">alias</span><span class="p">(</span><span class="s2">"when"</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">held</span><span class="o">.</span><span class="n">dtype</span> <span class="o">==</span> <span class="n">pl</span><span class="o">.</span><span class="n">Categorical</span> <span class="ow">or</span> <span class="n">held</span><span class="o">.</span><span class="n">dtype</span> <span class="o">==</span> <span class="n">pl</span><span class="o">.</span><span class="n">Enum</span> <span class="ow">or</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">held</span><span class="o">.</span><span class="n">dtype</span><span class="p">,</span> <span class="p">(</span><span class="n">pl</span><span class="o">.</span><span class="n">Categorical</span><span class="p">,</span> <span class="n">pl</span><span class="o">.</span><span class="n">Enum</span><span class="p">)):</span>
+        <span class="n">held</span> <span class="o">=</span> <span class="n">held</span><span class="o">.</span><span class="n">cast</span><span class="p">(</span><span class="n">pl</span><span class="o">.</span><span class="n">String</span><span class="p">)</span>  <span class="c1"># a folder's key, which pandas reads as a category</span>
+    <span class="n">dated</span> <span class="o">=</span> <span class="n">pl</span><span class="o">.</span><span class="n">DataFrame</span><span class="p">({</span><span class="s2">"when"</span><span class="p">:</span> <span class="n">held</span><span class="p">})</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">kept</span> <span class="o">=</span> <span class="n">dated</span><span class="o">.</span><span class="n">select</span><span class="p">(</span><span class="n">rowhash</span><span class="o">.</span><span class="n">up_to</span><span class="p">(</span><span class="n">dated</span><span class="o">.</span><span class="n">schema</span><span class="p">,</span> <span class="s2">"when"</span><span class="p">,</span> <span class="n">as_of</span><span class="p">))</span><span class="o">.</span><span class="n">to_series</span><span class="p">()</span>
+    <span class="k">except</span> <span class="n">rowhash</span><span class="o">.</span><span class="n">NotHashed</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>  <span class="c1"># what pandas has there holds no dates: a range's positions, say</span>
+    <span class="k">return</span> <span class="n">frame</span><span class="p">[</span><span class="n">kept</span><span class="o">.</span><span class="n">to_numpy</span><span class="p">()]</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_invalid_format</span><span class="p">(</span><span class="nb">format</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">str</span><span class="p">:</span>
@@ -1077,6 +1028,89 @@
             <span class="sa">f</span><span class="s1">'is said in its entry in [dataframes]: format = "</span><span class="si">{</span><span class="nb">format</span><span class="si">}</span><span class="s1">".'</span>
         <span class="p">)</span>
     <span class="k">return</span> <span class="n">said</span>
+
+
+<div class="viewcode-block" id="as_of">
+<a class="viewcode-back" href="../../apidocs/chartbook/chartbook.data.html#chartbook.data.as_of">[docs]</a>
+<span class="k">def</span><span class="w"> </span><span class="nf">as_of</span><span class="p">(</span>
+    <span class="n">ref</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">AssetRef</span><span class="p">],</span>
+    <span class="n">project_dir</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+<span class="p">):</span>
+<span class="w">    </span><span class="sd">"""The last date of another pipeline's dataframe as ``chartbook.lock`` pins it.</span>
+
+<span class="sd">    &gt;&gt;&gt; from chartbook import data</span>
+<span class="sd">    &gt;&gt;&gt; data.as_of("fed_yield_curve:treasury_yields")  # doctest: +SKIP</span>
+<span class="sd">    datetime.date(2026, 10, 30)</span>
+
+<span class="sd">    A pin of a dataframe records the last timestamp in its date column</span>
+<span class="sd">    when it was pinned: the data's own last date, never the clock's.</span>
+<span class="sd">    :func:`load` and :func:`sql` give the pinned rows, so they need</span>
+<span class="sd">    nothing of this. It is for a reader of your own, given :func:`path`:</span>
+<span class="sd">    where the store does not have the pinned file and a build of yours</span>
+<span class="sd">    stands in for it, that file holds the pinned rows and whatever has come</span>
+<span class="sd">    since, and this is where the pinned rows end:</span>
+
+<span class="sd">    &gt;&gt;&gt; frame = pd.read_parquet(data.path("fed_yield_curve:treasury_yields"))  # doctest: +SKIP</span>
+<span class="sd">    &gt;&gt;&gt; frame = frame[frame["ds"] &lt;= data.as_of("fed_yield_curve:treasury_yields")]  # doctest: +SKIP</span>
+
+<span class="sd">    The same on every machine that has the lockfile, whichever file is</span>
+<span class="sd">    read. That comparison is yours, and :func:`load` is exact where it is</span>
+<span class="sd">    not: it drops a row with no date, which the pin holds (keep them with</span>
+<span class="sd">    ``frame["ds"].isna() | ...``); a column of text has to be read as dates</span>
+<span class="sd">    before it compares with one; and in a column of nanoseconds, rows</span>
+<span class="sd">    within the microsecond after the pin's last one come in too.</span>
+
+<span class="sd">    :param ref: ``"pipeline:name"``, a dataframe of a pipeline declared in</span>
+<span class="sd">        ``[dependencies]``.</span>
+<span class="sd">    :param project_dir: Where to look for the pipeline, as for :func:`path`.</span>
+<span class="sd">    :returns: A ``datetime.date`` where the column holds dates, and a</span>
+<span class="sd">        ``datetime.datetime`` where it holds times: in the column's own</span>
+<span class="sd">        time zone where it has one, and in UTC with no zone where it has</span>
+<span class="sd">        none, so that it compares with the column as it is. A timestamp</span>
+<span class="sd">        finer than a microsecond is given as the next microsecond, so that</span>
+<span class="sd">        no pinned row is after it. ``None`` for a dataframe with no ``date_col``, with no</span>
+<span class="sd">        dated row, pinned before pins recorded their rows, or whose rows</span>
+<span class="sd">        are not hashed; and for a dataframe of the pipeline you are in,</span>
+<span class="sd">        which has no pin.</span>
+<span class="sd">    :raises AssetNotPinnedError: As for :func:`path`, and the rest of its errors.</span>
+<span class="sd">    """</span>
+    <span class="n">start_dirs</span> <span class="o">=</span> <span class="n">caller_start_dirs</span><span class="p">(</span><span class="n">project_dir</span><span class="p">,</span> <span class="n">sys</span><span class="o">.</span><span class="n">_getframe</span><span class="p">(</span><span class="mi">1</span><span class="p">))</span>
+    <span class="n">asset</span> <span class="o">=</span> <span class="n">_assets</span><span class="o">.</span><span class="n">parse</span><span class="p">(</span><span class="n">ref</span><span class="p">,</span> <span class="n">kind</span><span class="o">=</span><span class="s2">"dataframe"</span><span class="p">)</span>
+    <span class="n">location</span> <span class="o">=</span> <span class="n">resolve</span><span class="p">(</span><span class="n">asset</span><span class="p">,</span> <span class="n">start_dirs</span><span class="o">=</span><span class="n">start_dirs</span><span class="p">)</span>
+    <span class="n">text</span> <span class="o">=</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">location</span><span class="p">,</span> <span class="s2">"as_of"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+    <span class="k">if</span> <span class="ow">not</span> <span class="n">text</span> <span class="ow">or</span> <span class="ow">not</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">location</span><span class="p">,</span> <span class="s2">"date_col"</span><span class="p">,</span> <span class="kc">None</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">return</span> <span class="n">_moment</span><span class="p">(</span><span class="n">text</span><span class="p">,</span> <span class="n">location</span><span class="p">)</span></div>
+
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_moment</span><span class="p">(</span><span class="n">text</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">location</span><span class="p">):</span>
+<span class="w">    </span><span class="sd">"""A pin's last timestamp, as a record writes it, as the date or the time a reader compares its date column with."""</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">datetime</span><span class="p">,</span> <span class="n">timedelta</span><span class="p">,</span> <span class="n">timezone</span>
+
+    <span class="kn">import</span><span class="w"> </span><span class="nn">polars</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pl</span>
+
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">rowhash</span>
+
+    <span class="n">micro</span><span class="p">,</span> <span class="n">left</span> <span class="o">=</span> <span class="n">rowhash</span><span class="o">.</span><span class="n">stamp_of</span><span class="p">(</span><span class="n">text</span><span class="p">)</span>
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">kind</span> <span class="o">=</span> <span class="n">rowhash</span><span class="o">.</span><span class="n">Table</span><span class="o">.</span><span class="n">at</span><span class="p">(</span><span class="n">location</span><span class="p">)</span><span class="o">.</span><span class="n">schema</span><span class="p">()[</span><span class="n">location</span><span class="o">.</span><span class="n">date_col</span><span class="p">]</span>
+    <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - a file that cannot be read now: told by how the record wrote it</span>
+        <span class="n">kind</span> <span class="o">=</span> <span class="kc">None</span>
+    <span class="n">of_dates</span> <span class="o">=</span> <span class="n">kind</span> <span class="o">==</span> <span class="n">pl</span><span class="o">.</span><span class="n">Date</span> <span class="ow">or</span> <span class="p">(</span><span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">kind</span><span class="p">,</span> <span class="n">pl</span><span class="o">.</span><span class="n">Datetime</span><span class="p">)</span> <span class="ow">and</span> <span class="s2">"T"</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">text</span><span class="p">)</span>
+    <span class="n">moment</span> <span class="o">=</span> <span class="n">datetime</span><span class="p">(</span><span class="mi">1970</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span> <span class="o">+</span> <span class="n">timedelta</span><span class="p">(</span><span class="n">microseconds</span><span class="o">=</span><span class="n">micro</span> <span class="o">+</span> <span class="p">(</span><span class="mi">1</span> <span class="k">if</span> <span class="n">left</span> <span class="k">else</span> <span class="mi">0</span><span class="p">))</span>
+    <span class="k">if</span> <span class="n">of_dates</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">moment</span><span class="o">.</span><span class="n">date</span><span class="p">()</span>
+    <span class="k">if</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">kind</span><span class="p">,</span> <span class="n">pl</span><span class="o">.</span><span class="n">Datetime</span><span class="p">)</span> <span class="ow">and</span> <span class="n">kind</span><span class="o">.</span><span class="n">time_zone</span><span class="p">:</span>
+        <span class="c1"># In the column's own zone: polars compares a time only with one of the same zone</span>
+        <span class="n">aware</span> <span class="o">=</span> <span class="n">moment</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="n">tzinfo</span><span class="o">=</span><span class="n">timezone</span><span class="o">.</span><span class="n">utc</span><span class="p">)</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="kn">from</span><span class="w"> </span><span class="nn">zoneinfo</span><span class="w"> </span><span class="kn">import</span> <span class="n">ZoneInfo</span>
+
+            <span class="k">return</span> <span class="n">aware</span><span class="o">.</span><span class="n">astimezone</span><span class="p">(</span><span class="n">ZoneInfo</span><span class="p">(</span><span class="n">kind</span><span class="o">.</span><span class="n">time_zone</span><span class="p">))</span>
+        <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - a zone this machine has no rules for: the same instant, in UTC</span>
+            <span class="k">return</span> <span class="n">aware</span>
+    <span class="k">return</span> <span class="n">moment</span>
 
 
 <span class="c1"># A {reference} in SQL: anything between braces that is not itself a brace.</span>
@@ -1126,7 +1160,18 @@
     <span class="n">start_dirs</span> <span class="o">=</span> <span class="n">caller_start_dirs</span><span class="p">(</span><span class="n">project_dir</span><span class="p">,</span> <span class="n">sys</span><span class="o">.</span><span class="n">_getframe</span><span class="p">(</span><span class="mi">1</span><span class="p">))</span>
     <span class="n">asset</span> <span class="o">=</span> <span class="n">_assets</span><span class="o">.</span><span class="n">parse</span><span class="p">(</span><span class="n">reference</span><span class="p">,</span> <span class="n">kind</span><span class="o">=</span><span class="s2">"dataframe"</span><span class="p">)</span>
     <span class="n">location</span> <span class="o">=</span> <span class="n">resolve</span><span class="p">(</span><span class="n">asset</span><span class="p">,</span> <span class="n">start_dirs</span><span class="o">=</span><span class="n">start_dirs</span><span class="p">)</span>
-    <span class="k">return</span> <span class="n">backend_for</span><span class="p">(</span><span class="n">location</span><span class="p">)</span><span class="o">.</span><span class="n">ref</span><span class="p">(</span><span class="n">location</span><span class="p">)</span></div>
+    <span class="n">cut</span> <span class="o">=</span> <span class="n">_cut</span><span class="p">(</span><span class="n">location</span><span class="p">)</span> <span class="k">if</span> <span class="n">location</span><span class="o">.</span><span class="n">kind</span> <span class="o">==</span> <span class="s2">"file"</span> <span class="k">else</span> <span class="kc">None</span>
+    <span class="k">if</span> <span class="n">cut</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">backend_for</span><span class="p">(</span><span class="n">location</span><span class="p">)</span><span class="o">.</span><span class="n">ref</span><span class="p">(</span><span class="n">location</span><span class="p">)</span>
+    <span class="c1"># A build of yours that stands in for the pin: its rows up to the pin's last date</span>
+    <span class="n">kept</span> <span class="o">=</span> <span class="n">_sql_up_to</span><span class="p">(</span><span class="n">location</span><span class="p">,</span> <span class="o">*</span><span class="n">cut</span><span class="p">)</span>
+    <span class="k">if</span> <span class="n">kept</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+            <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="nb">str</span><span class="p">(</span><span class="n">asset</span><span class="p">)</span><span class="si">!r}</span><span class="s2"> is read from a build of yours that stands in for its pin, without the rows after "</span>
+            <span class="sa">f</span><span class="s2">"the pin's last date, and there is no text for that in SQL for this file. data.sql() hands DuckDB "</span>
+            <span class="sa">f</span><span class="s2">"those rows; or load them with data.load()."</span>
+        <span class="p">)</span>
+    <span class="k">return</span> <span class="sa">f</span><span class="s2">"(select * from </span><span class="si">{</span><span class="n">backend_for</span><span class="p">(</span><span class="n">location</span><span class="p">)</span><span class="o">.</span><span class="n">ref</span><span class="p">(</span><span class="n">location</span><span class="p">)</span><span class="si">}</span><span class="s2"> where </span><span class="si">{</span><span class="n">kept</span><span class="si">}</span><span class="s2">)"</span></div>
 
 
 
@@ -1214,9 +1259,27 @@
                 <span class="sa">f</span><span class="s2">"Load them apart with data.load() and join the frames in Polars."</span>
             <span class="p">)</span>
     <span class="n">arrow</span> <span class="o">=</span> <span class="p">{}</span>
+    <span class="n">replacements</span> <span class="o">=</span> <span class="p">{}</span>
     <span class="k">for</span> <span class="n">text</span><span class="p">,</span> <span class="n">location</span> <span class="ow">in</span> <span class="n">locations</span><span class="o">.</span><span class="n">items</span><span class="p">():</span>
         <span class="n">handed</span> <span class="o">=</span> <span class="n">formats</span><span class="o">.</span><span class="n">handed</span><span class="p">(</span><span class="n">location</span><span class="p">)</span> <span class="k">if</span> <span class="n">location</span><span class="o">.</span><span class="n">kind</span> <span class="o">==</span> <span class="s2">"file"</span> <span class="k">else</span> <span class="kc">None</span>
-        <span class="k">if</span> <span class="n">handed</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="n">cut</span> <span class="o">=</span> <span class="n">_cut</span><span class="p">(</span><span class="n">location</span><span class="p">)</span> <span class="k">if</span> <span class="n">location</span><span class="o">.</span><span class="n">kind</span> <span class="o">==</span> <span class="s2">"file"</span> <span class="k">else</span> <span class="kc">None</span>
+        <span class="n">kept</span> <span class="o">=</span> <span class="n">_sql_up_to</span><span class="p">(</span><span class="n">location</span><span class="p">,</span> <span class="o">*</span><span class="n">cut</span><span class="p">)</span> <span class="k">if</span> <span class="n">cut</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">handed</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="kc">None</span>
+        <span class="k">if</span> <span class="n">cut</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="ow">and</span> <span class="n">kept</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+            <span class="c1"># A build of yours that stands in for the pin, and no text in SQL for its</span>
+            <span class="c1"># rows up to the pin's last date: DuckDB is handed what data.load() gives</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">_takes_arrow</span><span class="p">(</span><span class="n">engine</span><span class="p">):</span>
+                <span class="k">raise</span> <span class="ne">ValueError</span><span class="p">(</span>
+                    <span class="sa">f</span><span class="s2">"The query names </span><span class="si">{</span><span class="n">text</span><span class="o">.</span><span class="n">strip</span><span class="p">()</span><span class="si">}</span><span class="s2">, which DuckDB is handed rather than given a "</span>
+                    <span class="sa">f</span><span class="s2">"reader of, and runs in the source </span><span class="si">{</span><span class="n">engine</span><span class="o">.</span><span class="n">source</span><span class="si">!r}</span><span class="s2">, a </span><span class="si">{</span><span class="n">engine</span><span class="o">.</span><span class="n">name</span><span class="si">}</span><span class="s2"> engine, "</span>
+                    <span class="sa">f</span><span class="s2">"which ChartBook cannot hand one to. Load it with data.load() and join the frames in Polars."</span>
+                <span class="p">)</span>
+            <span class="kn">import</span><span class="w"> </span><span class="nn">hashlib</span>
+
+            <span class="n">col_hash</span> <span class="o">=</span> <span class="n">hashlib</span><span class="o">.</span><span class="n">sha256</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">cut</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">))</span><span class="o">.</span><span class="n">hexdigest</span><span class="p">()[:</span><span class="mi">8</span><span class="p">]</span>
+            <span class="n">name</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">formats</span><span class="o">.</span><span class="n">handed_name</span><span class="p">(</span><span class="n">location</span><span class="p">)</span><span class="si">}</span><span class="s2">_</span><span class="si">{</span><span class="n">col_hash</span><span class="si">}</span><span class="s2">_to_</span><span class="si">{</span><span class="n">re</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="sa">r</span><span class="s1">'[^0-9]'</span><span class="p">,</span><span class="w"> </span><span class="s1">''</span><span class="p">,</span><span class="w"> </span><span class="n">cut</span><span class="p">[</span><span class="mi">1</span><span class="p">]</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="s1">'none'</span><span class="p">)</span><span class="w"> </span><span class="ow">or</span><span class="w"> </span><span class="s1">'none'</span><span class="si">}</span><span class="s2">"</span>
+            <span class="n">arrow</span><span class="p">[</span><span class="n">name</span><span class="p">]</span> <span class="o">=</span> <span class="n">_pinned</span><span class="p">(</span><span class="n">formats</span><span class="o">.</span><span class="n">scan_location</span><span class="p">(</span><span class="n">location</span><span class="p">),</span> <span class="n">cut</span><span class="p">)</span>
+            <span class="n">replacement</span> <span class="o">=</span> <span class="n">quote_identifier</span><span class="p">(</span><span class="n">name</span><span class="p">)</span>
+        <span class="k">elif</span> <span class="n">handed</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
             <span class="c1"># An Arrow IPC file, or a JSON lines file with overrides: DuckDB is</span>
             <span class="c1"># handed it, under a name of its own, the same each call, so a</span>
             <span class="c1"># :memory: source keeps one view of it and not one a call</span>
@@ -1231,12 +1294,80 @@
             <span class="n">replacement</span> <span class="o">=</span> <span class="n">quote_identifier</span><span class="p">(</span><span class="n">name</span><span class="p">)</span>
         <span class="k">elif</span> <span class="n">location</span><span class="o">.</span><span class="n">kind</span> <span class="o">==</span> <span class="s2">"file"</span><span class="p">:</span>
             <span class="n">replacement</span> <span class="o">=</span> <span class="n">backend_for</span><span class="p">(</span><span class="n">location</span><span class="p">)</span><span class="o">.</span><span class="n">ref</span><span class="p">(</span><span class="n">location</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">kept</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="n">replacement</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"(select * from </span><span class="si">{</span><span class="n">replacement</span><span class="si">}</span><span class="s2"> where </span><span class="si">{</span><span class="n">kept</span><span class="si">}</span><span class="s2">)"</span>
         <span class="k">else</span><span class="p">:</span>
             <span class="n">replacement</span> <span class="o">=</span> <span class="n">engine</span><span class="o">.</span><span class="n">ref</span><span class="p">(</span><span class="n">location</span><span class="p">)</span>
-        <span class="n">query</span> <span class="o">=</span> <span class="n">query</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s2">"{"</span> <span class="o">+</span> <span class="n">text</span> <span class="o">+</span> <span class="s2">"}"</span><span class="p">,</span> <span class="n">replacement</span><span class="p">)</span>
+        <span class="n">replacements</span><span class="p">[</span><span class="n">text</span><span class="p">]</span> <span class="o">=</span> <span class="n">replacement</span>
+    <span class="n">query</span> <span class="o">=</span> <span class="n">_REFERENCE_IN_SQL</span><span class="o">.</span><span class="n">sub</span><span class="p">(</span><span class="k">lambda</span> <span class="n">match</span><span class="p">:</span> <span class="n">replacements</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">match</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">1</span><span class="p">),</span> <span class="n">match</span><span class="o">.</span><span class="n">group</span><span class="p">(</span><span class="mi">0</span><span class="p">)),</span> <span class="n">query</span><span class="p">)</span>
     <span class="n">query</span> <span class="o">=</span> <span class="n">query</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="n">_LITERAL_OPEN</span><span class="p">,</span> <span class="s2">"{"</span><span class="p">)</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="n">_LITERAL_CLOSE</span><span class="p">,</span> <span class="s2">"}"</span><span class="p">)</span>
     <span class="k">return</span> <span class="n">engine</span><span class="o">.</span><span class="n">sql</span><span class="p">(</span><span class="n">query</span><span class="p">,</span> <span class="n">arrow</span><span class="o">=</span><span class="n">arrow</span><span class="p">)</span> <span class="k">if</span> <span class="n">arrow</span> <span class="k">else</span> <span class="n">engine</span><span class="o">.</span><span class="n">sql</span><span class="p">(</span><span class="n">query</span><span class="p">)</span></div>
 
+
+
+<span class="k">def</span><span class="w"> </span><span class="nf">_sql_up_to</span><span class="p">(</span><span class="n">location</span><span class="p">,</span> <span class="n">date_col</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">as_of</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">])</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
+<span class="w">    </span><span class="sd">"""What keeps a table's rows up to a pin's last date in DuckDB's SQL, and its rows with no date; None where SQL has no sure way to say it.</span>
+
+<span class="sd">    For a parquet file whose date column is a column of the files</span>
+<span class="sd">    themselves, of dates or of times: there DuckDB reads the type the file</span>
+<span class="sd">    says, and a comparison with a date or a timestamp is exact. Left to</span>
+<span class="sd">    polars, which tells a row's date as a rows hash does</span>
+<span class="sd">    (:func:`chartbook.rowhash.up_to`), are: text that is read as dates</span>
+<span class="sd">    (its rows with no date are text, not null); a column a folder's name</span>
+<span class="sd">    makes; a column beside another whose name differs only by case, which</span>
+<span class="sd">    DuckDB cannot tell apart; times written as INT96, which DuckDB reads</span>
+<span class="sd">    to the microsecond and polars to the nanosecond; and any other format.</span>
+<span class="sd">    """</span>
+    <span class="kn">import</span><span class="w"> </span><span class="nn">polars</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pl</span>
+
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">formats</span><span class="p">,</span> <span class="n">rowhash</span>
+
+    <span class="k">try</span><span class="p">:</span>
+        <span class="n">read</span> <span class="o">=</span> <span class="n">formats</span><span class="o">.</span><span class="n">reading_of</span><span class="p">(</span><span class="n">location</span><span class="p">)</span>
+        <span class="k">if</span> <span class="n">read</span><span class="o">.</span><span class="n">format</span> <span class="o">!=</span> <span class="s2">"parquet"</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">None</span>
+        <span class="n">files</span> <span class="o">=</span> <span class="n">formats</span><span class="o">.</span><span class="n">files_of</span><span class="p">(</span><span class="n">location</span><span class="o">.</span><span class="n">path</span><span class="p">,</span> <span class="n">read</span><span class="p">,</span> <span class="n">location</span><span class="o">.</span><span class="n">files</span><span class="p">,</span> <span class="n">location</span><span class="o">.</span><span class="n">listed</span><span class="p">,</span> <span class="nb">getattr</span><span class="p">(</span><span class="n">location</span><span class="p">,</span> <span class="s2">"inside"</span><span class="p">,</span> <span class="kc">None</span><span class="p">))</span>
+        <span class="kn">import</span><span class="w"> </span><span class="nn">pyarrow.parquet</span><span class="w"> </span><span class="k">as</span><span class="w"> </span><span class="nn">pq</span>
+
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">files</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">None</span>
+        <span class="k">for</span> <span class="n">file</span> <span class="ow">in</span> <span class="n">files</span><span class="p">:</span>
+            <span class="n">written</span> <span class="o">=</span> <span class="n">pq</span><span class="o">.</span><span class="n">read_metadata</span><span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">file</span><span class="p">))</span><span class="o">.</span><span class="n">schema</span>
+            <span class="n">names</span> <span class="o">=</span> <span class="nb">list</span><span class="p">(</span><span class="n">written</span><span class="o">.</span><span class="n">names</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">date_col</span> <span class="ow">not</span> <span class="ow">in</span> <span class="n">names</span> <span class="ow">or</span> <span class="nb">sum</span><span class="p">(</span><span class="n">name</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="o">==</span> <span class="n">date_col</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">names</span><span class="p">)</span> <span class="o">!=</span> <span class="mi">1</span><span class="p">:</span>
+                <span class="k">return</span> <span class="kc">None</span>
+            <span class="k">if</span> <span class="n">written</span><span class="o">.</span><span class="n">column</span><span class="p">(</span><span class="n">names</span><span class="o">.</span><span class="n">index</span><span class="p">(</span><span class="n">date_col</span><span class="p">))</span><span class="o">.</span><span class="n">physical_type</span> <span class="o">==</span> <span class="s2">"INT96"</span><span class="p">:</span>
+                <span class="k">return</span> <span class="kc">None</span>
+        <span class="n">schema</span> <span class="o">=</span> <span class="n">rowhash</span><span class="o">.</span><span class="n">Table</span><span class="o">.</span><span class="n">at</span><span class="p">(</span><span class="n">location</span><span class="p">)</span><span class="o">.</span><span class="n">schema</span><span class="p">()</span>
+        <span class="k">if</span> <span class="nb">sum</span><span class="p">(</span><span class="n">name</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="o">==</span> <span class="n">date_col</span><span class="o">.</span><span class="n">lower</span><span class="p">()</span> <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="n">schema</span><span class="o">.</span><span class="n">names</span><span class="p">())</span> <span class="o">!=</span> <span class="mi">1</span><span class="p">:</span>
+            <span class="k">return</span> <span class="kc">None</span>
+        <span class="n">kind</span> <span class="o">=</span> <span class="n">schema</span><span class="p">[</span><span class="n">date_col</span><span class="p">]</span>
+    <span class="k">except</span> <span class="ne">Exception</span><span class="p">:</span>  <span class="c1"># noqa: BLE001 - whatever cannot be told of the files: left to polars</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="k">if</span> <span class="n">kind</span> <span class="o">!=</span> <span class="n">pl</span><span class="o">.</span><span class="n">Date</span> <span class="ow">and</span> <span class="ow">not</span> <span class="nb">isinstance</span><span class="p">(</span><span class="n">kind</span><span class="p">,</span> <span class="n">pl</span><span class="o">.</span><span class="n">Datetime</span><span class="p">):</span>
+        <span class="k">return</span> <span class="kc">None</span>
+    <span class="c1"># The column itself, whatever is in its name: a dot there is no table's name</span>
+    <span class="n">column</span> <span class="o">=</span> <span class="s1">'"'</span> <span class="o">+</span> <span class="n">date_col</span><span class="o">.</span><span class="n">replace</span><span class="p">(</span><span class="s1">'"'</span><span class="p">,</span> <span class="s1">'""'</span><span class="p">)</span> <span class="o">+</span> <span class="s1">'"'</span>
+    <span class="k">if</span> <span class="n">as_of</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="k">return</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">column</span><span class="si">}</span><span class="s2"> is null"</span>
+    <span class="n">micro</span><span class="p">,</span> <span class="n">left</span> <span class="o">=</span> <span class="n">rowhash</span><span class="o">.</span><span class="n">stamp_of</span><span class="p">(</span><span class="n">as_of</span><span class="p">)</span>
+    <span class="n">day</span><span class="p">,</span> <span class="n">within</span> <span class="o">=</span> <span class="nb">divmod</span><span class="p">(</span><span class="n">micro</span><span class="p">,</span> <span class="mi">86_400_000_000</span><span class="p">)</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">datetime</span><span class="w"> </span><span class="kn">import</span> <span class="n">date</span><span class="p">,</span> <span class="n">timedelta</span>
+
+    <span class="n">said</span> <span class="o">=</span> <span class="p">(</span><span class="n">date</span><span class="p">(</span><span class="mi">1970</span><span class="p">,</span> <span class="mi">1</span><span class="p">,</span> <span class="mi">1</span><span class="p">)</span> <span class="o">+</span> <span class="n">timedelta</span><span class="p">(</span><span class="n">days</span><span class="o">=</span><span class="n">day</span><span class="p">))</span><span class="o">.</span><span class="n">isoformat</span><span class="p">()</span>
+    <span class="n">seconds</span><span class="p">,</span> <span class="n">fraction</span> <span class="o">=</span> <span class="nb">divmod</span><span class="p">(</span><span class="n">within</span><span class="p">,</span> <span class="mi">1_000_000</span><span class="p">)</span>
+    <span class="n">clock</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">seconds</span><span class="w"> </span><span class="o">//</span><span class="w"> </span><span class="mi">3600</span><span class="si">:</span><span class="s2">02d</span><span class="si">}</span><span class="s2">:</span><span class="si">{</span><span class="n">seconds</span><span class="w"> </span><span class="o">%</span><span class="w"> </span><span class="mi">3600</span><span class="w"> </span><span class="o">//</span><span class="w"> </span><span class="mi">60</span><span class="si">:</span><span class="s2">02d</span><span class="si">}</span><span class="s2">:</span><span class="si">{</span><span class="n">seconds</span><span class="w"> </span><span class="o">%</span><span class="w"> </span><span class="mi">60</span><span class="si">:</span><span class="s2">02d</span><span class="si">}</span><span class="s2">.</span><span class="si">{</span><span class="n">fraction</span><span class="si">:</span><span class="s2">06d</span><span class="si">}</span><span class="s2">"</span>
+    <span class="k">if</span> <span class="n">kind</span> <span class="o">==</span> <span class="n">pl</span><span class="o">.</span><span class="n">Date</span><span class="p">:</span>
+        <span class="n">last</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"DATE '</span><span class="si">{</span><span class="n">said</span><span class="si">}</span><span class="s2">'"</span>
+    <span class="k">elif</span> <span class="n">kind</span><span class="o">.</span><span class="n">time_zone</span> <span class="ow">and</span> <span class="n">kind</span><span class="o">.</span><span class="n">time_unit</span> <span class="o">==</span> <span class="s2">"ns"</span><span class="p">:</span>
+        <span class="k">return</span> <span class="kc">None</span>  <span class="c1"># DuckDB holds a time with a zone to the microsecond</span>
+    <span class="k">elif</span> <span class="n">kind</span><span class="o">.</span><span class="n">time_zone</span><span class="p">:</span>
+        <span class="n">last</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"TIMESTAMPTZ '</span><span class="si">{</span><span class="n">said</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">clock</span><span class="si">}</span><span class="s2">+00'"</span>
+    <span class="k">elif</span> <span class="n">kind</span><span class="o">.</span><span class="n">time_unit</span> <span class="o">==</span> <span class="s2">"ns"</span><span class="p">:</span>
+        <span class="n">last</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"TIMESTAMP_NS '</span><span class="si">{</span><span class="n">said</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">clock</span><span class="si">}{</span><span class="n">left</span><span class="si">:</span><span class="s2">03d</span><span class="si">}</span><span class="s2">'"</span>
+    <span class="k">else</span><span class="p">:</span>
+        <span class="n">last</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"TIMESTAMP '</span><span class="si">{</span><span class="n">said</span><span class="si">}</span><span class="s2"> </span><span class="si">{</span><span class="n">clock</span><span class="si">}</span><span class="s2">'"</span>
+    <span class="k">return</span> <span class="sa">f</span><span class="s2">"(</span><span class="si">{</span><span class="n">column</span><span class="si">}</span><span class="s2"> is null or </span><span class="si">{</span><span class="n">column</span><span class="si">}</span><span class="s2"> &lt;= </span><span class="si">{</span><span class="n">last</span><span class="si">}</span><span class="s2">)"</span>
 
 
 <span class="k">def</span><span class="w"> </span><span class="nf">_takes_arrow</span><span class="p">(</span><span class="n">engine</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
@@ -1297,71 +1428,286 @@
 
 
 </pre></div>
+</main>
 
-                </article>
-              
-
-              
-              
-              
-              
-                <footer class="prev-next-footer d-print-none">
                   
-<div class="prev-next-area">
-</div>
-                </footer>
-              
-            </div>
-            
-            
-              
-            
-          </div>
-          <footer class="bd-footer-content">
-            
-<div class="bd-footer-content__inner container">
-  
-  <div class="footer-item">
-    
-<p class="component-author">
-By Jeremiah Bejarano
-</p>
-
-  </div>
-  
-  <div class="footer-item">
-    
-
-  <p class="copyright">
-    
-      © Copyright 2026, Jeremiah Bejarano.
-      <br/>
-    
-  </p>
-
-  </div>
-  
-  <div class="footer-item">
-    
-  </div>
-  
-  <div class="footer-item">
-    
-  </div>
-  
-</div>
-          </footer>
+<!-- #Article navigation -->
+<nav class="clear-both py-8">
+  <ul class="text-secondary-content flex justify-between gap-4">
+    <li class="flex flex-col gap-1">
+      
+    </li>
+    <li class="flex flex-col gap-1 lg:items-end">
+      
+    </li>
+  </ul>
+</nav>
+<!-- .#Article navigation -->
+                  
+<!-- #Article footer -->
+<footer
+  class="article-footer border-base-200 text-secondary-content/80 my-4 border-t pt-8 text-sm"
+>
+  <div class="flex flex-col justify-between gap-4 lg:flex-row">
+    <div class="article-footer__left">
+      
+      
+    </div>
+    <div class="article-footer__right flex items-center gap-2">
+      
+        
         
 
-      </main>
+      
     </div>
   </div>
-  
-  <!-- Scripts loaded after <body> so the DOM is not blocked -->
-  <script defer src="../../_static/scripts/bootstrap.js?digest=18bd87630a240e9c25be"></script>
-<script defer src="../../_static/scripts/pydata-sphinx-theme.js?digest=18bd87630a240e9c25be"></script>
+</footer>
+<!-- .#Article footer -->
+                </article>
 
-  <footer class="bd-footer">
-  </footer>
-  </body>
+                <!-- #Primary drawer (desktop) -->
+                <nav
+                  class="lg:sticky lg:top-[calc(var(--header-height)+var(--announcement-height,0px)+var(--header-padding))] lg:h-[calc(100vh-var(--header-height)-var(--announcement-height,0px)-calc(var(--header-padding)*2))] lg:overflow-y-auto scrollbar-overlay hidden lg:order-1 lg:block lg:w-2/12 lg:flex-none"
+                >
+                  
+<div class="global-toc">
+  <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Core Use Cases</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Working with AI Agents</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Linking Pipelines Together</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Catalogs and Shared Stores</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/documenting-a-pipeline.html">Documenting a Pipeline</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Guides</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start from the Full Template</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-and-writing-data.html">Reading and Writing Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protecting Expensive Outputs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Plotting</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-a-warehouse.html">Reading From a Databricks Warehouse</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting-backends.html">Writing a Plotting Backend</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/gallery.html">ChartBook Plotting Gallery</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/vocabulary.html">Vocabulary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/how-the-build-works.html">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Project</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../examples.html">Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
+</ul>
+
+</div>
+                </nav>
+                <!-- .#Primary drawer (desktop) -->
+
+                <!-- #Secondary drawer (desktop) -->
+                <aside
+                  class="lg:sticky lg:top-[calc(var(--header-height)+var(--announcement-height,0px)+var(--header-padding))] lg:h-[calc(100vh-var(--header-height)-var(--announcement-height,0px)-calc(var(--header-padding)*2))] lg:overflow-y-auto scrollbar-overlay hidden lg:order-3 lg:block lg:w-2/12 lg:flex-none"
+                >
+                  
+
+                </aside>
+                <!-- .#Secondary drawer (desktop) -->
+              </div>
+            </main>
+
+            
+<footer class="p-4">
+  <div
+    class="text-secondary-content container mx-auto flex h-8 items-center justify-center text-center text-sm"
+  >
+    <div>
+        Copyright &copy;
+        2026, Jeremiah Bejarano.
+      <br class="lg:hidden" />
+      Made with
+      <a
+        href="https://www.sphinx-doc.org"
+        class="hover:text-accent-content underline"
+        >Sphinx</a
+      >
+      and
+      <a
+        href="https://readcraft.io/sphinx-clarity-theme/?utm_source=sphinx_clarity_theme"
+        class="hover:text-accent-content underline"
+        >Clarity Theme for Sphinx </a
+      >.
+    </div>
+  </div>
+</footer>
+          </div>
+
+          
+<!-- #Scroll to top -->
+<div id="scroll-to-top" class="toast toast-end">
+  <a
+    class="btn btn-secondary btn-sm"
+    href="#top"
+    aria-label="Scroll to top"
+  >
+    Back to top
+    <span class="icon-[prime--arrow-up] text-base"></span>
+  </a>
+</div>
+<!-- .#Scroll to top -->
+          
+<!-- #Search dialog -->
+<dialog id="searchModal" class="modal">
+  <div class="modal-box absolute top-8 lg:top-16">
+    <search>
+      <form action="../../search.html" method="get">
+        <label class="input input-xl w-full">
+          <span class="icon-[prime--search] text-4xl"></span>
+          <input
+            type="search"
+            class="grow"
+            placeholder="Search the docs"
+            name="q"
+            placeholder="Search the documentation"
+            aria-label="Search the documentation"
+          />
+          <kbd class="kbd kbd-lg p-4">Enter</kbd>
+        </label>
+      </form>
+    </search>
+    <p class="mt-4 text-sm">
+      Press <kbd class="kbd">Enter</kbd> to search. Press
+      <kbd class="kbd">Esc</kbd> or click outside to close.
+    </p>
+  </div>
+  <form method="dialog" class="modal-backdrop">
+    <button>close</button>
+  </form>
+</dialog>
+<!-- .#Search dialog -->
+
+          <!-- ====================================================== -->
+          <!-- .Page content -->
+          <!-- ====================================================== -->
+
+          <!-- ====================================================== -->
+          <!-- Secondary drawer after markup -->
+          <!-- ====================================================== -->
+        </div>
+        <div class="drawer-side">
+          <label
+            for="secondary-drawer"
+            class="drawer-overlay"
+            aria-label="Close secondary sidebar"
+          ></label>
+          
+          <div
+            class="bg-base-100 text-base-content mt-[calc(var(--header-height)+var(--announcement-height,0px))] min-h-full w-80 overflow-y-auto p-4"
+          >
+            <!-- ==================================================== -->
+            <!-- Secondary drawer (mobile) content -->
+            <!-- ==================================================== -->
+            <div class="text-xs">
+</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ========================================================== -->
+      <!-- Primary drawer after markup -->
+      <!-- ========================================================== -->
+    </div>
+
+    <div class="drawer-side">
+      <label
+        for="primary-drawer"
+        aria-label="Close primary sidebar"
+        class="drawer-overlay"
+      ></label>
+      
+      <div
+        class="bg-base-100 text-base-content mt-[calc(var(--header-height)+var(--announcement-height,0px))] min-h-full w-80 overflow-y-auto p-4"
+      >
+        <!-- ===================================================== -->
+        <!-- Primary drawer (mobile) content -->
+        <!-- ===================================================== -->
+        <div class="text-xs">
+<div class="global-toc">
+  <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Core Use Cases</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Working with AI Agents</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Linking Pipelines Together</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Catalogs and Shared Stores</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/documenting-a-pipeline.html">Documenting a Pipeline</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Guides</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start from the Full Template</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-and-writing-data.html">Reading and Writing Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protecting Expensive Outputs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Plotting</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-a-warehouse.html">Reading From a Databricks Warehouse</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting-backends.html">Writing a Plotting Backend</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/gallery.html">ChartBook Plotting Gallery</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/api.html">API Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/vocabulary.html">Vocabulary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/how-the-build-works.html">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Project</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../examples.html">Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
+</ul>
+
+</div></div>
+      </div>
+    </div>
+  </div>
+
+
+    
+    <script
+  defer
+  src="../../_static/scripts/scroll-to-top.js"
+></script>
+
+<script>
+  window.ScrollspyConfig = {
+    rootMargin: "-120px 0px -60% 0px",
+  };
+</script>
+<script defer src="../../_static/scripts/scrollspy.js"></script>
+
+
+
+
+  <script src="../../_static/documentation_options.js?v=f12864dd"></script>
+  <script src="../../_static/doctools.js?v=c73fddf3"></script>
+  <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
+  <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
+  <script src="../../_static/copybutton.js?v=f281be69"></script>
+  <script src="../../_static/design-tabs.js?v=f930bc37"></script>
+    </body>
 </html>

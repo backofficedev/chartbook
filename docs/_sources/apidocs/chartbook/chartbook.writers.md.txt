@@ -1,0 +1,90 @@
+# {py:mod}`chartbook.writers`
+
+```{py:module} chartbook.writers
+```
+
+```{autodoc2-docstring} chartbook.writers
+:allowtitles:
+```
+
+## Submodules
+
+```{toctree}
+:titlesonly:
+:maxdepth: 1
+
+chartbook.writers.mkdocs
+chartbook.writers.react
+chartbook.writers.sphinx
+chartbook.writers.stored
+```
+
+## Package Contents
+
+### Functions
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`note_names_taken <chartbook.writers.note_names_taken>`
+  - ```{autodoc2-docstring} chartbook.writers.note_names_taken
+    :summary:
+    ```
+* - {py:obj}`writer_class <chartbook.writers.writer_class>`
+  - ```{autodoc2-docstring} chartbook.writers.writer_class
+    :summary:
+    ```
+````
+
+### Data
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`ASSISTANT_FILE <chartbook.writers.ASSISTANT_FILE>`
+  - ```{autodoc2-docstring} chartbook.writers.ASSISTANT_FILE
+    :summary:
+    ```
+* - {py:obj}`PIPELINE_SITE_PAGES <chartbook.writers.PIPELINE_SITE_PAGES>`
+  - ```{autodoc2-docstring} chartbook.writers.PIPELINE_SITE_PAGES
+    :summary:
+    ```
+````
+
+### API
+
+````{py:data} ASSISTANT_FILE
+:canonical: chartbook.writers.ASSISTANT_FILE
+:value: >
+   'llms.txt'
+
+```{autodoc2-docstring} chartbook.writers.ASSISTANT_FILE
+```
+
+````
+
+````{py:data} PIPELINE_SITE_PAGES
+:canonical: chartbook.writers.PIPELINE_SITE_PAGES
+:value: >
+   ('cb/charts.md',)
+
+```{autodoc2-docstring} chartbook.writers.PIPELINE_SITE_PAGES
+```
+
+````
+
+````{py:function} note_names_taken() -> tuple
+:canonical: chartbook.writers.note_names_taken
+
+```{autodoc2-docstring} chartbook.writers.note_names_taken
+```
+````
+
+````{py:function} writer_class(name: str)
+:canonical: chartbook.writers.writer_class
+
+```{autodoc2-docstring} chartbook.writers.writer_class
+```
+````

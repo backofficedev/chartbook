@@ -15,6 +15,10 @@
 :class: autosummary longtable
 :align: left
 
+* - {py:obj}`as_of <chartbook.data.as_of>`
+  - ```{autodoc2-docstring} chartbook.data.as_of
+    :summary:
+    ```
 * - {py:obj}`connect <chartbook.data.connect>`
   - ```{autodoc2-docstring} chartbook.data.connect
     :summary:
@@ -79,6 +83,13 @@
 ```{autodoc2-docstring} chartbook.data.SCRATCH_DIR
 ```
 
+````
+
+````{py:function} as_of(ref: typing.Union[str, chartbook.refs.AssetRef], project_dir: typing.Optional[typing.Union[str, pathlib.Path]] = None)
+:canonical: chartbook.data.as_of
+
+```{autodoc2-docstring} chartbook.data.as_of
+```
 ````
 
 ````{py:function} connect(source: str, project_dir: typing.Optional[typing.Union[str, pathlib.Path]] = None)

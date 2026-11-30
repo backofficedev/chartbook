@@ -15,6 +15,10 @@
 :class: autosummary longtable
 :align: left
 
+* - {py:obj}`Behind <chartbook.versions.Behind>`
+  - ```{autodoc2-docstring} chartbook.versions.Behind
+    :summary:
+    ```
 * - {py:obj}`Rendered <chartbook.versions.Rendered>`
   - ```{autodoc2-docstring} chartbook.versions.Rendered
     :summary:
@@ -29,6 +33,10 @@
 
 * - {py:obj}`add_to_site <chartbook.versions.add_to_site>`
   - ```{autodoc2-docstring} chartbook.versions.add_to_site
+    :summary:
+    ```
+* - {py:obj}`behind <chartbook.versions.behind>`
+  - ```{autodoc2-docstring} chartbook.versions.behind
     :summary:
     ```
 * - {py:obj}`fingerprint <chartbook.versions.fingerprint>`
@@ -92,6 +100,65 @@
 ```
 
 ````
+
+`````{py:class} Behind
+:canonical: chartbook.versions.Behind
+
+```{autodoc2-docstring} chartbook.versions.Behind
+```
+
+````{py:attribute} built
+:canonical: chartbook.versions.Behind.built
+:type: bool
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.versions.Behind.built
+```
+
+````
+
+````{py:attribute} gone
+:canonical: chartbook.versions.Behind.gone
+:type: int
+:value: >
+   0
+
+```{autodoc2-docstring} chartbook.versions.Behind.gone
+```
+
+````
+
+````{py:attribute} missing
+:canonical: chartbook.versions.Behind.missing
+:type: int
+:value: >
+   0
+
+```{autodoc2-docstring} chartbook.versions.Behind.missing
+```
+
+````
+
+````{py:method} said() -> str
+:canonical: chartbook.versions.Behind.said
+
+```{autodoc2-docstring} chartbook.versions.Behind.said
+```
+
+````
+
+````{py:attribute} unknown
+:canonical: chartbook.versions.Behind.unknown
+:type: str
+:value: <Multiline-String>
+
+```{autodoc2-docstring} chartbook.versions.Behind.unknown
+```
+
+````
+
+`````
 
 `````{py:class} Rendered
 :canonical: chartbook.versions.Rendered
@@ -158,6 +225,13 @@
 :canonical: chartbook.versions.add_to_site
 
 ```{autodoc2-docstring} chartbook.versions.add_to_site
+```
+````
+
+````{py:function} behind(catalog: pathlib.Path) -> chartbook.versions.Behind
+:canonical: chartbook.versions.behind
+
+```{autodoc2-docstring} chartbook.versions.behind
 ```
 ````
 

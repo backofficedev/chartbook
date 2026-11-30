@@ -160,7 +160,7 @@
 ```{autodoc2-docstring} chartbook.multi_store.Stores.__init__
 ```
 
-````{py:method} add_root(lockfile, hashes, snapshots=(), machine=None, labelled=())
+````{py:method} add_root(lockfile, hashes, snapshots=(), machine=None, labelled=(), *, host=None, node=None, keep_newest=False)
 :canonical: chartbook.multi_store.Stores.add_root
 
 ```{autodoc2-docstring} chartbook.multi_store.Stores.add_root
@@ -192,7 +192,7 @@
 
 ````
 
-````{py:method} configured(catalog=None)
+````{py:method} configured(catalog=None, named=None, *, ignore_env: bool = False)
 :canonical: chartbook.multi_store.Stores.configured
 :classmethod:
 
@@ -209,7 +209,7 @@
 
 ````
 
-````{py:method} files(content_hash, pipeline=None, name=None)
+````{py:method} files(content_hash, pipeline=None, name=None, snapshot=None)
 :canonical: chartbook.multi_store.Stores.files
 
 ```{autodoc2-docstring} chartbook.multi_store.Stores.files
@@ -273,7 +273,7 @@
 
 ````
 
-````{py:method} incomplete(content_hash, size_bytes, files=None, every=False)
+````{py:method} incomplete(content_hash, size_bytes, files=None, every=False, pipeline=None)
 :canonical: chartbook.multi_store.Stores.incomplete
 
 ```{autodoc2-docstring} chartbook.multi_store.Stores.incomplete
@@ -301,6 +301,22 @@
 :canonical: chartbook.multi_store.Stores.named
 
 ```{autodoc2-docstring} chartbook.multi_store.Stores.named
+```
+
+````
+
+````{py:method} note_matches(lockfile, hashes, snapshots, machine, labelled, *, keep_newest=False) -> bool
+:canonical: chartbook.multi_store.Stores.note_matches
+
+```{autodoc2-docstring} chartbook.multi_store.Stores.note_matches
+```
+
+````
+
+````{py:method} note_targets(hashes, snapshots=())
+:canonical: chartbook.multi_store.Stores.note_targets
+
+```{autodoc2-docstring} chartbook.multi_store.Stores.note_targets
 ```
 
 ````
@@ -401,10 +417,18 @@
 
 ````
 
-````{py:method} verify(content_hashes=None)
+````{py:method} verify(content_hashes=None, pipeline=None)
 :canonical: chartbook.multi_store.Stores.verify
 
 ```{autodoc2-docstring} chartbook.multi_store.Stores.verify
+```
+
+````
+
+````{py:method} writable_stores()
+:canonical: chartbook.multi_store.Stores.writable_stores
+
+```{autodoc2-docstring} chartbook.multi_store.Stores.writable_stores
 ```
 
 ````

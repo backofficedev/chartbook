@@ -133,7 +133,7 @@ Bases: {py:obj}`chartbook.store.Store`
 ```{autodoc2-docstring} chartbook.stores.s3.S3Store.__init__
 ```
 
-````{py:method} add_root(lockfile: typing.Union[str, pathlib.Path], hashes: typing.Iterable[str], snapshots: typing.Iterable[tuple[str, str]] = (), machine: typing.Optional[str] = None, labelled: typing.Iterable[tuple[str, str, str, str]] = ()) -> None
+````{py:method} add_root(lockfile: typing.Union[str, pathlib.Path], hashes: typing.Iterable[str], snapshots: typing.Iterable[tuple] = (), machine: typing.Optional[str] = None, labelled: typing.Iterable[tuple[str, str, str, str]] = (), *, host: typing.Optional[str] = None, node: typing.Optional[str] = None, keep_newest: bool = False) -> None
 :canonical: chartbook.stores.s3.S3Store.add_root
 
 ````
@@ -165,6 +165,14 @@ Bases: {py:obj}`chartbook.store.Store`
 
 ````
 
+````{py:method} check_tidy() -> None
+:canonical: chartbook.stores.s3.S3Store.check_tidy
+
+```{autodoc2-docstring} chartbook.stores.s3.S3Store.check_tidy
+```
+
+````
+
 ````{py:method} delete(content_hash: str) -> bool
 :canonical: chartbook.stores.s3.S3Store.delete
 
@@ -181,7 +189,7 @@ Bases: {py:obj}`chartbook.store.Store`
 
 ````
 
-````{py:method} files(content_hash: str, pipeline: typing.Optional[str] = None, name: typing.Optional[str] = None) -> chartbook.store.KeptFiles
+````{py:method} files(content_hash: str, pipeline: typing.Optional[str] = None, name: typing.Optional[str] = None, snapshot: typing.Optional[tuple] = None) -> chartbook.store.KeptFiles
 :canonical: chartbook.stores.s3.S3Store.files
 
 ```{autodoc2-docstring} chartbook.stores.s3.S3Store.files
@@ -218,7 +226,7 @@ Bases: {py:obj}`chartbook.store.Store`
 
 ````
 
-````{py:method} incomplete(content_hash: str, size_bytes: typing.Optional[int], files: typing.Optional[dict] = None, every: bool = False) -> typing.Optional[str]
+````{py:method} incomplete(content_hash: str, size_bytes: typing.Optional[int], files: typing.Optional[dict] = None, every: bool = False, pipeline: typing.Optional[str] = None) -> typing.Optional[str]
 :canonical: chartbook.stores.s3.S3Store.incomplete
 
 ```{autodoc2-docstring} chartbook.stores.s3.S3Store.incomplete
@@ -343,7 +351,7 @@ Bases: {py:obj}`chartbook.store.Store`
 
 ````
 
-````{py:method} verify(content_hashes: typing.Optional[typing.Iterable[str]] = None) -> list[chartbook.store.StoreProblem]
+````{py:method} verify(content_hashes: typing.Optional[typing.Iterable[str]] = None, pipeline: typing.Optional[str] = None) -> list[chartbook.store.StoreProblem]
 :canonical: chartbook.stores.s3.S3Store.verify
 
 ```{autodoc2-docstring} chartbook.stores.s3.S3Store.verify

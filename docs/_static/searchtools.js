@@ -41,12 +41,19 @@ if (typeof Scorer === "undefined") {
 }
 
 // Global search result kind enum, used by themes to style search results.
-// prettier-ignore
 class SearchResultKind {
-  static get index() { return "index"; }
-  static get object() { return "object"; }
-  static get text() { return "text"; }
-  static get title() { return "title"; }
+  static get index() {
+    return "index";
+  }
+  static get object() {
+    return "object";
+  }
+  static get text() {
+    return "text";
+  }
+  static get title() {
+    return "title";
+  }
 }
 
 const _removeChildren = (element) => {
@@ -58,15 +65,6 @@ const _removeChildren = (element) => {
  */
 const _escapeRegExp = (string) =>
   string.replace(/[.*+\-?^${}()|[\]\\]/g, "\\$&"); // $& means the whole matched string
-
-const _escapeHTML = (text) => {
-  return text
-    .replaceAll("&", "&amp;")
-    .replaceAll("<", "&lt;")
-    .replaceAll(">", "&gt;")
-    .replaceAll('"', "&quot;")
-    .replaceAll("'", "&apos;");
-};
 
 const _displayItem = (item, searchTerms, highlightTerms) => {
   const docBuilder = DOCUMENTATION_OPTIONS.BUILDER;
@@ -100,13 +98,13 @@ const _displayItem = (item, searchTerms, highlightTerms) => {
   let linkEl = listItem.appendChild(document.createElement("a"));
   linkEl.href = linkUrl + anchor;
   linkEl.dataset.score = score;
-  linkEl.innerHTML = _escapeHTML(title);
+  linkEl.innerHTML = title;
   if (descr) {
     listItem.appendChild(document.createElement("span")).innerHTML =
-      ` (${_escapeHTML(descr)})`;
+      " (" + descr + ")";
     // highlight search terms in the description
     if (SPHINX_HIGHLIGHT_ENABLED)
-      // SPHINX_HIGHLIGHT_ENABLED is set in sphinx_highlight.js
+      // set in sphinx_highlight.js
       highlightTerms.forEach((term) =>
         _highlightText(listItem, term, "highlighted"),
       );
@@ -120,7 +118,7 @@ const _displayItem = (item, searchTerms, highlightTerms) => {
           );
         // highlight search terms in the summary
         if (SPHINX_HIGHLIGHT_ENABLED)
-          // SPHINX_HIGHLIGHT_ENABLED is set in sphinx_highlight.js
+          // set in sphinx_highlight.js
           highlightTerms.forEach((term) =>
             _highlightText(listItem, term, "highlighted"),
           );
@@ -310,8 +308,9 @@ const Search = {
       const queryTermLower = queryTerm.toLowerCase();
 
       // maybe skip this "word"
-      // stopwords set is from language_data.js
-      if (stopwords.has(queryTermLower) || queryTerm.match(/^\d+$/)) return;
+      // stopwords array is from language_data.js
+      if (stopwords.indexOf(queryTermLower) !== -1 || queryTerm.match(/^\d+$/))
+        return;
 
       // stem the word
       let word = stemmer.stemWord(queryTermLower);
@@ -324,7 +323,7 @@ const Search = {
     });
 
     if (SPHINX_HIGHLIGHT_ENABLED) {
-      // SPHINX_HIGHLIGHT_ENABLED is set in sphinx_highlight.js
+      // set in sphinx_highlight.js
       localStorage.setItem(
         "sphinx_highlight_terms",
         [...highlightTerms].join(" "),
@@ -364,8 +363,8 @@ const Search = {
     const queryLower = query.toLowerCase().trim();
     for (const [title, foundTitles] of Object.entries(allTitles)) {
       if (
-        title.toLowerCase().trim().includes(queryLower)
-        && queryLower.length >= title.length / 2
+        title.toLowerCase().trim().includes(queryLower) &&
+        queryLower.length >= title.length / 2
       ) {
         for (const [file, id] of foundTitles) {
           const score = Math.round(
@@ -563,17 +562,9 @@ const Search = {
     // perform the search on the required terms
     searchTerms.forEach((word) => {
       const files = [];
-      // find documents, if any, containing the query word in their text/title term indices
-      // use Object.hasOwnProperty to avoid mismatching against prototype properties
       const arr = [
-        {
-          files: terms.hasOwnProperty(word) ? terms[word] : undefined,
-          score: Scorer.term,
-        },
-        {
-          files: titleTerms.hasOwnProperty(word) ? titleTerms[word] : undefined,
-          score: Scorer.title,
-        },
+        { files: terms[word], score: Scorer.term },
+        { files: titleTerms[word], score: Scorer.title },
       ];
       // add support for partial matches
       if (word.length > 2) {
@@ -605,9 +596,8 @@ const Search = {
 
         // set score for the word in each file
         recordFiles.forEach((file) => {
-          if (!scoreMap.has(file)) scoreMap.set(file, new Map());
-          const fileScores = scoreMap.get(file);
-          fileScores.set(word, record.score);
+          if (!scoreMap.has(file)) scoreMap.set(file, {});
+          scoreMap.get(file)[word] = record.score;
         });
       });
 
@@ -629,8 +619,8 @@ const Search = {
         (term) => term.length > 2,
       ).length;
       if (
-        wordList.length !== searchTerms.size
-        && wordList.length !== filteredTermCount
+        wordList.length !== searchTerms.size &&
+        wordList.length !== filteredTermCount
       )
         continue;
 
@@ -638,16 +628,16 @@ const Search = {
       if (
         [...excludedTerms].some(
           (term) =>
-            terms[term] === file
-            || titleTerms[term] === file
-            || (terms[term] || []).includes(file)
-            || (titleTerms[term] || []).includes(file),
+            terms[term] === file ||
+            titleTerms[term] === file ||
+            (terms[term] || []).includes(file) ||
+            (titleTerms[term] || []).includes(file),
         )
       )
         break;
 
       // select one (max) score for the file.
-      const score = Math.max(...wordList.map((w) => scoreMap.get(file).get(w)));
+      const score = Math.max(...wordList.map((w) => scoreMap.get(file)[w]));
       // add result to the result list
       results.push([
         docNames[file],

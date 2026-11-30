@@ -15,6 +15,10 @@
 :class: autosummary longtable
 :align: left
 
+* - {py:obj}`admits_before <chartbook.manifest.admits_before>`
+  - ```{autodoc2-docstring} chartbook.manifest.admits_before
+    :summary:
+    ```
 * - {py:obj}`apply_code_change_times <chartbook.manifest.apply_code_change_times>`
   - ```{autodoc2-docstring} chartbook.manifest.apply_code_change_times
     :summary:
@@ -71,12 +75,20 @@
   - ```{autodoc2-docstring} chartbook.manifest.get_pipeline_manifest
     :summary:
     ```
+* - {py:obj}`later_form_said <chartbook.manifest.later_form_said>`
+  - ```{autodoc2-docstring} chartbook.manifest.later_form_said
+    :summary:
+    ```
 * - {py:obj}`load_manifest <chartbook.manifest.load_manifest>`
   - ```{autodoc2-docstring} chartbook.manifest.load_manifest
     :summary:
     ```
 * - {py:obj}`normalize_tags <chartbook.manifest.normalize_tags>`
   - ```{autodoc2-docstring} chartbook.manifest.normalize_tags
+    :summary:
+    ```
+* - {py:obj}`raised_to <chartbook.manifest.raised_to>`
+  - ```{autodoc2-docstring} chartbook.manifest.raised_to
     :summary:
     ```
 * - {py:obj}`read_scripts <chartbook.manifest.read_scripts>`
@@ -93,6 +105,10 @@
     ```
 * - {py:obj}`resolve_project_type <chartbook.manifest.resolve_project_type>`
   - ```{autodoc2-docstring} chartbook.manifest.resolve_project_type
+    :summary:
+    ```
+* - {py:obj}`section_that_is_no_table <chartbook.manifest.section_that_is_no_table>`
+  - ```{autodoc2-docstring} chartbook.manifest.section_that_is_no_table
     :summary:
     ```
 * - {py:obj}`validate_aliases <chartbook.manifest.validate_aliases>`
@@ -137,6 +153,10 @@
     ```
 * - {py:obj}`with_dependency <chartbook.manifest.with_dependency>`
   - ```{autodoc2-docstring} chartbook.manifest.with_dependency
+    :summary:
+    ```
+* - {py:obj}`with_requires_chartbook <chartbook.manifest.with_requires_chartbook>`
+  - ```{autodoc2-docstring} chartbook.manifest.with_requires_chartbook
     :summary:
     ```
 ````
@@ -463,6 +483,13 @@ Bases: {py:obj}`ValueError`
 
 ````
 
+````{py:function} admits_before(value: str, since: str) -> bool
+:canonical: chartbook.manifest.admits_before
+
+```{autodoc2-docstring} chartbook.manifest.admits_before
+```
+````
+
 ````{py:function} apply_code_change_times(manifest: dict, known: typing.Union[dict, None] = None) -> dict
 :canonical: chartbook.manifest.apply_code_change_times
 
@@ -561,6 +588,13 @@ Bases: {py:obj}`ValueError`
 ```
 ````
 
+````{py:function} later_form_said(found, reads: str) -> str
+:canonical: chartbook.manifest.later_form_said
+
+```{autodoc2-docstring} chartbook.manifest.later_form_said
+```
+````
+
 ````{py:function} load_manifest(base_dir=BASE_DIR)
 :canonical: chartbook.manifest.load_manifest
 
@@ -572,6 +606,13 @@ Bases: {py:obj}`ValueError`
 :canonical: chartbook.manifest.normalize_tags
 
 ```{autodoc2-docstring} chartbook.manifest.normalize_tags
+```
+````
+
+````{py:function} raised_to(value: str, since: str) -> str
+:canonical: chartbook.manifest.raised_to
+
+```{autodoc2-docstring} chartbook.manifest.raised_to
 ```
 ````
 
@@ -600,6 +641,13 @@ Bases: {py:obj}`ValueError`
 :canonical: chartbook.manifest.resolve_project_type
 
 ```{autodoc2-docstring} chartbook.manifest.resolve_project_type
+```
+````
+
+````{py:function} section_that_is_no_table(manifest: dict, source: str) -> typing.Optional[str]
+:canonical: chartbook.manifest.section_that_is_no_table
+
+```{autodoc2-docstring} chartbook.manifest.section_that_is_no_table
 ```
 ````
 
@@ -677,5 +725,12 @@ Bases: {py:obj}`ValueError`
 :canonical: chartbook.manifest.with_dependency
 
 ```{autodoc2-docstring} chartbook.manifest.with_dependency
+```
+````
+
+````{py:function} with_requires_chartbook(text: str, value: str) -> typing.Optional[str]
+:canonical: chartbook.manifest.with_requires_chartbook
+
+```{autodoc2-docstring} chartbook.manifest.with_requires_chartbook
 ```
 ````

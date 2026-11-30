@@ -1,177 +1,134 @@
-# Depending on Another Pipeline
+# Linking Pipelines Together
 
-A pipeline often builds on data another pipeline made. ChartBook lets it do that without reading
-the other pipeline's folder: the other pipeline's owner declares a build ready, and you pin that
-build and read it by name.
+As data projects grow—especially when AI agents are writing more of your code—giant monolithic repos become fragile and hard to verify.
 
-```toml
-# chartbook.toml
-[dependencies]
-"ftsfr/fed_yield_curve" = {}
-```
-
-```console
-$ chartbook pin                 # pin its newest snapshot; writes chartbook.lock
-$ git add chartbook.lock
-```
-
-```python
-from chartbook import data
-
-rates = data.load("fed_yield_curve:treasury_rates")     # the pinned copy, read from the store
-```
+ChartBook lets you split work into small, independent pipelines that depend on each other **like software packages**. Downstream pipelines never read another project's working folder; they read an exact, frozen **snapshot** from your store.
 
 ```{image} ../_static/diagrams/depending-light.svg
-:alt: their folder, a snapshot in the store, your folder: run --snapshot, then pin; never read the folder directly
+:alt: Upstream pipeline creates a snapshot in the store; downstream pipeline pins it in chartbook.lock and reads from the store
 :class: only-light
 :align: center
 ```
 
 ```{image} ../_static/diagrams/depending-dark.svg
-:alt: their folder, a snapshot in the store, your folder: run --snapshot, then pin; never read the folder directly
+:alt: Upstream pipeline creates a snapshot in the store; downstream pipeline pins it in chartbook.lock and reads from the store
 :class: only-dark
 :align: center
 ```
 
-Three words carry the arrangement, and {doc}`vocabulary` defines them. A **snapshot** records
-what one pipeline *made*: every asset it built at one commit, with its content hash, kept in the
-**store** (a folder of yours, or one a team shares). A **pin** freezes which snapshot of a
-dependency you read, and the **lockfile**, `chartbook.lock`, records the pins. The lockfile is
-committed and has no timestamp on purpose: a `git diff` of it means "a pin moved" and nothing else.
+## The core workflow in 30 seconds
 
-On the catalog's page of what you built, the pin is named: what it was made from, *as pinned*, the
-snapshot and the hash of the bytes it read. Here, the tutorial's model, trained on another
-pipeline's yield curve ({doc}`../tutorials/explore-a-catalog` downloads it):
+**1. Upstream pipeline publishes a snapshot** (once committed):
+
+```bash
+chartbook run
+git add -A && git commit -m "Update Treasury yields"
+chartbook snapshot
+```
+
+**2. Downstream pipeline adds it and loads by name:**
+
+```bash
+chartbook add ftsfr/fed_yield_curve
+```
+
+```python
+from chartbook import data
+
+rates = data.load("fed_yield_curve:treasury_rates")
+```
+
+**3. Downstream updates only when *you* choose:**
+
+```bash
+chartbook pin --update
+```
+
+That's the whole mental model:
+- **Snapshot** (`chartbook snapshot`) — freezes what an upstream pipeline built at a specific commit into your store.
+- **Pin** (`chartbook.lock`) — records the exact snapshot and content hashes your downstream pipeline reads. Commit `chartbook.lock` to git.
+- **Update** (`chartbook pin --update`) — moves your lockfile forward to the newest upstream snapshot and shows you exactly what changed (hashes, new rows, dates).
+
+## `chartbook pin` vs. `chartbook pin --update`
+
+| Command | What it does |
+|---|---|
+| `chartbook run` | Automatically pins any *new* dependencies in `[dependencies]` before running your build. Never moves existing pins. |
+| `chartbook pin` | Pins unpinned dependencies in `chartbook.lock`. Never moves an existing pin. |
+| `chartbook pin --update` | Moves existing pins forward to the newest snapshots in your store (pass a pipeline name to update just one). |
+| `chartbook pin --check` | Read-only check for CI: verifies every pin in `chartbook.lock` is available. |
+
+:::{tip} You don't even have to declare dependencies upfront
+If your script calls `data.load("acme/rates:treasury")` for a pipeline that's in your store but not yet in `chartbook.toml`, `chartbook run` catches it and offers to add it to `[dependencies]`, pin it, and re-run for you.
+:::
+
+## How reads behave in notebooks vs. builds
+
+| Situation | In a Jupyter notebook | Inside `chartbook run` |
+|---|---|---|
+| Dependency is pinned | Reads the pinned snapshot | Reads the pinned snapshot |
+| Declared, not yet pinned | Pins newest snapshot & tells you | `run` pins it before building |
+| Not in `[dependencies]` | Reads newest snapshot with a warning | Stops and offers to add & pin it |
+
+Need to iterate on an upstream and downstream pipeline simultaneously before snapshotting? Run `chartbook link acme/rates ../rates` to temporarily read the local working folder (delete `chartbook.links.toml` when you're done).
+
+## Inspecting upstream lineage in the catalog
+
+Every downstream chart or model page in your catalog automatically shows which upstream snapshot and content hash it was built from:
 
 ```{image} ../_static/screenshots/tutorial-model-light.png
-:alt: A model's page: trained on another pipeline's dataframe as pinned, the snapshot at 59a435b, and the hash of the input it read
+:alt: A model page showing the pinned upstream dataframe, commit, and input hash
 :class: only-light cb-screenshot
 :align: center
 ```
 
 ```{image} ../_static/screenshots/tutorial-model-dark.png
-:alt: A model's page: trained on another pipeline's dataframe as pinned, the snapshot at 59a435b, and the hash of the input it read
+:alt: A model page showing the pinned upstream dataframe, commit, and input hash
 :class: only-dark cb-screenshot
 :align: center
 ```
 
-## Declare it
+## Working without a shared store (cloning someone else's repo)
 
-Name the other pipeline by its ID; `chartbook add ftsfr/fed_yield_curve` writes the line and pins it. Its
-snapshots are found in the store by that ID, so nothing of the other repository has to be on your
-disk. When the two pipelines are in one repository, name the other by its folder instead:
-
-```toml
-[dependencies]
-"ftsfr/fed_yield_curve" = { path = "../fed_yield_curve" }
-```
-
-`chartbook check` warns while a dependency is declared and not pinned. Dependencies form a directed
-acyclic graph: every command that would pin or build a cycle refuses and says who depends on whom.
-
-## They declare a build ready
-
-In the other pipeline's folder, with everything committed:
+If you clone a project whose `chartbook.lock` pins snapshots from a teammate's laptop (and you don't share a store), `chartbook run` detects the missing upstream snapshots and prints the exact, ordered commands to build them locally:
 
 ```console
-$ chartbook run --snapshot      # build it, and copy what it built into the store, labelled with the commit
+$ chartbook run
+ftsfr/report cannot be built yet: 2 pipelines it reads are not in the store at /Users/you/.chartbook/store.
+Build them in this order, with the commands below, one at a time. Each ends with a snapshot, which is what the next one reads.
+
+1. ftsfr/he_kelly_manela at 7802799    https://github.com/ftsfr/he_kelly_manela
+     git clone https://github.com/ftsfr/he_kelly_manela /work/he_kelly_manela
+     git -C /work/he_kelly_manela checkout 7802799a41c2
+     chartbook run --snapshot --project-dir /work/he_kelly_manela
+2. ftsfr/fed_yield_curve at 0db8051    ../fed_yield_curve (a folder on this machine); reads 1 above
+     git -C /work/fed_yield_curve checkout 0db8051e3f7b
+     chartbook run --snapshot --project-dir /work/fed_yield_curve
+
+Then here again:
+     chartbook run --project-dir /work/report
 ```
 
-That is a snapshot, and it is what of theirs you read. Their folder is never read.
+Even if the upstream source has published new rows since the original snapshot, ChartBook checks **row hashes up to the pinned date (`as_of`)**. As long as historical rows match, your local build seamlessly stands in for the pin and `data.load()` filters out newer rows automatically so your results stay bit-for-bit reproducible.
 
-## You pin it, read it, and update when you choose
+:::{dropdown} Tips for making upstream tables easy to reproduce
+1. **Set `date_col`** on your dataframe in `chartbook.toml` so ChartBook can hash rows by period and distinguish new rows from revised history.
+2. **Write Parquet without unnamed pandas indexes:** use `df.to_parquet(path, index=False)`. Row-position indexes shift when new rows arrive.
+3. **In CI, use `chartbook run --frozen`** so builds fail fast if `chartbook.lock` is incomplete or missing a snapshot.
+:::
 
-```console
-$ chartbook pin                 # once, to start depending on it
-$ chartbook update              # later, when you want their newer snapshot; the lockfile diff shows the move
-```
+(snapshots-in-the-store)=
+## Good to know: how snapshots stay fast and small
 
-```python
-rates = data.load("fed_yield_curve:treasury_rates")     # a frame
-path  = data.path("fed_yield_curve:treasury_rates")     # the parquet file in the store, for a reader of your own
-files = data.files("news_headlines:articles")           # a folder of files: every file, wherever the store keeps it
-```
+ChartBook stores snapshots in human-readable folders under `~/.chartbook/store` (or your team's shared store). You don't need to manage the internals, but a few details are handy for large datasets:
 
-What you get is the build they declared ready, not whatever is in their `_data/` folder this
-minute. A dataset of many files has files and no one path; {doc}`reading-and-writing-data` says why,
-and how `data.load`, `data.sql` and `data.files` read it.
+- **Automatic increments:** The first snapshot of a pipeline is **complete** (holds every file). When little changes in later snapshots, ChartBook automatically stores an **increment** containing only the changed files—transparent to every reader and pin. Pass `--complete` to force a standalone folder.
+- **Partition large growing tables by year:** Because snapshots compare files, partitioning a multi-gigabyte time-series table by year means each new snapshot only copies the current year's partition.
+- **Models have versions & aliases:** Give a model snapshot an alias like `champion` in `[models.<id>.aliases]`, then reference it downstream as `pipeline:model/<id>@champion`.
+- **Clean up safely:** Never delete snapshot folders by hand. Use `chartbook store gc` to preview and remove unpinned snapshots older than 7 days.
 
-| Who | Does | When |
-|---|---|---|
-| The other pipeline's owner | `chartbook run --snapshot` | When a build is ready for others |
-| You | `chartbook pin`, once | To start depending on it |
-| You | `chartbook update` | When you want their newer snapshot |
+:::{dropdown} What gets pinned in `chartbook.lock`?
+`chartbook.lock` pins **dataframes** and **models** by content hash (and row hashes by year for dataframes). Charts, notebooks, and notes aren't hash-pinned by default because re-rendering them produces different metadata bytes, though you can opt any asset in with `lock = true` in `chartbook.toml` ({ref}`configuration <lock-true>`).
 
-## Reading before you pin
-
-In a notebook, a read does what you most likely meant and says what it did. In a build under
-`chartbook run`, only a pin is read, since nothing else would be recorded.
-
-| What you read | In a notebook | In a build under `chartbook run` |
-|---|---|---|
-| A dependency that is pinned | The pinned copy | The pinned copy |
-| A dependency declared and not pinned | Pins its newest snapshot now, and says so | `run` pinned it before the build |
-| A pipeline not in `[dependencies]` | Its newest snapshot, with a warning that nothing records it | An error |
-| One with no snapshot, whose folder is here | An error naming `chartbook snapshot` in that folder, or `chartbook link` | The same error |
-
-```python
->>> data.load("acme/rates:treasury")
-acme/rates: pinned to its newest snapshot, 3f2a9c1, made 2026-10-16 22:06 UTC (chartbook.lock). `chartbook update acme/rates` moves it.
-```
-
-To work on both pipelines at once, `chartbook link acme/rates ../rates` makes reads follow that
-working folder, with a warning; delete `chartbook.links.toml` to go back.
-
-## Building your pipeline
-
-```toml
-[scripts]
-build = "doit"
-```
-
-```console
-$ chartbook run                 # pins what has no pin yet, then runs the build script
-```
-
-`chartbook run` never builds in a `path` dependency's folder and never reads it: its owner makes the
-snapshot. When the folder is yours, `chartbook run --upstream` builds and snapshots one that has no
-snapshot yet. It never moves a pin; `chartbook update` does that. A dependency can also be a git
-repository, `{ git = "https://…", rev = "v1.2" }`: `chartbook pin` pins the files it commits, and
-`chartbook run` builds the rest once, in ChartBook's own clean copy of that commit.
-
-## What a snapshot is in the store
-
-Every snapshot is a complete version: its record lists every file of every asset and says which
-folder keeps each. The store keeps each file once, so a snapshot's folder may hold only what is
-new or changed. `chartbook store ls` calls a folder that holds every file **standalone** and one that
-holds only what changed **shared**:
-
-```console
-$ chartbook store ls acme/news_headlines
-acme/news_headlines (2 snapshot(s))
-  2026-05-01T120000Z_a1b2c3d4e5f6  2026-05-01 12:00 UTC  a1b2c3d  standalone 2.1 GB here
-  2026-06-01T120000Z_e5f6a7b8c9d0  2026-06-01 12:00 UTC  e5f6a7b  shared     310 MB here, 14 file(s) in other folders
-```
-
-That is what keeps a growing dataset from costing its whole size again on every snapshot. It also
-means a snapshot's folder is never deleted by hand: another snapshot may keep files in it.
-`chartbook store gc` removes snapshots safely, and after a snapshot or a catalog build one line says
-what it would clear. {doc}`catalogs-and-data` has the store side of this.
-
-## In CI, and on a shared store
-
-A build server changes nothing: `chartbook run --frozen` builds only if the lockfile is complete
-and every pin is in the store, and fails with a list of what is missing otherwise. A team points
-every machine at one store, and a dependency named by its ID is read on any of them; a half-synced
-file makes a command say so and ask you to run it again.
-
-## Models have versions
-
-A model's bytes become a **version** when a snapshot first holds them, named by the start of their
-hash. `[models.x.aliases]` gives a version a label such as `champion`, and another pipeline reads it
-as `fed_yield_curve:model/x@champion`; `chartbook update` moves the pin when the label does.
-
-Every asset page shows a **provenance panel**: what the asset was made from, at which hashes, and
-for a model whether its training data has moved since. {ref}`[dependencies] <dependencies>` in the
-reference has every field, including a dependency fetched from a published store on a machine that
-never built it.
+When ChartBook's lockfile format requires a minimum version, `chartbook pin` updates `requires_chartbook = ">=0.6.0"` in `chartbook.toml` so teammates get a clear upgrade message.
+:::

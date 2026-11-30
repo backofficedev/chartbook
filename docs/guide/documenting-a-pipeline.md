@@ -167,7 +167,7 @@ docs_path = "./docs_src/models/rate_forecaster.md"
 
 Your training code writes the model file and a small JSON file of scores; ChartBook reads the
 scores and never looks inside the model. The page shows the scores, the data it was trained on,
-and whether that data has moved since. When a build is ready, `chartbook run --snapshot` keeps the
+and whether that data has moved since. When a build is ready, `chartbook snapshot` keeps the
 model as a **version**, named by the start of its hash; a label under `[models.rate_forecaster.aliases]`
 names the one in use, and `models.path("rate_forecaster@champion")` reads it.
 
@@ -195,7 +195,7 @@ cross-references.
 
 ## Checking your work
 
-`chartbook check` compares the manifest and the files it names against its `[policy]` (a catalog's
+`chartbook run --check` compares the manifest and the files it names against its `[policy]` (a catalog's
 with `--policy`, or the default list), and warns about a dependency declared and not pinned. `chartbook docs build` fails when a `path` or
 `docs_path` points at nothing, naming the entry; a new project that has built nothing yet is
 rendered with each output shown as not built, and the build warns. While writing,

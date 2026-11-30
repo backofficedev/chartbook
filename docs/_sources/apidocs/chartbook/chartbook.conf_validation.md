@@ -31,6 +31,10 @@
   - ```{autodoc2-docstring} chartbook.conf_validation.built_nothing
     :summary:
     ```
+* - {py:obj}`declared_outputs <chartbook.conf_validation.declared_outputs>`
+  - ```{autodoc2-docstring} chartbook.conf_validation.declared_outputs
+    :summary:
+    ```
 * - {py:obj}`validate_conf_py_values <chartbook.conf_validation.validate_conf_py_values>`
   - ```{autodoc2-docstring} chartbook.conf_validation.validate_conf_py_values
     :summary:
@@ -177,6 +181,13 @@
 ```
 ````
 
+````{py:function} declared_outputs(pipeline_manifest: dict) -> int
+:canonical: chartbook.conf_validation.declared_outputs
+
+```{autodoc2-docstring} chartbook.conf_validation.declared_outputs
+```
+````
+
 ````{py:function} validate_conf_py_values(manifest: dict, pipeline_theme: str) -> chartbook.conf_validation.SiteConfig
 :canonical: chartbook.conf_validation.validate_conf_py_values
 
@@ -184,7 +195,7 @@
 ```
 ````
 
-````{py:function} validate_source_files(manifest: dict, base_dir) -> list
+````{py:function} validate_source_files(manifest: dict, base_dir, *, allow_empty_dirs: bool = False) -> list
 :canonical: chartbook.conf_validation.validate_source_files
 
 ```{autodoc2-docstring} chartbook.conf_validation.validate_source_files

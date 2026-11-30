@@ -251,7 +251,7 @@
 
 ````
 
-````{py:method} from_the_store_assets(kinds: tuple, from_path: str, pipeline_id: typing.Optional[str] = None) -> list
+````{py:method} from_the_store_assets(kinds: tuple, from_path: str, pipeline_id: typing.Optional[str] = None, *, exclude_indexed: bool = False) -> list
 :canonical: chartbook.writers.sphinx.SphinxWriter.from_the_store_assets
 
 ```{autodoc2-docstring} chartbook.writers.sphinx.SphinxWriter.from_the_store_assets

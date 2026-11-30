@@ -39,7 +39,7 @@ orphan: true
 
 ### API
 
-````{py:function} apply_overlays_matplotlib(ax: matplotlib.axes.Axes, overlay: chartbook.plotting._types.OverlayConfig, df: pandas.DataFrame, x_col: str) -> None
+````{py:function} apply_overlays_matplotlib(ax: matplotlib.axes.Axes, overlay: chartbook.plotting._types.OverlayConfig, df: pandas.DataFrame, x_col: str, *, use_positional_x: bool = False) -> None
 :canonical: chartbook.plotting._overlays.apply_overlays_matplotlib
 
 ```{autodoc2-docstring} chartbook.plotting._overlays.apply_overlays_matplotlib

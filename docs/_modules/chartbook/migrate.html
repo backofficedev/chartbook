@@ -33,7 +33,7 @@
     <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
     <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
-    <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=83f9ed06" />
+    <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=c33609f5" />
   
   <!-- So that users can add custom icons -->
   <script defer src="../../_static/scripts/fontawesome.js?digest=18bd87630a240e9c25be"></script>
@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../_static/scripts/bootstrap.js?digest=18bd87630a240e9c25be" />
 <link rel="preload" as="script" href="../../_static/scripts/pydata-sphinx-theme.js?digest=18bd87630a240e9c25be" />
 
-    <script src="../../_static/documentation_options.js?v=f7ee7eb5"></script>
+    <script src="../../_static/documentation_options.js?v=5328ce58"></script>
     <script src="../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -53,6 +53,7 @@
     <link rel="icon" href="../../_static/logo.png"/>
     <link rel="index" title="Index" href="../../genindex.html" />
     <link rel="search" title="Search" href="../../search.html" />
+
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
@@ -63,6 +64,17 @@
     <script src="../../_static/language_data.js"></script>
     <script src="../../searchindex.js"></script>
   
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<meta property="og:type" content="website">
+<meta property="og:title" content="chartbook.migrate · ChartBook">
+<meta property="og:description" content="Composable data pipelines for humans and agents. Give your coding agents a living catalog of every dataset, chart, and model—snapshot pipelines like packages and verify every number.">
+<meta property="og:image" content="https://backofficedev.github.io/chartbook/_static/social-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="description" content="Composable data pipelines for humans and agents. Give your coding agents a living catalog of every dataset, chart, and model—snapshot pipelines like packages and verify every number.">
   </head>
   <body data-default-mode="">
   
@@ -141,7 +153,18 @@
           
           
           
-          <a href="https://github.com/backofficedev/chartbook" title="Repository" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-solid fa-code-branch fa-lg" aria-hidden="true"></i><span class="visually-hidden">Repository</span></a>
+          <a href="https://github.com/backofficedev/chartbook" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://pypi.org/project/chartbook/" title="PyPI" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-solid fa-cube fa-lg" aria-hidden="true"></i><span class="visually-hidden">PyPI</span></a>
         </li>
 </ul></div>
       
@@ -202,7 +225,18 @@
           
           
           
-          <a href="https://github.com/backofficedev/chartbook" title="Repository" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-solid fa-code-branch fa-lg" aria-hidden="true"></i><span class="visually-hidden">Repository</span></a>
+          <a href="https://github.com/backofficedev/chartbook" title="GitHub" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-brands fa-github fa-lg" aria-hidden="true"></i><span class="visually-hidden">GitHub</span></a>
+        </li>
+        <li class="nav-item">
+          
+          
+          
+          
+          
+          
+          
+          
+          <a href="https://pypi.org/project/chartbook/" title="PyPI" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-solid fa-cube fa-lg" aria-hidden="true"></i><span class="visually-hidden">PyPI</span></a>
         </li>
 </ul></div>
         
@@ -228,8 +262,8 @@
       
     
     
-    <img src="../../_static/logo.png" class="logo__image only-light" alt="ChartBook Documentation - Home"/>
-    <img src="../../_static/logo.png" class="logo__image only-dark pst-js-only" alt="ChartBook Documentation - Home"/>
+    <img src="../../_static/logo-light.png" class="logo__image only-light" alt="ChartBook Documentation - Home"/>
+    <img src="../../_static/logo-dark.png" class="logo__image only-dark pst-js-only" alt="ChartBook Documentation - Home"/>
   
   
 </a></div>
@@ -250,27 +284,33 @@
                 </a>
             </li>
         </ul>
-        <p aria-level="2" class="caption" role="heading"><span class="caption-text">User guide</span></p>
+        <p aria-level="2" class="caption" role="heading"><span class="caption-text">Get Started</span></p>
 <ul class="nav bd-sidenav">
-<li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Getting Started</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/vocabulary.html">Vocabulary</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-and-writing-data.html">Reading and Writing Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">Core Use Cases</span></p>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Working with AI Agents</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Linking Pipelines Together</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Catalogs and Team Stores</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protecting Expensive Outputs</a></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">Guides</span></p>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start from the Full Template</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/documenting-a-pipeline.html">Documenting a Pipeline</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Depending on Another Pipeline</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Keeping Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Catalogs and Stores</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-a-warehouse.html">Reading From a Databricks Warehouse</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-and-writing-data.html">Reading and Writing Data</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Plotting</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-a-warehouse.html">Reading From a Databricks Warehouse</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/plotting-backends.html">Writing a Plotting Backend</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../guide/gallery.html">ChartBook Plotting Gallery</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../guide/how-the-build-works.html">How the Build Works</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../examples.html">Examples</a></li>
 </ul>
 <p aria-level="2" class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="nav bd-sidenav">
-<li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
-<li class="toctree-l1 has-children"><a class="reference internal" href="../../reference/api.html">API Reference</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../reference/api.html">API Reference</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
 <li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.data.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.data</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.formats.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.formats</span></code></a></li>
 <li class="toctree-l2 has-children"><a class="reference internal" href="../../apidocs/chartbook/chartbook.backends.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.backends</span></code></a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
@@ -302,6 +342,8 @@
 <li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.writers.sphinx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.sphinx</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.writers.mkdocs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.mkdocs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.hashing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.hashing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.rowhash.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.rowhash</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.standins.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.standins</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.store.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.store</span></code></a></li>
 <li class="toctree-l2 has-children"><a class="reference internal" href="../../apidocs/chartbook/chartbook.stores.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.stores</span></code></a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
 <li class="toctree-l3"><a class="reference internal" href="../../apidocs/chartbook/chartbook.stores.s3.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.stores.s3</span></code></a></li>
@@ -309,14 +351,17 @@
 </details></li>
 <li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.stores.s3.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.stores.s3</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.migrate.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.migrate</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.migrate_0_5.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.migrate_0_5</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.sharing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.sharing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.snapshot.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.snapshot</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.versions.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.versions</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.lock.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.lock</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.lineage.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.lineage</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.missing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.missing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.gitcache.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.gitcache</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.replacing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.replacing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -331,33 +376,21 @@
 <li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.multi_store.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.multi_store</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.catalog_config.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.catalog_config</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.links.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.links</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.agents.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.agents</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.hubs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.hubs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../apidocs/chartbook/chartbook.transfer.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.transfer</span></code></a></li>
 </ul>
 </details></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/vocabulary.html">Vocabulary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/how-the-build-works.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
 </ul>
 <p aria-level="2" class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="../../examples.html">Examples</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../design/overview.html">Design: start here</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../design/toml-format-v2.html">Design: <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code> Format v2</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../design/references.html">Design: references</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../design/asset-graph.html">Design: the asset graph</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../design/index-schema.html">Design: the index</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../design/writer.html">Design: the writer, and what every page shows</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../design/models.html">Design: models</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../design/data-access.html">Design: data access</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../design/stores-and-backends.html">Design: stores and backends</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../design/versioned-catalog.html">Design: the versioned catalog</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../design/trust.html">Design: trust, for a build of files on this machine</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../design/keep.html">Design: keeping costly outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../design/reading-other-pipelines.html">Design: reading another pipeline while you work</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../design/plan-0.3.0.html">Design: the plan for 0.3.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../design/plan-0.4.0.html">Design: the plan for 0.4.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../design/plan-data-reads.html">Design: the plan for data reads</a></li>
 </ul>
 
     </div>
@@ -508,27 +541,36 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.replacing</span><span class="w"> </span><span class="kn">import</span> <span class="n">rename_when_let</span><span class="p">,</span> <span class="n">replace_when_let</span>
 <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.store</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">holds_v1</span><span class="p">,</span>
+    <span class="n">_any_length</span><span class="p">,</span>
     <span class="n">_files_in</span><span class="p">,</span>
     <span class="n">MIGRATE_JOURNAL</span><span class="p">,</span>
     <span class="n">_check_length</span><span class="p">,</span>
     <span class="n">plain_parts</span><span class="p">,</span>
+    <span class="n">FOLDER_SCHEMA</span><span class="p">,</span>
+    <span class="n">INCREMENTS_DIR</span><span class="p">,</span>
     <span class="n">MARKER_FILE</span><span class="p">,</span>
     <span class="n">OBJECTS_DIR</span><span class="p">,</span>
     <span class="n">ORIGINS_FILE</span><span class="p">,</span>
     <span class="n">OWN_DIR</span><span class="p">,</span>
     <span class="n">PIPELINES_DIR</span><span class="p">,</span>
+    <span class="n">RECORD_FILE</span><span class="p">,</span>
     <span class="n">SCHEMA</span><span class="p">,</span>
     <span class="n">SNAPSHOTS_DIR</span><span class="p">,</span>
     <span class="n">TABLES_DIR</span><span class="p">,</span>
     <span class="n">TMP_DIR</span><span class="p">,</span>
     <span class="n">UNOWNED_DIR</span><span class="p">,</span>
     <span class="n">V1_SCHEMA</span><span class="p">,</span>
+    <span class="n">V2_LAYOUT</span><span class="p">,</span>
+    <span class="n">V3_LAYOUT</span><span class="p">,</span>
     <span class="n">FolderStore</span><span class="p">,</span>
+    <span class="n">Layout</span><span class="p">,</span>
     <span class="n">StoreError</span><span class="p">,</span>
     <span class="n">_FolderPending</span><span class="p">,</span>
+    <span class="n">_FULL_COMMIT</span><span class="p">,</span>
     <span class="n">_HEX</span><span class="p">,</span>
     <span class="n">_read_marker</span><span class="p">,</span>
     <span class="n">_remove_tree</span><span class="p">,</span>
+    <span class="n">_snapshot_folder_in</span><span class="p">,</span>
     <span class="n">declared_name</span><span class="p">,</span>
     <span class="n">is_record_name</span><span class="p">,</span>
 <span class="p">)</span>
@@ -680,7 +722,18 @@
         <span class="n">layout</span> <span class="o">=</span> <span class="kc">None</span>
     <span class="k">except</span> <span class="p">(</span><span class="ne">OSError</span><span class="p">,</span> <span class="ne">ValueError</span><span class="p">,</span> <span class="ne">AttributeError</span><span class="p">)</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
         <span class="k">raise</span> <span class="n">MigrateError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"Cannot read </span><span class="si">{</span><span class="n">root</span><span class="w"> </span><span class="o">/</span><span class="w"> </span><span class="n">MARKER_FILE</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">error</span><span class="si">}</span><span class="s2">"</span><span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
+    <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook</span><span class="w"> </span><span class="kn">import</span> <span class="n">migrate_0_5</span>
+
     <span class="n">found</span> <span class="o">=</span> <span class="n">MigrationPlan</span><span class="p">(</span><span class="n">root</span><span class="p">,</span> <span class="n">layout</span><span class="p">)</span>
+    <span class="k">if</span> <span class="p">(</span>
+        <span class="n">layout</span> <span class="o">==</span> <span class="n">FOLDER_SCHEMA</span>
+        <span class="ow">or</span> <span class="p">(</span><span class="n">root</span> <span class="o">/</span> <span class="n">OWN_DIR</span> <span class="o">/</span> <span class="s2">"move-to-v3.jsonl"</span><span class="p">)</span><span class="o">.</span><span class="n">is_file</span><span class="p">()</span>
+        <span class="ow">or</span> <span class="n">_snapshot_folder_in</span><span class="p">(</span><span class="n">root</span><span class="p">,</span> <span class="n">V3_LAYOUT</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+        <span class="ow">or</span> <span class="n">_snapshot_folder_in</span><span class="p">(</span><span class="n">root</span><span class="p">,</span> <span class="n">V3_LAYOUT</span><span class="p">,</span> <span class="n">INCREMENTS_DIR</span><span class="p">)</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span>
+        <span class="ow">or</span> <span class="n">migrate_0_5</span><span class="o">.</span><span class="n">is_moved</span><span class="p">(</span><span class="n">root</span><span class="p">)</span>
+    <span class="p">):</span>
+        <span class="c1"># Laid out as this version lays a store out, or being moved to it from 0.5: nothing of 0.2's to move, and its snapshots/ is its own</span>
+        <span class="k">return</span> <span class="n">found</span>
     <span class="k">if</span> <span class="n">layout</span> <span class="ow">not</span> <span class="ow">in</span> <span class="p">(</span><span class="kc">None</span><span class="p">,</span> <span class="n">V1_SCHEMA</span><span class="p">):</span>
         <span class="k">if</span> <span class="n">layout</span> <span class="o">!=</span> <span class="n">SCHEMA</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">MigrateError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"The store at </span><span class="si">{</span><span class="n">root</span><span class="si">}</span><span class="s2"> has the layout </span><span class="si">{</span><span class="n">layout</span><span class="si">!r}</span><span class="s2">, which this version does not move."</span><span class="p">)</span>
@@ -838,11 +891,132 @@
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">_Moving</span><span class="p">(</span><span class="n">_FolderPending</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""A snapshot being written by a migrate: a file of a 0.2 object is moved into place, not copied."""</span>
+<span class="w">    </span><span class="sd">"""A snapshot being written by a migrate: a file of a 0.2 object is moved into place, not copied.</span>
+
+<span class="sd">    It is written as ChartBook 0.5 wrote one, which is the layout this</span>
+<span class="sd">    moves a store to: each file kept once in its pipeline's folder, where</span>
+<span class="sd">    the first snapshot that had it keeps it, so that a file is moved and</span>
+<span class="sd">    nothing is copied for a later snapshot of the same pipeline. A folder</span>
+<span class="sd">    store writes a snapshot complete, or as an increment on one complete</span>
+<span class="sd">    snapshot of its pipeline (:class:`chartbook.store._FolderPending`);</span>
+<span class="sd">    what follows is the writer of 0.5, kept here for this move alone.</span>
+<span class="sd">    """</span>
 
     <span class="k">def</span><span class="w"> </span><span class="fm">__init__</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">store</span><span class="p">,</span> <span class="n">pipeline</span><span class="p">,</span> <span class="n">commit</span><span class="p">,</span> <span class="n">made_at</span><span class="p">,</span> <span class="n">journal</span><span class="p">:</span> <span class="n">_Journal</span><span class="p">):</span>
         <span class="nb">super</span><span class="p">()</span><span class="o">.</span><span class="fm">__init__</span><span class="p">(</span><span class="n">store</span><span class="p">,</span> <span class="n">pipeline</span><span class="p">,</span> <span class="n">commit</span><span class="p">,</span> <span class="n">made_at</span><span class="p">,</span> <span class="kc">None</span><span class="p">,</span> <span class="s2">"snapshot"</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">journal</span> <span class="o">=</span> <span class="n">journal</span>
+        <span class="c1">#: The path this snapshot's own folder keeps each file under, by the file's hash</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_first</span><span class="p">:</span> <span class="nb">dict</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="p">{}</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_reused</span><span class="p">:</span> <span class="nb">list</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_taken</span><span class="p">:</span> <span class="nb">list</span> <span class="o">=</span> <span class="p">[]</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_keep</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">source</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">links</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">,</span> <span class="n">used</span><span class="p">:</span> <span class="nb">set</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Keep one file at *path* in the pipeline, once: where an earlier snapshot keeps it, or new in this one's folder."""</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_alive</span><span class="p">()</span>
+        <span class="n">content_hash</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">known</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">source</span><span class="p">)</span> <span class="ow">or</span> <span class="n">hashing</span><span class="o">.</span><span class="n">format_hash</span><span class="p">(</span><span class="n">hashing</span><span class="o">.</span><span class="n">_file_hex</span><span class="p">(</span><span class="n">Path</span><span class="p">(</span><span class="n">source</span><span class="p">)))</span>
+        <span class="n">size</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">stat</span><span class="p">(</span><span class="n">source</span><span class="p">)</span><span class="o">.</span><span class="n">st_size</span>
+        <span class="k">if</span> <span class="n">content_hash</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_first</span><span class="p">:</span>
+            <span class="n">kept_as</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_first</span><span class="p">[</span><span class="n">content_hash</span><span class="p">]</span>
+            <span class="n">entry</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"path"</span><span class="p">:</span> <span class="n">path</span><span class="p">,</span> <span class="s2">"content_hash"</span><span class="p">:</span> <span class="n">content_hash</span><span class="p">,</span> <span class="s2">"size_bytes"</span><span class="p">:</span> <span class="n">size</span><span class="p">,</span> <span class="s2">"kept_in"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">name</span><span class="p">}</span>
+            <span class="k">if</span> <span class="n">kept_as</span> <span class="o">!=</span> <span class="n">path</span><span class="p">:</span>
+                <span class="n">entry</span><span class="p">[</span><span class="s2">"kept_as"</span><span class="p">]</span> <span class="o">=</span> <span class="n">kept_as</span>
+            <span class="k">return</span> <span class="n">entry</span>
+        <span class="n">holes</span> <span class="o">=</span> <span class="p">[]</span>
+        <span class="k">for</span> <span class="n">file</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_kept_files</span><span class="p">()</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="n">content_hash</span><span class="p">,</span> <span class="p">[]):</span>
+            <span class="k">if</span> <span class="n">file</span><span class="o">.</span><span class="n">size_bytes</span> <span class="o">!=</span> <span class="n">size</span><span class="p">:</span>
+                <span class="k">continue</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_note_use</span><span class="p">(</span><span class="n">file</span><span class="o">.</span><span class="n">location</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">islink</span><span class="p">(</span><span class="n">file</span><span class="o">.</span><span class="n">location</span><span class="p">):</span>
+                <span class="k">continue</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="n">there</span> <span class="o">=</span> <span class="n">os</span><span class="o">.</span><span class="n">stat</span><span class="p">(</span><span class="n">file</span><span class="o">.</span><span class="n">location</span><span class="p">)</span><span class="o">.</span><span class="n">st_size</span>
+            <span class="k">except</span> <span class="ne">FileNotFoundError</span><span class="p">:</span>
+                <span class="n">holes</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">file</span><span class="p">)</span>
+                <span class="k">continue</span>
+            <span class="k">if</span> <span class="n">there</span> <span class="o">==</span> <span class="n">size</span><span class="p">:</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">_reused</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">file</span><span class="o">.</span><span class="n">location</span><span class="p">,</span> <span class="n">source</span><span class="p">,</span> <span class="n">content_hash</span><span class="p">))</span>
+                <span class="n">entry</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_entry</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">content_hash</span><span class="p">,</span> <span class="n">size</span><span class="p">,</span> <span class="n">file</span><span class="o">.</span><span class="n">location</span><span class="p">)</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">_taken</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">entry</span><span class="p">,</span> <span class="n">source</span><span class="p">))</span>
+                <span class="k">return</span> <span class="n">entry</span>
+        <span class="k">for</span> <span class="n">file</span> <span class="ow">in</span> <span class="n">holes</span><span class="p">:</span>
+            <span class="c1"># A file a record names that is missing (removed by hand, or lost</span>
+            <span class="c1"># to a sync): put back where the record says, so that it is whole again</span>
+            <span class="n">folder</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">pipeline_path</span> <span class="o">/</span> <span class="n">file</span><span class="o">.</span><span class="n">location</span><span class="o">.</span><span class="n">relative_to</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">pipeline_path</span><span class="p">)</span><span class="o">.</span><span class="n">parts</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">isfile</span><span class="p">(</span><span class="n">_any_length</span><span class="p">(</span><span class="n">folder</span> <span class="o">/</span> <span class="n">OWN_DIR</span> <span class="o">/</span> <span class="n">RECORD_FILE</span><span class="p">)):</span>
+                <span class="k">continue</span>
+            <span class="n">written</span><span class="p">,</span> <span class="n">kind</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_write_file</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">file</span><span class="o">.</span><span class="n">location</span><span class="p">,</span> <span class="n">links</span><span class="p">,</span> <span class="n">expect</span><span class="o">=</span><span class="n">content_hash</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">written</span> <span class="o">==</span> <span class="n">content_hash</span><span class="p">:</span>
+                <span class="n">used</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">kind</span><span class="p">)</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">_reused</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">file</span><span class="o">.</span><span class="n">location</span><span class="p">,</span> <span class="n">source</span><span class="p">,</span> <span class="n">content_hash</span><span class="p">))</span>
+                <span class="n">entry</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_entry</span><span class="p">(</span><span class="n">path</span><span class="p">,</span> <span class="n">content_hash</span><span class="p">,</span> <span class="n">size</span><span class="p">,</span> <span class="n">file</span><span class="o">.</span><span class="n">location</span><span class="p">)</span>
+                <span class="bp">self</span><span class="o">.</span><span class="n">_taken</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">entry</span><span class="p">,</span> <span class="n">source</span><span class="p">))</span>
+                <span class="k">return</span> <span class="n">entry</span>
+            <span class="n">content_hash</span> <span class="o">=</span> <span class="n">written</span>  <span class="c1"># the bytes changed since they were hashed: new, in this snapshot's folder</span>
+            <span class="k">break</span>
+        <span class="n">target</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_claim</span><span class="p">()</span><span class="o">.</span><span class="n">joinpath</span><span class="p">(</span><span class="o">*</span><span class="n">path</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"/"</span><span class="p">))</span>
+        <span class="n">written</span><span class="p">,</span> <span class="n">kind</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_write_file</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">target</span><span class="p">,</span> <span class="n">links</span><span class="p">)</span>
+        <span class="n">used</span><span class="o">.</span><span class="n">add</span><span class="p">(</span><span class="n">kind</span><span class="p">)</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">placed</span> <span class="o">=</span> <span class="kc">True</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_first</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="n">written</span><span class="p">,</span> <span class="n">path</span><span class="p">)</span>
+        <span class="k">return</span> <span class="p">{</span><span class="s2">"path"</span><span class="p">:</span> <span class="n">path</span><span class="p">,</span> <span class="s2">"content_hash"</span><span class="p">:</span> <span class="n">written</span><span class="p">,</span> <span class="s2">"size_bytes"</span><span class="p">:</span> <span class="n">os</span><span class="o">.</span><span class="n">stat</span><span class="p">(</span><span class="n">target</span><span class="p">)</span><span class="o">.</span><span class="n">st_size</span><span class="p">,</span> <span class="s2">"kept_in"</span><span class="p">:</span> <span class="bp">self</span><span class="o">.</span><span class="n">name</span><span class="p">}</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_entry</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">path</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">content_hash</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">size</span><span class="p">:</span> <span class="nb">int</span><span class="p">,</span> <span class="n">location</span><span class="p">:</span> <span class="n">Path</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">dict</span><span class="p">:</span>
+        <span class="n">kept_in</span><span class="p">,</span> <span class="o">*</span><span class="n">kept_as</span> <span class="o">=</span> <span class="n">location</span><span class="o">.</span><span class="n">relative_to</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">pipeline_path</span><span class="p">)</span><span class="o">.</span><span class="n">parts</span>
+        <span class="n">entry</span> <span class="o">=</span> <span class="p">{</span><span class="s2">"path"</span><span class="p">:</span> <span class="n">path</span><span class="p">,</span> <span class="s2">"content_hash"</span><span class="p">:</span> <span class="n">content_hash</span><span class="p">,</span> <span class="s2">"size_bytes"</span><span class="p">:</span> <span class="n">size</span><span class="p">,</span> <span class="s2">"kept_in"</span><span class="p">:</span> <span class="n">kept_in</span><span class="p">}</span>
+        <span class="k">if</span> <span class="s2">"/"</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">kept_as</span><span class="p">)</span> <span class="o">!=</span> <span class="n">path</span><span class="p">:</span>
+            <span class="n">entry</span><span class="p">[</span><span class="s2">"kept_as"</span><span class="p">]</span> <span class="o">=</span> <span class="s2">"/"</span><span class="o">.</span><span class="n">join</span><span class="p">(</span><span class="n">kept_as</span><span class="p">)</span>
+        <span class="k">return</span> <span class="n">entry</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_confirm</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">links</span><span class="p">:</span> <span class="nb">tuple</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"reflink"</span><span class="p">,</span> <span class="s2">"copy"</span><span class="p">))</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""See that each file of an earlier snapshot this one has taken is still named by a record, now that its use is noted.</span>
+
+<span class="sd">        Done once, before the record is written, from this pipeline's</span>
+<span class="sd">        records alone. The entries are the ones in the record about to be</span>
+<span class="sd">        written, so a file written here instead is written there too.</span>
+<span class="sd">        """</span>
+        <span class="n">taken</span> <span class="o">=</span> <span class="p">[(</span><span class="n">entry</span><span class="p">,</span> <span class="n">source</span><span class="p">)</span> <span class="k">for</span> <span class="n">entry</span><span class="p">,</span> <span class="n">source</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_taken</span> <span class="k">if</span> <span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"kept_in"</span><span class="p">)</span> <span class="o">!=</span> <span class="bp">self</span><span class="o">.</span><span class="n">name</span><span class="p">]</span>
+        <span class="k">if</span> <span class="ow">not</span> <span class="n">taken</span><span class="p">:</span>
+            <span class="k">return</span>
+        <span class="n">named</span> <span class="o">=</span> <span class="nb">set</span><span class="p">()</span>
+        <span class="k">for</span> <span class="n">record</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">store</span><span class="o">.</span><span class="n">records_in</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">pipeline_path</span><span class="p">):</span>
+            <span class="k">if</span> <span class="n">record</span><span class="o">.</span><span class="n">readable</span><span class="p">:</span>
+                <span class="n">named</span> <span class="o">|=</span> <span class="n">record</span><span class="o">.</span><span class="n">mentioned</span>
+        <span class="k">for</span> <span class="n">entry</span><span class="p">,</span> <span class="n">source</span> <span class="ow">in</span> <span class="n">taken</span><span class="p">:</span>
+            <span class="n">location</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">pipeline_path</span><span class="o">.</span><span class="n">joinpath</span><span class="p">(</span><span class="n">entry</span><span class="p">[</span><span class="s2">"kept_in"</span><span class="p">],</span> <span class="o">*</span><span class="n">entry</span><span class="o">.</span><span class="n">get</span><span class="p">(</span><span class="s2">"kept_as"</span><span class="p">,</span> <span class="n">entry</span><span class="p">[</span><span class="s2">"path"</span><span class="p">])</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"/"</span><span class="p">))</span>
+            <span class="k">if</span> <span class="nb">str</span><span class="p">(</span><span class="n">location</span><span class="p">)</span> <span class="ow">in</span> <span class="n">named</span><span class="p">:</span>
+                <span class="k">continue</span>
+            <span class="n">target</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_claim</span><span class="p">()</span><span class="o">.</span><span class="n">joinpath</span><span class="p">(</span><span class="o">*</span><span class="n">entry</span><span class="p">[</span><span class="s2">"path"</span><span class="p">]</span><span class="o">.</span><span class="n">split</span><span class="p">(</span><span class="s2">"/"</span><span class="p">))</span>
+            <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">lexists</span><span class="p">(</span><span class="n">target</span><span class="p">):</span>
+                <span class="k">continue</span>  <span class="c1"># this snapshot has it already, under this path</span>
+            <span class="n">written</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_write_file</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">target</span><span class="p">,</span> <span class="n">links</span><span class="p">,</span> <span class="n">expect</span><span class="o">=</span><span class="n">entry</span><span class="p">[</span><span class="s2">"content_hash"</span><span class="p">])</span>
+            <span class="k">if</span> <span class="n">written</span> <span class="o">!=</span> <span class="n">entry</span><span class="p">[</span><span class="s2">"content_hash"</span><span class="p">]:</span>
+                <span class="k">raise</span> <span class="n">StoreError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">source</span><span class="si">}</span><span class="s2"> changed while a snapshot of </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">pipeline</span><span class="si">}</span><span class="s2"> was made: make it again."</span><span class="p">)</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">placed</span> <span class="o">=</span> <span class="kc">True</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_first</span><span class="o">.</span><span class="n">setdefault</span><span class="p">(</span><span class="n">written</span><span class="p">,</span> <span class="n">entry</span><span class="p">[</span><span class="s2">"path"</span><span class="p">])</span>
+            <span class="bp">self</span><span class="o">.</span><span class="n">_reused</span> <span class="o">=</span> <span class="p">[</span><span class="n">reuse</span> <span class="k">for</span> <span class="n">reuse</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_reused</span> <span class="k">if</span> <span class="n">reuse</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">!=</span> <span class="n">location</span><span class="p">]</span>
+            <span class="n">entry</span><span class="o">.</span><span class="n">update</span><span class="p">(</span><span class="n">kept_in</span><span class="o">=</span><span class="bp">self</span><span class="o">.</span><span class="n">name</span><span class="p">)</span>
+            <span class="n">entry</span><span class="o">.</span><span class="n">pop</span><span class="p">(</span><span class="s2">"kept_as"</span><span class="p">,</span> <span class="kc">None</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_refill</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Put back a file of an earlier snapshot this one uses, if it went while this one was made."""</span>
+        <span class="k">for</span> <span class="n">location</span><span class="p">,</span> <span class="n">source</span><span class="p">,</span> <span class="n">content_hash</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_reused</span><span class="p">:</span>
+            <span class="k">if</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">lexists</span><span class="p">(</span><span class="n">location</span><span class="p">):</span>
+                <span class="k">continue</span>
+            <span class="k">if</span> <span class="ow">not</span> <span class="n">os</span><span class="o">.</span><span class="n">path</span><span class="o">.</span><span class="n">isfile</span><span class="p">(</span><span class="n">source</span><span class="p">):</span>
+                <span class="k">raise</span> <span class="n">StoreError</span><span class="p">(</span>
+                    <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">location</span><span class="si">}</span><span class="s2"> went from the store while a snapshot of </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">pipeline</span><span class="si">}</span><span class="s2"> was made, which uses it, and "</span>
+                    <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">source</span><span class="si">}</span><span class="s2"> is no longer there to put it back from. Make the snapshot again."</span>
+                <span class="p">)</span>
+            <span class="n">written</span><span class="p">,</span> <span class="n">_</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_write_file</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">location</span><span class="p">,</span> <span class="p">(</span><span class="s2">"reflink"</span><span class="p">,</span> <span class="s2">"copy"</span><span class="p">),</span> <span class="n">expect</span><span class="o">=</span><span class="n">content_hash</span><span class="p">)</span>
+            <span class="k">if</span> <span class="n">written</span> <span class="o">!=</span> <span class="n">content_hash</span><span class="p">:</span>
+                <span class="k">raise</span> <span class="n">StoreError</span><span class="p">(</span><span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">source</span><span class="si">}</span><span class="s2"> changed while a snapshot of </span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">pipeline</span><span class="si">}</span><span class="s2"> was made: make it again."</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_before_record</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_confirm</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_refill</span><span class="p">()</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_after_record</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_refill</span><span class="p">()</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_write_file</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">source</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">target</span><span class="p">:</span> <span class="n">Path</span><span class="p">,</span> <span class="n">links</span><span class="p">:</span> <span class="nb">tuple</span><span class="p">,</span> <span class="n">expect</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]:</span>
         <span class="n">objects</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">store</span><span class="o">.</span><span class="n">root</span> <span class="o">/</span> <span class="n">OBJECTS_DIR</span>
@@ -866,13 +1040,20 @@
 
     <span class="k">def</span><span class="w"> </span><span class="nf">discard</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""A migrate never takes back what it moved: the journal says where it is, and the next run goes on."""</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_drop_note</span><span class="p">()</span>
 
 
 <span class="k">class</span><span class="w"> </span><span class="nc">_Opened</span><span class="p">(</span><span class="n">FolderStore</span><span class="p">):</span>
-<span class="w">    </span><span class="sd">"""The store being moved: read as this layout, whatever its marker says, until the marker is switched."""</span>
+<span class="w">    </span><span class="sd">"""The store being moved: read and written as a store of 0.5 is laid out, whatever its marker says, until the marker is switched."""</span>
 
     <span class="k">def</span><span class="w"> </span><span class="nf">_check_layout</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">create</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">root</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">_places</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Layout</span><span class="p">:</span>
+        <span class="k">return</span> <span class="n">V2_LAYOUT</span>
+
+    <span class="k">def</span><span class="w"> </span><span class="nf">check_writable</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Nothing: the move from 0.2 is the one thing that writes a store laid out as 0.5 laid one out."""</span>
 
 
 <div class="viewcode-block" id="run">
@@ -1123,9 +1304,18 @@
     <span class="n">temporary</span> <span class="o">=</span> <span class="n">root</span> <span class="o">/</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">MARKER_FILE</span><span class="si">}</span><span class="s2">.migrate.tmp"</span>
     <span class="n">temporary</span><span class="o">.</span><span class="n">write_text</span><span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">({</span><span class="s2">"schema"</span><span class="p">:</span> <span class="n">SCHEMA</span><span class="p">})</span> <span class="o">+</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">,</span> <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span> <span class="n">newline</span><span class="o">=</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span>
     <span class="n">replace_when_let</span><span class="p">(</span><span class="n">temporary</span><span class="p">,</span> <span class="n">root</span> <span class="o">/</span> <span class="n">MARKER_FILE</span><span class="p">)</span>
-    <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="p">(</span><span class="n">OBJECTS_DIR</span><span class="p">,</span> <span class="n">SNAPSHOTS_DIR</span><span class="p">,</span> <span class="s2">"builds"</span><span class="p">):</span>
+    <span class="k">for</span> <span class="n">name</span> <span class="ow">in</span> <span class="p">(</span><span class="n">OBJECTS_DIR</span><span class="p">,</span> <span class="s2">"builds"</span><span class="p">):</span>
         <span class="k">if</span> <span class="p">(</span><span class="n">root</span> <span class="o">/</span> <span class="n">name</span><span class="p">)</span><span class="o">.</span><span class="n">exists</span><span class="p">():</span>
             <span class="n">_remove_tree</span><span class="p">(</span><span class="n">root</span> <span class="o">/</span> <span class="n">name</span><span class="p">)</span>
+    <span class="n">snapshots_dir</span> <span class="o">=</span> <span class="n">root</span> <span class="o">/</span> <span class="n">SNAPSHOTS_DIR</span>
+    <span class="k">if</span> <span class="n">snapshots_dir</span><span class="o">.</span><span class="n">is_dir</span><span class="p">()</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">snapshots_dir</span><span class="o">.</span><span class="n">is_symlink</span><span class="p">():</span>
+        <span class="k">for</span> <span class="n">child</span> <span class="ow">in</span> <span class="nb">list</span><span class="p">(</span><span class="n">snapshots_dir</span><span class="o">.</span><span class="n">iterdir</span><span class="p">()):</span>
+            <span class="k">if</span> <span class="n">_FULL_COMMIT</span><span class="o">.</span><span class="n">match</span><span class="p">(</span><span class="n">child</span><span class="o">.</span><span class="n">name</span><span class="p">):</span>
+                <span class="n">_remove_tree</span><span class="p">(</span><span class="n">child</span><span class="p">)</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">snapshots_dir</span><span class="o">.</span><span class="n">rmdir</span><span class="p">()</span>
+        <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
+            <span class="k">pass</span>
     <span class="nb">sentinel</span> <span class="o">=</span> <span class="n">root</span> <span class="o">/</span> <span class="n">SNAPSHOTS_DIR</span> <span class="o">/</span> <span class="p">(</span><span class="s2">"0"</span> <span class="o">*</span> <span class="mi">40</span><span class="p">)</span> <span class="o">/</span> <span class="s2">"_top"</span> <span class="o">/</span> <span class="s2">"20261028T000000.000000Z.json"</span>
     <span class="nb">sentinel</span><span class="o">.</span><span class="n">parent</span><span class="o">.</span><span class="n">mkdir</span><span class="p">(</span><span class="n">parents</span><span class="o">=</span><span class="kc">True</span><span class="p">,</span> <span class="n">exist_ok</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
     <span class="nb">sentinel</span><span class="o">.</span><span class="n">write_text</span><span class="p">(</span>
@@ -1136,6 +1326,13 @@
         <span class="n">encoding</span><span class="o">=</span><span class="s2">"utf-8"</span><span class="p">,</span>
         <span class="n">newline</span><span class="o">=</span><span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">,</span>
     <span class="p">)</span>
+    <span class="n">tmp_dir</span> <span class="o">=</span> <span class="n">root</span> <span class="o">/</span> <span class="n">TMP_DIR</span>
+    <span class="k">if</span> <span class="n">tmp_dir</span><span class="o">.</span><span class="n">is_dir</span><span class="p">():</span>
+        <span class="k">for</span> <span class="n">pending</span> <span class="ow">in</span> <span class="n">tmp_dir</span><span class="o">.</span><span class="n">glob</span><span class="p">(</span><span class="s2">"*.pending"</span><span class="p">):</span>
+            <span class="k">try</span><span class="p">:</span>
+                <span class="n">pending</span><span class="o">.</span><span class="n">unlink</span><span class="p">()</span>
+            <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
+                <span class="k">pass</span>
     <span class="k">try</span><span class="p">:</span>
         <span class="p">(</span><span class="n">root</span> <span class="o">/</span> <span class="n">TMP_DIR</span> <span class="o">/</span> <span class="n">JOURNAL</span><span class="p">)</span><span class="o">.</span><span class="n">unlink</span><span class="p">()</span>
     <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>

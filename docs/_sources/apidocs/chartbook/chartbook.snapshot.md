@@ -19,6 +19,10 @@
   - ```{autodoc2-docstring} chartbook.snapshot.Code
     :summary:
     ```
+* - {py:obj}`Kept <chartbook.snapshot.Kept>`
+  - ```{autodoc2-docstring} chartbook.snapshot.Kept
+    :summary:
+    ```
 * - {py:obj}`KeptVersion <chartbook.snapshot.KeptVersion>`
   - ```{autodoc2-docstring} chartbook.snapshot.KeptVersion
     :summary:
@@ -59,8 +63,16 @@
   - ```{autodoc2-docstring} chartbook.snapshot.all_snapshots
     :summary:
     ```
+* - {py:obj}`as_kept <chartbook.snapshot.as_kept>`
+  - ```{autodoc2-docstring} chartbook.snapshot.as_kept
+    :summary:
+    ```
 * - {py:obj}`asset_record <chartbook.snapshot.asset_record>`
   - ```{autodoc2-docstring} chartbook.snapshot.asset_record
+    :summary:
+    ```
+* - {py:obj}`builds_at <chartbook.snapshot.builds_at>`
+  - ```{autodoc2-docstring} chartbook.snapshot.builds_at
     :summary:
     ```
 * - {py:obj}`by_repository <chartbook.snapshot.by_repository>`
@@ -69,6 +81,10 @@
     ```
 * - {py:obj}`check_own_name <chartbook.snapshot.check_own_name>`
   - ```{autodoc2-docstring} chartbook.snapshot.check_own_name
+    :summary:
+    ```
+* - {py:obj}`check_store_takes_one <chartbook.snapshot.check_store_takes_one>`
+  - ```{autodoc2-docstring} chartbook.snapshot.check_store_takes_one
     :summary:
     ```
 * - {py:obj}`check_within <chartbook.snapshot.check_within>`
@@ -91,12 +107,20 @@
   - ```{autodoc2-docstring} chartbook.snapshot.find
     :summary:
     ```
+* - {py:obj}`forget <chartbook.snapshot.forget>`
+  - ```{autodoc2-docstring} chartbook.snapshot.forget
+    :summary:
+    ```
 * - {py:obj}`history <chartbook.snapshot.history>`
   - ```{autodoc2-docstring} chartbook.snapshot.history
     :summary:
     ```
 * - {py:obj}`identity_keys <chartbook.snapshot.identity_keys>`
   - ```{autodoc2-docstring} chartbook.snapshot.identity_keys
+    :summary:
+    ```
+* - {py:obj}`ignored_by_git <chartbook.snapshot.ignored_by_git>`
+  - ```{autodoc2-docstring} chartbook.snapshot.ignored_by_git
     :summary:
     ```
 * - {py:obj}`improper_path <chartbook.snapshot.improper_path>`
@@ -129,6 +153,10 @@
     ```
 * - {py:obj}`local_name <chartbook.snapshot.local_name>`
   - ```{autodoc2-docstring} chartbook.snapshot.local_name
+    :summary:
+    ```
+* - {py:obj}`locks_of <chartbook.snapshot.locks_of>`
+  - ```{autodoc2-docstring} chartbook.snapshot.locks_of
     :summary:
     ```
 * - {py:obj}`made_in_the_future <chartbook.snapshot.made_in_the_future>`
@@ -239,6 +267,10 @@
   - ```{autodoc2-docstring} chartbook.snapshot.stored_pipeline_record
     :summary:
     ```
+* - {py:obj}`to_be_kept <chartbook.snapshot.to_be_kept>`
+  - ```{autodoc2-docstring} chartbook.snapshot.to_be_kept
+    :summary:
+    ```
 * - {py:obj}`training_inputs <chartbook.snapshot.training_inputs>`
   - ```{autodoc2-docstring} chartbook.snapshot.training_inputs
     :summary:
@@ -309,6 +341,10 @@
     ```
 * - {py:obj}`READS <chartbook.snapshot.READS>`
   - ```{autodoc2-docstring} chartbook.snapshot.READS
+    :summary:
+    ```
+* - {py:obj}`READ_KEPT_FILES <chartbook.snapshot.READ_KEPT_FILES>`
+  - ```{autodoc2-docstring} chartbook.snapshot.READ_KEPT_FILES
     :summary:
     ```
 * - {py:obj}`SCHEMA <chartbook.snapshot.SCHEMA>`
@@ -425,6 +461,120 @@
 ```
 
 ````
+
+`````{py:class} Kept
+:canonical: chartbook.snapshot.Kept
+
+```{autodoc2-docstring} chartbook.snapshot.Kept
+```
+
+````{py:attribute} added_up
+:canonical: chartbook.snapshot.Kept.added_up
+:type: bool
+:value: >
+   False
+
+```{autodoc2-docstring} chartbook.snapshot.Kept.added_up
+```
+
+````
+
+````{py:attribute} builds_on
+:canonical: chartbook.snapshot.Kept.builds_on
+:type: str
+:value: <Multiline-String>
+
+```{autodoc2-docstring} chartbook.snapshot.Kept.builds_on
+```
+
+````
+
+````{py:attribute} files
+:canonical: chartbook.snapshot.Kept.files
+:type: int
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.snapshot.Kept.files
+```
+
+````
+
+````{py:attribute} folder
+:canonical: chartbook.snapshot.Kept.folder
+:type: typing.Optional[pathlib.Path]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.snapshot.Kept.folder
+```
+
+````
+
+````{py:property} increment
+:canonical: chartbook.snapshot.Kept.increment
+:type: bool
+
+```{autodoc2-docstring} chartbook.snapshot.Kept.increment
+```
+
+````
+
+````{py:attribute} increments_bytes
+:canonical: chartbook.snapshot.Kept.increments_bytes
+:type: int
+:value: >
+   0
+
+```{autodoc2-docstring} chartbook.snapshot.Kept.increments_bytes
+```
+
+````
+
+````{py:attribute} own_bytes
+:canonical: chartbook.snapshot.Kept.own_bytes
+:type: int
+:value: >
+   0
+
+```{autodoc2-docstring} chartbook.snapshot.Kept.own_bytes
+```
+
+````
+
+````{py:attribute} own_files
+:canonical: chartbook.snapshot.Kept.own_files
+:type: int
+:value: >
+   0
+
+```{autodoc2-docstring} chartbook.snapshot.Kept.own_files
+```
+
+````
+
+````{py:attribute} rest_made_at
+:canonical: chartbook.snapshot.Kept.rest_made_at
+:type: str
+:value: <Multiline-String>
+
+```{autodoc2-docstring} chartbook.snapshot.Kept.rest_made_at
+```
+
+````
+
+````{py:attribute} size_bytes
+:canonical: chartbook.snapshot.Kept.size_bytes
+:type: int
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.snapshot.Kept.size_bytes
+```
+
+````
+
+`````
 
 `````{py:class} KeptVersion
 :canonical: chartbook.snapshot.KeptVersion
@@ -602,12 +752,86 @@
 
 ````
 
+````{py:exception} NotInARepository()
+:canonical: chartbook.snapshot.NotInARepository
+
+Bases: {py:obj}`chartbook.snapshot.SnapshotError`
+
+```{autodoc2-docstring} chartbook.snapshot.NotInARepository
+```
+
+```{rubric} Initialization
+```
+
+```{autodoc2-docstring} chartbook.snapshot.NotInARepository.__init__
+```
+
+````
+
+````{py:exception} NotInEveryStore()
+:canonical: chartbook.snapshot.NotInEveryStore
+
+Bases: {py:obj}`chartbook.snapshot.SnapshotError`
+
+```{autodoc2-docstring} chartbook.snapshot.NotInEveryStore
+```
+
+```{rubric} Initialization
+```
+
+```{autodoc2-docstring} chartbook.snapshot.NotInEveryStore.__init__
+```
+
+````
+
+````{py:exception} NothingToSnapshot(message: str, not_built: typing.Optional[list] = None)
+:canonical: chartbook.snapshot.NothingToSnapshot
+
+Bases: {py:obj}`chartbook.snapshot.SnapshotError`
+
+```{autodoc2-docstring} chartbook.snapshot.NothingToSnapshot
+```
+
+```{rubric} Initialization
+```
+
+```{autodoc2-docstring} chartbook.snapshot.NothingToSnapshot.__init__
+```
+
+````
+
 ````{py:data} READS
 :canonical: chartbook.snapshot.READS
 :value: >
    ('chartbook/snapshot/v1',)
 
 ```{autodoc2-docstring} chartbook.snapshot.READS
+```
+
+````
+
+````{py:data} READ_KEPT_FILES
+:canonical: chartbook.snapshot.READ_KEPT_FILES
+:value: >
+   300000
+
+```{autodoc2-docstring} chartbook.snapshot.READ_KEPT_FILES
+```
+
+````
+
+````{py:exception} RepositoryNotTrusted(message: str, command: str = '')
+:canonical: chartbook.snapshot.RepositoryNotTrusted
+
+Bases: {py:obj}`chartbook.snapshot.SnapshotError`
+
+```{autodoc2-docstring} chartbook.snapshot.RepositoryNotTrusted
+```
+
+```{rubric} Initialization
+```
+
+```{autodoc2-docstring} chartbook.snapshot.RepositoryNotTrusted.__init__
 ```
 
 ````
@@ -965,6 +1189,17 @@ Bases: {py:obj}`Exception`
 ```{autodoc2-docstring} chartbook.snapshot.SnapshotReport
 ```
 
+````{py:attribute} asked_complete
+:canonical: chartbook.snapshot.SnapshotReport.asked_complete
+:type: bool
+:value: >
+   False
+
+```{autodoc2-docstring} chartbook.snapshot.SnapshotReport.asked_complete
+```
+
+````
+
 ````{py:attribute} documents_skipped
 :canonical: chartbook.snapshot.SnapshotReport.documents_skipped
 :type: list[tuple[str, str]]
@@ -976,6 +1211,28 @@ Bases: {py:obj}`Exception`
 
 ````
 
+````{py:attribute} index_column_names
+:canonical: chartbook.snapshot.SnapshotReport.index_column_names
+:type: dict
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.snapshot.SnapshotReport.index_column_names
+```
+
+````
+
+````{py:attribute} index_columns
+:canonical: chartbook.snapshot.SnapshotReport.index_columns
+:type: list[str]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.snapshot.SnapshotReport.index_columns
+```
+
+````
+
 ````{py:attribute} index_skipped
 :canonical: chartbook.snapshot.SnapshotReport.index_skipped
 :type: typing.Optional[str]
@@ -983,6 +1240,28 @@ Bases: {py:obj}`Exception`
    None
 
 ```{autodoc2-docstring} chartbook.snapshot.SnapshotReport.index_skipped
+```
+
+````
+
+````{py:attribute} kept
+:canonical: chartbook.snapshot.SnapshotReport.kept
+:type: typing.Optional[Kept]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.snapshot.SnapshotReport.kept
+```
+
+````
+
+````{py:attribute} kept_otherwise
+:canonical: chartbook.snapshot.SnapshotReport.kept_otherwise
+:type: list[tuple[str, Kept]]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.snapshot.SnapshotReport.kept_otherwise
 ```
 
 ````
@@ -1016,6 +1295,94 @@ Bases: {py:obj}`Exception`
    'field(...)'
 
 ```{autodoc2-docstring} chartbook.snapshot.SnapshotReport.not_built
+```
+
+````
+
+````{py:attribute} not_hashed
+:canonical: chartbook.snapshot.SnapshotReport.not_hashed
+:type: list[tuple[str, str]]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.snapshot.SnapshotReport.not_hashed
+```
+
+````
+
+````{py:attribute} not_hashed_now
+:canonical: chartbook.snapshot.SnapshotReport.not_hashed_now
+:type: list[tuple[str, str]]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.snapshot.SnapshotReport.not_hashed_now
+```
+
+````
+
+````{py:attribute} not_whole
+:canonical: chartbook.snapshot.SnapshotReport.not_whole
+:type: typing.Optional[tuple]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.snapshot.SnapshotReport.not_whole
+```
+
+````
+
+````{py:attribute} rows_beside
+:canonical: chartbook.snapshot.SnapshotReport.rows_beside
+:type: typing.Optional[chartbook.snapshot.Snapshot]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.snapshot.SnapshotReport.rows_beside
+```
+
+````
+
+````{py:attribute} rows_first_count
+:canonical: chartbook.snapshot.SnapshotReport.rows_first_count
+:type: int
+:value: >
+   0
+
+```{autodoc2-docstring} chartbook.snapshot.SnapshotReport.rows_first_count
+```
+
+````
+
+````{py:attribute} rows_first_said
+:canonical: chartbook.snapshot.SnapshotReport.rows_first_said
+:type: typing.Optional[chartbook.snapshot.Snapshot]
+:value: >
+   None
+
+```{autodoc2-docstring} chartbook.snapshot.SnapshotReport.rows_first_said
+```
+
+````
+
+````{py:attribute} rows_said
+:canonical: chartbook.snapshot.SnapshotReport.rows_said
+:type: list[tuple[str, str]]
+:value: >
+   'field(...)'
+
+```{autodoc2-docstring} chartbook.snapshot.SnapshotReport.rows_said
+```
+
+````
+
+````{py:attribute} several
+:canonical: chartbook.snapshot.SnapshotReport.several
+:type: bool
+:value: >
+   False
+
+```{autodoc2-docstring} chartbook.snapshot.SnapshotReport.several
 ```
 
 ````
@@ -1105,10 +1472,24 @@ Bases: {py:obj}`chartbook.snapshot.SnapshotError`
 ```
 ````
 
-````{py:function} asset_record(ref: chartbook.refs.AssetRef, pipeline: str, declared_path: str, content, single: bool, keep: bool = False, reading: typing.Optional[dict] = None) -> dict
+````{py:function} as_kept(store: chartbook.store.Store, taken: chartbook.snapshot.Snapshot) -> chartbook.snapshot.Kept
+:canonical: chartbook.snapshot.as_kept
+
+```{autodoc2-docstring} chartbook.snapshot.as_kept
+```
+````
+
+````{py:function} asset_record(ref: chartbook.refs.AssetRef, pipeline: str, declared_path: str, content, single: bool, keep: bool = False, reading: typing.Optional[dict] = None, locked: bool = False) -> dict
 :canonical: chartbook.snapshot.asset_record
 
 ```{autodoc2-docstring} chartbook.snapshot.asset_record
+```
+````
+
+````{py:function} builds_at(found: list, pipeline: typing.Optional[str], commit: str, named: typing.Optional[str] = None, now: typing.Optional[datetime.datetime] = None) -> list
+:canonical: chartbook.snapshot.builds_at
+
+```{autodoc2-docstring} chartbook.snapshot.builds_at
 ```
 ````
 
@@ -1123,6 +1504,13 @@ Bases: {py:obj}`chartbook.snapshot.SnapshotError`
 :canonical: chartbook.snapshot.check_own_name
 
 ```{autodoc2-docstring} chartbook.snapshot.check_own_name
+```
+````
+
+````{py:function} check_store_takes_one(pipeline: str, store: typing.Optional[chartbook.store.Store] = None) -> None
+:canonical: chartbook.snapshot.check_store_takes_one
+
+```{autodoc2-docstring} chartbook.snapshot.check_store_takes_one
 ```
 ````
 
@@ -1161,6 +1549,13 @@ Bases: {py:obj}`chartbook.snapshot.SnapshotError`
 ```
 ````
 
+````{py:function} forget(path: typing.Union[str, pathlib.Path]) -> None
+:canonical: chartbook.snapshot.forget
+
+```{autodoc2-docstring} chartbook.snapshot.forget
+```
+````
+
 ````{py:function} history(directory: typing.Union[str, pathlib.Path], store: typing.Optional[chartbook.store.Store] = None) -> list[chartbook.snapshot.Snapshot]
 :canonical: chartbook.snapshot.history
 
@@ -1172,6 +1567,13 @@ Bases: {py:obj}`chartbook.snapshot.SnapshotError`
 :canonical: chartbook.snapshot.identity_keys
 
 ```{autodoc2-docstring} chartbook.snapshot.identity_keys
+```
+````
+
+````{py:function} ignored_by_git(path: typing.Union[str, pathlib.Path]) -> typing.Optional[bool]
+:canonical: chartbook.snapshot.ignored_by_git
+
+```{autodoc2-docstring} chartbook.snapshot.ignored_by_git
 ```
 ````
 
@@ -1231,6 +1633,13 @@ Bases: {py:obj}`chartbook.snapshot.SnapshotError`
 ```
 ````
 
+````{py:function} locks_of(raw: dict) -> set[str]
+:canonical: chartbook.snapshot.locks_of
+
+```{autodoc2-docstring} chartbook.snapshot.locks_of
+```
+````
+
 ````{py:function} made_in_the_future(taken: chartbook.snapshot.Snapshot, now: typing.Optional[datetime.datetime] = None) -> bool
 :canonical: chartbook.snapshot.made_in_the_future
 
@@ -1238,7 +1647,7 @@ Bases: {py:obj}`chartbook.snapshot.SnapshotError`
 ```
 ````
 
-````{py:function} make(project_dir: typing.Union[str, pathlib.Path] = '.', store: typing.Optional[chartbook.store.Store] = None, made_at: typing.Optional[str] = None, built_by_run: bool = False, ignoring: tuple = (), deep: bool = False, store_names: typing.Optional[list[str]] = None) -> chartbook.snapshot.SnapshotReport
+````{py:function} make(project_dir: typing.Union[str, pathlib.Path] = '.', store: typing.Optional[chartbook.store.Store] = None, made_at: typing.Optional[str] = None, built_by_run: bool = False, ignoring: tuple = (), deep: bool = False, store_names: typing.Optional[list[str]] = None, ask: bool = True, complete: bool = False) -> chartbook.snapshot.SnapshotReport
 :canonical: chartbook.snapshot.make
 
 ```{autodoc2-docstring} chartbook.snapshot.make
@@ -1252,7 +1661,7 @@ Bases: {py:obj}`chartbook.snapshot.SnapshotError`
 ```
 ````
 
-````{py:function} materialize_in_source(directory: pathlib.Path, pipeline: str, raw: dict, store: typing.Union[chartbook.store.Store, chartbook.store.PendingSnapshot]) -> list[tuple[chartbook.refs.AssetRef, dict, typing.Optional[str]]]
+````{py:function} materialize_in_source(directory: pathlib.Path, pipeline: str, raw: dict, store: typing.Union[chartbook.store.Store, chartbook.store.PendingSnapshot], rows=None, staging: typing.Optional[pathlib.Path] = None) -> list[tuple[chartbook.refs.AssetRef, dict, typing.Optional[str]]]
 :canonical: chartbook.snapshot.materialize_in_source
 
 ```{autodoc2-docstring} chartbook.snapshot.materialize_in_source
@@ -1280,7 +1689,7 @@ Bases: {py:obj}`chartbook.snapshot.SnapshotError`
 ```
 ````
 
-````{py:function} not_whole(store: chartbook.store.Store, record: dict) -> typing.Optional[str]
+````{py:function} not_whole(store: chartbook.store.Store, record: dict, pipeline: typing.Optional[str] = None) -> typing.Optional[str]
 :canonical: chartbook.snapshot.not_whole
 
 ```{autodoc2-docstring} chartbook.snapshot.not_whole
@@ -1371,7 +1780,7 @@ Bases: {py:obj}`chartbook.snapshot.SnapshotError`
 ```
 ````
 
-````{py:function} require_lineage(directory: typing.Union[str, pathlib.Path], pipeline: str, store: typing.Optional[chartbook.store.Store] = None) -> None
+````{py:function} require_lineage(directory: typing.Union[str, pathlib.Path], pipeline: str, store: typing.Optional[chartbook.store.Store] = None) -> dict
 :canonical: chartbook.snapshot.require_lineage
 
 ```{autodoc2-docstring} chartbook.snapshot.require_lineage
@@ -1399,7 +1808,7 @@ Bases: {py:obj}`chartbook.snapshot.SnapshotError`
 ```
 ````
 
-````{py:function} source_record(ref: chartbook.refs.AssetRef, pipeline: str, entry: dict, source: typing.Optional[dict], content, keep: bool = False) -> dict
+````{py:function} source_record(ref: chartbook.refs.AssetRef, pipeline: str, entry: dict, source: typing.Optional[dict], content, keep: bool = False, locked: bool = False) -> dict
 :canonical: chartbook.snapshot.source_record
 
 ```{autodoc2-docstring} chartbook.snapshot.source_record
@@ -1420,6 +1829,13 @@ Bases: {py:obj}`chartbook.snapshot.SnapshotError`
 ```
 ````
 
+````{py:function} to_be_kept(store: chartbook.store.Store, taken: chartbook.snapshot.Snapshot, complete: bool = False, now: typing.Optional[datetime.datetime] = None) -> chartbook.snapshot.Kept
+:canonical: chartbook.snapshot.to_be_kept
+
+```{autodoc2-docstring} chartbook.snapshot.to_be_kept
+```
+````
+
 ````{py:function} training_inputs(directory: pathlib.Path, raw: dict, assets: dict) -> dict[str, dict[str, str]]
 :canonical: chartbook.snapshot.training_inputs
 
@@ -1427,7 +1843,7 @@ Bases: {py:obj}`chartbook.snapshot.SnapshotError`
 ```
 ````
 
-````{py:function} uncommitted(directory: typing.Union[str, pathlib.Path], ignoring: tuple = ()) -> list[str]
+````{py:function} uncommitted(directory: typing.Union[str, pathlib.Path], ignoring: tuple = (), only: str = '.') -> list[str]
 :canonical: chartbook.snapshot.uncommitted
 
 ```{autodoc2-docstring} chartbook.snapshot.uncommitted

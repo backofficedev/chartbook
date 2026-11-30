@@ -47,10 +47,6 @@
   - ```{autodoc2-docstring} chartbook.cli.catalog_open
     :summary:
     ```
-* - {py:obj}`check <chartbook.cli.check>`
-  - ```{autodoc2-docstring} chartbook.cli.check
-    :summary:
-    ```
 * - {py:obj}`config <chartbook.cli.config>`
   - ```{autodoc2-docstring} chartbook.cli.config
     :summary:
@@ -105,6 +101,10 @@
     ```
 * - {py:obj}`install <chartbook.cli.install>`
   - ```{autodoc2-docstring} chartbook.cli.install
+    :summary:
+    ```
+* - {py:obj}`install_agents <chartbook.cli.install_agents>`
+  - ```{autodoc2-docstring} chartbook.cli.install_agents
     :summary:
     ```
 * - {py:obj}`install_claude_skill <chartbook.cli.install_claude_skill>`
@@ -227,10 +227,6 @@
   - ```{autodoc2-docstring} chartbook.cli.trust
     :summary:
     ```
-* - {py:obj}`update <chartbook.cli.update>`
-  - ```{autodoc2-docstring} chartbook.cli.update
-    :summary:
-    ```
 ````
 
 ### Data
@@ -243,6 +239,10 @@
   - ```{autodoc2-docstring} chartbook.cli.STORE_ONLY
     :summary:
     ```
+* - {py:obj}`TO_KNOW <chartbook.cli.TO_KNOW>`
+  - ```{autodoc2-docstring} chartbook.cli.TO_KNOW
+    :summary:
+    ```
 ````
 
 ### API
@@ -253,6 +253,16 @@
    '(stored snapshots)'
 
 ```{autodoc2-docstring} chartbook.cli.STORE_ONLY
+```
+
+````
+
+````{py:data} TO_KNOW
+:canonical: chartbook.cli.TO_KNOW
+:value: >
+   (('chartbook init', 'Start a project from the template'), ('chartbook run', 'Build this pipeline, pi...
+
+```{autodoc2-docstring} chartbook.cli.TO_KNOW
 ```
 
 ````
@@ -285,7 +295,7 @@
 ```
 ````
 
-````{py:function} catalog_generate(ctx, force_write, strict, clean, watch, watch_interval, run_gc, no_gc_reminder)
+````{py:function} catalog_generate(ctx, force_write, strict, clean, watch, watch_interval, run_gc, no_gc_reminder, to_open=False)
 :canonical: chartbook.cli.catalog_generate
 
 ```{autodoc2-docstring} chartbook.cli.catalog_generate
@@ -306,17 +316,10 @@
 ```
 ````
 
-````{py:function} catalog_open()
+````{py:function} catalog_open(ctx)
 :canonical: chartbook.cli.catalog_open
 
 ```{autodoc2-docstring} chartbook.cli.catalog_open
-```
-````
-
-````{py:function} check(project_dir, within_days, policy_path, skip_outputs)
-:canonical: chartbook.cli.check
-
-```{autodoc2-docstring} chartbook.cli.check
 ```
 ````
 
@@ -418,6 +421,13 @@
 ```
 ````
 
+````{py:function} install_agents(ctx, force)
+:canonical: chartbook.cli.install_agents
+
+```{autodoc2-docstring} chartbook.cli.install_agents
+```
+````
+
 ````{py:function} install_claude_skill(force, project)
 :canonical: chartbook.cli.install_claude_skill
 
@@ -495,7 +505,7 @@
 ```
 ````
 
-````{py:function} pin(project_dir, frozen)
+````{py:function} pin(names, project_dir, moving, check_only)
 :canonical: chartbook.cli.pin
 
 ```{autodoc2-docstring} chartbook.cli.pin
@@ -530,14 +540,14 @@
 ```
 ````
 
-````{py:function} run_command(script, project_dir, force, make_snapshot, frozen, remake, upstream, no_gc_reminder)
+````{py:function} run_command(script, project_dir, force, make_snapshot, frozen, remake, upstream, complete, no_gc_reminder, check_only, within_days, policy_path)
 :canonical: chartbook.cli.run_command
 
 ```{autodoc2-docstring} chartbook.cli.run_command
 ```
 ````
 
-````{py:function} snapshot(project_dir, deep, store_names, no_gc_reminder)
+````{py:function} snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder)
 :canonical: chartbook.cli.snapshot
 
 ```{autodoc2-docstring} chartbook.cli.snapshot
@@ -565,7 +575,7 @@
 ```
 ````
 
-````{py:function} store_gc(dry_run, yes, forget_missing, keep_days, keep_lineage, aggressive)
+````{py:function} store_gc(dry_run, yes, forget_missing, forget_note=None, keep_days=None, keep_lineage=False, aggressive=False)
 :canonical: chartbook.cli.store_gc
 
 ```{autodoc2-docstring} chartbook.cli.store_gc
@@ -621,16 +631,9 @@
 ```
 ````
 
-````{py:function} trust(path, render_only, repository, members, list_, forget)
+````{py:function} trust(path, render_only, repository, list_, forget)
 :canonical: chartbook.cli.trust
 
 ```{autodoc2-docstring} chartbook.cli.trust
-```
-````
-
-````{py:function} update(dependencies, project_dir)
-:canonical: chartbook.cli.update
-
-```{autodoc2-docstring} chartbook.cli.update
 ```
 ````

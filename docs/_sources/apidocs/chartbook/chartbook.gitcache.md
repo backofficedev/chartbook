@@ -255,6 +255,14 @@
 
 ````
 
+````{py:method} fetch_commit(url: str, commit: str) -> None
+:canonical: chartbook.gitcache.GitCache.fetch_commit
+
+```{autodoc2-docstring} chartbook.gitcache.GitCache.fetch_commit
+```
+
+````
+
 ````{py:method} files(url: str, commit: str) -> typing.Optional[pathlib.Path]
 :canonical: chartbook.gitcache.GitCache.files
 
@@ -287,6 +295,14 @@
 
 ````
 
+````{py:method} paths_at(url: str, commit: str, named: str) -> list[str]
+:canonical: chartbook.gitcache.GitCache.paths_at
+
+```{autodoc2-docstring} chartbook.gitcache.GitCache.paths_at
+```
+
+````
+
 ````{py:method} repo_path(url: str) -> pathlib.Path
 :canonical: chartbook.gitcache.GitCache.repo_path
 
@@ -299,6 +315,14 @@
 :canonical: chartbook.gitcache.GitCache.resolve
 
 ```{autodoc2-docstring} chartbook.gitcache.GitCache.resolve
+```
+
+````
+
+````{py:method} text_at(url: str, commit: str, path: str) -> typing.Optional[str]
+:canonical: chartbook.gitcache.GitCache.text_at
+
+```{autodoc2-docstring} chartbook.gitcache.GitCache.text_at
 ```
 
 ````

@@ -1,0 +1,89 @@
+# {py:mod}`chartbook.writers.stored`
+
+```{py:module} chartbook.writers.stored
+```
+
+```{autodoc2-docstring} chartbook.writers.stored
+:allowtitles:
+```
+
+## Module Contents
+
+### Functions
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`fenced <chartbook.writers.stored.fenced>`
+  - ```{autodoc2-docstring} chartbook.writers.stored.fenced
+    :summary:
+    ```
+* - {py:obj}`inert <chartbook.writers.stored.inert>`
+  - ```{autodoc2-docstring} chartbook.writers.stored.inert
+    :summary:
+    ```
+* - {py:obj}`inert_markdown <chartbook.writers.stored.inert_markdown>`
+  - ```{autodoc2-docstring} chartbook.writers.stored.inert_markdown
+    :summary:
+    ```
+````
+
+### Data
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`BLOCKS_SHOWN <chartbook.writers.stored.BLOCKS_SHOWN>`
+  - ```{autodoc2-docstring} chartbook.writers.stored.BLOCKS_SHOWN
+    :summary:
+    ```
+* - {py:obj}`DEPTH <chartbook.writers.stored.DEPTH>`
+  - ```{autodoc2-docstring} chartbook.writers.stored.DEPTH
+    :summary:
+    ```
+````
+
+### API
+
+````{py:data} BLOCKS_SHOWN
+:canonical: chartbook.writers.stored.BLOCKS_SHOWN
+:value: >
+   2000
+
+```{autodoc2-docstring} chartbook.writers.stored.BLOCKS_SHOWN
+```
+
+````
+
+````{py:data} DEPTH
+:canonical: chartbook.writers.stored.DEPTH
+:value: >
+   6
+
+```{autodoc2-docstring} chartbook.writers.stored.DEPTH
+```
+
+````
+
+````{py:function} fenced(text: object, info: str = 'text') -> list
+:canonical: chartbook.writers.stored.fenced
+
+```{autodoc2-docstring} chartbook.writers.stored.fenced
+```
+````
+
+````{py:function} inert(text: object) -> str
+:canonical: chartbook.writers.stored.inert
+
+```{autodoc2-docstring} chartbook.writers.stored.inert
+```
+````
+
+````{py:function} inert_markdown(text: object) -> str
+:canonical: chartbook.writers.stored.inert_markdown
+
+```{autodoc2-docstring} chartbook.writers.stored.inert_markdown
+```
+````

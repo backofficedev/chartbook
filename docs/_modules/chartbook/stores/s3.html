@@ -33,7 +33,7 @@
     <link rel="stylesheet" type="text/css" href="../../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
     <link rel="stylesheet" type="text/css" href="../../../_static/copybutton.css?v=76b2166b" />
     <link rel="stylesheet" type="text/css" href="../../../_static/sphinx-design.min.css?v=95c83b7e" />
-    <link rel="stylesheet" type="text/css" href="../../../_static/custom.css?v=83f9ed06" />
+    <link rel="stylesheet" type="text/css" href="../../../_static/custom.css?v=8ade278e" />
   
   <!-- So that users can add custom icons -->
   <script defer src="../../../_static/scripts/fontawesome.js?digest=18bd87630a240e9c25be"></script>
@@ -41,7 +41,7 @@
   <link rel="preload" as="script" href="../../../_static/scripts/bootstrap.js?digest=18bd87630a240e9c25be" />
 <link rel="preload" as="script" href="../../../_static/scripts/pydata-sphinx-theme.js?digest=18bd87630a240e9c25be" />
 
-    <script src="../../../_static/documentation_options.js?v=f7ee7eb5"></script>
+    <script src="../../../_static/documentation_options.js?v=5328ce58"></script>
     <script src="../../../_static/doctools.js?v=fd6eb6e6"></script>
     <script src="../../../_static/sphinx_highlight.js?v=6ffebe34"></script>
     <script src="../../../_static/clipboard.min.js?v=a7894cd8"></script>
@@ -50,9 +50,11 @@
     <script src="../../../_static/design-tabs.js?v=f930bc37"></script>
     <script>DOCUMENTATION_OPTIONS.pagename = '_modules/chartbook/stores/s3';</script>
     <script>DOCUMENTATION_OPTIONS.search_as_you_type = false;</script>
+    <script src="../../../_static/custom.js?v=ec830b38"></script>
     <link rel="icon" href="../../../_static/logo.png"/>
     <link rel="index" title="Index" href="../../../genindex.html" />
     <link rel="search" title="Search" href="../../../search.html" />
+
   <meta name="viewport" content="width=device-width, initial-scale=1"/>
   <meta name="color-scheme" content="light dark"/>
   <meta name="docsearch:language" content="en"/>
@@ -63,6 +65,17 @@
     <script src="../../../_static/language_data.js"></script>
     <script src="../../../searchindex.js"></script>
   
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<meta property="og:type" content="website">
+<meta property="og:title" content="chartbook.stores.s3 · ChartBook">
+<meta property="og:description" content="Composable data pipelines for humans and agents. Give your coding agents a living catalog of every dataset, chart, and model—snapshot pipelines like packages and verify every number.">
+<meta property="og:image" content="https://backofficedev.github.io/chartbook/_static/social-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="description" content="Composable data pipelines for humans and agents. Give your coding agents a living catalog of every dataset, chart, and model—snapshot pipelines like packages and verify every number.">
   </head>
   <body data-default-mode="">
   
@@ -103,57 +116,6 @@
 
   
     <header id="pst-header" class="bd-header navbar navbar-expand-lg bd-navbar d-print-none">
-<div class="bd-header__inner bd-page-width">
-  <button type="button" class="pst-navbar-icon sidebar-toggle primary-toggle" aria-label="Site navigation">
-    <span class="fa-solid fa-bars"></span>
-  </button>
-  
-  
-  <div class="col-lg-9 navbar-header-items">
-    
-    
-    <div class="navbar-header-items__end">
-      
-      
-        <div class="navbar-item">
-
-<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
-  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
-    <i class="theme-switch fa-solid fa-sun fa-lg fa-fw" data-mode="light" title="Light"></i>
-    <i class="theme-switch fa-solid fa-moon fa-lg fa-fw" data-mode="dark" title="Dark"></i>
-    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg fa-fw" data-mode="auto" title="System Settings"></i>
-  </button>
-  <ul class="dropdown-menu dropdown-menu-end">
-    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg fa-fw me-1"></i>System Settings</button></li>
-    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg fa-fw me-1"></i>Light</button></li>
-    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg fa-fw me-1"></i>Dark</button></li>
-  </ul>
-</div></div>
-      
-        <div class="navbar-item"><ul class="navbar-icon-links"
-    aria-label="Icon Links">
-        <li class="nav-item">
-          
-          
-          
-          
-          
-          
-          
-          
-          <a href="https://github.com/backofficedev/chartbook" title="Repository" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-solid fa-code-branch fa-lg" aria-hidden="true"></i><span class="visually-hidden">Repository</span></a>
-        </li>
-</ul></div>
-      
-    </div>
-    
-  </div>
-  
-  
-
-  
-</div>
-
     </header>
   
 
@@ -173,40 +135,6 @@
     
     
     
-    
-      <div class="sidebar-header-items__end">
-        
-          <div class="navbar-item">
-
-<div class="theme-switch-container dropdown pst-js-only" data-bs-toggle="tooltip" data-bs-placement="bottom" title="Color mode">
-  <button type="button" class="btn btn-sm nav-link pst-navbar-icon theme-switch-button dropdown-toggle" aria-label="Color mode" data-bs-toggle="dropdown">
-    <i class="theme-switch fa-solid fa-sun fa-lg fa-fw" data-mode="light" title="Light"></i>
-    <i class="theme-switch fa-solid fa-moon fa-lg fa-fw" data-mode="dark" title="Dark"></i>
-    <i class="theme-switch fa-solid fa-circle-half-stroke fa-lg fa-fw" data-mode="auto" title="System Settings"></i>
-  </button>
-  <ul class="dropdown-menu dropdown-menu-end">
-    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="auto"><i class="fa-solid fa-circle-half-stroke fa-lg fa-fw me-1"></i>System Settings</button></li>
-    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="light"><i class="fa-solid fa-sun fa-lg fa-fw me-1"></i>Light</button></li>
-    <li><button type="button" class="dropdown-item d-flex align-items-center theme-change-button" data-mode="dark"><i class="fa-solid fa-moon fa-lg fa-fw me-1"></i>Dark</button></li>
-  </ul>
-</div></div>
-        
-          <div class="navbar-item"><ul class="navbar-icon-links"
-    aria-label="Icon Links">
-        <li class="nav-item">
-          
-          
-          
-          
-          
-          
-          
-          
-          <a href="https://github.com/backofficedev/chartbook" title="Repository" class="nav-link pst-navbar-icon" rel="noopener" target="_blank" data-bs-toggle="tooltip" data-bs-placement="bottom"><i class="fa-solid fa-code-branch fa-lg" aria-hidden="true"></i><span class="visually-hidden">Repository</span></a>
-        </li>
-</ul></div>
-        
-      </div>
     
   </div>
   
@@ -228,8 +156,8 @@
       
     
     
-    <img src="../../../_static/logo.png" class="logo__image only-light" alt="ChartBook Documentation - Home"/>
-    <img src="../../../_static/logo.png" class="logo__image only-dark pst-js-only" alt="ChartBook Documentation - Home"/>
+    <img src="../../../_static/logo-light.png" class="logo__image only-light" alt="ChartBook Documentation - Home"/>
+    <img src="../../../_static/logo-dark.png" class="logo__image only-dark pst-js-only" alt="ChartBook Documentation - Home"/>
   
   
 </a></div>
@@ -250,27 +178,33 @@
                 </a>
             </li>
         </ul>
-        <p aria-level="2" class="caption" role="heading"><span class="caption-text">User guide</span></p>
+        <p aria-level="2" class="caption" role="heading"><span class="caption-text">Get Started</span></p>
 <ul class="nav bd-sidenav">
-<li class="toctree-l1"><a class="reference internal" href="../../../getting-started.html">Getting Started</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/vocabulary.html">Vocabulary</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/reading-and-writing-data.html">Reading and Writing Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../getting-started.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">Core Use Cases</span></p>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/agents.html">Working with AI Agents</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/depending-on-pipelines.html">Linking Pipelines Together</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/catalogs-and-data.html">Catalogs and Team Stores</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/keeping-costly-outputs.html">Protecting Expensive Outputs</a></li>
+</ul>
+<p aria-level="2" class="caption" role="heading"><span class="caption-text">Guides</span></p>
+<ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/starting-a-project.html">Start from the Full Template</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/documenting-a-pipeline.html">Documenting a Pipeline</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/depending-on-pipelines.html">Depending on Another Pipeline</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/keeping-costly-outputs.html">Keeping Costly Outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/catalogs-and-data.html">Catalogs and Stores</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/reading-a-warehouse.html">Reading From a Databricks Warehouse</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/reading-and-writing-data.html">Reading and Writing Data</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/plotting.html">Plotting</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/reading-a-warehouse.html">Reading From a Databricks Warehouse</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/plotting-backends.html">Writing a Plotting Backend</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../guide/gallery.html">ChartBook Plotting Gallery</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../guide/how-the-build-works.html">How the Build Works</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../examples.html">Examples</a></li>
 </ul>
 <p aria-level="2" class="caption" role="heading"><span class="caption-text">Reference</span></p>
 <ul class="nav bd-sidenav">
-<li class="toctree-l1"><a class="reference internal" href="../../../reference/configuration.html">Configuration Guide</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/cli.html">CLI Reference</a></li>
-<li class="toctree-l1 has-children"><a class="reference internal" href="../../../reference/api.html">API Reference</a><details open="open"><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
+<li class="toctree-l1"><a class="reference internal" href="../../../reference/configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1 has-children"><a class="reference internal" href="../../../reference/api.html">API Reference</a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
 <li class="toctree-l2"><a class="reference internal" href="../../../apidocs/chartbook/chartbook.data.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.data</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../apidocs/chartbook/chartbook.formats.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.formats</span></code></a></li>
 <li class="toctree-l2 has-children"><a class="reference internal" href="../../../apidocs/chartbook/chartbook.backends.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.backends</span></code></a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
@@ -302,6 +236,8 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../apidocs/chartbook/chartbook.writers.sphinx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.sphinx</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../apidocs/chartbook/chartbook.writers.mkdocs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.mkdocs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../apidocs/chartbook/chartbook.hashing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.hashing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../apidocs/chartbook/chartbook.rowhash.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.rowhash</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../apidocs/chartbook/chartbook.standins.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.standins</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../apidocs/chartbook/chartbook.store.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.store</span></code></a></li>
 <li class="toctree-l2 has-children"><a class="reference internal" href="../../../apidocs/chartbook/chartbook.stores.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.stores</span></code></a><details><summary><span class="toctree-toggle" role="presentation"><i class="fa-solid fa-chevron-down"></i></span></summary><ul>
 <li class="toctree-l3"><a class="reference internal" href="../../../apidocs/chartbook/chartbook.stores.s3.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.stores.s3</span></code></a></li>
@@ -309,14 +245,17 @@
 </details></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../apidocs/chartbook/chartbook.stores.s3.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.stores.s3</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../apidocs/chartbook/chartbook.migrate.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.migrate</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../apidocs/chartbook/chartbook.migrate_0_5.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.migrate_0_5</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../apidocs/chartbook/chartbook.sharing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.sharing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../apidocs/chartbook/chartbook.snapshot.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.snapshot</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../apidocs/chartbook/chartbook.versions.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.versions</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../apidocs/chartbook/chartbook.lock.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.lock</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../apidocs/chartbook/chartbook.lineage.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.lineage</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../apidocs/chartbook/chartbook.missing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.missing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../apidocs/chartbook/chartbook.gitcache.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.gitcache</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../apidocs/chartbook/chartbook.replacing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.replacing</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../apidocs/chartbook/chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../apidocs/chartbook/chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../apidocs/chartbook/chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../apidocs/chartbook/chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../apidocs/chartbook/chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
@@ -331,33 +270,21 @@
 <li class="toctree-l2"><a class="reference internal" href="../../../apidocs/chartbook/chartbook.multi_store.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.multi_store</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../apidocs/chartbook/chartbook.catalog_config.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.catalog_config</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../apidocs/chartbook/chartbook.links.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.links</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="../../../apidocs/chartbook/chartbook.agents.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.agents</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../apidocs/chartbook/chartbook.hubs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.hubs</span></code></a></li>
 <li class="toctree-l2"><a class="reference internal" href="../../../apidocs/chartbook/chartbook.transfer.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.transfer</span></code></a></li>
 </ul>
 </details></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/vocabulary.html">Vocabulary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../../guide/how-the-build-works.html">How the Build Works</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../reference/stability.html">Stability</a></li>
 </ul>
 <p aria-level="2" class="caption" role="heading"><span class="caption-text">Project</span></p>
 <ul class="nav bd-sidenav">
+<li class="toctree-l1"><a class="reference internal" href="../../../examples.html">Examples</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../changelog.html">Changelog</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../roadmap.html">Roadmap</a></li>
 <li class="toctree-l1"><a class="reference internal" href="../../../contributing.html">Contributing</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../design/overview.html">Design: start here</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../design/toml-format-v2.html">Design: <code class="docutils literal notranslate"><span class="pre">chartbook.toml</span></code> Format v2</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../design/references.html">Design: references</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../design/asset-graph.html">Design: the asset graph</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../design/index-schema.html">Design: the index</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../design/writer.html">Design: the writer, and what every page shows</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../design/models.html">Design: models</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../design/data-access.html">Design: data access</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../design/stores-and-backends.html">Design: stores and backends</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../design/versioned-catalog.html">Design: the versioned catalog</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../design/trust.html">Design: trust, for a build of files on this machine</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../design/keep.html">Design: keeping costly outputs</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../design/reading-other-pipelines.html">Design: reading another pipeline while you work</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../design/plan-0.3.0.html">Design: the plan for 0.3.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../design/plan-0.4.0.html">Design: the plan for 0.4.0</a></li>
-<li class="toctree-l1"><a class="reference internal" href="../../../design/plan-data-reads.html">Design: the plan for data reads</a></li>
 </ul>
 
     </div>
@@ -404,6 +331,21 @@
         <div class="header-article-item">
 
 <div class="article-header-buttons">
+
+
+<a href="https://github.com/backofficedev/chartbook" target="_blank"
+   class="btn btn-sm btn-source-repository-button"
+   title="Source repository"
+   data-bs-placement="bottom" data-bs-toggle="tooltip"
+>
+  
+
+<span class="btn__icon-container">
+  <i class="fab fa-github"></i>
+  </span>
+
+</a>
+
 
 
 
@@ -465,18 +407,31 @@
                 <article class="bd-article">
                   
   <h1>Source code for chartbook.stores.s3</h1><div class="highlight"><pre>
-<span></span><span class="sd">"""A store in an S3 bucket: ``[store] url = "s3://bucket/prefix"``.</span>
+<span></span><span class="sd">"""A store in an S3 bucket: ``[store] url = "s3://bucket/prefix"``. Withdrawn in ChartBook 0.6.</span>
+
+<span class="sd">**Not available in 0.6.** This version lays a folder store out anew (complete</span>
+<span class="sd">snapshots and increments, ``chartbook/store/v3``), and a bucket has not been</span>
+<span class="sd">brought to that layout yet: it is on the roadmap. A URL that names a bucket</span>
+<span class="sd">is refused where it would become a store</span>
+<span class="sd">(:func:`chartbook.store.store_for_url`,</span>
+<span class="sd">:class:`chartbook.store.StoreNotAvailableError`), so nothing here is reached</span>
+<span class="sd">through a setting, a catalog or a command. The class stays, with its entry</span>
+<span class="sd">point and its tests, which make it directly and keep it from rotting until</span>
+<span class="sd">it is brought to the layout; ChartBook 0.5 still reads and writes a bucket.</span>
+<span class="sd">What follows describes it as it is.</span>
 
 <span class="sd">Needs boto3 1.35 or newer, which ``pip install chartbook[s3]`` installs.</span>
-<span class="sd">The bucket is laid out exactly as a folder store is (:mod:`chartbook.store`),</span>
-<span class="sd">under the prefix: ``store.json``; ``pipelines/&lt;pipeline&gt;/&lt;snapshot&gt;/``</span>
-<span class="sd">with the pipeline's files at their own paths and</span>
-<span class="sd">``_chartbook/snapshot.json``, the record, written last;</span>
+<span class="sd">The bucket is laid out exactly as a folder store of ChartBook 0.5 is</span>
+<span class="sd">(:data:`chartbook.store.V2_LAYOUT`), under the prefix: ``store.json``;</span>
+<span class="sd">``pipelines/&lt;pipeline&gt;/&lt;snapshot&gt;/`` with the pipeline's files at their</span>
+<span class="sd">own paths and ``_chartbook/snapshot.json``, the record, written last;</span>
 <span class="sd">``pipelines/+unowned/&lt;hash&gt;/`` for an object put with no pipeline;</span>
-<span class="sd">``origins/``, ``roots/`` and ``tmp/``. So ``aws s3 sync`` of a folder</span>
-<span class="sd">store into a bucket is this store, and back. A bucket of ChartBook 0.2's</span>
-<span class="sd">layout is refused, as a folder of it is, until ``chartbook store</span>
-<span class="sd">migrate`` has moved it.</span>
+<span class="sd">``origins/``, ``roots/`` and ``tmp/``. So ``aws s3 sync`` of such a folder</span>
+<span class="sd">store into a bucket is this store, and back. A folder store this</span>
+<span class="sd">ChartBook makes has another layout (``snapshots/``, ``_chartbook/``, every</span>
+<span class="sd">snapshot complete), which a bucket does not have yet: nothing here has</span>
+<span class="sd">changed for it. A bucket of ChartBook 0.2's layout is refused, as a folder</span>
+<span class="sd">of it is, until ``chartbook store migrate`` has moved it.</span>
 
 <span class="sd">Readers open files, so what they read is a copy on this machine, in a</span>
 <span class="sd">cache folder for the bucket. The records are downloaded into it at their</span>
@@ -527,7 +482,7 @@
 <span class="sd">it last changed. A record whose files are not all there (some removed</span>
 <span class="sd">since, or a copy of a folder store into the bucket that has not finished)</span>
 <span class="sd">is said by :meth:`S3Store.incomplete`, which compares the sizes in a</span>
-<span class="sd">listing with the record's, so ``pin``, ``update``, ``pin --frozen`` and a</span>
+<span class="sd">listing with the record's, so ``pin``, ``pin --update``, ``pin --check`` and a</span>
 <span class="sd">read all say the snapshot is not fully uploaded yet. Making the snapshot</span>
 <span class="sd">again puts back what is missing.</span>
 <span class="sd">"""</span>
@@ -555,6 +510,7 @@
 <span class="kn">from</span><span class="w"> </span><span class="nn">chartbook.store</span><span class="w"> </span><span class="kn">import</span> <span class="p">(</span>
     <span class="n">_of_shape</span><span class="p">,</span>
     <span class="n">CLEARED_FILE</span><span class="p">,</span>
+    <span class="n">FOLDER_SCHEMA</span><span class="p">,</span>
     <span class="n">FOLDER_MARK</span><span class="p">,</span>
     <span class="n">FROZEN_LINKS</span><span class="p">,</span>
     <span class="n">LINKS</span><span class="p">,</span>
@@ -640,7 +596,7 @@
 
 <span class="n">_READ_ONLY</span> <span class="o">=</span> <span class="n">stat</span><span class="o">.</span><span class="n">S_IRUSR</span> <span class="o">|</span> <span class="n">stat</span><span class="o">.</span><span class="n">S_IRGRP</span> <span class="o">|</span> <span class="n">stat</span><span class="o">.</span><span class="n">S_IROTH</span>
 <span class="n">_WRITABLE</span> <span class="o">=</span> <span class="n">stat</span><span class="o">.</span><span class="n">S_IWUSR</span> <span class="o">|</span> <span class="n">_READ_ONLY</span>
-<span class="n">_BUCKET</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$"</span><span class="p">)</span>
+<span class="n">_BUCKET</span> <span class="o">=</span> <span class="n">re</span><span class="o">.</span><span class="n">compile</span><span class="p">(</span><span class="sa">r</span><span class="s2">"^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]\Z"</span><span class="p">)</span>
 <span class="n">_REFUSED</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"AccessDenied"</span><span class="p">,</span> <span class="s2">"403"</span><span class="p">,</span> <span class="s2">"Forbidden"</span><span class="p">,</span> <span class="s2">"AllAccessDisabled"</span><span class="p">,</span> <span class="s2">"InvalidAccessKeyId"</span><span class="p">,</span> <span class="s2">"SignatureDoesNotMatch"</span><span class="p">)</span>
 <span class="c1">#: What a write that is only to be made if nothing is there says when something is.</span>
 <span class="n">_TAKEN</span> <span class="o">=</span> <span class="p">(</span><span class="s2">"PreconditionFailed"</span><span class="p">,</span> <span class="s2">"412"</span><span class="p">,</span> <span class="s2">"ConditionalRequestConflict"</span><span class="p">,</span> <span class="s2">"409"</span><span class="p">)</span>
@@ -1284,6 +1240,15 @@
                 <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">SCHEMA</span><span class="si">!r}</span><span class="s2">. Once every machine that uses this store has ChartBook 0.3, run `chartbook store "</span>
                 <span class="sa">f</span><span class="s2">"migrate` on one of them; until then, use ChartBook 0.2 with it."</span>
             <span class="p">)</span>
+        <span class="k">if</span> <span class="n">schema</span> <span class="o">==</span> <span class="n">FOLDER_SCHEMA</span><span class="p">:</span>
+            <span class="c1"># No newer ChartBook reads it: it is this one's folder store, copied into a bucket file by file</span>
+            <span class="k">raise</span> <span class="n">StoreError</span><span class="p">(</span>
+                <span class="sa">f</span><span class="s2">"The store </span><span class="si">{</span><span class="bp">self</span><span class="si">}</span><span class="s2"> has the layout </span><span class="si">{</span><span class="n">FOLDER_SCHEMA</span><span class="si">!r}</span><span class="s2">: that of a folder store of this ChartBook, "</span>
+                <span class="sa">f</span><span class="s2">"copied into the bucket as it is (by a sync, or by hand). A bucket is laid out as </span><span class="si">{</span><span class="n">SCHEMA</span><span class="si">!r}</span><span class="s2">, and "</span>
+                <span class="sa">f</span><span class="s2">"this one is not read. Point CHARTBOOK_STORE at the folder it was copied from; `chartbook store "</span>
+                <span class="sa">f</span><span class="s2">"move PIPELINE --to NAME --keep` copies a pipeline's snapshots from one of a catalog's stores "</span>
+                <span class="sa">f</span><span class="s2">"into another, a bucket among them."</span>
+            <span class="p">)</span>
         <span class="k">if</span> <span class="n">schema</span> <span class="o">!=</span> <span class="n">SCHEMA</span><span class="p">:</span>
             <span class="k">raise</span> <span class="n">StoreError</span><span class="p">(</span>
                 <span class="sa">f</span><span class="s2">"The store </span><span class="si">{</span><span class="bp">self</span><span class="si">}</span><span class="s2"> has the layout </span><span class="si">{</span><span class="n">schema</span><span class="si">!r}</span><span class="s2">, and this version of ChartBook "</span>
@@ -1558,6 +1523,7 @@
             <span class="k">return</span> <span class="kc">False</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_delete_keys</span><span class="p">([</span><span class="n">key</span><span class="p">])</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_drop_locally</span><span class="p">(</span><span class="n">local</span><span class="p">)</span>
+        <span class="n">_found_whole</span><span class="o">.</span><span class="n">difference_update</span><span class="p">({</span><span class="n">seen</span> <span class="k">for</span> <span class="n">seen</span> <span class="ow">in</span> <span class="n">_found_whole</span> <span class="k">if</span> <span class="n">seen</span><span class="p">[</span><span class="mi">0</span><span class="p">]</span> <span class="o">==</span> <span class="bp">self</span><span class="o">.</span><span class="n">url</span><span class="p">})</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_write</span><span class="p">(</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_key</span><span class="p">(</span><span class="n">PIPELINES_DIR</span><span class="p">,</span> <span class="n">parts</span><span class="p">[</span><span class="mi">1</span><span class="p">],</span> <span class="n">parts</span><span class="p">[</span><span class="mi">2</span><span class="p">],</span> <span class="n">OWN_DIR</span><span class="p">,</span> <span class="n">CLEARED_FILE</span><span class="p">),</span>
             <span class="p">(</span>
@@ -1658,10 +1624,17 @@
 <span class="sd">        :raises TidyError: Once the rest is removed, if some of it could not</span>
 <span class="sd">            be, naming each with what the service said and what to do.</span>
 <span class="sd">        """</span>
-        <span class="bp">self</span><span class="o">.</span><span class="n">_check_layout</span><span class="p">()</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">check_tidy</span><span class="p">()</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="n">dry_run</span><span class="p">:</span>
             <span class="bp">self</span><span class="o">.</span><span class="n">_tidy_tmp</span><span class="p">()</span>
         <span class="k">return</span> <span class="bp">self</span><span class="o">.</span><span class="n">_tidy</span><span class="p">(</span><span class="n">dry_run</span><span class="p">,</span> <span class="n">keep</span><span class="p">)</span></div>
+
+
+<div class="viewcode-block" id="S3Store.check_tidy">
+<a class="viewcode-back" href="../../../apidocs/chartbook/chartbook.stores.s3.html#chartbook.stores.s3.S3Store.check_tidy">[docs]</a>
+    <span class="k">def</span><span class="w"> </span><span class="nf">check_tidy</span><span class="p">(</span><span class="bp">self</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
+<span class="w">        </span><span class="sd">"""Refuse a bucket of a layout this version does not read, as :meth:`tidy` does before it looks at anything."""</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_check_layout</span><span class="p">()</span></div>
 
 
 <div class="viewcode-block" id="S3Store.tidy_pipeline">
@@ -1839,7 +1812,10 @@
 
 <div class="viewcode-block" id="S3Store.files">
 <a class="viewcode-back" href="../../../apidocs/chartbook/chartbook.stores.s3.html#chartbook.stores.s3.S3Store.files">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">files</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">content_hash</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">pipeline</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="n">KeptFiles</span><span class="p">:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">files</span><span class="p">(</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">content_hash</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">pipeline</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">name</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">snapshot</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">tuple</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+    <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">KeptFiles</span><span class="p">:</span>
 <span class="w">        </span><span class="sd">"""The asset's files, each where the cache keeps it checked, downloaded if they were not yet (:meth:`chartbook.store.Store.files`).</span>
 
 <span class="sd">        Each file is downloaded once into the cache, by its hash, and its</span>
@@ -1852,6 +1828,9 @@
 <span class="sd">        :param pipeline: The pipeline the asset is of, whose folder is</span>
 <span class="sd">            looked in first.</span>
 <span class="sd">        :param name: For an asset of one file, the name it is read by.</span>
+<span class="sd">        :param snapshot: The snapshot it is read from, which a folder store</span>
+<span class="sd">            takes notice of; not this one, which keeps each file once and</span>
+<span class="sd">            serves it from the cache by its hash.</span>
 <span class="sd">        :raises ObjectNotFoundError: If the store has no such asset.</span>
 <span class="sd">        :raises StoreError: If no copy of it is all in the bucket yet, or</span>
 <span class="sd">            none is what its record says; nothing of such a file is kept.</span>
@@ -1998,8 +1977,11 @@
                 <span class="n">rename_when_let</span><span class="p">(</span><span class="n">local</span><span class="p">,</span> <span class="n">aside</span><span class="p">)</span>
                 <span class="k">try</span><span class="p">:</span>
                     <span class="n">rename_when_let</span><span class="p">(</span><span class="n">staging</span><span class="p">,</span> <span class="n">local</span><span class="p">)</span>
-                <span class="k">finally</span><span class="p">:</span>
-                    <span class="n">_remove_tree</span><span class="p">(</span><span class="n">aside</span><span class="p">,</span> <span class="n">own</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
+                <span class="k">except</span> <span class="ne">OSError</span><span class="p">:</span>
+                    <span class="k">with</span> <span class="n">contextlib</span><span class="o">.</span><span class="n">suppress</span><span class="p">(</span><span class="ne">OSError</span><span class="p">):</span>
+                        <span class="n">rename_when_let</span><span class="p">(</span><span class="n">aside</span><span class="p">,</span> <span class="n">local</span><span class="p">)</span>
+                    <span class="k">raise</span>
+                <span class="n">_remove_tree</span><span class="p">(</span><span class="n">aside</span><span class="p">,</span> <span class="n">own</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
             <span class="k">else</span><span class="p">:</span>
                 <span class="n">rename_when_let</span><span class="p">(</span><span class="n">staging</span><span class="p">,</span> <span class="n">local</span><span class="p">)</span>
         <span class="k">finally</span><span class="p">:</span>
@@ -2118,7 +2100,7 @@
         <span class="n">folder</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_unowned_cache</span><span class="p">(</span><span class="n">content_hash</span><span class="p">)</span>
         <span class="k">if</span> <span class="n">folder</span><span class="o">.</span><span class="n">exists</span><span class="p">()</span> <span class="ow">and</span> <span class="ow">not</span> <span class="n">folder</span><span class="o">.</span><span class="n">is_symlink</span><span class="p">():</span>
             <span class="n">_remove_tree</span><span class="p">(</span><span class="n">folder</span><span class="p">,</span> <span class="n">own</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
-        <span class="n">_found_whole</span><span class="o">.</span><span class="n">difference_update</span><span class="p">({(</span><span class="bp">self</span><span class="o">.</span><span class="n">url</span><span class="p">,</span> <span class="n">content_hash</span><span class="p">,</span> <span class="kc">True</span><span class="p">),</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">url</span><span class="p">,</span> <span class="n">content_hash</span><span class="p">,</span> <span class="kc">False</span><span class="p">)})</span>
+        <span class="n">_found_whole</span><span class="o">.</span><span class="n">difference_update</span><span class="p">({</span><span class="n">seen</span> <span class="k">for</span> <span class="n">seen</span> <span class="ow">in</span> <span class="n">_found_whole</span> <span class="k">if</span> <span class="n">seen</span><span class="p">[:</span><span class="mi">2</span><span class="p">]</span> <span class="o">==</span> <span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">url</span><span class="p">,</span> <span class="n">content_hash</span><span class="p">)})</span>
 
 <div class="viewcode-block" id="S3Store.hashes">
 <a class="viewcode-back" href="../../../apidocs/chartbook/chartbook.stores.s3.html#chartbook.stores.s3.S3Store.hashes">[docs]</a>
@@ -2155,7 +2137,7 @@
 <div class="viewcode-block" id="S3Store.listing">
 <a class="viewcode-back" href="../../../apidocs/chartbook/chartbook.stores.s3.html#chartbook.stores.s3.S3Store.listing">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">listing</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">content_hash</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">single</span><span class="p">:</span> <span class="nb">bool</span><span class="p">):</span>
-        <span class="n">held</span> <span class="o">=</span> <span class="p">[</span><span class="n">asset</span> <span class="k">for</span> <span class="n">asset</span> <span class="ow">in</span> <span class="n">_held_in</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">records</span><span class="p">(),</span> <span class="n">content_hash</span><span class="p">)</span> <span class="k">if</span> <span class="n">asset</span><span class="o">.</span><span class="n">single</span> <span class="o">==</span> <span class="n">single</span><span class="p">]</span>
+        <span class="n">held</span> <span class="o">=</span> <span class="p">[</span><span class="n">asset</span> <span class="k">for</span> <span class="n">asset</span> <span class="ow">in</span> <span class="bp">self</span><span class="o">.</span><span class="n">_held</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_seen</span><span class="p">(),</span> <span class="n">content_hash</span><span class="p">)</span> <span class="k">if</span> <span class="n">asset</span><span class="o">.</span><span class="n">single</span> <span class="o">==</span> <span class="n">single</span><span class="p">]</span>
         <span class="k">return</span> <span class="n">kept_listing</span><span class="p">(</span><span class="n">held</span><span class="p">[</span><span class="mi">0</span><span class="p">])</span> <span class="k">if</span> <span class="n">held</span> <span class="k">else</span> <span class="kc">None</span></div>
 
 
@@ -2210,7 +2192,8 @@
 <div class="viewcode-block" id="S3Store.incomplete">
 <a class="viewcode-back" href="../../../apidocs/chartbook/chartbook.stores.s3.html#chartbook.stores.s3.S3Store.incomplete">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">incomplete</span><span class="p">(</span>
-        <span class="bp">self</span><span class="p">,</span> <span class="n">content_hash</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">size_bytes</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">],</span> <span class="n">files</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">dict</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">every</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span>
+        <span class="bp">self</span><span class="p">,</span> <span class="n">content_hash</span><span class="p">:</span> <span class="nb">str</span><span class="p">,</span> <span class="n">size_bytes</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">int</span><span class="p">],</span> <span class="n">files</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">dict</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">every</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
+        <span class="n">pipeline</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>  <span class="c1"># which a folder store asks by; a bucket keeps each file once</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]:</span>
 <span class="w">        </span><span class="sd">"""Why an asset is not whole as its record has it, by the keys a listing gives and their sizes; None if it is.</span>
 
@@ -2374,7 +2357,7 @@
 
 <div class="viewcode-block" id="S3Store.verify">
 <a class="viewcode-back" href="../../../apidocs/chartbook/chartbook.stores.s3.html#chartbook.stores.s3.S3Store.verify">[docs]</a>
-    <span class="k">def</span><span class="w"> </span><span class="nf">verify</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">content_hashes</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">StoreProblem</span><span class="p">]:</span>
+    <span class="k">def</span><span class="w"> </span><span class="nf">verify</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">content_hashes</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span> <span class="n">pipeline</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">list</span><span class="p">[</span><span class="n">StoreProblem</span><span class="p">]:</span>
 <span class="w">        </span><span class="sd">"""Download every asset again, into a temporary folder, and report each that is not what its record or name says.</span>
 
 <span class="sd">        The cache is left as it is: what this machine read and checked</span>
@@ -2444,16 +2427,22 @@
         <span class="bp">self</span><span class="p">,</span>
         <span class="n">lockfile</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">],</span>
         <span class="n">hashes</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">str</span><span class="p">],</span>
-        <span class="n">snapshots</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="p">(),</span>
+        <span class="n">snapshots</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">tuple</span><span class="p">]</span> <span class="o">=</span> <span class="p">(),</span>
         <span class="n">machine</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
         <span class="n">labelled</span><span class="p">:</span> <span class="n">Iterable</span><span class="p">[</span><span class="nb">tuple</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">,</span> <span class="nb">str</span><span class="p">]]</span> <span class="o">=</span> <span class="p">(),</span>
+        <span class="o">*</span><span class="p">,</span>
+        <span class="n">host</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">node</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">,</span>
+        <span class="n">keep_newest</span><span class="p">:</span> <span class="nb">bool</span> <span class="o">=</span> <span class="kc">False</span><span class="p">,</span>
     <span class="p">)</span> <span class="o">-&gt;</span> <span class="kc">None</span><span class="p">:</span>
         <span class="n">hashes</span> <span class="o">=</span> <span class="nb">sorted</span><span class="p">(</span><span class="nb">set</span><span class="p">(</span><span class="n">hashes</span><span class="p">))</span>
         <span class="k">for</span> <span class="n">content_hash</span> <span class="ow">in</span> <span class="n">hashes</span><span class="p">:</span>
             <span class="n">_split_hash</span><span class="p">(</span><span class="n">content_hash</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_check_layout</span><span class="p">(</span><span class="n">create</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
         <span class="n">machine</span> <span class="o">=</span> <span class="n">this_machine</span><span class="p">()</span> <span class="k">if</span> <span class="n">machine</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">machine</span>
-        <span class="n">document</span> <span class="o">=</span> <span class="n">root_document</span><span class="p">(</span><span class="n">lockfile</span><span class="p">,</span> <span class="n">hashes</span><span class="p">,</span> <span class="n">snapshots</span><span class="p">,</span> <span class="n">machine</span><span class="p">,</span> <span class="n">labelled</span><span class="p">)</span>
+        <span class="n">document</span> <span class="o">=</span> <span class="n">root_document</span><span class="p">(</span>
+            <span class="n">lockfile</span><span class="p">,</span> <span class="n">hashes</span><span class="p">,</span> <span class="n">snapshots</span><span class="p">,</span> <span class="n">machine</span><span class="p">,</span> <span class="n">labelled</span><span class="p">,</span> <span class="n">host</span><span class="o">=</span><span class="n">host</span><span class="p">,</span> <span class="n">node</span><span class="o">=</span><span class="n">node</span><span class="p">,</span> <span class="n">keep_newest</span><span class="o">=</span><span class="n">keep_newest</span><span class="p">,</span>
+        <span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_write</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">_root_key</span><span class="p">(</span><span class="n">lockfile</span><span class="p">,</span> <span class="n">machine</span><span class="p">),</span> <span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">document</span><span class="p">,</span> <span class="n">indent</span><span class="o">=</span><span class="mi">1</span><span class="p">)</span> <span class="o">+</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span><span class="o">.</span><span class="n">encode</span><span class="p">())</span></div>
 
 
@@ -2474,6 +2463,7 @@
 <div class="viewcode-block" id="S3Store.remove_root">
 <a class="viewcode-back" href="../../../apidocs/chartbook/chartbook.stores.s3.html#chartbook.stores.s3.S3Store.remove_root">[docs]</a>
     <span class="k">def</span><span class="w"> </span><span class="nf">remove_root</span><span class="p">(</span><span class="bp">self</span><span class="p">,</span> <span class="n">lockfile</span><span class="p">:</span> <span class="n">Union</span><span class="p">[</span><span class="nb">str</span><span class="p">,</span> <span class="n">Path</span><span class="p">],</span> <span class="n">machine</span><span class="p">:</span> <span class="n">Optional</span><span class="p">[</span><span class="nb">str</span><span class="p">]</span> <span class="o">=</span> <span class="kc">None</span><span class="p">)</span> <span class="o">-&gt;</span> <span class="nb">bool</span><span class="p">:</span>
+        <span class="bp">self</span><span class="o">.</span><span class="n">_check_layout</span><span class="p">()</span>
         <span class="n">key</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_root_key</span><span class="p">(</span><span class="n">lockfile</span><span class="p">,</span> <span class="n">this_machine</span><span class="p">(</span><span class="n">create</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span> <span class="k">if</span> <span class="n">machine</span> <span class="ow">is</span> <span class="kc">None</span> <span class="k">else</span> <span class="n">machine</span><span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">_exists</span><span class="p">(</span><span class="n">key</span><span class="p">):</span>
             <span class="k">return</span> <span class="kc">False</span>
@@ -2491,13 +2481,15 @@
             <span class="k">if</span> <span class="ow">not</span> <span class="n">name</span><span class="o">.</span><span class="n">endswith</span><span class="p">(</span><span class="s2">".json"</span><span class="p">):</span>
                 <span class="k">continue</span>
             <span class="n">body</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_read</span><span class="p">(</span><span class="n">entry</span><span class="p">[</span><span class="s2">"Key"</span><span class="p">])</span>
+            <span class="k">if</span> <span class="n">body</span> <span class="ow">is</span> <span class="kc">None</span><span class="p">:</span>
+                <span class="k">continue</span>
             <span class="k">try</span><span class="p">:</span>
                 <span class="c1"># A copy of a note, as a folder store a sync service kept brings, is read too</span>
-                <span class="n">found</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">read_root</span><span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">body</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">))</span> <span class="k">if</span> <span class="n">body</span> <span class="ow">is</span> <span class="ow">not</span> <span class="kc">None</span> <span class="k">else</span> <span class="p">{},</span> <span class="n">name</span><span class="p">))</span>
+                <span class="n">found</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="n">read_root</span><span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">loads</span><span class="p">(</span><span class="n">body</span><span class="o">.</span><span class="n">decode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">)),</span> <span class="n">name</span><span class="p">))</span>
             <span class="k">except</span> <span class="p">(</span><span class="ne">ValueError</span><span class="p">,</span> <span class="ne">KeyError</span><span class="p">,</span> <span class="ne">TypeError</span><span class="p">)</span> <span class="k">as</span> <span class="n">error</span><span class="p">:</span>
                 <span class="n">detail</span> <span class="o">=</span> <span class="s2">"the file is empty"</span> <span class="k">if</span> <span class="n">body</span> <span class="o">==</span> <span class="sa">b</span><span class="s2">""</span> <span class="k">else</span> <span class="nb">str</span><span class="p">(</span><span class="n">error</span><span class="p">)</span>
                 <span class="k">raise</span> <span class="n">StoreError</span><span class="p">(</span>
-                    <span class="sa">f</span><span class="s2">"Cannot read </span><span class="si">{</span><span class="bp">self</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">entry</span><span class="p">[</span><span class="s1">'Key'</span><span class="p">]</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">detail</span><span class="si">}</span><span class="s2">.</span><span class="si">{</span><span class="n">_unreadable_note_remedy</span><span class="p">(</span><span class="n">name</span><span class="p">,</span><span class="w"> </span><span class="n">error</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
+                    <span class="sa">f</span><span class="s2">"Cannot read </span><span class="si">{</span><span class="bp">self</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">_name</span><span class="p">(</span><span class="n">entry</span><span class="p">[</span><span class="s1">'Key'</span><span class="p">])</span><span class="si">}</span><span class="s2">: </span><span class="si">{</span><span class="n">detail</span><span class="si">}</span><span class="s2">.</span><span class="si">{</span><span class="n">_unreadable_note_remedy</span><span class="p">(</span><span class="n">name</span><span class="p">,</span><span class="w"> </span><span class="n">error</span><span class="p">)</span><span class="si">}</span><span class="s2">"</span>
                 <span class="p">)</span> <span class="kn">from</span><span class="w"> </span><span class="kc">None</span>
         <span class="k">return</span> <span class="nb">sorted</span><span class="p">(</span><span class="n">found</span><span class="p">,</span> <span class="n">key</span><span class="o">=</span><span class="k">lambda</span> <span class="n">root</span><span class="p">:</span> <span class="p">(</span><span class="nb">str</span><span class="p">(</span><span class="n">root</span><span class="o">.</span><span class="n">lockfile</span><span class="p">),</span> <span class="n">root</span><span class="o">.</span><span class="n">machine</span><span class="p">,</span> <span class="n">root</span><span class="o">.</span><span class="n">note</span><span class="p">))</span></div>
 </div>
@@ -2692,6 +2684,7 @@
                 <span class="bp">self</span><span class="o">.</span><span class="n">_took</span><span class="o">.</span><span class="n">append</span><span class="p">((</span><span class="n">entry</span><span class="p">,</span> <span class="n">source</span><span class="p">))</span>
                 <span class="k">return</span> <span class="n">entry</span>
             <span class="n">content_hash</span> <span class="o">=</span> <span class="n">written</span>  <span class="c1"># the bytes changed since they were hashed: new, in this snapshot's folder</span>
+            <span class="k">break</span>
         <span class="n">target</span> <span class="o">=</span> <span class="sa">f</span><span class="s2">"</span><span class="si">{</span><span class="n">PIPELINES_DIR</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">folder</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="bp">self</span><span class="o">.</span><span class="n">_claim</span><span class="p">()</span><span class="si">}</span><span class="s2">/</span><span class="si">{</span><span class="n">path</span><span class="si">}</span><span class="s2">"</span>
         <span class="n">written</span><span class="p">,</span> <span class="n">kind</span><span class="p">,</span> <span class="n">size</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">_write_file</span><span class="p">(</span><span class="n">source</span><span class="p">,</span> <span class="n">target</span><span class="p">,</span> <span class="n">links</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_uploaded</span><span class="o">.</span><span class="n">append</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">store</span><span class="o">.</span><span class="n">_key</span><span class="p">(</span><span class="n">target</span><span class="p">))</span>
@@ -2867,7 +2860,10 @@
         <span class="n">seen</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">store</span><span class="o">.</span><span class="n">_seen</span><span class="p">(</span><span class="bp">self</span><span class="o">.</span><span class="n">folder</span><span class="p">,</span> <span class="n">fresh</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_confirm</span><span class="p">(</span><span class="n">seen</span><span class="p">)</span>
         <span class="bp">self</span><span class="o">.</span><span class="n">_refill</span><span class="p">(</span><span class="n">seen</span><span class="p">)</span>
-        <span class="n">body</span> <span class="o">=</span> <span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">document</span><span class="p">,</span> <span class="n">indent</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">ensure_ascii</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span> <span class="o">+</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">)</span>
+        <span class="k">try</span><span class="p">:</span>
+            <span class="n">body</span> <span class="o">=</span> <span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">document</span><span class="p">,</span> <span class="n">indent</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">ensure_ascii</span><span class="o">=</span><span class="kc">False</span><span class="p">)</span> <span class="o">+</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">)</span>
+        <span class="k">except</span> <span class="ne">UnicodeEncodeError</span><span class="p">:</span>
+            <span class="n">body</span> <span class="o">=</span> <span class="p">(</span><span class="n">json</span><span class="o">.</span><span class="n">dumps</span><span class="p">(</span><span class="n">document</span><span class="p">,</span> <span class="n">indent</span><span class="o">=</span><span class="mi">2</span><span class="p">,</span> <span class="n">ensure_ascii</span><span class="o">=</span><span class="kc">True</span><span class="p">)</span> <span class="o">+</span> <span class="s2">"</span><span class="se">\n</span><span class="s2">"</span><span class="p">)</span><span class="o">.</span><span class="n">encode</span><span class="p">(</span><span class="s2">"utf-8"</span><span class="p">)</span>
         <span class="n">key</span> <span class="o">=</span> <span class="bp">self</span><span class="o">.</span><span class="n">store</span><span class="o">.</span><span class="n">_key</span><span class="p">(</span><span class="n">PIPELINES_DIR</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">folder</span><span class="p">,</span> <span class="bp">self</span><span class="o">.</span><span class="n">name</span><span class="p">,</span> <span class="n">_RECORD</span><span class="p">)</span>
         <span class="k">if</span> <span class="ow">not</span> <span class="bp">self</span><span class="o">.</span><span class="n">store</span><span class="o">.</span><span class="n">_put_new</span><span class="p">(</span><span class="n">key</span><span class="p">,</span> <span class="n">body</span><span class="p">):</span>
             <span class="k">raise</span> <span class="n">StoreError</span><span class="p">(</span>

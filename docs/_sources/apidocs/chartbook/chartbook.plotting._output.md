@@ -49,7 +49,7 @@ orphan: true
 ```
 ````
 
-````{py:function} save_chart_from_result(result: chartbook.plotting._types.ChartResult, output_dir: str | pathlib.Path | None = None, interactive: bool = True) -> None
+````{py:function} save_chart_from_result(result: chartbook.plotting._types.ChartResult, output_dir: str | pathlib.Path | None = None, interactive: bool | None = None) -> None
 :canonical: chartbook.plotting._output.save_chart_from_result
 
 ```{autodoc2-docstring} chartbook.plotting._output.save_chart_from_result

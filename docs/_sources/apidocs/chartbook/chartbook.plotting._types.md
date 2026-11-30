@@ -317,6 +317,14 @@ orphan: true
 
 ````
 
+````{py:method} close() -> None
+:canonical: chartbook.plotting._types.ChartResult.close
+
+```{autodoc2-docstring} chartbook.plotting._types.ChartResult.close
+```
+
+````
+
 ````{py:attribute} figure
 :canonical: chartbook.plotting._types.ChartResult.figure
 :type: plotly.graph_objects.Figure
@@ -421,7 +429,7 @@ orphan: true
 
 ````
 
-````{py:method} save(chart_id: str, output_dir: str | pathlib.Path | None = None, interactive: bool = True) -> chartbook.plotting._types.ChartResult
+````{py:method} save(chart_id: str, output_dir: str | pathlib.Path | None = None, interactive: bool | None = None) -> chartbook.plotting._types.ChartResult
 :canonical: chartbook.plotting._types.ChartResult.save
 
 ```{autodoc2-docstring} chartbook.plotting._types.ChartResult.save

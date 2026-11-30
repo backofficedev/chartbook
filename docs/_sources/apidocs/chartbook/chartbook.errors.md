@@ -71,22 +71,6 @@ Bases: {py:obj}`LookupError`
 
 ````
 
-````{py:exception} CatalogNotConfiguredError(settings_path: pathlib.Path)
-:canonical: chartbook.errors.CatalogNotConfiguredError
-
-Bases: {py:obj}`Exception`
-
-```{autodoc2-docstring} chartbook.errors.CatalogNotConfiguredError
-```
-
-```{rubric} Initialization
-```
-
-```{autodoc2-docstring} chartbook.errors.CatalogNotConfiguredError.__init__
-```
-
-````
-
 `````{py:class} ChartBookError
 :canonical: chartbook.errors.ChartBookError
 

@@ -1,0 +1,181 @@
+# {py:mod}`chartbook.recent`
+
+```{py:module} chartbook.recent
+```
+
+```{autodoc2-docstring} chartbook.recent
+:allowtitles:
+```
+
+## Module Contents
+
+### Functions
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`git_log <chartbook.recent.git_log>`
+  - ```{autodoc2-docstring} chartbook.recent.git_log
+    :summary:
+    ```
+* - {py:obj}`local_folders <chartbook.recent.local_folders>`
+  - ```{autodoc2-docstring} chartbook.recent.local_folders
+    :summary:
+    ```
+* - {py:obj}`recent_work <chartbook.recent.recent_work>`
+  - ```{autodoc2-docstring} chartbook.recent.recent_work
+    :summary:
+    ```
+* - {py:obj}`same_repository <chartbook.recent.same_repository>`
+  - ```{autodoc2-docstring} chartbook.recent.same_repository
+    :summary:
+    ```
+* - {py:obj}`settings <chartbook.recent.settings>`
+  - ```{autodoc2-docstring} chartbook.recent.settings
+    :summary:
+    ```
+````
+
+### Data
+
+````{list-table}
+:class: autosummary longtable
+:align: left
+
+* - {py:obj}`DEFAULT_COUNT <chartbook.recent.DEFAULT_COUNT>`
+  - ```{autodoc2-docstring} chartbook.recent.DEFAULT_COUNT
+    :summary:
+    ```
+* - {py:obj}`DEFAULT_DAYS <chartbook.recent.DEFAULT_DAYS>`
+  - ```{autodoc2-docstring} chartbook.recent.DEFAULT_DAYS
+    :summary:
+    ```
+* - {py:obj}`DEFAULT_SOURCE <chartbook.recent.DEFAULT_SOURCE>`
+  - ```{autodoc2-docstring} chartbook.recent.DEFAULT_SOURCE
+    :summary:
+    ```
+* - {py:obj}`FETCH_TIMEOUT <chartbook.recent.FETCH_TIMEOUT>`
+  - ```{autodoc2-docstring} chartbook.recent.FETCH_TIMEOUT
+    :summary:
+    ```
+* - {py:obj}`LOOKBACK_DAYS <chartbook.recent.LOOKBACK_DAYS>`
+  - ```{autodoc2-docstring} chartbook.recent.LOOKBACK_DAYS
+    :summary:
+    ```
+* - {py:obj}`MOST_COMMITS <chartbook.recent.MOST_COMMITS>`
+  - ```{autodoc2-docstring} chartbook.recent.MOST_COMMITS
+    :summary:
+    ```
+* - {py:obj}`SOURCES <chartbook.recent.SOURCES>`
+  - ```{autodoc2-docstring} chartbook.recent.SOURCES
+    :summary:
+    ```
+````
+
+### API
+
+````{py:data} DEFAULT_COUNT
+:canonical: chartbook.recent.DEFAULT_COUNT
+:value: >
+   10
+
+```{autodoc2-docstring} chartbook.recent.DEFAULT_COUNT
+```
+
+````
+
+````{py:data} DEFAULT_DAYS
+:canonical: chartbook.recent.DEFAULT_DAYS
+:value: >
+   7
+
+```{autodoc2-docstring} chartbook.recent.DEFAULT_DAYS
+```
+
+````
+
+````{py:data} DEFAULT_SOURCE
+:canonical: chartbook.recent.DEFAULT_SOURCE
+:value: >
+   'local'
+
+```{autodoc2-docstring} chartbook.recent.DEFAULT_SOURCE
+```
+
+````
+
+````{py:data} FETCH_TIMEOUT
+:canonical: chartbook.recent.FETCH_TIMEOUT
+:value: >
+   120
+
+```{autodoc2-docstring} chartbook.recent.FETCH_TIMEOUT
+```
+
+````
+
+````{py:data} LOOKBACK_DAYS
+:canonical: chartbook.recent.LOOKBACK_DAYS
+:value: >
+   90
+
+```{autodoc2-docstring} chartbook.recent.LOOKBACK_DAYS
+```
+
+````
+
+````{py:data} MOST_COMMITS
+:canonical: chartbook.recent.MOST_COMMITS
+:value: >
+   200
+
+```{autodoc2-docstring} chartbook.recent.MOST_COMMITS
+```
+
+````
+
+````{py:data} SOURCES
+:canonical: chartbook.recent.SOURCES
+:value: >
+   ('local', 'remote', 'snapshots')
+
+```{autodoc2-docstring} chartbook.recent.SOURCES
+```
+
+````
+
+````{py:function} git_log(where: list[str], subdirectory: str = '') -> typing.Optional[list[dict]]
+:canonical: chartbook.recent.git_log
+
+```{autodoc2-docstring} chartbook.recent.git_log
+```
+````
+
+````{py:function} local_folders() -> list[tuple]
+:canonical: chartbook.recent.local_folders
+
+```{autodoc2-docstring} chartbook.recent.local_folders
+```
+````
+
+````{py:function} recent_work(records: list[dict], store, source: str = DEFAULT_SOURCE, git_cache=None, now=None) -> dict
+:canonical: chartbook.recent.recent_work
+
+```{autodoc2-docstring} chartbook.recent.recent_work
+```
+````
+
+````{py:function} same_repository(checkout, taken) -> bool
+:canonical: chartbook.recent.same_repository
+
+```{autodoc2-docstring} chartbook.recent.same_repository
+```
+````
+
+````{py:function} settings() -> dict
+:canonical: chartbook.recent.settings
+
+```{autodoc2-docstring} chartbook.recent.settings
+```
+````

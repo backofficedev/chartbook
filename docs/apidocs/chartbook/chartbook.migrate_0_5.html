@@ -1,0 +1,1621 @@
+
+<!doctype html>
+<html
+  lang="en"
+  data-content_root="../../"
+  class="scroll-smooth [--header-height:calc(var(--spacing)*18)] [--header-padding:calc(var(--spacing)*12)]"
+  id="top"
+  
+>
+  <head>
+    <title>chartbook.migrate_0_5 &mdash; ChartBook Documentation</title>
+
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<meta
+  name="generator"
+  content="Sphinx 9.2.0, Clarity Theme for Sphinx 2.1.0 (https://readcraft.io/sphinx-clarity-theme/)"
+/>
+
+
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+
+
+
+<script src="../../_static/scripts/dark-mode.js"></script>
+    <link rel="stylesheet" type="text/css" href="../../_static/pygments.css?v=75810a84" />
+    <link id="pygments_dark_css" media="(prefers-color-scheme: dark)" rel="stylesheet" type="text/css" href="../../_static/pygments_dark.css?v=a5519fdd" />
+    <link rel="stylesheet" type="text/css" href="../../_static/styles/output.css?v=f62a8d1b" />
+    <link rel="stylesheet" type="text/css" href="../../_static/mystnb.11b39860a7a0cbfd473a3ad8a317855267ff0bd372690045ca344a6b62be495e.css?v=8cd3d715" />
+    <link rel="stylesheet" type="text/css" href="../../_static/copybutton.css?v=76b2166b" />
+    <link rel="stylesheet" type="text/css" href="../../_static/sphinx-design.min.css?v=95c83b7e" />
+    <link rel="stylesheet" type="text/css" href="../../_static/custom.css?v=1f5d58e1" />
+
+
+  <link rel="icon" href="../../_static/logo.png" />
+
+    
+
+    
+<meta property="og:type" content="website">
+<meta property="og:title" content="chartbook.migrate_0_5 · ChartBook">
+<meta property="og:description" content="Composable data pipelines for humans and agents. Give your coding agents a living catalog of every dataset, chart, and model—snapshot pipelines like packages and verify every number.">
+<meta property="og:image" content="https://backofficedev.github.io/chartbook/_static/social-card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="description" content="Composable data pipelines for humans and agents. Give your coding agents a living catalog of every dataset, chart, and model—snapshot pipelines like packages and verify every number.">
+  </head>
+
+  <body >
+    
+  <!-- ============================================================== -->
+  <!-- Primary drawer before markup -->
+  <!-- ============================================================== -->
+  <div class="drawer">
+    <input id="primary-drawer" type="checkbox" class="drawer-toggle" />
+    <div class="drawer-content">
+      <!-- ========================================================== -->
+      <!-- Secondary drawer before markup -->
+      <!-- ========================================================== -->
+      <div class="drawer drawer-end">
+        <input id="secondary-drawer" type="checkbox" class="drawer-toggle" />
+        <div class="drawer-content">
+          <!-- ====================================================== -->
+          <!-- Page content -->
+          <!-- ====================================================== -->
+          <div class="bg-base-100 divide-base-200 divide-y">
+            
+<!-- Header -->
+<header id="main-header" class="bg-base-100 sticky top-0 z-50">
+  <!-- Announcement banner -->
+
+<!-- .Announcement banner -->
+
+  <div
+    class="container mx-auto flex h-[var(--header-height)] items-center px-4 md:px-0"
+  >
+    <!-- Left side -->
+    <div class="min-w-0 flex-1">
+      <div class="flex items-center gap-1 overflow-hidden md:gap-4">
+        <div class="min-w-0">
+<a
+  href="../../index.html"
+  class="header-branding flex items-center gap-4"
+>
+  
+  
+    
+    
+    
+    <img
+      src="../../_static/logo-light.png"
+      class="header-branding__logo h-8 dark:hidden"
+      alt="Logo of chartbook"
+    />
+    <img
+      src="../../_static/logo-dark.png"
+      class="header-branding__logo h-8  hidden dark:block"
+      alt="Logo of chartbook"
+    />
+  
+
+  
+</a></div>
+        <div class="flex-shrink-0">
+          <!-- #Version select -->
+
+<!-- .#Version select -->
+        </div>
+      </div>
+    </div>
+
+    <!-- Right side -->
+    <div class="flex min-w-0 flex-1 items-center justify-end">
+      
+        <!-- #Header menu (desktop) -->
+        <div class="header-menu header-menu--desktop">
+          <div class="hidden lg:block">
+            
+            
+            <ul
+              class="menu menu-horizontal gap-2 text-[var(--btn-fg)] [&_li]:self-center [&_li>a]:px-2 [&_li>a]:py-3"
+            >
+              
+    <li>
+      
+      
+        <a
+          href="../../getting-started.html"
+          class="flex items-center gap-1 "
+          
+        >Quickstart
+        </a>
+      
+    </li>
+    <li>
+      
+      
+        <a
+          href="../../guide/agents.html"
+          class="flex items-center gap-1 "
+          
+        >AI Agents
+        </a>
+      
+    </li>
+    <li>
+      
+      
+        <a
+          href="../../reference/cli.html"
+          class="flex items-center gap-1 "
+          
+        >CLI
+        </a>
+      
+    </li>
+    <li>
+      
+      <div class="tooltip tooltip-bottom" data-tip="View ChartBook on GitHub">
+      
+      
+        <a
+          href="https://github.com/backofficedev/chartbook"
+          class="flex items-center gap-1 btn btn-primary"
+          role="button"
+        >GitHub
+        </a>
+      </div>
+    </li>
+            </ul>
+          </div>
+        </div>
+      
+      <!-- .#Header menu (desktop) -->
+
+      <!-- #Search button -->
+      <div class="tooltip tooltip-bottom" data-tip="Search">
+        <button
+          class="btn btn-ghost btn-secondary"
+          onclick="searchModal.showModal()"
+        >
+          <span class="icon-[prime--search] text-2xl"></span>
+        </button>
+      </div>
+      <!-- .#Search button -->
+
+      
+<!-- #Language select -->
+
+<!-- .#Language select -->
+      
+<!-- #Mode select -->
+<div class="mode-select hidden md:block">
+  <div class="tooltip tooltip-bottom" data-tip="Light/dark mode">
+    <button class="btn btn-ghost btn-secondary">
+      <label class="swap swap-rotate">
+        <!-- this hidden checkbox controls the state -->
+        <input type="checkbox" onclick="toggleMode()" />
+        <!-- light mode icon -->
+        <span class="icon-[prime--sun] swap-on text-2xl"></span>
+        <!-- dark mode icon -->
+        <span class="icon-[prime--moon] swap-off text-2xl"></span>
+      </label>
+    </button>
+  </div>
+</div>
+<!-- .#Mode select -->
+
+      <!-- #Header menu (mobile) -->
+      
+        <div class="header-menu header-menu--mobile">
+          <details class="dropdown dropdown-left lg:hidden">
+            <summary class="btn btn-secondary aspect-square" aria-label="Menu">
+              <span class="icon-[prime--bars]"></span>
+              <span class="sr-only">Menu</span>
+            </summary>
+            <!-- `[&_li>a.btn]:justify-start` - If a content of <li> is the button, it should be aligned to the start (left) -->
+            <ul
+              class="menu dropdown-content bg-base-100 rounded-box dark:border-base-200 z-1 w-52 p-2 shadow-sm dark:border [&_li>a.btn]:justify-start"
+            >
+              
+    <li>
+      
+      
+        <a
+          href="../../getting-started.html"
+          class="flex items-center gap-1 "
+          
+        >Quickstart
+        </a>
+      
+    </li>
+    <li>
+      
+      
+        <a
+          href="../../guide/agents.html"
+          class="flex items-center gap-1 "
+          
+        >AI Agents
+        </a>
+      
+    </li>
+    <li>
+      
+      
+        <a
+          href="../../reference/cli.html"
+          class="flex items-center gap-1 "
+          
+        >CLI
+        </a>
+      
+    </li>
+    <li>
+      
+      <div class="tooltip tooltip-bottom" data-tip="View ChartBook on GitHub">
+      
+      
+        <a
+          href="https://github.com/backofficedev/chartbook"
+          class="flex items-center gap-1 btn btn-primary"
+          role="button"
+        >GitHub
+        </a>
+      </div>
+    </li>
+            </ul>
+          </details>
+        </div>
+      
+      <!-- .#Header menu (mobile) -->
+    </div>
+  </div>
+</header>
+            
+<!-- #Sidebar toggles (mobile) -->
+<nav class="p-4 lg:hidden">
+  <div class="container mx-auto flex items-center justify-between text-sm">
+    <!-- Left side -->
+    <div>
+      
+        <button
+          class="btn btn-secondary btn-sm text-secondary-content/80 font-normal"
+        >
+          <label
+            for="primary-drawer"
+            class="flex cursor-pointer items-center gap-1"
+          >
+            <span class="icon-[prime--align-left] text-xl"></span>
+            Table of Contents
+          </label>
+        </button>
+      
+    </div>
+    <!-- .Left side -->
+    <!-- Right side -->
+    <div>
+      
+        <button
+          class="btn btn-secondary btn-sm text-secondary-content/80 font-normal"
+        >
+          <label
+            for="secondary-drawer"
+            class="flex cursor-pointer items-center gap-1"
+          >
+            This page
+            <span class="icon-[prime--align-right] text-xl"></span>
+          </label>
+        </button>
+      
+    </div>
+    <!-- .Right side -->
+  </div>
+</nav>
+<!-- .#Sidebar toggles (mobile) -->
+
+            <main class="p-4 lg:pt-[var(--header-padding)]">
+              <div class="container mx-auto lg:flex lg:items-start">
+                <article class="lg:order-2 lg:w-8/12 lg:flex-none lg:px-12">
+                  
+<!-- #Breadcrumb -->
+<nav class="flex flex-wrap items-center gap-1 text-sm">
+  
+  <a
+    href="../../index.html"
+    class="text-secondary-content/80 hover:text-accent-content hover:underline"
+  >
+    ChartBook Documentation
+  </a>
+
+  
+    <span
+      class="icon-[prime--arrow-right] text-secondary-content/50"
+    ></span>
+    <a
+      class="text-secondary-content/80 hover:text-accent-content hover:underline"
+      href="../../reference/api.html"
+      >API Reference</a
+    >
+
+  
+  <span
+    class="icon-[prime--arrow-right] text-secondary-content/50"
+  ></span>
+  <span class="text-secondary-content/80"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.migrate_0_5</span></code></span>
+</nav>
+<!-- .#Breadcrumb -->
+
+                  
+                  <main role="main">
+  <section class="tex2jax_ignore mathjax_ignore" id="module-chartbook.migrate_0_5">
+<span id="chartbook-migrate-0-5"></span><h1><a class="reference internal" href="#module-chartbook.migrate_0_5" title="chartbook.migrate_0_5"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.migrate_0_5</span></code></a><a class="headerlink" href="#module-chartbook.migrate_0_5" title="Link to this heading">¶</a></h1>
+<p>Move a folder store that ChartBook 0.5 laid out to this version’s layout (<code class="docutils literal notranslate"><span class="pre">chartbook/store/v3</span></code>).</p>
+<p><code class="docutils literal notranslate"><span class="pre">docs_src/design/snapshots-and-increments.md</span></code>, “Moving a store to this
+layout”. The move does four things. It removes nothing but its own journal
+and its own temporary files, and it never renames a file onto one that is
+there:</p>
+<ol class="arabic simple">
+<li><p>It renames the files that records name to where this layout keeps them,
+and makes the copies the result needs (a file two folders must each
+hold: few where a pipeline’s snapshots share their files with the
+newest, and many where older ones share files with each other that it
+does not have), each hashed as it is written. Per pipeline: the newest
+snapshot its owner made becomes complete under <code class="docutils literal notranslate"><span class="pre">snapshots/</span></code>; every
+other one its owner made becomes an increment on it under
+<code class="docutils literal notranslate"><span class="pre">increments/</span></code>, keeping in its own folder only the files that one does
+not have at their size; and every snapshot a pin made becomes complete.
+The one the others build on does not change once a move has begun.</p></li>
+<li><p>It writes the new records (rewritten only in <code class="docutils literal notranslate"><span class="pre">stored</span></code>), each
+increment’s line for a person, and the READMEs, in the new trees.</p></li>
+<li><p>It moves the top’s own folders (<code class="docutils literal notranslate"><span class="pre">roots/</span></code>, <code class="docutils literal notranslate"><span class="pre">origins/</span></code>, <code class="docutils literal notranslate"><span class="pre">tmp/</span></code>,
+<code class="docutils literal notranslate"><span class="pre">pipelines/+unowned/</span></code>) under <code class="docutils literal notranslate"><span class="pre">_chartbook/</span></code>. Where the store has one
+already it merges: what is there stays and the late one goes aside,
+but of two notes of one lockfile the store keeps the later, and the
+other goes aside first.</p></li>
+<li><p>Last, it moves what is left of <code class="docutils literal notranslate"><span class="pre">pipelines/</span></code> aside in one rename, to
+<code class="docutils literal notranslate"><span class="pre">_chartbook/left-by-0.5/pipelines</span></code>: the old records, the notes, every
+file no record names, a second copy of a file whose bytes were moved in
+from another place a record names, a sync’s second copy of a snapshot’s
+folder or of a pipeline’s (<code class="docutils literal notranslate"><span class="pre">&lt;name&gt;</span> <span class="pre">2</span></code>), and anything that arrived
+meanwhile. Then <code class="docutils literal notranslate"><span class="pre">store.json</span></code> says the new layout, and then the journal
+goes. A run cut short between that rename and <code class="docutils literal notranslate"><span class="pre">store.json</span></code> has moved
+all it was to move, and is planned as a moved store (:func:<code class="docutils literal notranslate"><span class="pre">is_moved</span></code>).</p></li>
+</ol>
+<p>Three rules hold it together.</p>
+<ul class="simple">
+<li><p>Nothing that was true before a move stops it half way: :func:<code class="docutils literal notranslate"><span class="pre">check</span></code>
+finds it before the first step, and says it with what to do. A file a
+record names that is not there is no such thing. It was missing before,
+it is counted and named, and its record goes on naming it. A folder
+that holds files and has no record is no such thing either (a real
+store had one that a later record kept its files in): it is taken as
+one that <code class="docutils literal notranslate"><span class="pre">store</span> <span class="pre">gc</span></code> cleared, and is counted and named.</p></li>
+<li><p>The folders are the truth. Every plan is made from the store as it is. The
+old records stay under <code class="docutils literal notranslate"><span class="pre">pipelines/</span></code> until the last step, so a plan made
+at any moment of a move sees all of them, and a rename whose file is
+already where it goes is done. The journal only says that a move is under
+way and whose it is.</p></li>
+<li><p>The command can always be run again. On a store that is moved already and
+has what 0.5 keeps at its top again (a machine that had not been brought
+the move wrote there), it merges the notes and moves <code class="docutils literal notranslate"><span class="pre">pipelines/</span></code> aside,
+whole. Nothing under it is moved in, an object no pipeline owns neither:
+the last lines name each snapshot there, to be made again with this
+ChartBook. A record that goes aside is named so only where the store
+has no snapshot of its pipeline, its commit and its time: one that is a
+second record of a snapshot that was moved in (a sync’s copy of a
+folder, <code class="docutils literal notranslate"><span class="pre">&lt;name&gt;</span> <span class="pre">2</span></code>) is said as that, and nothing is to be made again.</p></li>
+</ul>
+<p>What 0.5 could read, the moved store holds. ChartBook 0.5 found a file by
+its hash anywhere in its pipeline’s folder, so a store was whole to it
+where a record named a place that did not hold its file while another
+record’s place held the same bytes (a real store was so, 2026-11-20). A
+file that is not at its size where its record says, and not where it goes,
+is taken from such a place (:func:<code class="docutils literal notranslate"><span class="pre">_plan_pipeline</span></code>). That is a lookup
+every plan makes from the folders: it adds no kind of step, and nothing a
+later plan goes by (the journal carries the count of what it found, for
+the last lines to say with the dry run).</p>
+<p>Every rename goes through :mod:<code class="docutils literal notranslate"><span class="pre">chartbook.replacing</span></code>: on Windows a virus
+scanner, the indexer or a sync client holds a file or a folder for a
+moment, and a rename refused then is tried again for two seconds before it
+is said. A rename whose place must be free (a record’s file, a folder, a
+thing put aside, a copy or a record put in place) looks before every try,
+since what holds the file may write there meanwhile: what has come to be
+there stays (:func:<code class="docutils literal notranslate"><span class="pre">chartbook.replacing.replace_when_free</span></code>). Only the
+journal and <code class="docutils literal notranslate"><span class="pre">store.json</span></code>, which are the move’s own, are written over.</p>
+<p>A file the move writes (a copy, a record, a note, its journal,
+<code class="docutils literal notranslate"><span class="pre">store.json</span></code>) is written first in a folder of the move’s own,
+<code class="docutils literal notranslate"><span class="pre">_chartbook/moving/</span></code>, under a name made from a hash of where it goes,
+and one rename puts it in place. What is in that folder is the move’s to
+remove, whoever’s run wrote it: when its step is done or found done, and
+all of it when the move ends. Nothing anywhere else is ever taken for a
+temporary of the move’s, whatever its name.</p>
+<p>And the move takes a file only as the store’s reader would find it: by the
+name the disk has for it where a sync wrote the name in the other of
+Unicode’s forms (:func:<code class="docutils literal notranslate"><span class="pre">chartbook.store.on_disk</span></code>), only a plain file, and
+through no link at any depth (:func:<code class="docutils literal notranslate"><span class="pre">check</span></code> stops for one).</p>
+<p>It goes by sizes and reads nothing but what it copies. A file of its size
+where it goes is the file, as one that a move cut short put there is; so
+a copy is made from the old place where the whole file is there and stays
+(a file has taken the place it goes to), and from the new tree only where
+it is not. A file of the right size and other bytes in the new trees is
+not told from the file: a copy of it is hashed as it is written, and the
+last lines name it.</p>
+<section id="module-contents">
+<h2>Module Contents<a class="headerlink" href="#module-contents" title="Link to this heading">¶</a></h2>
+<section id="classes">
+<h3>Classes<a class="headerlink" href="#classes" title="Link to this heading">¶</a></h3>
+<table class="autosummary longtable docutils align-left">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.migrate_0_5.Plan" title="chartbook.migrate_0_5.Plan"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Plan</span></code></a></p></td>
+<td><p>What a move would do, or did, and its steps in order.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.migrate_0_5.Step" title="chartbook.migrate_0_5.Step"><code class="xref py py-obj docutils literal notranslate"><span class="pre">Step</span></code></a></p></td>
+<td><p>One thing a move does, which can be done again with nothing lost.</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="functions">
+<h3>Functions<a class="headerlink" href="#functions" title="Link to this heading">¶</a></h3>
+<table class="autosummary longtable docutils align-left">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.migrate_0_5.check" title="chartbook.migrate_0_5.check"><code class="xref py py-obj docutils literal notranslate"><span class="pre">check</span></code></a></p></td>
+<td><p>Stop before anything moves, saying what and what to do (:class:<code class="docutils literal notranslate"><span class="pre">MoveError</span></code>).</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.migrate_0_5.cut_short_said" title="chartbook.migrate_0_5.cut_short_said"><code class="xref py py-obj docutils literal notranslate"><span class="pre">cut_short_said</span></code></a></p></td>
+<td><p>What every other command says of a store whose move was cut short, or is running.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.migrate_0_5.is_moved" title="chartbook.migrate_0_5.is_moved"><code class="xref py py-obj docutils literal notranslate"><span class="pre">is_moved</span></code></a></p></td>
+<td><p>Whether a store is moved: its <code class="docutils literal notranslate"><span class="pre">store.json</span></code> says this layout, or its old folder has gone aside.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.migrate_0_5.journal_of" title="chartbook.migrate_0_5.journal_of"><code class="xref py py-obj docutils literal notranslate"><span class="pre">journal_of</span></code></a></p></td>
+<td><p>The first line of a move’s journal, which says which machine began it and when; None if there is none.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.migrate_0_5.marker_of" title="chartbook.migrate_0_5.marker_of"><code class="xref py py-obj docutils literal notranslate"><span class="pre">marker_of</span></code></a></p></td>
+<td><p>What a store’s <code class="docutils literal notranslate"><span class="pre">store.json</span></code> says its layout is; None where it is not there or does not say.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.migrate_0_5.new_there" title="chartbook.migrate_0_5.new_there"><code class="xref py py-obj docutils literal notranslate"><span class="pre">new_there</span></code></a></p></td>
+<td><p>Whether a store has anything of this layout’s two trees: a store of 0.5 that has is half moved.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.migrate_0_5.old_left" title="chartbook.migrate_0_5.old_left"><code class="xref py py-obj docutils literal notranslate"><span class="pre">old_left</span></code></a></p></td>
+<td><p>What ChartBook 0.5 kept at the top of a store that is there: <code class="docutils literal notranslate"><span class="pre">pipelines/</span></code>, <code class="docutils literal notranslate"><span class="pre">roots/</span></code>, <code class="docutils literal notranslate"><span class="pre">origins/</span></code>, <code class="docutils literal notranslate"><span class="pre">tmp/</span></code>.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.migrate_0_5.plan" title="chartbook.migrate_0_5.plan"><code class="xref py py-obj docutils literal notranslate"><span class="pre">plan</span></code></a></p></td>
+<td><p>Work out what is left to do in a store, from its folders as they are; nothing is moved.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.migrate_0_5.run" title="chartbook.migrate_0_5.run"><code class="xref py py-obj docutils literal notranslate"><span class="pre">run</span></code></a></p></td>
+<td><p>Move a store to this layout, go on with a move that was cut short, or put aside what a moved store has at its top again; what the whole move came to.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.migrate_0_5.temporaries_left" title="chartbook.migrate_0_5.temporaries_left"><code class="xref py py-obj docutils literal notranslate"><span class="pre">temporaries_left</span></code></a></p></td>
+<td><p>Whether the move’s own folder of temporaries (:data:<code class="docutils literal notranslate"><span class="pre">MOVING</span></code>) is there with something a move removes: a file in it, or the folder itself where it is empty.</p></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.migrate_0_5.to_move" title="chartbook.migrate_0_5.to_move"><code class="xref py py-obj docutils literal notranslate"><span class="pre">to_move</span></code></a></p></td>
+<td><p>Whether <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">migrate</span></code> has something to do in a folder store: one of 0.5, one whose move was cut short, or a moved one with what 0.5 keeps at its top, or with a move’s own folder of temporaries still in it.</p></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.migrate_0_5.under" title="chartbook.migrate_0_5.under"><code class="xref py py-obj docutils literal notranslate"><span class="pre">under</span></code></a></p></td>
+<td><p>The folders that files are under, for a line a person reads: each with how many of the files it holds, the largest first.</p></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="data">
+<h3>Data<a class="headerlink" href="#data" title="Link to this heading">¶</a></h3>
+<table class="autosummary longtable docutils align-left">
+<tbody>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.migrate_0_5.JOURNAL" title="chartbook.migrate_0_5.JOURNAL"><code class="xref py py-obj docutils literal notranslate"><span class="pre">JOURNAL</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.migrate_0_5.JOURNAL_SCHEMA" title="chartbook.migrate_0_5.JOURNAL_SCHEMA"><code class="xref py py-obj docutils literal notranslate"><span class="pre">JOURNAL_SCHEMA</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.migrate_0_5.LEFT_ASIDE" title="chartbook.migrate_0_5.LEFT_ASIDE"><code class="xref py py-obj docutils literal notranslate"><span class="pre">LEFT_ASIDE</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.migrate_0_5.MOVING" title="chartbook.migrate_0_5.MOVING"><code class="xref py py-obj docutils literal notranslate"><span class="pre">MOVING</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-odd"><td><p><a class="reference internal" href="#chartbook.migrate_0_5.OLD_MARK" title="chartbook.migrate_0_5.OLD_MARK"><code class="xref py py-obj docutils literal notranslate"><span class="pre">OLD_MARK</span></code></a></p></td>
+<td></td>
+</tr>
+<tr class="row-even"><td><p><a class="reference internal" href="#chartbook.migrate_0_5.OLD_TOP" title="chartbook.migrate_0_5.OLD_TOP"><code class="xref py py-obj docutils literal notranslate"><span class="pre">OLD_TOP</span></code></a></p></td>
+<td></td>
+</tr>
+</tbody>
+</table>
+</section>
+<section id="api">
+<h3>API<a class="headerlink" href="#api" title="Link to this heading">¶</a></h3>
+<dl class="py data">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.JOURNAL">
+<span class="sig-prename descclassname"><span class="pre">chartbook.migrate_0_5.</span></span><span class="sig-name descname"><span class="pre">JOURNAL</span></span><a class="headerlink" href="#chartbook.migrate_0_5.JOURNAL" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.JOURNAL_SCHEMA">
+<span class="sig-prename descclassname"><span class="pre">chartbook.migrate_0_5.</span></span><span class="sig-name descname"><span class="pre">JOURNAL_SCHEMA</span></span><a class="headerlink" href="#chartbook.migrate_0_5.JOURNAL_SCHEMA" title="Link to this definition">¶</a></dt>
+<dd><p>‘chartbook/store/move-to-v3’</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.LEFT_ASIDE">
+<span class="sig-prename descclassname"><span class="pre">chartbook.migrate_0_5.</span></span><span class="sig-name descname"><span class="pre">LEFT_ASIDE</span></span><a class="headerlink" href="#chartbook.migrate_0_5.LEFT_ASIDE" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.MOVING">
+<span class="sig-prename descclassname"><span class="pre">chartbook.migrate_0_5.</span></span><span class="sig-name descname"><span class="pre">MOVING</span></span><a class="headerlink" href="#chartbook.migrate_0_5.MOVING" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py exception">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.MoveError">
+<span class="property"><span class="k"><span class="pre">exception</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">chartbook.migrate_0_5.</span></span><span class="sig-name descname"><span class="pre">MoveError</span></span><a class="reference internal" href="../../_modules/chartbook/migrate_0_5.html#MoveError"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.migrate_0_5.MoveError" title="Link to this definition">¶</a></dt>
+<dd><p>Bases: <a class="reference internal" href="chartbook.store.html#chartbook.store.StoreError" title="chartbook.store.StoreError"><code class="xref py py-obj docutils literal notranslate"><span class="pre">chartbook.store.StoreError</span></code></a></p>
+<p>Raised when a store cannot be moved: it says what and what to do.</p>
+<p class="rubric">Initialization</p>
+<p>Initialize self.  See help(type(self)) for accurate signature.</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.OLD_MARK">
+<span class="sig-prename descclassname"><span class="pre">chartbook.migrate_0_5.</span></span><span class="sig-name descname"><span class="pre">OLD_MARK</span></span><a class="headerlink" href="#chartbook.migrate_0_5.OLD_MARK" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py data">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.OLD_TOP">
+<span class="sig-prename descclassname"><span class="pre">chartbook.migrate_0_5.</span></span><span class="sig-name descname"><span class="pre">OLD_TOP</span></span><a class="headerlink" href="#chartbook.migrate_0_5.OLD_TOP" title="Link to this definition">¶</a></dt>
+<dd><p>()</p>
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.Plan">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">chartbook.migrate_0_5.</span></span><span class="sig-name descname"><span class="pre">Plan</span></span><a class="reference internal" href="../../_modules/chartbook/migrate_0_5.html#Plan"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.migrate_0_5.Plan" title="Link to this definition">¶</a></dt>
+<dd><p>What a move would do, or did, and its steps in order.</p>
+<p>Attributes:
+pipelines, snapshots: How many pipelines and snapshots are moved.
+complete, by_pins, increments: How many snapshots become complete,
+how many of those a pin made, and how many become increments.
+renamed, renamed_bytes: The files that change folder by rename, those
+that a run cut short has renamed already among them. A file that
+is where it goes and at the old place too is none: it is not
+moved (<em>in_place</em>).
+copied, copied_bytes: The files copied, which are read.
+copied_into: The snapshots that are given the copies, each as
+<code class="docutils literal notranslate"><span class="pre">(pipeline's</span> <span class="pre">folder,</span> <span class="pre">snapshot's</span> <span class="pre">folder,</span> <span class="pre">how</span> <span class="pre">many</span> <span class="pre">files,</span> <span class="pre">their</span>&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160; <span class="pre">bytes)</span></code>, the largest first.
+store_bytes: What the store takes on its disk before the move, in
+bytes; asked only where something is copied, to say what it
+will take afterwards.
+store_after: What it will take once the copies are made (of a plan:
+<em>store_bytes</em> and the copies still to make), or takes now (of a
+move that is done: what its first plan said).
+aside: The files no record names, which go aside with the old folder.
+doubled: The files a record names that go aside with it too, their
+bytes being moved in from another place a record names: a
+second copy that an older snapshot had in its own folder, and
+half a file where the whole is elsewhere.
+missing_in: The snapshots that lack files, each as <code class="docutils literal notranslate"><span class="pre">(pipeline's</span>&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160; <span class="pre">folder,</span> <span class="pre">snapshot's</span> <span class="pre">folder,</span> <span class="pre">how</span> <span class="pre">many</span> <span class="pre">files</span> <span class="pre">are</span> <span class="pre">missing,</span> <span class="pre">of</span> <span class="pre">how</span>&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160; <span class="pre">many</span> <span class="pre">its</span> <span class="pre">record</span> <span class="pre">names)</span></code>, the one that lacks most first.
+missing: The files a record names that are not at their size where
+the moved record names them, each as <code class="docutils literal notranslate"><span class="pre">(pipeline's</span> <span class="pre">folder,</span>&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160; <span class="pre">snapshot's</span> <span class="pre">folder,</span> <span class="pre">path)</span></code>, sorted: no record of the pipeline
+says a place that holds them at their size. Two pipelines of
+one repository may have snapshots of one folder name, so a file
+is told by all three.
+elsewhere: How many files were not where their record says, and
+are read after the move from where another record of their
+pipeline had the same bytes; <em>elsewhere_under</em> is the folders
+they are under, each with how many (:func:<code class="docutils literal notranslate"><span class="pre">under</span></code>).
+no_record: The folders named as a snapshot’s that hold files and
+have no record, were not cleared, and are named for no
+snapshot the store has a record of: each as <code class="docutils literal notranslate"><span class="pre">(pipeline's</span>&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160; <span class="pre">folder,</span> <span class="pre">folder,</span> <span class="pre">how</span> <span class="pre">many</span> <span class="pre">files)</span></code>. One is taken as a cleared
+one is: the files in it that a record names move with that
+record, and the rest goes aside. Its record may yet come.
+second_folders: Such folders that are named for a snapshot whose
+record is in another folder (the folder 0.5 named a second
+later; a sync’s <code class="docutils literal notranslate"><span class="pre">&lt;name&gt;</span> <span class="pre">2</span></code>), each as <code class="docutils literal notranslate"><span class="pre">(pipeline's</span> <span class="pre">folder,</span>&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160; <span class="pre">folder,</span> <span class="pre">how</span> <span class="pre">many</span> <span class="pre">files,</span> <span class="pre">the</span> <span class="pre">folder</span> <span class="pre">its</span> <span class="pre">record</span> <span class="pre">is</span> <span class="pre">in)</span></code>. Taken
+the same way, with nothing to wait for.
+not_pipelines: The folders under <code class="docutils literal notranslate"><span class="pre">pipelines/</span></code> whose names are no
+pipeline’s folder name (a sync’s second copy of one, <code class="docutils literal notranslate"><span class="pre">acme+p</span>&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160; <span class="pre">2</span></code>): passed over, and aside with the old folder.
+set_aside: The snapshots whose records go aside without having been
+moved in, each as <code class="docutils literal notranslate"><span class="pre">(pipeline's</span> <span class="pre">folder,</span> <span class="pre">snapshot's</span> <span class="pre">folder)</span></code>:
+those the store has no snapshot of, to be made again.
+second: The records that go aside and are a second record of a
+snapshot that is moved in (its pipeline, its commit and its
+time), each as <code class="docutils literal notranslate"><span class="pre">(pipeline's</span> <span class="pre">folder,</span> <span class="pre">folder)</span></code>.
+late: The files of a snapshot that is moved which go aside with the
+old folder, by where they are once aside: one that arrived after
+its snapshot was moved, and one that found a file already where
+it goes (<em>in_place</em>).
+in_place: The renames not made, a file being where each goes
+already: <code class="docutils literal notranslate"><span class="pre">(where</span> <span class="pre">the</span> <span class="pre">file</span> <span class="pre">at</span> <span class="pre">the</span> <span class="pre">old</span> <span class="pre">place</span> <span class="pre">is</span> <span class="pre">once</span> <span class="pre">aside,</span> <span class="pre">the</span>&#160;&#160;&#160;&#160;&#160;&#160;&#160;&#160; <span class="pre">place,</span> <span class="pre">the</span> <span class="pre">size</span> <span class="pre">of</span> <span class="pre">the</span> <span class="pre">one,</span> <span class="pre">the</span> <span class="pre">size</span> <span class="pre">of</span> <span class="pre">the</span> <span class="pre">other)</span></code>.
+copied_as_is: The copies whose bytes are not what their record says.
+kept: Where the old folder is kept, once the move has put it aside.
+moved_in: Of a move that is done, how many snapshots the whole move
+moved in, by what its journal carried: more than none where a
+run that goes on after <code class="docutils literal notranslate"><span class="pre">store.json</span></code> was written finishes a
+first move.
+counted: Of a move that is done, whether its journal was there to
+say what the whole move came to. Where it is not (removed by
+hand once the old folder was aside), the counts above are not
+known, and are not to be said as 0.
+steps: The steps, in order.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.Plan.aside">
+<span class="sig-name descname"><span class="pre">aside</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span><a class="headerlink" href="#chartbook.migrate_0_5.Plan.aside" title="Link to this definition">¶</a></dt>
+<dd><p>0</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.Plan.by_pins">
+<span class="sig-name descname"><span class="pre">by_pins</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span><a class="headerlink" href="#chartbook.migrate_0_5.Plan.by_pins" title="Link to this definition">¶</a></dt>
+<dd><p>0</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.Plan.complete">
+<span class="sig-name descname"><span class="pre">complete</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span><a class="headerlink" href="#chartbook.migrate_0_5.Plan.complete" title="Link to this definition">¶</a></dt>
+<dd><p>0</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.Plan.copied">
+<span class="sig-name descname"><span class="pre">copied</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span><a class="headerlink" href="#chartbook.migrate_0_5.Plan.copied" title="Link to this definition">¶</a></dt>
+<dd><p>0</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.Plan.copied_as_is">
+<span class="sig-name descname"><span class="pre">copied_as_is</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a></span><a class="headerlink" href="#chartbook.migrate_0_5.Plan.copied_as_is" title="Link to this definition">¶</a></dt>
+<dd><p>‘field(…)’</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.Plan.copied_bytes">
+<span class="sig-name descname"><span class="pre">copied_bytes</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span><a class="headerlink" href="#chartbook.migrate_0_5.Plan.copied_bytes" title="Link to this definition">¶</a></dt>
+<dd><p>0</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.Plan.copied_into">
+<span class="sig-name descname"><span class="pre">copied_into</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a></span><a class="headerlink" href="#chartbook.migrate_0_5.Plan.copied_into" title="Link to this definition">¶</a></dt>
+<dd><p>‘field(…)’</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.Plan.counted">
+<span class="sig-name descname"><span class="pre">counted</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span><a class="headerlink" href="#chartbook.migrate_0_5.Plan.counted" title="Link to this definition">¶</a></dt>
+<dd><p>True</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.Plan.doubled">
+<span class="sig-name descname"><span class="pre">doubled</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span><a class="headerlink" href="#chartbook.migrate_0_5.Plan.doubled" title="Link to this definition">¶</a></dt>
+<dd><p>0</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.Plan.elsewhere">
+<span class="sig-name descname"><span class="pre">elsewhere</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span><a class="headerlink" href="#chartbook.migrate_0_5.Plan.elsewhere" title="Link to this definition">¶</a></dt>
+<dd><p>0</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.Plan.elsewhere_under">
+<span class="sig-name descname"><span class="pre">elsewhere_under</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a></span><a class="headerlink" href="#chartbook.migrate_0_5.Plan.elsewhere_under" title="Link to this definition">¶</a></dt>
+<dd><p>‘field(…)’</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.Plan.in_place">
+<span class="sig-name descname"><span class="pre">in_place</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a></span><a class="headerlink" href="#chartbook.migrate_0_5.Plan.in_place" title="Link to this definition">¶</a></dt>
+<dd><p>‘field(…)’</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.Plan.increments">
+<span class="sig-name descname"><span class="pre">increments</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span><a class="headerlink" href="#chartbook.migrate_0_5.Plan.increments" title="Link to this definition">¶</a></dt>
+<dd><p>0</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.Plan.kept">
+<span class="sig-name descname"><span class="pre">kept</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">&lt;Multiline-String&gt;</span></span><a class="headerlink" href="#chartbook.migrate_0_5.Plan.kept" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.Plan.late">
+<span class="sig-name descname"><span class="pre">late</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a></span><a class="headerlink" href="#chartbook.migrate_0_5.Plan.late" title="Link to this definition">¶</a></dt>
+<dd><p>‘field(…)’</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.Plan.missing">
+<span class="sig-name descname"><span class="pre">missing</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a></span><a class="headerlink" href="#chartbook.migrate_0_5.Plan.missing" title="Link to this definition">¶</a></dt>
+<dd><p>‘field(…)’</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.Plan.missing_in">
+<span class="sig-name descname"><span class="pre">missing_in</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a></span><a class="headerlink" href="#chartbook.migrate_0_5.Plan.missing_in" title="Link to this definition">¶</a></dt>
+<dd><p>‘field(…)’</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.Plan.moved_in">
+<span class="sig-name descname"><span class="pre">moved_in</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span><a class="headerlink" href="#chartbook.migrate_0_5.Plan.moved_in" title="Link to this definition">¶</a></dt>
+<dd><p>0</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.Plan.no_record">
+<span class="sig-name descname"><span class="pre">no_record</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a></span><a class="headerlink" href="#chartbook.migrate_0_5.Plan.no_record" title="Link to this definition">¶</a></dt>
+<dd><p>‘field(…)’</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.Plan.not_pipelines">
+<span class="sig-name descname"><span class="pre">not_pipelines</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a></span><a class="headerlink" href="#chartbook.migrate_0_5.Plan.not_pipelines" title="Link to this definition">¶</a></dt>
+<dd><p>‘field(…)’</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.Plan.pipelines">
+<span class="sig-name descname"><span class="pre">pipelines</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span><a class="headerlink" href="#chartbook.migrate_0_5.Plan.pipelines" title="Link to this definition">¶</a></dt>
+<dd><p>0</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.Plan.renamed">
+<span class="sig-name descname"><span class="pre">renamed</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span><a class="headerlink" href="#chartbook.migrate_0_5.Plan.renamed" title="Link to this definition">¶</a></dt>
+<dd><p>0</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.Plan.renamed_bytes">
+<span class="sig-name descname"><span class="pre">renamed_bytes</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span><a class="headerlink" href="#chartbook.migrate_0_5.Plan.renamed_bytes" title="Link to this definition">¶</a></dt>
+<dd><p>0</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.Plan.second">
+<span class="sig-name descname"><span class="pre">second</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a></span><a class="headerlink" href="#chartbook.migrate_0_5.Plan.second" title="Link to this definition">¶</a></dt>
+<dd><p>‘field(…)’</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.Plan.second_folders">
+<span class="sig-name descname"><span class="pre">second_folders</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a></span><a class="headerlink" href="#chartbook.migrate_0_5.Plan.second_folders" title="Link to this definition">¶</a></dt>
+<dd><p>‘field(…)’</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.Plan.set_aside">
+<span class="sig-name descname"><span class="pre">set_aside</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a></span><a class="headerlink" href="#chartbook.migrate_0_5.Plan.set_aside" title="Link to this definition">¶</a></dt>
+<dd><p>‘field(…)’</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.Plan.snapshots">
+<span class="sig-name descname"><span class="pre">snapshots</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span><a class="headerlink" href="#chartbook.migrate_0_5.Plan.snapshots" title="Link to this definition">¶</a></dt>
+<dd><p>0</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.Plan.steps">
+<span class="sig-name descname"><span class="pre">steps</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a></span><a class="headerlink" href="#chartbook.migrate_0_5.Plan.steps" title="Link to this definition">¶</a></dt>
+<dd><p>‘field(…)’</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.Plan.store_after">
+<span class="sig-name descname"><span class="pre">store_after</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span><a class="headerlink" href="#chartbook.migrate_0_5.Plan.store_after" title="Link to this definition">¶</a></dt>
+<dd><p>0</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.Plan.store_bytes">
+<span class="sig-name descname"><span class="pre">store_bytes</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span><a class="headerlink" href="#chartbook.migrate_0_5.Plan.store_bytes" title="Link to this definition">¶</a></dt>
+<dd><p>0</p>
+</dd></dl>
+
+</dd></dl>
+
+<dl class="py class">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.Step">
+<span class="property"><span class="k"><span class="pre">class</span></span><span class="w"> </span></span><span class="sig-prename descclassname"><span class="pre">chartbook.migrate_0_5.</span></span><span class="sig-name descname"><span class="pre">Step</span></span><a class="reference internal" href="../../_modules/chartbook/migrate_0_5.html#Step"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.migrate_0_5.Step" title="Link to this definition">¶</a></dt>
+<dd><p>One thing a move does, which can be done again with nothing lost.</p>
+<p><code class="docutils literal notranslate"><span class="pre">rename</span></code> moves a file a record names, where no file is yet; <code class="docutils literal notranslate"><span class="pre">copy</span></code>
+writes a second copy of one; <code class="docutils literal notranslate"><span class="pre">write</span></code> writes a record or an increment’s
+line; <code class="docutils literal notranslate"><span class="pre">note</span></code> writes a README where there is none; <code class="docutils literal notranslate"><span class="pre">movedir</span></code> merges
+one of the top’s folders under <code class="docutils literal notranslate"><span class="pre">_chartbook/</span></code>; <code class="docutils literal notranslate"><span class="pre">aside</span></code> moves a file
+or a folder, whole, under <code class="docutils literal notranslate"><span class="pre">_chartbook/left-by-0.5/</span></code>.</p>
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.Step.content_hash">
+<span class="sig-name descname"><span class="pre">content_hash</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">&lt;Multiline-String&gt;</span></span><a class="headerlink" href="#chartbook.migrate_0_5.Step.content_hash" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.Step.op">
+<span class="sig-name descname"><span class="pre">op</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><a class="headerlink" href="#chartbook.migrate_0_5.Step.op" title="Link to this definition">¶</a></dt>
+<dd><p>None</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.Step.size">
+<span class="sig-name descname"><span class="pre">size</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a></span><a class="headerlink" href="#chartbook.migrate_0_5.Step.size" title="Link to this definition">¶</a></dt>
+<dd><p>0</p>
+</dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.Step.source">
+<span class="sig-name descname"><span class="pre">source</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">&lt;Multiline-String&gt;</span></span><a class="headerlink" href="#chartbook.migrate_0_5.Step.source" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.Step.target">
+<span class="sig-name descname"><span class="pre">target</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">&lt;Multiline-String&gt;</span></span><a class="headerlink" href="#chartbook.migrate_0_5.Step.target" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+<dl class="py attribute">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.Step.text">
+<span class="sig-name descname"><span class="pre">text</span></span><span class="property"><span class="p"><span class="pre">:</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><span class="property"><span class="w"> </span><span class="p"><span class="pre">=</span></span><span class="w"> </span><span class="pre">&lt;Multiline-String&gt;</span></span><a class="headerlink" href="#chartbook.migrate_0_5.Step.text" title="Link to this definition">¶</a></dt>
+<dd></dd></dl>
+
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.check">
+<span class="sig-prename descclassname"><span class="pre">chartbook.migrate_0_5.</span></span><span class="sig-name descname"><span class="pre">check</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">root</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">found</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference internal" href="#chartbook.migrate_0_5.Plan" title="chartbook.migrate_0_5.Plan"><span class="pre">chartbook.migrate_0_5.Plan</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/migrate_0_5.html#check"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.migrate_0_5.check" title="Link to this definition">¶</a></dt>
+<dd><p>Stop before anything moves, saying what and what to do (:class:<code class="docutils literal notranslate"><span class="pre">MoveError</span></code>).</p>
+<p>Whatever was true before a move and would stop it half way is found
+here: a link, a snapshot being made, a file where a folder is made, a
+folder that may not be written, a file that must be copied and may not
+be read, a locked file, a path too long, two names the disk does not
+tell apart, too little room. A file a record names that is missing, or
+of another size, is no such thing: it was so before, and is counted.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.cut_short_said">
+<span class="sig-prename descclassname"><span class="pre">chartbook.migrate_0_5.</span></span><span class="sig-name descname"><span class="pre">cut_short_said</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">root</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">command</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">MIGRATE_COMMAND</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/migrate_0_5.html#cut_short_said"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.migrate_0_5.cut_short_said" title="Link to this definition">¶</a></dt>
+<dd><p>What every other command says of a store whose move was cut short, or is running.</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>command</strong> – The command that moves this store, as for :func:<code class="docutils literal notranslate"><span class="pre">journal_of</span></code>.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.is_moved">
+<span class="sig-prename descclassname"><span class="pre">chartbook.migrate_0_5.</span></span><span class="sig-name descname"><span class="pre">is_moved</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">root</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/migrate_0_5.html#is_moved"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.migrate_0_5.is_moved" title="Link to this definition">¶</a></dt>
+<dd><p>Whether a store is moved: its <code class="docutils literal notranslate"><span class="pre">store.json</span></code> says this layout, or its old folder has gone aside.</p>
+<p>The old folder goes aside in the last step, and <code class="docutils literal notranslate"><span class="pre">store.json</span></code> is
+written after it. A run cut short between the two has moved all it
+was to move: what a sync then brings under <code class="docutils literal notranslate"><span class="pre">pipelines/</span></code> is taken as
+on any moved store (it goes aside, and is said), and not moved in as
+the first of a new move, with its files in the snapshots that took
+them. The folder aside is known for the old one by a folder in it: a
+desktop leaves its own files anywhere, and no folder.</p>
+<p>The folders do not say whose move put the old folder aside. Where no
+journal of this machine does, it may be what a sync has brought so far
+of a move another machine made and finished, and what is at the top is
+then this machine’s whole store: the plan is the same, and the command
+says to wait for the sync, and what a yes does, before it asks.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.journal_of">
+<span class="sig-prename descclassname"><span class="pre">chartbook.migrate_0_5.</span></span><span class="sig-name descname"><span class="pre">journal_of</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">root</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a></span></em>, <em class="sig-param"><span class="n"><span class="pre">command</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">MIGRATE_COMMAND</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/migrate_0_5.html#journal_of"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.migrate_0_5.journal_of" title="Link to this definition">¶</a></dt>
+<dd><p>The first line of a move’s journal, which says which machine began it and when; None if there is none.</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>command</strong> – The command that moves this store, as a message is to
+print it: with <code class="docutils literal notranslate"><span class="pre">--store</span> <span class="pre">NAME</span></code> for one of a catalog’s several
+stores (:func:<code class="docutils literal notranslate"><span class="pre">chartbook.store.migrate_command</span></code>).</p>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#chartbook.migrate_0_5.MoveError" title="chartbook.migrate_0_5.MoveError"><strong>MoveError</strong></a> – If it cannot be read, with the two ways out.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.marker_of">
+<span class="sig-prename descclassname"><span class="pre">chartbook.migrate_0_5.</span></span><span class="sig-name descname"><span class="pre">marker_of</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">root</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/migrate_0_5.html#marker_of"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.migrate_0_5.marker_of" title="Link to this definition">¶</a></dt>
+<dd><p>What a store’s <code class="docutils literal notranslate"><span class="pre">store.json</span></code> says its layout is; None where it is not there or does not say.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.new_there">
+<span class="sig-prename descclassname"><span class="pre">chartbook.migrate_0_5.</span></span><span class="sig-name descname"><span class="pre">new_there</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">root</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/migrate_0_5.html#new_there"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.migrate_0_5.new_there" title="Link to this definition">¶</a></dt>
+<dd><p>Whether a store has anything of this layout’s two trees: a store of 0.5 that has is half moved.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.old_left">
+<span class="sig-prename descclassname"><span class="pre">chartbook.migrate_0_5.</span></span><span class="sig-name descname"><span class="pre">old_left</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">root</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span></span></span><a class="reference internal" href="../../_modules/chartbook/migrate_0_5.html#old_left"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.migrate_0_5.old_left" title="Link to this definition">¶</a></dt>
+<dd><p>What ChartBook 0.5 kept at the top of a store that is there: <code class="docutils literal notranslate"><span class="pre">pipelines/</span></code>, <code class="docutils literal notranslate"><span class="pre">roots/</span></code>, <code class="docutils literal notranslate"><span class="pre">origins/</span></code>, <code class="docutils literal notranslate"><span class="pre">tmp/</span></code>.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.plan">
+<span class="sig-prename descclassname"><span class="pre">chartbook.migrate_0_5.</span></span><span class="sig-name descname"><span class="pre">plan</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">root</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#chartbook.migrate_0_5.Plan" title="chartbook.migrate_0_5.Plan"><span class="pre">chartbook.migrate_0_5.Plan</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/migrate_0_5.html#plan"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.migrate_0_5.plan" title="Link to this definition">¶</a></dt>
+<dd><p>Work out what is left to do in a store, from its folders as they are; nothing is moved.</p>
+<p>In a store whose <code class="docutils literal notranslate"><span class="pre">store.json</span></code> says the layout of 0.5 every record
+under <code class="docutils literal notranslate"><span class="pre">pipelines/</span></code> is moved by the same rules, whatever of it is
+moved already. In one that is moved (:func:<code class="docutils literal notranslate"><span class="pre">is_moved</span></code>: its
+<code class="docutils literal notranslate"><span class="pre">store.json</span></code> says this layout, or its old folder has gone aside),
+nothing under a <code class="docutils literal notranslate"><span class="pre">pipelines/</span></code> that is there again is moved in: it
+goes aside whole, and its snapshots are named.</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">Raises<span class="colon">:</span></dt>
+<dd class="field-odd"><p><a class="reference internal" href="#chartbook.migrate_0_5.MoveError" title="chartbook.migrate_0_5.MoveError"><strong>MoveError</strong></a> – For a record that cannot be followed.</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.run">
+<span class="sig-prename descclassname"><span class="pre">chartbook.migrate_0_5.</span></span><span class="sig-name descname"><span class="pre">run</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">root</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">echo</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Callable" title="(in Python v3.15)"><span class="pre">Callable</span></a><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">lambda</span> <span class="pre">line:</span> <span class="pre">...</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">after_step</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Callable" title="(in Python v3.15)"><span class="pre">Callable</span></a><span class="p"><span class="pre">[</span></span><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#int" title="(in Python v3.15)"><span class="pre">int</span></a><span class="p"><span class="pre">]</span></span><span class="p"><span class="pre">,</span></span><span class="w"> </span><a class="reference external" href="https://docs.python.org/3/builtins/constants.html#None" title="(in Python v3.15)"><span class="pre">None</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">lambda</span> <span class="pre">number:</span> <span class="pre">...</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">command</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#str" title="(in Python v3.15)"><span class="pre">str</span></a></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">MIGRATE_COMMAND</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference internal" href="#chartbook.migrate_0_5.Plan" title="chartbook.migrate_0_5.Plan"><span class="pre">chartbook.migrate_0_5.Plan</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/migrate_0_5.html#run"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.migrate_0_5.run" title="Link to this definition">¶</a></dt>
+<dd><p>Move a store to this layout, go on with a move that was cut short, or put aside what a moved store has at its top again; what the whole move came to.</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><ul class="simple">
+<li><p><strong>after_step</strong> – Called after each step with its number; for tests
+that stop a move part way.</p></li>
+<li><p><strong>command</strong> – The command that moves this store, as a message is to
+print it (:func:<code class="docutils literal notranslate"><span class="pre">journal_of</span></code>).</p></li>
+</ul>
+</dd>
+<dt class="field-even">Raises<span class="colon">:</span></dt>
+<dd class="field-even"><p><a class="reference internal" href="#chartbook.migrate_0_5.MoveError" title="chartbook.migrate_0_5.MoveError"><strong>MoveError</strong></a> – <p>Before anything moves, for what :func:<code class="docutils literal notranslate"><span class="pre">check</span></code> and</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">func<span class="colon">:</span></dt>
+<dd class="field-odd"><p><code class="docutils literal notranslate"><span class="pre">plan</span></code> stop at. Nothing has moved then.</p>
+</dd>
+</dl>
+</p>
+</dd>
+</dl>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.temporaries_left">
+<span class="sig-prename descclassname"><span class="pre">chartbook.migrate_0_5.</span></span><span class="sig-name descname"><span class="pre">temporaries_left</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">root</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/migrate_0_5.html#temporaries_left"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.migrate_0_5.temporaries_left" title="Link to this definition">¶</a></dt>
+<dd><p>Whether the move’s own folder of temporaries (:data:<code class="docutils literal notranslate"><span class="pre">MOVING</span></code>) is there with something a move removes: a file in it, or the folder itself where it is empty.</p>
+<p>A move that was killed once <code class="docutils literal notranslate"><span class="pre">store.json</span></code> said the new layout, and
+whose journal was then removed, left it: nothing else says so. A
+folder somebody made in it is no file the move wrote, and stays with
+the folder: one that holds nothing else is nothing to do.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.to_move">
+<span class="sig-prename descclassname"><span class="pre">chartbook.migrate_0_5.</span></span><span class="sig-name descname"><span class="pre">to_move</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">root</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/pathlib.html#pathlib.Path" title="(in Python v3.15)"><span class="pre">pathlib.Path</span></a></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/functions.html#bool" title="(in Python v3.15)"><span class="pre">bool</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/migrate_0_5.html#to_move"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.migrate_0_5.to_move" title="Link to this definition">¶</a></dt>
+<dd><p>Whether <code class="docutils literal notranslate"><span class="pre">chartbook</span> <span class="pre">store</span> <span class="pre">migrate</span></code> has something to do in a folder store: one of 0.5, one whose move was cut short, or a moved one with what 0.5 keeps at its top, or with a move’s own folder of temporaries still in it.</p>
+</dd></dl>
+
+<dl class="py function">
+<dt class="sig sig-object py" id="chartbook.migrate_0_5.under">
+<span class="sig-prename descclassname"><span class="pre">chartbook.migrate_0_5.</span></span><span class="sig-name descname"><span class="pre">under</span></span><span class="sig-paren">(</span><em class="sig-param"><span class="n"><span class="pre">paths</span></span></em>, <em class="sig-param"><span class="n"><span class="pre">so_far</span></span><span class="p"><span class="pre">:</span></span><span class="w"> </span><span class="n"><a class="reference external" href="https://docs.python.org/3/library/typing.html#typing.Optional" title="(in Python v3.15)"><span class="pre">Optional</span></a><span class="p"><span class="pre">[</span></span><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#dict" title="(in Python v3.15)"><span class="pre">dict</span></a><span class="p"><span class="pre">]</span></span></span><span class="w"> </span><span class="o"><span class="pre">=</span></span><span class="w"> </span><span class="default_value"><span class="pre">None</span></span></em><span class="sig-paren">)</span> <span class="sig-return"><span class="sig-return-icon">&#x2192;</span> <span class="sig-return-typehint"><a class="reference external" href="https://docs.python.org/3/builtins/stdtypes.html#list" title="(in Python v3.15)"><span class="pre">list</span></a></span></span><a class="reference internal" href="../../_modules/chartbook/migrate_0_5.html#under"><span class="viewcode-link"><span class="pre">[source]</span></span></a><a class="headerlink" href="#chartbook.migrate_0_5.under" title="Link to this definition">¶</a></dt>
+<dd><p>The folders that files are under, for a line a person reads: each with how many of the files it holds, the largest first.</p>
+<p>A folder is the first two parts of a file’s path in its snapshot
+(<code class="docutils literal notranslate"><span class="pre">_data/prices/</span></code>), which is where a pipeline keeps one dataset;
+a file one folder deep is under that folder (<code class="docutils literal notranslate"><span class="pre">_output/</span></code>), and a
+file at the top of a snapshot is counted under its own name. Names of
+files say little where there are thousands, and nothing where a
+file’s name is a hash: on a real store three of 58,325 missing files
+were named, each by 64 hex digits.</p>
+<dl class="myst field-list simple">
+<dt class="field-odd">Parameters<span class="colon">:</span></dt>
+<dd class="field-odd"><p><strong>so_far</strong> – Folders counted already, to add these to.</p>
+</dd>
+</dl>
+</dd></dl>
+
+</section>
+</section>
+</section>
+
+</main>
+
+                  
+<!-- #Article navigation -->
+<nav class="clear-both py-8">
+  <ul class="text-secondary-content flex justify-between gap-4">
+    <li class="flex flex-col gap-1">
+      
+        <span class="flex items-center text-xs font-light">
+          <span class="icon-[prime--angle-left]"></span>
+          Previous
+        </span>
+        <a
+          class="hover:text-accent-content pl-1 text-sm underline"
+          href="chartbook.migrate.html"
+          title="Previous article"
+          ><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.migrate</span></code></a
+        >
+      
+    </li>
+    <li class="flex flex-col gap-1 lg:items-end">
+      
+        <span class="flex items-center text-xs font-light">
+          Next
+          <span class="icon-[prime--angle-right]"></span>
+        </span>
+        <a
+          class="hover:text-accent-content pr-1 text-sm underline"
+          href="chartbook.sharing.html"
+          title="Next article"
+          ><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.sharing</span></code></a
+        >
+      
+    </li>
+  </ul>
+</nav>
+<!-- .#Article navigation -->
+                  
+<!-- #Article footer -->
+<footer
+  class="article-footer border-base-200 text-secondary-content/80 my-4 border-t pt-8 text-sm"
+>
+  <div class="flex flex-col justify-between gap-4 lg:flex-row">
+    <div class="article-footer__left">
+      
+      
+    </div>
+    <div class="article-footer__right flex items-center gap-2">
+      
+        
+  <a
+    href="../../_sources/apidocs/chartbook/chartbook.migrate_0_5.md.txt"
+    rel="nofollow"
+    class="show-page-source"
+    >Show page source</a
+  >
+        
+<a
+    href="https://github.com/backofficedev/chartbook/edit/main/docs_src/{path}"
+    rel="nofollow"
+    class="edit-page-source"
+    >Edit on GitHub</a
+  >
+
+      
+    </div>
+  </div>
+</footer>
+<!-- .#Article footer -->
+                </article>
+
+                <!-- #Primary drawer (desktop) -->
+                <nav
+                  class="lg:sticky lg:top-[calc(var(--header-height)+var(--announcement-height,0px)+var(--header-padding))] lg:h-[calc(100vh-var(--header-height)-var(--announcement-height,0px)-calc(var(--header-padding)*2))] lg:overflow-y-auto scrollbar-overlay hidden lg:order-1 lg:block lg:w-2/12 lg:flex-none"
+                >
+                  
+<div class="global-toc">
+  <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Core Use Cases</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Working with AI Agents</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Linking Pipelines Together</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Catalogs and Shared Stores</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/documenting-a-pipeline.html">Documenting a Pipeline</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Guides</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start from the Full Template</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-and-writing-data.html">Reading and Writing Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protecting Expensive Outputs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Plotting</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-a-warehouse.html">Reading From a Databricks Warehouse</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting-backends.html">Writing a Plotting Backend</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/gallery.html">ChartBook Plotting Gallery</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../../reference/api.html">API Reference</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="chartbook.data.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.data</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.formats.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.formats</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.backends.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.backends</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.backends.databricks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.backends.databricks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.assets.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.assets</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.models.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.models</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.files.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.files</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.plotting.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.plotting</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.claude_skill.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.claude_skill</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.config.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.config</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.identity.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.identity</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.incremental.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.incremental</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.index.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.index</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.indexdiff.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.indexdiff</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.provenance.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.provenance</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.writers.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.writers.sphinx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.sphinx</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.writers.mkdocs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.mkdocs</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.hashing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.hashing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.rowhash.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.rowhash</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.standins.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.standins</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.store.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.store</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.stores.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.stores</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.stores.s3.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.stores.s3</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.migrate.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.migrate</span></code></a></li>
+<li class="toctree-l2 current"><a class="current reference internal" href="#"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.migrate_0_5</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.sharing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.sharing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.snapshot.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.snapshot</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.versions.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.versions</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.lock.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.lock</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.lineage.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.lineage</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.missing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.missing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.gitcache.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.gitcache</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.replacing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.replacing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.errors.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.errors</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.manifest.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.manifest</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.refs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.refs</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.resolve.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.resolve</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.scaffold.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.scaffold</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.sitefiles.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.sitefiles</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.conf_validation.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.conf_validation</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.path_validation.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.path_validation</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.multi_store.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.multi_store</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.catalog_config.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.catalog_config</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.links.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.links</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.agents.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.agents</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.hubs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.hubs</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.transfer.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.transfer</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/vocabulary.html">Vocabulary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/how-the-build-works.html">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Project</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../examples.html">Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
+</ul>
+
+</div>
+                </nav>
+                <!-- .#Primary drawer (desktop) -->
+
+                <!-- #Secondary drawer (desktop) -->
+                <aside
+                  class="lg:sticky lg:top-[calc(var(--header-height)+var(--announcement-height,0px)+var(--header-padding))] lg:h-[calc(100vh-var(--header-height)-var(--announcement-height,0px)-calc(var(--header-padding)*2))] lg:overflow-y-auto scrollbar-overlay hidden lg:order-3 lg:block lg:w-2/12 lg:flex-none"
+                >
+                  
+
+  <div class="local-toc">
+    <p class="local-toc__caption mt-0 mb-4 font-semibold uppercase">
+      On this page
+    </p>
+    <ul>
+<li><a class="reference internal" href="#"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.migrate_0_5</span></code></a><ul>
+<li><a class="reference internal" href="#module-contents">Module Contents</a><ul>
+<li><a class="reference internal" href="#classes">Classes</a></li>
+<li><a class="reference internal" href="#functions">Functions</a></li>
+<li><a class="reference internal" href="#data">Data</a></li>
+<li><a class="reference internal" href="#api">API</a><ul>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.JOURNAL"><code class="docutils literal notranslate"><span class="pre">JOURNAL</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.JOURNAL_SCHEMA"><code class="docutils literal notranslate"><span class="pre">JOURNAL_SCHEMA</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.LEFT_ASIDE"><code class="docutils literal notranslate"><span class="pre">LEFT_ASIDE</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.MOVING"><code class="docutils literal notranslate"><span class="pre">MOVING</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.MoveError"><code class="docutils literal notranslate"><span class="pre">MoveError</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.OLD_MARK"><code class="docutils literal notranslate"><span class="pre">OLD_MARK</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.OLD_TOP"><code class="docutils literal notranslate"><span class="pre">OLD_TOP</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan"><code class="docutils literal notranslate"><span class="pre">Plan</span></code></a><ul>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.aside"><code class="docutils literal notranslate"><span class="pre">Plan.aside</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.by_pins"><code class="docutils literal notranslate"><span class="pre">Plan.by_pins</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.complete"><code class="docutils literal notranslate"><span class="pre">Plan.complete</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.copied"><code class="docutils literal notranslate"><span class="pre">Plan.copied</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.copied_as_is"><code class="docutils literal notranslate"><span class="pre">Plan.copied_as_is</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.copied_bytes"><code class="docutils literal notranslate"><span class="pre">Plan.copied_bytes</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.copied_into"><code class="docutils literal notranslate"><span class="pre">Plan.copied_into</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.counted"><code class="docutils literal notranslate"><span class="pre">Plan.counted</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.doubled"><code class="docutils literal notranslate"><span class="pre">Plan.doubled</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.elsewhere"><code class="docutils literal notranslate"><span class="pre">Plan.elsewhere</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.elsewhere_under"><code class="docutils literal notranslate"><span class="pre">Plan.elsewhere_under</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.in_place"><code class="docutils literal notranslate"><span class="pre">Plan.in_place</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.increments"><code class="docutils literal notranslate"><span class="pre">Plan.increments</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.kept"><code class="docutils literal notranslate"><span class="pre">Plan.kept</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.late"><code class="docutils literal notranslate"><span class="pre">Plan.late</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.missing"><code class="docutils literal notranslate"><span class="pre">Plan.missing</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.missing_in"><code class="docutils literal notranslate"><span class="pre">Plan.missing_in</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.moved_in"><code class="docutils literal notranslate"><span class="pre">Plan.moved_in</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.no_record"><code class="docutils literal notranslate"><span class="pre">Plan.no_record</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.not_pipelines"><code class="docutils literal notranslate"><span class="pre">Plan.not_pipelines</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.pipelines"><code class="docutils literal notranslate"><span class="pre">Plan.pipelines</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.renamed"><code class="docutils literal notranslate"><span class="pre">Plan.renamed</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.renamed_bytes"><code class="docutils literal notranslate"><span class="pre">Plan.renamed_bytes</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.second"><code class="docutils literal notranslate"><span class="pre">Plan.second</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.second_folders"><code class="docutils literal notranslate"><span class="pre">Plan.second_folders</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.set_aside"><code class="docutils literal notranslate"><span class="pre">Plan.set_aside</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.snapshots"><code class="docutils literal notranslate"><span class="pre">Plan.snapshots</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.steps"><code class="docutils literal notranslate"><span class="pre">Plan.steps</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.store_after"><code class="docutils literal notranslate"><span class="pre">Plan.store_after</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.store_bytes"><code class="docutils literal notranslate"><span class="pre">Plan.store_bytes</span></code></a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Step"><code class="docutils literal notranslate"><span class="pre">Step</span></code></a><ul>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Step.content_hash"><code class="docutils literal notranslate"><span class="pre">Step.content_hash</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Step.op"><code class="docutils literal notranslate"><span class="pre">Step.op</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Step.size"><code class="docutils literal notranslate"><span class="pre">Step.size</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Step.source"><code class="docutils literal notranslate"><span class="pre">Step.source</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Step.target"><code class="docutils literal notranslate"><span class="pre">Step.target</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Step.text"><code class="docutils literal notranslate"><span class="pre">Step.text</span></code></a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.check"><code class="docutils literal notranslate"><span class="pre">check()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.cut_short_said"><code class="docutils literal notranslate"><span class="pre">cut_short_said()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.is_moved"><code class="docutils literal notranslate"><span class="pre">is_moved()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.journal_of"><code class="docutils literal notranslate"><span class="pre">journal_of()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.marker_of"><code class="docutils literal notranslate"><span class="pre">marker_of()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.new_there"><code class="docutils literal notranslate"><span class="pre">new_there()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.old_left"><code class="docutils literal notranslate"><span class="pre">old_left()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.plan"><code class="docutils literal notranslate"><span class="pre">plan()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.run"><code class="docutils literal notranslate"><span class="pre">run()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.temporaries_left"><code class="docutils literal notranslate"><span class="pre">temporaries_left()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.to_move"><code class="docutils literal notranslate"><span class="pre">to_move()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.under"><code class="docutils literal notranslate"><span class="pre">under()</span></code></a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+
+  </div>
+
+                </aside>
+                <!-- .#Secondary drawer (desktop) -->
+              </div>
+            </main>
+
+            
+<footer class="p-4">
+  <div
+    class="text-secondary-content container mx-auto flex h-8 items-center justify-center text-center text-sm"
+  >
+    <div>
+        Copyright &copy;
+        2026, Jeremiah Bejarano.
+      <br class="lg:hidden" />
+      Made with
+      <a
+        href="https://www.sphinx-doc.org"
+        class="hover:text-accent-content underline"
+        >Sphinx</a
+      >
+      and
+      <a
+        href="https://readcraft.io/sphinx-clarity-theme/?utm_source=sphinx_clarity_theme"
+        class="hover:text-accent-content underline"
+        >Clarity Theme for Sphinx </a
+      >.
+    </div>
+  </div>
+</footer>
+          </div>
+
+          
+<!-- #Scroll to top -->
+<div id="scroll-to-top" class="toast toast-end">
+  <a
+    class="btn btn-secondary btn-sm"
+    href="#top"
+    aria-label="Scroll to top"
+  >
+    Back to top
+    <span class="icon-[prime--arrow-up] text-base"></span>
+  </a>
+</div>
+<!-- .#Scroll to top -->
+          
+<!-- #Search dialog -->
+<dialog id="searchModal" class="modal">
+  <div class="modal-box absolute top-8 lg:top-16">
+    <search>
+      <form action="../../search.html" method="get">
+        <label class="input input-xl w-full">
+          <span class="icon-[prime--search] text-4xl"></span>
+          <input
+            type="search"
+            class="grow"
+            placeholder="Search the docs"
+            name="q"
+            placeholder="Search the documentation"
+            aria-label="Search the documentation"
+          />
+          <kbd class="kbd kbd-lg p-4">Enter</kbd>
+        </label>
+      </form>
+    </search>
+    <p class="mt-4 text-sm">
+      Press <kbd class="kbd">Enter</kbd> to search. Press
+      <kbd class="kbd">Esc</kbd> or click outside to close.
+    </p>
+  </div>
+  <form method="dialog" class="modal-backdrop">
+    <button>close</button>
+  </form>
+</dialog>
+<!-- .#Search dialog -->
+
+          <!-- ====================================================== -->
+          <!-- .Page content -->
+          <!-- ====================================================== -->
+
+          <!-- ====================================================== -->
+          <!-- Secondary drawer after markup -->
+          <!-- ====================================================== -->
+        </div>
+        <div class="drawer-side">
+          <label
+            for="secondary-drawer"
+            class="drawer-overlay"
+            aria-label="Close secondary sidebar"
+          ></label>
+          
+          <div
+            class="bg-base-100 text-base-content mt-[calc(var(--header-height)+var(--announcement-height,0px))] min-h-full w-80 overflow-y-auto p-4"
+          >
+            <!-- ==================================================== -->
+            <!-- Secondary drawer (mobile) content -->
+            <!-- ==================================================== -->
+            <div class="text-xs">
+
+  <div class="local-toc">
+    <p class="local-toc__caption mt-0 mb-4 font-semibold uppercase">
+      On this page
+    </p>
+    <ul>
+<li><a class="reference internal" href="#"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.migrate_0_5</span></code></a><ul>
+<li><a class="reference internal" href="#module-contents">Module Contents</a><ul>
+<li><a class="reference internal" href="#classes">Classes</a></li>
+<li><a class="reference internal" href="#functions">Functions</a></li>
+<li><a class="reference internal" href="#data">Data</a></li>
+<li><a class="reference internal" href="#api">API</a><ul>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.JOURNAL"><code class="docutils literal notranslate"><span class="pre">JOURNAL</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.JOURNAL_SCHEMA"><code class="docutils literal notranslate"><span class="pre">JOURNAL_SCHEMA</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.LEFT_ASIDE"><code class="docutils literal notranslate"><span class="pre">LEFT_ASIDE</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.MOVING"><code class="docutils literal notranslate"><span class="pre">MOVING</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.MoveError"><code class="docutils literal notranslate"><span class="pre">MoveError</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.OLD_MARK"><code class="docutils literal notranslate"><span class="pre">OLD_MARK</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.OLD_TOP"><code class="docutils literal notranslate"><span class="pre">OLD_TOP</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan"><code class="docutils literal notranslate"><span class="pre">Plan</span></code></a><ul>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.aside"><code class="docutils literal notranslate"><span class="pre">Plan.aside</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.by_pins"><code class="docutils literal notranslate"><span class="pre">Plan.by_pins</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.complete"><code class="docutils literal notranslate"><span class="pre">Plan.complete</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.copied"><code class="docutils literal notranslate"><span class="pre">Plan.copied</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.copied_as_is"><code class="docutils literal notranslate"><span class="pre">Plan.copied_as_is</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.copied_bytes"><code class="docutils literal notranslate"><span class="pre">Plan.copied_bytes</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.copied_into"><code class="docutils literal notranslate"><span class="pre">Plan.copied_into</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.counted"><code class="docutils literal notranslate"><span class="pre">Plan.counted</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.doubled"><code class="docutils literal notranslate"><span class="pre">Plan.doubled</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.elsewhere"><code class="docutils literal notranslate"><span class="pre">Plan.elsewhere</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.elsewhere_under"><code class="docutils literal notranslate"><span class="pre">Plan.elsewhere_under</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.in_place"><code class="docutils literal notranslate"><span class="pre">Plan.in_place</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.increments"><code class="docutils literal notranslate"><span class="pre">Plan.increments</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.kept"><code class="docutils literal notranslate"><span class="pre">Plan.kept</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.late"><code class="docutils literal notranslate"><span class="pre">Plan.late</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.missing"><code class="docutils literal notranslate"><span class="pre">Plan.missing</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.missing_in"><code class="docutils literal notranslate"><span class="pre">Plan.missing_in</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.moved_in"><code class="docutils literal notranslate"><span class="pre">Plan.moved_in</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.no_record"><code class="docutils literal notranslate"><span class="pre">Plan.no_record</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.not_pipelines"><code class="docutils literal notranslate"><span class="pre">Plan.not_pipelines</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.pipelines"><code class="docutils literal notranslate"><span class="pre">Plan.pipelines</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.renamed"><code class="docutils literal notranslate"><span class="pre">Plan.renamed</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.renamed_bytes"><code class="docutils literal notranslate"><span class="pre">Plan.renamed_bytes</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.second"><code class="docutils literal notranslate"><span class="pre">Plan.second</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.second_folders"><code class="docutils literal notranslate"><span class="pre">Plan.second_folders</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.set_aside"><code class="docutils literal notranslate"><span class="pre">Plan.set_aside</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.snapshots"><code class="docutils literal notranslate"><span class="pre">Plan.snapshots</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.steps"><code class="docutils literal notranslate"><span class="pre">Plan.steps</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.store_after"><code class="docutils literal notranslate"><span class="pre">Plan.store_after</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Plan.store_bytes"><code class="docutils literal notranslate"><span class="pre">Plan.store_bytes</span></code></a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Step"><code class="docutils literal notranslate"><span class="pre">Step</span></code></a><ul>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Step.content_hash"><code class="docutils literal notranslate"><span class="pre">Step.content_hash</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Step.op"><code class="docutils literal notranslate"><span class="pre">Step.op</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Step.size"><code class="docutils literal notranslate"><span class="pre">Step.size</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Step.source"><code class="docutils literal notranslate"><span class="pre">Step.source</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Step.target"><code class="docutils literal notranslate"><span class="pre">Step.target</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.Step.text"><code class="docutils literal notranslate"><span class="pre">Step.text</span></code></a></li>
+</ul>
+</li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.check"><code class="docutils literal notranslate"><span class="pre">check()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.cut_short_said"><code class="docutils literal notranslate"><span class="pre">cut_short_said()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.is_moved"><code class="docutils literal notranslate"><span class="pre">is_moved()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.journal_of"><code class="docutils literal notranslate"><span class="pre">journal_of()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.marker_of"><code class="docutils literal notranslate"><span class="pre">marker_of()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.new_there"><code class="docutils literal notranslate"><span class="pre">new_there()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.old_left"><code class="docutils literal notranslate"><span class="pre">old_left()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.plan"><code class="docutils literal notranslate"><span class="pre">plan()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.run"><code class="docutils literal notranslate"><span class="pre">run()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.temporaries_left"><code class="docutils literal notranslate"><span class="pre">temporaries_left()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.to_move"><code class="docutils literal notranslate"><span class="pre">to_move()</span></code></a></li>
+<li><a class="reference internal" href="#chartbook.migrate_0_5.under"><code class="docutils literal notranslate"><span class="pre">under()</span></code></a></li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+</li>
+</ul>
+
+  </div>
+</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- ========================================================== -->
+      <!-- Primary drawer after markup -->
+      <!-- ========================================================== -->
+    </div>
+
+    <div class="drawer-side">
+      <label
+        for="primary-drawer"
+        aria-label="Close primary sidebar"
+        class="drawer-overlay"
+      ></label>
+      
+      <div
+        class="bg-base-100 text-base-content mt-[calc(var(--header-height)+var(--announcement-height,0px))] min-h-full w-80 overflow-y-auto p-4"
+      >
+        <!-- ===================================================== -->
+        <!-- Primary drawer (mobile) content -->
+        <!-- ===================================================== -->
+        <div class="text-xs">
+<div class="global-toc">
+  <p class="caption" role="heading"><span class="caption-text">Get Started</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../getting-started.html">Quickstart</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../tutorials/explore-a-catalog.html">Explore a Catalog</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Core Use Cases</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/agents.html">Working with AI Agents</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/depending-on-pipelines.html">Linking Pipelines Together</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/catalogs-and-data.html">Catalogs and Shared Stores</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/documenting-a-pipeline.html">Documenting a Pipeline</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Guides</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/starting-a-project.html">Start from the Full Template</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-and-writing-data.html">Reading and Writing Data</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/keeping-costly-outputs.html">Protecting Expensive Outputs</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting.html">Plotting</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/reading-a-warehouse.html">Reading From a Databricks Warehouse</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/plotting-backends.html">Writing a Plotting Backend</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/gallery.html">ChartBook Plotting Gallery</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Reference</span></p>
+<ul class="current">
+<li class="toctree-l1"><a class="reference internal" href="../../reference/cli.html">CLI Reference</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/configuration.html">Configuration Guide</a></li>
+<li class="toctree-l1 current"><a class="reference internal" href="../../reference/api.html">API Reference</a><ul class="current">
+<li class="toctree-l2"><a class="reference internal" href="chartbook.data.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.data</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.formats.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.formats</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.backends.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.backends</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.backends.databricks.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.backends.databricks</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.assets.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.assets</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.models.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.models</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.files.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.files</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.env.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.env</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.plotting.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.plotting</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.cli.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.cli</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.claude_skill.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.claude_skill</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.config.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.config</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.identity.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.identity</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.incremental.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.incremental</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.index.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.index</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.indexdiff.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.indexdiff</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.provenance.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.provenance</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.writers.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.writers.sphinx.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.sphinx</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.writers.mkdocs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.writers.mkdocs</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.hashing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.hashing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.rowhash.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.rowhash</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.standins.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.standins</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.store.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.store</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.stores.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.stores</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.stores.s3.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.stores.s3</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.migrate.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.migrate</span></code></a></li>
+<li class="toctree-l2 current"><a class="current reference internal" href="#"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.migrate_0_5</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.sharing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.sharing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.snapshot.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.snapshot</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.versions.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.versions</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.lock.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.lock</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.lineage.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.lineage</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.missing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.missing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.gitcache.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.gitcache</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.replacing.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.replacing</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.tomlfile.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.tomlfile</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.run.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.run</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.built.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.built</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.build_docs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.build_docs</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.check.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.check</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.diagnostics.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.diagnostics</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.errors.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.errors</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.manifest.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.manifest</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.refs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.refs</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.resolve.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.resolve</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.scaffold.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.scaffold</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.sitefiles.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.sitefiles</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.conf_validation.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.conf_validation</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.path_validation.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.path_validation</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.multi_store.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.multi_store</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.catalog_config.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.catalog_config</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.links.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.links</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.agents.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.agents</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.hubs.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.hubs</span></code></a></li>
+<li class="toctree-l2"><a class="reference internal" href="chartbook.transfer.html"><code class="xref py py-mod docutils literal notranslate"><span class="pre">chartbook.transfer</span></code></a></li>
+</ul>
+</li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/vocabulary.html">Vocabulary</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../guide/how-the-build-works.html">How the Build Works</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../reference/stability.html">Stability</a></li>
+</ul>
+<p class="caption" role="heading"><span class="caption-text">Project</span></p>
+<ul>
+<li class="toctree-l1"><a class="reference internal" href="../../examples.html">Examples</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../changelog.html">Changelog</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../roadmap.html">Roadmap</a></li>
+<li class="toctree-l1"><a class="reference internal" href="../../contributing.html">Contributing</a></li>
+</ul>
+
+</div></div>
+      </div>
+    </div>
+  </div>
+
+
+    
+    <script
+  defer
+  src="../../_static/scripts/scroll-to-top.js"
+></script>
+
+<script>
+  window.ScrollspyConfig = {
+    rootMargin: "-120px 0px -60% 0px",
+  };
+</script>
+<script defer src="../../_static/scripts/scrollspy.js"></script>
+
+
+
+
+  <script src="../../_static/documentation_options.js?v=f12864dd"></script>
+  <script src="../../_static/doctools.js?v=c73fddf3"></script>
+  <script src="../../_static/sphinx_highlight.js?v=36527ec2"></script>
+  <script src="../../_static/clipboard.min.js?v=a7894cd8"></script>
+  <script src="../../_static/copybutton.js?v=f281be69"></script>
+  <script src="../../_static/design-tabs.js?v=f930bc37"></script>
+    </body>
+</html>

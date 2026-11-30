@@ -91,6 +91,10 @@
   - ```{autodoc2-docstring} chartbook.config.get_trust_path
     :summary:
     ```
+* - {py:obj}`make_default_catalog <chartbook.config.make_default_catalog>`
+  - ```{autodoc2-docstring} chartbook.config.make_default_catalog
+    :summary:
+    ```
 * - {py:obj}`read_global_settings <chartbook.config.read_global_settings>`
   - ```{autodoc2-docstring} chartbook.config.read_global_settings
     :summary:
@@ -117,6 +121,10 @@
     ```
 * - {py:obj}`recorded_trust <chartbook.config.recorded_trust>`
   - ```{autodoc2-docstring} chartbook.config.recorded_trust
+    :summary:
+    ```
+* - {py:obj}`said_catalog_made <chartbook.config.said_catalog_made>`
+  - ```{autodoc2-docstring} chartbook.config.said_catalog_made
     :summary:
     ```
 * - {py:obj}`set_default_catalog_path <chartbook.config.set_default_catalog_path>`
@@ -432,6 +440,13 @@
 ```
 ````
 
+````{py:function} make_default_catalog() -> tuple[pathlib.Path, bool]
+:canonical: chartbook.config.make_default_catalog
+
+```{autodoc2-docstring} chartbook.config.make_default_catalog
+```
+````
+
 ````{py:function} read_global_settings() -> dict
 :canonical: chartbook.config.read_global_settings
 
@@ -478,6 +493,13 @@
 :canonical: chartbook.config.recorded_trust
 
 ```{autodoc2-docstring} chartbook.config.recorded_trust
+```
+````
+
+````{py:function} said_catalog_made(path: pathlib.Path) -> str
+:canonical: chartbook.config.said_catalog_made
+
+```{autodoc2-docstring} chartbook.config.said_catalog_made
 ```
 ````
 

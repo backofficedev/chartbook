@@ -27,7 +27,23 @@
 
 ### API
 
-````{py:function} copy_snapshot(taken, source, target)
+````{py:exception} NotWholeThere(taken, store, record, problems: list)
+:canonical: chartbook.transfer.NotWholeThere
+
+Bases: {py:obj}`chartbook.store.StoreError`
+
+```{autodoc2-docstring} chartbook.transfer.NotWholeThere
+```
+
+```{rubric} Initialization
+```
+
+```{autodoc2-docstring} chartbook.transfer.NotWholeThere.__init__
+```
+
+````
+
+````{py:function} copy_snapshot(taken, source, target, complete=False, whole=None, decides=False)
 :canonical: chartbook.transfer.copy_snapshot
 
 ```{autodoc2-docstring} chartbook.transfer.copy_snapshot

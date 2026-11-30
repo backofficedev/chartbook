@@ -47,6 +47,10 @@
   - ```{autodoc2-docstring} chartbook.check.check_ids
     :summary:
     ```
+* - {py:obj}`check_index_columns <chartbook.check.check_index_columns>`
+  - ```{autodoc2-docstring} chartbook.check.check_index_columns
+    :summary:
+    ```
 * - {py:obj}`check_licenses <chartbook.check.check_licenses>`
   - ```{autodoc2-docstring} chartbook.check.check_licenses
     :summary:
@@ -91,12 +95,20 @@
   - ```{autodoc2-docstring} chartbook.check.display_path
     :summary:
     ```
+* - {py:obj}`duckdb_files <chartbook.check.duckdb_files>`
+  - ```{autodoc2-docstring} chartbook.check.duckdb_files
+    :summary:
+    ```
 * - {py:obj}`load_policy <chartbook.check.load_policy>`
   - ```{autodoc2-docstring} chartbook.check.load_policy
     :summary:
     ```
 * - {py:obj}`not_built_hint <chartbook.check.not_built_hint>`
   - ```{autodoc2-docstring} chartbook.check.not_built_hint
+    :summary:
+    ```
+* - {py:obj}`nothing_is_built <chartbook.check.nothing_is_built>`
+  - ```{autodoc2-docstring} chartbook.check.nothing_is_built
     :summary:
     ```
 * - {py:obj}`parse_expiration <chartbook.check.parse_expiration>`
@@ -274,6 +286,13 @@
 ```
 ````
 
+````{py:function} check_index_columns(manifest: dict, base_dir: pathlib.Path, skip_outputs: bool = False) -> list[chartbook.check.Problem]
+:canonical: chartbook.check.check_index_columns
+
+```{autodoc2-docstring} chartbook.check.check_index_columns
+```
+````
+
 ````{py:function} check_licenses(manifest: dict, base_dir: pathlib.Path, within_days: int = DEFAULT_WITHIN_DAYS, today: typing.Optional[datetime.date] = None) -> list[chartbook.check.Problem]
 :canonical: chartbook.check.check_licenses
 
@@ -316,7 +335,7 @@
 ```
 ````
 
-````{py:function} check_paths(manifest: dict, base_dir: pathlib.Path, skip_outputs: bool = False) -> list[chartbook.check.Problem]
+````{py:function} check_paths(manifest: dict, base_dir: pathlib.Path, skip_outputs: bool = False, not_built: typing.Optional[list] = None) -> list[chartbook.check.Problem]
 :canonical: chartbook.check.check_paths
 
 ```{autodoc2-docstring} chartbook.check.check_paths
@@ -337,7 +356,7 @@
 ```
 ````
 
-````{py:function} check_sources(manifest: dict, base_dir: pathlib.Path, skip_outputs: bool = False) -> list[chartbook.check.Problem]
+````{py:function} check_sources(manifest: dict, base_dir: pathlib.Path, skip_outputs: bool = False, not_built: typing.Optional[list] = None) -> list[chartbook.check.Problem]
 :canonical: chartbook.check.check_sources
 
 ```{autodoc2-docstring} chartbook.check.check_sources
@@ -348,6 +367,13 @@
 :canonical: chartbook.check.display_path
 
 ```{autodoc2-docstring} chartbook.check.display_path
+```
+````
+
+````{py:function} duckdb_files(manifest: dict) -> list[tuple[pathlib.Path, str, str]]
+:canonical: chartbook.check.duckdb_files
+
+```{autodoc2-docstring} chartbook.check.duckdb_files
 ```
 ````
 
@@ -365,6 +391,13 @@
 ```
 ````
 
+````{py:function} nothing_is_built(manifest: dict, base_dir: pathlib.Path) -> bool
+:canonical: chartbook.check.nothing_is_built
+
+```{autodoc2-docstring} chartbook.check.nothing_is_built
+```
+````
+
 ````{py:function} parse_expiration(value: typing.Any) -> typing.Optional[datetime.date]
 :canonical: chartbook.check.parse_expiration
 
@@ -379,7 +412,7 @@
 ```
 ````
 
-````{py:function} run_checks(manifest: dict, base_dir: typing.Union[str, pathlib.Path], within_days: int = DEFAULT_WITHIN_DAYS, today: typing.Optional[datetime.date] = None, policy_label: str = 'the active policy', skip_outputs: bool = False, policy_given: bool = True) -> list[chartbook.check.Problem]
+````{py:function} run_checks(manifest: dict, base_dir: typing.Union[str, pathlib.Path], within_days: int = DEFAULT_WITHIN_DAYS, today: typing.Optional[datetime.date] = None, policy_label: str = 'the active policy', skip_outputs: bool = False, policy_given: bool = True, not_built: typing.Optional[list] = None) -> list[chartbook.check.Problem]
 :canonical: chartbook.check.run_checks
 
 ```{autodoc2-docstring} chartbook.check.run_checks
