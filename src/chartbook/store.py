@@ -675,6 +675,14 @@ class TrashTakenError(StoreError):
     """Raised by ``chartbook store gc --undo`` where a path it would put back is taken again: nothing is put back."""
 
 
+class TrashBusyError(TrashTakenError):
+    """Raised by ``chartbook store gc --undo`` where the run it would put back may still be moving things in (a gc on another machine, or in another terminal): nothing is put back."""
+
+
+#: How long a trash run that has not said it finished, with nothing in it changed, may still be a gc moving things in.
+TRASH_BUSY_SECONDS = 15 * 60
+
+
 #: The command that moves a store to this version's layout, where it needs no store named (:func:`migrate_command`).
 MIGRATE_COMMAND = "chartbook store migrate"
 
@@ -2553,10 +2561,19 @@ class FolderStore(Store):
         self.check_tidy()
         import filecmp
 
-        runs = self.trash_runs()
+        from chartbook.config import get_machine_id
+
+        try:
+            mine = get_machine_id(create=False)
+        except (OSError, RuntimeError, ValueError):
+            mine = ""
+        # This machine's runs first, the newest first: a clock behind on one machine would otherwise put back
+        # another machine's older run before the one just made here
+        runs = sorted(self.trash_runs(), key=lambda found: (bool(mine) and found.record.get("machine") == mine, found.ran_at, found.name))
         run, moves = None, []
         while runs:
             candidate = runs.pop()
+            self._check_not_busy(candidate)
             moves = list(self._moves_of(candidate))
             if moves:
                 run = candidate
@@ -2564,26 +2581,40 @@ class FolderStore(Store):
             if not dry_run:
                 # Cut short before it moved anything: nothing to put back, and nothing of it to keep
                 with contextlib.suppress(OSError):
-                    _remove_tree(Path(_any_length(candidate.folder)), own=True)
+                    self._clear_run(candidate, set())
         if run is None:
             return None
+        # A later-named run of another machine that was cut short before it moved anything goes too, as it would have
+        # had it been taken in order (and a dry run counts the earlier runs as the real one leaves them)
+        for later in [found for found in runs if found.ran_at > run.ran_at]:
+            with contextlib.suppress(StoreError, OSError):
+                self._check_not_busy(later)
+                if not any(True for _ in self._moves_of(later)):
+                    if not dry_run:
+                        self._clear_run(later, set())
+                    runs.remove(later)
         restored_records = {target for _, target in moves if target.name == RECORD_FILE and target.parent.name == OWN_DIR}
         cleared_by_run = {target.parent.parent for target in restored_records}
         done = PutBack(run, before=len(runs))
         to_move = []
         taken = []
+        #: What of the run is not put back, as already there or the run's own: it goes with the run's folder
+        passed_over: set[Path] = set()
         for source, target in moves:
             if target.name == CLEARED_FILE and target.parent.parent in cleared_by_run:
+                passed_over.add(source)
                 continue  # the run wrote it, as it cleared that record: the record put back is the snapshot
             on_disk = _any_length(target)
             if os.path.lexists(on_disk):
                 if os.path.isdir(_any_length(source)) and not os.path.islink(_any_length(source)) and os.path.isdir(on_disk):
+                    passed_over.add(source)
                     continue  # an empty folder of the run where a folder is: what it stood for is there
                 if (
                     os.path.isfile(on_disk) and not os.path.islink(on_disk)
                     and os.path.isfile(_any_length(source)) and not os.path.islink(_any_length(source))
                     and filecmp.cmp(_any_length(source), on_disk, shallow=False)
                 ):
+                    passed_over.add(source)
                     continue  # the same bytes at the same place: what was there is there
                 taken.append(target)
                 continue
@@ -2635,10 +2666,53 @@ class FolderStore(Store):
                         _remove_file(Path(_any_length(cleared)))
         _found_whole.difference_update({seen for seen in _found_whole if seen[0] == str(self.root)})
         self._forget()
-        _remove_tree(Path(_any_length(run.folder)), own=True)
+        # Only what this undo saw goes: a thing moved in since (a gc still running elsewhere) stays in the run
+        self._clear_run(run, passed_over)
         with contextlib.suppress(OSError):
             os.rmdir(_any_length(self.trash_path()))
         return done
+
+    def _check_not_busy(self, run: TrashRunFound) -> None:
+        """Refuse a run that has not said it finished and changed lately: a gc on another machine, or in another terminal, may still be moving things in.
+
+        :raises TrashBusyError: Naming the run, and when to try again.
+        """
+        if run.record.get("finished") is True:
+            return
+        now = time.time()
+        newest = 0.0
+        for folder, _, files in os.walk(_long_form(run.folder)):
+            for path in [folder] + [os.path.join(folder, name) for name in files]:
+                with contextlib.suppress(OSError):
+                    changed = os.lstat(path).st_mtime
+                    if changed <= now + 60:  # a time to come is another machine's clock, kept by the rename: not a change here
+                        newest = max(newest, changed)
+        if now - newest >= TRASH_BUSY_SECONDS:
+            return  # cut short a while ago: what is in its folder is what moved
+        where = f" on {run.host}" if run.host else ""
+        raise TrashBusyError(
+            f"The gc run of {_trash_when(run.ran_at)}{where} in the trash of the store at {self} has not finished: a "
+            f"`chartbook store gc` may still be moving things into it. Nothing was put back. Run `chartbook store gc "
+            f"--undo` again once that gc is done (or in {TRASH_BUSY_SECONDS // 60} minutes, if it was stopped)."
+        )
+
+    def _clear_run(self, run: TrashRunFound, passed_over: set[Path]) -> None:
+        """Remove a run's folder after an undo: the files it passed over and the run's record, then each folder left empty, deepest first.
+
+        Anything else still in it (moved in after the undo looked) stays, and
+        so does the folder: a next ``--undo`` puts it back.
+        """
+        for source in passed_over:
+            with contextlib.suppress(OSError):
+                if os.path.isfile(_any_length(source)) or os.path.islink(_any_length(source)):
+                    _remove_file(Path(_any_length(source)))
+        with contextlib.suppress(OSError):
+            for name in os.listdir(_any_length(run.folder)):
+                if name == TRASH_RECORD or name.startswith(TRASH_RECORD + "."):
+                    _remove_file(Path(_any_length(run.folder / name)))
+        for folder, _, _ in sorted(os.walk(_long_form(run.folder)), key=lambda walked: len(walked[0]), reverse=True):
+            with contextlib.suppress(OSError):
+                os.rmdir(folder)  # only where it is empty
 
     def _moves_of(self, run: TrashRunFound) -> Iterator[tuple[Path, Path]]:
         """Each file in a trash run's folder, and an empty folder, with where it was in the store: the folder is a picture of what moved."""
