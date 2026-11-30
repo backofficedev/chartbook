@@ -142,6 +142,10 @@ class TestTheIndexCarriesWhatAPageIsMadeOf:
         built = index.build_index(load_manifest(path.parent))
         own = next(r for r in built["records"] if r["kind"] == "Pipeline")
         assert readme.strip() and own["write_up"] == readme
+        from chartbook.writers.react import ReactWriter
+
+        shown = ReactWriter(built, theme="catalog").records[own["id"]]
+        assert shown["write_up"] == readme  # the writer's record of a pipeline from the store keeps it
         assert not any("write_up" in r for r in index.published(built)["records"])
 
     def test_the_published_index_leaves_them_out(self, tmp_path, monkeypatch):
