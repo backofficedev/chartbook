@@ -5034,7 +5034,12 @@ def restore(
                 report.left.append((name, "a table or a query in a source: it has no file to put back"))
             continue  # nothing of it is on disk to be missing
         if name not in declared:
-            report.left.append((name, f"not declared with a path in {MANIFEST_NAME}"))
+            # A chart or a model named bare, as a dataframe is: say its name, as `chartbook path` does
+            other = sorted(key for key in declared if "/" in key and key.split("/", 1)[1] == name)
+            if other:
+                report.left.append((name, f"not a dataframe: it is declared as {other[0].split('/', 1)[0]}; name it {other[0]}"))
+            else:
+                report.left.append((name, f"not declared with a path in {MANIFEST_NAME}"))
             continue
         path, absolute = declared[name]
         # What a restore that was killed left beside it, under a name of its own: never the asset. Removed where the

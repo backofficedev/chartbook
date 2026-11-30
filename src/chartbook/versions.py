@@ -525,7 +525,16 @@ def _what_the_build_said(output: str, folder: Path) -> str:
         return lines[-1].strip() if lines else "the build failed"
     said = lines[starts[-1]][len("Error:"):].strip() or "the build failed"
     named = {}
-    for line in lines[starts[-1] + 1:]:
+    rest = lines[starts[-1] + 1:]
+    if rest and rest[0].strip() == "The following files were not found:":
+        # The missing files, each "  - Readme: ../README.md" with a "Referenced by" line under it
+        missing = [line.strip()[2:].partition(": ")[2] for line in rest[1:] if line.strip().startswith("- ")]
+        missing = [path for path in missing if path]
+        if missing:
+            more = f" (and {len(missing) - 1} more)" if len(missing) > 1 else ""
+            said = said.rstrip(".") + f": {missing[0]} is not there{more}"
+        rest = []
+    for line in rest:
         if not line.startswith("  "):
             break
         key, _, value = line.strip().partition(": ")
