@@ -26,6 +26,7 @@ chartbook
 ../apidocs/chartbook/chartbook.index
 ../apidocs/chartbook/chartbook.indexdiff
 ../apidocs/chartbook/chartbook.provenance
+../apidocs/chartbook/chartbook.recent
 ../apidocs/chartbook/chartbook.writers
 ../apidocs/chartbook/chartbook.writers.sphinx
 ../apidocs/chartbook/chartbook.writers.mkdocs
