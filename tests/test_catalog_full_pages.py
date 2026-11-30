@@ -135,6 +135,15 @@ class TestTheIndexCarriesWhatAPageIsMadeOf:
         own = next(r for r in built["records"] if r["kind"] == "Pipeline")
         assert own["snapshots"][0]["changes"] == 0 and "changes" not in own["snapshots"][1]
 
+    def test_a_pipelines_readme_is_read_from_its_newest_snapshot(self, tmp_path, monkeypatch):
+        # His catalog, 2026-11-30: every pipeline's README tab said "This pipeline has no README."
+        path, _, second = _two_snapshots_of_the_same_data(tmp_path, monkeypatch)
+        readme = (tmp_path / "upstream" / "README.md").read_text(encoding="utf-8")
+        built = index.build_index(load_manifest(path.parent))
+        own = next(r for r in built["records"] if r["kind"] == "Pipeline")
+        assert readme.strip() and own["write_up"] == readme
+        assert not any("write_up" in r for r in index.published(built)["records"])
+
     def test_the_published_index_leaves_them_out(self, tmp_path, monkeypatch):
         path, _, _ = _two_snapshots_of_the_same_data(tmp_path, monkeypatch)
         built = index.build_index(load_manifest(path.parent))
