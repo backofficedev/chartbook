@@ -65,6 +65,15 @@ class TestReadingFiles:
         assert len(lines) == 2 and all(0 <= v <= 1 for line in lines for p in line["pts"] for v in p)
         assert len(lines[0]["pts"]) <= 90  # 200 points, as bucket means
 
+    def test_a_bar_chart_of_categories_has_a_picture_its_bars_in_their_order(self):
+        figure = {"data": [{"type": "bar", "x": ["375-400 (no change)", "400-425 (hike)"], "y": [26.7, 73.3]}]}
+        (line,) = thumbnail(figure)
+        assert line["bar"] is True and line["pts"] == [[0.0, round(26.7 / 73.3, 4)], [1.0, 1.0]]  # from zero
+        assert thumbnail({"data": [{"type": "bar", "x": ["a", "b"], "y": ["n/a", None]}]}) is None
+        sideways = {"data": [{"type": "bar", "orientation": "h", "x": [0.141, 0.171, 0.2], "y": ["v1", "v2", "v3"]}]}
+        (line,) = thumbnail(sideways)
+        assert [p[0] for p in line["pts"]] == [0.0, 0.5, 1.0] and line["pts"][-1][1] == 1.0
+
     def test_html_that_is_not_a_plotly_figure_has_none(self):
         assert figure_from_html("<html><body><svg></svg></body></html>") is None
         assert figure_from_html("<script>Plotly.newPlot(</script>") is None

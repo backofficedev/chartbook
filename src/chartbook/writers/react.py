@@ -173,6 +173,12 @@ def thumbnail(figure: dict, points: int = 90) -> Optional[list]:
         pairs = [(_number(x), _number(y)) for x, y in zip(xs, ys)]
         pairs = [(x, y) for x, y in pairs if x is not None and y is not None]
         if len(pairs) < 2:
+            # an x of labels (a bar chart's categories), not numbers or dates: the points in their order
+            pairs = [(float(i), y) for i, y in enumerate(map(_number, ys)) if y is not None]
+        if len(pairs) < 2 and _decode(trace.get("x")):
+            # sideways (orientation "h", or a dot plot): the values are on x, the labels on y
+            pairs = [(float(i), x) for i, x in enumerate(map(_number, _decode(trace.get("x")))) if x is not None]
+        if len(pairs) < 2:
             continue
         mode = trace.get("mode", "lines")
         if len(pairs) > points and mode != "markers":
@@ -187,7 +193,11 @@ def thumbnail(figure: dict, points: int = 90) -> Optional[list]:
     xs = [p[0] for line in lines for p in line["pts"]]
     ys = [p[1] for line in lines for p in line["pts"]]
     x0, sx = min(xs), (max(xs) - min(xs)) or 1
-    y0, sy = min(ys), (max(ys) - min(ys)) or 1
+    # a bar is as tall as its value: its axis starts at zero
+    low, high = min(ys), max(ys)
+    if any(line["bar"] for line in lines):
+        low, high = min(low, 0.0), max(high, 0.0)
+    y0, sy = low, (high - low) or 1
     for line in lines:
         line["pts"] = [[round((x - x0) / sx, 4), round((y - y0) / sy, 4)] for x, y in line["pts"]]
     return lines
