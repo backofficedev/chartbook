@@ -7,11 +7,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
-### Added — a catalog shows what was worked on lately
-
-A React catalog (`writer = "react"`) opens with **Recently worked on**: the pipelines with commits in the last 7, 30 or 90 days, each with its count, its newest commit's first line and a bar of each day's work, and the last ten worked on. Each name opens the pipeline's page. The commits are read from the pipeline's folder on the machine that builds the catalog (a folder you have trusted, matched to the snapshot's repository), or, with `[catalog] recent = "remote"`, from its remote; failing both, the row says the snapshots instead. `[catalog] recent_days` and `recent_count` set the window and the list; all three are this machine's settings ({doc}`reference/configuration`).
-
-## [0.6.0] - 2026-11-29
+## [0.6.0] - 2026-11-30
 
 ### Read this first: upgrading from 0.5
 
@@ -140,6 +136,10 @@ Stopped part way (Ctrl-C, a kill), it left a cut-off file, or some of a folder's
 ### Added — a third site tool: `[project] writer = "react"`
 
 A pipeline's or a catalog's site can be laid out for a React app that comes with ChartBook (the **shell**), in place of Sphinx: `writer = "react"` in `[project]`. No site tool runs and nothing more is installed: the shell was compiled when ChartBook was released and is copied beside the site's data (`site.js`, and a file per chart and per notebook), and its pages are drawn in the reader's browser. The site is still a folder of files that opens from disk or from any web server. Its charts are the pipeline's own Plotly figures drawn again in the site's type and colours, with ranges of 1, 5 and 10 years; a dataframe's page shows its newest rows, where each of its columns has values, and how to read it; notebooks and write-ups are MyST, with math, numbered equations and their references, admonitions and the cell tags myst-nb honours; there is a page of lineage from each source to every chart and model, a search, and a dark theme. Sphinx stays the default. `--incremental` and `catalog build --watch` are refused for it, as for MkDocs. A wheel or sdist built from a checkout compiles the shell with Node (`npm`), which `hatch_build.py` runs; without npm the package is built without it, with a warning, and a wheel built from the sdist needs no Node ({design}`react-writer`).
+
+### Added — a catalog shows what was worked on lately
+
+A React catalog (`writer = "react"`) opens with **Recently worked on**: the pipelines with commits in the last 7, 30 or 90 days, each with its count, its newest commit's first line and a bar of each day's work, and the last ten worked on. Each name opens the pipeline's page. The commits are read from the pipeline's folder on the machine that builds the catalog (a folder you have trusted, matched to the snapshot's repository), or, with `[catalog] recent = "remote"`, from its remote; failing both, the row says the snapshots instead. `[catalog] recent_days` and `recent_count` set the window and the list; all three are this machine's settings ({doc}`reference/configuration`).
 
 ### Withdrawn for now — a store in a bucket (breaking)
 

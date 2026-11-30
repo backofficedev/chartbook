@@ -167,6 +167,18 @@ class TestTheBuild:
         assert result.exit_code == 1
         assert 'writer = "react" is built whole' in result.output
 
+    def test_watch_is_refused_at_once_not_watched_forever(self, pipeline_project, shell, monkeypatch):
+        """Found by a review: the refusal was raised inside the watch loop, which took it for a failed build and kept polling."""
+        from chartbook import incremental
+
+        project = pipeline_project.resolve()
+        _set_writer(project, "react")
+        monkeypatch.chdir(project)
+        monkeypatch.setattr(incremental, "watch", lambda *a, **k: pytest.fail("the watch loop was started"))
+        result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f", "--watch"])
+        assert result.exit_code == 1
+        assert 'writer = "react"' in result.output and "without --watch" in result.output
+
     def test_a_catalog_of_pipelines_in_folders_is_built(self, catalog_project, shell, monkeypatch):
         catalog = catalog_project.resolve()
         _set_writer(catalog, "react")

@@ -87,8 +87,33 @@ def _utc(text: object) -> Optional[str]:
     return when.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def _worktree_heads(where: list[str]) -> list[str]:
+    """The commit each worktree of a repository is at, this one's included: a detached one is on no branch."""
+    from chartbook.identity import _git_environment
+
+    try:
+        result = subprocess.run(
+            ["git", *where, "worktree", "list", "--porcelain"], capture_output=True, text=True,
+            timeout=_GIT_TIMEOUT, env=_git_environment(), encoding="utf-8", errors="replace",
+        )
+    except (OSError, subprocess.SubprocessError):
+        return []
+    if result.returncode != 0:
+        return []
+    heads = []
+    for line in result.stdout.splitlines():
+        name, _, value = line.partition(" ")
+        if name == "HEAD" and _COMMIT.match(value) and value not in heads:
+            heads.append(value)
+    return heads
+
+
 def git_log(where: list[str], subdirectory: str = "") -> Optional[list[dict]]:
-    """The commits on every branch that touch a part of a repository, newest first; None if git cannot say.
+    """The commits on every branch and worktree that touch a part of a repository, newest first; None if git cannot say.
+
+    Each commit is dated when it was written (its author date), not when it
+    was last rebased or cherry-picked: a branch of August rebased today is
+    August's work.
 
     :param where: What tells git the repository: ``["-C", folder]`` or ``["--git-dir=…"]``.
     :param subdirectory: The pipeline's folder within it, ``/`` between parts; empty for all of it.
@@ -96,9 +121,10 @@ def git_log(where: list[str], subdirectory: str = "") -> Optional[list[dict]]:
     from chartbook.identity import _git_environment
 
     command = [
-        # Branches, tags and remote branches: not --all, which would read a stash's message and git notes
-        "git", *where, "log", "--branches", "--tags", "--remotes", f"-n{MOST_COMMITS}",
-        f"--format=%H{_FIELD}%cI{_FIELD}%s{_RECORD}",
+        # Branches, tags, remote branches and each worktree's HEAD (an agent's detached worktree among them):
+        # not --all, which reads a stash, git notes and what filter-branch, bisect or a rebase left in refs/
+        "git", *where, "log", "--branches", "--tags", "--remotes", *_worktree_heads(where), f"-n{MOST_COMMITS}",
+        f"--format=%H{_FIELD}%aI{_FIELD}%s{_RECORD}",
     ]
     if subdirectory:
         command += ["--", f":(top,literal){subdirectory}"]
@@ -123,6 +149,9 @@ def git_log(where: list[str], subdirectory: str = "") -> Optional[list[dict]]:
 
 def _kept(commits: list[dict], now: datetime) -> list[dict]:
     """The commits worth sending, newest first: those of the lookback, else the newest whatever its age."""
+    # A date to come is a clock that was wrong: such a commit is as new as now, not new for ever
+    latest = now.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+    commits = [{**c, "at": min(c["at"], latest)} for c in commits]
     commits = sorted({c["commit"]: c for c in commits}.values(), key=lambda c: c["at"], reverse=True)
     since = (now - timedelta(days=LOOKBACK_DAYS)).strftime("%Y-%m-%dT%H:%M:%SZ")
     kept = [c for c in commits if c["at"] >= since]
