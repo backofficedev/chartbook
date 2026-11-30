@@ -88,6 +88,10 @@ Stopped part way (Ctrl-C, a kill), it left a cut-off file, or some of a folder's
 - `chartbook store verify`, `path`, `init`, `data get-path` and `data get-docs-path` ran the examples of their `--help` together on one line.
 - The guide "Start from the Full Template" went from `chartbook init` to `git commit` and `chartbook snapshot` without making a repository; it runs `git init` before the first build.
 
+### Added — a third site tool: `[project] writer = "react"`
+
+A pipeline's or a catalog's site can be laid out for a React app that comes with ChartBook (the **shell**), in place of Sphinx: `writer = "react"` in `[project]`. No site tool runs and nothing more is installed: the shell was compiled when ChartBook was released and is copied beside the site's data (`site.js`, and a file per chart and per notebook), and its pages are drawn in the reader's browser. The site is still a folder of files that opens from disk or from any web server. Its charts are the pipeline's own Plotly figures drawn again in the site's type and colours, with ranges of 1, 5 and 10 years; a dataframe's page shows its newest rows, where each of its columns has values, and how to read it; notebooks and write-ups are MyST, with math, numbered equations and their references, admonitions and the cell tags myst-nb honours; there is a page of lineage from each source to every chart and model, a search, and a dark theme. Sphinx stays the default. `--incremental` and `catalog build --watch` are refused for it, as for MkDocs. A wheel or sdist built from a checkout compiles the shell with Node (`npm`), which `hatch_build.py` runs; without npm the package is built without it, with a warning, and a wheel built from the sdist needs no Node ({design}`react-writer`).
+
 ## [0.6.0] - 2026-11-28
 
 ### Read this first: upgrading from 0.5

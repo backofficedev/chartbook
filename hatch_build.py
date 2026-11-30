@@ -110,8 +110,56 @@ def template_files(root, checkout: bool) -> list[str]:
     return sorted(names)
 
 
+#: The React shell's source, beside the package (chartbook.writers.react)
+SHELL_SOURCE = "web"
+#: Where an sdist carries the built shell, and a wheel built from it finds it: beside the package, not in it,
+#: so that the package's own files never hold a second copy (whether an unpacked sdist's .gitignore is read varies)
+SHELL_IN_SDIST = "shell"
+#: What a built shell must hold (chartbook.writers.react.SHELL_FILES)
+SHELL_FILES = ("index.html", "vendor/myst.js", "vendor/plotly.min.js")
+
+
+class NpmMissing(RuntimeError):
+    """npm is not installed: the package is built without the React shell, with a warning."""
+
+
+def build_shell(root, out) -> None:
+    """Build the React shell from `web/` into *out*, with npm, as `npm ci` and `npm run build` there.
+
+    The shell is the site the React writer lays out: a React app, compiled
+    here, once, so that no one who installs ChartBook needs Node. Built from
+    the checkout every time, never taken from the tree: a release cannot
+    ship a shell older than its source.
+
+    :raises NpmMissing: If npm is not installed.
+    :raises RuntimeError: If a step fails.
+    """
+    npm = shutil.which("npm")
+    if npm is None:
+        raise NpmMissing(
+            f"A wheel or an sdist built from a checkout carries the React shell, built from {Path(root) / SHELL_SOURCE} "
+            f"with npm, which is not installed: this build of ChartBook is made without it, and cannot lay out a "
+            f"site with [project] writer = \"react\". Install Node 20 or later (it brings npm) and build again, "
+            f"or install ChartBook from PyPI, whose wheel carries the shell."
+        )
+    environment = {**os.environ, "CB_SHELL_OUT": str(out)}
+    for arguments in (["ci", "--no-audit", "--no-fund"], ["run", "build"]):
+        result = subprocess.run(
+            [npm, *arguments], cwd=Path(root) / SHELL_SOURCE, env=environment, capture_output=True, text=True,
+            encoding="utf-8", errors="replace",
+        )
+        if result.returncode != 0:
+            said = (result.stdout + result.stderr).strip()[-3000:]
+            raise RuntimeError(f"`npm {' '.join(arguments)}` in {SHELL_SOURCE}/ failed, so the React shell was not built:\n{said}")
+
+
+def shell_missing(folder) -> list[str]:
+    """The files a built shell must hold that *folder* lacks."""
+    return [name for name in SHELL_FILES if not (Path(folder) / name).is_file()]
+
+
 class CustomBuildHook(BuildHookInterface):
-    """Ship the template's tracked files, and `built_from.txt`, in a wheel or an sdist."""
+    """Ship the template's tracked files, `built_from.txt` and the React shell, in a wheel or an sdist."""
 
     def initialize(self, version, build_data):
         if version == "editable":
@@ -147,6 +195,7 @@ class CustomBuildHook(BuildHookInterface):
                     f"{root} is an sdist that records no commit for its template/, so a project chartbook "
                     f"init makes from it would have no .cruft.json. Build the sdist from a git checkout."
                 )
+            self._ship_shell(root, root / SHELL_IN_SDIST, build_data)
             return
         commit = commit_of(root)
         if commit is None:
@@ -156,10 +205,39 @@ class CustomBuildHook(BuildHookInterface):
             )
         # Written aside, never into the tree; force-included, which overrides a stray copy there
         self._folder = Path(tempfile.mkdtemp(prefix="chartbook-build-"))
-        written = self._folder / BUILT_FROM
-        written.write_text(commit + "\n", encoding="utf-8", newline="\n")
-        target = "chartbook" if self.target_name == "wheel" else "src/chartbook"
-        build_data["force_include"][str(written)] = f"{target}/{BUILT_FROM}"
+        try:
+            written = self._folder / BUILT_FROM
+            written.write_text(commit + "\n", encoding="utf-8", newline="\n")
+            target = "chartbook" if self.target_name == "wheel" else "src/chartbook"
+            build_data["force_include"][str(written)] = f"{target}/{BUILT_FROM}"
+            # The React shell, built aside from the checkout, never taken from the tree (last: it takes longest)
+            shell = self._folder / "web"
+            try:
+                build_shell(root, shell)
+            except NpmMissing as missing:
+                self.app.display_warning(str(missing))
+            else:
+                self._ship_shell(root, shell, build_data, built=True)
+        except BaseException:
+            # finalize is not called when initialize raises
+            shutil.rmtree(self._folder, ignore_errors=True)
+            raise
+
+    def _ship_shell(self, root, shell, build_data, built=False):
+        """Put the React shell in: at `chartbook/web` in a wheel, at `shell/` in an sdist (beside the package, so that
+        the package's own files never hold a second copy). Without one, warn: the package still works, and a site
+        built with [project] writer = "react" says the shell is missing."""
+        missing = shell_missing(shell)
+        if missing and built:
+            raise RuntimeError(f"The React shell was built without {', '.join(missing)}: see web/vite.config.ts.")
+        if missing:
+            self.app.display_warning(
+                f"{root} is an sdist without the React shell ({', '.join(missing)} missing from {shell}), so this "
+                f"build of ChartBook cannot lay out a site with [project] writer = \"react\". Build the sdist from "
+                f"a git checkout with Node installed."
+            )
+            return
+        build_data["force_include"][str(shell)] = "chartbook/web" if self.target_name == "wheel" else SHELL_IN_SDIST
 
     def finalize(self, version, build_data, artifact_path):
         folder = getattr(self, "_folder", None)

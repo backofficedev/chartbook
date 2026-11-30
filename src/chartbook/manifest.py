@@ -79,7 +79,7 @@ PROJECT_DEFAULTS = {
 }
 
 #: The site tools a manifest may name in ``[project] writer``; each is a module of :mod:`chartbook.writers`.
-WRITERS = ("sphinx", "mkdocs")
+WRITERS = ("sphinx", "mkdocs", "react")
 
 #: Entity sections that mark a manifest as pipeline-shaped.
 ENTITY_SECTIONS = ("charts", "dataframes", "notebooks", "notes", "models", "files")

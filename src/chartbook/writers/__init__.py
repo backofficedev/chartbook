@@ -40,4 +40,8 @@ def writer_class(name: str):
         from chartbook.writers.mkdocs import MkDocsWriter
 
         return MkDocsWriter
-    raise ValueError(f"No writer is named {name!r}; the writers are: sphinx, mkdocs.")
+    if name == "react":
+        from chartbook.writers.react import ReactWriter
+
+        return ReactWriter
+    raise ValueError(f"No writer is named {name!r}; the writers are: sphinx, mkdocs, react.")

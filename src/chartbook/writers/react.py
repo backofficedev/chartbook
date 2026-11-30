@@ -1,0 +1,722 @@
+"""The React writer: a site from a prebuilt shell and the data the index gives.
+
+The third site tool beside Sphinx and MkDocs (``docs_src/design/react-writer.md``).
+Its pages are drawn in the reader's browser by a React app that is built once,
+when ChartBook is released, and shipped in the wheel (``chartbook/web``). This
+writer only writes data: ``site.js`` with every record the pages show, and one
+script per chart and per notebook, loaded when that page opens. Nothing here
+needs Node.
+
+Its input rule is the other writers': the index and the files it names, read
+at the paths the index gives (``docs_src/design/writer.md``). It is a
+:class:`~chartbook.writers.sphinx.SphinxWriter` for what the two share (the
+records as shown, the store's records made plain, the assistant file); its
+pages are routes of the shell, ``index.html#/p/<pipeline>/<kind>/<name>``.
+
+Every data file is a script, not JSON, so the site opens from ``file://`` as
+the Sphinx sites do: a browser lets a page read a script beside it, never a
+JSON file.
+"""
+
+from __future__ import annotations
+
+import array
+import base64
+import hashlib
+import importlib.resources
+import json
+import math
+import re
+import shutil
+import sys
+from dataclasses import dataclass
+from datetime import date, datetime
+from pathlib import Path
+from typing import Optional
+
+from chartbook.writers.sphinx import SphinxWriter, _local_name, _slug
+
+#: The shell's folder in the package: index.html, assets/ and vendor/, as the release build made them.
+SHELL_DIR = "web"
+#: The data file the shell's index.html reads first.
+DATA_FILE = "site.js"
+#: What the shell's index.html must hold for this writer to lay a site out with it.
+SHELL_FILES = ("index.html", "vendor/myst.js", "vendor/plotly.min.js")
+#: A chart's figure or a notebook's cells over this many bytes of JSON is left out, with a note on its page.
+MAX_DATA_BYTES = 40 * 1024 * 1024
+#: How many of a dataframe's newest rows its page previews, and of how many columns.
+PREVIEW_ROWS, PREVIEW_COLUMNS = 12, 14
+#: How many columns the coverage chart and the column sparklines show.
+COVERAGE_COLUMNS, SPARK_COLUMNS = 60, 40
+
+
+def shell_path() -> Path:
+    """Where this copy of ChartBook keeps the shell."""
+    return Path(str(importlib.resources.files("chartbook"))) / SHELL_DIR
+
+
+def is_installed(shell: Optional[Path] = None) -> bool:
+    """Whether the shell is here: a wheel has it; a development checkout has it once ``npm run build`` has run in ``web/``."""
+    shell = shell or shell_path()
+    return all((shell / name).is_file() for name in SHELL_FILES)
+
+
+NOT_INSTALLED = (
+    "this site is built with the React shell ([project] writer = \"react\"), and this copy of ChartBook does not "
+    "have it. A ChartBook installed from PyPI has it; in a development checkout, build it once: "
+    "`cd web && npm ci && npm run build` (Node 20 or later)."
+)
+
+
+# --- small readers ---------------------------------------------------------------
+
+
+def _jsonable(value):
+    """A value as JSON can hold it: no NaN, dates as ISO text."""
+    if value is None or isinstance(value, (str, bool, int)):
+        return value
+    if isinstance(value, float):
+        return None if math.isnan(value) or math.isinf(value) else round(value, 6)
+    if isinstance(value, (datetime, date)):
+        return value.isoformat()
+    return str(value)
+
+
+def _script(path: Path, key: str, payload) -> int:
+    """Write *payload* as a script that hands it to the shell under *key*; the bytes written."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    text = f"window.__cb_load({json.dumps(key)},{json.dumps(payload, separators=(',', ':'), default=_jsonable)});\n"
+    path.write_text(text, encoding="utf-8", newline="\n")
+    return len(text)
+
+
+_TYPECODES = {"f8": "d", "f4": "f", "i1": "b", "u1": "B", "i2": "h", "u2": "H", "i4": "i", "u4": "I", "i8": "q", "u8": "Q"}
+
+
+def _decode(values):
+    """Plotly's typed array (``{"dtype", "bdata"}``, as plotly.py 6 writes NumPy arrays) or a plain list, as a list."""
+    if isinstance(values, dict) and "bdata" in values and values.get("dtype") in _TYPECODES:
+        numbers = array.array(_TYPECODES[values["dtype"]])
+        numbers.frombytes(base64.b64decode(values["bdata"]))
+        if sys.byteorder == "big":
+            numbers.byteswap()
+        out = numbers.tolist()
+        shape = [int(s) for s in str(values.get("shape", "")).split(",") if s.strip().isdigit()]
+        if len(shape) == 2:
+            out = [out[i * shape[1]:(i + 1) * shape[1]] for i in range(shape[0])]
+        return out
+    return values if isinstance(values, list) else None
+
+
+#: A call that draws a figure: ``Plotly.newPlot(`` and the id of the element, in quotes. Plotly's own
+#: bundle, which ``write_html`` puts in the file by default, holds ``Plotly.newPlot(`` with no quote after it
+_NEW_PLOT = re.compile(r"Plotly\.newPlot\(\s*[\"']")
+
+
+def figure_from_html(html: str) -> Optional[dict]:
+    """The figure (``data`` and ``layout``) a Plotly HTML file draws; None if there is none, or it cannot be read.
+
+    The file is anyone's who can write to a store, in a catalog: whatever it
+    holds, this returns a figure whose traces are objects, or None.
+    """
+    decoder = json.JSONDecoder()
+
+    def value(i):
+        while html[i].isspace():
+            i += 1
+        found, i = decoder.raw_decode(html, i)
+        while html[i].isspace():
+            i += 1
+        return found, i + 1  # past the comma
+
+    for match in _NEW_PLOT.finditer(html):
+        try:
+            _, i = value(match.end() - 1)  # the element's id
+            data, i = value(i)
+            layout, _ = value(i)
+        except (ValueError, IndexError, RecursionError):
+            continue
+        if isinstance(data, list) and isinstance(layout, dict) and all(isinstance(t, dict) for t in data):
+            return {"data": data, "layout": layout}
+    return None
+
+
+def _number(x) -> Optional[float]:
+    if isinstance(x, bool):
+        return None
+    if isinstance(x, (int, float)):
+        try:
+            x = float(x)
+        except OverflowError:  # an integer too large for a float
+            return None
+        return x if math.isfinite(x) else None
+    if isinstance(x, str):
+        try:
+            return datetime.fromisoformat(x.replace("Z", "").replace(" ", "T")).timestamp()
+        except ValueError:
+            return None
+    return None
+
+
+def thumbnail(figure: dict, points: int = 90) -> Optional[list]:
+    """A chart card's picture: its first lines, each as at most *points* bucket means, scaled to 0..1."""
+    lines = []
+    for trace in figure.get("data", [])[:4]:
+        kind = trace.get("type", "scatter")
+        if kind not in ("scatter", "scattergl", "bar"):
+            continue
+        ys = _decode(trace.get("y"))
+        if not ys:
+            continue
+        xs = _decode(trace.get("x")) or list(range(len(ys)))
+        pairs = [(_number(x), _number(y)) for x, y in zip(xs, ys)]
+        pairs = [(x, y) for x, y in pairs if x is not None and y is not None]
+        if len(pairs) < 2:
+            continue
+        mode = trace.get("mode", "lines")
+        if len(pairs) > points and mode != "markers":
+            size = len(pairs) / points
+            buckets = (pairs[int(i * size):int((i + 1) * size)] for i in range(points))
+            pairs = [(sum(p[0] for p in b) / len(b), sum(p[1] for p in b) / len(b)) for b in buckets if b]
+        elif len(pairs) > points * 2:
+            pairs = pairs[:: len(pairs) // (points * 2)]
+        lines.append({"pts": pairs, "mode": mode, "bar": kind == "bar"})
+    if not lines:
+        return None
+    xs = [p[0] for line in lines for p in line["pts"]]
+    ys = [p[1] for line in lines for p in line["pts"]]
+    x0, sx = min(xs), (max(xs) - min(xs)) or 1
+    y0, sy = min(ys), (max(ys) - min(ys)) or 1
+    for line in lines:
+        line["pts"] = [[round((x - x0) / sx, 4), round((y - y0) / sy, 4)] for x, y in line["pts"]]
+    return lines
+
+
+def _short_dtype(dtype) -> str:
+    text = str(dtype)
+    short = {"Float64": "f64", "Float32": "f32", "Int64": "i64", "Int32": "i32", "Int16": "i16", "Int8": "i8",
+             "UInt64": "u64", "UInt32": "u32", "String": "str", "Utf8": "str", "Boolean": "bool", "Date": "date"}
+    if text in short:
+        return short[text]
+    return "datetime" if text.startswith("Datetime") else text.lower()
+
+
+def describe_frame(path: Path, date_col: Optional[str]) -> dict:
+    """What a dataframe's page shows of its data: the newest rows, and where each column has values in time."""
+    import polars as pl
+
+    frame = pl.read_parquet(path)
+    if date_col and date_col in frame.columns:
+        frame = frame.sort(date_col)
+    columns = frame.columns[:PREVIEW_COLUMNS]
+    out: dict = {
+        "preview": {
+            "columns": [{"name": c, "dtype": _short_dtype(frame.schema[c])} for c in columns],
+            "truncated": len(frame.columns) > len(columns),
+            "rows": [[_jsonable(v) for v in row] for row in frame.tail(PREVIEW_ROWS).reverse().select(columns).iter_rows()],
+        }
+    }
+    if not (date_col and date_col in frame.columns and frame.schema[date_col].is_temporal() and len(frame)):
+        return out
+    dates = frame[date_col]
+    first, last = dates.min(), dates.max()
+    span = (last - first).total_seconds() or 1
+    coverage = []
+    for column in [c for c in frame.columns if c != date_col][:COVERAGE_COLUMNS]:
+        present = frame.filter(pl.col(column).is_not_null())[date_col]
+        if not len(present):
+            coverage.append({"name": column, "start": None, "end": None, "fill": 0})
+            continue
+        coverage.append({
+            "name": column,
+            "start": round((present.min() - first).total_seconds() / span, 4),
+            "end": round((present.max() - first).total_seconds() / span, 4),
+            "fill": round(len(present) / len(frame), 4),
+            "last": present.max().isoformat(),
+        })
+    out["coverage"] = {"from": first.isoformat(), "to": last.isoformat(), "columns": coverage}
+    sparks = {}
+    for column in frame.columns[:SPARK_COLUMNS]:
+        if column == date_col or not frame.schema[column].is_numeric():
+            continue
+        values = frame[column].drop_nulls()
+        if len(values) < 4:
+            continue
+        values = values.gather_every(max(1, len(values) // 48)).cast(pl.Float64).to_list()
+        values = [v for v in values if v is not None and math.isfinite(v)]
+        if len(values) < 4:
+            continue
+        low, high = min(values), max(values)
+        sparks[column] = [round((v - low) / ((high - low) or 1), 3) for v in values]
+    out["sparks"] = sparks
+    return out
+
+
+# --- notebooks ---------------------------------------------------------------------
+
+#: Which of an output's representations the page shows: myst-nb's order for HTML,
+#: with Plotly's own first (myst-nb skips it, so a Sphinx page loses the figure).
+MIME_ORDER = (
+    "application/vnd.plotly.v1+json",
+    "text/html",
+    "image/svg+xml",
+    "image/png",
+    "image/jpeg",
+    "text/markdown",
+    "text/latex",
+    "text/plain",
+)
+
+
+def _text(value) -> str:
+    return "".join(value) if isinstance(value, list) else str(value)
+
+
+def _output(output: dict) -> Optional[dict]:
+    kind = output.get("output_type")
+    if kind == "stream":
+        return {"t": "stream", "name": output.get("name", "stdout"), "v": _text(output.get("text", ""))}
+    if kind == "error":
+        # the traceback keeps its ANSI colours; the page draws them
+        return {"t": "error", "v": "\n".join(output.get("traceback") or [f"{output.get('ename')}: {output.get('evalue')}"])}
+    data = output.get("data", {})
+    for mime in MIME_ORDER:
+        if mime not in data:
+            continue
+        value = data[mime]
+        if mime == "application/vnd.plotly.v1+json":
+            return {"t": "plotly", "v": value}
+        if mime == "text/html":
+            html = _text(value)
+            # HTML that runs scripts (Altair, Bokeh, folium, widgets) is drawn in a sandboxed frame
+            return {"t": "html", "v": html, "script": "<script" in html.lower()}
+        if mime == "image/svg+xml":
+            return {"t": "image", "mime": mime, "v": base64.b64encode(_text(value).encode("utf-8")).decode("ascii")}
+        if mime in ("image/png", "image/jpeg"):
+            return {"t": "image", "mime": mime, "v": _text(value).strip()}
+        if mime == "text/markdown":
+            return {"t": "md", "v": _text(value)}
+        if mime == "text/latex":
+            return {"t": "latex", "v": _text(value)}
+        return {"t": "text", "v": _text(value)}
+    return None
+
+
+def _with_attachments(source: str, attachments: Optional[dict]) -> str:
+    """A markdown cell's ``attachment:name`` images, as data URLs."""
+    for name, bundle in (attachments or {}).items():
+        for mime, data in (bundle or {}).items():
+            if mime.startswith("image/"):
+                source = source.replace(f"attachment:{name}", f"data:{mime};base64,{_text(data).strip()}")
+                break
+    return source
+
+
+def notebook_cells(notebook: dict) -> list:
+    """A notebook's cells as its page draws them, with the tags myst-nb honours applied or passed on."""
+    cells = []
+    for cell in notebook.get("cells", []):
+        tags = set((cell.get("metadata") or {}).get("tags") or [])
+        if "remove-cell" in tags:
+            continue
+        source = _text(cell.get("source", ""))
+        if cell.get("cell_type") == "markdown":
+            cells.append({"t": "md", "src": _with_attachments(source, cell.get("attachments"))})
+            continue
+        if cell.get("cell_type") != "code":
+            continue
+        outputs = [] if "remove-output" in tags else [o for o in map(_output, cell.get("outputs", [])) if o]
+        if "remove-stderr" in tags:
+            outputs = [o for o in outputs if not (o["t"] == "stream" and o["name"] == "stderr")]
+        shown = {"t": "code", "src": "" if "remove-input" in tags else source, "n": cell.get("execution_count"), "out": outputs}
+        hide = sorted(tags & {"hide-input", "hide-output", "hide-cell"})
+        if hide:
+            shown["hide"] = hide
+        cells.append(shown)
+    return cells
+
+
+# --- what each field may be, on a page ------------------------------------------
+
+#: The fields a page shows as text; a field that is not text is left out.
+_TEXT = ("name", "description", "frequency", "units", "observation_period", "release_lag", "release_timing",
+         "pull_method", "maintainer", "glimpse", "date_col", "code_changed_at", "repo_url", "site_url")
+#: The fields a page shows as a list of texts; what is not text in them is left out.
+_TEXTS = ("tags", "sources", "providers", "provider_links", "contributors", "os_compatibility", "inputs",
+          "stale_inputs", "extensions")
+#: The fields a page shows as a count.
+_COUNTS = ("row_count", "column_count", "size_bytes", "file_count", "series")
+#: The fields a page shows as a map of text to text.
+_TEXT_MAPS = ("trained_with", "inputs_now", "pinned_inputs", "scripts")
+
+
+def _is_text(value) -> bool:
+    return isinstance(value, str)
+
+
+def _count(value) -> bool:
+    return isinstance(value, int) and not isinstance(value, bool) and value >= 0
+
+
+def _typed(view: dict) -> dict:
+    """A view whose every field is what its pages take it to be: a page is drawn by code that trusts its data's types.
+
+    In a catalog a record from the store says what its owner wrote, of any
+    type (a number where a page reads text, a map where it reads a list):
+    one such field would stop the page, or the whole site's search, from
+    drawing. Each field is kept as it should be or left out.
+    """
+    for key in _TEXT:
+        if key in view and not _is_text(view[key]):
+            del view[key]
+    for key in _TEXTS:
+        if key in view:
+            view[key] = [v for v in view[key] if _is_text(v)] if isinstance(view[key], list) else []
+    for key in _COUNTS:
+        if key in view and not _count(view[key]):
+            del view[key]
+    for key in _TEXT_MAPS:
+        if key in view:
+            value = view[key]
+            view[key] = {k: v for k, v in value.items() if _is_text(k) and _is_text(v)} if isinstance(value, dict) else {}
+    if "metrics" in view:
+        value = view["metrics"]
+        view["metrics"] = {
+            k: v for k, v in (value.items() if isinstance(value, dict) else ())
+            if _is_text(k) and isinstance(v, (int, float)) and not isinstance(v, bool) and math.isfinite(v)
+        }
+    if "date_range" in view:
+        value = view["date_range"]
+        if not (isinstance(value, dict) and _is_text(value.get("first")) and _is_text(value.get("last"))):
+            del view["date_range"]
+    if "columns" in view:
+        value = view["columns"] if isinstance(view["columns"], list) else []
+        view["columns"] = [
+            {"name": c["name"], "dtype": c.get("dtype") if _is_text(c.get("dtype")) else ""}
+            for c in value if isinstance(c, dict) and _is_text(c.get("name"))
+        ]
+    if "files" in view:
+        value = view["files"] if isinstance(view["files"], list) else []
+        view["files"] = [
+            {"path": f["path"], **{k: f[k] for k in ("size_bytes", "row_count") if _count(f.get(k))}}
+            for f in value if isinstance(f, dict) and _is_text(f.get("path"))
+        ]
+    if "trained_from" in view:
+        value = view["trained_from"]
+        view["trained_from"] = {
+            k: {"commit": v["commit"], "made_at": v["made_at"]}
+            for k, v in (value.items() if isinstance(value, dict) else ())
+            if isinstance(v, dict) and _is_text(v.get("commit")) and _is_text(v.get("made_at"))
+        }
+    if "snapshots" in view:
+        value = view["snapshots"] if isinstance(view["snapshots"], list) else []
+        kept = []
+        for entry in value:
+            if not (isinstance(entry, dict) and all(_is_text(entry.get(k)) for k in ("commit", "made_at", "name"))):
+                continue
+            shown = {k: entry[k] for k in ("commit", "made_at", "name", "store", "words", "last", "content_hash") if _is_text(entry.get(k))}
+            shown.update({k: entry[k] for k in ("row_count", "size_bytes") if _count(entry.get(k))})
+            shown.update({k: entry[k] for k in ("changed", "rendered", "present", "site") if isinstance(entry.get(k), bool)})
+            if _is_text(entry.get("changes")) or _count(entry.get("changes")):
+                shown["changes"] = entry["changes"]
+            kept.append(shown)
+        view["snapshots"] = kept
+    if "dependencies" in view:
+        value = view["dependencies"] if isinstance(view["dependencies"], list) else []
+        view["dependencies"] = [
+            {"id": d["id"], "location": {"commit": (d.get("location") or {}).get("commit")}
+             if isinstance(d.get("location"), dict) and _is_text(d["location"].get("commit")) else {}}
+            for d in value if isinstance(d, dict) and _is_text(d.get("id"))
+        ]
+    return view
+
+
+# --- the writer ------------------------------------------------------------------
+
+_SEGMENT = {"Dataframe": "data", "Chart": "chart", "Model": "model", "Notebook": "notebook", "File": "file"}
+#: The fields of a record from the store the pages show, beside those every record has.
+_STORED_FIELDS = (
+    "frequency", "units", "observation_period", "release_lag", "release_timing", "sources", "providers",
+    "provider_links", "pull_method", "date_col", "glimpse", "metrics", "file_count", "extensions",
+)
+#: The fields of any record the pages show.
+_SHOWN_FIELDS = (
+    "kind", "id", "name", "description", "pipeline", "tags", "snapshots", "content_hash", "size_bytes", "inputs",
+    "current", "columns", "column_count", "row_count", "date_range", "date_col", "glimpse", "last_dates",
+    "frequency", "units", "observation_period", "release_lag", "release_timing", "sources", "providers",
+    "provider_links", "pull_method", "metrics", "stale_inputs", "trained_with", "trained_from", "inputs_now",
+    "pinned_inputs", "maintainer", "contributors", "os_compatibility", "repo_url", "site_url", "code_changed_at",
+    "scripts", "dependencies", "file_count", "extensions", "files", "series",
+)
+
+
+@dataclass
+class ReactWriter(SphinxWriter):
+    """A site for the React shell, from one index. The parameters are :class:`SphinxWriter`'s."""
+
+    THEME_TEMPLATES_IN_SITE = False
+
+    # --- the link scheme: the shell's routes ---------------------------------------
+
+    def pipeline_key(self, pipeline_id: str) -> str:
+        """A pipeline's name in a route: its ID with ``/`` as ``--``, as the versions folder names it."""
+        return _slug(pipeline_id)
+
+    def key(self, record: dict) -> str:
+        """A record's name among the data files: readable, and unique across pipelines and kinds.
+
+        The end is a hash of the ID: IDs that read alike once ``/`` is ``--``
+        (``p`` with chart ``q--chart--r``, ``p--chart--q`` with chart ``r``),
+        or that differ only in letter case on a disk that ignores it, would
+        otherwise share a file, and one page would show another's figure.
+        """
+        if record["kind"] == "Pipeline":
+            return self.pipeline_key(record["id"])
+        digest = hashlib.sha256(record["id"].encode("utf-8")).hexdigest()[:10]
+        return f"{self.pipeline_key(record['pipeline'])}--{_SEGMENT.get(record['kind'], 'x')}--{_local_name(record)}--{digest}"
+
+    def page_path(self, record: dict) -> str:
+        """A record's page: a route of the shell, relative to the site's root (the assistant file links it)."""
+        if record["kind"] == "Pipeline":
+            return f"index.html#/p/{self.pipeline_key(record['id'])}"
+        return f"index.html#/p/{self.pipeline_key(record['pipeline'])}/{_SEGMENT[record['kind']]}/{_local_name(record)}"
+
+    def own_page_paths(self) -> list:
+        return []
+
+    # --- what each page is given ----------------------------------------------------
+
+    def _base_dir(self, record: dict) -> Optional[Path]:
+        """The pipeline's folder, for a record of a pipeline built from a folder; None for one from the store."""
+        pipeline = self.records.get(record["id"] if record["kind"] == "Pipeline" else record.get("pipeline"), {})
+        location = pipeline.get("location") or {}
+        return Path(location["value"]) if location.get("kind") != "store" and location.get("value") else None
+
+    def _view(self, record: dict) -> dict:
+        """A record as the shell reads it: the fields its pages show, links only when they are plain web links."""
+        from chartbook.identity import web_link
+
+        view = {k: record[k] for k in _SHOWN_FIELDS if k in record}
+        stored = record.get("stored") if isinstance(record.get("stored"), dict) else None
+        if stored:
+            for k in _STORED_FIELDS:
+                if k in stored and k not in view:
+                    view[k] = stored[k]
+        location = record.get("location") or {}
+        view["location"] = {k: location[k] for k in ("kind", "path", "modified_at", "sql", "backend", "source") if k in location}
+        view["key"] = self.key(record)
+        for k in ("repo_url", "site_url"):
+            if k in view:
+                view[k] = web_link(view[k]) or None
+        if "provider_links" in view:
+            view["provider_links"] = [link for link in map(web_link, view.get("provider_links") or []) if link]
+        view["from_store"] = location.get("kind") == "store"
+        return _typed(view)
+
+    def _write_up_text(self, record: dict) -> Optional[str]:
+        """The write-up as MyST: read from the pipeline's folder, or, for a record from the store, made inert."""
+        from chartbook.writers.stored import inert_markdown
+
+        if "write_up" in record:
+            return inert_markdown(record.get("write_up")) or None
+        base = self._base_dir(record)
+        if base is None:
+            return None
+        try:
+            if record["kind"] == "Pipeline":
+                return "".join(self._readme_lines(record, base)) or None
+            return self._write_up(record, base, None) or None
+        except (OSError, UnicodeDecodeError):
+            return None
+
+    def _site_pages(self, pipeline: dict) -> dict:
+        """The pipeline's own site pages (guides, methodology…), by their path in its site folder, as MyST text."""
+        from chartbook.snapshot import safe_relative
+
+        folder = (pipeline.get("site_dir") or {}).get("resolved_path")
+        pages = {}
+        for page in pipeline.get("site_pages") or []:
+            plain = safe_relative(page)
+            if not folder or plain is None or not str(page).endswith(".md") or Path(page).name.endswith("_toc.md"):
+                continue  # a table of contents is Sphinx's; the shell makes its own
+            path = Path(folder) / plain
+            try:
+                pages[str(page)] = path.read_text(encoding="utf-8")
+            except (OSError, UnicodeDecodeError):
+                continue
+        return pages
+
+    # --- laying the site out -------------------------------------------------------------
+
+    def write(self, html_dir: Path, shell: Optional[Path] = None, site_name: str = "") -> dict:
+        """Lay the site out in *html_dir*: the shell, then ``site.js`` and the data files.
+
+        In a catalog, *html_dir* already holds ``versions/`` (each snapshot's
+        own site), where a chart from the store is read.
+
+        :returns: How many bytes each data file has, by its key.
+        """
+        shell = Path(shell) if shell else shell_path()
+        if not is_installed(shell):
+            raise FileNotFoundError(NOT_INSTALLED)
+        html_dir.mkdir(parents=True, exist_ok=True)
+        for item in shell.iterdir():
+            if item.name.startswith("."):
+                continue
+            target = html_dir / item.name
+            if item.is_dir():
+                shutil.copytree(item, target, dirs_exist_ok=True)
+            else:
+                shutil.copy2(item, target)
+
+        sizes: dict = {}
+        views = []
+        series = [r for r in self.index.get("records", []) if r.get("kind") == "Series"]
+        for record in self.records.values():
+            kind = record.get("kind")
+            if kind not in ("Pipeline", "Dataframe", "Chart", "Model", "Notebook", "File"):
+                continue
+            view = self._view(record)
+            text = self._write_up_text(record)
+            if text:
+                view["docs_text"] = text
+            if kind == "Pipeline" and not view["from_store"]:
+                pages = self._site_pages(record)
+                if pages:
+                    view["pages"] = pages
+            elif kind == "Dataframe":
+                self._dataframe(record, view, series)
+            elif kind == "Chart":
+                self._chart(record, view, html_dir, sizes)
+            elif kind == "Notebook":
+                self._notebook(record, view, html_dir, sizes)
+            elif kind == "Model":
+                self._model(record, view)
+            views.append(view)
+
+        catalog = next((r for r in self.records.values() if r.get("kind") == "Catalog"), None)
+        from chartbook.config import untrusted_source
+
+        site = {
+            "mode": self.theme,
+            "name": site_name or (catalog or {}).get("name") or next((v["name"] for v in views if v["kind"] == "Pipeline"), "ChartBook"),
+            "generated_at": self.index.get("generated_at"),
+            "generator": self.index.get("generator") or {},
+            "catalog": {k: catalog[k] for k in ("name", "pipelines", "policy") if k in catalog} if catalog else None,
+            "stores": self.index.get("stores") or [],
+            "untrusted": untrusted_source(),
+            "records": views,
+        }
+        text = "window.__CHARTBOOK__=" + json.dumps(site, separators=(",", ":"), default=_jsonable) + ";\n"
+        (html_dir / DATA_FILE).write_text(text, encoding="utf-8", newline="\n")
+        sizes[DATA_FILE] = len(text)
+        return sizes
+
+    def _dataframe(self, record: dict, view: dict, series: list) -> None:
+        documented = {
+            s.get("column"): s.get("description")
+            for s in series
+            if s.get("dataframe") == record["id"] and s.get("description")
+        }
+        if documented:
+            view["series_docs"] = documented
+        location = record.get("location") or {}
+        path = location.get("resolved_path")
+        if location.get("kind") != "file" or not path or not str(path).endswith(".parquet"):
+            return
+        path = Path(path)
+        try:
+            if path.is_file() and path.stat().st_size <= self.size_threshold * 1024 * 1024:
+                view.update(describe_frame(path, record.get("date_col")))
+        except Exception as error:  # an unreadable file: the page shows the glimpse the index has
+            view["preview_error"] = f"{type(error).__name__}: {error}"[:300]
+
+    def _chart_file(self, record: dict, html_dir: Path) -> Optional[Path]:
+        """The chart's HTML: the file the index names, or, from the store, the copy in its newest version's site."""
+        location = record.get("location") or {}
+        if location.get("kind") == "file" and location.get("resolved_path"):
+            return Path(location["resolved_path"])
+        if location.get("kind") != "store":
+            return None
+        from chartbook.versions import site_path
+
+        pipeline = self.records.get(record.get("pipeline"), {})
+        for entry in record.get("snapshots") or []:
+            if not entry.get("present"):
+                continue
+            built = next((p for p in pipeline.get("snapshots", []) if p.get("name") == entry.get("name")), {})
+            if built.get("rendered") is not True:
+                continue
+            try:
+                site = site_path(record["pipeline"], entry["name"])
+            except (ValueError, TypeError):  # a name no version's site can have
+                continue
+            path = html_dir / site / "_static" / _slug(record["pipeline"]) / f"{_local_name(record)}.html"
+            if path.is_file():
+                return path
+        return None
+
+    def _chart(self, record: dict, view: dict, html_dir: Path, sizes: dict) -> None:
+        path = self._chart_file(record, html_dir)
+        if path is None or path.suffix.lower() != ".html" or not path.is_file():
+            return
+        location = record.get("location") or {}
+        if location.get("kind") == "file":
+            # the chart as made, where a catalog finds it in this site when this is a snapshot's site, and a download
+            copy = html_dir / "_static" / _slug(record["pipeline"]) / f"{_local_name(record)}.html"
+            copy.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(path, copy)
+            view["file"] = copy.relative_to(html_dir).as_posix()
+        else:
+            # from the store: the copy in its version's site, which this site holds under versions/
+            view["file"] = path.relative_to(html_dir).as_posix()
+        # A chart that is not a Plotly figure (Altair, Bokeh, an image in HTML) is shown as its file, in a sandbox.
+        # In a catalog the file is anyone's who can write to the store: whatever it holds, the build goes on
+        if path.stat().st_size > MAX_DATA_BYTES:
+            view["too_large"] = path.stat().st_size
+            return
+        figure = None
+        try:
+            figure = figure_from_html(path.read_text(encoding="utf-8", errors="replace"))
+            if figure is None:
+                return
+            view["thumb"] = thumbnail(figure)
+        except Exception:  # noqa: BLE001 - a figure the card cannot draw is drawn on its page, or not at all
+            view.pop("thumb", None)
+            if figure is None:
+                return
+        view["traces"] = [t.get("name") for t in figure["data"] if isinstance(t.get("name"), str)]
+        key = view["key"]
+        size = _script(html_dir / "data" / "charts" / f"{key}.js", f"chart:{key}", figure)
+        if size > MAX_DATA_BYTES:
+            (html_dir / "data" / "charts" / f"{key}.js").unlink()
+            view["too_large"] = size
+            return
+        view["figure"] = True
+        sizes[key] = size
+
+    def _notebook(self, record: dict, view: dict, html_dir: Path, sizes: dict) -> None:
+        path = (record.get("location") or {}).get("resolved_path")
+        if not path or not Path(path).is_file():
+            return
+        try:
+            cells = notebook_cells(json.loads(Path(path).read_text(encoding="utf-8")))
+        except (OSError, ValueError, TypeError, AttributeError, RecursionError):
+            return  # not a notebook this page can read: its page says so
+        view["cell_count"] = len(cells)
+        key = view["key"]
+        size = _script(html_dir / "data" / "notebooks" / f"{key}.js", f"notebook:{key}", cells)
+        if size > MAX_DATA_BYTES:
+            (html_dir / "data" / "notebooks" / f"{key}.js").unlink()
+            view["too_large"] = size
+            return
+        view["cells"] = True
+        sizes[key] = size
+
+    def _model(self, record: dict, view: dict) -> None:
+        location = record.get("location") or {}
+        path = location.get("resolved_path")
+        if location.get("kind") == "file" and path and str(path).endswith(".json"):
+            path = Path(path)
+            if path.is_file() and path.stat().st_size < 20_000:
+                view["model_file"] = path.read_text(encoding="utf-8", errors="replace")

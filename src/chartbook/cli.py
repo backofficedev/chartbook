@@ -2590,14 +2590,16 @@ def catalog_generate(ctx, force_write, strict, clean, watch, watch_interval, run
     from chartbook.store import StoreError
 
     try:
-        incremental = load_manifest(project_dir)["project"].get("writer", "sphinx") != "mkdocs"
+        writer = load_manifest(project_dir)["project"].get("writer", "sphinx")
     except (ValueError, OSError, TypeError, KeyError, StoreError) as e:
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
         raise SystemExit(1)
+    incremental = writer == "sphinx"
     if not incremental and watch:
+        tool = {"mkdocs": "MkDocs", "react": "the React shell"}.get(writer, writer)
         click.echo(
             click.style("Error: ", fg="red", bold=True)
-            + "--watch rebuilds with Sphinx; this catalog is built with MkDocs ([project] writer = \"mkdocs\"), "
+            + f"--watch rebuilds with Sphinx; this catalog is built with {tool} ([project] writer = \"{writer}\"), "
             "whole, each time. Run it without --watch.",
             err=True,
         )
