@@ -12,6 +12,7 @@ the index says what the site has.
 from __future__ import annotations
 
 import json
+import math
 import shutil
 import warnings
 from pathlib import Path
@@ -302,9 +303,14 @@ def plotly_html(figure: dict, element_id: str) -> str:
     """HTML that draws a Plotly figure saved as JSON: an element, and a script that loads Plotly once and draws.
 
     Plotly is loaded from its CDN, at the version plotly.py bundles, as
-    Plotly's own HTML files load it; a page with several figures loads it
-    once. The figure is written into the script as JSON with every ``<``
-    escaped, so no text in it (a trace's name, a title) can end the script.
+    Plotly's own HTML files load it, once a page. Where the page has an AMD
+    loader (the Sphinx themes load require.js), Plotly is asked of it, as
+    Plotly's own connected renderer does: plotly.js 2 (plotly.py 5) defines
+    itself as a module there, and a plain script would leave no
+    ``window.Plotly``. Animation frames are added as Plotly's ``to_html``
+    adds them. The figure is written into the script as JSON with every
+    ``<`` escaped, so no text in it (a trace's name, a title) can end the
+    script.
     """
     import plotly.offline
 
@@ -312,15 +318,24 @@ def plotly_html(figure: dict, element_id: str) -> str:
         return json.dumps(value, ensure_ascii=False).replace("<", "\\u003c").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
 
     layout = figure.get("layout") if isinstance(figure.get("layout"), dict) else {}
-    height = layout.get("height") if isinstance(layout.get("height"), (int, float)) and not isinstance(layout.get("height"), bool) else 450
-    config = {**(figure.get("config") if isinstance(figure.get("config"), dict) else {}), "responsive": True}
+    height = layout.get("height")
+    if not (isinstance(height, (int, float)) and not isinstance(height, bool) and math.isfinite(height) and 0 < height < 100_000):
+        height = 450
+    config = {"responsive": True, **(figure.get("config") if isinstance(figure.get("config"), dict) else {})}
+    frames = figure.get("frames") if isinstance(figure.get("frames"), list) else []
     source = f"https://cdn.plot.ly/plotly-{plotly.offline.get_plotlyjs_version()}.min.js"
+    then = f".then(function () {{ return Plotly.addFrames({as_script(element_id)}, {as_script(frames)}); }})" if frames else ""
     return (
         f'<div id="{element_id}" class="plotly-graph-div" style="height:{int(height)}px; width:100%;"></div>\n'
         "<script>(function () {\n"
+        "  window.PlotlyConfig = window.PlotlyConfig || {MathJaxConfig: 'local'};\n"
         f"  var draw = function () {{ Plotly.newPlot({as_script(element_id)}, {as_script(figure.get('data') or [])}, "
-        f"{as_script(layout)}, {as_script(config)}); }};\n"
+        f"{as_script(layout)}, {as_script(config)}){then}; }};\n"
         "  if (window.Plotly) { draw(); return; }\n"
+        "  if (typeof define === 'function' && define.amd && typeof require === 'function') {\n"
+        f"    require([{as_script(source)}], function (Plotly) {{ window.Plotly = window.Plotly || Plotly; draw(); }});\n"
+        "    return;\n"
+        "  }\n"
         "  var loading = document.querySelector('script[data-chartbook-plotly]');\n"
         "  if (!loading) {\n"
         "    loading = document.createElement('script');\n"
@@ -346,10 +361,10 @@ def draw_plotly_outputs(notebook: dict, name: str) -> int:
     import hashlib
 
     given = 0
-    for c, cell in enumerate(notebook.get("cells") or []):
-        if not isinstance(cell, dict):
-            continue
-        for o, output in enumerate(cell.get("outputs") or []):
+    cells = notebook.get("cells") if isinstance(notebook, dict) else None
+    for c, cell in enumerate(cells if isinstance(cells, list) else []):
+        outputs = cell.get("outputs") if isinstance(cell, dict) else None
+        for o, output in enumerate(outputs if isinstance(outputs, list) else []):
             data = output.get("data") if isinstance(output, dict) else None
             figure = data.get(PLOTLY_MIME) if isinstance(data, dict) else None
             if "text/html" in (data or {}) or not (isinstance(figure, dict) and isinstance(figure.get("data", []), list)):

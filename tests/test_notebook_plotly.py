@@ -87,6 +87,44 @@ class TestTheHtmlForm:
         assert draw_plotly_outputs(notebook, "n") == 0  # and never raises
 
 
+class TestWhatTheReviewFound:
+    """Found by the review of the fix, 2026-11-29."""
+
+    def _html(self, figure):
+        notebook = _notebook(_plotly_output(figure))
+        draw_plotly_outputs(notebook, "n")
+        return notebook["cells"][1]["outputs"][0]["data"]["text/html"]
+
+    def test_where_the_page_has_an_amd_loader_plotly_is_asked_of_it(self):
+        """The Sphinx themes load require.js; plotly.js 2 (plotly.py 5) then defines a module and sets no window.Plotly."""
+        html = self._html(_figure())
+        assert "define.amd" in html and "require([" in html and "window.Plotly = window.Plotly || Plotly" in html
+
+    def test_an_animation_keeps_its_frames(self):
+        figure = _figure()
+        figure["frames"] = [{"name": "2020", "data": [{"y": [1, 2, 3]}]}]
+        assert 'Plotly.addFrames("chartbook-plotly-' in self._html(figure)
+        assert "addFrames" not in self._html(_figure())
+
+    @pytest.mark.parametrize("height", [float("nan"), float("inf"), 1e400, -5, True, "720"])
+    def test_a_height_that_is_no_size_is_the_default(self, height):
+        figure = _figure()
+        figure["layout"]["height"] = height
+        assert "height:450px" in self._html(figure)
+
+    @pytest.mark.parametrize("notebook", [{"cells": 5}, {"cells": [{"outputs": 5}]}, {"cells": [{"outputs": [5, None]}]}, []])
+    def test_a_notebook_not_as_written_is_passed_over(self, notebook):
+        assert draw_plotly_outputs(notebook, "n") == 0
+
+    def test_a_figures_own_config_is_kept(self):
+        figure = _figure()
+        figure["config"] = {"responsive": False, "displaylogo": False}
+        assert '{"responsive": false, "displaylogo": false}' in self._html(figure)
+
+    def test_plotly_keeps_its_mathjax_to_itself(self):
+        assert "MathJaxConfig: 'local'" in self._html(_figure())
+
+
 def _with_notebook(project: Path, writer: str = "sphinx") -> Path:
     """The pipeline with a notebook whose only output is a Plotly figure as JSON, as `nbconvert --execute` saves it."""
     path = project / "_output" / "figures.ipynb"
@@ -111,6 +149,7 @@ class TestTheSite:
         (page,) = [p for p in (project / "docs" / "cb" / "notebooks").rglob("figures.html")]
         html = page.read_text(encoding="utf-8")
         assert "Plotly.newPlot(" in html and "ten-year yield" in html
+        assert "<script>(function () {" in html  # the script itself, not its text shown on the page
         assert source.read_bytes() == before  # the pipeline's notebook is never changed
 
     def test_the_mkdocs_page_draws_the_figure(self, pipeline_project, monkeypatch):
