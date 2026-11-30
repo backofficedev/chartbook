@@ -102,6 +102,12 @@ jobs:
         python-version: "3.13"
         enable-cache: true
 
+    - name: The shell's own tests
+      working-directory: web
+      run: |
+        npm ci
+        npm test
+
     - name: Build an sdist, and a wheel from it
       run: uv build --out-dir _shell_check
 

@@ -599,6 +599,13 @@ def wanted(index: dict, all_versions: bool = False) -> set:
     return chosen
 
 
+def built_by_react(folder: Path) -> bool:
+    """Whether a version's site was laid out by the React writer: one ``index.html`` whose pages are routes in it."""
+    from chartbook.writers.react import DATA_FILE
+
+    return (Path(folder) / DATA_FILE).is_file()
+
+
 def render_listed(index: dict, store=None, echo=print, into=(), progress=None, all_versions: bool = False) -> dict:
     """Build (or find kept) the site of every snapshot a catalog's index lists and :func:`wanted` chooses, and say on each entry whether it was built.
 
@@ -681,6 +688,10 @@ def render_listed(index: dict, store=None, echo=print, into=(), progress=None, a
                     _placeholder(stand_in, taken, why)
                     rendered = Rendered(stand_in, built=False, why=why, now=True)
             entry["rendered"] = rendered.built
+            if rendered.built and built_by_react(rendered.folder):
+                entry["writer"] = "react"  # its pages are routes of one index.html, not files: the writers link them so
+            else:
+                entry.pop("writer", None)
             kept.append(entry)
             done[moment] = (taken, rendered)
             if not rendered.built and rendered.now:

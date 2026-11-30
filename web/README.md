@@ -14,6 +14,7 @@ the release needs it to build ChartBook (`hatch_build.py` runs `npm ci` and `npm
 cd web
 npm ci
 npm run build      # a type check, then the app and the MyST script, into ../src/chartbook/web (git ignores it)
+npm test           # test/*.test.ts, with Node's own runner
 ```
 
 A development checkout needs this once before `chartbook docs build` can lay out a React site; the build

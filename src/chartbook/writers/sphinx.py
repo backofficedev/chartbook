@@ -1599,7 +1599,12 @@ class SphinxWriter:
         }
         if kind not in pages or not asset or any(c in asset for c in "#@"):
             return ""
-        page = f"{pages[kind]}.html" if entry.get("rendered", True) else "index.html"
+        if not entry.get("rendered", True):
+            page = "index.html"
+        elif entry.get("writer") == "react":  # its pages are routes of its index.html (writers/react.py page_path)
+            page = f"index.html#/p/{_slug(owner)}/{_REACT_SEGMENT[kind]}/{asset}"
+        else:
+            page = f"{pages[kind]}.html"
         return "../" * from_path.count("/") + f"{root}/{page}"
 
     def _version_site(self, owner: str, commit: Optional[str], made_at: Optional[str]) -> Optional[tuple]:
@@ -2010,13 +2015,18 @@ class SphinxWriter:
         catalog = next((r for r in self.records.values() if r.get("kind") == "Catalog"), None) or {}
         return self._environment(Path((catalog.get("location") or {}).get("value") or self.docs_src_dir))
 
-    def _site_of(self, pipeline_id: str, entry: dict, prefix: str, page: str = "index.html") -> str:
+    def _site_of(self, pipeline_id: str, entry: dict, prefix: str, page: str = "index.html", route: str = "") -> str:
         """The link to a page of one snapshot's own site, from a page *prefix* below the site's root; empty where the catalog has no site of it.
 
         A snapshot has a site of its own when it is its pipeline's newest,
         or pinned, or tagged, or the catalog was built with every version's
         (:func:`chartbook.versions.wanted`). One whose site could not be
         built has a page that says why, and that is what is linked.
+
+        *page* is the page's file in a site this writer built; *route*, the
+        same page in a site the React writer built (``#/p/…``), whose pages
+        are routes of its ``index.html``. A file under ``_static/`` is in
+        both.
         """
         from chartbook.versions import site_path
 
@@ -2033,13 +2043,17 @@ class SphinxWriter:
             root = site_path(pipeline_id, listed.get("name"))
         except (ValueError, TypeError):
             return ""
-        return f"{prefix}{root}/{page if listed.get('rendered', True) else 'index.html'}"
+        if not listed.get("rendered", True):
+            return f"{prefix}{root}/index.html"
+        if listed.get("writer") == "react" and not page.startswith("_static/"):
+            return f"{prefix}{root}/index.html{route}"
+        return f"{prefix}{root}/{page}"
 
     def _snapshot_label(self, record: dict, entry: dict, prefix: str) -> str:
         """One snapshot as a line names it: the start of its commit, linked to the asset's page in its own site where it has one."""
         short = f"`{entry['commit'][:7]}`" if _is_commit(entry.get("commit")) else "(a snapshot)"
         page = self.page_path(record).removesuffix(".md") + ".html"
-        link = self._site_of(record["pipeline"], entry, prefix, page) if entry.get("present") else ""
+        link = self._site_of(record["pipeline"], entry, prefix, page, _react_route(record)) if entry.get("present") else ""
         return f'<a href="{link}">{short}</a>' if link else short
 
     def _as_of(self, record: dict, prefix: str, word: str) -> list:
@@ -2499,6 +2513,26 @@ def _laid_out_version(pipeline: dict) -> Optional[dict]:
 
 def _local_name(record: dict) -> str:
     return record["ref"]["name"]
+
+
+#: A record's kind as a route of a site the React writer built names it
+REACT_SEGMENT = {"Dataframe": "data", "Chart": "chart", "Model": "model", "Notebook": "notebook", "File": "file"}
+#: An input's kind, as its ID says it, as such a route names it
+_REACT_SEGMENT = {"": "data", "dataframe": "data", "chart": "chart", "model": "model", "file": "file"}
+
+
+def react_route(record: dict) -> str:
+    """A record's page as a route of a site the React writer built: what follows its ``index.html``."""
+    if record["kind"] == "Pipeline":
+        return f"#/p/{_slug(record['id'])}"
+    return f"#/p/{_slug(record['pipeline'])}/{REACT_SEGMENT[record['kind']]}/{_local_name(record)}"
+
+
+def _react_route(record: dict) -> str:
+    try:
+        return react_route(record)
+    except (KeyError, TypeError):
+        return ""
 
 
 def _as_utc(modified_at: Optional[str]) -> Optional[datetime]:
