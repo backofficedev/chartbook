@@ -638,11 +638,13 @@ class TestTheTemplateThatCameWithIt:
         answers = state["context"]["cookiecutter"]
         assert answers["project_slug"] == "my_data_science_project"
         assert answers["_template"] == "https://github.com/backofficedev/chartbook" and answers["_commit"] == COMMIT
-        # The floor is the ChartBook that rendered it
+        # The floor is the ChartBook that rendered it (its last release, while it is a development version)
         from chartbook import __version__
+        from tests.test_template import _floor_of
 
-        assert answers["_chartbook_version"] == __version__
-        assert f"chartbook>={__version__}" in (project / "requirements.txt").read_text(encoding="utf-8")
+        floor = answers["_chartbook_version"]
+        assert _floor_of(floor, __version__)
+        assert f"chartbook>={floor}" in (project / "requirements.txt").read_text(encoding="utf-8")
 
     @needs_git
     def test_cruft_reads_the_file_it_writes(self, tmp_path, real_git, monkeypatch):
