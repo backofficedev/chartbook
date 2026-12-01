@@ -13,6 +13,7 @@ of 68 pipelines rendering their site from a ``dodo.py`` task that says
   (:func:`chartbook.run.build_tool_runs_chartbook_build`).
 """
 
+import re
 import warnings
 from pathlib import Path
 
@@ -25,6 +26,7 @@ from chartbook.check import check_build_tool
 from chartbook.cli import main
 from chartbook.manifest import load_manifest, require_chartbook
 from chartbook.run import build_tool_runs_chartbook_build
+from tests.test_template import _floor_of
 
 
 def _manifest(directory: Path, table: dict) -> Path:
@@ -136,7 +138,8 @@ class TestEveryCommandStops:
 
         root = Path(__file__).parent.parent / "template"
         made = Path(cookiecutter(str(root), no_input=True, output_dir=str(tmp_path)))
-        assert f'requires_chartbook = ">={__version__}"' in (made / "chartbook.toml").read_text(encoding="utf-8")
+        floor = re.search(r'requires_chartbook = ">=([^"]+)"', (made / "chartbook.toml").read_text(encoding="utf-8"))
+        assert floor and _floor_of(floor.group(1), __version__)  # its last release, while this is a development version
         load_manifest(made)  # and this ChartBook meets it
 
 
