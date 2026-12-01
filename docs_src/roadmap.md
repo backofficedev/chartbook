@@ -56,7 +56,7 @@ rewritten around what a person is trying to do.
 
 ## 0.6.0: pins a rebuild can meet, and fewer commands to know
 
-Two things, both being built. Where no store is shared, each person builds the pipelines they
+Released 2026-11-30. Two things. Where no store is shared, each person builds the pipelines they
 depend on themselves, and what they build now meets a pin: a lockfile holds dataframes and models
 only, and a dataframe is pinned by its rows as well as its file ({design}`pins-and-rebuilds`). And
 the commands are fewer to learn: `chartbook run` builds and checks what it built; `chartbook
@@ -80,76 +80,112 @@ engine behind a source is a plugin (`chartbook.backends`), as a kind of store is
 Reading works: `data.load()`, `data.sql()`, `data.ref()`, and the site's pages for such a dataframe.
 What another pipeline cannot do yet is pin a Databricks table.
 
-## Next, to research
+## Next: ideas, each with the question that holds it
 
-**A store in a bucket, brought to the layout of 0.6.** Complete snapshots and increments in a
-bucket, and a move of an existing bucket to that layout, as `chartbook store migrate` moves a
-folder. It waited because the priority is one person on one machine, and a store in a folder: one
-on a network drive or in a synced folder is already shared between machines.
+None of these is promised. Each says what it would do, why it would help, and what has to be
+decided or found out first. They are roughly in order of how soon they could start.
 
-**`chartbook run` builds what is not in your store.** From 0.6.0 a run that reads a pipeline your
-store does not have says which pipelines to build, in order, with the commands. The next step is
-to do it: clone each one into a folder of ChartBook's own and run it there, after asking whether
-you trust it and showing its repository. A pipeline's secrets would be kept in one place,
-`~/.chartbook/envs/<pipeline>/`, and not scattered across clones: one file holding every variable
-any version needs, checked against the `.env.example` of the version being built so that what is
-missing is named, with a folder for one version only where the same name needs another value.
-What is not settled: whether one file can serve every version of a pipeline, which renames its
-variables over time, or the secrets have to follow the version; and each pipeline needs its own
-packages, which works where its build command brings its own environment (`uv run doit`) and not
-where it assumes yours
-({design}`one-command`, "Later").
+### Build the pipelines you are missing, for you
 
-**`chartbook publish`:** move a pipeline's snapshots from your own store to one you share, and
-keep sending them there, asked for and chosen at a prompt. Today that is `chartbook store move
-PIPELINE --to NAME --keep`. A snapshot is not "published" by being made: it is in your store, and
-nobody else's.
+- **Today:** `chartbook run` in a pipeline that reads another pipeline your store does not have
+  stops with a list: which pipelines to build, in order, and the commands for each (`git clone`,
+  `chartbook run`, `chartbook snapshot`). You type them.
+- **The idea:** `chartbook run` does it itself. It clones each missing pipeline into a folder of
+  ChartBook's own, shows you its repository, asks whether you trust it, and builds it there.
+- **Why:** a new collaborator could clone one project and run one command, without a shared store.
+- **The open question: secrets and packages.** A pipeline often needs API keys or passwords (a
+  `.env` file). The plan is one place for each pipeline's secrets, `~/.chartbook/envs/<pipeline>/`,
+  checked against the pipeline's `.env.example` so that a missing one is named. Not settled: what
+  happens when a pipeline renames a variable between versions, and how to build a pipeline whose
+  packages differ from yours (easy when it brings its own environment, as `uv run doit` does;
+  hard when it assumes yours). Design: {design}`one-command`, "Later".
 
-**`chartbook run --clean`:** build this commit in a clean copy, as someone who depends on it
-would, to be sure a snapshot came from the commit alone. Until then a run takes its build tool's
-word for what is out of date: a built file changed by hand since the last run, and not rebuilt by
-the next, is noted as it is, and the snapshot holds it with nothing said. A smaller step is a line
-from `chartbook run` that names such files, as the examples' own `doit` prints one before it types
-the run; it would also name every file a build tool rebuilt between two runs.
+### Share snapshots with one command: `chartbook publish`
 
-**Pinning a Delta table by its version.** Delta tables keep a history of versions, so a pin could
-name a version, `VERSION AS OF 42`, rather than copy the rows out of the warehouse. This is built,
-and reviewed three times, in [pull request 90](https://github.com/backofficedev/chartbook/pull/90), and is held back for one question about
-Databricks itself: how long an old version stays readable. Delta keeps the files of old versions for
-7 days by default, and newer runtimes refuse to read a version "older than" that. If the 7 days count
-from when a version was written, a pin of a table no one has changed for a week breaks at its next
-commit, and Databricks' own optimization of a Unity Catalog table makes such commits. The way to
-find out is a pin on a real workspace (Databricks Free Edition is enough). If version pins hold up,
-they come in; if not, the choice is between copying a table's rows into the store and asking a
-table's owner to keep more history.
+- **Today:** a snapshot goes into your own store. To put a pipeline's snapshots in a store your team
+  shares, you type `chartbook store move PIPELINE --to NAME --keep`.
+- **The idea:** `chartbook publish` asks which shared store, moves the snapshots there, and keeps
+  sending new ones there.
+- **Why:** "published" would mean what it says. Making a snapshot puts it in your store, where no
+  one else sees it.
+- **The open question:** only the command's shape; nothing blocks it.
 
-**Snowflake.** The same kind of adapter, for a Snowflake warehouse. Snowflake keeps history for time
-travel too, a day by default, so the same question about pins arises there.
+### Prove a snapshot came from the commit alone: `chartbook run --clean`
 
-**Other warehouses** (Postgres, BigQuery) as plugins, once two are built and the interface has
-settled.
+- **Today:** `chartbook run` trusts your build tool (doit, make) about what is out of date. If you
+  edited a built file by hand and the tool does not rebuild it, the next snapshot holds your edit
+  and nothing says so.
+- **The idea:** `chartbook run --clean` builds the commit in a fresh copy of the repository, as
+  someone who depends on you would.
+- **Why:** certainty that a snapshot is exactly what the code at that commit makes.
+- **The open question:** cost. A clean build of a large pipeline can take hours. A cheaper first
+  step: `chartbook run` names files that changed since the last build without being rebuilt.
 
-**A database as the store,** for an organization that keeps everything in one warehouse
-({design}`stores-and-backends` leaves its layout open).
+### Stores in a cloud bucket (S3), again
 
-**An MCP server,** so that an assistant can browse a catalog and read what it describes.
+- **Today:** a store is a folder: on your disk, on a network drive, or in a synced folder such as
+  Google Drive or Dropbox, which is how a team shares one. 0.5 could also keep a store in an S3
+  bucket; 0.6 changed how a store is laid out (complete snapshots and increments) and the bucket
+  was not brought along, so it is switched off for now.
+- **The idea:** bring buckets to the 0.6 layout, with a command that moves an existing bucket.
+- **Why:** teams that already keep data in S3.
+- **The open question:** none technical; it waited because a store in a shared folder already works
+  for one person or a small team.
 
-**A build line that says which commit it is of.** The list of what is not in your store gives each
-pipeline's commands on lines of their own, which every shell reads, PowerShell among them. A line
-no longer stops the next where it fails. Typed one at a time, as the list says, a failure is seen.
-Typed together, a build runs after a `git checkout` that failed, and is of the commit its folder is
-on. What is read through a pin is safe from it, since a pin is met only by the same file or, for
-a dataframe, the same rows. An option
-that names the commit (`chartbook run --snapshot --commit 7802799a41c2`), refused anywhere else,
-would make each line safe by itself. It waits until a list is meant to be typed whole, by a class
-say, or a build of the wrong commit is met ({design}`one-command`).
+### Pin a Databricks table by its version number
 
-**Without git.** Today git is asked a good deal: the commit a snapshot is labelled with, whether
-everything is committed, a file as it was at a commit, a repository's address. The direction is to
-need no version control system in particular. A first step is the note a run leaves of what it
-built, for a snapshot to be held against ({design}`one-command`): it is kept in ChartBook's own
-folder, in plain hashes, and asks git only which files of a folder are its source. What a snapshot
-would be labelled with where there is no commit is not settled.
+- **Today:** ChartBook can read a table from a Databricks warehouse (experimental), but another
+  pipeline cannot pin it.
+- **The idea:** Databricks (Delta) tables keep numbered versions, so a pin could say "version 42"
+  instead of copying the rows. This is built and reviewed (pull request 90) and held back.
+- **The open question: does an old version stay readable?** Databricks keeps old versions' files
+  for 7 days by default, and newer runtimes refuse to read older ones. If the 7 days count from when
+  a version was written, a pin of a table nobody touched for a week breaks the next time Databricks
+  tidies the table on its own. The way to find out is a pin on a real workspace (the free edition
+  is enough). If the pins hold, they come in. If not, the choice is between copying the rows into
+  the store and asking each table's owner to keep more history.
+
+### Other warehouses: Snowflake, Postgres, BigQuery
+
+- **The idea:** the same kind of plugin as the Databricks one. Snowflake also keeps old versions
+  ("time travel", one day by default), so it raises the same question as above.
+- **The open question:** which first. That depends on what the people using ChartBook have. The
+  plugin interface is meant to settle after two warehouses are built.
+
+### A database as the store
+
+- **The idea:** for an organization that keeps everything in one warehouse, snapshots kept as tables
+  there rather than as files in a folder.
+- **The open question:** how such a store would be laid out ({design}`stores-and-backends` leaves it
+  open). Nobody has asked for it yet.
+
+### An MCP server
+
+- **The idea:** a small server an AI assistant (Claude and others) connects to, to browse a catalog
+  and read what it describes.
+- **Today:** an agent does this through the command line (`chartbook ls --json`,
+  `chartbook get-docs`), taught by `chartbook install agents`, and every catalog site publishes an
+  `llms.txt`. An MCP server would serve assistants that cannot run commands.
+
+### A build command that names its commit
+
+- **Today:** the list of missing pipelines (above) gives each one's commands on separate lines:
+  `git checkout <commit>`, then `chartbook run`. Typed one at a time, a failed checkout is seen. If
+  someone pastes all the lines at once and the checkout fails, the build still runs, on whatever
+  commit the folder was on. Pins protect the reads, since a pin only accepts the same data.
+- **The idea:** `chartbook run --snapshot --commit 7802799a41c2`, refused unless the folder is on that
+  commit, so that each line is safe on its own.
+- **The open question:** whether it is needed. It waits until a list is meant to be pasted whole (by
+  a class, say) or someone actually builds the wrong commit this way.
+
+### Without git
+
+- **Today:** ChartBook asks git a lot: which commit a snapshot is of, whether everything is
+  committed, what a file was at a commit, where the repository lives.
+- **The idea:** work with any version control, or none.
+- **The open question:** what a snapshot is labelled with when there is no commit. A first step is
+  in already: the note `chartbook run` leaves of what it built is plain hashes in ChartBook's own
+  folder, and asks git only which files are source.
 
 ## Smaller things, noted so they are not lost
 
