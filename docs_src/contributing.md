@@ -145,7 +145,9 @@ uv build                  # or: uv run doit build_package, which builds the exam
 
 A build that cannot record the commit stops and says what to do: a folder whose `.git` git cannot read (git not installed, or a folder git does not trust), a copy with neither a `.git` nor an sdist's `PKG-INFO` (a source zip), a `template/` with changes git has not committed, or an sdist that records no commit. An editable install skips the hook, and `pip install chartbook` from PyPI runs no build, so only a build of the package itself meets this.
 
-A release also bumps the template's `_chartbook_version` in `template/cookiecutter.json` and the skill's `chartbook-version` in `src/chartbook/skills/SKILL.md` (and its two copies) with the version in `src/chartbook/__about__.py` (tests keep them equal).
+Between releases, `main` carries a development version: right after `0.6.0` is released, `src/chartbook/__about__.py` says `0.6.1.dev0`. An install from `main` then never reads as the release, and `pip install -U chartbook` replaces it with the release when that comes out (a development version is older than its release). The skill's `chartbook-version` in `src/chartbook/skills/SKILL.md` (and its two copies) follows it. The template's `_chartbook_version` in `template/cookiecutter.json` stays at the last release, `0.6.0`: it is the floor a new project asks for, and a development version is on no index, so a project made from `main`, or moved to it by `cruft update`, could not be installed.
+
+A release sets all of them to its own version (`0.6.1`), and tests keep them in step: the skill's equal to the package's, and the template's equal to it at a release and an earlier release in between. Once the release is published, `main` moves on to the next development version (`0.6.2.dev0`).
 
 Publishing is by hand, never a doit task: after the tag, from the clean checkout at that commit,
 

@@ -1367,11 +1367,13 @@ class TestTheQuestions:
 
     def test_the_template_is_of_the_version_of_the_chartbook_it_comes_with(self, template_dir):
         """So the floor is the rendering ChartBook's, and `cruft update` moves it to the template's: a
-        release bumps both."""
+        release bumps both. Between releases main is a development version (`0.6.1.dev0`), which is on
+        no index: the template then asks for the last release, so that a project made from main, or
+        moved to it by `cruft update`, can be installed."""
         from chartbook.__about__ import __version__
 
         questions = json.loads((template_dir / "cookiecutter.json").read_text(encoding="utf-8"))
-        assert questions["_chartbook_version"] == __version__
+        assert _floor_of(questions["_chartbook_version"], __version__)
 
     @pytest.mark.parametrize("manager", ["pip", "uv", "conda", "pixi"])
     def test_it_asks_for_the_chartbook_that_renders_it(self, template_dir, temp_dir, manager):
@@ -1423,6 +1425,20 @@ class TestTheQuestions:
         )
         for where, specifiers in found.items():
             if "chartbook" in specifiers:
-                assert specifiers["chartbook"] == SpecifierSet(f">={chartbook.__version__}"), where
+                (spec,) = specifiers["chartbook"]
+                assert spec.operator == ">=" and _floor_of(spec.version, chartbook.__version__), where
             if "polars" in specifiers:
                 assert specifiers["polars"].contains(polars_floor), f"{where}: polars{specifiers['polars']}"
+
+
+def _floor_of(floor: str, version: str) -> bool:
+    """Whether *floor* is what a template that comes with ChartBook *version* asks for.
+
+    A release asks for itself; a development version for an earlier release.
+    """
+    from packaging.version import Version
+
+    asked, this = Version(floor), Version(version)
+    if this.is_devrelease:
+        return not asked.is_prerelease and asked < this
+    return asked == this
