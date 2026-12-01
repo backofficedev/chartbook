@@ -22,7 +22,7 @@ const pipeRoute = createRoute({
   path: "/p/$pipe",
   component: function Pipe() {
     const { pipe } = pipeRoute.useParams();
-    return <PipelinePage pipe={pipe} />;
+    return <PipelinePage key={pipe} pipe={pipe} />;
   },
 });
 const asset = (seg: string, C: any) => {

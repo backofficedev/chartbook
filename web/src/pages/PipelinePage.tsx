@@ -1,6 +1,5 @@
 import { BookOpen, Cpu, Database, ExternalLink, GitBranch, Terminal } from "lucide-react";
-import { useSearch } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useNavigate, useSearch } from "@tanstack/react-router";
 import { ago, assetsOf, byId, byKey, fmtDate, fmtDateTime, fmtInt, pipelineColor, site, type Rec } from "../data";
 import { Markdown } from "../components/Myst";
 import { ChartCard, Lineage, Snapshots } from "../components/parts";
@@ -29,13 +28,13 @@ export function pageTitle(path: string, text: string) {
 
 export function PipelinePage({ pipe, home = false }: { pipe: string; home?: boolean }) {
   const p = byKey.get(pipe);
-  // a write-up's link to one of the pipeline's site pages opens here with ?tab=page:<path>
+  // The tab is the URL's (?tab=…): a write-up's link to one of the pipeline's site pages opens it, and Back returns
   const asked = (useSearch({ strict: false }) as { tab?: unknown }).tab;
-  const wanted = typeof asked === "string" && (asked === "readme" || (asked.startsWith("page:") && p?.pages?.[asked.slice(5)] != null)) ? asked : undefined;
-  const [tab, setTab] = useState<string>(wanted ?? "overview");
-  useEffect(() => {
-    if (wanted) setTab(wanted);
-  }, [wanted]);
+  const navigate = useNavigate();
+  const known = (t: unknown): t is string =>
+    typeof t === "string" && (["overview", "readme", "snapshots"].includes(t) || (t.startsWith("page:") && typeof p?.pages?.[t.slice(5)] === "string"));
+  const tab = known(asked) ? asked : "overview";
+  const setTab = (t: string) => navigate({ to: ".", search: (s: any) => ({ ...s, tab: t === "overview" ? undefined : t }) } as any);
   if (!p) return <Empty>No pipeline is called “{pipe}”.</Empty>;
   const a = assetsOf(p);
   const of = (k: string) => a.filter((r) => r.kind === k);

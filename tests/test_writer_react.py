@@ -462,3 +462,37 @@ class TestWhatTheSphinxSitesHad:
         project = pipeline_project.resolve()
         _set_writer(project, "react")
         assert _build(project, monkeypatch)["diagnostics"] is None
+
+
+class TestWhatTheReviewOfTheGapsFound:
+    """Found by the review of the four React gaps (PR #252), 2026-12-01."""
+
+    @pytest.mark.parametrize("target", [
+        "%5C%5Cserver%5Cshare%5Cx.png", "%2F%2Fserver/share/x.png", "%2Fetc/passwd", "%43:/x.png", "x.png%3Astream",
+        "\\\\server\\share\\x.png",
+    ])
+    def test_a_path_on_another_machine_is_never_a_file_to_copy_however_it_is_written(self, target):
+        """On Windows, resolving `\\\\server\\share` opens a connection to that server, with the user's credentials."""
+        assert react.relative_target(target) is None
+
+    def test_a_link_in_a_comment_or_in_code_is_not_copied(self):
+        text = (
+            "<!-- ![draft](private/draft.pdf) -->\n"
+            "```python\nopen('secret/a.png')  # ![x](secret/b.png)\n```\n"
+            "Use `![y](secret/c.png)` to show one.\n"
+            "```{figure} figures/f.png\n```\n"
+            "![shown](figures/a.png)\n"
+        )
+        assert react.link_targets(text) == ["figures/a.png", "figures/f.png"]
+
+    def test_a_link_is_keyed_as_the_page_reads_it_too(self, tmp_path):
+        """The page's parser gives `a\\_b.png` as `a_b.png`, and `a&amp;b.png` in HTML as `a&b.png`."""
+        root = tmp_path / "p"
+        (root / "f").mkdir(parents=True)
+        (root / "f" / "a_b.png").write_bytes(b"x")
+        (root / "f" / "a&b.png").write_bytes(b"y")
+        writer = ReactWriter({"records": []}, theme="pipeline")
+        writer.records = {"p": {"kind": "Pipeline", "id": "p", "location": {"kind": "path", "value": str(root)}}}
+        links = writer._linked_files('![](f/a\\_b.png) <img src="f/a&amp;b.png">', root, writer.records["p"], tmp_path / "html")
+        assert links["f/a\\_b.png"] == links["f/a_b.png"] == "_files/p/f/a_b.png"
+        assert links["f/a&amp;b.png"] == links["f/a&b.png"] == "_files/p/f/a&b.png"

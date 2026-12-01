@@ -65,30 +65,57 @@ _LINK_TARGETS = (
 )
 
 
+#: What a write-up holds that is never a link the page shows: an HTML comment, a fenced block of code
+#: (but a MyST directive's fence, ```{figure}), and code inline.
+_COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.S)
+_FENCE = re.compile(r"^([ \t]*)(`{3,}|~{3,})([^\n]*)\n.*?(?:^\1\2[`~]*[ \t]*$|\Z)", re.S | re.M)
+_INLINE_CODE = re.compile(r"(`+)(?!\{)[^`\n].*?\1")
+
+
+def _without_code(text: str) -> str:
+    """A write-up without its comments and code: each fenced block of code goes whole; a directive's (```{figure}) stays."""
+    text = _COMMENT.sub("", text)
+    text = _FENCE.sub(lambda m: m.group(0) if m.group(3).lstrip().startswith("{") else "", text)
+    return _INLINE_CODE.sub("", text)
+#: A Markdown backslash escape: ``a\_b.png`` is ``a_b.png`` to the page.
+_ESCAPE = re.compile(r"\\([!-/:-@\[-`{-~])")
+
+
 def link_targets(text: str) -> list:
-    """Every link and picture a write-up names, as written, each once."""
-    found: list = []
+    """Every link and picture a write-up names, as written, each once; none from a comment or from code."""
+    text = _without_code(text)
+    found: dict = {}
     for pattern in _LINK_TARGETS:
         for match in pattern.finditer(text):
             target = match.group(1).strip()
-            if target and target not in found:
-                found.append(target)
-    return found
+            if target:
+                found.setdefault(target, None)
+    return list(found)
+
+
+def as_the_page_reads(target: str) -> str:
+    """A link as the page's parser gives it: backslash escapes and HTML's character references undone."""
+    return html.unescape(_ESCAPE.sub(r"\1", target))
 
 
 def relative_target(target: str) -> Optional[tuple]:
     """A link's path and its ``#`` part, when it is a path relative to the write-up's folder.
 
     None for a web link or any other with a scheme (``https:``, ``mailto:``,
-    ``data:``, a drive letter), an anchor on the page and an absolute path.
+    ``data:``, a drive letter), an anchor on the page, and an absolute path,
+    one written with escapes (``%2F%2Fserver/share``, ``%5C%5Cserver``)
+    included: each is judged as decoded, so that no path on another machine
+    is ever opened.
     """
     from urllib.parse import unquote
 
-    if target.startswith(("#", "/", "\\")) or re.match(r"^[A-Za-z][A-Za-z0-9+.-]*:", target):
-        return None
     path, _, fragment = target.partition("#")
     path = unquote(path.partition("?")[0])
-    return (path, fragment) if path else None
+    if not path or target.startswith("#") or path.startswith(("/", "\\")) or re.match(r"^[A-Za-z][A-Za-z0-9+.-]*:", path):
+        return None
+    if ":" in path or "\x00" in path:  # a drive letter or a stream on Windows; nothing a write-up's folder holds
+        return None
+    return path, fragment
 
 
 def shell_path() -> Path:
@@ -625,7 +652,9 @@ class ReactWriter(SphinxWriter):
         site_folder = (pipeline.get("site_dir") or {}).get("resolved_path")
         pages = {str(page) for page in pipeline.get("site_pages") or []}
         links = {}
-        for target in link_targets(text):
+        for written in link_targets(text):
+            # keyed both as written and as the page's parser gives it (a\_b.png is a_b.png, &amp; is &)
+            target = as_the_page_reads(written)
             split = relative_target(target)
             if split is None:
                 continue
@@ -641,7 +670,7 @@ class ReactWriter(SphinxWriter):
                 except (OSError, ValueError):
                     page = None
                 if page in pages and page.endswith(".md"):
-                    links[target] = "page:" + page
+                    links[written] = links[target] = "page:" + page
                     continue
             if any(part.startswith(".") for part in relative.parts) or source.suffix.lower() == ".md":
                 continue
@@ -655,7 +684,7 @@ class ReactWriter(SphinxWriter):
                 shutil.copyfile(source, copy)
             except OSError:
                 continue
-            links[target] = copy.relative_to(html_dir).as_posix() + (f"#{fragment}" if fragment else "")
+            links[written] = links[target] = copy.relative_to(html_dir).as_posix() + (f"#{fragment}" if fragment else "")
         return links
 
     def _site_pages(self, pipeline: dict) -> dict:
