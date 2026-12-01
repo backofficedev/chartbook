@@ -39,7 +39,7 @@ jobs:
           echo "python=true" >> "$GITHUB_OUTPUT"
           exit 0
         fi
-        changed=$(git diff --name-only "$BASE"...HEAD)
+        changed=$(git diff --no-renames --name-only "$BASE"...HEAD)  # a file moved into web/ names its old path too
         echo "$changed"
         if [ -n "$(echo "$changed" | grep -v '^web/' || true)" ]; then
           echo "python=true" >> "$GITHUB_OUTPUT"
