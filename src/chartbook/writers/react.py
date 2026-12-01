@@ -49,6 +49,73 @@ MAX_DATA_BYTES = 40 * 1024 * 1024
 PREVIEW_ROWS, PREVIEW_COLUMNS = 12, 14
 #: How many columns the coverage chart and the column sparklines show.
 COVERAGE_COLUMNS, SPARK_COLUMNS = 60, 40
+#: How much of a notebook's markdown the site's search reads.
+SEARCH_TEXT_CHARS = 20_000
+#: Where the files a write-up links to are copied, under the site's root, by pipeline.
+LINKED_FILES_DIR = "_files"
+
+#: Where a write-up names another file: a Markdown link or picture (``](path)``, ``](<a path>)``), a
+#: reference (``[name]: path``), an HTML ``src`` or ``href``, and a MyST ``{image}`` or ``{figure}``.
+_LINK_TARGETS = (
+    re.compile(r"\]\(\s*<([^>\n]+)>"),
+    re.compile(r"\]\(\s*([^)\s<][^)\s]*)"),
+    re.compile(r"^[ \t]{0,3}\[[^\]\n]+\]:[ \t]*<?([^\s>]+)", re.M),
+    re.compile(r"""\b(?:src|href)\s*=\s*["']([^"'\n]+)["']""", re.I),
+    re.compile(r"^[ \t]*(?:`{3,}|:{3,})[ \t]*\{(?:image|figure)\}[ \t]+(\S[^\n]*?)[ \t]*$", re.M),
+)
+
+
+#: What a write-up holds that is never a link the page shows: an HTML comment, a fenced block of code
+#: (but a MyST directive's fence, ```{figure}), and code inline.
+_COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.S)
+_FENCE = re.compile(r"^([ \t]*)(`{3,}|~{3,})([^\n]*)\n.*?(?:^\1\2[`~]*[ \t]*$|\Z)", re.S | re.M)
+_INLINE_CODE = re.compile(r"(`+)(?!\{)[^`\n].*?\1")
+
+
+def _without_code(text: str) -> str:
+    """A write-up without its comments and code: each fenced block of code goes whole; a directive's (```{figure}) stays."""
+    text = _COMMENT.sub("", text)
+    text = _FENCE.sub(lambda m: m.group(0) if m.group(3).lstrip().startswith("{") else "", text)
+    return _INLINE_CODE.sub("", text)
+#: A Markdown backslash escape: ``a\_b.png`` is ``a_b.png`` to the page.
+_ESCAPE = re.compile(r"\\([!-/:-@\[-`{-~])")
+
+
+def link_targets(text: str) -> list:
+    """Every link and picture a write-up names, as written, each once; none from a comment or from code."""
+    text = _without_code(text)
+    found: dict = {}
+    for pattern in _LINK_TARGETS:
+        for match in pattern.finditer(text):
+            target = match.group(1).strip()
+            if target:
+                found.setdefault(target, None)
+    return list(found)
+
+
+def as_the_page_reads(target: str) -> str:
+    """A link as the page's parser gives it: backslash escapes and HTML's character references undone."""
+    return html.unescape(_ESCAPE.sub(r"\1", target))
+
+
+def relative_target(target: str) -> Optional[tuple]:
+    """A link's path and its ``#`` part, when it is a path relative to the write-up's folder.
+
+    None for a web link or any other with a scheme (``https:``, ``mailto:``,
+    ``data:``, a drive letter), an anchor on the page, and an absolute path,
+    one written with escapes (``%2F%2Fserver/share``, ``%5C%5Cserver``)
+    included: each is judged as decoded, so that no path on another machine
+    is ever opened.
+    """
+    from urllib.parse import unquote
+
+    path, _, fragment = target.partition("#")
+    path = unquote(path.partition("?")[0])
+    if not path or target.startswith("#") or path.startswith(("/", "\\")) or re.match(r"^[A-Za-z][A-Za-z0-9+.-]*:", path):
+        return None
+    if ":" in path or "\x00" in path:  # a drive letter or a stream on Windows; nothing a write-up's folder holds
+        return None
+    return path, fragment
 
 
 def shell_path() -> Path:
@@ -544,6 +611,82 @@ class ReactWriter(SphinxWriter):
         except (OSError, UnicodeDecodeError):
             return None
 
+    def _write_up_folder(self, record: dict) -> Optional[Path]:
+        """The folder a write-up's relative links are read from: its file's, or the pipeline's for one written inline.
+
+        None for a write-up from the store, whose files are not here.
+        """
+        from chartbook.snapshot import safe_relative
+
+        base = self._base_dir(record)
+        if base is None or "write_up" in record:
+            return None
+        path = (record.get("docs") or {}).get("path")
+        plain = safe_relative(path) if path else None
+        return (base / plain).parent if plain is not None else base
+
+    def _linked_files(self, text: str, folder: Path, record: dict, html_dir: Path) -> dict:
+        """What a write-up's relative links and pictures become in this site, by the link as written.
+
+        A link to one of the pipeline's own site pages becomes ``page:<its
+        path>``, which the shell opens as the page's tab. Any other file the
+        link names, inside the pipeline's folder, is copied to
+        ``_files/<pipeline>/<its path in the folder>`` and linked there, so
+        that ``![](figures/a.png)`` shows its picture. A file outside the
+        pipeline's folder, a hidden one (``.env``), a Markdown file that is
+        no site page, and one over ``size_threshold`` is not copied: its
+        link is left as written. A site laid out from a store
+        (``untrusted_source()``) copies pictures only.
+        """
+        from chartbook.config import untrusted_source
+        from chartbook.sitefiles import UNTRUSTED_SITE_FILES
+
+        pipeline = self.records.get(record["id"] if record["kind"] == "Pipeline" else record.get("pipeline"), {})
+        root = self._base_dir(record)
+        if root is None:
+            return {}
+        try:
+            root = root.resolve()
+        except OSError:
+            return {}
+        site_folder = (pipeline.get("site_dir") or {}).get("resolved_path")
+        pages = {str(page) for page in pipeline.get("site_pages") or []}
+        links = {}
+        for written in link_targets(text):
+            # keyed both as written and as the page's parser gives it (a\_b.png is a_b.png, &amp; is &)
+            target = as_the_page_reads(written)
+            split = relative_target(target)
+            if split is None:
+                continue
+            path, fragment = split
+            try:
+                source = (folder / path).resolve()
+                relative = source.relative_to(root)
+            except (OSError, ValueError, RuntimeError):  # outside the pipeline's folder, or a loop of links
+                continue
+            if site_folder:
+                try:
+                    page = source.relative_to(Path(site_folder).resolve()).as_posix()
+                except (OSError, ValueError):
+                    page = None
+                if page in pages and page.endswith(".md"):
+                    links[written] = links[target] = "page:" + page
+                    continue
+            if any(part.startswith(".") for part in relative.parts) or source.suffix.lower() == ".md":
+                continue
+            if untrusted_source() and source.suffix.lower() not in UNTRUSTED_SITE_FILES:
+                continue
+            try:
+                if not source.is_file() or source.stat().st_size > self.size_threshold * 1024 * 1024:
+                    continue
+                copy = html_dir / LINKED_FILES_DIR / _slug(pipeline.get("id", "")) / relative
+                copy.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(source, copy)
+            except OSError:
+                continue
+            links[written] = links[target] = copy.relative_to(html_dir).as_posix() + (f"#{fragment}" if fragment else "")
+        return links
+
     def _site_pages(self, pipeline: dict) -> dict:
         """The pipeline's own site pages (guides, methodology…), by their path in its site folder, as MyST text."""
         from chartbook.snapshot import safe_relative
@@ -597,12 +740,24 @@ class ReactWriter(SphinxWriter):
             text = self._write_up_text(record)
             if text:
                 view["docs_text"] = text
+                folder = self._write_up_folder(record)
+                links = self._linked_files(text, folder, record, html_dir) if folder is not None else {}
+                if links:
+                    view["docs_links"] = links
             if kind == "Pipeline" and not view["from_store"]:
                 pages = self._site_pages(record)
                 if pages:
                     view["pages"] = pages
+                    site_folder = Path(record["site_dir"]["resolved_path"])
+                    page_links = {
+                        page: links
+                        for page, page_text in pages.items()
+                        if (links := self._linked_files(page_text, (site_folder / page).parent, record, html_dir))
+                    }
+                    if page_links:
+                        view["page_links"] = page_links
             elif kind == "Dataframe":
-                self._dataframe(record, view, series)
+                self._dataframe(record, view, series, html_dir)
             elif kind == "Chart":
                 self._chart(record, view, html_dir, sizes)
             elif kind == "Notebook":
@@ -623,6 +778,7 @@ class ReactWriter(SphinxWriter):
             "stores": self.index.get("stores") or [],
             "untrusted": untrusted_source(),
             "recent": self.recent,
+            "diagnostics": self._diagnostics_view(catalog) if catalog else None,
             "records": views,
         }
         text = "window.__CHARTBOOK__=" + json.dumps(site, separators=(",", ":"), default=_jsonable) + ";\n"
@@ -630,7 +786,34 @@ class ReactWriter(SphinxWriter):
         sizes[DATA_FILE] = len(text)
         return sizes
 
-    def _dataframe(self, record: dict, view: dict, series: list) -> None:
+    def _diagnostics_view(self, catalog: dict) -> dict:
+        """The catalog's diagnostics: each pipeline's and asset's fields the policy requires and it lacks.
+
+        The rows are the Sphinx catalog's (:meth:`SphinxWriter._diagnostics`);
+        each names its record by the key the shell finds it by, so that the
+        page shows the record's name and links its page.
+        """
+        by_row = {}
+        for record in self.records.values():
+            if record.get("kind") == "Pipeline":
+                by_row[("pipeline", record["id"], record["id"])] = record
+            elif record.get("kind") in ("Dataframe", "Chart", "Model", "File", "Notebook") and record.get("pipeline"):
+                by_row[(record["kind"].lower(), record["pipeline"], _local_name(record))] = record
+        rows = []
+        for row in self._diagnostics(catalog):
+            record = by_row.get((row["Object Type"], row["Pipeline"], row["Identifier"]))
+            shown = {
+                "type": row["Object Type"],
+                "pipeline": row["Pipeline"],
+                "identifier": row["Identifier"],
+                "missing": [field for field in row["Missing Fields"].split(", ") if field],
+            }
+            if record is not None:
+                shown["key"] = self.key(record)
+            rows.append(shown)
+        return {"required": self._required_fields(catalog), "rows": rows}
+
+    def _dataframe(self, record: dict, view: dict, series: list, html_dir: Path) -> None:
         documented = {
             s.get("column"): s.get("description")
             for s in series
@@ -638,6 +821,8 @@ class ReactWriter(SphinxWriter):
         }
         if documented:
             view["series_docs"] = documented
+        if self.enable_data_download:
+            self._download(record, view, html_dir)
         location = record.get("location") or {}
         path = location.get("resolved_path")
         if location.get("kind") != "file" or not path or not str(path).endswith(".parquet"):
@@ -648,6 +833,30 @@ class ReactWriter(SphinxWriter):
                 view.update(describe_frame(path, record.get("date_col")))
         except Exception as error:  # an unreadable file: the page shows the glimpse the index has
             view["preview_error"] = f"{type(error).__name__}: {error}"[:300]
+
+    def _download(self, record: dict, view: dict, html_dir: Path) -> None:
+        """The dataframe's file, copied into the site for its page to offer, as the Sphinx site does (``enable_data_download``).
+
+        Only a dataframe that is one file, built (:func:`sitefiles.downloadable`):
+        a table, a query, a folder of parts or a glob has no one file to offer.
+        """
+        from chartbook.sitefiles import download_link, downloadable
+
+        if not downloadable(record):
+            return
+        link = download_link(record)
+        copy = html_dir / "_static" / _slug(record["pipeline"]) / "data" / link["download_file"]
+        try:
+            copy.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(record["location"]["resolved_path"], copy)
+        except OSError as error:
+            view["download_error"] = f"{type(error).__name__}: {error}"[:300]
+            return
+        view["download"] = {
+            "href": copy.relative_to(html_dir).as_posix(),
+            "format": link["download_format"],
+            "size_bytes": copy.stat().st_size,
+        }
 
     def _snapshot_sites(self, record: dict, view: dict, html_dir: Path) -> None:
         """Each snapshot's own site, as a link, where the catalog built it (``versions/``): its notebooks and write-ups."""
@@ -736,6 +945,12 @@ class ReactWriter(SphinxWriter):
         except (OSError, ValueError, TypeError, AttributeError, RecursionError):
             return  # not a notebook this page can read: its page says so
         view["cell_count"] = len(cells)
+        # What the site's search reads of it: the markdown, which says what the notebook is about
+        # (a picture pasted into a cell is a data URL, which is no word)
+        words = "\n\n".join(cell["src"] for cell in cells if cell["t"] == "md")
+        words = re.sub(r"\(data:[^)]*\)", "()", words)[:SEARCH_TEXT_CHARS]
+        if words.strip():
+            view["search_text"] = words
         key = view["key"]
         size = _script(html_dir / "data" / "notebooks" / f"{key}.js", f"notebook:{key}", cells)
         if size > MAX_DATA_BYTES:

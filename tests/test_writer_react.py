@@ -326,3 +326,173 @@ class TestWhatAReviewFound:
         lower = {"kind": "Chart", "id": "p:chart/gdp", "pipeline": "p", "ref": {"name": "gdp"}}
         assert writer.key(one) != writer.key(two)
         assert writer.key(upper).lower() != writer.key(lower).lower()
+
+
+def _set_project(project: Path, line: str) -> None:
+    """Add a line under ``[project]`` in a pipeline's chartbook.toml."""
+    path = project / "chartbook.toml"
+    text = path.read_text(encoding="utf-8")
+    path.write_text(text.replace("[project]\n", f"[project]\n{line}\n", 1), encoding="utf-8", newline="\n")
+
+
+def _build(project: Path, monkeypatch) -> dict:
+    monkeypatch.chdir(project)
+    result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f"])
+    assert result.exit_code == 0, result.output
+    return _site(project / "docs")
+
+
+class TestWhatTheSphinxSitesHad:
+    """The gaps the first React writer left (its design's "Not done yet"), closed for 0.6.1."""
+
+    def test_the_links_a_write_up_names_are_found_as_written(self):
+        text = (
+            "![a](figures/a.png) [b](<my file.pdf>) [c](docs/c.md#part \"title\")\n"
+            '<img src="figures/b.png" width="200"> <a href=\'x.csv\'>x</a>\n'
+            "[ref]: refs/r.png\n"
+            "```{figure} figures/f.png\n:width: 50%\n```\n"
+            ":::{image} figures/i.png\n:::\n"
+            "[web](https://example.com/w.png) [anchor](#method)\n"
+        )
+        assert react.link_targets(text) == [
+            "my file.pdf", "figures/a.png", "docs/c.md#part", "https://example.com/w.png", "#method",
+            "refs/r.png", "figures/b.png", "x.csv", "figures/f.png", "figures/i.png",
+        ]
+
+    @pytest.mark.parametrize("target, expected", [
+        ("figures/a.png", ("figures/a.png", "")),
+        ("docs/c.md#part", ("docs/c.md", "part")),
+        ("my%20file.pdf?raw=1", ("my file.pdf", "")),
+        ("../up.png", ("../up.png", "")),
+        ("https://example.com/a.png", None),
+        ("mailto:a@b.c", None),
+        ("data:image/png;base64,AAAA", None),
+        ("C:/Users/a.png", None),
+        ("/etc/passwd", None),
+        ("#method", None),
+        ("?only=query", None),
+    ])
+    def test_only_a_path_relative_to_the_write_up_is_a_file_to_copy(self, target, expected):
+        assert react.relative_target(target) == expected
+
+    def test_a_write_ups_pictures_and_files_are_copied_and_its_site_pages_open_as_tabs(self, pipeline_project, shell, monkeypatch):
+        project = pipeline_project.resolve()
+        _set_writer(project, "react")
+        _set_project(project, 'site_dir = "./site/"')
+        for name in ("figures/a.png", "figures/b.png", "data/x.csv", ".env", "docs_src/figs/c.png", "notes/other.md", "site/figs/s.png"):
+            (project / name).parent.mkdir(parents=True, exist_ok=True)
+            (project / name).write_bytes(b"\x89PNG" if name.endswith(".png") else b"a,b\n")
+        (project.parent / "elsewhere.png").write_bytes(b"\x89PNG")
+        (project / "site" / "method.md").write_text("# Method\n\n![](figs/s.png)\n", encoding="utf-8", newline="\n")
+        (project / "README.md").write_text(
+            "# T\n\n![a picture](figures/a.png)\n\n<img src=\"figures/b.png\" width=\"200\">\n\n"
+            "[the method](site/method.md) and [a table](data/x.csv#top).\n\n"
+            "[secret](.env) [outside](../elsewhere.png) [web](https://example.com/a.png) "
+            "[missing](figures/none.png) [a note](notes/other.md)\n",
+            encoding="utf-8", newline="\n",
+        )
+        write_up = project / "docs_src" / "dataframes" / "dataframe_0.md"
+        write_up.write_text(write_up.read_text(encoding="utf-8") + "\n![](../figs/c.png)\n", encoding="utf-8", newline="\n")
+        site = _build(project, monkeypatch)
+        out = project / "docs"
+        pipeline = next(r for r in site["records"] if r["kind"] == "Pipeline")
+        links = pipeline["docs_links"]
+        assert links["figures/a.png"] == "_files/test_pipeline/figures/a.png"
+        assert links["figures/b.png"] == "_files/test_pipeline/figures/b.png"
+        assert links["data/x.csv#top"] == "_files/test_pipeline/data/x.csv#top"
+        assert (out / "_files" / "test_pipeline" / "figures" / "a.png").read_bytes() == b"\x89PNG"
+        # never a hidden file, one outside the pipeline's folder, one not there, a web link, or a Markdown file no page shows
+        for kept_as_written in (".env", "../elsewhere.png", "figures/none.png", "https://example.com/a.png", "notes/other.md"):
+            assert kept_as_written not in links
+        assert not (out / "_files" / "test_pipeline" / ".env").exists()
+        assert links["site/method.md"] == "page:method.md"  # the pipeline's own site page: its tab
+        assert pipeline["page_links"]["method.md"] == {"figs/s.png": "_files/test_pipeline/site/figs/s.png"}
+        assert (out / "_files" / "test_pipeline" / "site" / "figs" / "s.png").is_file()
+        frame = next(r for r in site["records"] if r["kind"] == "Dataframe")
+        assert frame["docs_links"] == {"../figs/c.png": "_files/test_pipeline/docs_src/figs/c.png"}
+        assert (out / "_files" / "test_pipeline" / "docs_src" / "figs" / "c.png").is_file()
+
+    def test_a_dataframes_file_is_offered_only_when_the_pipeline_asks(self, pipeline_project, shell, monkeypatch):
+        project = pipeline_project.resolve()
+        _set_writer(project, "react")
+        frame = next(r for r in _build(project, monkeypatch)["records"] if r["kind"] == "Dataframe")
+        assert "download" not in frame
+        assert not list((project / "docs" / "_static").rglob("*.parquet"))
+
+        _set_project(project, "enable_data_download = true")
+        frame = next(r for r in _build(project, monkeypatch)["records"] if r["kind"] == "Dataframe")
+        source = project / "_data" / "test_pipeline" / "dataframe_0.parquet"
+        assert frame["download"] == {
+            "href": "_static/test_pipeline/data/dataframe_0.parquet",
+            "format": "Parquet",
+            "size_bytes": source.stat().st_size,
+        }
+        assert (project / "docs" / frame["download"]["href"]).read_bytes() == source.read_bytes()
+
+    def test_a_notebooks_markdown_is_searchable_without_its_pictures(self, tmp_path, shell):
+        notebook = {
+            "cells": [
+                {"cell_type": "markdown", "source": "# Rates\n\nThe term premium ![](data:image/png;base64,AAAA)", "metadata": {}},
+                {"cell_type": "code", "source": "secret_code = 1", "outputs": [], "metadata": {}, "execution_count": 1},
+            ],
+            "metadata": {}, "nbformat": 4, "nbformat_minor": 5,
+        }
+        path = tmp_path / "n.ipynb"
+        path.write_text(json.dumps(notebook), encoding="utf-8", newline="\n")
+        writer = ReactWriter({"records": []}, theme="pipeline")
+        view = {"key": "p--notebook--n"}
+        writer._notebook({"location": {"resolved_path": str(path)}}, view, tmp_path / "html", {})
+        assert "term premium" in view["search_text"] and "AAAA" not in view["search_text"]
+        assert "secret_code" not in view["search_text"]
+
+    def test_a_catalog_lists_what_its_policy_requires_and_each_record_lacks(self, catalog_project, shell, monkeypatch):
+        catalog = catalog_project.resolve()
+        _set_writer(catalog, "react")
+        site = _build(catalog, monkeypatch)
+        diagnostics = site["diagnostics"]
+        assert set(diagnostics["required"]) >= {"project", "dataframes", "charts"}
+        keys = {r["key"] for r in site["records"]}
+        pipelines = [row for row in diagnostics["rows"] if row["type"] == "pipeline"]
+        assert len(pipelines) >= 2
+        assert all(row["key"] in keys for row in diagnostics["rows"] if "key" in row)
+        assert all(isinstance(row["missing"], list) for row in diagnostics["rows"])
+        assert any(row["type"] == "dataframe" and row.get("key") for row in diagnostics["rows"])
+
+    def test_a_pipeline_site_has_no_diagnostics(self, pipeline_project, shell, monkeypatch):
+        project = pipeline_project.resolve()
+        _set_writer(project, "react")
+        assert _build(project, monkeypatch)["diagnostics"] is None
+
+
+class TestWhatTheReviewOfTheGapsFound:
+    """Found by the review of the four React gaps (PR #252), 2026-12-01."""
+
+    @pytest.mark.parametrize("target", [
+        "%5C%5Cserver%5Cshare%5Cx.png", "%2F%2Fserver/share/x.png", "%2Fetc/passwd", "%43:/x.png", "x.png%3Astream",
+        "\\\\server\\share\\x.png",
+    ])
+    def test_a_path_on_another_machine_is_never_a_file_to_copy_however_it_is_written(self, target):
+        """On Windows, resolving `\\\\server\\share` opens a connection to that server, with the user's credentials."""
+        assert react.relative_target(target) is None
+
+    def test_a_link_in_a_comment_or_in_code_is_not_copied(self):
+        text = (
+            "<!-- ![draft](private/draft.pdf) -->\n"
+            "```python\nopen('secret/a.png')  # ![x](secret/b.png)\n```\n"
+            "Use `![y](secret/c.png)` to show one.\n"
+            "```{figure} figures/f.png\n```\n"
+            "![shown](figures/a.png)\n"
+        )
+        assert react.link_targets(text) == ["figures/a.png", "figures/f.png"]
+
+    def test_a_link_is_keyed_as_the_page_reads_it_too(self, tmp_path):
+        """The page's parser gives `a\\_b.png` as `a_b.png`, and `a&amp;b.png` in HTML as `a&b.png`."""
+        root = tmp_path / "p"
+        (root / "f").mkdir(parents=True)
+        (root / "f" / "a_b.png").write_bytes(b"x")
+        (root / "f" / "a&b.png").write_bytes(b"y")
+        writer = ReactWriter({"records": []}, theme="pipeline")
+        writer.records = {"p": {"kind": "Pipeline", "id": "p", "location": {"kind": "path", "value": str(root)}}}
+        links = writer._linked_files('![](f/a\\_b.png) <img src="f/a&amp;b.png">', root, writer.records["p"], tmp_path / "html")
+        assert links["f/a\\_b.png"] == links["f/a_b.png"] == "_files/p/f/a_b.png"
+        assert links["f/a&amp;b.png"] == links["f/a&b.png"] == "_files/p/f/a&b.png"

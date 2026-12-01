@@ -7,7 +7,7 @@ import { siteName } from "./data";
 import { ChartPage, DataPage, FilePage, ModelPage } from "./pages/AssetPages";
 import { NotebookPage } from "./pages/NotebookPage";
 import { Home } from "./pages/Home";
-import { ChartsPage, DataListPage, FilesPage, LineagePage, ModelsPage, NotebooksPage, PipelinesPage } from "./pages/Lists";
+import { ChartsPage, DataListPage, DiagnosticsPage, FilesPage, LineagePage, ModelsPage, NotebooksPage, PipelinesPage } from "./pages/Lists";
 import { PipelinePage } from "./pages/PipelinePage";
 
 document.title = siteName;
@@ -22,7 +22,7 @@ const pipeRoute = createRoute({
   path: "/p/$pipe",
   component: function Pipe() {
     const { pipe } = pipeRoute.useParams();
-    return <PipelinePage pipe={pipe} />;
+    return <PipelinePage key={pipe} pipe={pipe} />;
   },
 });
 const asset = (seg: string, C: any) => {
@@ -46,6 +46,7 @@ const tree = root.addChildren([
   r("/files", FilesPage),
   r("/pipelines", PipelinesPage),
   r("/lineage", LineagePage),
+  r("/diagnostics", DiagnosticsPage),
   pipeRoute,
   asset("chart", ChartPage),
   asset("data", DataPage),

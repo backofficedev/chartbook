@@ -914,7 +914,12 @@ def _generate_docs_react(
         rendered = _render_versions(manifest, built, (html_dir, output_dir))
         # In a catalog, each snapshot's own site first: a chart from the store is read from there
         _add_versions(manifest, built, html_dir, rendered)
-        writer = react.ReactWriter(built, theme=pipeline_theme, size_threshold=size_threshold)
+        writer = react.ReactWriter(
+            built,
+            theme=pipeline_theme,
+            size_threshold=size_threshold,
+            enable_data_download=bool(manifest["project"].get("enable_data_download", False)),
+        )
         if pipeline_theme == "catalog":
             writer.recent = _recent_work(manifest, built)
         writer.write(html_dir, site_name=manifest["project"].get("name", ""))

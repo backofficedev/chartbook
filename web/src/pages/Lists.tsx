@@ -1,8 +1,8 @@
-import { BookOpen, Cpu, FolderOpen, Search } from "lucide-react";
+import { BookOpen, CheckCircle2, Cpu, FolderOpen, Search } from "lucide-react";
 import { useMemo, useState } from "react";
-import { charts, dataframes, fileAssets, fmtBytes, fmtDate, fmtInt, models, notebooks, pipelineColor, pipelineOf, pipelines, site } from "../data";
+import { byId, byKey, charts, dataframes, fileAssets, fmtBytes, fmtDate, fmtInt, models, notebooks, pipelineColor, pipelineOf, pipelines, site, titleCase, type DiagnosticRow } from "../data";
 import { ChartCard, Lineage } from "../components/parts";
-import { Badge, Card, cx, Empty, PageHeader, RecLink } from "../components/ui";
+import { Badge, Card, cx, Empty, PageHeader, RecLink, SectionTitle, Stat } from "../components/ui";
 import { PipelineGrid } from "./Home";
 
 function Chip({ on, onClick, children, dot }: { on: boolean; onClick: () => void; children: React.ReactNode; dot?: string }) {
@@ -229,6 +229,109 @@ export function PipelinesPage() {
     <>
       <PageHeader title="Pipelines" description={`${pipelines.length} pipelines, each with the charts, data and models it makes.`} />
       <PipelineGrid />
+    </>
+  );
+}
+
+const POLICY_KIND: Record<string, string> = { project: "Pipelines", dataframes: "Dataframes", charts: "Charts", models: "Models", files: "Files", notebooks: "Notebooks" };
+
+function DiagnosticLine({ row }: { row: DiagnosticRow }) {
+  const r = row.key ? byKey.get(row.key) : undefined;
+  return (
+    <li className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center sm:gap-4">
+      <span className="w-[86px] shrink-0">
+        <Badge>{titleCase(row.type === "dataframe" ? "data" : row.type)}</Badge>
+      </span>
+      <span className="min-w-0 flex-1 truncate text-[14px] font-medium text-ink">
+        {r ? <RecLink r={r} className="hover:underline" /> : <span className="font-mono text-[13px]">{row.identifier}</span>}
+      </span>
+      {row.missing.length ? (
+        <span className="flex flex-wrap gap-1.5 sm:justify-end">
+          {row.missing.map((m) => (
+            <span key={m} className="rounded-md bg-warn-soft px-1.5 py-0.5 font-mono text-[11.5px] text-warn">
+              {m}
+            </span>
+          ))}
+        </span>
+      ) : (
+        <span className="inline-flex items-center gap-1.5 text-[12.5px] text-good">
+          <CheckCircle2 className="size-3.5" /> Complete
+        </span>
+      )}
+    </li>
+  );
+}
+
+/** The catalog's diagnostics: each pipeline's and asset's fields the catalog's policy requires and it does not declare. */
+export function DiagnosticsPage() {
+  const d = site.diagnostics;
+  const [all, setAll] = useState(false);
+  if (!d) return <Empty>Diagnostics are made for a catalog: this site is a pipeline's.</Empty>;
+  const rows = d.rows;
+  const complete = rows.filter((r) => !r.missing.length).length;
+  const shown = all ? rows : rows.filter((r) => r.missing.length);
+  const byPipeline = new Map<string, DiagnosticRow[]>();
+  for (const row of shown) byPipeline.set(row.pipeline, [...(byPipeline.get(row.pipeline) ?? []), row]);
+  return (
+    <>
+      <PageHeader
+        title="Diagnostics"
+        description="What each pipeline and asset declares in its chartbook.toml, against the fields this catalog's policy requires."
+      />
+      <Card className="mb-10 grid grid-cols-2 gap-6 p-6 md:grid-cols-3">
+        <Stat label="Complete" value={`${complete} of ${rows.length}`} sub={rows.length ? `${Math.round((100 * complete) / rows.length)}%` : undefined} />
+        <Stat label="Missing a field" value={rows.length - complete} />
+        <Stat label="Pipelines" value={new Set(rows.map((r) => r.pipeline)).size} />
+      </Card>
+      <div className="mb-5 flex flex-wrap gap-2">
+        <Chip on={!all} onClick={() => setAll(false)}>
+          Missing a field
+        </Chip>
+        <Chip on={all} onClick={() => setAll(true)}>
+          Everything
+        </Chip>
+      </div>
+      {!shown.length && <Empty>Every pipeline and asset declares every field the policy requires.</Empty>}
+      <div className="space-y-8">
+        {[...byPipeline].map(([id, list]) => (
+          <section key={id}>
+            <div className="mb-2 flex items-center gap-2 text-[13.5px] font-semibold text-ink">
+              <span className="size-2.5 rounded-full" style={{ background: pipelineColor(id) }} />
+              {byId.get(id)?.name ?? id}
+              <span className="font-mono text-[12px] font-normal text-ink-3">{id}</span>
+            </div>
+            <Card className="overflow-hidden">
+              <ul className="divide-y divide-line">
+                {list.map((row) => (
+                  <DiagnosticLine key={`${row.type}:${row.identifier}`} row={row} />
+                ))}
+              </ul>
+            </Card>
+          </section>
+        ))}
+      </div>
+      <section className="mt-12">
+        <SectionTitle>What the policy requires</SectionTitle>
+        <Card className="divide-y divide-line">
+          {Object.entries(d.required)
+            .filter(([, fields]) => fields.length)
+            .map(([kind, fields]) => (
+              <div key={kind} className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:gap-4">
+                <span className="w-[110px] shrink-0 text-[13px] font-medium text-ink-2">{POLICY_KIND[kind] ?? titleCase(kind)}</span>
+                <span className="flex flex-wrap gap-1.5">
+                  {fields.map((f) => (
+                    <code key={f} className="rounded-md bg-surface-2 px-1.5 py-0.5 font-mono text-[11.5px] text-ink-2">
+                      {f}
+                    </code>
+                  ))}
+                </span>
+              </div>
+            ))}
+        </Card>
+        <p className="mt-3 text-[12.5px] text-ink-3">
+          A catalog's <code className="font-mono">chartbook.toml</code> sets these under <code className="font-mono">[policy.required]</code>; without it, they are ChartBook's defaults.
+        </p>
+      </section>
     </>
   );
 }

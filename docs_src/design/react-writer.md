@@ -112,12 +112,28 @@ when it is missing. The wheel grows by about 3.5 MB (Plotly's bundle is 4.8 MB o
 - **An incremental build**, and `catalog build --watch`: refused, as for MkDocs; a site is built whole.
   It is fast (under a second for the example pipeline).
 - **HTML per page**, for a reader without JavaScript or a search engine. A page's HTML is the shell's.
-- **Search of the text** of write-ups and notebooks: the search is of names, descriptions, tags and IDs.
 - **Theming**: the logo, favicon and an accent colour from the manifest.
-- **Downloads** of a dataframe's file (`enable_data_download`): the chart's file is linked, the data's
-  is not.
 - **ipywidgets** from a notebook's saved widget state (`@jupyter-widgets/html-manager`).
-- **The diagnostics page** of a catalog (the policy's missing fields), which the Sphinx catalog has.
-- **A write-up's relative links and pictures** (`[guide](methodology.md)`, `![](figures/a.png)`): the
-  React build copies no site folder, so they do not resolve, where Sphinx and MkDocs copy them. A link to
-  an anchor on the page (`#method`) is scrolled to.
+
+## Added in 0.6.1
+
+- **Search of the text.** The search (`web/src/search.ts`) reads, after names, tags, descriptions and
+  IDs, the words of every write-up and README, of a pipeline's own site pages, and of a notebook's
+  markdown cells (the writer's `search_text`, its first 20,000 characters, without pasted pictures). A
+  result found in the text only shows the words around the match.
+- **Downloads** of a dataframe's file, where the pipeline sets `enable_data_download = true`, as the Sphinx
+  site offers them: a dataframe that is one built file is copied to
+  `_static/<pipeline>/data/<name>.<ending>` and its page has a download button. A table, a query, a
+  folder of parts or a glob has no one file to offer.
+- **The diagnostics page** of a catalog (`#/diagnostics`): the Sphinx catalog's rows
+  (`SphinxWriter._diagnostics`), each with the fields the catalog's policy requires that the pipeline
+  or asset does not declare, and the policy itself.
+- **A write-up's relative links and pictures.** The writer reads the links a write-up, a README or a
+  site page names (`![](figures/a.png)`, `[guide](site/method.md)`, `<img src="...">`, a MyST
+  `{figure}` or `{image}`) and copies each file it finds inside the pipeline's folder to
+  `_files/<pipeline>/<its path in the folder>`; the shell draws the link to the copy (`docs_links`,
+  `page_links`). A link to one of the pipeline's site pages opens that page's tab
+  (`#/p/<pipeline>?tab=page:<path>`). Never copied, and left as written: a file outside the pipeline's
+  folder, a hidden one (`.env`), a Markdown file that is no site page, one over `size_threshold`, and,
+  in a site laid out from a store or from a pipeline not trusted, anything but a picture. A link to an
+  anchor on the page (`#method`) is scrolled to.
