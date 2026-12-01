@@ -32,6 +32,12 @@ export interface Rec {
   location?: { kind: string; path?: string; modified_at?: string; sql?: string; backend?: string; source?: string };
   snapshots?: Snapshot[];
   docs_text?: string | null;
+  /** What the write-up's relative links and pictures became in this site, by the link as written */
+  docs_links?: Record<string, string>;
+  /** A dataframe's file, copied into the site (enable_data_download) */
+  download?: { href: string; format: string; size_bytes: number };
+  /** A notebook's markdown, for the search */
+  search_text?: string;
   content_hash?: string;
   size_bytes?: number;
   inputs?: string[];
@@ -49,7 +55,19 @@ export interface Site {
   stores: any[];
   /** In a catalog: each pipeline's recent commits, read where this machine's settings said (chartbook.recent). */
   recent?: Recent | null;
+  /** In a catalog: each pipeline's and asset's fields the policy requires and it lacks. */
+  diagnostics?: { required: Record<string, string[]>; rows: DiagnosticRow[] } | null;
   records: Rec[];
+}
+
+export interface DiagnosticRow {
+  type: string;
+  pipeline: string;
+  /** The pipeline's ID, or the asset's name in its pipeline */
+  identifier: string;
+  missing: string[];
+  /** The record's key, when the site has it */
+  key?: string;
 }
 
 export interface Commit {

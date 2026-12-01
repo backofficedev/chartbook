@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowRight, BookOpen, CheckCircle2, Database, ExternalLink } from "lucide-react";
+import { AlertTriangle, ArrowRight, BookOpen, CheckCircle2, Database, Download, ExternalLink } from "lucide-react";
 import { useState } from "react";
 import { ago, assetsOf, byId, fmtBytes, fmtDate, fmtDateTime, fmtInt, pipelineColor, pipelineOf, recordAt, shortHash, usedBy, type Kind, type Rec } from "../data";
 import { Markdown } from "../components/Myst";
@@ -148,7 +148,7 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
           {r.docs_text ? (
             <>
               <SectionTitle>About this chart</SectionTitle>
-              <Markdown text={r.docs_text} />
+              <Markdown text={r.docs_text} links={r.docs_links} pipe={pipelineOf(r)?.key} />
             </>
           ) : (
             <Empty>No write-up for this chart yet.</Empty>
@@ -286,7 +286,7 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
             {r.docs_text && (
               <section>
                 <SectionTitle>About this data</SectionTitle>
-                <Markdown text={r.docs_text} />
+                <Markdown text={r.docs_text} links={r.docs_links} pipe={pipelineOf(r)?.key} />
               </section>
             )}
             {feeds.length > 0 && (
@@ -336,6 +336,17 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
             </div>
             <div>
               <SectionTitle>{loc.kind === "query" ? "Query" : "File"}</SectionTitle>
+              {r.download?.href && (
+                <a
+                  href={r.download.href}
+                  download
+                  className="mb-3 flex items-center gap-2.5 rounded-lg border border-line bg-surface px-3.5 py-2.5 text-[13.5px] font-medium text-ink shadow-card transition hover:border-line-strong"
+                >
+                  <Download className="size-4 text-ink-2" />
+                  <span className="flex-1">Download {r.download.format}</span>
+                  <span className="tnum text-[12px] font-normal text-ink-3">{fmtBytes(r.download.size_bytes)}</span>
+                </a>
+              )}
               {loc.kind === "query" && loc.sql && <CodeBlock code={loc.sql.replace(/ (from|order by|where|group by) /gi, "\n$1 ").replace(/, /g, ",\n       ")} lang="sql" className="mb-3" />}
               <Fingerprint r={r} />
             </div>
@@ -496,7 +507,7 @@ export function ModelPage({ pipe, name }: { pipe: string; name: string }) {
           {r.docs_text && (
             <section>
               <SectionTitle>About this model</SectionTitle>
-              <Markdown text={r.docs_text} />
+              <Markdown text={r.docs_text} links={r.docs_links} pipe={pipelineOf(r)?.key} />
             </section>
           )}
           {r.model_file && (
@@ -577,7 +588,7 @@ export function FilePage({ pipe, name }: { pipe: string; name: string }) {
           {r.docs_text && (
             <section>
               <SectionTitle>About these files</SectionTitle>
-              <Markdown text={r.docs_text} />
+              <Markdown text={r.docs_text} links={r.docs_links} pipe={pipelineOf(r)?.key} />
             </section>
           )}
           {files.length > 0 && (

@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- **The React site (`writer = "react"`) does four things the Sphinx site did and it did not:**
+  - Its search reads the words of write-ups, READMEs, a pipeline's own site pages and a notebook's markdown, after names, tags and descriptions. A result found in the text shows the words around the match.
+  - A write-up's relative links and pictures work: `![](figures/a.png)`, `<img src="figures/a.png">`, a MyST `{figure}`, and a link to a file in the pipeline's folder. The build copies each file a write-up names into the site, under `_files/`. A link to one of the pipeline's own site pages (`[method](site/method.md)`) opens that page's tab. A file outside the pipeline's folder, a hidden one, or one larger than `size_threshold` is not copied; from a pipeline you do not trust, only pictures are.
+  - A dataframe's page has a download button where the pipeline sets `enable_data_download = true`.
+  - A catalog has a diagnostics page: each pipeline's and asset's fields the catalog's policy requires and it does not declare.
+
 ## [0.6.0] - 2026-11-30
 
 ### Read this first: upgrading from 0.5

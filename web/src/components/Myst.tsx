@@ -1,6 +1,7 @@
 import "katex/dist/katex.min.css";
 import { AlertTriangle, Info, Lightbulb, OctagonAlert } from "lucide-react";
-import { createElement, type ReactNode } from "react";
+import { useNavigate } from "@tanstack/react-router";
+import { createContext, createElement, useContext, type ReactNode } from "react";
 import type { MystNode } from "../myst";
 import { useMyst } from "../mystLoader";
 import { safeUrl, sanitizeHtml } from "../safe";
@@ -21,6 +22,65 @@ function Anchor({ id, className, children, title }: { id?: string; className?: s
       {children}
     </a>
   );
+}
+
+/**
+ * What a write-up's relative links become in this site, by the link as written (the writer's
+ * _linked_files): a copied file's path in the site, or "page:<path>" for one of the pipeline's
+ * own site pages, opened as its tab on the pipeline's page.
+ */
+export interface WriteUpLinks {
+  links?: Record<string, string>;
+  /** The pipeline's key in a route, for a link to one of its site pages */
+  pipe?: string;
+}
+const LinksContext = createContext<WriteUpLinks>({});
+
+function linked(url: string | undefined, n: MystNode, links?: Record<string, string>) {
+  if (!links) return undefined;
+  for (const u of [n.urlSource, url]) {
+    if (typeof u !== "string") continue;
+    if (links[u] !== undefined) return links[u];
+    try {
+      const plain = decodeURI(u);
+      if (links[plain] !== undefined) return links[plain];
+    } catch {
+      /* not a URI: as written only */
+    }
+  }
+  return undefined;
+}
+
+/** A link to one of the pipeline's own site pages: its tab on the pipeline's page. */
+function PageLink({ page, pipe, title, children }: { page: string; pipe?: string; title?: string; children: ReactNode }) {
+  const navigate = useNavigate();
+  return (
+    <a
+      href={pipe ? `#/p/${encodeURIComponent(pipe)}` : undefined}
+      title={title}
+      onClick={(e) => {
+        e.preventDefault();
+        if (pipe) navigate({ to: "/p/$pipe", params: { pipe }, search: { tab: `page:${page}` } as any });
+      }}
+    >
+      {children}
+    </a>
+  );
+}
+
+/** Raw HTML of a write-up, made safe, with each src and href it names that the writer copied pointed at the copy. */
+function htmlWithLinks(raw: string, links?: Record<string, string>) {
+  const clean = sanitizeHtml(raw);
+  if (!links || !/\b(src|href)=/i.test(clean)) return clean;
+  const doc = new DOMParser().parseFromString(`<body>${clean}</body>`, "text/html");
+  for (const el of Array.from(doc.body.querySelectorAll("[src],[href]"))) {
+    for (const attr of ["src", "href"]) {
+      const v = el.getAttribute(attr);
+      const to = v != null ? links[v] : undefined;
+      if (to !== undefined && !to.startsWith("page:")) el.setAttribute(attr, to);
+    }
+  }
+  return doc.body.innerHTML;
 }
 
 const ADMONITION: Record<string, { tone: string; icon: any; title: string }> = {
@@ -54,6 +114,7 @@ function Kids({ n }: { n: MystNode }) {
 }
 
 function Node({ n }: { n: MystNode }): ReactNode {
+  const { links, pipe } = useContext(LinksContext);
   switch (n.type) {
     case "root":
     case "block":
@@ -102,6 +163,21 @@ function Node({ n }: { n: MystNode }): ReactNode {
             <Kids n={n} />
           </Anchor>
         );
+      {
+        const to = linked(n.url, n, links);
+        if (to?.startsWith("page:"))
+          return (
+            <PageLink page={to.slice(5)} pipe={pipe} title={n.title}>
+              <Kids n={n} />
+            </PageLink>
+          );
+        if (to !== undefined)
+          return (
+            <a href={to} title={n.title} target="_blank" rel="noreferrer">
+              <Kids n={n} />
+            </a>
+          );
+      }
       return (
         <a href={safeUrl(n.url)} title={n.title} target={/^https?:/.test(n.url ?? "") ? "_blank" : undefined} rel="noreferrer">
           <Kids n={n} />
@@ -131,7 +207,11 @@ function Node({ n }: { n: MystNode }): ReactNode {
     case "tableCell":
       return createElement(n.header ? "th" : "td", { style: n.align ? { textAlign: n.align } : undefined }, <Kids n={n} />);
     case "image":
-      return <img src={safeUrl(n.url)} alt={n.alt ?? ""} title={n.title} style={{ width: n.width }} className="my-4 max-w-full rounded-lg" />;
+      {
+        const to = linked(n.url, n, links);
+        const src = to !== undefined && !to.startsWith("page:") ? to : safeUrl(n.url);
+        return <img src={src} alt={n.alt ?? ""} title={n.title} style={{ width: n.width }} className="my-4 max-w-full rounded-lg" />;
+      }
     case "inlineMath":
       return n.html ? <span dangerouslySetInnerHTML={{ __html: n.html }} /> : <code className="text-warn">{n.value}</code>;
     case "math": {
@@ -222,7 +302,7 @@ function Node({ n }: { n: MystNode }): ReactNode {
         </div>
       );
     case "html":
-      return <span dangerouslySetInnerHTML={{ __html: sanitizeHtml(n.value ?? "") }} />;
+      return <span dangerouslySetInnerHTML={{ __html: htmlWithLinks(n.value ?? "", links) }} />;
     case "comment":
     case "mystTarget":
     case "mystComment":
@@ -250,10 +330,20 @@ export function MystTree({ node, className = "" }: { node: MystNode; className?:
   );
 }
 
-/** A write-up, README or notebook cell, in MyST, as the Sphinx sites read it. */
-export function Markdown({ text, className = "", numbered = true }: { text: string; className?: string; numbered?: boolean }) {
+/**
+ * A write-up, README or notebook cell, in MyST, as the Sphinx sites read it. A write-up's
+ * relative links and pictures are given as *links* (the writer's docs_links or page_links).
+ */
+export function Markdown({
+  text,
+  className = "",
+  numbered = true,
+  links,
+  pipe,
+}: { text: string; className?: string; numbered?: boolean } & WriteUpLinks) {
   const myst = useMyst();
   if (!myst) return <div className="h-24 animate-pulse rounded-lg bg-surface-2" />;
-  return <MystTree node={myst.parseMyst(text, numbered)} className={className} />;
+  const tree = <MystTree node={myst.parseMyst(text, numbered)} className={className} />;
+  return links ? <LinksContext.Provider value={{ links, pipe }}>{tree}</LinksContext.Provider> : tree;
 }
 

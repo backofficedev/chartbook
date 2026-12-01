@@ -1,5 +1,6 @@
 import { BookOpen, Cpu, Database, ExternalLink, GitBranch, Terminal } from "lucide-react";
-import { useState } from "react";
+import { useSearch } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 import { ago, assetsOf, byId, byKey, fmtDate, fmtDateTime, fmtInt, pipelineColor, site, type Rec } from "../data";
 import { Markdown } from "../components/Myst";
 import { ChartCard, Lineage, Snapshots } from "../components/parts";
@@ -28,7 +29,13 @@ export function pageTitle(path: string, text: string) {
 
 export function PipelinePage({ pipe, home = false }: { pipe: string; home?: boolean }) {
   const p = byKey.get(pipe);
-  const [tab, setTab] = useState<string>("overview");
+  // a write-up's link to one of the pipeline's site pages opens here with ?tab=page:<path>
+  const asked = (useSearch({ strict: false }) as { tab?: unknown }).tab;
+  const wanted = typeof asked === "string" && (asked === "readme" || (asked.startsWith("page:") && p?.pages?.[asked.slice(5)] != null)) ? asked : undefined;
+  const [tab, setTab] = useState<string>(wanted ?? "overview");
+  useEffect(() => {
+    if (wanted) setTab(wanted);
+  }, [wanted]);
   if (!p) return <Empty>No pipeline is called “{pipe}”.</Empty>;
   const a = assetsOf(p);
   const of = (k: string) => a.filter((r) => r.kind === k);
@@ -137,8 +144,8 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
               </section>
             </div>
           )}
-          {tab === "readme" && (p.docs_text ? <Markdown text={p.docs_text} /> : <Empty>This pipeline has no README.</Empty>)}
-          {tab.startsWith("page:") && <Markdown text={p.pages[tab.slice(5)]} />}
+          {tab === "readme" && (p.docs_text ? <Markdown text={p.docs_text} links={p.docs_links} pipe={p.key} /> : <Empty>This pipeline has no README.</Empty>)}
+          {tab.startsWith("page:") && <Markdown key={tab} text={p.pages[tab.slice(5)]} links={p.page_links?.[tab.slice(5)]} pipe={p.key} />}
           {tab === "snapshots" && <Snapshots snaps={p.snapshots} />}
         </div>
 

@@ -1,7 +1,8 @@
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
-import { BookOpen, Boxes, ChartLine, Cpu, Database, FolderOpen, Menu, Moon, Network, Search, Sun, Workflow, X } from "lucide-react";
+import { BookOpen, Boxes, ChartLine, ClipboardCheck, Cpu, Database, FolderOpen, Menu, Moon, Network, Search, Sun, Workflow, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ago, charts, dataframes, fileAssets, linkOf, models, newestSnapshot, notebooks, pipelineColor, pipelineOf, pipelines, records, site, siteName, type Rec } from "../data";
+import { search } from "../search";
 import { setTheme, useTheme } from "../theme";
 import { cx } from "./ui";
 
@@ -62,6 +63,9 @@ function Sidebar({ onSearch }: { onSearch: () => void }) {
         {fileAssets.length > 0 && <NavItem to="/files" icon={FolderOpen} label="Files" count={fileAssets.length} />}
         {catalog && <NavItem to="/pipelines" icon={Workflow} label="Pipelines" count={pipelines.length} />}
         <NavItem to="/lineage" icon={Network} label="Lineage" />
+        {site.diagnostics && (
+          <NavItem to="/diagnostics" icon={ClipboardCheck} label="Diagnostics" count={site.diagnostics.rows.filter((r) => r.missing.length).length || undefined} />
+        )}
       </nav>
 
 
@@ -84,17 +88,7 @@ function Sidebar({ onSearch }: { onSearch: () => void }) {
   );
 }
 
-// ---- search -----------------------------------------------------------------
-
-function score(r: Rec, q: string) {
-  const name = r.name.toLowerCase();
-  if (name.startsWith(q)) return 0;
-  if (name.includes(q)) return 1;
-  if ((r.tags ?? []).some((t) => t.toLowerCase().includes(q))) return 2;
-  if ((r.description ?? "").toLowerCase().includes(q)) return 3;
-  if (r.id.toLowerCase().includes(q)) return 4;
-  return -1;
-}
+// ---- search: src/search.ts ----------------------------------------------------
 
 function Palette({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [q, setQ] = useState("");
@@ -105,12 +99,7 @@ function Palette({ open, onClose }: { open: boolean; onClose: () => void }) {
     const searchable = records.filter((r) => r.kind !== "Catalog");
     const s = q.trim().toLowerCase();
     if (!s) return searchable.filter((r) => r.kind === "Chart" || r.kind === "Pipeline").slice(0, 9);
-    return searchable
-      .map((r) => [score(r, s), r] as const)
-      .filter(([n]) => n >= 0)
-      .sort((a, b) => a[0] - b[0])
-      .slice(0, 12)
-      .map(([, r]) => r);
+    return search(searchable, s);
   }, [q]);
 
   useEffect(() => {
@@ -143,7 +132,7 @@ function Palette({ open, onClose }: { open: boolean; onClose: () => void }) {
               if (e.key === "Enter" && items[i]) go(items[i]);
               if (e.key === "Escape") onClose();
             }}
-            placeholder="Search charts, data, models, pipelines…"
+            placeholder="Search charts, data, models, pipelines and what they say…"
             className="h-12 flex-1 bg-transparent text-[15px] text-ink outline-none placeholder:text-ink-3"
           />
           <kbd className="rounded border border-line bg-surface-2 px-1.5 text-[10.5px] text-ink-3">esc</kbd>
@@ -165,7 +154,17 @@ function Palette({ open, onClose }: { open: boolean; onClose: () => void }) {
                   </span>
                   <span className="min-w-0 flex-1">
                     <span className="block truncate text-[14px] font-medium text-ink">{r.name}</span>
-                    <span className="block truncate text-[12.5px] text-ink-3">{r.description}</span>
+                    <span className="block truncate text-[12.5px] text-ink-3">
+                      {r._snippet ? (
+                        <>
+                          {r._snippet.before}
+                          <mark className="rounded-sm bg-accent-soft px-0.5 text-ink">{r._snippet.match}</mark>
+                          {r._snippet.after}
+                        </>
+                      ) : (
+                        r.description
+                      )}
+                    </span>
                   </span>
                   <span className="hidden shrink-0 items-center gap-1.5 text-[12px] text-ink-3 sm:flex">
                     {p && r.kind !== "Pipeline" && <span className="size-1.5 rounded-full" style={{ background: pipelineColor(p.id) }} />}
