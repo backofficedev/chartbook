@@ -17,7 +17,40 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Whether a pull request changes anything the Python tests read: one that changes only the React
+  # shell (web/) is tested by the shell job alone, a minute where the matrix takes an hour. A push to
+  # main and a run by hand always run everything.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      python: ${{ steps.which.outputs.python }}
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+
+    - name: What the pull request changes
+      id: which
+      env:
+        BASE: ${{ github.event.pull_request.base.sha }}
+      run: |
+        if [ "${{ github.event_name }}" != "pull_request" ]; then
+          echo "python=true" >> "$GITHUB_OUTPUT"
+          exit 0
+        fi
+        changed=$(git diff --name-only "$BASE"...HEAD)
+        echo "$changed"
+        if [ -n "$(echo "$changed" | grep -v '^web/' || true)" ]; then
+          echo "python=true" >> "$GITHUB_OUTPUT"
+        else
+          echo "python=false" >> "$GITHUB_OUTPUT"
+        fi
+
   test:
+    needs: changes
+    if: needs.changes.outputs.python == 'true'
+    name: test (${{ matrix.os }}, ${{ matrix.python-version }}${{ matrix.shard && format(', {0}', matrix.shard) || '' }})
     runs-on: ${{ matrix.os }}
     strategy:
       # One platform's failure does not cancel the other's run
@@ -25,12 +58,15 @@ jobs:
       matrix:
         os: [ubuntu-latest]
         python-version: ["3.10", "3.11", "3.12", "3.13"]
-        # Windows on the oldest and newest Python: its runners are slower
+        # Windows on the oldest and newest Python, each split in three across runners
+        # (CHARTBOOK_TEST_SHARD, tests/conftest.py): in one, its slower runner takes an hour
         include:
-          - os: windows-latest
-            python-version: "3.10"
-          - os: windows-latest
-            python-version: "3.13"
+          - {os: windows-latest, python-version: "3.10", shard: "1/3"}
+          - {os: windows-latest, python-version: "3.10", shard: "2/3"}
+          - {os: windows-latest, python-version: "3.10", shard: "3/3"}
+          - {os: windows-latest, python-version: "3.13", shard: "1/3"}
+          - {os: windows-latest, python-version: "3.13", shard: "2/3"}
+          - {os: windows-latest, python-version: "3.13", shard: "3/3"}
 
     steps:
     - name: Checkout repository
@@ -54,12 +90,16 @@ jobs:
     # one process the suite is an hour or two of tests. `logical`, as hatch
     # passes it: `auto` counts cores, which is half of them on a hosted runner
     - name: Run tests
+      env:
+        CHARTBOOK_TEST_SHARD: ${{ matrix.shard }}
       run: uv run pytest -n logical -v -rfE
 
   # The oldest polars and DuckDB pyproject.toml takes: polars 1 reads a folder
   # of files unlike polars 2, and DuckDB 1.5 fetches unlike 2.0, in ways the
   # lock, which has the newest, never shows
   test-polars-floor:
+    needs: changes
+    if: needs.changes.outputs.python == 'true'
     runs-on: ubuntu-latest
     steps:
     - name: Checkout repository
