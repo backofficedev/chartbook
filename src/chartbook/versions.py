@@ -725,6 +725,10 @@ def add_to_site(index: dict, html_dir: Path, store=None, echo=print, rendered_by
     by_moment = {moment: taken for moment, (taken, _) in rendered_by_moment.items()}
     wanted: dict[str, set[str]] = {}
     done = []
+    # A version's pages are led back to the catalog's pages of the same assets where it has them (_lead_back):
+    # what was copied before is kept only while the catalog has the same pages
+    pages = sorted(page.relative_to(html_dir).as_posix() for page in (html_dir / "cb").rglob("*.html")) if (html_dir / "cb").is_dir() else []
+    catalog_pages = hashlib.sha256("\n".join(pages).encode("utf-8")).hexdigest()
     for record in index.get("records", []):
         if record.get("kind") != "Pipeline" or not record.get("snapshots"):
             continue
@@ -749,10 +753,19 @@ def add_to_site(index: dict, html_dir: Path, store=None, echo=print, rendered_by
             if not said:
                 rendered = render(taken, store)  # not built yet, or cleared since: build it now
             target = html_dir / site_path(record["id"], name)
+            newest = entry is record["snapshots"][0]
+            stamp = _copied_stamp(rendered, taken, newest, catalog_pages)
+            if stamp is not None and _read_stamp(target) == stamp:
+                # Copied by an earlier build of this tree, from the same site and led back the same way: kept
+                wanted.setdefault(folder, set()).add(name)
+                done.append(rendered)
+                continue
             shutil.rmtree(target, ignore_errors=True)
             not_copied = _copy_site(rendered, target)
             if not not_copied and rendered.built:
-                _lead_back(target, html_dir, record["id"], taken, newest=entry is record["snapshots"][0])
+                _lead_back(target, html_dir, record["id"], taken, newest=newest)
+            if not not_copied and stamp is not None:
+                _write_stamp(target, stamp)
             if not_copied:
                 # One version's pages that cannot be laid out here do not stop the catalog: its page says why
                 shutil.rmtree(target, ignore_errors=True)
@@ -764,6 +777,41 @@ def add_to_site(index: dict, html_dir: Path, store=None, echo=print, rendered_by
             done.append(rendered)
     _prune(html_dir / VERSIONS_DIR, wanted)
     return done
+
+
+#: The file in a version's folder, in a catalog's site, that says what was copied there: a later build that
+#: would copy the same leaves the folder as it is. Its first line names the form of the line pages are led back by
+COPIED_STAMP = ".cb-copied"
+_STAMP_FORM = "chartbook/version-copy/v1"
+
+
+def _copied_stamp(rendered: Rendered, taken, newest: bool, catalog_pages: str) -> str | None:
+    """What a version's folder in a catalog's site holds, said in one text: the site it was copied from, as built, and how it was led back.
+
+    None when there is nothing built to name: such a folder is copied each time.
+    """
+    try:
+        built = rendered.folder.stat().st_mtime_ns if rendered.folder.is_dir() else None
+    except OSError:
+        return None
+    if built is None:
+        return None
+    return "\n".join((_STAMP_FORM, str(rendered.folder), str(built), str(bool(rendered.built)),
+                      taken.pipeline, taken.commit, taken.made_at, "newest" if newest else "earlier", catalog_pages, ""))
+
+
+def _read_stamp(target: Path) -> str | None:
+    try:
+        return (target / COPIED_STAMP).read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+
+
+def _write_stamp(target: Path, stamp: str) -> None:
+    try:
+        (target / COPIED_STAMP).write_text(stamp, encoding="utf-8", newline="\n")
+    except OSError:
+        pass  # copied again next time
 
 
 def _too_deep(rendered: Rendered, targets) -> str:

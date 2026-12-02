@@ -124,6 +124,27 @@ class TestTheSite:
         assert (root / "docs" / versions.site_path("pipeline_a", name) / "index.html").is_file()
         assert (root / "docs" / "cb" / "versions.html").is_file()
 
+    @pytest.mark.parametrize("writer", ["sphinx", "react"])
+    def test_an_incremental_build_copies_a_version_it_copied_before_no_more(self, catalog, monkeypatch, writer, tmp_path):
+        """A catalog's tree holds each snapshot's site, copied in from the cache: copied once while it is the same."""
+        root, first, second = catalog
+        if writer == "react":
+            from tests.test_writer_mkdocs import _set_writer
+            from tests.test_writer_react import stand_in_shell
+
+            stand_in_shell(tmp_path, monkeypatch)
+            _set_writer(root, "react")
+        _build(root, monkeypatch, "--incremental")
+        name = versions.version_name(second.commit, second.made_at)
+        page = root / "_docs" / "_build" / "html" / versions.site_path("pipeline_a", name) / "index.html"
+        assert (page.parent / versions.COPIED_STAMP).is_file()
+        copied = []
+        real = versions._copy_site
+        monkeypatch.setattr(versions, "_copy_site", lambda rendered, target: copied.append(target) or real(rendered, target))
+        _build(root, monkeypatch, "--incremental")
+        assert copied == [] and page.is_file()
+        assert (root / "docs" / versions.site_path("pipeline_a", name) / "index.html").is_file()
+
     def test_a_version_that_cannot_be_built_says_why(self, catalog, monkeypatch):
         root, first, second = catalog
         store = default_store()

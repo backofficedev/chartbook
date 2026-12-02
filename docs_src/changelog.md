@@ -14,9 +14,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - A write-up's relative links and pictures work: `![](figures/a.png)`, `<img src="figures/a.png">`, a MyST `{figure}`, and a link to a file in the pipeline's folder. The build copies each file a write-up names into the site, under `_files/`. A link to one of the pipeline's own site pages (`[method](site/method.md)`) opens that page's tab. A file outside the pipeline's folder, a hidden one, or one larger than `size_threshold` is not copied; from a pipeline you do not trust, only pictures are.
   - A dataframe's page has a download button where the pipeline sets `enable_data_download = true`.
   - A catalog has a diagnostics page: each pipeline's and asset's fields the catalog's policy requires and it does not declare.
+- **A React site is built again only where it changed.** `chartbook catalog build` keeps its working folder and redoes only what changed, as it does for a Sphinx catalog; `chartbook docs build --incremental` does the same for a pipeline, and `--watch` works with both. A snapshot's site already in the catalog is not copied again, a chart, dataframe or notebook whose file did not change is not read again, and only the files that differ are copied to the site's folder. Files the site no longer has are removed, including the scripts of an older ChartBook and pages a Sphinx build left there. On a catalog of 575 MB, a rebuild with nothing changed takes 11 seconds and writes one file.
 
 ### Changed
 
+- A catalog's build reads its stores once, not twice: the check of the catalog's policy now uses the index the build made. On stores in a synced folder this saves several seconds a build.
 - `main` is a development version between releases (now `0.6.1.dev0`), so an install from `main` never reads as a release, and `pip install -U chartbook` replaces it with the release. A new project's `chartbook>=` floor stays at the last release.
 
 ## [0.6.0] - 2026-11-30

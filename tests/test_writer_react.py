@@ -8,6 +8,7 @@ is built and shipped by ``hatch_build.py`` (``tests/test_packaging.py``).
 """
 
 import json
+import re
 from pathlib import Path
 
 import numpy as np
@@ -25,6 +26,11 @@ from tests.test_writer_mkdocs import _set_writer
 @pytest.fixture
 def shell(tmp_path, monkeypatch):
     """A stand-in for the built shell, where the writer looks for it."""
+    return stand_in_shell(tmp_path, monkeypatch)
+
+
+def stand_in_shell(tmp_path, monkeypatch) -> Path:
+    """Make the stand-in shell in *tmp_path* and point the writer at it."""
     folder = tmp_path / "_shell"
     for name in (*react.SHELL_FILES, "assets/app.js"):
         (folder / name).parent.mkdir(parents=True, exist_ok=True)
@@ -159,25 +165,18 @@ class TestTheBuild:
         assert result.exit_code == 1
         assert "npm run build" in result.output and "PyPI" in result.output
 
-    def test_an_incremental_build_is_refused(self, pipeline_project, shell, monkeypatch):
-        project = pipeline_project.resolve()
-        _set_writer(project, "react")
-        monkeypatch.chdir(project)
-        result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f", "--incremental"])
-        assert result.exit_code == 1
-        assert 'writer = "react" is built whole' in result.output
-
-    def test_watch_is_refused_at_once_not_watched_forever(self, pipeline_project, shell, monkeypatch):
-        """Found by a review: the refusal was raised inside the watch loop, which took it for a failed build and kept polling."""
+    def test_watch_rebuilds_with_the_react_shell(self, pipeline_project, shell, monkeypatch):
+        """Once refused (the site was built whole); since 0.6.1 a React site is built incrementally, so it can be watched."""
         from chartbook import incremental
 
         project = pipeline_project.resolve()
         _set_writer(project, "react")
         monkeypatch.chdir(project)
-        monkeypatch.setattr(incremental, "watch", lambda *a, **k: pytest.fail("the watch loop was started"))
+        watched = []
+        monkeypatch.setattr(incremental, "watch", lambda build, *a, **k: watched.append(build()))
         result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f", "--watch"])
-        assert result.exit_code == 1
-        assert 'writer = "react"' in result.output and "without --watch" in result.output
+        assert result.exit_code == 0, result.output
+        assert watched == [None] and (project / "docs" / react.DATA_FILE).is_file()
 
     def test_a_catalog_of_pipelines_in_folders_is_built(self, catalog_project, shell, monkeypatch):
         catalog = catalog_project.resolve()
@@ -496,3 +495,85 @@ class TestWhatTheReviewOfTheGapsFound:
         links = writer._linked_files('![](f/a\\_b.png) <img src="f/a&amp;b.png">', root, writer.records["p"], tmp_path / "html")
         assert links["f/a\\_b.png"] == links["f/a_b.png"] == "_files/p/f/a_b.png"
         assert links["f/a&amp;b.png"] == links["f/a&b.png"] == "_files/p/f/a&b.png"
+
+
+class TestRebuildingOnlyWhatChanged:
+    """An incremental React build (0.6.1): the tree is kept, and only what changed is read, written and copied."""
+
+    def _build(self, project: Path, *extra) -> str:
+        result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f", "--incremental", *extra])
+        assert result.exit_code == 0, result.output
+        return result.output
+
+    def test_a_second_build_with_nothing_changed_writes_only_site_js(self, pipeline_project, shell, monkeypatch):
+        project = pipeline_project.resolve()
+        _set_writer(project, "react")
+        _plotly_html(sorted((project / "_output").rglob("*.html"))[0])
+        monkeypatch.chdir(project)
+        first = self._build(project)
+        assert "file(s) written" in first
+        read = []
+        monkeypatch.setattr(react, "describe_frame", lambda *a, **k: read.append("frame") or {})
+        monkeypatch.setattr(react, "figure_from_html", lambda *a, **k: read.append("chart"))
+        before = {f: f.stat().st_mtime_ns for f in (project / "docs").rglob("*") if f.is_file()}
+        second = self._build(project)
+        assert read == []  # the dataframe and the chart are as they were: not read again
+        written = [f for f in (project / "docs").rglob("*") if f.is_file() and f.stat().st_mtime_ns != before.get(f)]
+        # site.js says when it was built; index.json and llms.txt are written by every build, as for Sphinx
+        assert {f.name for f in written} <= {react.DATA_FILE, "index.json", "llms.txt", ".nojekyll"}
+        assert re.search(r"Site: [01] file\(s\) written, 0 removed", second), second
+
+    def test_a_changed_chart_is_read_again_and_a_removed_one_leaves_the_site(self, pipeline_project, shell, monkeypatch):
+        project = pipeline_project.resolve()
+        _set_writer(project, "react")
+        chart = sorted((project / "_output").rglob("*.html"))[0]
+        _plotly_html(chart)
+        monkeypatch.chdir(project)
+        self._build(project)
+        site = _site(project / "docs")
+        drawn = next(r for r in site["records"] if r["kind"] == "Chart")
+        data_file = project / "docs" / "data" / "charts" / f"{drawn['key']}.js"
+        assert data_file.is_file()
+
+        figure = go.Figure(go.Bar(x=["a", "b"], y=[1, 2], name="bars"))
+        chart.write_text(figure.to_html(include_plotlyjs="cdn"), encoding="utf-8", newline="\n")
+        self._build(project)
+        assert _loaded(data_file)[1]["data"][0]["name"] == "bars"
+
+        # the chart no longer makes a figure: its data file goes from the build and from the site
+        chart.write_text("<html><body>no figure</body></html>", encoding="utf-8", newline="\n")
+        self._build(project)
+        assert not data_file.exists()
+        assert not (project / "_docs" / "_build" / "html" / "data" / "charts" / f"{drawn['key']}.js").exists()
+
+    def test_a_shell_of_another_release_empties_the_tree(self, pipeline_project, shell, monkeypatch):
+        project = pipeline_project.resolve()
+        _set_writer(project, "react")
+        monkeypatch.chdir(project)
+        self._build(project)
+        (shell / "assets" / "app.js").unlink()
+        (shell / "assets" / "app-new.js").write_text("/* new */\n", encoding="utf-8", newline="\n")
+        (shell / "index.html").write_text("/* index.html, new */\n", encoding="utf-8", newline="\n")
+        self._build(project)
+        assets = sorted(f.name for f in (project / "docs" / "assets").iterdir())
+        assert assets == ["app-new.js"]  # the old release's scripts are gone from the site
+
+    def test_a_site_left_by_sphinx_is_replaced_not_kept_beside(self, pipeline_project, shell, monkeypatch):
+        project = pipeline_project.resolve()
+        _set_writer(project, "react")
+        monkeypatch.chdir(project)
+        self._build(project)
+        stale = project / "docs" / "cb" / "dataframes" / "old.html"  # as if an earlier Sphinx build made it
+        stale.parent.mkdir(parents=True)
+        stale.write_text("<html></html>", encoding="utf-8", newline="\n")
+        self._build(project)
+        assert not stale.exists() and not stale.parent.exists()
+        assert (project / "docs" / react.DATA_FILE).is_file()
+
+    def test_a_whole_build_still_leaves_no_tree(self, pipeline_project, shell, monkeypatch):
+        project = pipeline_project.resolve()
+        _set_writer(project, "react")
+        monkeypatch.chdir(project)
+        result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f"])
+        assert result.exit_code == 0, result.output
+        assert not (project / "_docs" / "_build").exists()

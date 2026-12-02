@@ -6,7 +6,7 @@ import csv
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Optional
 
 from chartbook.manifest import _working_pipeline_ids, get_pipeline_manifest
 
@@ -206,7 +206,7 @@ def get_active_policy(manifest: dict[str, Any]) -> dict[str, Any]:
 
 
 def build_diagnostics(
-    manifest: dict[str, Any], skip_pipelines: Iterable[str] = ()
+    manifest: dict[str, Any], skip_pipelines: Iterable[str] = (), built: Optional[dict] = None
 ) -> list[DiagnosticRow]:
     """Generate diagnostics rows for all pipelines, dataframes, charts and models.
 
@@ -216,12 +216,16 @@ def build_diagnostics(
     :param skip_pipelines: Pipelines left out of this build (``--no-strict``
         skips one whose files are missing): not part of the site, so not in
         its report either.
+    :param built: A catalog's index, built already with the same
+        *skip_pipelines*: not built again (reading a store in a synced
+        folder takes seconds).
     """
 
     if manifest["project"]["type"] == "catalog":
         from chartbook import index
         from chartbook.writers.sphinx import SphinxWriter
-        built = index.build_index(manifest, skip_pipelines=skip_pipelines)
+        if built is None:
+            built = index.build_index(manifest, skip_pipelines=skip_pipelines)
         writer = SphinxWriter(built, theme="catalog")
         catalog = next(r for r in built["records"] if r["kind"] == "Catalog")
         return [DiagnosticRow(row["Object Type"], row["Name"], row["Metadata Complete"], row["Identifier"], row["Pipeline"], row["Missing Fields"], row["Page Link"])
@@ -373,14 +377,15 @@ def write_diagnostics_csv(diagnostics: list[DiagnosticRow], output_path: Path) -
 
 
 def generate_metadata_diagnostics(
-    manifest: dict[str, Any], docs_build_dir: Path, skip_pipelines: Iterable[str] = ()
+    manifest: dict[str, Any], docs_build_dir: Path, skip_pipelines: Iterable[str] = (), built: Optional[dict] = None
 ) -> list[DiagnosticRow]:
     """Create the metadata diagnostics CSV inside the docs build directory.
 
+    :param built: The index this build made already (:func:`build_diagnostics`).
     :returns: The diagnostic rows, so callers can enforce strict policy.
     """
 
-    diagnostics = build_diagnostics(manifest, skip_pipelines)
+    diagnostics = build_diagnostics(manifest, skip_pipelines, built=built)
     diagnostics_dir = docs_build_dir / "_static" / "diagnostics"
     diagnostics_path = diagnostics_dir / "chartbook_metadata_diagnostics.csv"
     write_diagnostics_csv(diagnostics, diagnostics_path)
