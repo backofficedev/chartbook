@@ -145,6 +145,18 @@ class TestTheSite:
         assert copied == [] and page.is_file()
         assert (root / "docs" / versions.site_path("pipeline_a", name) / "index.html").is_file()
 
+    def test_what_says_a_version_was_copied_names_no_folder_of_this_machine(self, catalog, monkeypatch):
+        """Found by a review: the stamp is copied into the published site, and it named the cache's folder."""
+        from chartbook.config import get_cache_path
+
+        root, first, second = catalog
+        _build(root, monkeypatch)
+        stamps = list((root / "docs").rglob(versions.COPIED_STAMP))
+        assert stamps
+        for stamp in stamps:
+            text = stamp.read_text(encoding="utf-8")
+            assert str(get_cache_path()) not in text and str(Path.home()) not in text
+
     def test_a_version_that_cannot_be_built_says_why(self, catalog, monkeypatch):
         root, first, second = catalog
         store = default_store()

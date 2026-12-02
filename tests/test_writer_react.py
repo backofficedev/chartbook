@@ -577,3 +577,52 @@ class TestRebuildingOnlyWhatChanged:
         result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f"])
         assert result.exit_code == 0, result.output
         assert not (project / "_docs" / "_build").exists()
+
+
+class TestWhatTheReviewOfTheIncrementalBuildFound:
+    """Found by the review of the incremental React build (PR #254), 2026-12-02."""
+
+    def _build(self):
+        result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f", "--incremental"])
+        assert result.exit_code == 0, result.output
+
+    def test_another_release_of_the_shell_reaches_the_site_though_its_files_are_older_and_the_same_size(
+        self, pipeline_project, tmp_path, monkeypatch
+    ):
+        """index.html names its script by a hash of one length: another release's has the same size, and an older
+        venv, a downgrade or a cache can give its files older times. The site was left loading a script it no longer had."""
+        import os
+
+        shell = stand_in_shell(tmp_path, monkeypatch)
+        (shell / "index.html").write_text('<script src="./assets/app-AAAAAAAA.js"></script>\n', encoding="utf-8", newline="\n")
+        (shell / "assets" / "app.js").rename(shell / "assets" / "app-AAAAAAAA.js")
+        project = pipeline_project.resolve()
+        _set_writer(project, "react")
+        monkeypatch.chdir(project)
+        self._build()
+        (shell / "index.html").write_text('<script src="./assets/app-BBBBBBBB.js"></script>\n', encoding="utf-8", newline="\n")
+        (shell / "assets" / "app-AAAAAAAA.js").rename(shell / "assets" / "app-BBBBBBBB.js")
+        old = 1_600_000_000 * 10**9
+        for file in (f for f in shell.rglob("*") if f.is_file()):
+            os.utime(file, ns=(old, old))
+        self._build()
+        assert "BBBBBBBB" in (project / "docs" / "index.html").read_text(encoding="utf-8")
+        assert sorted(f.name for f in (project / "docs" / "assets").iterdir()) == ["app-BBBBBBBB.js"]
+
+    def test_a_file_renamed_only_in_case_stays_in_the_site(self, pipeline_project, shell, monkeypatch):
+        """On a disk that ignores case, the copy kept the old spelling and was then removed as a file gone."""
+        project = pipeline_project.resolve()
+        _set_writer(project, "react")
+        (project / "figs").mkdir()
+        (project / "figs" / "a.png").write_bytes(b"\x89PNG")
+        readme = project / "README.md"
+        readme.write_text("# T\n\n![](figs/a.png)\n", encoding="utf-8", newline="\n")
+        monkeypatch.chdir(project)
+        self._build()
+        (project / "figs" / "a.png").rename(project / "figs" / "tmp.png")
+        (project / "figs" / "tmp.png").rename(project / "figs" / "A.png")
+        readme.write_text("# T\n\n![](figs/A.png)\n", encoding="utf-8", newline="\n")
+        self._build()
+        link = next(r for r in _site(project / "docs")["records"] if r["kind"] == "Pipeline")["docs_links"]["figs/A.png"]
+        assert (project / "docs" / link).is_file()
+        assert "A.png" in [f.name for f in (project / "docs" / link).parent.iterdir()]  # as the page spells it

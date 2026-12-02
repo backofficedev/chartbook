@@ -27,6 +27,7 @@ import html
 import importlib.resources
 import json
 import math
+import os
 import re
 import shutil
 import sys
@@ -820,7 +821,7 @@ class ReactWriter(SphinxWriter):
 
     def _recall(self) -> dict:
         """What an earlier build read from files, by what it read: nothing when there is no memory, or one of another ChartBook."""
-        from chartbook import __version__
+        from chartbook.versions import fingerprint
 
         if self.memory_file is None:
             return {}
@@ -828,18 +829,18 @@ class ReactWriter(SphinxWriter):
             kept = json.loads(Path(self.memory_file).read_text(encoding="utf-8"))
         except (OSError, ValueError):
             return {}
-        if not isinstance(kept, dict) or kept.get("chartbook") != __version__ or not isinstance(kept.get("entries"), dict):
+        if not isinstance(kept, dict) or kept.get("chartbook") != fingerprint() or not isinstance(kept.get("entries"), dict):
             return {}
         return kept["entries"]
 
     def _keep_memory(self) -> None:
         """Keep what this build read, for the next: only what it read, so that what is gone is forgotten."""
-        from chartbook import __version__
+        from chartbook.versions import fingerprint
 
         if self.memory_file is None:
             return
         try:
-            _put_text(Path(self.memory_file), json.dumps({"chartbook": __version__, "entries": self._remembered}, default=_jsonable))
+            _put_text(Path(self.memory_file), json.dumps({"chartbook": fingerprint(), "entries": self._remembered}, default=_jsonable))
         except OSError:
             pass  # read again next time
 
@@ -880,6 +881,10 @@ class ReactWriter(SphinxWriter):
                 self._remembered[key] = self._memory_of_copies[key]
                 return
         target.parent.mkdir(parents=True, exist_ok=True)
+        if there is not None and target.name not in os.listdir(target.parent):
+            # On a disk that ignores case the file there is spelled otherwise (a.png, now A.png): replaced, so that
+            # the site has the name its pages link
+            target.unlink()
         (shutil.copy2 if keep_time else shutil.copyfile)(source, target)
         if not keep_time and stamp is not None:
             self._remembered[key] = [*stamp, target.stat().st_size]

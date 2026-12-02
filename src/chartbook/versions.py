@@ -796,7 +796,9 @@ def _copied_stamp(rendered: Rendered, taken, newest: bool, catalog_pages: str) -
         return None
     if built is None:
         return None
-    return "\n".join((_STAMP_FORM, str(rendered.folder), str(built), str(bool(rendered.built)),
+    # The kept site by a hash of where it is: the stamp is copied into the site, which names no path of this machine
+    where = hashlib.sha256(str(rendered.folder).encode("utf-8")).hexdigest()[:16]
+    return "\n".join((_STAMP_FORM, where, str(built), str(bool(rendered.built)),
                       taken.pipeline, taken.commit, taken.made_at, "newest" if newest else "earlier", catalog_pages, ""))
 
 

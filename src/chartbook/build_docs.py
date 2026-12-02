@@ -905,7 +905,6 @@ def _generate_docs_react(
 
     import click
 
-    from chartbook import __version__
     from chartbook import incremental as kept_tree
     from chartbook.incremental import KEPT_IN_A_TREE, mark_own, remove_own
     from chartbook.manifest import apply_code_change_times
@@ -916,14 +915,18 @@ def _generate_docs_react(
         raise SystemExit(1)
     pipeline_theme = manifest["project"]["type"]
     html_dir = _docs_dir / "_build" / "html"
-    built_by = {"writer": "react", "chartbook": __version__, "theme": pipeline_theme, "shell": _shell_mark(react.shell_path())}
+    from chartbook.versions import fingerprint
+
+    built_by = {"writer": "react", "chartbook": fingerprint(), "theme": pipeline_theme, "shell": _shell_mark(react.shell_path())}
+    fresh = True
     if incremental:
         kept_tree.check_build_tree(_docs_dir)
         try:
             before = json.loads((_docs_dir / REACT_STATE_FILE).read_text(encoding="utf-8"))
         except (OSError, ValueError):
             before = None
-        kept_tree.prepare_build_tree(_docs_dir, fresh=before != built_by)
+        fresh = before != built_by
+        kept_tree.prepare_build_tree(_docs_dir, fresh=fresh)
     try:
         apply_code_change_times(manifest)  # into the manifest, for the index; the pages read the index
         mark_own(_docs_dir)
@@ -956,7 +959,7 @@ def _generate_docs_react(
         if incremental:
             _sweep(html_dir, writer.produced)
             (_docs_dir / REACT_STATE_FILE).write_text(json.dumps(built_by), encoding="utf-8", newline="\n")
-            _sync_site(html_dir, output_dir)
+            _sync_site(html_dir, output_dir, by_content=fresh)
         else:
             _install_site(html_dir, output_dir, should_remove_existing)
         _write_index(manifest, _docs_dir, output_dir, skip_pipelines, built=built, cache=cache)
@@ -982,9 +985,12 @@ def _sweep(html_dir: Path, produced: set) -> None:
     another site tool. The snapshots' sites under ``versions/`` are pruned by :func:`chartbook.versions.add_to_site`."""
     from chartbook.versions import VERSIONS_DIR
 
+    # Compared without case: on a disk that ignores it, a file spelled otherwise (a.png, linked now as A.png) is the
+    # one the pages read, and ReactWriter._copy gives it the new spelling
+    kept = {path.casefold() for path in produced}
     for file in [f for f in html_dir.rglob("*") if f.is_file() or f.is_symlink()]:
         relative = file.relative_to(html_dir)
-        if relative.parts[0] == VERSIONS_DIR or relative.as_posix() in produced:
+        if relative.parts[0] == VERSIONS_DIR or relative.as_posix().casefold() in kept:
             continue
         file.unlink()
     for folder in sorted((d for d in html_dir.rglob("*") if d.is_dir()), key=lambda d: len(d.parts), reverse=True):
@@ -992,8 +998,14 @@ def _sweep(html_dir: Path, produced: set) -> None:
             folder.rmdir()
 
 
-def _sync_site(html_dir: Path, output_dir: Path) -> None:
-    """Bring a site to the output directory by copying what differs and removing what is gone, and say how much."""
+def _sync_site(html_dir: Path, output_dir: Path, by_content: bool = False) -> None:
+    """Bring a site to the output directory by copying what differs and removing what is gone, and say how much.
+
+    A file is compared by its size and time, as Sphinx's incremental build
+    does; *by_content*, after a fresh tree, by its bytes: the shell's files
+    keep the times of the release, and another release's ``index.html`` has
+    the same size (its scripts are named by a hash of one length).
+    """
     import click
 
     from chartbook import incremental
@@ -1008,7 +1020,7 @@ def _sync_site(html_dir: Path, output_dir: Path) -> None:
             Path(".nojekyll"), Path(incremental.OWN_FILE), Path(index.INDEX_FILE), Path(ASSISTANT_FILE),
             *(Path(name) for name in incremental.KEPT_IN_A_SITE),
         ],
-        same=incremental.same_size_and_not_newer,
+        same=None if by_content else incremental.same_size_and_not_newer,
     )
     (output_dir / ".nojekyll").touch()
     click.echo(
