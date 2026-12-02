@@ -58,6 +58,7 @@ All keys are optional:
 | `copyright` | string | current year |
 | `logo` | string (path) | bundled default asset |
 | `favicon` | string (path) | bundled default asset |
+| `accent_color` | string: a CSS hex colour, `#rgb` or `#rrggbb` (`"#1f6feb"`); the React site's accent. That site also shows `logo` and `favicon` when each is a picture; in a catalog only the catalog's own manifest sets them | `""` (the site's own) |
 | `os_compatibility` | array of strings | `[]` |
 | `build` | string (multi-line allowed); the same as `[scripts] build` | `""` |
 | `requires_chartbook` | a version specifier, as a pip requirement has it after the name (`">=0.5.0"`); every command that acts on the manifest stops first, saying how to install a ChartBook that meets it; a bare version, or the name with it, is refused with the specifier to write. `chartbook pin` and `pin --update` raise it in place (`">=0.5.0"` to `">=0.6.0"`) when they leave a `chartbook.lock` an earlier ChartBook cannot read, and say so: commit both files (`chartbook run` writes no manifest, and says that `chartbook pin` does) | `""` (any) |

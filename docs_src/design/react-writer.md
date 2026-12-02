@@ -110,7 +110,6 @@ when it is missing. The wheel grows by about 3.5 MB (Plotly's bundle is 4.8 MB o
 ## Not done yet
 
 - **HTML per page**, for a reader without JavaScript or a search engine. A page's HTML is the shell's.
-- **Theming**: the logo, favicon and an accent colour from the manifest.
 - **ipywidgets** from a notebook's saved widget state (`@jupyter-widgets/html-manager`).
 
 ## Added in 0.6.1
@@ -148,3 +147,14 @@ when it is missing. The wheel grows by about 3.5 MB (Plotly's bundle is 4.8 MB o
   folder, a hidden one (`.env`), a Markdown file that is no site page, one over `size_threshold`, and,
   in a site laid out from a store or from a pipeline not trusted, anything but a picture. A link to an
   anchor on the page (`#method`) is scrolled to.
+- **Theming from the manifest.** `[project] logo` and `favicon`, the fields the Sphinx site uses, are
+  copied to `_static/brand/logo.<ending>` and `favicon.<ending>` and named in `site.js` (`brand`). The
+  sidebar shows the logo with `<img>`, so an SVG runs no script; the shell adds the favicon as
+  `<link rel="icon">` when it starts. A new field, `[project] accent_color`, is a CSS hex colour (`#rgb`
+  or `#rrggbb`); any other value stops the manifest loading. The shell sets it as `--brand` and mixes
+  `--accent`, `--accent-ink` and `--accent-soft` from it (`color-mix`), darker for text in light mode
+  and lighter in dark mode. Only the manifest the site is built from sets these (`ReactWriter.manifest`):
+  a pipeline's own, or a catalog's own, never a pipeline's inside a catalog and never a record from a
+  store. Only pictures (png, jpg, jpeg, gif, svg, webp, ico) are copied. A logo that is not set, or is
+  ChartBook's own, leaves the drawn icon. In a site laid out from a store (`untrusted_source()`), no
+  file outside the project's folder is read, and no SVG.

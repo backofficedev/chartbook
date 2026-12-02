@@ -54,6 +54,11 @@ COVERAGE_COLUMNS, SPARK_COLUMNS = 60, 40
 SEARCH_TEXT_CHARS = 20_000
 #: Where the files a write-up links to are copied, under the site's root, by pipeline.
 LINKED_FILES_DIR = "_files"
+#: Where the site's logo and favicon are copied, under the site's root.
+BRAND_DIR = "_static/brand"
+#: What a logo or favicon may be: a picture. The shell shows each with ``<img>`` or ``<link rel="icon">``,
+#: where an SVG runs no script.
+BRAND_PICTURES = frozenset({".png", ".jpg", ".jpeg", ".gif", ".svg", ".webp", ".ico"})
 
 #: Where a write-up names another file: a Markdown link or picture (``](path)``, ``](<a path>)``), a
 #: reference (``[name]: path``), an HTML ``src`` or ``href``, and a MyST ``{image}`` or ``{figure}``.
@@ -555,6 +560,9 @@ class ReactWriter(SphinxWriter):
     memory_file = None
     #: The files of the site the last :meth:`write` laid out, relative to its folder, as POSIX paths
     produced = None
+    #: The manifest the site is built from, whose ``[project]`` sets its logo, favicon and accent colour
+    #: (:meth:`_brand`): a pipeline's own, or a catalog's. Never a record from a store.
+    manifest = None
 
     # --- the link scheme: the shell's routes ---------------------------------------
 
@@ -806,6 +814,7 @@ class ReactWriter(SphinxWriter):
             "untrusted": untrusted_source(),
             "recent": self.recent,
             "diagnostics": self._diagnostics_view(catalog) if catalog else None,
+            "brand": self._brand(html_dir),
             "records": views,
         }
         text = "window.__CHARTBOOK__=" + json.dumps(site, separators=(",", ":"), default=_jsonable) + ";\n"
@@ -813,6 +822,7 @@ class ReactWriter(SphinxWriter):
         sizes[DATA_FILE] = len(text)
         produced.add(DATA_FILE)
         produced.update(self._files_of(views, html_dir))
+        produced.update(site["brand"][k] for k in ("logo", "favicon") if (site["brand"] or {}).get(k))
         self.produced = produced
         self._keep_memory()
         return sizes
@@ -918,6 +928,70 @@ class ReactWriter(SphinxWriter):
                     if not target.startswith("page:"):
                         files.add(target.split("#", 1)[0])
         return files
+    def _brand(self, html_dir: Path) -> Optional[dict]:
+        """The site's logo, favicon and accent colour, from the ``[project]`` of the manifest it is built from.
+
+        Only that manifest sets them (``self.manifest``): a pipeline's own, or
+        a catalog's own. A record from a store never does. The logo and the
+        favicon are copied to ``_static/brand/``; one that is not set, or is
+        ChartBook's own, is left out, and the shell keeps its own.
+        """
+        from chartbook.manifest import ACCENT_COLOR, get_default_branding_path
+
+        manifest = self.manifest or {}
+        project = manifest.get("project") or {}
+        base = manifest.get("base_dir")
+        brand = {}
+        for key, default in (("logo", "logo.png"), ("favicon", "favicon.ico")):
+            written = project.get(key)
+            if base is None or not isinstance(written, str) or not written.strip():
+                continue
+            copy = self._brand_file(Path(base), written, key, get_default_branding_path(default), html_dir)
+            if copy:
+                brand[key] = copy
+        accent = project.get("accent_color")
+        if isinstance(accent, str) and ACCENT_COLOR.fullmatch(accent):
+            brand["accent"] = accent.lower()
+        return brand or None
+
+    def _brand_file(self, base: Path, written: str, key: str, default: Path, html_dir: Path) -> Optional[str]:
+        """A logo or favicon copied into the site, as the shell links it; None when it is not one to show.
+
+        A picture only (:data:`BRAND_PICTURES`), no larger than
+        ``size_threshold``. A site laid out from a store
+        (``untrusted_source()``) reads none outside the project's folder,
+        and no SVG: only the pictures a write-up may show there.
+        """
+        import warnings
+
+        from chartbook.config import untrusted_source
+        from chartbook.sitefiles import UNTRUSTED_SITE_FILES
+
+        try:
+            folder = base.resolve()
+            source = (folder / written).resolve()
+        except (OSError, RuntimeError):
+            return None
+        suffix = source.suffix.lower()
+        if suffix not in BRAND_PICTURES:
+            warnings.warn(
+                f"[project] {key} = {written!r} is not a picture ({', '.join(sorted(BRAND_PICTURES))}); "
+                f"the site keeps its own {key}.",
+                stacklevel=2,
+            )
+            return None
+        if untrusted_source() and (not source.is_relative_to(folder) or suffix not in UNTRUSTED_SITE_FILES | {".ico"}):
+            return None
+        try:
+            if not source.is_file() or source.stat().st_size > self.size_threshold * 1024 * 1024:
+                return None
+            if default.is_file() and source.read_bytes() == default.read_bytes():
+                return None  # ChartBook's own: the shell draws its own
+            copy = html_dir / BRAND_DIR / f"{key}{suffix}"
+            self._copy(source, copy)
+        except OSError:
+            return None
+        return copy.relative_to(html_dir).as_posix()
 
     def _diagnostics_view(self, catalog: dict) -> dict:
         """The catalog's diagnostics: each pipeline's and asset's fields the policy requires and it lacks.
