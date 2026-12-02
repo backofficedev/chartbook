@@ -47,6 +47,6 @@ HTML that tries to run a script, a widget of another package, and one whose stat
 | `src/components/Myst.tsx` | The MyST tree, drawn |
 | `src/components/Plot.tsx` | A pipeline's Plotly figure in the site's type and hues |
 | `src/safe.ts` | What raw HTML and links may be (DOMPurify) |
-| `src/widgets.ts`, `src/widgetFrame.ts` | ipywidgets from a notebook's saved state, built as `vendor/widgets.js`, run only in a widget output's sandboxed frame |
+| `src/widgets.ts`, `src/widgetFrame.ts`, `src/widgetSanitize.ts` | ipywidgets from a notebook's saved state, built as `vendor/widgets.js`, run only in a widget output's sandboxed frame, its HTML cleaned of anything that navigates |
 | `src/pages/` | One file per kind of page |
 | `vite.config.ts`, `vite.myst.config.ts`, `vite.widgets.config.ts` | Three classic scripts, not modules: a browser refuses a module from `file://` |

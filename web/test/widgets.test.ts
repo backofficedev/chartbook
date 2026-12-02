@@ -2,7 +2,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { drawable } from "../src/widgetModules.ts";
-import { framePolicy, safeColor, scriptJson, widgetFrameDoc } from "../src/widgetFrame.ts";
+import { framePolicy, safeColor, scriptJson, themeCss, widgetFrameDoc } from "../src/widgetFrame.ts";
+import { cleanFields, cleanModels, PURIFY, WATCHED_FIELDS } from "../src/widgetSanitize.ts";
 
 test("only ipywidgets 8's own modules are drawn", () => {
   assert.equal(drawable("@jupyter-widgets/controls", "2.0.0"), true);
@@ -38,10 +39,71 @@ test("the saved state cannot end its script element, and the text is text", () =
   assert.ok(doc.includes('data-cb-view="m1"'));
 });
 
-test("the frame takes the widget code only from its page, once", () => {
+test("the frame takes the widget code and the theme only from its page, the code once", () => {
   const doc = frame();
-  assert.match(doc, /e\.source!==parent\|\|done/);
+  assert.match(doc, /if\(e\.source!==parent\|\|!e\.data\)return/);
+  assert.match(doc, /if\(done\|\|!w/);
   assert.match(doc, /s\.nonce=n;s\.textContent=w\.code/);
+  assert.match(doc, /<style id="cb-theme">:root:root\{color-scheme:light;/);
+  assert.equal(themeCss({ ink: "</style><script>" }, "dark").includes("<"), false);
+});
+
+// the cleaner stands in for DOMPurify (which needs a DOM): what matters here is which fields go through it
+const marked = (html: string) => `CLEAN(${html})`;
+
+test("every field ipywidgets inserts as HTML is cleaned, and nothing else", () => {
+  const models = cleanModels(
+    {
+      h: { model_name: "HTMLModel", state: { value: "<meta>", description: "<i>d</i>", placeholder: "<p>" } },
+      m: { model_name: "HTMLMathModel", state: { value: "<a href=x>y</a>" } },
+      d: { model_name: "IntSliderModel", state: { description: "<b>s</b>", description_allow_html: true, value: 3 } },
+      t: { model_name: "TextModel", state: { value: "<meta>" } }, // text: drawn as text; cleaned when it is copied into an HTML widget
+      l: { model_name: "LabelModel", state: { value: "a < b" } }, // a Label's value is text in ipywidgets 8
+      o: {
+        model_name: "OutputModel",
+        state: {
+          outputs: [
+            { output_type: "display_data", data: { "text/html": "<meta>", "image/svg+xml": ["<svg>", "</svg>"], "text/markdown": "<meta>", "text/plain": "<meta>" } },
+            { output_type: "stream", name: "stdout", text: "<meta>" },
+          ],
+        },
+      },
+    },
+    marked,
+  ) as any;
+  assert.equal(models.h.state.value, "CLEAN(<meta>)");
+  assert.equal(models.h.state.description, "<i>d</i>"); // drawn as text, without description_allow_html
+  assert.equal(models.h.state.placeholder, "<p>");
+  assert.equal(models.m.state.value, "CLEAN(<a href=x>y</a>)");
+  assert.equal(models.d.state.description, "CLEAN(<b>s</b>)");
+  assert.equal(models.d.state.value, 3);
+  assert.equal(models.t.state.value, "<meta>");
+  assert.equal(models.l.state.value, "a < b");
+  const [shown, stream] = models.o.state.outputs;
+  assert.deepEqual(shown.data, { "text/html": "CLEAN(<meta>)", "image/svg+xml": "CLEAN(<svg></svg>)", "text/markdown": "CLEAN(<meta>)", "text/plain": "<meta>" });
+  assert.equal(stream.text, "<meta>");
+  assert.equal(cleanFields("HTMLModel", { value: 5 }, marked).value, ""); // not text: nothing
+});
+
+test("a model whose class names are not ipywidgets' kind is left out", () => {
+  const models = cleanModels(
+    {
+      ok: { model_name: "IntSliderModel", state: { _model_name: "IntSliderModel", _view_name: "IntSliderView" } },
+      link: { model_name: "LinkModel", state: { _view_name: null } },
+      ctor: { model_name: "constructor", state: {} },
+      proto: { model_name: "IntSliderModel", state: { _view_name: "__proto__" } },
+      html: { model_name: "IntSliderModel", state: { _view_name: "<img src=x onerror=alert(1)>View" } },
+    },
+    marked,
+  );
+  assert.deepEqual(Object.keys(models), ["ok", "link"]);
+});
+
+test("the cleaner leaves nothing that could send the frame elsewhere", () => {
+  for (const tag of ["a", "area", "base", "meta", "link", "form", "iframe", "frame", "object", "embed", "script", "animate", "set"])
+    assert.ok(PURIFY.FORBID_TAGS.includes(tag), tag);
+  for (const attr of ["href", "xlink:href", "action", "formaction", "srcdoc", "http-equiv", "target"]) assert.ok(PURIFY.FORBID_ATTR.includes(attr), attr);
+  for (const field of ["value", "description", "outputs"]) assert.ok(WATCHED_FIELDS.includes(field), field);
 });
 
 test("a nonce or a colour cannot write into the frame's page", () => {

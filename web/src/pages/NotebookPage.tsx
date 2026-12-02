@@ -1,8 +1,8 @@
 import { ChevronRight, Shield } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { loadData, site } from "../data";
 import { sanitizeHtml } from "../safe";
-import { newNonce, widgetFrameDoc } from "../widgetFrame";
+import { newNonce, themeCss, widgetFrameDoc } from "../widgetFrame";
 import { loadWidgets } from "../widgetsLoader";
 import { token, useTheme } from "../theme";
 import type { MystNode } from "../myst";
@@ -19,8 +19,10 @@ type Out =
   | { t: "html"; v: string; script?: boolean }
   | { t: "image"; mime: string; v: string }
   | { t: "md" | "latex" | "text"; v: string }
-  | { t: "widget"; id: string; state: Record<string, unknown>; v: string };
+  | { t: "widget"; id: string; g: number; v: string };
 type Cell = { t: "md"; src: string } | { t: "code"; src: string; n: number | null; out: Out[]; hide?: string[] };
+/** A notebook's data (chartbook.writers.react.notebook_page): its cells, and each widget group's saved state, once. */
+type NotebookData = { cells: Cell[]; widgets?: Record<string, unknown>[] };
 
 // ---- ANSI colour, as Jupyter writes tracebacks and coloured logs ----------------
 
@@ -61,54 +63,80 @@ export function Ansi({ text }: { text: string }) {
 
 let frames = 0;
 
-/** A frame's name, and its height as the frame reports it, so that it fits its content. */
+/**
+ * A frame's name, and its height as the frame reports it, so that it fits its
+ * content. The name is random: a page the frame was sent to cannot guess it.
+ * `alive` is cleared to stop taking the frame's word for its height.
+ */
 function useFrame() {
   const ref = useRef<HTMLIFrameElement>(null);
+  const alive = useRef(true);
   const [h, setH] = useState(160);
-  const id = useMemo(() => `cb-frame-${++frames}`, []);
+  const id = useMemo(() => `cb-frame-${++frames}-${newNonce()}`, []);
   useEffect(() => {
     const onMsg = (e: MessageEvent) => {
-      if (e.source === ref.current?.contentWindow && e.data?.cbFrame === id) setH(Math.min(4000, Math.max(40, e.data.h)));
+      if (alive.current && e.source === ref.current?.contentWindow && e.data?.cbFrame === id) setH(Math.min(4000, Math.max(40, Number(e.data.h) || 40)));
     };
     window.addEventListener("message", onMsg);
     return () => window.removeEventListener("message", onMsg);
   }, [id]);
-  return { ref, id, h };
+  return { ref, id, h, alive };
 }
+
+const frameColors = () => ({
+  ink: token("ink"), ink2: token("ink-2"), ink3: token("ink-3"), surface: token("surface"),
+  surface2: token("surface-2"), line: token("line-strong"), accent: token("accent"),
+});
 
 /**
  * An ipywidget, drawn from the notebook's saved widget state. Always in a
  * sandboxed frame of its own, whatever the site (see widgetFrame.ts): the
  * widget code runs there, never in this page, and is loaded only by a page
  * that has a widget.
+ *
+ * The frame holds one document, the one written here. A second load means
+ * something in it sent it elsewhere (the widget code cleans the HTML that
+ * could, so this is the last guard): the frame is removed, the output shows
+ * its text, and nothing from the frame is taken any more.
  */
-function WidgetOutput({ o }: { o: Extract<Out, { t: "widget" }> }) {
-  const { ref, id, h } = useFrame();
+function WidgetOutput({ o, state }: { o: Extract<Out, { t: "widget" }>; state: Record<string, unknown> }) {
+  const { ref, id, h, alive } = useFrame();
+  const loads = useRef(0);
+  const [gone, setGone] = useState(false);
   const theme = useTheme();
-  // the frame has loaded: hand it the widget code (loaded once, the first time a page has a widget)
+  const first = useRef(theme);
   const onLoad = () => {
+    loads.current += 1;
     const frame = ref.current?.contentWindow;
-    if (frame) loadWidgets().then((code) => frame.postMessage({ cbWidgets: code }, "*"), () => undefined); // or the output keeps its text
+    if (loads.current > 1 || !frame) {
+      alive.current = false;
+      setGone(true);
+      return;
+    }
+    // hand it the widget code (loaded once, the first time a page has a widget), or the output keeps its text
+    loadWidgets().then((code) => alive.current && frame.postMessage({ cbWidgets: code }, "*"), () => undefined);
   };
+  // the site's theme changes: the frame takes the new colours and keeps its widgets as they are
+  useEffect(() => {
+    const frame = ref.current?.contentWindow;
+    if (frame && alive.current && loads.current === 1) frame.postMessage({ cbTheme: themeCss(frameColors(), theme) }, "*");
+  }, [theme]);
   const doc = useMemo(
-    () =>
-      widgetFrameDoc({
-        id,
-        model: o.id,
-        state: o.state,
-        text: o.v,
-        nonce: newNonce(),
-        scheme: theme,
-        colors: {
-          ink: token("ink"), ink2: token("ink-2"), ink3: token("ink-3"), surface: token("surface"),
-          surface2: token("surface-2"), line: token("line-strong"), accent: token("accent"),
-        },
-      }),
-    [o, id, theme],
+    () => widgetFrameDoc({ id, model: o.id, state, text: o.v, nonce: newNonce(), scheme: first.current, colors: frameColors() }),
+    [o.id, o.v, state, id],
   );
+  if (gone)
+    return (
+      <div>
+        <pre className="max-h-72 overflow-auto border-l-2 border-line pl-4 font-mono text-[12px] leading-relaxed text-ink-2 scrollbar-thin">{o.v}</pre>
+        <div className="mt-1 flex items-center gap-1 text-[11.5px] text-ink-3">
+          <Shield className="size-3" /> This widget tried to open another page, and was closed
+        </div>
+      </div>
+    );
   return (
     <div>
-      <iframe ref={ref} title="Widget" sandbox="allow-scripts allow-popups" srcDoc={doc} onLoad={onLoad} className="w-full rounded-lg border border-line bg-surface" style={{ height: h }} />
+      <iframe ref={ref} title="Widget" sandbox="allow-scripts" srcDoc={doc} onLoad={onLoad} className="w-full rounded-lg border border-line bg-surface" style={{ height: h }} />
       <div className="mt-1 flex items-center gap-1 text-[11.5px] text-ink-3">
         <Shield className="size-3" /> Widget, as the notebook saved it, in a frame of its own
       </div>
@@ -173,7 +201,7 @@ function Output({ o }: { o: Out }) {
         </Card>
       );
     case "widget":
-      return <WidgetOutput o={o} />;
+      return <SavedWidget o={o} />;
     case "html":
       // someone else's site (laid out from a store) inserts no HTML at all: every piece is drawn in a sandbox
       return o.script || site.untrusted ? (
@@ -226,12 +254,26 @@ function CodeCell({ c }: { c: Extract<Cell, { t: "code" }> }) {
   );
 }
 
+/** The saved state of each group of widgets the notebook's outputs show (a widget output names its group). */
+const Widgets = createContext<Record<string, unknown>[]>([]);
+
+function SavedWidget({ o }: { o: Extract<Out, { t: "widget" }> }) {
+  const state = useContext(Widgets)[o.g];
+  if (!state || typeof state !== "object") return <Output o={{ t: "text", v: o.v }} />;
+  return <WidgetOutput o={o} state={state as Record<string, unknown>} />;
+}
+
 export function NotebookPage({ pipe, name }: { pipe: string; name: string }) {
   const r = useRecord(pipe, name, "Notebook");
   const [cells, setCells] = useState<Cell[] | null>(null);
+  const [widgets, setWidgets] = useState<Record<string, unknown>[]>([]);
   const myst = useMyst();
   useEffect(() => {
-    if (r) loadData<Cell[]>("notebook", r.key).then(setCells);
+    if (r)
+      loadData<NotebookData | Cell[]>("notebook", r.key).then((d) => {
+        setCells(Array.isArray(d) ? d : d.cells);
+        setWidgets(Array.isArray(d) ? [] : (d.widgets ?? []));
+      });
   }, [r?.key]);
   // every markdown cell in one MyST document: equation numbers run on, references cross cells
   const blocks = useMemo<MystNode[] | null>(() => {
@@ -247,9 +289,11 @@ export function NotebookPage({ pipe, name }: { pipe: string; name: string }) {
       <AssetCrumbs r={r} />
       <PageHeader eyebrow={<Eyebrow r={r} />} title={r.name} description={r.description} aside={<Freshness r={r} />} />
       {!blocks && <div className="h-64 animate-pulse rounded-xl bg-surface-2" />}
-      <div className="mx-auto max-w-[860px] space-y-6">
-        {blocks && cells?.map((c, i) => (c.t === "md" ? <MystTree key={i} node={blocks[i]} className="text-[15.5px]" /> : <CodeCell key={i} c={c} />))}
-      </div>
+      <Widgets.Provider value={widgets}>
+        <div className="mx-auto max-w-[860px] space-y-6">
+          {blocks && cells?.map((c, i) => (c.t === "md" ? <MystTree key={i} node={blocks[i]} className="text-[15.5px]" /> : <CodeCell key={i} c={c} />))}
+        </div>
+      </Widgets.Provider>
     </>
   );
 }

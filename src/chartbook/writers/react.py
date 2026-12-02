@@ -377,14 +377,33 @@ WIDGET_STATE = "application/vnd.jupyter.widget-state+json"
 #: other module's code would be fetched from the web, which a page never does, and ipywidgets 7's
 #: controls are not carried (the shell's widgetModules.ts holds the same list).
 BUILTIN_WIDGET_MODULES = {"@jupyter-widgets/base": "2", "@jupyter-widgets/controls": "2", "@jupyter-widgets/output": "1"}
+#: A notebook page draws at most this many widget outputs, and gives their frames at most this many
+#: bytes of saved state in all (each frame holds its own group's): over either, every widget shows its text.
+MAX_WIDGET_OUTPUTS = 100
+MAX_WIDGET_BYTES = 8 * 1024 * 1024
 
 
-def drawable_widget(model: dict) -> bool:
-    """Whether a saved model is of a module the page draws."""
-    module, version = model.get("model_module"), model.get("model_module_version")
+def _drawable_module(module, version) -> bool:
     if not isinstance(module, str) or module not in BUILTIN_WIDGET_MODULES or not isinstance(version, str):
         return False
     return version.lstrip("^~=v ").split(".")[0] == BUILTIN_WIDGET_MODULES[module]
+
+
+def drawable_widget(model: dict) -> bool:
+    """Whether a saved model, and its view when it has one, are of a module the page draws.
+
+    Its class names must be ipywidgets' kind of name (``IntSliderModel``, ``IntSliderView``): ipywidgets
+    writes them into an error's HTML, and a name such as ``constructor`` is no widget class.
+    """
+    if not _drawable_module(model.get("model_module"), model.get("model_module_version")):
+        return False
+    state = model.get("state")
+    state = state if isinstance(state, dict) else {}
+    names = [(model.get("model_name"), "Model"), (state.get("_model_name"), "Model"), (state.get("_view_name"), "View")]
+    if not all(name in (None, "") or (isinstance(name, str) and re.fullmatch(rf"[A-Za-z][A-Za-z0-9_]*{end}", name)) for name, end in names):
+        return False
+    view = state.get("_view_module")
+    return view in (None, "") or _drawable_module(view, state.get("_view_module_version"))
 
 
 def saved_widgets(notebook: dict) -> dict:
@@ -397,20 +416,30 @@ def saved_widgets(notebook: dict) -> dict:
     return {key: model for key, model in models.items() if isinstance(key, str) and isinstance(model, dict)}
 
 
-def _widget_links(value, found: set) -> None:
+def _widget_links(value) -> set:
     """The model IDs a model's state names: ``IPY_MODEL_<id>`` references, and widget views in saved outputs."""
-    if isinstance(value, str):
-        if value.startswith("IPY_MODEL_"):
-            found.add(value[len("IPY_MODEL_"):])
-    elif isinstance(value, dict):
-        view = value.get(WIDGET_VIEW)
-        if isinstance(view, dict) and isinstance(view.get("model_id"), str):
-            found.add(view["model_id"])
-        for item in value.values():
-            _widget_links(item, found)
-    elif isinstance(value, list):
-        for item in value:
-            _widget_links(item, found)
+    found, todo = set(), [value]
+    while todo:  # not recursive: a state nested deeper than Python's stack is read too
+        value = todo.pop()
+        if isinstance(value, str):
+            if value.startswith("IPY_MODEL_"):
+                found.add(value[len("IPY_MODEL_"):])
+        elif isinstance(value, dict):
+            model_id = _view_model(value)
+            if model_id:
+                found.add(model_id)
+            todo.extend(value.values())
+        elif isinstance(value, list):
+            todo.extend(value)
+    return found
+
+
+def _view_model(output: dict) -> Optional[str]:
+    """The model a widget output (or a saved output inside an Output widget) shows."""
+    data = output.get("data")
+    view = data.get(WIDGET_VIEW) if isinstance(data, dict) else output.get(WIDGET_VIEW)
+    model_id = view.get("model_id") if isinstance(view, dict) else None
+    return model_id if isinstance(model_id, str) else None
 
 
 def widget_groups(models: dict) -> dict:
@@ -423,8 +452,7 @@ def widget_groups(models: dict) -> dict:
     neighbours = {key: set() for key in models}
     whole = {}
     for key, model in models.items():
-        found: set = set()
-        _widget_links(model.get("state"), found)
+        found = _widget_links(model.get("state"))
         whole[key] = drawable_widget(model) and found.issubset(models)
         for other in found.intersection(models):
             neighbours[key].add(other)
@@ -444,17 +472,6 @@ def widget_groups(models: dict) -> dict:
     return groups
 
 
-def _widget(output: dict, models: dict, groups: dict) -> Optional[dict]:
-    """A widget output as its page draws it, from the saved state; None when the state cannot draw it."""
-    view = (output.get("data") or {}).get(WIDGET_VIEW)
-    model_id = view.get("model_id") if isinstance(view, dict) else None
-    group = groups.get(model_id) if isinstance(model_id, str) else None
-    if not group:
-        return None
-    text = _text((output.get("data") or {}).get("text/plain", ""))
-    return {"t": "widget", "id": model_id, "state": {key: models[key] for key in sorted(group)}, "v": text}
-
-
 def _with_attachments(source: str, attachments: Optional[dict]) -> str:
     """A markdown cell's ``attachment:name`` images, as data URLs."""
     for name, bundle in (attachments or {}).items():
@@ -465,17 +482,36 @@ def _with_attachments(source: str, attachments: Optional[dict]) -> str:
     return source
 
 
-def notebook_cells(notebook: dict) -> list:
-    """A notebook's cells as its page draws them, with the tags myst-nb honours applied or passed on.
+def notebook_page(notebook: dict) -> dict:
+    """What a notebook's page draws: its cells, and the saved state of the widgets they show.
 
-    A widget output is drawn from the notebook's saved widget state, with the
-    models it is linked with; one the state cannot draw shows its text.
+    The cells have the tags myst-nb honours applied or passed on. A widget
+    output is ``{"t": "widget", "id": <its model>, "g": <its group>, "v": <its
+    text>}``, and ``widgets`` holds each group's saved state once (``g`` is its
+    place there): the page's data grows with the notebook, however many
+    outputs show one group. An output the state cannot draw shows its text.
+    So does every widget when the page would draw more than
+    ``MAX_WIDGET_OUTPUTS`` of them, or hand their frames more than
+    ``MAX_WIDGET_BYTES`` of state in all.
     """
     models = saved_widgets(notebook)
     groups = widget_groups(models) if models else {}
+    places: dict = {}  # a group -> its place in `widgets`
+    widgets: list = []
+    as_text: dict = {}  # id() of each widget output -> the output as text
 
     def shown_output(output: dict) -> Optional[dict]:
-        return (models and _widget(output, models, groups)) or _output(output)
+        group = groups.get(_view_model(output)) if models else None
+        if not group:
+            return _output(output)
+        if group not in places:
+            places[group] = len(widgets)
+            widgets.append({key: models[key] for key in sorted(group)})
+        data = output.get("data")
+        text = _text(data.get("text/plain", "")) if isinstance(data, dict) else ""
+        shown = {"t": "widget", "id": _view_model(output), "g": places[group], "v": text}
+        as_text[id(shown)] = _output(output)
+        return shown
 
     cells = []
     for cell in notebook.get("cells", []):
@@ -496,7 +532,19 @@ def notebook_cells(notebook: dict) -> list:
         if hide:
             shown["hide"] = hide
         cells.append(shown)
-    return cells
+    shown_widgets = [o for cell in cells if cell["t"] == "code" for o in cell["out"] if o["t"] == "widget"]
+    sizes = [len(json.dumps(group, separators=(",", ":"))) for group in widgets]
+    if len(shown_widgets) > MAX_WIDGET_OUTPUTS or sum(sizes[o["g"]] for o in shown_widgets) > MAX_WIDGET_BYTES:
+        for cell in cells:
+            if cell["t"] == "code":
+                cell["out"] = [o for o in (as_text[id(o)] if o["t"] == "widget" else o for o in cell["out"]) if o]
+        widgets = []
+    return {"cells": cells, "widgets": widgets}
+
+
+def notebook_cells(notebook: dict) -> list:
+    """A notebook's cells as its page draws them (``notebook_page``, without the widgets' saved state)."""
+    return notebook_page(notebook)["cells"]
 
 
 # --- what each field may be, on a page ------------------------------------------
@@ -1036,7 +1084,8 @@ class ReactWriter(SphinxWriter):
         if not path or not Path(path).is_file():
             return
         try:
-            cells = notebook_cells(json.loads(Path(path).read_text(encoding="utf-8")))
+            page = notebook_page(json.loads(Path(path).read_text(encoding="utf-8")))
+            cells = page["cells"]
         except (OSError, ValueError, TypeError, AttributeError, RecursionError):
             return  # not a notebook this page can read: its page says so
         view["cell_count"] = len(cells)
@@ -1047,7 +1096,7 @@ class ReactWriter(SphinxWriter):
         if words.strip():
             view["search_text"] = words
         key = view["key"]
-        size = _script(html_dir / "data" / "notebooks" / f"{key}.js", f"notebook:{key}", cells)
+        size = _script(html_dir / "data" / "notebooks" / f"{key}.js", f"notebook:{key}", page)
         if size > MAX_DATA_BYTES:
             (html_dir / "data" / "notebooks" / f"{key}.js").unlink()
             view["too_large"] = size

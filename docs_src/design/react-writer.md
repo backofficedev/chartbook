@@ -86,7 +86,8 @@ A catalog shows what anyone who can write to a store wrote. The rules the Sphinx
 - In the browser, raw HTML in MyST and a notebook's HTML output pass through DOMPurify; an output that
   runs scripts (Altair, Bokeh) is drawn in a sandboxed frame (`allow-scripts`, no same origin),
   and on a site laid out from a store (`untrusted_source()`) every HTML output is. An ipywidget is
-  always drawn in a sandboxed frame of its own, which fetches nothing (see "ipywidgets" below).
+  always drawn in a sandboxed frame of its own, which fetches nothing, holds HTML cleaned of anything
+  that could send it elsewhere, and is removed if it loads a second document (see "ipywidgets" below).
 - A chart's page shows the chart's own file, as the pipeline made it, in a sandboxed frame
   (`allow-scripts`, no same origin), as the Sphinx catalog shows it; a chart from the store is never
   opened as a page of the site. A chart's card shows the same file, shrunk, in the same frame (loaded
@@ -151,14 +152,26 @@ runs, so a widget does what the browser alone can do: a slider moves, a `jslink`
 links, a dropdown opens, an Output widget shows the outputs it saved. A plot drawn by a Python
 callback (`interact`, an `observe` handler) does not change when a slider moves.
 
-**What the writer passes on** (`notebook_cells`). An output whose data holds a widget view
-(`application/vnd.jupyter.widget-view+json`) becomes `{"t": "widget", "id", "state", "v"}`: the
-model it shows, the saved state of its *group*, and its `text/plain`. A group is the models linked to
-it either way (`widget_groups`): its layout and style, the children of a box, a `jslink` that names
-it and the widget at the link's other end, the widgets an Output widget's saved outputs show. Models
-the output has no link to are left out. The output keeps its text, as before, when its model was not
-saved, or when a model of its group is not of a module the page draws (below), or names a model
-that was not saved.
+**What the writer passes on** (`notebook_page`). A notebook's data is `{"cells", "widgets"}`. An
+output whose data holds a widget view (`application/vnd.jupyter.widget-view+json`) becomes
+`{"t": "widget", "id", "g", "v"}`: the model it shows, its *group*, and its `text/plain`. A group is
+the models linked to it either way (`widget_groups`): its layout and style, the children of a box, a
+`jslink` that names it and the widget at the link's other end, the widgets an Output widget's saved
+outputs show. `widgets` holds each group's saved state once, and `g` is its place there. So the data
+grows with the notebook, however many outputs show one group. (A first version gave each output a
+copy of its group, and a review built a notebook of 1 MB that made 1.4 GB of page data that way.)
+Models no output shows are left out.
+
+An output keeps its text, as before, when its model was not saved, or when a model of its group:
+
+- is not of a module the page draws (below), by its model's module or its view's;
+- has a class name that is not ipywidgets' kind (`IntSliderModel`, `IntSliderView`; ipywidgets
+  writes a class name into an error's HTML, and `constructor` is no class);
+- names a model that was not saved.
+
+Every widget on the page shows its text when the page would draw more than `MAX_WIDGET_OUTPUTS`
+(100) of them, or hand their frames more than `MAX_WIDGET_BYTES` (8 MB) of state in all: each frame
+holds its own group's state, so a group shown by many outputs counts once for each.
 
 **What the page draws.** ipywidgets 8's own modules: `@jupyter-widgets/base` and `controls` (models of
 version 2) and `output` (version 1), with `@jupyter-widgets/base-manager` and the Output widget of
@@ -169,23 +182,44 @@ model of any other module, and the writer, the shell (`web/src/widgetModules.ts`
 same list. So a widget of another package (bqplot, ipyleaflet) or from ipywidgets 7 shows as its text.
 
 **Where it is drawn: always in a sandboxed frame, one per widget output.** A widget's state is the
-notebook author's, and in a catalog the notebook is someone else's. It can hold HTML (an `HTML`,
-`HTMLMath` or `Label` widget, an Output widget's saved HTML), and ipywidgets inserts that HTML as it
-is, without DOMPurify. The other choices were to draw widgets in the site's page when the site is
-trusted, as `site.untrusted` decides for HTML outputs, or to sanitize every HTML value first. The
-first would put the widget code (1.2 MB, written by others) and the author's HTML in the site's page
-on most sites; the second means reaching into each widget's rendering. A frame is simpler, the same
-on every site, and the rule this page already keeps: an output that runs scripts is drawn in a
-sandboxed frame. The frame (`web/src/widgetFrame.ts`):
+notebook author's, and in a catalog the notebook is someone else's. It can hold HTML (an `HTML` or
+`HTMLMath` widget's value, a description with `description_allow_html`, an Output widget's saved
+HTML, SVG and Markdown), and ipywidgets inserts that HTML as it is. The other choice was to draw
+widgets in the site's page when the site is trusted, as `site.untrusted` decides for HTML outputs.
+That would put the widget code (1.2 MB, written by others) and the author's HTML in the site's page on
+most sites. A frame is the same on every site, and it is the rule this page already keeps: an
+output that runs scripts is drawn in a sandboxed frame. The frame (`web/src/widgetFrame.ts`):
 
-- is sandboxed with `allow-scripts` (and `allow-popups`, as for HTML outputs), without
-  `allow-same-origin`: its code cannot reach the site's page, its data or the viewer's storage;
+- is sandboxed with `allow-scripts` only. Without `allow-same-origin`, its code cannot reach the
+  site's page, its data or the viewer's storage, and without `allow-popups` it opens no window;
 - has a content security policy of its own: `default-src 'none'`, scripts only with the frame's nonce
-  (a new random one per frame), styles inline, pictures and fonts only as `data:`. Nothing is fetched
-  from the web or from disk, and a `<script>` or an `onerror=` in a widget's HTML does not run (seen in
-  Chrome: the policy blocks both);
+  (a new random one per frame), styles inline, pictures and fonts only as `data:`. Nothing is fetched,
+  and a `<script>` or an `onerror=` in a widget's HTML does not run (seen in Chrome: the policy blocks
+  both);
 - holds the group's state as a JSON data block whose `<` are escaped, and the output's text, which it
   shows until the widget is drawn, or when it cannot be.
+
+**Where the frame may go.** No policy says where a frame may navigate, and a sandboxed frame may
+navigate itself. A review found that a `<meta http-equiv="refresh">` in an HTML widget's value (or
+an HTMLMath value, an Output widget's saved HTML or Markdown, or a plain link, clicked) sent the frame
+to any page, with no click needed for the first. That page then told the site to make the frame 4000
+pixels high. So there are three guards:
+
+1. **The HTML is cleaned before ipywidgets sees it** (`web/src/widgetSanitize.ts`, with DOMPurify):
+   no `meta`, `base`, `link`, `form`, frame, `object` or `embed`; no link (an `<a>` shows as its text);
+   no `href`, `action`, `formaction`, `srcdoc`, `target` or `http-equiv`. This is done to the saved
+   state, and again to every value a model takes later (`WidgetModel.set`), since a `jslink` can copy
+   a Text widget's value into an HTML widget's. Descriptions shown as HTML go through the same
+   cleaner (the manager's `inline_sanitize`). A Label's value is text in ipywidgets 8 and is not
+   touched. The frame also takes out anything of that kind that gets into its page some other way,
+   and stops every click on a link and every form.
+2. **The page takes one document from each frame.** A frame that loads a second document is removed,
+   and the output shows its text, with a note. The widget code is posted only on the first load.
+3. **Its height is taken only from that document.** A frame's name in its height messages is random,
+   and the page stops listening to a frame once it loads a second document.
+
+With the cleaning turned off in a test build, all five routes the review found still ended with the
+frames removed, and none grew.
 
 A frame without an origin may not load a script from disk (`file://`, where a site opens), so the
 widget code cannot be named by its address. `vendor/widgets.js` holds the code and its styles as two
@@ -196,6 +230,6 @@ runs the code once, only if it came from its parent, as a script with its nonce.
 
 What this costs: each widget output is its own frame with its own copy of the manager, so a `jslink`
 between widgets shown by two different outputs does not carry across them (within one output, as in
-`widgets.VBox([a, b])`, it does). The frame takes the site's colours and light or dark scheme when it is
-drawn. The test notebook is `web/fixtures/widgets.ipynb` (written by `make_widgets.py`, no kernel
-needed).
+`widgets.VBox([a, b])`, it does). The frame takes the site's colours and light or dark scheme. When
+the theme changes, the page sends the frame its new colours, and the widgets keep their state. The
+test notebook is `web/fixtures/widgets.ipynb` (written by `make_widgets.py`, no kernel needed).
