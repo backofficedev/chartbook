@@ -8,6 +8,7 @@ is built and shipped by ``hatch_build.py`` (``tests/test_packaging.py``).
 """
 
 import json
+import warnings
 from pathlib import Path
 
 import numpy as np
@@ -496,3 +497,105 @@ class TestWhatTheReviewOfTheGapsFound:
         links = writer._linked_files('![](f/a\\_b.png) <img src="f/a&amp;b.png">', root, writer.records["p"], tmp_path / "html")
         assert links["f/a\\_b.png"] == links["f/a_b.png"] == "_files/p/f/a_b.png"
         assert links["f/a&amp;b.png"] == links["f/a&b.png"] == "_files/p/f/a&b.png"
+
+
+class TestThemingFromTheManifest:
+    """The logo, favicon and accent colour of [project], in the React site (0.6.1)."""
+
+    SVG = b'<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'
+
+    def test_a_pipelines_logo_favicon_and_accent_colour_are_the_sites(self, pipeline_project, shell, monkeypatch):
+        project = pipeline_project.resolve()
+        _set_writer(project, "react")
+        (project / "brand").mkdir()
+        (project / "brand" / "mark.svg").write_bytes(self.SVG)
+        (project / "brand" / "icon.png").write_bytes(b"\x89PNG icon")
+        _set_project(project, 'logo = "./brand/mark.svg"\nfavicon = "./brand/icon.png"\naccent_color = "#1F6FEB"')
+        brand = _build(project, monkeypatch)["brand"]
+        assert brand == {"logo": "_static/brand/logo.svg", "favicon": "_static/brand/favicon.png", "accent": "#1f6feb"}
+        assert (project / "docs" / brand["logo"]).read_bytes() == self.SVG  # shown with <img>, where it runs no script
+        assert (project / "docs" / brand["favicon"]).read_bytes() == b"\x89PNG icon"
+
+    def test_a_site_with_no_theme_keeps_the_shells_own(self, pipeline_project, shell, monkeypatch):
+        from chartbook.manifest import get_default_branding_path
+
+        project = pipeline_project.resolve()
+        _set_writer(project, "react")
+        assert _build(project, monkeypatch)["brand"] is None
+        # ChartBook's own logo, copied into the project, is no logo of the project's
+        (project / "docs_src" / "logo.png").write_bytes(get_default_branding_path("logo.png").read_bytes())
+        _set_project(project, 'logo = "./docs_src/logo.png"')
+        assert _build(project, monkeypatch)["brand"] is None
+        assert not (project / "docs" / "_static" / "brand").exists()
+
+    def test_a_logo_that_is_not_a_picture_is_not_copied(self, pipeline_project, shell, monkeypatch):
+        project = pipeline_project.resolve()
+        _set_writer(project, "react")
+        _set_project(project, 'logo = "./README.md"')
+        monkeypatch.chdir(project)
+        with warnings.catch_warnings():
+            warnings.simplefilter("always")  # the suite ignores warnings; the command says this one as a line
+            result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f"])
+        assert result.exit_code == 0, result.output
+        assert "Warning: [project] logo = './README.md' is not a picture" in result.output
+        assert _site(project / "docs")["brand"] is None
+
+    @pytest.mark.parametrize("value", ["1f6feb", "#1f6fe", "#12345678", "blue", "#ggg", " #abc", "rgb(0 0 0)"])
+    def test_an_accent_colour_is_a_css_hex_colour(self, pipeline_project, value):
+        from chartbook.manifest import load_manifest
+
+        _set_project(pipeline_project, f"accent_color = {json.dumps(value)}")
+        with pytest.raises(ValueError, match=r"\[project\] accent_color = .* Write a CSS hex colour, #rgb or #rrggbb"):
+            load_manifest(pipeline_project)
+
+    @pytest.mark.parametrize("value", ["#abc", "#ABCDEF", "#1f6feb"])
+    def test_a_hex_colour_loads(self, pipeline_project, value):
+        from chartbook.manifest import load_manifest
+
+        _set_project(pipeline_project, f"accent_color = {json.dumps(value)}")
+        assert load_manifest(pipeline_project)["project"]["accent_color"] == value
+
+    def test_a_catalog_is_themed_by_its_own_manifest_not_its_pipelines(self, catalog_project, shell, monkeypatch):
+        import tomli
+        import tomli_w
+
+        catalog = catalog_project.resolve()
+        _set_writer(catalog, "react")
+        (catalog / "catalog-logo.png").write_bytes(b"\x89PNG catalog")
+        member = catalog / "pipelines" / "pipeline_a"
+        (member / "member-logo.png").write_bytes(b"\x89PNG member")
+        _set_project(member, 'logo = "./member-logo.png"\naccent_color = "#ff0000"')
+        path = catalog / ("catalog.toml" if (catalog / "catalog.toml").is_file() else "chartbook.toml")
+        manifest = tomli.loads(path.read_text(encoding="utf-8"))
+        manifest["project"].update(logo="./catalog-logo.png", accent_color="#00aa55")
+        path.write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
+        brand = _build(catalog, monkeypatch)["brand"]
+        assert brand == {"logo": "_static/brand/logo.png", "accent": "#00aa55"}
+        assert (catalog / "docs" / brand["logo"]).read_bytes() == b"\x89PNG catalog"
+
+    def test_a_record_from_a_store_never_sets_the_theme(self, tmp_path, shell):
+        index = {"records": [{
+            "kind": "Pipeline", "id": "acme/p", "name": "P", "logo": "/etc/passwd", "favicon": "x.svg",
+            "accent_color": "#ff0000", "location": {"kind": "store", "value": "x"},
+        }]}
+        ReactWriter(index, theme="catalog").write(tmp_path / "html", shell=shell)
+        assert _site(tmp_path / "html")["brand"] is None
+
+    def test_a_site_from_a_store_reads_no_logo_outside_its_folder_and_no_svg(self, tmp_path, shell, monkeypatch):
+        from chartbook.config import UNTRUSTED_ENV_VAR
+
+        monkeypatch.setenv(UNTRUSTED_ENV_VAR, "1")
+        folder = tmp_path / "version"
+        folder.mkdir()
+        (tmp_path / "outside.png").write_bytes(b"\x89PNG outside")
+        (folder / "icon.svg").write_bytes(self.SVG)
+        (folder / "logo.png").write_bytes(b"\x89PNG inside")
+
+        def brand(logo, favicon):
+            writer = ReactWriter({"records": []}, theme="pipeline")
+            writer.manifest = {"base_dir": folder, "project": {"logo": logo, "favicon": favicon}}
+            writer.write(tmp_path / "html", shell=shell)
+            return _site(tmp_path / "html")["brand"]
+
+        assert brand("../outside.png", "icon.svg") is None
+        assert brand("logo.png", "") == {"logo": "_static/brand/logo.png"}

@@ -14,6 +14,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - A write-up's relative links and pictures work: `![](figures/a.png)`, `<img src="figures/a.png">`, a MyST `{figure}`, and a link to a file in the pipeline's folder. The build copies each file a write-up names into the site, under `_files/`. A link to one of the pipeline's own site pages (`[method](site/method.md)`) opens that page's tab. A file outside the pipeline's folder, a hidden one, or one larger than `size_threshold` is not copied; from a pipeline you do not trust, only pictures are.
   - A dataframe's page has a download button where the pipeline sets `enable_data_download = true`.
   - A catalog has a diagnostics page: each pipeline's and asset's fields the catalog's policy requires and it does not declare.
+- **The React site takes its logo, favicon and accent colour from the manifest.** `[project] logo` shows in the sidebar and `[project] favicon` in the browser's tab, as the Sphinx site does. A new field, `[project] accent_color = "#1f6feb"`, sets the colour of links, tags and highlights; the site mixes lighter and darker shades from it for light and dark mode. It must be a CSS hex colour, `#rgb` or `#rrggbb`, or the manifest does not load. Only pictures are used (png, jpg, gif, svg, webp, ico), and an SVG is shown as a picture. In a catalog, only the catalog's own manifest sets these, never a pipeline's or a store's.
 
 ### Changed
 

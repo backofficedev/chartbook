@@ -67,6 +67,8 @@ PROJECT_DEFAULTS = {
     "copyright": "",
     "logo": "",
     "favicon": "",
+    # The React site's accent colour, a CSS hex colour: "#1f6feb"
+    "accent_color": "",
     "os_compatibility": [],
     "build": "",
     "site_dir": "",
@@ -80,6 +82,9 @@ PROJECT_DEFAULTS = {
 
 #: The site tools a manifest may name in ``[project] writer``; each is a module of :mod:`chartbook.writers`.
 WRITERS = ("sphinx", "mkdocs", "react")
+
+#: What ``[project] accent_color`` may be: a CSS hex colour, ``#rgb`` or ``#rrggbb``.
+ACCENT_COLOR = re.compile(r"#(?:[0-9a-fA-F]{3}){1,2}")
 
 #: Entity sections that mark a manifest as pipeline-shaped.
 ENTITY_SECTIONS = ("charts", "dataframes", "notebooks", "notes", "models", "files")
@@ -1594,6 +1599,11 @@ def _resolve_project(raw_manifest: dict, base_dir: Path, project_type: str) -> d
                 f"{source}: [project] scratch = {project['scratch']!r} is not a plain path inside the pipeline. "
                 f'Write one relative to the pipeline\'s folder, e.g. scratch = "./_data/_scratch".'
             )
+    if project["accent_color"] and not ACCENT_COLOR.fullmatch(project["accent_color"]):
+        raise ValueError(
+            f"{source}: [project] accent_color = {project['accent_color']!r} is not a colour ChartBook reads. "
+            f'Write a CSS hex colour, #rgb or #rrggbb, e.g. accent_color = "#1f6feb".'
+        )
     if project["writer"] not in WRITERS:
         raise ValueError(
             f"{source}: [project] writer = {project['writer']!r} names a site tool ChartBook does not write "
@@ -1640,6 +1650,7 @@ _PROJECT_EXAMPLES = {
     "copyright": "2026",
     "logo": "./docs_src/logo.png",
     "favicon": "./docs_src/favicon.ico",
+    "accent_color": "#1f6feb",
     "scratch": "./_data/_scratch",
     "os_compatibility": '["Linux", "macOS", "Windows"]',
     "build": "doit",

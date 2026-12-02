@@ -3,7 +3,7 @@ import { createHashHistory, createRootRoute, createRoute, createRouter, RouterPr
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { Shell } from "./components/Shell";
-import { siteName } from "./data";
+import { site, siteName } from "./data";
 import { ChartPage, DataPage, FilePage, ModelPage } from "./pages/AssetPages";
 import { NotebookPage } from "./pages/NotebookPage";
 import { Home } from "./pages/Home";
@@ -11,6 +11,18 @@ import { ChartsPage, DataListPage, DiagnosticsPage, FilesPage, LineagePage, Mode
 import { PipelinePage } from "./pages/PipelinePage";
 
 document.title = siteName;
+
+// The manifest's favicon and accent colour (the writer checked both); index.css derives the accent's shades
+if (site.brand?.favicon) {
+  const icon = document.createElement("link");
+  icon.rel = "icon";
+  icon.href = site.brand.favicon;
+  document.head.appendChild(icon);
+}
+if (site.brand?.accent && /^#(?:[0-9a-f]{3}){1,2}$/i.test(site.brand.accent)) {
+  document.documentElement.style.setProperty("--brand", site.brand.accent);
+  document.documentElement.dataset.accent = "";
+}
 
 // Code-based routes: the same tree a TanStack Start app would have, so moving to
 // server rendering later keeps every page and every link.
