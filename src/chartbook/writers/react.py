@@ -408,6 +408,21 @@ BUILTIN_WIDGET_MODULES = {"@jupyter-widgets/base": "2", "@jupyter-widgets/contro
 #: bytes of saved state in all (each frame holds its own group's): over either, every widget shows its text.
 MAX_WIDGET_OUTPUTS = 100
 MAX_WIDGET_BYTES = 8 * 1024 * 1024
+#: How deep a widget's saved state may nest (ipywidgets' own is a few levels). Deeper, every widget shows its
+#: text: JSON of such depth cannot be written on every Python (3.10 and 3.11 stop at about 1,000 levels).
+MAX_WIDGET_DEPTH = 64
+
+
+def _deeper_than(value, limit: int) -> bool:
+    """Whether *value* nests lists and maps more than *limit* levels deep; read without recursion."""
+    stack = [(value, 0)]
+    while stack:
+        item, depth = stack.pop()
+        if isinstance(item, (list, dict)):
+            if depth >= limit:
+                return True
+            stack.extend((child, depth + 1) for child in (item.values() if isinstance(item, dict) else item))
+    return False
 
 
 #: The views ipywidgets 8 pairs with a model whose view is not its own name with "View" for "Model"
@@ -593,8 +608,9 @@ def notebook_page(notebook: dict) -> dict:
             shown["hide"] = hide
         cells.append(shown)
     shown_widgets = [o for cell in cells if cell["t"] == "code" for o in cell["out"] if o["t"] == "widget"]
-    sizes = [len(json.dumps(group, separators=(",", ":"))) for group in widgets]
-    if len(shown_widgets) > MAX_WIDGET_OUTPUTS or sum(sizes[o["g"]] for o in shown_widgets) > MAX_WIDGET_BYTES:
+    too_deep = any(_deeper_than(group, MAX_WIDGET_DEPTH) for group in widgets)
+    sizes = [] if too_deep else [len(json.dumps(group, separators=(",", ":"))) for group in widgets]
+    if too_deep or len(shown_widgets) > MAX_WIDGET_OUTPUTS or sum(sizes[o["g"]] for o in shown_widgets) > MAX_WIDGET_BYTES:
         for cell in cells:
             if cell["t"] == "code":
                 cell["out"] = [o for o in (as_text[id(o)] if o["t"] == "widget" else o for o in cell["out"]) if o]

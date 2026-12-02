@@ -233,11 +233,20 @@ class TestWidgets:
         models["a"]["state"]["_view_module"] = self.C
         assert self._out(_view("a", "IntSlider()"), models=models)[0]["t"] == "widget"
 
-    def test_state_nested_deeper_than_the_stack_is_read(self):
+    def test_state_nested_deeper_than_the_stack_is_read_and_shows_the_widgets_as_text(self):
+        """Read without recursion; written as JSON it would stop Python 3.10 and 3.11, so its widgets show their text."""
         deep = "IPY_MODEL_a"
         for _ in range(5000):
             deep = [deep]
         models = {"a": _model(self.C, "IntSliderModel", {}), "h": _model(self.C, "HTMLModel", {"v": deep})}
+        page = notebook_page(self._notebook([_view("a", "w")], models=models))
+        assert page["widgets"] == [] and page["cells"][0]["out"] == [{"t": "text", "v": "w"}]
+
+    def test_state_a_few_levels_deep_is_drawn(self):
+        nested = "IPY_MODEL_a"
+        for _ in range(10):
+            nested = [nested]
+        models = {"a": _model(self.C, "IntSliderModel", {}), "h": _model(self.C, "HTMLModel", {"v": nested})}
         assert sorted(notebook_page(self._notebook([_view("a", "w")], models=models))["widgets"][0]) == ["a", "h"]
 
     @pytest.mark.parametrize("model_id, why", [
