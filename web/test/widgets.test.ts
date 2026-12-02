@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { drawable } from "../src/widgetModules.ts";
 import { framePolicy, safeColor, scriptJson, themeCss, widgetFrameDoc } from "../src/widgetFrame.ts";
-import { cleanFields, cleanModels, PURIFY, WATCHED_FIELDS } from "../src/widgetSanitize.ts";
+import { cleanFields, cleanModels, pairedView, PURIFY, WATCHED_FIELDS } from "../src/widgetSanitize.ts";
 
 test("only ipywidgets 8's own modules are drawn", () => {
   assert.equal(drawable("@jupyter-widgets/controls", "2.0.0"), true);
@@ -118,4 +118,35 @@ test("a nonce or a colour cannot write into the frame's page", () => {
 test("the frame takes the site's colour scheme", () => {
   assert.match(frame({ scheme: "dark" }), /color-scheme:dark/);
   assert.match(frame(), /color-scheme:light/);
+});
+
+test("a value is cleaned by the view that draws it, not only by its model's name", () => {
+  // found by a review: a TextModel saved with _view_name "HTMLView" had its value inserted as HTML, uncleaned
+  assert.equal(cleanFields("TextModel", { _view_name: "HTMLView", value: "<meta>" }, marked).value, "CLEAN(<meta>)");
+  assert.equal(cleanFields("LabelModel", { _view_name: "HTMLMathView", value: "<meta>" }, marked).value, "CLEAN(<meta>)");
+  assert.equal(cleanFields("TextModel", { _view_name: "TextView", value: "<meta>" }, marked).value, "<meta>");
+});
+
+test("a model saved with a view ipywidgets does not pair it with is left out", () => {
+  const good: [string, string | null][] = [["IntSliderModel", "IntSliderView"], ["HTMLModel", "HTMLView"], ["SliderStyleModel", "StyleView"],
+    ["BoundedIntTextModel", "IntTextView"], ["IntProgressModel", "ProgressView"], ["LinkModel", null]];
+  for (const [model, view] of good) assert.ok(pairedView(model, view), `${model} ${view}`);
+  const bad: [string | undefined, string][] = [["TextModel", "HTMLView"], ["LabelModel", "HTMLMathView"], ["TextareaModel", "HTMLView"],
+    ["IntSliderModel", "StyleView"], ["constructor", "HTMLView"], [undefined, "HTMLView"]];
+  for (const [model, view] of bad) assert.ok(!pairedView(model, view), `${model} ${view}`);
+  const models = cleanModels(
+    {
+      text: { model_name: "TextModel", state: { _model_name: "TextModel", _view_name: "HTMLView", value: "<meta>" } },
+      renamed: { model_name: "TextModel", state: { _model_name: "HTMLModel", _view_name: "HTMLView", value: "<meta>" } },
+      html: { model_name: "HTMLModel", state: { _model_name: "HTMLModel", _view_name: "HTMLView", value: "<meta>" } },
+    },
+    marked,
+  );
+  assert.deepEqual(Object.keys(models), ["html"]);
+});
+
+test("the frame says it is leaving before it goes, so the page can drop it", () => {
+  const doc = frame();
+  const boot = doc.slice(doc.indexOf('<script nonce="abc123">'));
+  assert.ok(boot.startsWith('<script nonce="abc123">(function(){var l=function(){parent.postMessage({cbFrame:"cb-frame-1",leaving:true},"*")};addEventListener("beforeunload",l);addEventListener("pagehide",l);'));
 });

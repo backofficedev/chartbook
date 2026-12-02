@@ -383,6 +383,36 @@ MAX_WIDGET_OUTPUTS = 100
 MAX_WIDGET_BYTES = 8 * 1024 * 1024
 
 
+#: The views ipywidgets 8 pairs with a model whose view is not its own name with "View" for "Model"
+#: (the shell's widgetSanitize.ts holds the same list).
+OTHER_WIDGET_VIEWS = {
+    "BoundedFloatTextModel": "FloatTextView",
+    "BoundedIntTextModel": "IntTextView",
+    "FloatProgressModel": "ProgressView",
+    "IntProgressModel": "ProgressView",
+    "NaiveDatetimeModel": "DatetimeView",
+}
+
+
+def paired_view(model_name, view_name) -> bool:
+    """Whether a model is saved with the view ipywidgets pairs it with.
+
+    The view is what draws: a TextModel saved with ``_view_name: "HTMLView"``
+    would have its value inserted as HTML. The pair is the model's own name
+    (``IntSliderModel``, ``IntSliderView``), ``StyleView`` for a style, one of
+    ``OTHER_WIDGET_VIEWS``, or no view at all (a jslink has none).
+    """
+    if view_name in (None, ""):
+        return True
+    if not isinstance(model_name, str) or not isinstance(view_name, str) or not model_name.endswith("Model"):
+        return False
+    if view_name == model_name[: -len("Model")] + "View":
+        return True
+    if model_name.endswith("StyleModel") and view_name == "StyleView":
+        return True
+    return OTHER_WIDGET_VIEWS.get(model_name) == view_name
+
+
 def _drawable_module(module, version) -> bool:
     if not isinstance(module, str) or module not in BUILTIN_WIDGET_MODULES or not isinstance(version, str):
         return False
@@ -401,6 +431,9 @@ def drawable_widget(model: dict) -> bool:
     state = state if isinstance(state, dict) else {}
     names = [(model.get("model_name"), "Model"), (state.get("_model_name"), "Model"), (state.get("_view_name"), "View")]
     if not all(name in (None, "") or (isinstance(name, str) and re.fullmatch(rf"[A-Za-z][A-Za-z0-9_]*{end}", name)) for name, end in names):
+        return False
+    model_name = state.get("_model_name") or model.get("model_name")
+    if model.get("model_name") not in (None, "", model_name) or not paired_view(model_name, state.get("_view_name")):
         return False
     view = state.get("_view_module")
     return view in (None, "") or _drawable_module(view, state.get("_view_module_version"))

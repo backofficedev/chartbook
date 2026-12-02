@@ -66,16 +66,27 @@ let frames = 0;
 /**
  * A frame's name, and its height as the frame reports it, so that it fits its
  * content. The name is random: a page the frame was sent to cannot guess it.
- * `alive` is cleared to stop taking the frame's word for its height.
+ * `alive` is cleared to stop taking the frame's word for its height. A frame
+ * that says it is leaving its document calls `onLeave`.
  */
-function useFrame() {
+function useFrame(onLeave?: () => void) {
   const ref = useRef<HTMLIFrameElement>(null);
   const alive = useRef(true);
+  const leave = useRef(onLeave);
+  leave.current = onLeave;
   const [h, setH] = useState(160);
   const id = useMemo(() => `cb-frame-${++frames}-${newNonce()}`, []);
   useEffect(() => {
     const onMsg = (e: MessageEvent) => {
-      if (alive.current && e.source === ref.current?.contentWindow && e.data?.cbFrame === id) setH(Math.min(4000, Math.max(40, Number(e.data.h) || 40)));
+      if (!alive.current || e.source !== ref.current?.contentWindow || e.data?.cbFrame !== id) return;
+      if (e.data.leaving === true) {
+        if (leave.current) {
+          alive.current = false;
+          leave.current();
+        }
+        return;
+      }
+      setH(Math.min(4000, Math.max(40, Number(e.data.h) || 40)));
     };
     window.addEventListener("message", onMsg);
     return () => window.removeEventListener("message", onMsg);
@@ -94,15 +105,17 @@ const frameColors = () => ({
  * widget code runs there, never in this page, and is loaded only by a page
  * that has a widget.
  *
- * The frame holds one document, the one written here. A second load means
- * something in it sent it elsewhere (the widget code cleans the HTML that
- * could, so this is the last guard): the frame is removed, the output shows
- * its text, and nothing from the frame is taken any more.
+ * The frame holds one document, the one written here. When it says it is
+ * leaving that document, or loads a second one, something in it sent it
+ * elsewhere (the widget code cleans the HTML that could, so these are the last
+ * guards): the frame is removed, the output shows its text, and nothing from
+ * the frame is taken any more. Its word that it is leaving comes first: the
+ * page it goes to may never finish loading.
  */
 function WidgetOutput({ o, state }: { o: Extract<Out, { t: "widget" }>; state: Record<string, unknown> }) {
-  const { ref, id, h, alive } = useFrame();
-  const loads = useRef(0);
   const [gone, setGone] = useState(false);
+  const { ref, id, h, alive } = useFrame(() => setGone(true));
+  const loads = useRef(0);
   const theme = useTheme();
   const first = useRef(theme);
   const onLoad = () => {

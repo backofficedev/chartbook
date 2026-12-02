@@ -103,12 +103,30 @@ function cleanEverySet() {
     if (WATCHED_FIELDS.some((f) => f in attrs)) {
       const name = attrs._model_name ?? this.get?.("_model_name");
       const allow = attrs.description_allow_html ?? this.get?.("description_allow_html");
-      const cleaned = cleanFields(name, { ...attrs, description_allow_html: allow }, clean);
+      const view = attrs._view_name ?? this.get?.("_view_name");
+      const cleaned = cleanFields(name, { ...attrs, description_allow_html: allow, _view_name: view }, clean);
       // (a description is drawn as HTML through inline_sanitize, which cleans it too)
-      for (const f of WATCHED_FIELDS) if (f in attrs && f !== "description_allow_html") attrs[f] = cleaned[f];
+      for (const f of WATCHED_FIELDS) if (f in attrs && f !== "description_allow_html" && f !== "_view_name") attrs[f] = cleaned[f];
     }
     return many ? set.call(this, attrs, val) : set.call(this, attrs, options);
   };
+}
+
+/**
+ * The two views that insert a model's value as HTML clean it where they insert
+ * it, whatever model they draw and however the value got there.
+ */
+function cleanHtmlViews() {
+  for (const View of [controls.HTMLView, controls.HTMLMathView] as any[]) {
+    const parent = Object.getPrototypeOf(View.prototype);
+    const math = View === controls.HTMLMathView;
+    View.prototype.update = function (...args: unknown[]) {
+      const value = this.model.get("value");
+      this.content.innerHTML = clean(typeof value === "string" ? value : "");
+      if (math) this.typeset(this.content);
+      return parent.update.apply(this, args);
+    };
+  }
 }
 
 /** Last guard: whatever is put in the frame, nothing in it can send the frame elsewhere. */
@@ -139,6 +157,7 @@ function guardFrame() {
 async function draw() {
   guardFrame();
   cleanEverySet();
+  cleanHtmlViews();
   const holder = document.getElementById("cb-widget-state");
   if (!holder) return;
   const all = JSON.parse(holder.textContent || "{}");

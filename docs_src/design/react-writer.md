@@ -167,6 +167,10 @@ An output keeps its text, as before, when its model was not saved, or when a mod
 - is not of a module the page draws (below), by its model's module or its view's;
 - has a class name that is not ipywidgets' kind (`IntSliderModel`, `IntSliderView`; ipywidgets
   writes a class name into an error's HTML, and `constructor` is no class);
+- is saved with a view ipywidgets does not pair with its model (`paired_view`): the view is what
+  draws, and a `TextModel` saved with `_view_name: "HTMLView"` would have its value inserted as HTML.
+  The pair is the model's own name (`IntSliderModel`, `IntSliderView`), `StyleView` for a style, a
+  few others (`OTHER_WIDGET_VIEWS`: `BoundedIntTextModel` is drawn by `IntTextView`), or no view;
 - names a model that was not saved.
 
 Every widget on the page shows its text when the page would draw more than `MAX_WIDGET_OUTPUTS`
@@ -203,23 +207,35 @@ output that runs scripts is drawn in a sandboxed frame. The frame (`web/src/widg
 navigate itself. A review found that a `<meta http-equiv="refresh">` in an HTML widget's value (or
 an HTMLMath value, an Output widget's saved HTML or Markdown, or a plain link, clicked) sent the frame
 to any page, with no click needed for the first. That page then told the site to make the frame 4000
-pixels high. So there are three guards:
+pixels high. So there are these guards:
 
-1. **The HTML is cleaned before ipywidgets sees it** (`web/src/widgetSanitize.ts`, with DOMPurify):
+1. **The HTML is cleaned where ipywidgets inserts it** (`web/src/widgetSanitize.ts`, with DOMPurify):
    no `meta`, `base`, `link`, `form`, frame, `object` or `embed`; no link (an `<a>` shows as its text);
-   no `href`, `action`, `formaction`, `srcdoc`, `target` or `http-equiv`. This is done to the saved
-   state, and again to every value a model takes later (`WidgetModel.set`), since a `jslink` can copy
-   a Text widget's value into an HTML widget's. Descriptions shown as HTML go through the same
-   cleaner (the manager's `inline_sanitize`). A Label's value is text in ipywidgets 8 and is not
-   touched. The frame also takes out anything of that kind that gets into its page some other way,
-   and stops every click on a link and every form.
-2. **The page takes one document from each frame.** A frame that loads a second document is removed,
-   and the output shows its text, with a note. The widget code is posted only on the first load.
-3. **Its height is taken only from that document.** A frame's name in its height messages is random,
-   and the page stops listening to a frame once it loads a second document.
+   no `href`, `action`, `formaction`, `srcdoc`, `target` or `http-equiv`. The two views that insert a
+   model's value as HTML, `HTMLView` and `HTMLMathView`, clean it themselves, whatever model they
+   draw. A second review found why that matters: cleaning by the model's name missed a `TextModel`
+   saved with `_view_name: "HTMLView"`. Besides, the value of every model whose model or view is an
+   HTML one is cleaned in the saved state and on every later change (`WidgetModel.set`; a `jslink`
+   can copy a Text widget's value into an HTML widget's); a model saved with a view ipywidgets does
+   not pair it with is left out, by the writer and by the frame. Descriptions shown as HTML go
+   through the same cleaner (the manager's `inline_sanitize`). A Label's value is text in
+   ipywidgets 8. The frame also takes out anything of that kind that gets into its page some other
+   way, and stops every click on a link and every form.
+2. **A frame that leaves its document is removed.** The frame's own script, first of all, tells the
+   page when the frame is about to leave its document (`beforeunload`, `pagehide`). The page then
+   removes the frame and shows the output's text, with a note. It does not wait for the next page's
+   `load`: in the second review the page the frame went to never finished loading, so `load` never
+   came. A frame that loads a second document is removed too, and the widget code is posted only on
+   the first load.
+3. **Its height is taken only from that document.** A frame's name in its messages is random, and
+   the page stops listening to a frame once it says it is leaving or loads a second document.
 
-With the cleaning turned off in a test build, all five routes the review found still ended with the
-frames removed, and none grew.
+Tested in Chrome against the reviews' notebooks and a server that logs every request. Built by the
+writer, the widgets showed as text or cleaned, and the server got no request. With the writer's
+checks skipped (the widget written into the site's data by hand), the frame's pairing check left it
+as text; with that check also off, `HTMLView` cleaned the value and nothing was requested; with all
+of the frame's cleaning off as well, the frame started to go (one request) and was removed before
+the page it went to drew anything.
 
 A frame without an origin may not load a script from disk (`file://`, where a site opens), so the
 widget code cannot be named by its address. `vendor/widgets.js` holds the code and its styles as two

@@ -85,9 +85,11 @@ export function themeCss(colors: Colors = {}, scheme?: string): string {
 export function widgetFrameDoc(f: WidgetFrame): string {
   const nonce = f.nonce.replace(/[^0-9a-zA-Z]/g, "");
   const id = JSON.stringify(f.id);
-  // the frame's own script: its height; the widget code from the page (from the page only, once); the theme
+  // the frame's own script: it says first when it is about to leave its document (the page then removes it);
+  // its height; the widget code from the page (from the page only, once); the theme
   const boot =
-    `(function(){var r=document.getElementById("cb-root"),n=${JSON.stringify(nonce)},done=false;` +
+    `(function(){var l=function(){parent.postMessage({cbFrame:${id},leaving:true},"*")};addEventListener("beforeunload",l);addEventListener("pagehide",l);` +
+    `var r=document.getElementById("cb-root"),n=${JSON.stringify(nonce)},done=false;` +
     `var p=function(){parent.postMessage({cbFrame:${id},h:Math.ceil(r.getBoundingClientRect().height)+2},"*")};` +
     `addEventListener("message",function(e){if(e.source!==parent||!e.data)return;var t=e.data.cbTheme;` +
     `if(typeof t==="string"){document.getElementById("cb-theme").textContent=t;return}` +

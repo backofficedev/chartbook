@@ -8,6 +8,7 @@ is built and shipped by ``hatch_build.py`` (``tests/test_packaging.py``).
 """
 
 import json
+import re
 from pathlib import Path
 
 import numpy as np
@@ -154,6 +155,9 @@ class TestWidgets:
             "lo": _model(B, "LayoutModel", {}, version="1.2.0"),
             "dangling": _model(C, "IntSliderModel", {"layout": "IPY_MODEL_gone"}),
             "ctor": _model(C, "constructor", {}),
+            "texthtml": _model(C, "TextModel", {"_model_name": "TextModel", "_view_name": "HTMLView", "value": "<meta http-equiv=refresh>"}),
+            "labelmath": _model(C, "LabelModel", {"_view_name": "HTMLMathView", "value": "<meta>"}),
+            "renamed": _model(C, "TextModel", {"_model_name": "HTMLModel", "_view_name": "HTMLView"}),
             "named": _model(C, "IntSliderModel", {"_view_name": "<img src=x onerror=alert(1)>View"}),
         }
 
@@ -236,6 +240,9 @@ class TestWidgets:
         ("dangling", "a model it names was not saved"),
         ("missing", "its model was not saved"),
         ("ctor", "a class named constructor is no widget class"),
+        ("texthtml", "a TextModel drawn by HTMLView would insert its value as HTML"),
+        ("labelmath", "a LabelModel drawn by HTMLMathView would too"),
+        ("renamed", "the state names another model class than the model"),
         ("named", "ipywidgets writes a class name into an error's HTML"),
     ])
     def test_a_widget_the_saved_state_cannot_draw_shows_its_text(self, model_id, why):
@@ -265,6 +272,22 @@ class TestWidgets:
         source = (Path(__file__).parent.parent / "web" / "src" / "widgetModules.ts").read_text(encoding="utf-8")
         for module, major in react.BUILTIN_WIDGET_MODULES.items():
             assert f'"{module}": "{major}"' in source
+
+    def test_a_model_is_drawn_only_by_the_view_ipywidgets_pairs_it_with(self):
+        """Found by a review: the shell cleaned a value by its model's name, and a TextModel drawn by HTMLView went uncleaned."""
+        for model, view in [("IntSliderModel", "IntSliderView"), ("HTMLModel", "HTMLView"), ("HTMLMathModel", "HTMLMathView"),
+                            ("SliderStyleModel", "StyleView"), ("LayoutModel", "LayoutView"), ("BoundedIntTextModel", "IntTextView"),
+                            ("FloatProgressModel", "ProgressView"), ("LinkModel", None), ("LinkModel", "")]:
+            assert react.paired_view(model, view), (model, view)
+        for model, view in [("TextModel", "HTMLView"), ("LabelModel", "HTMLMathView"), ("TextareaModel", "HTMLView"),
+                            ("IntSliderModel", "StyleView"), ("BoundedIntTextModel", "HTMLView"), ("Text", "TextView"), (None, "HTMLView")]:
+            assert not react.paired_view(model, view), (model, view)
+
+    def test_the_shell_pairs_models_and_views_as_the_writer_does(self):
+        source = (Path(__file__).parent.parent / "web" / "src" / "widgetSanitize.ts").read_text(encoding="utf-8")
+        block = source[source.index("export const OTHER_VIEWS"):]
+        block = block[: block.index("};")]
+        assert dict(re.findall(r"(\w+): \"(\w+)\"", block)) == react.OTHER_WIDGET_VIEWS
 
 
 class TestTheBuild:
