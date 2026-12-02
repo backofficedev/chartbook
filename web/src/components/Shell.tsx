@@ -23,6 +23,8 @@ function NavItem({ to, icon: Icon, label, count, exact }: { to: string; icon: an
 }
 
 function Logo() {
+  // The manifest's logo, as a picture: an SVG in <img> runs no script
+  if (site.brand?.logo) return <img src={site.brand.logo} alt="" className="size-[22px] shrink-0 object-contain" />;
   return (
     <svg viewBox="0 0 24 24" className="size-[22px]" aria-hidden>
       <rect x="1" y="1" width="22" height="22" rx="6" fill="var(--ink)" />

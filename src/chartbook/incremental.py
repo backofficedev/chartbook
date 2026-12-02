@@ -962,11 +962,24 @@ def sync_tree(
     result = SyncResult()
 
     wanted = set()
+    names: dict = {}  # each destination folder's names as the disk spells them
+
+    def spelled_otherwise(file: Path) -> bool:
+        """Whether *file* is there under another spelling: on a disk that ignores case, a.png when A.png is asked for."""
+        if file.parent not in names:
+            names[file.parent] = set(os.listdir(file.parent))
+        return file.name not in names[file.parent]
+
     for src_file in _walk_files(source):
         relative = src_file.relative_to(source)
         wanted.add(relative)
         dst_file = destination / relative
         existed = dst_file.is_file()
+        if existed and spelled_otherwise(dst_file):
+            # Copied over, it would keep the old spelling, and be removed below as a file the source does not have
+            dst_file.unlink()
+            names.pop(dst_file.parent, None)
+            existed = False
         if existed and same(src_file, dst_file):
             result.unchanged += 1
             continue

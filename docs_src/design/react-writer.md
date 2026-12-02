@@ -112,15 +112,25 @@ the widget code, `vendor/widgets.js`, 1.2 MB uncompressed and 0.33 MB in the whe
 
 ## Not done yet
 
-- **An incremental build**, and `catalog build --watch`: refused, as for MkDocs; a site is built whole.
-  It is fast (under a second for the example pipeline).
 - **HTML per page**, for a reader without JavaScript or a search engine. A page's HTML is the shell's.
-- **Theming**: the logo, favicon and an accent colour from the manifest.
 - **Widgets of other packages** (bqplot, ipyleaflet) and of ipywidgets 7: shown as their text (see
   "ipywidgets" below for why).
 
 ## Added in 0.6.1
 
+- **An incremental build**, the default for `chartbook catalog build` as for Sphinx, and
+  `docs build --incremental`; `--watch` with both. The build keeps its tree in `_docs/` and does again
+  only what changed. A snapshot's site copied into `versions/` before is left as it is while it is the
+  same site led back the same way (`versions/<pipeline>/<version>/.cb-copied`). A chart, a dataframe or
+  a notebook whose file has the same size and time of change is not read again: the writer keeps what it
+  read in `_docs/react-memory.json`. A file the site holds already is not written again
+  (`_put_text`, `_copy`). What the build no longer lays out is removed from the tree (`_sweep`: an
+  asset gone, an older shell's scripts, a page Sphinx made there before), and the tree is brought to
+  the output by copying what differs and removing what is gone (`_sync_site`, as Sphinx's incremental
+  build does). A tree of another ChartBook, another shell or another site tool is emptied first
+  (`_docs/react-build.json`); `--clean` empties it too. Measured on a catalog of 7 pipelines and 5,667
+  files (575 MB, most of it snapshots' sites) in Google Drive stores: a build with nothing changed
+  writes 1 file and takes 11 s, which is mostly reading the stores, against 16 s for a whole build.
 - **Search of the text.** The search (`web/src/search.ts`) reads, after names, tags, descriptions and
   IDs, the words of every write-up and README, of a pipeline's own site pages, and of a notebook's
   markdown cells (the writer's `search_text`, its first 20,000 characters, without pasted pictures). A
@@ -141,6 +151,17 @@ the widget code, `vendor/widgets.js`, 1.2 MB uncompressed and 0.33 MB in the whe
   folder, a hidden one (`.env`), a Markdown file that is no site page, one over `size_threshold`, and,
   in a site laid out from a store or from a pipeline not trusted, anything but a picture. A link to an
   anchor on the page (`#method`) is scrolled to.
+- **Theming from the manifest.** `[project] logo` and `favicon`, the fields the Sphinx site uses, are
+  copied to `_static/brand/logo.<ending>` and `favicon.<ending>` and named in `site.js` (`brand`). The
+  sidebar shows the logo with `<img>`, so an SVG runs no script; the shell adds the favicon as
+  `<link rel="icon">` when it starts. A new field, `[project] accent_color`, is a CSS hex colour (`#rgb`
+  or `#rrggbb`); any other value stops the manifest loading. The shell sets it as `--brand` and mixes
+  `--accent`, `--accent-ink` and `--accent-soft` from it (`color-mix`), darker for text in light mode
+  and lighter in dark mode. Only the manifest the site is built from sets these (`ReactWriter.manifest`):
+  a pipeline's own, or a catalog's own, never a pipeline's inside a catalog and never a record from a
+  store. Only pictures (png, jpg, jpeg, gif, svg, webp, ico) are copied. A logo that is not set, or is
+  ChartBook's own, leaves the drawn icon. In a site laid out from a store (`untrusted_source()`), no
+  file outside the project's folder is read, and no SVG.
 - **ipywidgets**, from a notebook's saved widget state, as nbconvert's HTML export and Jupyter Book draw
   them. See the next section.
 

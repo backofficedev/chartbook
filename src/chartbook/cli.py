@@ -1170,10 +1170,9 @@ def _run_docs_build(manifest_dir, incremental, watch, watch_interval, **build_kw
     except (ValueError, OSError, TypeError, KeyError, StoreError) as e:
         report(e)
         raise SystemExit(1)
-    if writer != "sphinx":
-        tool = {"mkdocs": "MkDocs", "react": "the React shell"}.get(writer, writer)
+    if writer == "mkdocs":
         report(
-            f"--watch rebuilds with Sphinx; this site is built with {tool} ([project] writer = \"{writer}\"), "
+            f"--watch rebuilds with Sphinx or the React shell; this site is built with MkDocs ([project] writer = \"{writer}\"), "
             "whole, each time. Run `chartbook docs build` without --watch."
         )
         raise SystemExit(1)
@@ -1184,7 +1183,8 @@ def _run_docs_build(manifest_dir, incremental, watch, watch_interval, **build_kw
         except (ValueError, OSError, StoreError) as e:
             report(e)
             raise SystemExit(1)
-        click.echo(summary.describe())
+        if summary is not None:  # a React build says what it wrote itself
+            click.echo(summary.describe())
 
     def snapshot():
         manifest = load_manifest(base_dir=manifest_dir)
@@ -2598,7 +2598,7 @@ def catalog_generate(ctx, force_write, strict, clean, watch, watch_interval, run
                 click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
                 raise SystemExit(1)
 
-    # A site built with MkDocs is built whole: the kept build directory is Sphinx's
+    # A site built with MkDocs is built whole: the kept build directory is Sphinx's or the React shell's
     from chartbook.manifest import load_manifest
 
     from chartbook.store import StoreError
@@ -2608,12 +2608,11 @@ def catalog_generate(ctx, force_write, strict, clean, watch, watch_interval, run
     except (ValueError, OSError, TypeError, KeyError, StoreError) as e:
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
         raise SystemExit(1)
-    incremental = writer == "sphinx"
+    incremental = writer in ("sphinx", "react")
     if not incremental and watch:
-        tool = {"mkdocs": "MkDocs", "react": "the React shell"}.get(writer, writer)
         click.echo(
             click.style("Error: ", fg="red", bold=True)
-            + f"--watch rebuilds with Sphinx; this catalog is built with {tool} ([project] writer = \"{writer}\"), "
+            + f"--watch rebuilds with Sphinx or the React shell; this catalog is built with MkDocs ([project] writer = \"{writer}\"), "
             "whole, each time. Run it without --watch.",
             err=True,
         )

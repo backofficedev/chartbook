@@ -98,6 +98,27 @@
   --shadow-lg: 0 24px 48px -12px rgb(0 0 0 / 0.6), 0 0 0 1px rgb(255 255 255 / 0.04);
 }
 
+/* ---- the manifest's accent colour ([project] accent_color) --------------
+   main.tsx sets --brand and data-accent. The shades are mixed from it: text
+   darker in light mode and lighter in dark mode, so that it reads on either. */
+:root[data-accent] {
+  --accent: var(--brand);
+  --accent-ink: color-mix(in oklab, var(--brand) 60%, black);
+  --accent-soft: color-mix(in oklab, var(--brand) 10%, white);
+}
+@media (prefers-color-scheme: dark) {
+  :root[data-accent]:not([data-theme="light"]) {
+    --accent: color-mix(in oklab, var(--brand) 75%, white);
+    --accent-ink: color-mix(in oklab, var(--brand) 50%, white);
+    --accent-soft: color-mix(in oklab, var(--brand) 15%, transparent);
+  }
+}
+:root[data-accent][data-theme="dark"] {
+  --accent: color-mix(in oklab, var(--brand) 75%, white);
+  --accent-ink: color-mix(in oklab, var(--brand) 50%, white);
+  --accent-soft: color-mix(in oklab, var(--brand) 15%, transparent);
+}
+
 @theme inline {
   --color-bg: var(--bg);
   --color-surface: var(--surface);
