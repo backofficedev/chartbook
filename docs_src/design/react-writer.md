@@ -84,8 +84,9 @@ A catalog shows what anyone who can write to a store wrote. The rules the Sphinx
   as a directive.
 - A link is kept only when it is a plain web link (`identity.web_link`).
 - In the browser, raw HTML in MyST and a notebook's HTML output pass through DOMPurify; an output that
-  runs scripts (Altair, Bokeh, widgets) is drawn in a sandboxed frame (`allow-scripts`, no same origin),
-  and on a site laid out from a store (`untrusted_source()`) every HTML output is.
+  runs scripts (Altair, Bokeh) is drawn in a sandboxed frame (`allow-scripts`, no same origin),
+  and on a site laid out from a store (`untrusted_source()`) every HTML output is. An ipywidget is
+  always drawn in a sandboxed frame of its own, which fetches nothing (see "ipywidgets" below).
 - A chart's page shows the chart's own file, as the pipeline made it, in a sandboxed frame
   (`allow-scripts`, no same origin), as the Sphinx catalog shows it; a chart from the store is never
   opened as a page of the site. A chart's card shows the same file, shrunk, in the same frame (loaded
@@ -105,7 +106,8 @@ needs no Node. Where npm is not installed (`pip install git+https://…` on a ma
 the package is built without the shell, with a warning: ChartBook works, and a site with
 `writer = "react"` says the shell is missing; a step of npm that fails stops the build. An editable install skips the hook, as it skips the template: a development checkout
 builds the shell once with `cd web && npm ci && npm run build`, and `chartbook docs build` says so
-when it is missing. The wheel grows by about 3.5 MB (Plotly's bundle is 4.8 MB of it, uncompressed).
+when it is missing. The wheel grows by about 3.6 MB (Plotly's bundle is 4.8 MB of it, uncompressed;
+the widget code, `vendor/widgets.js`, 1.2 MB uncompressed and 0.33 MB in the wheel).
 
 ## Not done yet
 
@@ -113,7 +115,8 @@ when it is missing. The wheel grows by about 3.5 MB (Plotly's bundle is 4.8 MB o
   It is fast (under a second for the example pipeline).
 - **HTML per page**, for a reader without JavaScript or a search engine. A page's HTML is the shell's.
 - **Theming**: the logo, favicon and an accent colour from the manifest.
-- **ipywidgets** from a notebook's saved widget state (`@jupyter-widgets/html-manager`).
+- **Widgets of other packages** (bqplot, ipyleaflet) and of ipywidgets 7: shown as their text (see
+  "ipywidgets" below for why).
 
 ## Added in 0.6.1
 
@@ -137,3 +140,62 @@ when it is missing. The wheel grows by about 3.5 MB (Plotly's bundle is 4.8 MB o
   folder, a hidden one (`.env`), a Markdown file that is no site page, one over `size_threshold`, and,
   in a site laid out from a store or from a pipeline not trusted, anything but a picture. A link to an
   anchor on the page (`#method`) is scrolled to.
+- **ipywidgets**, from a notebook's saved widget state, as nbconvert's HTML export and Jupyter Book draw
+  them. See the next section.
+
+## ipywidgets
+
+A notebook saved with its widget state ("Save Widget State" in Jupyter writes it into the notebook's
+metadata, under `widgets` / `application/vnd.jupyter.widget-state+json`) shows its widgets. No kernel
+runs, so a widget does what the browser alone can do: a slider moves, a `jslink` moves the widget it
+links, a dropdown opens, an Output widget shows the outputs it saved. A plot drawn by a Python
+callback (`interact`, an `observe` handler) does not change when a slider moves.
+
+**What the writer passes on** (`notebook_cells`). An output whose data holds a widget view
+(`application/vnd.jupyter.widget-view+json`) becomes `{"t": "widget", "id", "state", "v"}`: the
+model it shows, the saved state of its *group*, and its `text/plain`. A group is the models linked to
+it either way (`widget_groups`): its layout and style, the children of a box, a `jslink` that names
+it and the widget at the link's other end, the widgets an Output widget's saved outputs show. Models
+the output has no link to are left out. The output keeps its text, as before, when its model was not
+saved, or when a model of its group is not of a module the page draws (below), or names a model
+that was not saved.
+
+**What the page draws.** ipywidgets 8's own modules: `@jupyter-widgets/base` and `controls` (models of
+version 2) and `output` (version 1), with `@jupyter-widgets/base-manager` and the Output widget of
+`@jupyter-widgets/html-manager` (`web/src/widgets.ts`). Not `HTMLManager` itself: it carries
+ipywidgets 7's controls too, whose styles clash with 8's, and it can be given a loader that fetches
+any other module from a CDN (unpkg, jsdelivr). The page's manager has no loader at all. It refuses a
+model of any other module, and the writer, the shell (`web/src/widgetModules.ts`) and a test hold the
+same list. So a widget of another package (bqplot, ipyleaflet) or from ipywidgets 7 shows as its text.
+
+**Where it is drawn: always in a sandboxed frame, one per widget output.** A widget's state is the
+notebook author's, and in a catalog the notebook is someone else's. It can hold HTML (an `HTML`,
+`HTMLMath` or `Label` widget, an Output widget's saved HTML), and ipywidgets inserts that HTML as it
+is, without DOMPurify. The other choices were to draw widgets in the site's page when the site is
+trusted, as `site.untrusted` decides for HTML outputs, or to sanitize every HTML value first. The
+first would put the widget code (1.2 MB, written by others) and the author's HTML in the site's page
+on most sites; the second means reaching into each widget's rendering. A frame is simpler, the same
+on every site, and the rule this page already keeps: an output that runs scripts is drawn in a
+sandboxed frame. The frame (`web/src/widgetFrame.ts`):
+
+- is sandboxed with `allow-scripts` (and `allow-popups`, as for HTML outputs), without
+  `allow-same-origin`: its code cannot reach the site's page, its data or the viewer's storage;
+- has a content security policy of its own: `default-src 'none'`, scripts only with the frame's nonce
+  (a new random one per frame), styles inline, pictures and fonts only as `data:`. Nothing is fetched
+  from the web or from disk, and a `<script>` or an `onerror=` in a widget's HTML does not run (seen in
+  Chrome: the policy blocks both);
+- holds the group's state as a JSON data block whose `<` are escaped, and the output's text, which it
+  shows until the widget is drawn, or when it cannot be.
+
+A frame without an origin may not load a script from disk (`file://`, where a site opens), so the
+widget code cannot be named by its address. `vendor/widgets.js` holds the code and its styles as two
+strings (`window.CBWidgets = {code, css}`, written by `vite.widgets.config.ts`). The page loads it the
+first time it draws a widget, so a page without one never loads it; loading it runs none of the
+widget code in the page. When a frame has loaded, the page posts it the two strings, and the frame
+runs the code once, only if it came from its parent, as a script with its nonce.
+
+What this costs: each widget output is its own frame with its own copy of the manager, so a `jslink`
+between widgets shown by two different outputs does not carry across them (within one output, as in
+`widgets.VBox([a, b])`, it does). The frame takes the site's colours and light or dark scheme when it is
+drawn. The test notebook is `web/fixtures/widgets.ipynb` (written by `make_widgets.py`, no kernel
+needed).

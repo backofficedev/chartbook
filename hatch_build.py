@@ -116,7 +116,7 @@ SHELL_SOURCE = "web"
 #: so that the package's own files never hold a second copy (whether an unpacked sdist's .gitignore is read varies)
 SHELL_IN_SDIST = "shell"
 #: What a built shell must hold (chartbook.writers.react.SHELL_FILES)
-SHELL_FILES = ("index.html", "vendor/myst.js", "vendor/plotly.min.js")
+SHELL_FILES = ("index.html", "vendor/myst.js", "vendor/plotly.min.js", "vendor/widgets.js")
 
 
 class NpmMissing(RuntimeError):

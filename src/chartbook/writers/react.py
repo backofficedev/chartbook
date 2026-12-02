@@ -42,7 +42,7 @@ SHELL_DIR = "web"
 #: The data file the shell's index.html reads first.
 DATA_FILE = "site.js"
 #: What the shell's index.html must hold for this writer to lay a site out with it.
-SHELL_FILES = ("index.html", "vendor/myst.js", "vendor/plotly.min.js")
+SHELL_FILES = ("index.html", "vendor/myst.js", "vendor/plotly.min.js", "vendor/widgets.js")
 #: A chart's figure or a notebook's cells over this many bytes of JSON is left out, with a note on its page.
 MAX_DATA_BYTES = 40 * 1024 * 1024
 #: How many of a dataframe's newest rows its page previews, and of how many columns.
@@ -370,6 +370,91 @@ def _output(output: dict) -> Optional[dict]:
     return None
 
 
+#: An output that is a widget, and the notebook's saved widget state ("Save Widget State" in Jupyter).
+WIDGET_VIEW = "application/vnd.jupyter.widget-view+json"
+WIDGET_STATE = "application/vnd.jupyter.widget-state+json"
+#: The widget modules a page draws, with the major version of their models: ipywidgets 8's own. Any
+#: other module's code would be fetched from the web, which a page never does, and ipywidgets 7's
+#: controls are not carried (the shell's widgetModules.ts holds the same list).
+BUILTIN_WIDGET_MODULES = {"@jupyter-widgets/base": "2", "@jupyter-widgets/controls": "2", "@jupyter-widgets/output": "1"}
+
+
+def drawable_widget(model: dict) -> bool:
+    """Whether a saved model is of a module the page draws."""
+    module, version = model.get("model_module"), model.get("model_module_version")
+    if not isinstance(module, str) or module not in BUILTIN_WIDGET_MODULES or not isinstance(version, str):
+        return False
+    return version.lstrip("^~=v ").split(".")[0] == BUILTIN_WIDGET_MODULES[module]
+
+
+def saved_widgets(notebook: dict) -> dict:
+    """The notebook's saved widget models, by model ID; empty when it saved none."""
+    widgets = (notebook.get("metadata") or {}).get("widgets")
+    state = (widgets or {}).get(WIDGET_STATE) if isinstance(widgets, dict) else None
+    models = (state or {}).get("state") if isinstance(state, dict) else None
+    if not isinstance(models, dict):
+        return {}
+    return {key: model for key, model in models.items() if isinstance(key, str) and isinstance(model, dict)}
+
+
+def _widget_links(value, found: set) -> None:
+    """The model IDs a model's state names: ``IPY_MODEL_<id>`` references, and widget views in saved outputs."""
+    if isinstance(value, str):
+        if value.startswith("IPY_MODEL_"):
+            found.add(value[len("IPY_MODEL_"):])
+    elif isinstance(value, dict):
+        view = value.get(WIDGET_VIEW)
+        if isinstance(view, dict) and isinstance(view.get("model_id"), str):
+            found.add(view["model_id"])
+        for item in value.values():
+            _widget_links(item, found)
+    elif isinstance(value, list):
+        for item in value:
+            _widget_links(item, found)
+
+
+def widget_groups(models: dict) -> dict:
+    """Each model's group: the models linked to it either way (a slider and its layout, two sliders and their jslink).
+
+    A widget output is drawn with its model's group, or not at all: the group
+    is None when one of its models is not of a module the page draws, or names
+    a model the notebook did not save.
+    """
+    neighbours = {key: set() for key in models}
+    whole = {}
+    for key, model in models.items():
+        found: set = set()
+        _widget_links(model.get("state"), found)
+        whole[key] = drawable_widget(model) and found.issubset(models)
+        for other in found.intersection(models):
+            neighbours[key].add(other)
+            neighbours[other].add(key)
+    groups: dict = {}
+    for start in models:
+        if start in groups:
+            continue
+        group, todo = {start}, [start]
+        while todo:
+            for other in neighbours[todo.pop()] - group:
+                group.add(other)
+                todo.append(other)
+        shared = frozenset(group) if all(whole[key] for key in group) else None
+        for key in group:
+            groups[key] = shared
+    return groups
+
+
+def _widget(output: dict, models: dict, groups: dict) -> Optional[dict]:
+    """A widget output as its page draws it, from the saved state; None when the state cannot draw it."""
+    view = (output.get("data") or {}).get(WIDGET_VIEW)
+    model_id = view.get("model_id") if isinstance(view, dict) else None
+    group = groups.get(model_id) if isinstance(model_id, str) else None
+    if not group:
+        return None
+    text = _text((output.get("data") or {}).get("text/plain", ""))
+    return {"t": "widget", "id": model_id, "state": {key: models[key] for key in sorted(group)}, "v": text}
+
+
 def _with_attachments(source: str, attachments: Optional[dict]) -> str:
     """A markdown cell's ``attachment:name`` images, as data URLs."""
     for name, bundle in (attachments or {}).items():
@@ -381,7 +466,17 @@ def _with_attachments(source: str, attachments: Optional[dict]) -> str:
 
 
 def notebook_cells(notebook: dict) -> list:
-    """A notebook's cells as its page draws them, with the tags myst-nb honours applied or passed on."""
+    """A notebook's cells as its page draws them, with the tags myst-nb honours applied or passed on.
+
+    A widget output is drawn from the notebook's saved widget state, with the
+    models it is linked with; one the state cannot draw shows its text.
+    """
+    models = saved_widgets(notebook)
+    groups = widget_groups(models) if models else {}
+
+    def shown_output(output: dict) -> Optional[dict]:
+        return (models and _widget(output, models, groups)) or _output(output)
+
     cells = []
     for cell in notebook.get("cells", []):
         tags = set((cell.get("metadata") or {}).get("tags") or [])
@@ -393,7 +488,7 @@ def notebook_cells(notebook: dict) -> list:
             continue
         if cell.get("cell_type") != "code":
             continue
-        outputs = [] if "remove-output" in tags else [o for o in map(_output, cell.get("outputs", [])) if o]
+        outputs = [] if "remove-output" in tags else [o for o in map(shown_output, cell.get("outputs", [])) if o]
         if "remove-stderr" in tags:
             outputs = [o for o in outputs if not (o["t"] == "stream" and o["name"] == "stderr")]
         shown = {"t": "code", "src": "" if "remove-input" in tags else source, "n": cell.get("execution_count"), "out": outputs}

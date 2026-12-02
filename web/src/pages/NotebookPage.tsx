@@ -2,6 +2,9 @@ import { ChevronRight, Shield } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { loadData, site } from "../data";
 import { sanitizeHtml } from "../safe";
+import { newNonce, widgetFrameDoc } from "../widgetFrame";
+import { loadWidgets } from "../widgetsLoader";
+import { token, useTheme } from "../theme";
 import type { MystNode } from "../myst";
 import { useMyst } from "../mystLoader";
 import { Markdown, MystTree } from "../components/Myst";
@@ -15,7 +18,8 @@ type Out =
   | { t: "plotly"; v: any }
   | { t: "html"; v: string; script?: boolean }
   | { t: "image"; mime: string; v: string }
-  | { t: "md" | "latex" | "text"; v: string };
+  | { t: "md" | "latex" | "text"; v: string }
+  | { t: "widget"; id: string; state: Record<string, unknown>; v: string };
 type Cell = { t: "md"; src: string } | { t: "code"; src: string; n: number | null; out: Out[]; hide?: string[] };
 
 // ---- ANSI colour, as Jupyter writes tracebacks and coloured logs ----------------
@@ -57,12 +61,8 @@ export function Ansi({ text }: { text: string }) {
 
 let frames = 0;
 
-/**
- * Output that runs scripts (Altair, Bokeh, folium, widgets) is drawn in a
- * sandboxed frame: its scripts run, but they cannot reach this page, its data,
- * or the viewer's storage. The frame reports its height so it fits its content.
- */
-function ScriptedHtml({ html }: { html: string }) {
+/** A frame's name, and its height as the frame reports it, so that it fits its content. */
+function useFrame() {
   const ref = useRef<HTMLIFrameElement>(null);
   const [h, setH] = useState(160);
   const id = useMemo(() => `cb-frame-${++frames}`, []);
@@ -73,6 +73,56 @@ function ScriptedHtml({ html }: { html: string }) {
     window.addEventListener("message", onMsg);
     return () => window.removeEventListener("message", onMsg);
   }, [id]);
+  return { ref, id, h };
+}
+
+/**
+ * An ipywidget, drawn from the notebook's saved widget state. Always in a
+ * sandboxed frame of its own, whatever the site (see widgetFrame.ts): the
+ * widget code runs there, never in this page, and is loaded only by a page
+ * that has a widget.
+ */
+function WidgetOutput({ o }: { o: Extract<Out, { t: "widget" }> }) {
+  const { ref, id, h } = useFrame();
+  const theme = useTheme();
+  // the frame has loaded: hand it the widget code (loaded once, the first time a page has a widget)
+  const onLoad = () => {
+    const frame = ref.current?.contentWindow;
+    if (frame) loadWidgets().then((code) => frame.postMessage({ cbWidgets: code }, "*"), () => undefined); // or the output keeps its text
+  };
+  const doc = useMemo(
+    () =>
+      widgetFrameDoc({
+        id,
+        model: o.id,
+        state: o.state,
+        text: o.v,
+        nonce: newNonce(),
+        scheme: theme,
+        colors: {
+          ink: token("ink"), ink2: token("ink-2"), ink3: token("ink-3"), surface: token("surface"),
+          surface2: token("surface-2"), line: token("line-strong"), accent: token("accent"),
+        },
+      }),
+    [o, id, theme],
+  );
+  return (
+    <div>
+      <iframe ref={ref} title="Widget" sandbox="allow-scripts allow-popups" srcDoc={doc} onLoad={onLoad} className="w-full rounded-lg border border-line bg-surface" style={{ height: h }} />
+      <div className="mt-1 flex items-center gap-1 text-[11.5px] text-ink-3">
+        <Shield className="size-3" /> Widget, as the notebook saved it, in a frame of its own
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Output that runs scripts (Altair, Bokeh, folium) is drawn in a
+ * sandboxed frame: its scripts run, but they cannot reach this page, its data,
+ * or the viewer's storage. The frame reports its height so it fits its content.
+ */
+function ScriptedHtml({ html }: { html: string }) {
+  const { ref, id, h } = useFrame();
   const ink = getComputedStyle(document.documentElement).getPropertyValue("--ink-2");
   const doc = `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:transparent;color:${ink};font:13px/1.5 "Inter Variable",system-ui,sans-serif}</style></head><body><div id="cb-root" style="display:flow-root">${html}</div><script>(function(){var r=document.getElementById("cb-root");var p=function(){parent.postMessage({cbFrame:${JSON.stringify(id)},h:Math.ceil(r.getBoundingClientRect().height)+2},"*")};addEventListener("load",p);new ResizeObserver(p).observe(r);p()})()</script></body></html>`;
   return (
@@ -122,6 +172,8 @@ function Output({ o }: { o: Out }) {
           <Plot figure={o.v} height={380} compact />
         </Card>
       );
+    case "widget":
+      return <WidgetOutput o={o} />;
     case "html":
       // someone else's site (laid out from a store) inserts no HTML at all: every piece is drawn in a sandbox
       return o.script || site.untrusted ? (

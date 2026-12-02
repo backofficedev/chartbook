@@ -33,7 +33,9 @@ CB_DATA=../examples/yield_curve/docs npm run dev
 
 `fixtures/kitchen_sink.ipynb` uses every feature a notebook page must show (math, MyST directives, cell
 tags, each kind of output). `python fixtures/make_kitchen_sink.py` writes and executes it again. Put it in
-a pipeline's `[notebooks]` to compare its page with the Sphinx one.
+a pipeline's `[notebooks]` to compare its page with the Sphinx one. `fixtures/widgets.ipynb` holds saved
+ipywidgets state, written by hand by `python fixtures/make_widgets.py` (no kernel needed): linked sliders,
+HTML that tries to run a script, a widget of another package, and one whose state was not saved.
 
 ## Layout
 
@@ -45,5 +47,6 @@ a pipeline's `[notebooks]` to compare its page with the Sphinx one.
 | `src/components/Myst.tsx` | The MyST tree, drawn |
 | `src/components/Plot.tsx` | A pipeline's Plotly figure in the site's type and hues |
 | `src/safe.ts` | What raw HTML and links may be (DOMPurify) |
+| `src/widgets.ts`, `src/widgetFrame.ts` | ipywidgets from a notebook's saved state, built as `vendor/widgets.js`, run only in a widget output's sandboxed frame |
 | `src/pages/` | One file per kind of page |
-| `vite.config.ts`, `vite.myst.config.ts` | Two classic scripts, not modules: a browser refuses a module from `file://` |
+| `vite.config.ts`, `vite.myst.config.ts`, `vite.widgets.config.ts` | Three classic scripts, not modules: a browser refuses a module from `file://` |

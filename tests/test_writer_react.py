@@ -122,6 +122,98 @@ class TestNotebooks:
         assert out[5]["v"] == "\x1b[31mE\x1b[0m\nline"  # the colours are the page's to draw
 
 
+def _model(module, name, state, version="2.0.0"):
+    return {"model_module": module, "model_module_version": version, "model_name": name, "state": state}
+
+
+def _view(model_id, text):
+    return {"output_type": "display_data", "metadata": {},
+            "data": {"application/vnd.jupyter.widget-view+json": {"model_id": model_id, "version_major": 2}, "text/plain": text}}
+
+
+class TestWidgets:
+    """A notebook saved with its widget state ("Save Widget State" in Jupyter) shows its widgets."""
+
+    C, B, O = "@jupyter-widgets/controls", "@jupyter-widgets/base", "@jupyter-widgets/output"
+
+    def _models(self):
+        C, B, O = self.C, self.B, self.O
+        return {
+            "a": _model(C, "IntSliderModel", {"value": 3, "layout": "IPY_MODEL_la", "style": "IPY_MODEL_sa"}),
+            "la": _model(B, "LayoutModel", {}),
+            "sa": _model(C, "SliderStyleModel", {}),
+            "b": _model(C, "IntSliderModel", {"value": 3, "layout": "IPY_MODEL_lb"}),
+            "lb": _model(B, "LayoutModel", {}),
+            "link": _model(C, "LinkModel", {"source": ["IPY_MODEL_a", "value"], "target": ["IPY_MODEL_b", "value"]}),
+            "html": _model(C, "HTMLModel", {"value": "<b>hi</b>"}),
+            "out": _model(O, "OutputModel", {"outputs": [_view("inner", "Button()")]}, version="1.0.0"),
+            "inner": _model(C, "ButtonModel", {"description": "go"}),
+            "plot": _model("bqplot", "FigureModel", {"layout": "IPY_MODEL_lp"}, version="^0.6.0"),
+            "lp": _model(B, "LayoutModel", {}),
+            "old": _model(C, "IntSliderModel", {"layout": "IPY_MODEL_lo"}, version="1.5.0"),
+            "lo": _model(B, "LayoutModel", {}, version="1.2.0"),
+            "dangling": _model(C, "IntSliderModel", {"layout": "IPY_MODEL_gone"}),
+        }
+
+    def _notebook(self, outputs, models=None, saved=True):
+        notebook = {"cells": [{"cell_type": "code", "source": "w", "metadata": {}, "execution_count": 1, "outputs": outputs}]}
+        if saved:
+            state = {"version_major": 2, "version_minor": 0, "state": self._models() if models is None else models}
+            notebook["metadata"] = {"widgets": {"application/vnd.jupyter.widget-state+json": state}}
+        return notebook
+
+    def _out(self, *outputs, **kw):
+        return notebook_cells(self._notebook(list(outputs), **kw))[0]["out"]
+
+    def test_a_widget_is_drawn_with_the_models_it_is_linked_with(self):
+        (out,) = self._out(_view("a", "IntSlider(value=3)"))
+        assert out["t"] == "widget" and out["id"] == "a" and out["v"] == "IntSlider(value=3)"
+        # its layout and style, and the jslink and the other slider it moves, but nothing else the notebook saved
+        assert sorted(out["state"]) == ["a", "b", "la", "lb", "link", "sa"]
+        assert out["state"]["link"]["model_name"] == "LinkModel"
+
+    def test_an_output_widget_takes_the_widgets_its_saved_outputs_show(self):
+        (out,) = self._out(_view("out", "Output()"))
+        assert sorted(out["state"]) == ["inner", "out"]
+
+    def test_html_in_a_widget_is_passed_on_as_saved_for_the_frame_to_draw(self):
+        (out,) = self._out(_view("html", "HTML(value='<b>hi</b>')"))
+        assert out["state"]["html"]["state"]["value"] == "<b>hi</b>"
+
+    @pytest.mark.parametrize("model_id, why", [
+        ("plot", "a widget of another package: its code would be fetched from the web"),
+        ("old", "ipywidgets 7's controls are not carried"),
+        ("dangling", "a model it names was not saved"),
+        ("missing", "its model was not saved"),
+    ])
+    def test_a_widget_the_saved_state_cannot_draw_shows_its_text(self, model_id, why):
+        assert self._out(_view(model_id, "Widget(...)")) == [{"t": "text", "v": "Widget(...)"}], why
+
+    def test_a_notebook_saved_without_widget_state_shows_each_widget_as_text(self):
+        assert self._out(_view("a", "IntSlider(value=3)"), saved=False) == [{"t": "text", "v": "IntSlider(value=3)"}]
+
+    @pytest.mark.parametrize("widgets", [None, [], "x", {"application/vnd.jupyter.widget-state+json": {"state": [1]}},
+                                         {"application/vnd.jupyter.widget-state+json": {"state": {"a": 5}}}])
+    def test_saved_state_of_another_shape_is_no_state(self, widgets):
+        notebook = self._notebook([_view("a", "IntSlider()")], saved=False)
+        notebook["metadata"] = {"widgets": widgets}
+        assert notebook_cells(notebook)[0]["out"] == [{"t": "text", "v": "IntSlider()"}]
+
+    def test_the_page_data_holds_the_widget(self, tmp_path, shell):
+        path = tmp_path / "w.ipynb"
+        path.write_text(json.dumps(self._notebook([_view("a", "IntSlider(value=3)")])), encoding="utf-8", newline="\n")
+        writer = ReactWriter({"records": []}, theme="pipeline")
+        view = {"key": "p--notebook--w"}
+        writer._notebook({"location": {"resolved_path": str(path)}}, view, tmp_path / "html", {})
+        key, cells = _loaded(tmp_path / "html" / "data" / "notebooks" / "p--notebook--w.js")
+        assert key == "notebook:p--notebook--w" and cells[0]["out"][0]["t"] == "widget"
+
+    def test_the_shell_draws_the_same_modules_the_writer_passes_on(self):
+        source = (Path(__file__).parent.parent / "web" / "src" / "widgetModules.ts").read_text(encoding="utf-8")
+        for module, major in react.BUILTIN_WIDGET_MODULES.items():
+            assert f'"{module}": "{major}"' in source
+
+
 class TestTheBuild:
     def test_a_pipeline_site_is_the_shell_and_its_data(self, pipeline_project, shell, monkeypatch):
         project = pipeline_project.resolve()
