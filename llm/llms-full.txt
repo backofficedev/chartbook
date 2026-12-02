@@ -435,6 +435,7 @@ readme = "./README.md"             # Default
 copyright = "2026"                 # Default: current year
 logo = "./assets/logo.png"         # Default: bundled asset
 favicon = "./assets/icon.png"      # Default: bundled asset
+accent_color = "#1f6feb"           # The React site's accent, a CSS hex colour (#rgb or #rrggbb); default: the site's own
 os_compatibility = ["Windows", "Linux", "macOS"]
 requires_chartbook = ">=0.6.0"     # The ChartBook it needs, as a version specifier; one that does not meet it stops and says what to install
 build = """

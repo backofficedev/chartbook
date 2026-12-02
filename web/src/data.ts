@@ -57,6 +57,8 @@ export interface Site {
   recent?: Recent | null;
   /** In a catalog: each pipeline's and asset's fields the policy requires and it lacks. */
   diagnostics?: { required: Record<string, string[]>; rows: DiagnosticRow[] } | null;
+  /** From the manifest the site is built from ([project] logo, favicon, accent_color); never from a store. */
+  brand?: { logo?: string; favicon?: string; accent?: string } | null;
   records: Rec[];
 }
 

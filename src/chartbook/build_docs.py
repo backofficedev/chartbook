@@ -920,6 +920,7 @@ def _generate_docs_react(
             size_threshold=size_threshold,
             enable_data_download=bool(manifest["project"].get("enable_data_download", False)),
         )
+        writer.manifest = manifest  # its [project] sets the logo, favicon and accent colour
         if pipeline_theme == "catalog":
             writer.recent = _recent_work(manifest, built)
         writer.write(html_dir, site_name=manifest["project"].get("name", ""))
