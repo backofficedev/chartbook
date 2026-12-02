@@ -157,7 +157,7 @@ jobs:
         import glob, zipfile
         names = zipfile.ZipFile(glob.glob("_shell_check/*.whl")[0]).namelist()
         shell = [n for n in names if n.startswith("chartbook/web/")]
-        for needed in ("index.html", "vendor/myst.js", "vendor/plotly.min.js"):
+        for needed in ("index.html", "vendor/myst.js", "vendor/plotly.min.js", "vendor/widgets.js"):
             assert f"chartbook/web/{needed}" in shell, needed
         assert len(shell) == len(set(shell))
         print(len(shell), "files of the shell in the wheel")

@@ -303,7 +303,7 @@ def _sdist(folder, commit):
         (folder / "src" / "chartbook" / "built_from.txt").write_text(commit + "\n", encoding="utf-8", newline="\n")
     (folder / "template").mkdir()
     (folder / "template" / "cookiecutter.json").write_text("{}\n", encoding="utf-8", newline="\n")
-    for name in ("index.html", "vendor/myst.js", "vendor/plotly.min.js"):  # the React shell, built, as an sdist carries it
+    for name in ("index.html", "vendor/myst.js", "vendor/plotly.min.js", "vendor/widgets.js"):  # the React shell, built, as an sdist carries it
         (folder / "shell" / name).parent.mkdir(parents=True, exist_ok=True)
         (folder / "shell" / name).write_text("built\n", encoding="utf-8", newline="\n")
     return folder
@@ -461,7 +461,7 @@ def test_a_shell_built_without_a_file_it_needs_stops_the_build(hook, tmp_path, m
     root = tmp_path / "checkout"
     _checkout(root)
     monkeypatch.setattr(hook, "build_shell", lambda root, out: Path(out, "index.html").parent.mkdir(parents=True) or Path(out, "index.html").write_text("x", encoding="utf-8"))
-    with pytest.raises(RuntimeError, match="built without vendor/myst.js, vendor/plotly.min.js"):
+    with pytest.raises(RuntimeError, match="built without vendor/myst.js, vendor/plotly.min.js, vendor/widgets.js"):
         _run(hook, root, "wheel")
 
 
