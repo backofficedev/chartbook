@@ -188,7 +188,7 @@ def _write_sphinx_project(
 
     # Generate diagnostics CSV first so it's available during markdown build
     diagnostic_rows = generate_metadata_diagnostics(
-        manifest=manifest, docs_build_dir=sources_dir, skip_pipelines=skip_pipelines
+        manifest=manifest, docs_build_dir=sources_dir, skip_pipelines=skip_pipelines, built=built_index
     )
 
     # policy.mode = "strict" fails the build on any missing required
@@ -558,12 +558,12 @@ def generate_docs(
                 raise SystemExit(1)
 
     writer = manifest["project"].get("writer", "sphinx")
-    if writer != "sphinx" and incremental:
+    if writer == "mkdocs" and incremental:
         import click
 
         click.echo(
             click.style("Error: ", fg="red", bold=True)
-            + "--incremental and --watch build with Sphinx; a site with [project] writer = "
+            + "--incremental and --watch build with Sphinx or the React shell; a site with [project] writer = "
             f"\"{writer}\" is built whole. Run `chartbook docs build` without them.",
             err=True,
         )
@@ -578,6 +578,7 @@ def generate_docs(
             should_remove_existing=should_remove_existing,
             size_threshold=size_threshold,
             skip_pipelines=skip_pipelines,
+            incremental=incremental,
         )
     if writer == "mkdocs":
         return _generate_docs_mkdocs(
@@ -805,7 +806,7 @@ def _generate_docs_mkdocs(
         built = index.build_index(manifest, cache=cache, skip_pipelines=skip_pipelines, size_threshold=size_threshold)
         _refuse_unreadable(built)
         _retrieve_correct_docs_src_dir(temp_docs_src_dir, manifest, project_dir, pipeline_theme)
-        _check_policy(manifest, generate_metadata_diagnostics(manifest=manifest, docs_build_dir=pages_dir, skip_pipelines=skip_pipelines))
+        _check_policy(manifest, generate_metadata_diagnostics(manifest=manifest, docs_build_dir=pages_dir, skip_pipelines=skip_pipelines, built=built))
         rendered = _render_versions(manifest, built, (_docs_dir / "_build" / "html", output_dir))
         run_build_markdown(
             project_dir=project_dir,
@@ -869,6 +870,11 @@ def _generate_docs_mkdocs(
             print(f"Keeping temporary build directory: {_docs_dir.resolve()}")
 
 
+#: In a React build's kept tree: what the tree was built by, and what the writer read from files
+REACT_STATE_FILE = "react-build.json"
+REACT_MEMORY_FILE = "react-memory.json"
+
+
 def _generate_docs_react(
     manifest: dict,
     output_dir: Path,
@@ -878,6 +884,7 @@ def _generate_docs_react(
     should_remove_existing: bool,
     size_threshold: float,
     skip_pipelines: set[str],
+    incremental: bool = False,
 ) -> None:
     """Build a site for the React shell: the shell copied from the package, and the data the writer reads from the index.
 
@@ -885,9 +892,20 @@ def _generate_docs_react(
     the Sphinx build (:func:`_write_sphinx_project`). No site tool runs: the
     shell was built when ChartBook was released, and the pages are drawn in
     the reader's browser from ``site.js`` (``docs_src/design/react-writer.md``).
+
+    An *incremental* build keeps its tree in ``_docs_dir`` and does again only
+    what changed: a snapshot's site copied in before is left (versions'
+    ``.cb-copied``), a chart, a dataframe or a notebook whose file is as it
+    was is not read again (the writer's memory), a file the site holds
+    already is not written again, and the site is brought to the output
+    directory by copying what differs and removing what is gone. A tree of
+    another ChartBook, or of another site tool, is emptied first.
     """
+    import json
+
     import click
 
+    from chartbook import incremental as kept_tree
     from chartbook.incremental import KEPT_IN_A_TREE, mark_own, remove_own
     from chartbook.manifest import apply_code_change_times
     from chartbook.writers import react
@@ -896,17 +914,30 @@ def _generate_docs_react(
         click.echo(click.style("Error: ", fg="red", bold=True) + react.NOT_INSTALLED, err=True)
         raise SystemExit(1)
     pipeline_theme = manifest["project"]["type"]
+    html_dir = _docs_dir / "_build" / "html"
+    from chartbook.versions import fingerprint
+
+    built_by = {"writer": "react", "chartbook": fingerprint(), "theme": pipeline_theme, "shell": _shell_mark(react.shell_path())}
+    fresh = True
+    if incremental:
+        kept_tree.check_build_tree(_docs_dir)
+        try:
+            before = json.loads((_docs_dir / REACT_STATE_FILE).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            before = None
+        fresh = before != built_by
+        kept_tree.prepare_build_tree(_docs_dir, fresh=fresh)
     try:
         apply_code_change_times(manifest)  # into the manifest, for the index; the pages read the index
         mark_own(_docs_dir)
-        html_dir = _docs_dir / "_build" / "html"
-        # The build directory is ChartBook's own (marked above): a site kept from an earlier build goes
-        shutil.rmtree(html_dir, ignore_errors=True)
+        if not incremental:
+            # The build directory is ChartBook's own (marked above): a site kept from an earlier build goes
+            shutil.rmtree(html_dir, ignore_errors=True)
         html_dir.mkdir(parents=True, exist_ok=True)
         cache = hashing.HashCache(_docs_dir / hashing.CACHE_FILE)
         built = index.build_index(manifest, cache=cache, skip_pipelines=skip_pipelines, size_threshold=size_threshold)
         _refuse_unreadable(built)
-        _check_policy(manifest, generate_metadata_diagnostics(manifest=manifest, docs_build_dir=_docs_dir, skip_pipelines=skip_pipelines))
+        _check_policy(manifest, generate_metadata_diagnostics(manifest=manifest, docs_build_dir=_docs_dir, skip_pipelines=skip_pipelines, built=built))
         try:
             validate_conf_py_values(manifest, pipeline_theme)
         except ValidationError as e:
@@ -920,17 +951,83 @@ def _generate_docs_react(
             size_threshold=size_threshold,
             enable_data_download=bool(manifest["project"].get("enable_data_download", False)),
         )
+        if incremental:
+            writer.memory_file = _docs_dir / REACT_MEMORY_FILE
         writer.manifest = manifest  # its [project] sets the logo, favicon and accent colour
         if pipeline_theme == "catalog":
             writer.recent = _recent_work(manifest, built)
         writer.write(html_dir, site_name=manifest["project"].get("name", ""))
-        _install_site(html_dir, output_dir, should_remove_existing)
+        if incremental:
+            _sweep(html_dir, writer.produced)
+            (_docs_dir / REACT_STATE_FILE).write_text(json.dumps(built_by), encoding="utf-8", newline="\n")
+            _sync_site(html_dir, output_dir, by_content=fresh)
+        else:
+            _install_site(html_dir, output_dir, should_remove_existing)
         _write_index(manifest, _docs_dir, output_dir, skip_pipelines, built=built, cache=cache)
     finally:
-        if not keep_build_dirs:
+        if not keep_build_dirs and not incremental:
             remove_own(_docs_dir, keep=KEPT_IN_A_TREE)
-        else:
+        elif keep_build_dirs:
             print(f"Keeping temporary build directory: {_docs_dir.resolve()}")
+
+
+def _shell_mark(shell: Path) -> str:
+    """What tells one build of the shell from another: its index.html, which names its scripts by their hash."""
+    import hashlib
+
+    try:
+        return hashlib.sha256((shell / "index.html").read_bytes()).hexdigest()[:16]
+    except OSError:
+        return ""
+
+
+def _sweep(html_dir: Path, produced: set) -> None:
+    """Remove from a kept React site what this build did not lay out: an asset gone, a shell's old scripts, a page of
+    another site tool. The snapshots' sites under ``versions/`` are pruned by :func:`chartbook.versions.add_to_site`."""
+    from chartbook.versions import VERSIONS_DIR
+
+    # Compared without case: on a disk that ignores it, a file spelled otherwise (a.png, linked now as A.png) is the
+    # one the pages read, and ReactWriter._copy gives it the new spelling
+    kept = {path.casefold() for path in produced}
+    for file in [f for f in html_dir.rglob("*") if f.is_file() or f.is_symlink()]:
+        relative = file.relative_to(html_dir)
+        if relative.parts[0] == VERSIONS_DIR or relative.as_posix().casefold() in kept:
+            continue
+        file.unlink()
+    for folder in sorted((d for d in html_dir.rglob("*") if d.is_dir()), key=lambda d: len(d.parts), reverse=True):
+        if folder.relative_to(html_dir).parts[0] != VERSIONS_DIR and not any(folder.iterdir()):
+            folder.rmdir()
+
+
+def _sync_site(html_dir: Path, output_dir: Path, by_content: bool = False) -> None:
+    """Bring a site to the output directory by copying what differs and removing what is gone, and say how much.
+
+    A file is compared by its size and time, as Sphinx's incremental build
+    does; *by_content*, after a fresh tree, by its bytes: the shell's files
+    keep the times of the release, and another release's ``index.html`` has
+    the same size (its scripts are named by a hash of one length).
+    """
+    import click
+
+    from chartbook import incremental
+
+    # Marked before it is filled: a build stopped half-way leaves a folder the next one still knows as its own
+    incremental.mark_own(output_dir)
+    result = incremental.sync_tree(
+        html_dir,
+        output_dir,
+        # The build's own beside the pages, and what a person keeps at the top of a site (.git, CNAME, ...)
+        preserve=[
+            Path(".nojekyll"), Path(incremental.OWN_FILE), Path(index.INDEX_FILE), Path(ASSISTANT_FILE),
+            *(Path(name) for name in incremental.KEPT_IN_A_SITE),
+        ],
+        same=None if by_content else incremental.same_size_and_not_newer,
+    )
+    (output_dir / ".nojekyll").touch()
+    click.echo(
+        f"Site: {len(result.written)} file(s) written, {len(result.deleted)} removed, {result.unchanged} unchanged.",
+        err=True,
+    )
 
 
 def _recent_work(manifest: dict, built: dict) -> dict:

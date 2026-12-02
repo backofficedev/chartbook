@@ -27,6 +27,7 @@ import html
 import importlib.resources
 import json
 import math
+import os
 import re
 import shutil
 import sys
@@ -155,12 +156,33 @@ def _jsonable(value):
     return str(value)
 
 
+def _put_text(path: Path, text: str) -> None:
+    """Write *text* to *path*, unless it holds that text already: a file left as it was keeps its time, and a site built
+    again copies none of what did not change (:func:`chartbook.incremental.same_size_and_not_newer`)."""
+    data = text.encode("utf-8")
+    try:
+        if path.stat().st_size == len(data) and path.read_bytes() == data:
+            return
+    except OSError:
+        pass
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+
+
 def _script(path: Path, key: str, payload) -> int:
     """Write *payload* as a script that hands it to the shell under *key*; the bytes written."""
-    path.parent.mkdir(parents=True, exist_ok=True)
     text = f"window.__cb_load({json.dumps(key)},{json.dumps(payload, separators=(',', ':'), default=_jsonable)});\n"
-    path.write_text(text, encoding="utf-8", newline="\n")
-    return len(text)
+    _put_text(path, text)
+    return len(text.encode("utf-8"))
+
+
+def _stamp(path) -> Optional[list]:
+    """What says a file is as it was: its path, size and time of change. None for a file that is not there."""
+    try:
+        stat = Path(path).stat()
+    except (OSError, ValueError, TypeError):
+        return None
+    return [str(path), stat.st_size, stat.st_mtime_ns]
 
 
 _TYPECODES = {"f8": "d", "f4": "f", "i1": "b", "u1": "B", "i2": "h", "u2": "H", "i4": "i", "u4": "I", "i8": "q", "u8": "Q"}
@@ -534,6 +556,10 @@ class ReactWriter(SphinxWriter):
     THEME_TEMPLATES_IN_SITE = False
     #: In a catalog, what its front page says was worked on lately (:func:`chartbook.build_docs._recent_work`)
     recent = None
+    #: Where what the writer read from files is kept between builds (an incremental build's), or None
+    memory_file = None
+    #: The files of the site the last :meth:`write` laid out, relative to its folder, as POSIX paths
+    produced = None
     #: The manifest the site is built from, whose ``[project]`` sets its logo, favicon and accent colour
     #: (:meth:`_brand`): a pipeline's own, or a catalog's. Never a record from a store.
     manifest = None
@@ -688,8 +714,7 @@ class ReactWriter(SphinxWriter):
                 if not source.is_file() or source.stat().st_size > self.size_threshold * 1024 * 1024:
                     continue
                 copy = html_dir / LINKED_FILES_DIR / _slug(pipeline.get("id", "")) / relative
-                copy.parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(source, copy)
+                self._copy(source, copy)
             except OSError:
                 continue
             links[written] = links[target] = copy.relative_to(html_dir).as_posix() + (f"#{fragment}" if fragment else "")
@@ -726,14 +751,16 @@ class ReactWriter(SphinxWriter):
         if not is_installed(shell):
             raise FileNotFoundError(NOT_INSTALLED)
         html_dir.mkdir(parents=True, exist_ok=True)
+        self._memory = self._recall()
+        self._remembered = {}
+        produced = set()
         for item in shell.iterdir():
             if item.name.startswith("."):
                 continue
-            target = html_dir / item.name
-            if item.is_dir():
-                shutil.copytree(item, target, dirs_exist_ok=True)
-            else:
-                shutil.copy2(item, target)
+            for source in ([item] if item.is_file() else [f for f in item.rglob("*") if f.is_file()]):
+                relative = source.relative_to(shell)
+                self._copy(source, html_dir / relative, keep_time=True)
+                produced.add(relative.as_posix())
 
         sizes: dict = {}
         views = []
@@ -791,10 +818,116 @@ class ReactWriter(SphinxWriter):
             "records": views,
         }
         text = "window.__CHARTBOOK__=" + json.dumps(site, separators=(",", ":"), default=_jsonable) + ";\n"
-        (html_dir / DATA_FILE).write_text(text, encoding="utf-8", newline="\n")
+        _put_text(html_dir / DATA_FILE, text)
         sizes[DATA_FILE] = len(text)
+        produced.add(DATA_FILE)
+        produced.update(self._files_of(views, html_dir))
+        produced.update(site["brand"][k] for k in ("logo", "favicon") if (site["brand"] or {}).get(k))
+        self.produced = produced
+        self._keep_memory()
         return sizes
 
+    # --- what is kept between builds ---------------------------------------------------
+
+    def _recall(self) -> dict:
+        """What an earlier build read from files, by what it read: nothing when there is no memory, or one of another ChartBook."""
+        from chartbook.versions import fingerprint
+
+        if self.memory_file is None:
+            return {}
+        try:
+            kept = json.loads(Path(self.memory_file).read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        if not isinstance(kept, dict) or kept.get("chartbook") != fingerprint() or not isinstance(kept.get("entries"), dict):
+            return {}
+        return kept["entries"]
+
+    def _keep_memory(self) -> None:
+        """Keep what this build read, for the next: only what it read, so that what is gone is forgotten."""
+        from chartbook.versions import fingerprint
+
+        if self.memory_file is None:
+            return
+        try:
+            _put_text(Path(self.memory_file), json.dumps({"chartbook": fingerprint(), "entries": self._remembered}, default=_jsonable))
+        except OSError:
+            pass  # read again next time
+
+    def _memo(self, name: str, sources: list, compute):
+        """What *compute* gives, from the memory when *sources* are as they were then; computed, and kept, otherwise.
+
+        *sources* are what it reads (:func:`_stamp`) and any settings it
+        depends on. A file not there is never remembered as read.
+        """
+        key = json.dumps([name, sources], default=_jsonable)
+        if any(source is None for source in sources):
+            return compute()
+        kept = self._memory.get(key)
+        if kept is not None:
+            self._remembered[key] = kept
+            return kept
+        value = json.loads(json.dumps(compute(), default=_jsonable))
+        self._remembered[key] = value
+        return value
+
+    def _copy(self, source: Path, target: Path, keep_time: bool = False) -> None:
+        """Copy a file into the site, unless the copy there is of the file as it is now.
+
+        The copy is remembered by the file's size and time of change. With
+        *keep_time* (the shell's files, whose times are the release's), the
+        copy keeps the file's time; otherwise it is as new as the copying.
+        """
+        stamp = _stamp(source)
+        try:
+            there = target.stat()
+        except OSError:
+            there = None
+        key = json.dumps(["copy", target.as_posix()])
+        if there is not None and stamp is not None:
+            if keep_time and there.st_size == stamp[1] and there.st_mtime_ns == stamp[2]:
+                return
+            if not keep_time and self._memory_of_copies.get(key) == [*stamp, there.st_size]:
+                self._remembered[key] = self._memory_of_copies[key]
+                return
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if there is not None and target.name not in os.listdir(target.parent):
+            # On a disk that ignores case the file there is spelled otherwise (a.png, now A.png): replaced, so that
+            # the site has the name its pages link
+            target.unlink()
+        (shutil.copy2 if keep_time else shutil.copyfile)(source, target)
+        if not keep_time and stamp is not None:
+            self._remembered[key] = [*stamp, target.stat().st_size]
+
+    @property
+    def _memory_of_copies(self) -> dict:
+        return self.__dict__.setdefault("_memory", {})
+
+    def __getattr__(self, name):
+        # What one build reads and keeps, there before write() starts one: a method called on its own has none
+        if name in ("_memory", "_remembered"):
+            return self.__dict__.setdefault(name, {})
+        raise AttributeError(name)
+
+    @staticmethod
+    def _files_of(views: list, html_dir: Path) -> set:
+        """The files of the site the pages read, besides the shell and site.js: the data files and the copies."""
+        files = set()
+        for view in views:
+            key = view.get("key")
+            if view.get("figure"):
+                files.add(f"data/charts/{key}.js")
+            if view.get("cells"):
+                files.add(f"data/notebooks/{key}.js")
+            if isinstance(view.get("file"), str) and not view["file"].startswith("versions/"):
+                files.add(view["file"])
+            if isinstance(view.get("download"), dict):
+                files.add(view["download"]["href"])
+            for links in [view.get("docs_links") or {}, *(view.get("page_links") or {}).values()]:
+                for target in links.values():
+                    if not target.startswith("page:"):
+                        files.add(target.split("#", 1)[0])
+        return files
     def _brand(self, html_dir: Path) -> Optional[dict]:
         """The site's logo, favicon and accent colour, from the ``[project]`` of the manifest it is built from.
 
@@ -855,8 +988,7 @@ class ReactWriter(SphinxWriter):
             if default.is_file() and source.read_bytes() == default.read_bytes():
                 return None  # ChartBook's own: the shell draws its own
             copy = html_dir / BRAND_DIR / f"{key}{suffix}"
-            copy.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(source, copy)
+            self._copy(source, copy)
         except OSError:
             return None
         return copy.relative_to(html_dir).as_posix()
@@ -905,7 +1037,8 @@ class ReactWriter(SphinxWriter):
         path = Path(path)
         try:
             if path.is_file() and path.stat().st_size <= self.size_threshold * 1024 * 1024:
-                view.update(describe_frame(path, record.get("date_col")))
+                date_col = record.get("date_col")
+                view.update(self._memo("frame", [_stamp(path), date_col], lambda: describe_frame(path, date_col)))
         except Exception as error:  # an unreadable file: the page shows the glimpse the index has
             view["preview_error"] = f"{type(error).__name__}: {error}"[:300]
 
@@ -922,8 +1055,7 @@ class ReactWriter(SphinxWriter):
         link = download_link(record)
         copy = html_dir / "_static" / _slug(record["pipeline"]) / "data" / link["download_file"]
         try:
-            copy.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copyfile(record["location"]["resolved_path"], copy)
+            self._copy(Path(record["location"]["resolved_path"]), copy)
         except OSError as error:
             view["download_error"] = f"{type(error).__name__}: {error}"[:300]
             return
@@ -980,8 +1112,7 @@ class ReactWriter(SphinxWriter):
         if location.get("kind") == "file":
             # the chart as made, where a catalog finds it in this site when this is a snapshot's site, and a download
             copy = html_dir / "_static" / _slug(record["pipeline"]) / f"{_local_name(record)}.html"
-            copy.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(path, copy)
+            self._copy(path, copy)
             view["file"] = copy.relative_to(html_dir).as_posix()
         else:
             # from the store: the copy in its version's site, which this site holds under versions/
@@ -991,34 +1122,64 @@ class ReactWriter(SphinxWriter):
         if path.stat().st_size > MAX_DATA_BYTES:
             view["too_large"] = path.stat().st_size
             return
+        key = view["key"]
+        data_file = html_dir / "data" / "charts" / f"{key}.js"
+        sources = [_stamp(path), key]
+        shown = self._memo("chart", sources, lambda: self._read_chart(path, data_file, key))
+        if shown.get("figure") and _stamp(data_file) is None:  # the data file is gone since: read again
+            shown = json.loads(json.dumps(self._read_chart(path, data_file, key), default=_jsonable))
+            self._remembered[json.dumps(["chart", sources], default=_jsonable)] = shown
+        view.update({k: v for k, v in shown.items() if k != "size"})
+        if shown.get("figure"):
+            sizes[key] = shown["size"]
+
+    @staticmethod
+    def _read_chart(path: Path, data_file: Path, key: str) -> dict:
+        """A chart's card and figure, read from its HTML; the figure written to its data file."""
+        shown: dict = {}
         figure = None
         try:
             figure = figure_from_html(path.read_text(encoding="utf-8", errors="replace"))
             if figure is None:
-                return
-            view["thumb"] = thumbnail(figure)
+                return shown
+            shown["thumb"] = thumbnail(figure)
         except Exception:  # noqa: BLE001 - a figure the card cannot draw is drawn on its page, or not at all
-            view.pop("thumb", None)
+            shown.pop("thumb", None)
             if figure is None:
-                return
-        view["traces"] = [t.get("name") for t in figure["data"] if isinstance(t.get("name"), str)]
-        key = view["key"]
-        size = _script(html_dir / "data" / "charts" / f"{key}.js", f"chart:{key}", figure)
+                return shown
+        shown["traces"] = [t.get("name") for t in figure["data"] if isinstance(t.get("name"), str)]
+        size = _script(data_file, f"chart:{key}", figure)
         if size > MAX_DATA_BYTES:
-            (html_dir / "data" / "charts" / f"{key}.js").unlink()
-            view["too_large"] = size
-            return
-        view["figure"] = True
-        sizes[key] = size
+            data_file.unlink()
+            shown["too_large"] = size
+            return shown
+        shown["figure"] = True
+        shown["size"] = size
+        return shown
 
     def _notebook(self, record: dict, view: dict, html_dir: Path, sizes: dict) -> None:
         path = (record.get("location") or {}).get("resolved_path")
         if not path or not Path(path).is_file():
             return
+        key = view["key"]
+        data_file = html_dir / "data" / "notebooks" / f"{key}.js"
+        sources = [_stamp(path), key]
+        shown = self._memo("notebook", sources, lambda: self._read_notebook(Path(path), data_file, key))
+        if shown.get("cells") and _stamp(data_file) is None:  # the data file is gone since: read again
+            shown = json.loads(json.dumps(self._read_notebook(Path(path), data_file, key), default=_jsonable))
+            self._remembered[json.dumps(["notebook", sources], default=_jsonable)] = shown
+        view.update({k: v for k, v in shown.items() if k != "size"})
+        if shown.get("cells"):
+            sizes[key] = shown["size"]
+
+    @staticmethod
+    def _read_notebook(path: Path, data_file: Path, key: str) -> dict:
+        """A notebook's cells, read from its file and written to its data file, and what its page and the search read of it."""
+        view: dict = {}
         try:
-            cells = notebook_cells(json.loads(Path(path).read_text(encoding="utf-8")))
+            cells = notebook_cells(json.loads(path.read_text(encoding="utf-8")))
         except (OSError, ValueError, TypeError, AttributeError, RecursionError):
-            return  # not a notebook this page can read: its page says so
+            return view  # not a notebook this page can read: its page says so
         view["cell_count"] = len(cells)
         # What the site's search reads of it: the markdown, which says what the notebook is about
         # (a picture pasted into a cell is a data URL, which is no word)
@@ -1026,14 +1187,14 @@ class ReactWriter(SphinxWriter):
         words = re.sub(r"\(data:[^)]*\)", "()", words)[:SEARCH_TEXT_CHARS]
         if words.strip():
             view["search_text"] = words
-        key = view["key"]
-        size = _script(html_dir / "data" / "notebooks" / f"{key}.js", f"notebook:{key}", cells)
+        size = _script(data_file, f"notebook:{key}", cells)
         if size > MAX_DATA_BYTES:
-            (html_dir / "data" / "notebooks" / f"{key}.js").unlink()
+            data_file.unlink()
             view["too_large"] = size
-            return
+            return view
         view["cells"] = True
-        sizes[key] = size
+        view["size"] = size
+        return view
 
     def _model(self, record: dict, view: dict) -> None:
         location = record.get("location") or {}

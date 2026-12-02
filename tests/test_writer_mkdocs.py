@@ -229,7 +229,7 @@ class TestTheBuild:
         monkeypatch.chdir(project)
         result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f", "--incremental"])
         assert result.exit_code == 1
-        assert "build with Sphinx; a site with [project] writer = \"mkdocs\" is built whole" in result.output
+        assert "build with Sphinx or the React shell; a site with [project] writer = \"mkdocs\" is built whole" in result.output
 
     def test_without_mkdocs_the_message_names_the_extra(self, pipeline_project, monkeypatch):
         from chartbook.writers import mkdocs as mkdocs_writer

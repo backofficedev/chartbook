@@ -124,6 +124,39 @@ class TestTheSite:
         assert (root / "docs" / versions.site_path("pipeline_a", name) / "index.html").is_file()
         assert (root / "docs" / "cb" / "versions.html").is_file()
 
+    @pytest.mark.parametrize("writer", ["sphinx", "react"])
+    def test_an_incremental_build_copies_a_version_it_copied_before_no_more(self, catalog, monkeypatch, writer, tmp_path):
+        """A catalog's tree holds each snapshot's site, copied in from the cache: copied once while it is the same."""
+        root, first, second = catalog
+        if writer == "react":
+            from tests.test_writer_mkdocs import _set_writer
+            from tests.test_writer_react import stand_in_shell
+
+            stand_in_shell(tmp_path, monkeypatch)
+            _set_writer(root, "react")
+        _build(root, monkeypatch, "--incremental")
+        name = versions.version_name(second.commit, second.made_at)
+        page = root / "_docs" / "_build" / "html" / versions.site_path("pipeline_a", name) / "index.html"
+        assert (page.parent / versions.COPIED_STAMP).is_file()
+        copied = []
+        real = versions._copy_site
+        monkeypatch.setattr(versions, "_copy_site", lambda rendered, target: copied.append(target) or real(rendered, target))
+        _build(root, monkeypatch, "--incremental")
+        assert copied == [] and page.is_file()
+        assert (root / "docs" / versions.site_path("pipeline_a", name) / "index.html").is_file()
+
+    def test_what_says_a_version_was_copied_names_no_folder_of_this_machine(self, catalog, monkeypatch):
+        """Found by a review: the stamp is copied into the published site, and it named the cache's folder."""
+        from chartbook.config import get_cache_path
+
+        root, first, second = catalog
+        _build(root, monkeypatch)
+        stamps = list((root / "docs").rglob(versions.COPIED_STAMP))
+        assert stamps
+        for stamp in stamps:
+            text = stamp.read_text(encoding="utf-8")
+            assert str(get_cache_path()) not in text and str(Path.home()) not in text
+
     def test_a_version_that_cannot_be_built_says_why(self, catalog, monkeypatch):
         root, first, second = catalog
         store = default_store()
