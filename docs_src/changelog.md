@@ -22,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A notebook whose Markdown outputs start or end with a horizontal rule (`display(Markdown("---\n...\n---"))`, several in a row) no longer stops the Sphinx build with `KeyError: 'mime_type'`: such a rule is drawn as HTML in the copy the build renders. In a catalog this left the snapshot without a site, and its pipeline's page without its "Full site" link.
 - The React site's search finds a store's write-up by any of its words: a write-up from a store keeps its punctuation as character references (`150&#44;000`), which the page shows as `150,000` and the search now reads the same way.
+- The rebuild after a fresh one (a new ChartBook, or `--clean`) no longer copies every file of the site again: a file the fresh build found unchanged is now marked as current.
 - In a React catalog, the line atop each page of a snapshot's site leads back to its pipeline's page in the catalog. It led to the catalog's front page, and called that "this page in the catalog".
 
 ### Changed
