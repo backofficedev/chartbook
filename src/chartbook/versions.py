@@ -705,7 +705,7 @@ def render_listed(index: dict, store=None, echo=print, into=(), progress=None, a
     return done
 
 
-def add_to_site(index: dict, html_dir: Path, store=None, echo=print, rendered_by_moment: dict | None = None) -> list[Rendered]:
+def add_to_site(index: dict, html_dir: Path, store=None, echo=print, rendered_by_moment: dict | None = None, react: bool = False) -> list[Rendered]:
     """Put the site of every snapshot a catalog's index lists into its rendered site.
 
     Each is built once on this machine and kept (:func:`render`), and copied
@@ -728,7 +728,8 @@ def add_to_site(index: dict, html_dir: Path, store=None, echo=print, rendered_by
     # A version's pages are led back to the catalog's pages of the same assets where it has them (_lead_back):
     # what was copied before is kept only while the catalog has the same pages
     pages = sorted(page.relative_to(html_dir).as_posix() for page in (html_dir / "cb").rglob("*.html")) if (html_dir / "cb").is_dir() else []
-    catalog_pages = hashlib.sha256("\n".join(pages).encode("utf-8")).hexdigest()
+    # A React catalog has none of those pages: its line leads to the pipeline's page, a route of the shell
+    catalog_pages = hashlib.sha256("\n".join(["react" if react else "sphinx", *pages]).encode("utf-8")).hexdigest()
     for record in index.get("records", []):
         if record.get("kind") != "Pipeline" or not record.get("snapshots"):
             continue
@@ -763,7 +764,7 @@ def add_to_site(index: dict, html_dir: Path, store=None, echo=print, rendered_by
             shutil.rmtree(target, ignore_errors=True)
             not_copied = _copy_site(rendered, target)
             if not not_copied and rendered.built:
-                _lead_back(target, html_dir, record["id"], taken, newest=newest)
+                _lead_back(target, html_dir, record["id"], taken, newest=newest, react=react)
             if not not_copied and stamp is not None:
                 _write_stamp(target, stamp)
             if not_copied:
@@ -851,7 +852,7 @@ def _copy_site(rendered: Rendered, target: Path) -> str:
 _LED_BACK = "cb-version-of-a-catalog"
 
 
-def _lead_back(site: Path, catalog_site: Path, pipeline_id: str, taken, newest: bool) -> None:
+def _lead_back(site: Path, catalog_site: Path, pipeline_id: str, taken, newest: bool, react: bool = False) -> None:
     """Give every page of a version's site, as copied into a catalog's, a line at its top that leads back to the catalog.
 
     A version's site is the pipeline's own, with its own contents and
@@ -862,6 +863,10 @@ def _lead_back(site: Path, catalog_site: Path, pipeline_id: str, taken, newest: 
     otherwise. The site kept in the cache is left as built: where a
     version's site is, and what the catalog shows, are the catalog's to
     say. A page that cannot be read or written is left as it is.
+
+    In a React catalog (*react*) every page leads to the pipeline's page,
+    ``index.html#/p/<pipeline>``: the catalog's pages are routes of its
+    shell, at no path a version's page has.
     """
     made = f"{taken.made_at[:10]} {taken.made_at[11:16]} UTC"
     what = "the newest snapshot" if newest else "an earlier snapshot"
@@ -883,10 +888,14 @@ def _lead_back(site: Path, catalog_site: Path, pipeline_id: str, taken, newest: 
         if opened is None or _LED_BACK in text:
             continue
         up = "../" * (relative.count("/") + 3)  # out of versions/<pipeline>/<version>/
-        same = relative if relative.startswith("cb/") and (catalog_site / relative).is_file() else pipeline_page
-        if not (catalog_site / same).is_file():
-            same = "index.html"
-        where = "this page in the catalog" if same == relative else "this pipeline in the catalog"
+        if react:
+            same, where = f"index.html#/p/{slug(pipeline_id)}", "this pipeline in the catalog"
+        else:
+            same = relative if relative.startswith("cb/") and (catalog_site / relative).is_file() else pipeline_page
+            if not (catalog_site / same).is_file():
+                same = "index.html"
+            where = "this page in the catalog" if same == relative else (
+                "this pipeline in the catalog" if same == pipeline_page else "the catalog")
         line = (
             f'<div class="{_LED_BACK}" style="padding:.5rem 1rem;border-bottom:1px solid #c9c9c9;'
             f'background:#fff8e1;color:#222;font:14px/1.4 system-ui,sans-serif;">'

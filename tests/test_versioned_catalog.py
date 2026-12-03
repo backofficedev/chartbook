@@ -144,6 +144,12 @@ class TestTheSite:
         _build(root, monkeypatch, "--incremental")
         assert copied == [] and page.is_file()
         assert (root / "docs" / versions.site_path("pipeline_a", name) / "index.html").is_file()
+        # The line atop each page leads back to the catalog: in a React one, to the pipeline's page, a route of its shell
+        lead = page.read_text(encoding="utf-8")
+        if writer == "react":
+            assert 'href="../../../index.html#/p/pipeline_a"' in lead and "Back to this pipeline in the catalog" in lead
+        else:
+            assert "index.html#/p/" not in lead
 
     def test_what_says_a_version_was_copied_names_no_folder_of_this_machine(self, catalog, monkeypatch):
         """Found by a review: the stamp is copied into the published site, and it named the cache's folder."""

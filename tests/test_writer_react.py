@@ -786,6 +786,26 @@ class TestWhatTheReviewOfTheIncrementalBuildFound:
         assert "BBBBBBBB" in (project / "docs" / "index.html").read_text(encoding="utf-8")
         assert sorted(f.name for f in (project / "docs" / "assets").iterdir()) == ["app-BBBBBBBB.js"]
 
+    def test_the_build_after_a_fresh_one_writes_nothing_that_did_not_change(self, pipeline_project, shell, monkeypatch):
+        """Found on his catalog: after a fresh tree (another ChartBook) the next build wrote 4,869 of its 5,836 files.
+
+        The fresh build compared by content and left the site's copies as
+        they were, older than the tree's new files; the next compared by
+        size and time and took them all for changed.
+        """
+        import re
+
+        project = pipeline_project.resolve()
+        _set_writer(project, "react")
+        monkeypatch.chdir(project)
+        self._build()
+        (project / "_docs" / "react-build.json").write_text("{}", encoding="utf-8", newline="\n")  # as another ChartBook's
+        result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f", "--incremental"])
+        assert result.exit_code == 0, result.output
+        result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f", "--incremental"])
+        assert result.exit_code == 0, result.output
+        assert re.search(r"Site: [01] file\(s\) written", result.output), result.output
+
     def test_a_file_renamed_only_in_case_stays_in_the_site(self, pipeline_project, shell, monkeypatch):
         """On a disk that ignores case, the copy kept the old spelling and was then removed as a file gone."""
         project = pipeline_project.resolve()

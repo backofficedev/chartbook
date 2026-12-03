@@ -2,6 +2,21 @@
 // write-ups, site pages and notebooks' markdown. Pure functions, tested by Node (test/search.test.ts).
 import type { Rec } from "./data";
 
+const NAMED: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+
+/**
+ * Text with HTML's character references read as the characters they stand for. A write-up from a
+ * store comes with its punctuation written so (stored.inert_markdown: "150&#44;000"), which the page
+ * draws as "150,000": the search reads it as the page shows it.
+ */
+export function decodeReferences(text: string): string {
+  return text.replace(/&(#\d{1,7}|#x[0-9a-f]{1,6}|[a-z]{2,6});/gi, (whole, ref: string) => {
+    if (ref[0] !== "#") return NAMED[ref.toLowerCase()] ?? whole;
+    const code = ref[1] === "x" || ref[1] === "X" ? parseInt(ref.slice(2), 16) : parseInt(ref.slice(1), 10);
+    return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
+  });
+}
+
 /** Everything a record's pages say in words: its write-up, its pipeline's site pages, a notebook's markdown. */
 export function textOf(r: Rec): string {
   const pages = r.pages && typeof r.pages === "object" ? Object.values(r.pages) : [];
@@ -11,7 +26,7 @@ export function textOf(r: Rec): string {
 const lowered = new WeakMap<Rec, string>();
 function wordsOf(r: Rec) {
   let w = lowered.get(r);
-  if (w === undefined) lowered.set(r, (w = textOf(r).toLowerCase()));
+  if (w === undefined) lowered.set(r, (w = decodeReferences(textOf(r)).toLowerCase()));
   return w;
 }
 
@@ -30,12 +45,13 @@ export function score(r: Rec, q: string) {
 const plain = (s: string) =>
   s
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1") // a link or picture: its words
-    .replace(/<[^>]*>|\{[^}]*\}|[#*_`>]/g, "")
+    .replace(/<[^>]*>|\{[^}]*\}|(?<!&)#|[*_`>]/g, "") // a character reference's # is kept: it is read below
     .replace(/\s+/g, " ");
 
 /** The words around the first place a record's text says *q*, for a result found in its text only. */
 export function snippet(r: Rec, q: string): { before: string; match: string; after: string } | undefined {
-  const text = plain(textOf(r));
+  // the markup taken out first, then the references read: a store's "&#60;" is a "<" of the text, not a tag
+  const text = decodeReferences(plain(textOf(r)));
   const at = text.toLowerCase().indexOf(q);
   if (at < 0 || !q) return undefined;
   const start = Math.max(0, at - 50);

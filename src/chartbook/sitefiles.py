@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import shutil
 import warnings
 from pathlib import Path
@@ -375,8 +376,80 @@ def draw_plotly_outputs(notebook: dict, name: str) -> int:
     return given
 
 
+#: A thematic break (a horizontal rule) in Markdown: three or more of one of - * _, spaces allowed between.
+_RULE = re.compile(r"^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$")
+#: A line that opens or closes a fenced code block.
+_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+
+
+def _edge_rules(lines: list) -> list:
+    """The rules of a Markdown text at its start and its end: the runs of rules and blank lines there.
+
+    A ``---`` under a line of text is that line's heading underline, and a
+    rule inside a code block left open is code: neither is one.
+    """
+    plain = [line.rstrip("\r") for line in lines]
+    rules = []
+    for i, line in enumerate(plain):  # from the start
+        if not line.strip():
+            continue
+        if not _RULE.match(line):
+            break
+        rules.append(i)
+    fences = 0
+    for line in plain:
+        fences += bool(_FENCE.match(line))
+    if fences % 2:
+        return rules  # its end is inside a code block
+    for i in range(len(plain) - 1, -1, -1):  # from the end
+        line = plain[i]
+        if not line.strip():
+            continue
+        underline = line.strip().startswith("-") and i > 0 and plain[i - 1].strip() and not _RULE.match(plain[i - 1])
+        if not _RULE.match(line) or underline:
+            break
+        rules.append(i)
+    return sorted(set(rules))
+
+
+def edge_rules_as_html(notebook: dict) -> int:
+    """Write the horizontal rules at the start and the end of a Markdown output as ``<hr>``; how many were written so.
+
+    docutils keeps no rule (a *transition*) at the start or the end of what
+    holds it. With myst-nb 1.2 and docutils 0.20, one at the end of a
+    Markdown output stopped the whole Sphinx build (``KeyError:
+    'mime_type'``), and one at its start too (an ``AssertionError`` in
+    docutils): a notebook that displayed ``Markdown("...\n\n---")`` had no
+    page. As HTML, the rule is drawn the same and moved by nobody. Each
+    ``<hr>`` is followed by a blank line: a line starting ``<hr`` begins an
+    HTML block, which would hold the text after it as HTML up to the next
+    blank line.
+    """
+    written = 0
+    cells = notebook.get("cells") if isinstance(notebook, dict) else None
+    for cell in cells if isinstance(cells, list) else []:
+        outputs = cell.get("outputs") if isinstance(cell, dict) else None
+        for output in outputs if isinstance(outputs, list) else []:
+            data = output.get("data") if isinstance(output, dict) else None
+            text = data.get("text/markdown") if isinstance(data, dict) else None
+            if isinstance(text, list) and all(isinstance(t, str) for t in text):
+                text = "".join(text)
+            if not isinstance(text, str):
+                continue
+            lines = text.split("\n")
+            rules = _edge_rules(lines)
+            if not rules:
+                continue
+            for i in rules:
+                lines[i] = "<hr>\n"
+            data["text/markdown"] = "\n".join(lines)
+            written += len(rules)
+    return written
+
+
 def draw_notebook_figures(index: dict, docs_build_dir: Path, skip: Iterable[str] = ()) -> None:
-    """In each copied notebook, an HTML form for each Plotly figure saved as JSON alone (:func:`draw_plotly_outputs`).
+    """In each copied notebook, an HTML form for each Plotly figure saved as JSON alone (:func:`draw_plotly_outputs`),
+    and each rule at the edge of a Markdown output as HTML (:func:`edge_rules_as_html`).
 
     The copy in the build tree is changed, never the pipeline's notebook.
     """
@@ -393,7 +466,9 @@ def draw_notebook_figures(index: dict, docs_build_dir: Path, skip: Iterable[str]
             continue
         with open(copied, "r", encoding="utf-8") as file:
             notebook = json.load(file)
-        if draw_plotly_outputs(notebook, record["id"]):
+        # Both, every time: `or` would skip the second once the first changed something
+        changed = [draw_plotly_outputs(notebook, record["id"]), edge_rules_as_html(notebook)]
+        if any(changed):
             with open(copied, "w", encoding="utf-8", newline="\n") as file:
                 json.dump(notebook, file, indent=1, ensure_ascii=False)
                 file.write("\n")
