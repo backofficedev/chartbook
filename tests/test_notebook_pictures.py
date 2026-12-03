@@ -155,7 +155,7 @@ class TestAVersionsSite:
         _git(project, "init", "--quiet", "-b", "main")
         _git(project, "add", "-A")
         _git(project, "commit", "--quiet", "-m", "Work")
-        monkeypatch.chdir(project)
+        monkeypatch.chdir(tmp_path)  # not the project, which is removed below (Windows keeps a working folder)
         taken = snapshot.make(project).snapshot
         files = taken.documents["files"]
         assert {"assets/figure_4.png", "assets/figure_5.png", "assets/figure_6.png"} <= set(files)
