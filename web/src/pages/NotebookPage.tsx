@@ -1,13 +1,13 @@
 import { ChevronRight, Shield } from "lucide-react";
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { loadData, site } from "../data";
+import { loadData, pipelineOf, site } from "../data";
 import { sanitizeHtml } from "../safe";
 import { newNonce, themeCss, widgetFrameDoc } from "../widgetFrame";
 import { loadWidgets } from "../widgetsLoader";
 import { token, useTheme } from "../theme";
 import type { MystNode } from "../myst";
 import { useMyst } from "../mystLoader";
-import { Markdown, MystTree } from "../components/Myst";
+import { LinksContext, Markdown, MystTree } from "../components/Myst";
 import { Plot } from "../components/Plot";
 import { Card, CodeBlock, cx, Empty, PageHeader } from "../components/ui";
 import { AssetCrumbs, Eyebrow, Freshness, useRecord } from "./AssetPages";
@@ -303,9 +303,12 @@ export function NotebookPage({ pipe, name }: { pipe: string; name: string }) {
       <PageHeader eyebrow={<Eyebrow r={r} />} title={r.name} description={r.description} aside={<Freshness r={r} />} />
       {!blocks && <div className="h-64 animate-pulse rounded-xl bg-surface-2" />}
       <Widgets.Provider value={widgets}>
-        <div className="mx-auto max-w-[860px] space-y-6">
-          {blocks && cells?.map((c, i) => (c.t === "md" ? <MystTree key={i} node={blocks[i]} className="text-[15.5px]" /> : <CodeCell key={i} c={c} />))}
-        </div>
+        {/* the pictures its markdown names by a relative path (../assets/a.png), copied into the site */}
+        <LinksContext.Provider value={{ links: r.docs_links, pipe: pipelineOf(r)?.key }}>
+          <div className="mx-auto max-w-[860px] space-y-6">
+            {blocks && cells?.map((c, i) => (c.t === "md" ? <MystTree key={i} node={blocks[i]} className="text-[15.5px]" /> : <CodeCell key={i} c={c} />))}
+          </div>
+        </LinksContext.Provider>
       </Widgets.Provider>
     </>
   );

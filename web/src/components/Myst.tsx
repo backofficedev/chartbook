@@ -34,7 +34,7 @@ export interface WriteUpLinks {
   /** The pipeline's key in a route, for a link to one of its site pages */
   pipe?: string;
 }
-const LinksContext = createContext<WriteUpLinks>({});
+export const LinksContext = createContext<WriteUpLinks>({});
 
 function linked(url: string | undefined, n: MystNode, links?: Record<string, string>) {
   if (!links) return undefined;

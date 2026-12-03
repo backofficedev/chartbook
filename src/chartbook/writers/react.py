@@ -87,16 +87,34 @@ def _without_code(text: str) -> str:
 _ESCAPE = re.compile(r"\\([!-/:-@\[-`{-~])")
 
 
+def _blanked(match: re.Match) -> str:
+    return re.sub(r"[^\n]", " ", match.group(0))
+
+
+def _code_blanked(text: str) -> str:
+    """A write-up with its comments and code as blanks of the same length, so that what is found in it is where it is in the text."""
+    text = _COMMENT.sub(_blanked, text)
+    text = _FENCE.sub(lambda m: m.group(0) if m.group(3).lstrip().startswith("{") else _blanked(m), text)
+    return _INLINE_CODE.sub(_blanked, text)
+
+
+def link_spans(text: str) -> list:
+    """Where each link and picture of a write-up is, as (start, end, the link as written); none from a comment or from code."""
+    blanked = _code_blanked(text)
+    spans = []
+    for pattern in _LINK_TARGETS:
+        for match in pattern.finditer(blanked):
+            raw = match.group(1)
+            target = raw.strip()
+            if target:
+                start = match.start(1) + (len(raw) - len(raw.lstrip()))
+                spans.append((start, start + len(target), target))
+    return list(dict.fromkeys(spans))  # in the order of the patterns, then of the text
+
+
 def link_targets(text: str) -> list:
     """Every link and picture a write-up names, as written, each once; none from a comment or from code."""
-    text = _without_code(text)
-    found: dict = {}
-    for pattern in _LINK_TARGETS:
-        for match in pattern.finditer(text):
-            target = match.group(1).strip()
-            if target:
-                found.setdefault(target, None)
-    return list(found)
+    return list(dict.fromkeys(target for _, _, target in link_spans(text)))
 
 
 def as_the_page_reads(target: str) -> str:
@@ -851,7 +869,7 @@ class ReactWriter(SphinxWriter):
         plain = safe_relative(path) if path else None
         return (base / plain).parent if plain is not None else base
 
-    def _linked_files(self, text: str, folder: Path, record: dict, html_dir: Path) -> dict:
+    def _linked_files(self, text: str, folder: Path, record: dict, html_dir: Path, targets: Optional[list] = None) -> dict:
         """What a write-up's relative links and pictures become in this site, by the link as written.
 
         A link to one of the pipeline's own site pages becomes ``page:<its
@@ -863,6 +881,8 @@ class ReactWriter(SphinxWriter):
         no site page, and one over ``size_threshold`` is not copied: its
         link is left as written. A site laid out from a store
         (``untrusted_source()``) copies pictures only.
+
+        :param targets: The links, when the caller has them already (a notebook's); else read from *text*.
         """
         from chartbook.config import untrusted_source
         from chartbook.sitefiles import UNTRUSTED_SITE_FILES
@@ -878,7 +898,7 @@ class ReactWriter(SphinxWriter):
         site_folder = (pipeline.get("site_dir") or {}).get("resolved_path")
         pages = {str(page) for page in pipeline.get("site_pages") or []}
         links = {}
-        for written in link_targets(text):
+        for written in (targets if targets is not None else link_targets(text)):
             # keyed both as written and as the page's parser gives it (a\_b.png is a_b.png, &amp; is &)
             target = as_the_page_reads(written)
             split = relative_target(target)
@@ -1360,9 +1380,13 @@ class ReactWriter(SphinxWriter):
         if shown.get("cells") and _stamp(data_file) is None:  # the data file is gone since: read again
             shown = json.loads(json.dumps(self._read_notebook(Path(path), data_file, key), default=_jsonable))
             self._remembered[json.dumps(["notebook", sources], default=_jsonable)] = shown
-        view.update({k: v for k, v in shown.items() if k != "size"})
+        view.update({k: v for k, v in shown.items() if k not in ("size", "links")})
         if shown.get("cells"):
             sizes[key] = shown["size"]
+        # The files its markdown links by a relative path (../assets/a.png), copied on every build: the sweep keeps what this one copied
+        links = self._linked_files("", Path(path).parent, record, html_dir, targets=shown["links"]) if shown.get("links") else {}
+        if links:
+            view["docs_links"] = {**(view.get("docs_links") or {}), **links}
 
     @staticmethod
     def _read_notebook(path: Path, data_file: Path, key: str) -> dict:
@@ -1376,7 +1400,16 @@ class ReactWriter(SphinxWriter):
         view["cell_count"] = len(cells)
         # What the site's search reads of it: the markdown, which says what the notebook is about
         # (a picture pasted into a cell is a data URL, which is no word)
-        words = "\n\n".join(cell["src"] for cell in cells if cell["t"] == "md")
+        markdown = [cell["src"] for cell in cells if cell["t"] == "md"]
+        # Each relative link of its markdown, once; a picture pasted into a cell (a data URL) is none
+        # (pictures only, as the Sphinx site and a snapshot take: a notebook's other links are not published with it)
+        from chartbook.sitefiles import PICTURES
+
+        view["links"] = [
+            t for t in dict.fromkeys(t for text in markdown for t in link_targets(text))
+            if (split := relative_target(as_the_page_reads(t))) and Path(split[0]).suffix.lower() in PICTURES
+        ]
+        words = "\n\n".join(markdown)
         words = re.sub(r"\(data:[^)]*\)", "()", words)[:SEARCH_TEXT_CHARS]
         if words.strip():
             view["search_text"] = words
