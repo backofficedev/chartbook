@@ -716,6 +716,7 @@ def _add_versions(manifest: dict, built: dict, html_build_dir: Path, rendered: O
         store=manifest.get("stores"),
         echo=lambda line: click.echo(click.style("warning: ", fg="yellow") + line.removeprefix("warning: "), err=True),
         rendered_by_moment=rendered,
+        react=manifest["project"].get("writer") == "react",
     )
 
 

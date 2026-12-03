@@ -2,10 +2,25 @@
 // write-ups, site pages and notebooks' markdown. Pure functions, tested by Node (test/search.test.ts).
 import type { Rec } from "./data";
 
+const NAMED: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
+
+/**
+ * Text with HTML's character references read as the characters they stand for. A write-up from a
+ * store comes with its punctuation written so (stored.inert_markdown: "150&#44;000"), which the page
+ * draws as "150,000": the search reads it as the page shows it.
+ */
+export function decodeReferences(text: string): string {
+  return text.replace(/&(#\d{1,7}|#x[0-9a-f]{1,6}|[a-z]{2,6});/gi, (whole, ref: string) => {
+    if (ref[0] !== "#") return NAMED[ref.toLowerCase()] ?? whole;
+    const code = ref[1] === "x" || ref[1] === "X" ? parseInt(ref.slice(2), 16) : parseInt(ref.slice(1), 10);
+    return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
+  });
+}
+
 /** Everything a record's pages say in words: its write-up, its pipeline's site pages, a notebook's markdown. */
 export function textOf(r: Rec): string {
   const pages = r.pages && typeof r.pages === "object" ? Object.values(r.pages) : [];
-  return [r.docs_text, r.search_text, ...pages].filter((v): v is string => typeof v === "string").join("\n\n");
+  return decodeReferences([r.docs_text, r.search_text, ...pages].filter((v): v is string => typeof v === "string").join("\n\n"));
 }
 
 const lowered = new WeakMap<Rec, string>();

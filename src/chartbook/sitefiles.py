@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import json
 import math
+import re
 import shutil
 import warnings
 from pathlib import Path
@@ -375,8 +376,50 @@ def draw_plotly_outputs(notebook: dict, name: str) -> int:
     return given
 
 
+#: A thematic break (a horizontal rule) in Markdown: three or more of one of - * _, spaces allowed between.
+_RULE = re.compile(r"^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$")
+
+
+def edge_rules_as_html(notebook: dict) -> int:
+    """Write a horizontal rule at the start or the end of a Markdown output as ``<hr>``; how many were written so.
+
+    docutils keeps no rule (a *transition*) at the start or the end of what
+    holds it, and none beside another: it moves them. myst-nb parses each
+    Markdown output into its own holder, and one whose rule was moved out
+    stops the whole Sphinx build (``KeyError: 'mime_type'``). A notebook
+    that displays ``Markdown("---\n...\n---")`` in two outputs in a row
+    did that. As HTML, the rule is drawn the same and moved by nobody. A
+    ``---`` under a line of text is that line's heading underline, and is
+    left as it is.
+    """
+    written = 0
+    cells = notebook.get("cells") if isinstance(notebook, dict) else None
+    for cell in cells if isinstance(cells, list) else []:
+        outputs = cell.get("outputs") if isinstance(cell, dict) else None
+        for output in outputs if isinstance(outputs, list) else []:
+            data = output.get("data") if isinstance(output, dict) else None
+            text = data.get("text/markdown") if isinstance(data, dict) else None
+            if isinstance(text, list) and all(isinstance(t, str) for t in text):
+                text = "".join(text)
+            if not isinstance(text, str):
+                continue
+            lines = text.split("\n")
+            filled = [i for i, line in enumerate(lines) if line.strip()]
+            changed = False
+            for i in dict.fromkeys(filled[:1] + filled[-1:]):
+                underline = i > 0 and lines[i - 1].strip() and lines[i].strip().startswith("-")
+                if _RULE.match(lines[i]) and not underline:
+                    lines[i] = "<hr>"
+                    changed = True
+                    written += 1
+            if changed:
+                data["text/markdown"] = "\n".join(lines)
+    return written
+
+
 def draw_notebook_figures(index: dict, docs_build_dir: Path, skip: Iterable[str] = ()) -> None:
-    """In each copied notebook, an HTML form for each Plotly figure saved as JSON alone (:func:`draw_plotly_outputs`).
+    """In each copied notebook, an HTML form for each Plotly figure saved as JSON alone (:func:`draw_plotly_outputs`),
+    and each rule at the edge of a Markdown output as HTML (:func:`edge_rules_as_html`).
 
     The copy in the build tree is changed, never the pipeline's notebook.
     """
@@ -393,7 +436,9 @@ def draw_notebook_figures(index: dict, docs_build_dir: Path, skip: Iterable[str]
             continue
         with open(copied, "r", encoding="utf-8") as file:
             notebook = json.load(file)
-        if draw_plotly_outputs(notebook, record["id"]):
+        # Both, every time: `or` would skip the second once the first changed something
+        changed = [draw_plotly_outputs(notebook, record["id"]), edge_rules_as_html(notebook)]
+        if any(changed):
             with open(copied, "w", encoding="utf-8", newline="\n") as file:
                 json.dump(notebook, file, indent=1, ensure_ascii=False)
                 file.write("\n")

@@ -1,7 +1,7 @@
 // Run with `npm test`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { search, snippet } from "../src/search.ts";
+import { decodeReferences, search, snippet } from "../src/search.ts";
 
 const rec = (over: Record<string, any>) => ({ kind: "Dataframe", id: "p:data/x", key: "k", name: "X", ...over }) as any;
 
@@ -30,4 +30,12 @@ test("a match in the text only shows the words around it, without Markdown", () 
   assert.ok(s.after.startsWith(" estimated by ACM.") && s.after.endsWith("…"), s.after);
   assert.equal(search([r], "TERM PREMIUM")[0]._snippet?.match, "term premium");
   assert.equal(search([rec({ name: "Term premium" })], "term")[0]._snippet, undefined);
+});
+
+test("a write-up from a store, its punctuation written as character references, is searched as the page shows it", () => {
+  const r = rec({ id: "s", docs_text: "about 150&#44;000 events&#46; Clone it &amp; go &#x2014; now" });
+  assert.deepEqual(search([r], "150,000").map((x) => x.id), ["s"]);
+  assert.equal(search([r], "150,000")[0]._snippet?.match, "150,000");
+  assert.deepEqual(search([r], "it & go").map((x) => x.id), ["s"]);
+  assert.equal(decodeReferences("&#0; &bogus; &#xFFFFFFF;"), "&#0; &bogus; &#xFFFFFFF;");
 });
