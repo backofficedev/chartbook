@@ -378,19 +378,52 @@ def draw_plotly_outputs(notebook: dict, name: str) -> int:
 
 #: A thematic break (a horizontal rule) in Markdown: three or more of one of - * _, spaces allowed between.
 _RULE = re.compile(r"^ {0,3}([-*_])(?:[ \t]*\1){2,}[ \t]*$")
+#: A line that opens or closes a fenced code block.
+_FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
+
+
+def _edge_rules(lines: list) -> list:
+    """The rules of a Markdown text at its start and its end: the runs of rules and blank lines there.
+
+    A ``---`` under a line of text is that line's heading underline, and a
+    rule inside a code block left open is code: neither is one.
+    """
+    plain = [line.rstrip("\r") for line in lines]
+    rules = []
+    for i, line in enumerate(plain):  # from the start
+        if not line.strip():
+            continue
+        if not _RULE.match(line):
+            break
+        rules.append(i)
+    fences = 0
+    for line in plain:
+        fences += bool(_FENCE.match(line))
+    if fences % 2:
+        return rules  # its end is inside a code block
+    for i in range(len(plain) - 1, -1, -1):  # from the end
+        line = plain[i]
+        if not line.strip():
+            continue
+        underline = line.strip().startswith("-") and i > 0 and plain[i - 1].strip() and not _RULE.match(plain[i - 1])
+        if not _RULE.match(line) or underline:
+            break
+        rules.append(i)
+    return sorted(set(rules))
 
 
 def edge_rules_as_html(notebook: dict) -> int:
-    """Write a horizontal rule at the start or the end of a Markdown output as ``<hr>``; how many were written so.
+    """Write the horizontal rules at the start and the end of a Markdown output as ``<hr>``; how many were written so.
 
     docutils keeps no rule (a *transition*) at the start or the end of what
-    holds it, and none beside another: it moves them. myst-nb parses each
-    Markdown output into its own holder, and one whose rule was moved out
-    stops the whole Sphinx build (``KeyError: 'mime_type'``). A notebook
-    that displays ``Markdown("---\n...\n---")`` in two outputs in a row
-    did that. As HTML, the rule is drawn the same and moved by nobody. A
-    ``---`` under a line of text is that line's heading underline, and is
-    left as it is.
+    holds it. With myst-nb 1.2 and docutils 0.20, one at the end of a
+    Markdown output stopped the whole Sphinx build (``KeyError:
+    'mime_type'``), and one at its start too (an ``AssertionError`` in
+    docutils): a notebook that displayed ``Markdown("...\n\n---")`` had no
+    page. As HTML, the rule is drawn the same and moved by nobody. Each
+    ``<hr>`` is followed by a blank line: a line starting ``<hr`` begins an
+    HTML block, which would hold the text after it as HTML up to the next
+    blank line.
     """
     written = 0
     cells = notebook.get("cells") if isinstance(notebook, dict) else None
@@ -404,16 +437,13 @@ def edge_rules_as_html(notebook: dict) -> int:
             if not isinstance(text, str):
                 continue
             lines = text.split("\n")
-            filled = [i for i, line in enumerate(lines) if line.strip()]
-            changed = False
-            for i in dict.fromkeys(filled[:1] + filled[-1:]):
-                underline = i > 0 and lines[i - 1].strip() and lines[i].strip().startswith("-")
-                if _RULE.match(lines[i]) and not underline:
-                    lines[i] = "<hr>"
-                    changed = True
-                    written += 1
-            if changed:
-                data["text/markdown"] = "\n".join(lines)
+            rules = _edge_rules(lines)
+            if not rules:
+                continue
+            for i in rules:
+                lines[i] = "<hr>\n"
+            data["text/markdown"] = "\n".join(lines)
+            written += len(rules)
     return written
 
 

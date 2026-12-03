@@ -39,3 +39,12 @@ test("a write-up from a store, its punctuation written as character references, 
   assert.deepEqual(search([r], "it & go").map((x) => x.id), ["s"]);
   assert.equal(decodeReferences("&#0; &bogus; &#xFFFFFFF;"), "&#0; &bogus; &#xFFFFFFF;");
 });
+
+test("a store's write-up keeps its snippet when its text holds < > { } or _", () => {
+  const enc = (t: string) => t.replace(/[^A-Za-z0-9 ]/g, (c) => `&#${c.charCodeAt(0)};`);
+  const r = rec({ docs_text: enc("Returns below 5 < 10 when the spread widens > 3 points, say {raw values} in item_name.") });
+  const s = search([r], "spread")[0]._snippet!;
+  assert.ok(s && s.before.includes("5 < 10") && s.after.includes("> 3 points"), JSON.stringify(s));
+  assert.equal(search([r], "raw values")[0]._snippet?.match, "raw values");
+  assert.equal(search([r], "item_name")[0]._snippet?.match, "item_name");
+});

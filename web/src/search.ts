@@ -20,13 +20,13 @@ export function decodeReferences(text: string): string {
 /** Everything a record's pages say in words: its write-up, its pipeline's site pages, a notebook's markdown. */
 export function textOf(r: Rec): string {
   const pages = r.pages && typeof r.pages === "object" ? Object.values(r.pages) : [];
-  return decodeReferences([r.docs_text, r.search_text, ...pages].filter((v): v is string => typeof v === "string").join("\n\n"));
+  return [r.docs_text, r.search_text, ...pages].filter((v): v is string => typeof v === "string").join("\n\n");
 }
 
 const lowered = new WeakMap<Rec, string>();
 function wordsOf(r: Rec) {
   let w = lowered.get(r);
-  if (w === undefined) lowered.set(r, (w = textOf(r).toLowerCase()));
+  if (w === undefined) lowered.set(r, (w = decodeReferences(textOf(r)).toLowerCase()));
   return w;
 }
 
@@ -45,12 +45,13 @@ export function score(r: Rec, q: string) {
 const plain = (s: string) =>
   s
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1") // a link or picture: its words
-    .replace(/<[^>]*>|\{[^}]*\}|[#*_`>]/g, "")
+    .replace(/<[^>]*>|\{[^}]*\}|(?<!&)#|[*_`>]/g, "") // a character reference's # is kept: it is read below
     .replace(/\s+/g, " ");
 
 /** The words around the first place a record's text says *q*, for a result found in its text only. */
 export function snippet(r: Rec, q: string): { before: string; match: string; after: string } | undefined {
-  const text = plain(textOf(r));
+  // the markup taken out first, then the references read: a store's "&#60;" is a "<" of the text, not a tag
+  const text = decodeReferences(plain(textOf(r)));
   const at = text.toLowerCase().indexOf(q);
   if (at < 0 || !q) return undefined;
   const start = Math.max(0, at - 50);

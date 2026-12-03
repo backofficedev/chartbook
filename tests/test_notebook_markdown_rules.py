@@ -38,19 +38,30 @@ def _notebook(*outputs):
 
 
 class TestTheRules:
-    def test_a_rule_at_either_edge_is_html_and_one_inside_is_kept(self):
-        notebook = _notebook(_markdown(["---\n", "**Item 1**\n", "\n", "***\n", "\n", "text\n", "\n", "---"]))
-        assert edge_rules_as_html(notebook) == 2
-        assert notebook["cells"][1]["outputs"][0]["data"]["text/markdown"] == "<hr>\n**Item 1**\n\n***\n\ntext\n\n<hr>"
+    def _md(self, text):
+        notebook = _notebook(_markdown(text))
+        return edge_rules_as_html(notebook), notebook["cells"][1]["outputs"][0]["data"]["text/markdown"]
+
+    def test_the_rules_at_either_end_are_html_and_one_inside_is_kept(self):
+        assert self._md(["---\n", "**Item 1**\n", "\n", "***\n", "\n", "text\n", "\n", "---\n", "\n", "---"]) == (
+            3, "<hr>\n\n**Item 1**\n\n***\n\ntext\n\n<hr>\n\n\n<hr>\n")
+
+    def test_the_text_after_a_leading_rule_stays_markdown(self):
+        """Found by a review: a line starting <hr opens an HTML block, which held the heading after it as HTML."""
+        assert self._md("---\n## Results\nThe **fit** is good.") == (1, "<hr>\n\n## Results\nThe **fit** is good.")
 
     def test_a_heading_underline_is_no_rule(self):
-        notebook = _notebook(_markdown("Results\n-------\n"))
-        assert edge_rules_as_html(notebook) == 0
-        assert notebook["cells"][1]["outputs"][0]["data"]["text/markdown"] == "Results\n-------\n"
+        assert self._md("Results\n-------\n") == (0, "Results\n-------\n")
+
+    def test_a_rule_inside_a_code_block_left_open_is_code(self):
+        assert self._md("intro\n\n```\ncode\n\n---") == (0, "intro\n\n```\ncode\n\n---")
+
+    def test_lines_ending_in_crlf(self):
+        assert self._md("text\r\n\r\n---\r\n") == (1, "text\r\n\r\n<hr>\n\n")
 
     @pytest.mark.parametrize("rule", ["---", "***", "___", " - - -", "*****"])
     def test_each_way_of_writing_a_rule(self, rule):
-        assert edge_rules_as_html(_notebook(_markdown(f"{rule}\n\ntext"))) == 1
+        assert self._md(f"{rule}\n\ntext")[0] == 1
 
     @pytest.mark.parametrize("notebook", [None, {}, {"cells": "x"}, {"cells": [{"outputs": [{"data": {"text/markdown": 5}}]}]}])
     def test_a_notebook_not_as_written_is_passed_over(self, notebook):
@@ -62,7 +73,9 @@ class TestTheSite:
         project = pipeline_project.resolve()
         path = project / "_output" / "items.ipynb"
         path.parent.mkdir(parents=True, exist_ok=True)
-        before = json.dumps(_notebook(*[_markdown(f"---\n\n**Item {i}**: a generated item.\n\n---") for i in range(3)]))
+        # As the catalog's notebook had them: headings inside, two rules at the end; and one with a rule at its start
+        outputs = [_markdown(f"#### Official\n\n**Item {i}**: a generated item.\n\n---\n\n---") for i in range(3)]
+        before = json.dumps(_notebook(*outputs, _markdown("---\n## After a rule\nstill **Markdown**")))
         path.write_text(before, encoding="utf-8", newline="\n")
         manifest_path = project / "chartbook.toml"
         manifest = tomli.loads(manifest_path.read_text(encoding="utf-8"))
@@ -74,4 +87,5 @@ class TestTheSite:
         (page,) = list((project / "docs" / "cb" / "notebooks").rglob("items.html"))
         html = page.read_text(encoding="utf-8")
         assert "Item 2" in html and "<hr>" in html and "&lt;hr&gt;" not in html
+        assert "<strong>Markdown</strong>" in html and "## After" not in html
         assert path.read_text(encoding="utf-8") == before  # the pipeline's notebook is never changed
