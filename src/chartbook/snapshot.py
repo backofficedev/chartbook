@@ -4128,7 +4128,9 @@ def document_paths(
     The manifest and the lockfile; the README; every write-up an asset
     names (``docs_path``); the pipeline's own site pages, every file under
     its ``site_dir`` (``docs_src/site/`` by default); the logo and the
-    favicon if the manifest names them. Read from the manifest's text, so
+    favicon if the manifest names them; each picture a notebook's markdown
+    shows from the pipeline's folder (``../assets/figure.png``), so that a
+    version's site shows it too. Read from the manifest's text, so
     that a manifest a docs build would refuse still has its documents kept.
 
     What is taken: only files git tracks, so nothing ignored, a ``.env``
@@ -4154,6 +4156,8 @@ def document_paths(
         for entry in (raw.get(table) or {}).values():
             if isinstance(entry, dict) and isinstance(entry.get("docs_path"), str) and entry["docs_path"].strip():
                 wanted.add(entry["docs_path"].strip())
+
+    wanted.update(_notebook_pictures(directory, raw))
 
     explicit = {project.get(key, "").strip() for key in ("readme", "site_dir", "logo", "favicon") if isinstance(project.get(key), str)}
     for table in ASSET_TABLES:
@@ -4193,6 +4197,29 @@ def document_paths(
             if not any(name == plain or name.startswith(plain + "/") for name in names):
                 skipped.append((plain, NOT_TRACKED))
     return kept, skipped
+
+
+def _notebook_pictures(directory: Path, raw: dict) -> set:
+    """The pictures the notebooks a manifest names show from the pipeline's folder, by their paths in it.
+
+    Read from each notebook as it is built now; one not built, or not a
+    notebook, names none. Only git's tracked files are kept of them
+    (:func:`document_paths`).
+    """
+    from chartbook.sitefiles import notebook_pictures, read_notebook
+
+    found: set = set()
+    for name, entry in (raw.get("notebooks") or {}).items():
+        if not isinstance(entry, dict):
+            continue
+        path = entry.get("path") if isinstance(entry.get("path"), str) and entry["path"].strip() else f"_output/{name}.ipynb"
+        plain = safe_relative(path)
+        if plain is None or not plain.endswith(".ipynb") or _through_a_link(directory, plain):
+            continue
+        notebook = read_notebook(directory / plain)
+        if notebook is not None:
+            found.update(notebook_pictures(notebook, directory / plain, directory, untrusted=True).values())
+    return found
 
 
 #: The most a snapshot's stored index is read of: more than a pipeline's

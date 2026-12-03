@@ -191,8 +191,7 @@ decided or found out first. They are roughly in order of how soon they could sta
 
 Found by reviews and by the first runs on Windows, and left for a later version:
 
-- The React writer ({design}`react-writer`) has no HTML per page for a reader without JavaScript, no
-  theming from the manifest, and no ipywidgets from a notebook's saved state.
+- The React writer ({design}`react-writer`) has no HTML per page for a reader without JavaScript.
   A site built again by a newer shell keeps the older shell's scripts in `assets/` (named by their
   hash, so unused, not harmful), and a site that was Sphinx's keeps Sphinx's pages beside it.
 - After a run at a pinned commit, the `chartbook.lock` it wrote can stop the next `git checkout` in

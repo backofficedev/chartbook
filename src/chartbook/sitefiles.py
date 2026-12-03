@@ -447,14 +447,164 @@ def edge_rules_as_html(notebook: dict) -> int:
     return written
 
 
-def draw_notebook_figures(index: dict, docs_build_dir: Path, skip: Iterable[str] = ()) -> None:
+#: What a notebook's markdown may show as a picture from the pipeline's folder; an SVG, which can
+#: hold a script, not in a site laid out from a store
+PICTURES = frozenset({".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"})
+
+#: The most of a notebook read for the pictures its markdown names
+_NOTEBOOK_READ_LIMIT = 64 * 1024 * 1024
+
+
+def markdown_cells(notebook: dict) -> list:
+    """The text of each markdown cell of a notebook, with its index among the cells."""
+    found = []
+    cells = notebook.get("cells") if isinstance(notebook, dict) else None
+    for number, cell in enumerate(cells if isinstance(cells, list) else []):
+        if not isinstance(cell, dict) or cell.get("cell_type") != "markdown":
+            continue
+        source = cell.get("source", "")
+        text = "".join(part for part in source if isinstance(part, str)) if isinstance(source, list) else source
+        if isinstance(text, str) and text:
+            found.append((number, text))
+    return found
+
+
+def notebook_pictures(notebook: dict, notebook_path: Path, root: Path, untrusted: bool = False) -> dict:
+    """The pictures a notebook's markdown names by a path relative to it, inside the pipeline's folder.
+
+    ``![Figure 4](../assets/figure_4.png)`` in ``_output/summary.ipynb``
+    names ``assets/figure_4.png``. Each is given by the link as written,
+    with its path in *root* (``/``-separated). Left out: a web link or an
+    absolute path, a file outside *root* (through a link too), a hidden one,
+    one that is not there, and anything that is not a picture
+    (:data:`PICTURES`; no SVG when *untrusted*).
+    """
+    import os
+
+    from chartbook.writers.react import as_the_page_reads, link_targets, relative_target
+
+    allowed = PICTURES - {".svg"} if untrusted else PICTURES
+    try:
+        real_root = Path(os.path.realpath(root))
+        folder = Path(os.path.relpath(Path(notebook_path).parent, root))
+    except (OSError, ValueError):
+        return {}
+    found = {}
+    for _, text in markdown_cells(notebook):
+        for written in link_targets(text):
+            split = relative_target(as_the_page_reads(written))
+            if split is None:
+                continue
+            relative = Path(os.path.normpath(folder / split[0]))
+            if relative.is_absolute() or relative.parts[:1] == ("..",) or not relative.parts or relative.parts == (".",):
+                continue
+            if relative.suffix.lower() not in allowed or any(part.startswith(".") for part in relative.parts):
+                continue
+            source = Path(root) / relative
+            try:
+                if not source.is_file() or not Path(os.path.realpath(source)).is_relative_to(real_root):
+                    continue
+            except OSError:
+                continue
+            found[written] = relative.as_posix()
+    return found
+
+
+def read_notebook(path: Path) -> Optional[dict]:
+    """A notebook's markdown cells, as a notebook, or None for a file that is not one, or is too large to read for its pictures.
+
+    Only the markdown is kept, and the last one read is remembered by its
+    size and time, so that a snapshot, which asks twice, reads it once.
+    """
+    try:
+        stat = Path(path).stat()
+    except OSError:
+        return None
+    if stat.st_size > _NOTEBOOK_READ_LIMIT:
+        return None
+    key = (str(path), stat.st_size, stat.st_mtime_ns)
+    if _last_read.get("key") == key:
+        return _last_read["notebook"]
+    try:
+        notebook = json.loads(Path(path).read_text(encoding="utf-8"))
+    except (OSError, ValueError, RecursionError):
+        return None
+    if not isinstance(notebook, dict):
+        return None
+    cells = notebook.get("cells") if isinstance(notebook.get("cells"), list) else []
+    kept = {"cells": [c if isinstance(c, dict) and c.get("cell_type") == "markdown" else {} for c in cells]}
+    _last_read.update(key=key, notebook=kept)
+    return kept
+
+
+_last_read: dict = {}
+
+
+def _rewritten(text: str, moved: dict) -> str:
+    """Markdown with each link as written that *moved* names put where it went: at the very places the links were found (:func:`~chartbook.writers.react.link_spans`), never in code."""
+    from chartbook.writers.react import link_spans
+
+    for start, end, written in sorted(link_spans(text), reverse=True):
+        if written in moved:
+            text = text[:start] + moved[written] + text[end:]
+    return text
+
+
+#: Where a notebook's pictures are copied, beside the notebook in the site
+NOTEBOOK_FILES_DIR = "_files"
+
+
+def copy_notebook_pictures(notebook: dict, source: Path, copied: Path, root: Path, size_threshold: float = 50) -> int:
+    """Copy the pictures a notebook's markdown names (:func:`notebook_pictures`) beside its copy in the site, and point its links there.
+
+    Each goes to ``_files/<its path in the pipeline's folder>`` beside the
+    copy, and the markdown of the copy (*notebook*, changed in place) links
+    it there; one over *size_threshold* MB is left as it was. A link
+    written with escapes (``my%20figure.png``) keeps them.
+
+    :returns: How many links were changed.
+    """
+    from urllib.parse import quote
+
+    pictures = notebook_pictures(notebook, source, root, untrusted=untrusted_source())
+    if not pictures:
+        return 0
+    moved = {}
+    for written, relative in pictures.items():
+        target = copied.parent / NOTEBOOK_FILES_DIR / relative
+        try:
+            if (Path(root) / relative).stat().st_size > size_threshold * 1024 * 1024:
+                continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(Path(root) / relative, target)
+        except OSError:
+            continue
+        moved[written] = f"{NOTEBOOK_FILES_DIR}/{quote(relative, safe='/') if '%' in written else relative}"
+    changed = 0
+    for number, text in markdown_cells(notebook):
+        again = _rewritten(text, moved)
+        if again != text:
+            notebook["cells"][number]["source"] = again
+            changed += 1
+    return changed
+
+
+def draw_notebook_figures(index: dict, docs_build_dir: Path, skip: Iterable[str] = (), size_threshold: float = 50) -> None:
     """In each copied notebook, an HTML form for each Plotly figure saved as JSON alone (:func:`draw_plotly_outputs`),
-    and each rule at the edge of a Markdown output as HTML (:func:`edge_rules_as_html`).
+    each rule at the edge of a Markdown output as HTML (:func:`edge_rules_as_html`), and the pictures its
+    markdown names from the pipeline's folder copied beside it (:func:`copy_notebook_pictures`).
 
     The copy in the build tree is changed, never the pipeline's notebook.
     """
     root = Path(docs_build_dir)
     skipped = set(skip)
+    folders = {
+        record["id"]: Path(record["location"]["value"])
+        for record in index.get("records", [])
+        if record.get("kind") == "Pipeline"
+        and (record.get("location") or {}).get("kind") != "store"
+        and (record.get("location") or {}).get("value")
+    }
     for record in index.get("records", []):
         if record.get("kind") != "Notebook" or record.get("pipeline") in skipped:
             continue
@@ -468,6 +618,9 @@ def draw_notebook_figures(index: dict, docs_build_dir: Path, skip: Iterable[str]
             notebook = json.load(file)
         # Both, every time: `or` would skip the second once the first changed something
         changed = [draw_plotly_outputs(notebook, record["id"]), edge_rules_as_html(notebook)]
+        source = location.get("resolved_path")
+        if source and record.get("pipeline") in folders:
+            changed.append(copy_notebook_pictures(notebook, Path(source), copied, folders[record["pipeline"]], size_threshold))
         if any(changed):
             with open(copied, "w", encoding="utf-8", newline="\n") as file:
                 json.dump(notebook, file, indent=1, ensure_ascii=False)
@@ -659,7 +812,7 @@ def write_site(
     )
     write_not_built(built_index, docs_build_dir, skip=not_generated)
     ensure_notebook_titles(built_index, docs_build_dir, skip=not_generated)
-    draw_notebook_figures(built_index, docs_build_dir, skip=not_generated)
+    draw_notebook_figures(built_index, docs_build_dir, skip=not_generated, size_threshold=size_threshold)
     own_pages = writer.own_page_paths()
     copy_theme_files(docs_src_dir, docs_build_dir, charts="cb/charts.md" not in own_pages, templates=writer.THEME_TEMPLATES_IN_SITE)
     if pipeline_theme == "pipeline":
