@@ -1622,6 +1622,11 @@ def _resolve_project(raw_manifest: dict, base_dir: Path, project_type: str) -> d
             f"{source}: [project] theme = {project['theme']!r} is not a look ChartBook has; "
             f"the themes are: {', '.join(SITE_THEMES)}."
         )
+    if project["theme"] != "classic" and project["type"] == "catalog":
+        raise ValueError(
+            f"{source}: [project] theme = {project['theme']!r} is a look of a pipeline's own site; a catalog "
+            f"has one look. Remove the theme line from the catalog's chartbook.toml."
+        )
     if project["theme"] != "classic" and project["writer"] != "sphinx":
         raise ValueError(
             f"{source}: [project] theme = {project['theme']!r} is a look of the Sphinx site, and this pipeline's "

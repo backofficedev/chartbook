@@ -248,6 +248,8 @@ def global_fingerprint(manifest: dict, theme_dir: Path, options: dict) -> str:
                 "chartbook": __version__,
                 "rendering": _rendering_versions(),
                 "type": manifest["project"]["type"],
+                # The look: another theme's files are laid over the classic ones
+                "theme": manifest["project"].get("theme", "classic"),
                 "enable_data_download": bool(
                     manifest["project"].get("enable_data_download", False)
                 ),

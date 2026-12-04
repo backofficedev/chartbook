@@ -65,6 +65,7 @@ All keys are optional:
 | `site_dir` | string (path) | `"./docs_src/site/"` when that directory exists, else disabled |
 | `enable_data_download` | bool | `false` |
 | `writer` | `"sphinx"`, `"mkdocs"` or `"react"`: the site tool (MkDocs needs `pip install chartbook[mkdocs]`; `"react"` needs nothing more) | `"sphinx"` |
+| `theme` | `"classic"` or `"report"` (a research note's look): a pipeline's Sphinx site only; a catalog, MkDocs or React refuses another | `"classic"` |
 | `scratch` | string (path inside the pipeline): where `data.scratch()` puts throwaway files; refused inside, holding, or where a glob reaches, a declared asset | `"./_data/_scratch"` |
 
 ### Scripts
