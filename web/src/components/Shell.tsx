@@ -208,7 +208,7 @@ export function Shell({ children }: { children?: ReactNode }) {
 
   return (
     <div className="min-h-screen">
-      <aside className="fixed inset-y-0 left-0 hidden w-[260px] overflow-y-auto border-r border-line bg-bg px-3 py-5 scrollbar-thin lg:block">
+      <aside data-sidebar="" className="fixed inset-y-0 left-0 hidden w-[260px] overflow-y-auto border-r border-line bg-bg px-3 py-5 scrollbar-thin lg:block">
         <Sidebar onSearch={() => setSearch(true)} />
       </aside>
 
@@ -227,7 +227,7 @@ export function Shell({ children }: { children?: ReactNode }) {
       </div>
       {menu && (
         <div className="fixed inset-0 z-40 bg-black/30 lg:hidden" onClick={() => setMenu(false)}>
-          <div className="animate-in h-full w-[280px] bg-bg px-3 py-5" onClick={(e) => e.stopPropagation()}>
+          <div data-sidebar="" className="animate-in h-full w-[280px] bg-bg px-3 py-5" onClick={(e) => e.stopPropagation()}>
             <button aria-label="Close" onClick={() => setMenu(false)} className="absolute right-3 top-3 rounded-lg p-2 text-ink-3">
               <X className="size-4" />
             </button>

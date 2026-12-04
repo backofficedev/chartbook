@@ -59,6 +59,8 @@ export interface Site {
   diagnostics?: { required: Record<string, string[]>; rows: DiagnosticRow[] } | null;
   /** From the manifest the site is built from ([project] logo, favicon, accent_color); never from a store. */
   brand?: { logo?: string; favicon?: string; accent?: string } | null;
+  /** Which of the shell's looks: the settings' [site] theme (index.css); mono when the writer gives none. */
+  look?: string;
   records: Rec[];
 }
 

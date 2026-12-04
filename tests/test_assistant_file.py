@@ -98,7 +98,9 @@ class TestACatalogsFile:
         pytest.importorskip("material")
         root, first, second = catalog
         manifest = tomli.loads((root / ("catalog.toml" if (root / "catalog.toml").is_file() else "chartbook.toml")).read_text(encoding="utf-8"))
-        manifest["project"]["writer"] = "mkdocs"
+        from tests.fixtures import use_site
+
+        use_site(writer="mkdocs")
         (root / ("catalog.toml" if (root / "catalog.toml").is_file() else "chartbook.toml")).write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
         _build(root, monkeypatch)
         site = root / "docs"

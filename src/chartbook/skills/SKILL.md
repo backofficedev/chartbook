@@ -379,8 +379,11 @@ maintainer = "Your Name"
 # id = "myorg/my_pipeline"       # Optional: scoped ID (default derived from git remote + dirname)
 requires_chartbook = ">=0.6.0"   # Optional: an older ChartBook stops and says how to upgrade (`chartbook init` writes it; `chartbook pin` raises it with the lockfile)
 # site_dir = "./docs_src/site/"  # Optional: default when the directory exists
-# writer = "mkdocs"              # Optional: build the site with MkDocs instead of Sphinx (pip install chartbook[mkdocs]), or "react"
 ```
+
+How a site looks (`writer`, `theme`, `accent_color`) is not in `chartbook.toml`: it is `[site]` in
+`~/.chartbook/settings.toml` or the organization's settings, the same for every project
+(see manifest_files.md).
 
 Every key is optional — an empty `chartbook.toml` is a valid pipeline manifest.
 

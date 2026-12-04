@@ -67,7 +67,8 @@ builds.
 ## 2. Write: the writer
 
 The writer reads the index and the files the index names, and nothing else: no manifest, no folder
-walk, no git. `[project] writer` chooses Sphinx (the default) or MkDocs. One page per record:
+walk, no git. `[site] writer` in the settings chooses Sphinx (the default), MkDocs or the React
+shell, the same for every site one builds ({doc}`../reference/configuration`). One page per record:
 
 | Record | Page |
 |---|---|

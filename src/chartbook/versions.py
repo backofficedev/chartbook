@@ -349,13 +349,24 @@ def _kept_by_04(taken) -> Path:
     return get_cache_path() / VERSIONS_DIR / slug(taken.pipeline) / name
 
 
+def _built_with() -> str:
+    """What a kept site is built with: this ChartBook (:func:`fingerprint`) and the look the settings give.
+
+    A change of either builds the versions again: a catalog's snapshot sites look as its own pages do.
+    """
+    from chartbook.config import get_site_look
+
+    look = get_site_look()
+    return f"{fingerprint()} {look['writer']}/{look['theme']}/{look['accent_color']}"
+
+
 def _why_done(kept: Path) -> str | None:
-    """Why a kept site could not be built (empty if it was); None if it is not finished, or another ChartBook built it."""
+    """Why a kept site could not be built (empty if it was); None if it is not finished, or another ChartBook built it, or in another look."""
     try:
         built_with, _, why = (kept / _DONE).read_text(encoding="utf-8").partition("\n")
     except OSError:
         return None
-    return why.strip() if built_with.strip() == fingerprint() else None
+    return why.strip() if built_with.strip() == _built_with() else None
 
 
 def render(taken, store=None, timeout: float = BUILD_TIMEOUT) -> Rendered:
@@ -366,7 +377,7 @@ def render(taken, store=None, timeout: float = BUILD_TIMEOUT) -> Rendered:
         (:func:`version_name`, :func:`slug`).
     """
     from chartbook import snapshot as snapshots
-    from chartbook.config import UNTRUSTED_ENV_VAR
+    from chartbook.config import UNTRUSTED_ENV_VAR, site_look_environment
 
     kept = _kept(taken)
     why = _why_done(kept)
@@ -415,7 +426,10 @@ def render(taken, store=None, timeout: float = BUILD_TIMEOUT) -> Rendered:
                         capture_output=True,
                         text=True,
                         timeout=timeout,
-                        env={**_without_credentials(os.environ), UNTRUSTED_ENV_VAR: "1"}, encoding="utf-8", errors="replace"
+                        # The look is the builder's, as every site of the catalog's is: its settings, said to
+                        # the build, whose own manifest's lines of a look (an old snapshot's) are passed over
+                        env={**_without_credentials(os.environ), **site_look_environment(), UNTRUSTED_ENV_VAR: "1"},
+                        encoding="utf-8", errors="replace"
                     )
                 except subprocess.TimeoutExpired:
                     why = f"its site took longer than {int(timeout)} seconds to build and was stopped"
@@ -433,7 +447,7 @@ def render(taken, store=None, timeout: float = BUILD_TIMEOUT) -> Rendered:
             shutil.rmtree(staging / "site", ignore_errors=True)
             _placeholder(staging / "site", taken, why)
         if not again:
-            (staging / _DONE).write_text(f"{fingerprint()}\n{why}\n", encoding="utf-8", newline="\n")
+            (staging / _DONE).write_text(f"{_built_with()}\n{why}\n", encoding="utf-8", newline="\n")
         if kept.is_dir() and _why_done(kept) is None:
             # The placeholder of a build that is to be tried again, or what another ChartBook built: this replaces it
             shutil.rmtree(kept, ignore_errors=True)

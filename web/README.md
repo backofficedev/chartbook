@@ -1,6 +1,6 @@
 # The React shell
 
-The site a pipeline or catalog gets with `[project] writer = "react"`: a React app, compiled here once and
+The site a pipeline or catalog gets with `[site] writer = "react"` in the settings: a React app, compiled here once and
 shipped in the wheel as `chartbook/web/`. The Python writer (`src/chartbook/writers/react.py`) copies it
 and writes the data its pages read. Why it is built this way, and what it does not do yet:
 `docs_src/design/react-writer.md`.
@@ -25,7 +25,7 @@ says so when the shell is missing.
 Lay out a site with the writer, then serve the shell over that site's data with live reloading:
 
 ```sh
-cd examples/yield_curve                       # any pipeline or catalog, with writer = "react"
+cd examples/yield_curve                       # any pipeline or catalog; with CHARTBOOK_SITE_WRITER=react
 chartbook docs build -f
 cd ../../web
 CB_DATA=../examples/yield_curve/docs npm run dev

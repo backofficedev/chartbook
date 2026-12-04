@@ -72,12 +72,13 @@ writes it.
 
 Planned, not scheduled; it may move to a later version. Nothing changes until it is confirmed.
 
-- **Today:** a pipeline's site is built with Sphinx unless `chartbook.toml` says
-  `[project] writer = "react"`, and `pip install chartbook` brings the whole Sphinx stack (Sphinx,
+- **Today:** a site is built with Sphinx unless the user's or the organization's settings say
+  `[site] writer = "react"`, and `pip install chartbook` brings the whole Sphinx stack (Sphinx,
   pydata-sphinx-theme, sphinx-book-theme, myst-nb, ablog, sphinx_design and the rest).
-- **The plan:** `writer = "react"` becomes the default for a pipeline and a catalog, and Sphinx
-  moves to an extra: `pip install "chartbook[sphinx]"`. The Sphinx site keeps working, with both of
-  its themes (`theme = "classic"` and `theme = "report"`), for anyone who installs the extra.
+- **The plan:** the default of the `[site] writer` setting becomes `"react"`, and Sphinx moves to
+  an extra: `pip install "chartbook[sphinx]"`. The Sphinx site keeps working, with both of its
+  themes (`[site] theme = "classic"` and `"report"`), for anyone who installs the extra and sets
+  `[site] writer = "sphinx"`.
 - **Why:** the React site already looks like the catalog and needs none of those packages. The
   gain is fewer packages that pin one another (pydata-sphinx-theme, sphinx-book-theme and Sphinx
   have to agree on versions) more than size: tried on 2026-12-04 with the Sphinx stack uninstalled,
@@ -91,13 +92,14 @@ The steps, in order:
    inside the Sphinx path (`build_docs.py` imports docutils inside a function today). A test builds
    a React site with Sphinx made unimportable. This step can ship in any release.
 2. **Check the fleet for what only Sphinx does.** Build each pipeline and catalog with
-   `writer = "react"` and list what is lost: `docs_src` pages written for Sphinx (MyST directives,
+   `CHARTBOOK_SITE_WRITER=react` and list what is lost: `docs_src` pages written for Sphinx (MyST directives,
    `toctree`, cross-references), ablog posts, notebooks with outputs only Sphinx renders. Each is
-   made to work in React or named in the release notes.
+   made to work in React or named in the release notes: a project that needs Sphinx is not the
+   point of ChartBook, which indexes assets, and is pointed at a site tool of its own.
 3. **The extra and the new default, in one release (0.7.0).** Move the Sphinx packages to a
-   `sphinx` extra, make `react` the default writer, and have a build with `writer = "sphinx"` and no
-   Sphinx stop with the command to install it. A `chartbook.toml` that sets `theme = "classic"` or
-   `"report"` keeps saying `writer = "sphinx"`. Changelog, the configuration reference, the
+   `sphinx` extra, make `"react"` the default of `[site] writer`, and have a build with
+   `[site] writer = "sphinx"` and no Sphinx stop with the command to install it. Settings that set a
+   Sphinx theme without a writer stop with a message saying to add `writer = "sphinx"`. Changelog, the configuration reference, the
    installation page and the skill's `manifest_files.md` say so. The `[sphinx]` name was an old
    alias removed earlier; it comes back as a real extra.
 

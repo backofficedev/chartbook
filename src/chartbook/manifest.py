@@ -67,31 +67,20 @@ PROJECT_DEFAULTS = {
     "copyright": "",
     "logo": "",
     "favicon": "",
-    # The React site's accent colour, a CSS hex colour: "#1f6feb"
-    "accent_color": "",
     "os_compatibility": [],
     "build": "",
     "site_dir": "",
     # Where data.scratch() puts throwaway files: _data/_scratch by default
     "scratch": "",
     "enable_data_download": False,
-    "writer": "sphinx",
-    # How a Sphinx pipeline site looks: "classic", or a theme of
-    # chartbook/docs_src_pipeline/themes (SITE_THEMES)
-    "theme": "classic",
     # Which ChartBook the project needs, as a requirement: ">=0.2.0"
     "requires_chartbook": "",
 }
 
-#: The site tools a manifest may name in ``[project] writer``; each is a module of :mod:`chartbook.writers`.
-WRITERS = ("sphinx", "mkdocs", "react")
-
-#: The looks a Sphinx pipeline site may have in ``[project] theme``. "classic" is the
-#: theme folder itself; every other is a folder of ``docs_src_pipeline/themes`` laid over it.
-SITE_THEMES = ("classic", "report")
-
-#: What ``[project] accent_color`` may be: a CSS hex colour, ``#rgb`` or ``#rrggbb``.
-ACCENT_COLOR = re.compile(r"#(?:[0-9a-fA-F]{3}){1,2}")
+#: What a project's manifest no longer says: how its site looks is a setting of the user or the
+#: organization, ``[site]`` in the settings (:func:`chartbook.config.get_site_look`), the same for
+#: every project they build.
+SITE_KEYS = ("writer", "theme", "accent_color")
 
 #: Entity sections that mark a manifest as pipeline-shaped.
 ENTITY_SECTIONS = ("charts", "dataframes", "notebooks", "notes", "models", "files")
@@ -1546,6 +1535,38 @@ def validate_files(manifest: dict, base_dir: Path) -> dict:
     return entries
 
 
+def _refuse_site_keys(project_raw: dict, source: str) -> None:
+    """Stop at ``[project] writer``, ``theme`` or ``accent_color``: the look is set once, in the settings.
+
+    A project that chose its own look would make one person's projects, or an organization's,
+    look different from one another. The message gives the lines for the settings file. A version
+    built from the store is history, which no one can edit: there the lines are passed over, and
+    the look is the builder's.
+    """
+    found = [key for key in SITE_KEYS if key in project_raw]
+    if not found:
+        return
+    from chartbook.config import get_global_settings_path, untrusted_source
+
+    if untrusted_source():
+        return
+    lines = "\n".join(f"    {key} = {_toml_text(project_raw[key])}" for key in found)
+    one = len(found) == 1
+    raise ValueError(
+        f"{source}: [project] {', '.join(found)} {'is' if one else 'are'} no longer set in a project: how a "
+        f"site looks is the same for every project you build. Remove {'the line' if one else 'the lines'} "
+        f"from [project], and set {'it' if one else 'them'} once in {get_global_settings_path()} (or the "
+        f"organization's settings file):\n\n    [site]\n{lines}\n"
+    )
+
+
+def _toml_text(value) -> str:
+    """A value as TOML writes it, for a line to copy into a settings file."""
+    import tomli_w
+
+    return tomli_w.dumps({"v": value}).split("=", 1)[1].strip()
+
+
 def _warn_unknown_project_keys(project_raw: dict, source: str) -> None:
     """Warn about unrecognized keys in the [project] table.
 
@@ -1553,7 +1574,7 @@ def _warn_unknown_project_keys(project_raw: dict, source: str) -> None:
     problem) from recurring.
     """
     for key in project_raw:
-        if key not in PROJECT_DEFAULTS:
+        if key not in PROJECT_DEFAULTS and key not in SITE_KEYS:  # those stop, or are passed over (_refuse_site_keys)
             suggestion = difflib.get_close_matches(key, PROJECT_DEFAULTS.keys(), n=1)
             hint = f" Did you mean {suggestion[0]!r}?" if suggestion else ""
             warnings.warn(
@@ -1575,6 +1596,7 @@ def _resolve_project(raw_manifest: dict, base_dir: Path, project_type: str) -> d
     manifest_name = "catalog.toml" if (base_path / "catalog.toml").is_file() else "chartbook.toml"
     source = str(base_path / manifest_name)
     project_raw = raw_manifest.get("project", {})
+    _refuse_site_keys(project_raw, source)
     _warn_unknown_project_keys(project_raw, source)
 
     # Each field as its default's type: a path or a name is a string, a
@@ -1606,33 +1628,6 @@ def _resolve_project(raw_manifest: dict, base_dir: Path, project_type: str) -> d
                 f"{source}: [project] scratch = {project['scratch']!r} is not a plain path inside the pipeline. "
                 f'Write one relative to the pipeline\'s folder, e.g. scratch = "./_data/_scratch".'
             )
-    if project["accent_color"] and not ACCENT_COLOR.fullmatch(project["accent_color"]):
-        raise ValueError(
-            f"{source}: [project] accent_color = {project['accent_color']!r} is not a colour ChartBook reads. "
-            f'Write a CSS hex colour, #rgb or #rrggbb, e.g. accent_color = "#1f6feb".'
-        )
-    if project["writer"] not in WRITERS:
-        raise ValueError(
-            f"{source}: [project] writer = {project['writer']!r} names a site tool ChartBook does not write "
-            f"for; the writers are: {', '.join(WRITERS)}."
-        )
-
-    if project["theme"] not in SITE_THEMES:
-        raise ValueError(
-            f"{source}: [project] theme = {project['theme']!r} is not a look ChartBook has; "
-            f"the themes are: {', '.join(SITE_THEMES)}."
-        )
-    if project["theme"] != "classic" and project["type"] == "catalog":
-        raise ValueError(
-            f"{source}: [project] theme = {project['theme']!r} is a look of a pipeline's own site; a catalog "
-            f"has one look. Remove the theme line from the catalog's chartbook.toml."
-        )
-    if project["theme"] != "classic" and project["writer"] != "sphinx":
-        raise ValueError(
-            f"{source}: [project] theme = {project['theme']!r} is a look of the Sphinx site, and this pipeline's "
-            f"writer is {project['writer']!r}. Remove the theme line, or write writer = \"sphinx\"."
-        )
-
     if not project["name"]:
         project["name"] = Path(base_dir).resolve().name
     if not project["copyright"]:
@@ -1673,14 +1668,11 @@ _PROJECT_EXAMPLES = {
     "copyright": "2026",
     "logo": "./docs_src/logo.png",
     "favicon": "./docs_src/favicon.ico",
-    "accent_color": "#1f6feb",
     "scratch": "./_data/_scratch",
     "os_compatibility": '["Linux", "macOS", "Windows"]',
     "build": "doit",
     "requires_chartbook": ">=0.5.0",
     "site_dir": "./docs_src/site/",
-    "writer": "sphinx",
-    "theme": "classic",
 }
 
 

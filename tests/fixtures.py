@@ -131,7 +131,49 @@ def kept_out_of_home(scratch: Path):
 
         monkeypatch.setattr(config, "get_global_config_dir", config_dir)
         monkeypatch.setattr(backends, "get_global_config_dir", config_dir)
+        # The site's look is the user's setting: theirs, in their environment or in the real
+        # ~/.chartbook/settings.toml a `chartbook` run in a subprocess reads, must not reach a
+        # test. The defaults, said in the environment, which a test changes with use_site()
+        for key, value in DEFAULT_SITE.items():
+            monkeypatch.setenv(config.SITE_ENV_VARS[key], value)
         yield
+
+
+#: The look every test starts with: the defaults, whatever this machine's settings say.
+DEFAULT_SITE = {"writer": "sphinx", "theme": "classic", "accent_color": ""}
+
+
+def use_site(writer: Optional[str] = None, theme: Optional[str] = None, accent_color: Optional[str] = None) -> None:
+    """Set the site's look for this test, as ``[site]`` in the settings would: through its environment variables.
+
+    A writer without a theme takes the writer's first. Set directly in the environment, which
+    the guard around every test (:func:`kept_out_of_home`) puts back when the test ends; a fixture
+    of a module or a class uses :func:`site_look` instead.
+    """
+    from chartbook import config
+
+    if writer is not None and theme is None:
+        theme = config.WRITER_THEMES.get(writer, ("",))[0]  # "" for a writer ChartBook does not have: the default
+    for key, value in (("writer", writer), ("theme", theme), ("accent_color", accent_color)):
+        if value is not None:
+            os.environ[config.SITE_ENV_VARS[key]] = value
+
+
+@contextlib.contextmanager
+def site_look(**look):
+    """:func:`use_site` until the block ends: for a fixture of a module or a class."""
+    from chartbook import config
+
+    saved = {variable: os.environ.get(variable) for variable in config.SITE_ENV_VARS.values()}
+    try:
+        use_site(**look)
+        yield
+    finally:
+        for variable, value in saved.items():
+            if value is None:
+                os.environ.pop(variable, None)
+            else:
+                os.environ[variable] = value
 
 
 def create_sample_parquet(path: Path, columns: dict = None, rows: int = 10) -> Path:

@@ -21,6 +21,7 @@ from click.testing import CliRunner
 from chartbook.cli import main
 from chartbook.writers import react, writer_class
 from chartbook.writers.react import ReactWriter, describe_frame, figure_from_html, notebook_cells, notebook_page, thumbnail
+from tests.fixtures import use_site
 from tests.test_writer_mkdocs import _set_writer
 
 
@@ -365,11 +366,11 @@ class TestTheBuild:
         assert site["mode"] == "catalog" and site["catalog"]["name"]
         assert len([r for r in site["records"] if r["kind"] == "Pipeline"]) >= 2
 
-    def test_the_writer_is_named_in_the_manifest(self, pipeline_project):
-        from chartbook.manifest import load_manifest
+    def test_the_writer_is_named_in_the_settings(self, pipeline_project):
+        from chartbook.config import get_site_look
 
         _set_writer(pipeline_project, "react")
-        assert load_manifest(pipeline_project)["project"]["writer"] == "react"
+        assert get_site_look() == {"writer": "react", "theme": "mono", "accent_color": ""}
         assert writer_class("react") is ReactWriter
 
 
@@ -824,7 +825,7 @@ class TestWhatTheReviewOfTheIncrementalBuildFound:
         assert (project / "docs" / link).is_file()
         assert "A.png" in [f.name for f in (project / "docs" / link).parent.iterdir()]  # as the page spells it
 class TestThemingFromTheManifest:
-    """The logo, favicon and accent colour of [project], in the React site (0.6.1)."""
+    """The logo and favicon of [project], and the settings' accent colour, in the React site (0.6.1)."""
 
     SVG = b'<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>'
 
@@ -834,7 +835,8 @@ class TestThemingFromTheManifest:
         (project / "brand").mkdir()
         (project / "brand" / "mark.svg").write_bytes(self.SVG)
         (project / "brand" / "icon.png").write_bytes(b"\x89PNG icon")
-        _set_project(project, 'logo = "./brand/mark.svg"\nfavicon = "./brand/icon.png"\naccent_color = "#1F6FEB"')
+        _set_project(project, 'logo = "./brand/mark.svg"\nfavicon = "./brand/icon.png"')
+        use_site(writer="react", accent_color="#1F6FEB")
         brand = _build(project, monkeypatch)["brand"]
         assert brand == {"logo": "_static/brand/logo.svg", "favicon": "_static/brand/favicon.png", "accent": "#1f6feb"}
         assert (project / "docs" / brand["logo"]).read_bytes() == self.SVG  # shown with <img>, where it runs no script
@@ -864,22 +866,22 @@ class TestThemingFromTheManifest:
         assert "Warning: [project] logo = './README.md' is not a picture" in result.output
         assert _site(project / "docs")["brand"] is None
 
-    @pytest.mark.parametrize("value", ["1f6feb", "#1f6fe", "#12345678", "blue", "#ggg", " #abc", "rgb(0 0 0)"])
-    def test_an_accent_colour_is_a_css_hex_colour(self, pipeline_project, value):
-        from chartbook.manifest import load_manifest
+    @pytest.mark.parametrize("value", ["1f6feb", "#1f6fe", "#12345678", "blue", "#ggg", "rgb(0 0 0)"])
+    def test_an_accent_colour_is_a_css_hex_colour(self, value):
+        from chartbook.config import get_site_look
 
-        _set_project(pipeline_project, f"accent_color = {json.dumps(value)}")
-        with pytest.raises(ValueError, match=r"\[project\] accent_color = .* Write a CSS hex colour, #rgb or #rrggbb"):
-            load_manifest(pipeline_project)
+        use_site(accent_color=value)
+        with pytest.raises(ValueError, match=r"CHARTBOOK_SITE_ACCENT_COLOR=.* is not a colour ChartBook reads. Write a CSS hex colour, #rgb or #rrggbb"):
+            get_site_look()
 
     @pytest.mark.parametrize("value", ["#abc", "#ABCDEF", "#1f6feb"])
-    def test_a_hex_colour_loads(self, pipeline_project, value):
-        from chartbook.manifest import load_manifest
+    def test_a_hex_colour_is_read(self, value):
+        from chartbook.config import get_site_look
 
-        _set_project(pipeline_project, f"accent_color = {json.dumps(value)}")
-        assert load_manifest(pipeline_project)["project"]["accent_color"] == value
+        use_site(accent_color=value)
+        assert get_site_look()["accent_color"] == value
 
-    def test_a_catalog_is_themed_by_its_own_manifest_not_its_pipelines(self, catalog_project, shell, monkeypatch):
+    def test_a_catalog_has_its_own_logo_not_its_pipelines_and_the_settings_accent(self, catalog_project, shell, monkeypatch):
         import tomli
         import tomli_w
 
@@ -888,10 +890,11 @@ class TestThemingFromTheManifest:
         (catalog / "catalog-logo.png").write_bytes(b"\x89PNG catalog")
         member = catalog / "pipelines" / "pipeline_a"
         (member / "member-logo.png").write_bytes(b"\x89PNG member")
-        _set_project(member, 'logo = "./member-logo.png"\naccent_color = "#ff0000"')
+        _set_project(member, 'logo = "./member-logo.png"')
         path = catalog / ("catalog.toml" if (catalog / "catalog.toml").is_file() else "chartbook.toml")
         manifest = tomli.loads(path.read_text(encoding="utf-8"))
-        manifest["project"].update(logo="./catalog-logo.png", accent_color="#00aa55")
+        manifest["project"].update(logo="./catalog-logo.png")
+        use_site(writer="react", accent_color="#00aa55")
         path.write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
         brand = _build(catalog, monkeypatch)["brand"]
         assert brand == {"logo": "_static/brand/logo.png", "accent": "#00aa55"}

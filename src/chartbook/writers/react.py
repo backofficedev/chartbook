@@ -154,7 +154,7 @@ def is_installed(shell: Optional[Path] = None) -> bool:
 
 
 NOT_INSTALLED = (
-    "this site is built with the React shell ([project] writer = \"react\"), and this copy of ChartBook does not "
+    "this site is built with the React shell ([site] writer = \"react\"), and this copy of ChartBook does not "
     "have it. A ChartBook installed from PyPI has it; in a development checkout, build it once: "
     "`cd web && npm ci && npm run build` (Node 24 or later)."
 )
@@ -1027,6 +1027,8 @@ class ReactWriter(SphinxWriter):
             "recent": self.recent,
             "diagnostics": self._diagnostics_view(catalog) if catalog else None,
             "brand": self._brand(html_dir),
+            # Which of the shell's looks (web/src/index.css): the settings' [site] theme
+            "look": self._look()["theme"],
             "records": views,
         }
         text = "window.__CHARTBOOK__=" + json.dumps(site, separators=(",", ":"), default=_jsonable) + ";\n"
@@ -1140,15 +1142,30 @@ class ReactWriter(SphinxWriter):
                     if not target.startswith("page:"):
                         files.add(target.split("#", 1)[0])
         return files
-    def _brand(self, html_dir: Path) -> Optional[dict]:
-        """The site's logo, favicon and accent colour, from the ``[project]`` of the manifest it is built from.
+    def _look(self) -> dict:
+        """The shell's look and accent colour: the settings' ``[site]`` (:func:`chartbook.config.get_site_look`).
 
-        Only that manifest sets them (``self.manifest``): a pipeline's own, or
-        a catalog's own. A record from a store never does. The logo and the
-        favicon are copied to ``_static/brand/``; one that is not set, or is
-        ChartBook's own, is left out, and the shell keeps its own.
+        Of the manifest's build when there is one, read once with it. A theme that is not one of the
+        React site's (the writer was called directly, under settings that name another writer) is
+        the React site's first.
         """
-        from chartbook.manifest import ACCENT_COLOR, get_default_branding_path
+        from chartbook.config import WRITER_THEMES, get_site_look, site_look_of
+
+        look = site_look_of(self.manifest) if self.manifest else get_site_look()
+        themes = WRITER_THEMES["react"]
+        return {"theme": look["theme"] if look["theme"] in themes else themes[0], "accent_color": look["accent_color"]}
+
+    def _brand(self, html_dir: Path) -> Optional[dict]:
+        """The site's logo and favicon, from the ``[project]`` of the manifest it is built from, and the accent colour.
+
+        Only that manifest sets the logo and favicon (``self.manifest``): a
+        pipeline's own, or a catalog's own. A record from a store never does.
+        They are copied to ``_static/brand/``; one that is not set, or is
+        ChartBook's own, is left out, and the shell keeps its own. The accent
+        colour is the settings' ``[site] accent_color``, the same for every site.
+        """
+        from chartbook.config import ACCENT_COLOR
+        from chartbook.manifest import get_default_branding_path
 
         manifest = self.manifest or {}
         project = manifest.get("project") or {}
@@ -1161,7 +1178,7 @@ class ReactWriter(SphinxWriter):
             copy = self._brand_file(Path(base), written, key, get_default_branding_path(default), html_dir)
             if copy:
                 brand[key] = copy
-        accent = project.get("accent_color")
+        accent = self._look()["accent_color"]
         if isinstance(accent, str) and ACCENT_COLOR.fullmatch(accent):
             brand["accent"] = accent.lower()
         return brand or None

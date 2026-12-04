@@ -30,7 +30,10 @@ version: :class:`chartbook.store.StoreNotAvailableError`).
 ``CHARTBOOK_GIT_CACHE`` do the same for the git cache, ``[cache] path`` and
 ``CHARTBOOK_CACHE`` for the cache of a remote store; ``[catalog] path``
 names the default catalog. Which store a machine uses is never a fact
-about a pipeline, so none of this is in a ``chartbook.toml``.
+about a pipeline, so none of this is in a ``chartbook.toml``. Nor is how a
+site looks: ``[site] writer``, ``theme`` and ``accent_color``, the same for
+every pipeline and catalog one user or one organization builds
+(:func:`get_site_look`).
 """
 
 import functools
@@ -1083,6 +1086,141 @@ def get_default_host() -> str:
     :raises ValueError: If the user's settings file is faulty.
     """
     return ((read_settings().get("resolve") or {}).get("default_host") or "").strip()
+
+
+#: The environment variables that set the site's look for one shell or one CI job, above every settings file.
+SITE_ENV_VARS = {
+    "writer": "CHARTBOOK_SITE_WRITER",
+    "theme": "CHARTBOOK_SITE_THEME",
+    "accent_color": "CHARTBOOK_SITE_ACCENT_COLOR",
+}
+
+#: The site tools ``[site] writer`` may name; each is a module of :mod:`chartbook.writers`.
+WRITERS = ("sphinx", "mkdocs", "react")
+
+#: The writer a site is built with when no layer names one.
+DEFAULT_WRITER = "sphinx"
+
+#: Each writer's looks, its default first. A Sphinx look other than "classic" is a folder of
+#: ``docs_src_pipeline/themes`` laid over the classic one; a React look is a block of colours in
+#: the shell (``web/src/index.css``); MkDocs has one.
+WRITER_THEMES = {
+    "sphinx": ("classic", "report"),
+    "react": ("mono", "navy", "slate", "warm"),
+    "mkdocs": ("material",),
+}
+
+#: What ``[site] accent_color`` may be: a CSS hex colour, ``#rgb`` or ``#rrggbb``.
+ACCENT_COLOR = re.compile(r"#(?:[0-9a-fA-F]{3}){1,2}")
+
+
+def _site_table(settings: dict, origin: Path) -> dict:
+    """One settings file's ``[site]``: each key it sets, as a string, and the file it is in.
+
+    :raises ValueError: Naming *origin*, if ``[site]`` is not a table, names a key ChartBook does
+        not read, or gives a value that is not a string.
+    """
+    site = settings.get("site")
+    if site is None:
+        return {}
+    if not isinstance(site, dict):
+        raise ValueError(f'{origin}: [site] must be a table, e.g. [site] with writer = "react".')
+    found = {}
+    for key, value in site.items():
+        if key not in SITE_ENV_VARS:
+            raise ValueError(
+                f"{origin}: [site] has no key {key!r}; its keys are: {', '.join(SITE_ENV_VARS)}."
+            )
+        if not isinstance(value, str):
+            raise ValueError(f'{origin}: [site] {key} must be a string, e.g. {key} = "{_SITE_EXAMPLES[key]}".')
+        if value.strip():
+            found[key] = (value.strip(), f'{origin}: [site] {key} = "{value.strip()}"')
+    return found
+
+
+_SITE_EXAMPLES = {"writer": "react", "theme": "navy", "accent_color": "#1f6feb"}
+
+
+def get_site_look() -> dict:
+    """How every site this user builds looks: ``{"writer", "theme", "accent_color"}``.
+
+    The look is a setting of the user or the organization, never of a project, so that all of
+    one's pipelines and catalogs look alike. It is read in layers, key by key, each only where
+    the one above it is silent:
+
+    1. ``CHARTBOOK_SITE_WRITER``, ``CHARTBOOK_SITE_THEME``, ``CHARTBOOK_SITE_ACCENT_COLOR``: one that
+       is set decides, even when empty, which says the default;
+    2. ``[site]`` in the user's ``~/.chartbook/settings.toml``;
+    3. ``[site]`` in the organization's settings file (:func:`get_system_settings_path`);
+    4. the writer ``"sphinx"``, the writer's first theme (:data:`WRITER_THEMES`), no accent colour.
+
+    :raises ValueError: If a layer names a writer ChartBook does not have, a theme the writer
+        does not have, or an accent colour that is not one; the message names the layer.
+    """
+    user = _site_table(read_global_settings(), get_global_settings_path())
+    try:
+        system = _site_table(read_system_settings(), get_system_settings_path())
+    except ValueError as error:
+        warnings.warn(f"{error} It is ignored.", stacklevel=2)
+        system = {}
+    chosen = {}
+    layer = {}  # which layer said each key: 0 the environment, 1 the user, 2 the organization, 3 none
+    for key, variable in SITE_ENV_VARS.items():
+        layer[key] = 3
+        if variable in os.environ:
+            # Set, it decides, even empty: "" is the default (no accent colour, the writer's first theme)
+            layer[key] = 0
+            from_environment = os.environ[variable].strip()
+            if from_environment:
+                chosen[key] = (from_environment, f"{variable}={from_environment}")
+        elif key in user:
+            chosen[key], layer[key] = user[key], 1
+        elif key in system:
+            chosen[key], layer[key] = system[key], 2
+
+    writer, writer_from = chosen.get("writer", (DEFAULT_WRITER, f'the default writer, "{DEFAULT_WRITER}"'))
+    if writer not in WRITERS:
+        raise ValueError(
+            f"{writer_from} names a site tool ChartBook does not write for; the writers are: {', '.join(WRITERS)}."
+        )
+    themes = WRITER_THEMES[writer]
+    theme, theme_from = chosen.get("theme", (themes[0], ""))
+    if theme not in themes and layer["theme"] > layer["writer"] and any(theme in looks for looks in WRITER_THEMES.values()):
+        # A theme said below the writer is of the look the writer below chose: the organization's
+        # "react" and "navy", say, under CHARTBOOK_SITE_WRITER=sphinx for one build. It gives way
+        theme = themes[0]
+    if theme not in themes:
+        owner = next((w for w, looks in WRITER_THEMES.items() if theme in looks), None)
+        said = (
+            f"is a look of the {owner} site, and the writer is {writer!r} ({writer_from})"
+            if owner
+            else "is not a look ChartBook has"
+        )
+        raise ValueError(f"{theme_from} {said}. The {writer} site's themes are: {', '.join(themes)}.")
+    accent, accent_from = chosen.get("accent_color", ("", ""))
+    if accent and not ACCENT_COLOR.fullmatch(accent):
+        raise ValueError(
+            f'{accent_from} is not a colour ChartBook reads. Write a CSS hex colour, #rgb or #rrggbb, e.g. "#1f6feb".'
+        )
+    return {"writer": writer, "theme": theme, "accent_color": accent}
+
+
+def site_look_of(manifest: dict) -> dict:
+    """The look (:func:`get_site_look`) a build of *manifest* uses: read once, then kept with it.
+
+    One build reads the settings once, so that every page, the fingerprint of an incremental
+    build and the shell agree, whatever changes in the settings while it runs.
+    """
+    look = manifest.get("_site_look")
+    if look is None:
+        look = manifest["_site_look"] = get_site_look()
+    return look
+
+
+def site_look_environment(look: Optional[dict] = None) -> dict:
+    """The environment variables that give a ``chartbook`` this one starts the same look (:func:`get_site_look`)."""
+    look = look if look is not None else get_site_look()
+    return {variable: look[key] for key, variable in SITE_ENV_VARS.items()}
 
 
 def _is_folder(host: str) -> bool:
