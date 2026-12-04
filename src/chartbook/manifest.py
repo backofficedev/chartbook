@@ -88,7 +88,7 @@ WRITERS = ("sphinx", "mkdocs", "react")
 
 #: The looks a Sphinx pipeline site may have in ``[project] theme``. "classic" is the
 #: theme folder itself; every other is a folder of ``docs_src_pipeline/themes`` laid over it.
-SITE_THEMES = ("classic",)
+SITE_THEMES = ("classic", "report")
 
 #: What ``[project] accent_color`` may be: a CSS hex colour, ``#rgb`` or ``#rrggbb``.
 ACCENT_COLOR = re.compile(r"#(?:[0-9a-fA-F]{3}){1,2}")

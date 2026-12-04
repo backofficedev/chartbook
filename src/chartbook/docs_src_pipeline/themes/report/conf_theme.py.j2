@@ -1,0 +1,19 @@
+# The report look: a research note's type and paper, laid over the classic
+# configuration. Its style sheet comes after custom.css, so it wins.
+html_css_files = html_css_files + ["report.css"]
+html_theme_options = dict(
+    html_theme_options,
+    search_bar_text="Search this report...",
+    show_toc_level=2,
+)
+# A quiet sidebar: the title, the search, the contents; the charts'
+# categories and sources stay, set small below them
+html_sidebars = {
+    "**": [
+        "navbar-logo.html",
+        "search-button-field.html",
+        "sbt-sidebar-nav.html",
+        "ablog/categories.html",
+        "ablog/tagcloud.html",
+    ]
+}
