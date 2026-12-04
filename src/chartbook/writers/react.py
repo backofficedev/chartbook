@@ -1142,6 +1142,7 @@ class ReactWriter(SphinxWriter):
                     if not target.startswith("page:"):
                         files.add(target.split("#", 1)[0])
         return files
+
     def _look(self) -> dict:
         """The shell's look and accent colour: the settings' ``[site]`` (:func:`chartbook.config.get_site_look`).
 
