@@ -76,12 +76,19 @@ PROJECT_DEFAULTS = {
     "scratch": "",
     "enable_data_download": False,
     "writer": "sphinx",
+    # How a Sphinx pipeline site looks: "classic", or a theme of
+    # chartbook/docs_src_pipeline/themes (SITE_THEMES)
+    "theme": "classic",
     # Which ChartBook the project needs, as a requirement: ">=0.2.0"
     "requires_chartbook": "",
 }
 
 #: The site tools a manifest may name in ``[project] writer``; each is a module of :mod:`chartbook.writers`.
 WRITERS = ("sphinx", "mkdocs", "react")
+
+#: The looks a Sphinx pipeline site may have in ``[project] theme``. "classic" is the
+#: theme folder itself; every other is a folder of ``docs_src_pipeline/themes`` laid over it.
+SITE_THEMES = ("classic", "report")
 
 #: What ``[project] accent_color`` may be: a CSS hex colour, ``#rgb`` or ``#rrggbb``.
 ACCENT_COLOR = re.compile(r"#(?:[0-9a-fA-F]{3}){1,2}")
@@ -1610,6 +1617,22 @@ def _resolve_project(raw_manifest: dict, base_dir: Path, project_type: str) -> d
             f"for; the writers are: {', '.join(WRITERS)}."
         )
 
+    if project["theme"] not in SITE_THEMES:
+        raise ValueError(
+            f"{source}: [project] theme = {project['theme']!r} is not a look ChartBook has; "
+            f"the themes are: {', '.join(SITE_THEMES)}."
+        )
+    if project["theme"] != "classic" and project["type"] == "catalog":
+        raise ValueError(
+            f"{source}: [project] theme = {project['theme']!r} is a look of a pipeline's own site; a catalog "
+            f"has one look. Remove the theme line from the catalog's chartbook.toml."
+        )
+    if project["theme"] != "classic" and project["writer"] != "sphinx":
+        raise ValueError(
+            f"{source}: [project] theme = {project['theme']!r} is a look of the Sphinx site, and this pipeline's "
+            f"writer is {project['writer']!r}. Remove the theme line, or write writer = \"sphinx\"."
+        )
+
     if not project["name"]:
         project["name"] = Path(base_dir).resolve().name
     if not project["copyright"]:
@@ -1657,6 +1680,7 @@ _PROJECT_EXAMPLES = {
     "requires_chartbook": ">=0.5.0",
     "site_dir": "./docs_src/site/",
     "writer": "sphinx",
+    "theme": "classic",
 }
 
 

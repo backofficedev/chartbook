@@ -1,0 +1,983 @@
+/* ChartBook "report" theme: a research note's paper, type and rules.
+ *
+ * Laid over the classic look (custom.css, then this file). Serif for reading,
+ * a plain sans for the chrome: navigation, tables, captions and notes. Every
+ * font is one the reader's system has; nothing is downloaded.
+ */
+
+/* --- Paper, ink and one accent ------------------------------------------ */
+
+:root {
+    --rp-serif: "Iowan Old Style", "Charter", "Bitstream Charter", "Source Serif Pro", "Source Serif 4",
+        "Sitka Text", Cambria, Georgia, serif;
+    --rp-sans: -apple-system, BlinkMacSystemFont, "Segoe UI", "Helvetica Neue", Helvetica, Arial, sans-serif;
+    --rp-mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+    --rp-measure: 70ch;
+    --rp-wide: 62rem;
+
+    --pst-font-family-base: var(--rp-serif);
+    --pst-font-family-heading: var(--rp-serif);
+    --pst-font-family-monospace: var(--rp-mono);
+    --pst-font-size-base: 1.0625rem;
+    --pst-font-weight-heading: 600;
+    --pst-sidebar-primary-width: 17rem !important;
+}
+
+html[data-theme="light"] {
+    --rp-paper: #fbf8f2;
+    --rp-paper-2: #f3eee3;
+    --rp-ink: #1d1b18;
+    --rp-ink-2: #3a362f;
+    --rp-muted: #6e665a;
+    --rp-rule: #1d1b18;
+    --rp-hairline: #d8cfbf;
+    --rp-accent: #1f3a5f;
+    --rp-accent-soft: rgba(31, 58, 95, 0.08);
+
+    --pst-color-background: var(--rp-paper);
+    --pst-color-on-background: var(--rp-paper);
+    --pst-color-surface: var(--rp-paper-2);
+    --pst-color-on-surface: var(--rp-ink);
+    --pst-color-text-base: var(--rp-ink);
+    --pst-color-text-muted: var(--rp-muted);
+    --pst-color-heading: var(--rp-ink);
+    --pst-heading-color: var(--rp-ink);
+    --pst-color-border: var(--rp-hairline);
+    --pst-color-border-muted: var(--rp-hairline);
+    --pst-color-primary: var(--rp-accent);
+    --pst-color-secondary: var(--rp-accent);
+    --pst-color-accent: var(--rp-accent);
+    --pst-color-link: var(--rp-accent);
+    --pst-color-link-hover: #0f2440;
+    --pst-color-inline-code: var(--rp-ink-2);
+    --pst-color-target: #f3e7c4;
+    --pst-color-shadow: rgba(29, 27, 24, 0.06);
+}
+
+html[data-theme="dark"] {
+    --rp-paper: #1e1c19;
+    --rp-paper-2: #282521;
+    --rp-ink: #e9e3d7;
+    --rp-ink-2: #d4ccbd;
+    --rp-muted: #a59d8f;
+    --rp-rule: #cfc7b8;
+    --rp-hairline: #3d3831;
+    --rp-accent: #a9c1e0;
+    --rp-accent-soft: rgba(169, 193, 224, 0.10);
+
+    --pst-color-background: var(--rp-paper);
+    --pst-color-on-background: var(--rp-paper-2);
+    --pst-color-surface: var(--rp-paper-2);
+    --pst-color-on-surface: var(--rp-ink);
+    --pst-color-text-base: var(--rp-ink);
+    --pst-color-text-muted: var(--rp-muted);
+    --pst-color-heading: var(--rp-ink);
+    --pst-heading-color: var(--rp-ink);
+    --pst-color-border: var(--rp-hairline);
+    --pst-color-border-muted: var(--rp-hairline);
+    --pst-color-primary: var(--rp-accent);
+    --pst-color-secondary: var(--rp-accent);
+    --pst-color-accent: var(--rp-accent);
+    --pst-color-link: var(--rp-accent);
+    --pst-color-link-hover: #d3e1f2;
+    --pst-color-inline-code: var(--rp-ink-2);
+    --pst-color-target: #4a3f22;
+    --pst-color-shadow: rgba(0, 0, 0, 0.3);
+}
+
+html, body {
+    background: var(--rp-paper);
+}
+
+body {
+    color: var(--rp-ink);
+    font-family: var(--rp-serif);
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+    font-kerning: normal;
+}
+
+/* --- The page: a reading measure for prose, more room for exhibits ------- */
+
+.bd-main .bd-content .bd-article-container {
+    max-width: var(--rp-wide) !important;
+    padding-left: 3rem;
+    padding-right: 3rem;
+}
+
+.bd-article {
+    line-height: 1.62;
+    font-size: 1.0625rem;
+    hyphens: auto;
+    -webkit-hyphens: auto;
+}
+
+.bd-article p,
+.bd-article > section > ul,
+.bd-article section > ul,
+.bd-article section > ol,
+.bd-article dl,
+.bd-article blockquote,
+.bd-article h1,
+.bd-article h2,
+.bd-article h3,
+.bd-article h4 {
+    max-width: var(--rp-measure);
+}
+
+/* Tables, figures, code and notebook output may take the full width */
+.bd-article .rp-figure p,
+.bd-article .cell p,
+.bd-article table p {
+    max-width: none;
+}
+
+/* --- Headings ------------------------------------------------------------ */
+
+.bd-article h1,
+.bd-article h2,
+.bd-article h3,
+.bd-article h4 {
+    font-family: var(--rp-serif);
+    color: var(--rp-ink);
+    letter-spacing: -0.005em;
+}
+
+.bd-article h1 {
+    font-size: 2.45rem;
+    font-weight: 600;
+    line-height: 1.15;
+    margin: 0.5rem 0 0.9rem;
+}
+
+.bd-article h2 {
+    font-size: 1.5rem;
+    font-weight: 600;
+    margin-top: 3rem;
+    padding-top: 0.9rem;
+    border-top: 1px solid var(--rp-rule);
+}
+
+.bd-article h3 {
+    font-size: 1.2rem;
+    font-weight: 600;
+    font-style: italic;
+    margin-top: 2rem;
+}
+
+.bd-article h4 {
+    font-size: 1.05rem;
+    font-weight: 600;
+}
+
+.bd-article .headerlink {
+    font-family: var(--rp-sans);
+    color: var(--rp-muted);
+}
+
+/* --- Links and inline code ------------------------------------------------ */
+
+.bd-article a {
+    color: var(--rp-accent);
+    text-decoration: none;
+    border-bottom: 1px solid color-mix(in srgb, var(--rp-accent) 35%, transparent);
+}
+
+.bd-article a:hover {
+    border-bottom-color: var(--rp-accent);
+    text-decoration: none;
+}
+
+.bd-article a.headerlink,
+.bd-article a:has(> img) {
+    border-bottom: none;
+}
+
+.bd-article code.literal,
+.bd-article p code,
+.bd-article li code,
+.bd-article td code {
+    font-family: var(--rp-mono);
+    font-size: 0.84em;
+    color: var(--rp-ink-2);
+    background: var(--rp-accent-soft);
+    border: none;
+    border-radius: 2px;
+    padding: 0.05em 0.3em;
+}
+
+.bd-article a code.literal {
+    color: inherit;
+    background: transparent;
+    padding: 0;
+}
+
+/* --- Code blocks and notebook cells: a quiet panel ------------------------- */
+
+.bd-article div.highlight,
+.bd-article div.highlight pre {
+    background: var(--rp-paper-2);
+    border: none;
+    border-radius: 2px;
+}
+
+.bd-article div.highlight pre {
+    font-size: 0.82rem;
+    line-height: 1.5;
+    border-left: 2px solid var(--rp-hairline);
+}
+
+.bd-article div.cell div.cell_input {
+    background: var(--rp-paper-2);
+    border: none;
+    border-left: 2px solid var(--rp-accent);
+    border-radius: 0;
+}
+
+.bd-article div.cell div.cell_input div.highlight,
+.bd-article div.cell div.cell_input div.highlight pre {
+    border-left: none;
+}
+
+.bd-article div.cell_output,
+.bd-article div.cell_output .output {
+    background: transparent;
+    border: none;
+}
+
+/* --- Tables: booktabs, no vertical rules ---------------------------------- */
+
+.bd-article table,
+.bd-article table.table {
+    font-family: var(--rp-sans);
+    font-size: 0.875rem;
+    font-variant-numeric: tabular-nums lining-nums;
+    border-collapse: collapse;
+    border: none;
+    border-top: 1.5px solid var(--rp-rule);
+    border-bottom: 1.5px solid var(--rp-rule);
+    margin: 1.25rem 0 1.75rem;
+    width: auto;
+    min-width: min(100%, 34rem);
+    background: transparent;
+    color: var(--rp-ink);
+}
+
+.bd-article table > thead,
+.bd-article table > tbody,
+.bd-article table > tbody > tr,
+.bd-article table > thead > tr {
+    border: none !important;
+}
+
+/* A table with an empty header row (the provenance panel) starts at its first rule */
+.bd-article table.table > thead:has(th.head > p):not(:has(th :not(:empty))) {
+    display: none;
+}
+
+.bd-article table th,
+.bd-article table td {
+    border: none !important;
+    box-shadow: none !important;
+    background: transparent !important;
+    padding: 0.42rem 1.1rem 0.42rem 0;
+    vertical-align: top;
+    text-align: left;
+}
+
+.bd-article table tbody tr,
+.bd-article table tbody tr:nth-child(odd),
+.bd-article table tbody tr:nth-child(even) {
+    background: transparent !important;
+}
+
+.bd-article table tbody tr:hover {
+    background: var(--rp-accent-soft) !important;
+}
+
+.bd-article table thead,
+.bd-article table thead tr {
+    background: transparent !important;
+}
+
+.bd-article h1 code.literal,
+.bd-article h2 code.literal {
+    font-size: 0.78em;
+    font-weight: 500;
+    background: transparent;
+    padding: 0;
+    color: var(--rp-ink-2);
+}
+
+.bd-article table thead th {
+    font-weight: 600;
+    font-variant-caps: all-small-caps;
+    letter-spacing: 0.05em;
+    font-size: 0.95rem;
+    color: var(--rp-ink);
+    border-bottom: 0.75px solid var(--rp-rule) !important;
+    padding-top: 0.55rem;
+    padding-bottom: 0.4rem;
+}
+
+/* A manifest's first column names the field: set it as a quiet label */
+.bd-article table tbody td:first-child {
+    color: var(--rp-ink-2);
+    white-space: nowrap;
+    padding-right: 2rem;
+}
+
+.bd-article table thead th:first-child {
+    color: var(--rp-muted);
+}
+
+.bd-article .pst-scrollable-table-container {
+    margin-bottom: 0.5rem;
+}
+
+/* A dataframe's glimpse is plain text in a code block; give it the same rules */
+.bd-article section#dataframe-glimpse div.highlight pre {
+    background: transparent;
+    border-left: none;
+    border-top: 1.5px solid var(--rp-rule);
+    border-bottom: 1.5px solid var(--rp-rule);
+    border-radius: 0;
+    padding-left: 0;
+}
+
+.bd-article section#dataframe-glimpse div.highlight {
+    background: transparent;
+}
+
+/* --- Freshness and other quiet lines ------------------------------------- */
+
+.bd-article .cb-freshness {
+    font-family: var(--rp-serif);
+    font-style: italic;
+    font-variant-caps: normal;
+    color: var(--rp-muted);
+    font-size: 0.95rem;
+    letter-spacing: 0.01em;
+}
+
+/* --- A chart: a numbered exhibit, framed by thin rules -------------------- */
+
+.bd-article .rp-dek-mark + p {
+    font-size: 1.2rem;
+    line-height: 1.5;
+    color: var(--rp-ink-2);
+    margin-bottom: 0.4rem;
+}
+
+.bd-article .rp-figure {
+    margin: 1.75rem 0 2.25rem;
+    padding: 0.7rem 0 0.6rem;
+    border-top: 1.5px solid var(--rp-rule);
+    border-bottom: 0.75px solid var(--rp-rule);
+    counter-increment: rp-figure;
+}
+
+.bd-article .rp-figure-title {
+    font-family: var(--rp-sans);
+    font-size: 0.98rem;
+    font-weight: 600;
+    color: var(--rp-ink);
+    margin: 0 0 0.6rem;
+}
+
+.bd-article .rp-figure-label {
+    font-variant-caps: all-small-caps;
+    letter-spacing: 0.08em;
+    color: var(--rp-accent);
+    margin-right: 0.45rem;
+}
+
+.bd-article .rp-figure-frame {
+    border-top: 0.75px solid var(--rp-hairline);
+    border-bottom: 0.75px solid var(--rp-hairline);
+    padding: 0.5rem 0;
+    background: #fff;
+}
+
+html[data-theme="dark"] .bd-article .rp-figure-frame {
+    /* The chart draws its own white paper; a margin of it reads as a printed exhibit */
+    border-color: transparent;
+    padding: 0.5rem;
+    border-radius: 2px;
+}
+
+.bd-article .rp-figure-frame iframe {
+    display: block;
+    border: 0;
+    width: 100%;
+}
+
+.bd-article .rp-figure-source,
+.bd-article .rp-figure p {
+    font-family: var(--rp-sans);
+    font-size: 0.8rem;
+    color: var(--rp-muted);
+    margin: 0.5rem 0 0;
+    text-align: left;
+}
+
+.bd-article .rp-figure-source-label {
+    font-style: italic;
+}
+
+.bd-article .rp-figure p:last-child {
+    text-align: right;
+    margin-top: -1.35rem;
+}
+
+.bd-article .rp-figure p:last-child a {
+    font-size: 0.8rem;
+}
+
+
+/* --- The front page: a title page, then a numbered contents --------------- */
+
+.bd-article section:has(> .rp-titlepage) > h1 {
+    font-size: 3rem;
+    line-height: 1.08;
+    margin-bottom: 1.1rem;
+}
+
+.bd-article section:has(> .rp-titlepage) > h1::before {
+    content: "Pipeline report";
+    display: block;
+    font-family: var(--rp-sans);
+    font-size: 0.8rem;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    color: var(--rp-accent);
+    margin-bottom: 0.9rem;
+}
+
+.bd-article .rp-titlepage {
+    border-top: 1.5px solid var(--rp-rule);
+    padding: 1.1rem 0 0.4rem;
+    margin-bottom: 1rem;
+}
+
+.bd-article .rp-titlepage p {
+    font-style: italic;
+    color: var(--rp-muted);
+    font-size: 0.95rem;
+    margin-bottom: 0.25rem;
+}
+
+.bd-article .rp-titlepage p.rp-abstract {
+    font-style: normal;
+    font-size: 1.12rem;
+    line-height: 1.55;
+    color: var(--rp-ink-2);
+    margin: 0 0 1rem;
+}
+
+.bd-article .rp-titlepage p.rp-kicker {
+    display: none;
+}
+
+.bd-article .rp-abstract-label {
+    display: inline-block;
+    font-family: var(--rp-sans);
+    font-size: 0.78rem;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--rp-ink);
+    margin-right: 0.7rem;
+}
+
+.bd-article .rp-titlepage p strong {
+    color: var(--rp-ink);
+}
+
+/* The contents: each list a numbered part, each entry numbered in it */
+.bd-article section:has(> .rp-contents-mark) {
+    counter-reset: rp-part;
+    max-width: 46rem;
+}
+
+.bd-article section:has(> .rp-contents-mark) .toctree-wrapper {
+    counter-reset: rp-entry;
+    margin: 0;
+}
+
+.bd-article section:has(> .rp-contents-mark) p.caption {
+    counter-increment: rp-part;
+    font-family: var(--rp-serif);
+    font-size: 1.15rem;
+    font-weight: 600;
+    color: var(--rp-ink);
+    margin: 1.6rem 0 0.35rem;
+    padding-bottom: 0.3rem;
+    border-bottom: 0.75px solid var(--rp-hairline);
+    display: flex;
+    align-items: baseline;
+}
+
+.bd-article section:has(> .rp-contents-mark) p.caption::before {
+    content: counter(rp-part);
+    flex: 0 0 2.5rem;
+    font-family: var(--rp-sans);
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--rp-accent);
+    min-width: 1.6rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.bd-article section:has(> .rp-contents-mark) p.caption .headerlink {
+    display: none;
+}
+
+.bd-article section:has(> .rp-contents-mark) ul {
+    list-style: none;
+    padding-left: 0;
+    margin: 0;
+    max-width: none;
+}
+
+.bd-article section:has(> .rp-contents-mark) li.toctree-l1,
+.bd-article section:has(> .rp-contents-mark) ul.postlist-style-none > li,
+.bd-article section:has(> .rp-contents-mark) ul.postlist > li,
+.bd-article section:has(> .rp-contents-mark) .postlist li {
+    counter-increment: rp-entry;
+    display: grid;
+    grid-template-columns: 2.5rem minmax(0, 1fr);
+    align-items: baseline;
+    padding: 0.28rem 0;
+    margin: 0;
+    border-bottom: 0.5px dotted var(--rp-hairline);
+    list-style: none;
+}
+
+
+.bd-article section:has(> .rp-contents-mark) li.toctree-l1::before,
+.bd-article section:has(> .rp-contents-mark) ul.postlist-style-none > li::before,
+.bd-article section:has(> .rp-contents-mark) ul.postlist > li::before,
+.bd-article section:has(> .rp-contents-mark) .postlist li::before {
+    content: counter(rp-part) "." counter(rp-entry);
+    font-family: var(--rp-sans);
+    font-size: 0.82rem;
+    color: var(--rp-muted);
+    min-width: 1.6rem;
+    font-variant-numeric: tabular-nums;
+}
+
+.bd-article section:has(> .rp-contents-mark) li a,
+.bd-article section:has(> .rp-contents-mark) li a.reference {
+    border-bottom: none;
+    color: var(--rp-ink);
+    font-size: 1.02rem;
+}
+
+.bd-article section:has(> .rp-contents-mark) li a:hover {
+    color: var(--rp-accent);
+}
+
+.bd-article section:has(> .rp-contents-mark) li.toctree-l1 > ul,
+.bd-article section:has(> .rp-contents-mark) li > p {
+    grid-column: 2;
+}
+
+.bd-article section:has(> .rp-contents-mark) li.toctree-l2 {
+    padding: 0.15rem 0;
+    font-size: 0.95rem;
+}
+
+.bd-article section:has(> .rp-contents-mark) li.toctree-l2 a {
+    color: var(--rp-ink-2);
+    font-size: 0.95rem;
+}
+
+/* The chart list under "Charts": the same entries, no own bullets or icons */
+.bd-article section:has(> .rp-contents-mark) .ablog-post {
+    padding: 0.28rem 0;
+    max-width: none;
+}
+
+.bd-article section:has(> .rp-contents-mark) .ablog-post p.ablog-post-title {
+    margin: 0;
+    max-width: none;
+}
+
+.bd-article section:has(> .rp-contents-mark) .ablog-post-title,
+.bd-article section:has(> .rp-contents-mark) .ablog-post-title a.reference.internal {
+    font-family: var(--rp-serif);
+    font-size: 1.02rem;
+    font-weight: normal;
+    text-decoration: none;
+    color: var(--rp-ink);
+}
+
+/* --- The chart list page ----------------------------------------------------- */
+
+.bd-article ul.postlist-style-circle,
+.bd-article ul.postlist-style-none {
+    padding-left: 0;
+    list-style: none;
+}
+
+.bd-article ul.postlist-style-circle > li,
+.bd-article ul.postlist-style-none > li {
+    list-style: none;
+}
+
+.bd-article .ablog-post {
+    padding: 0.9rem 0;
+    border-bottom: 0.75px solid var(--rp-hairline);
+    max-width: var(--rp-measure);
+}
+
+.bd-article .ablog-post-title a.reference.internal {
+    font-family: var(--rp-serif);
+    font-size: 1.15rem;
+    font-weight: 600;
+    color: var(--rp-ink);
+    text-decoration: none;
+}
+
+.bd-article .ablog-post-title a.reference.internal:hover {
+    color: var(--rp-accent);
+}
+
+.bd-article .ablog-post .ablog-archive,
+.bd-article .ablog-post ul.ablog-archive {
+    font-family: var(--rp-sans);
+    font-size: 0.8rem;
+    color: var(--rp-muted);
+    padding-left: 0;
+}
+
+.bd-article .ablog-post .ablog-archive li {
+    display: inline;
+    margin-right: 0.8rem;
+}
+
+.bd-article .ablog-post-excerpt p {
+    font-size: 0.98rem;
+    color: var(--rp-ink-2);
+}
+
+/* --- Chrome: sidebar, header and the right-hand contents, in quiet sans ---- */
+
+.bd-sidebar-primary,
+.bd-sidebar-secondary,
+.bd-header-article,
+.bd-footer,
+.bd-footer-content,
+.bd-footer-article,
+.prev-next-area,
+.search-button-field,
+.bd-search {
+    font-family: var(--rp-sans);
+}
+
+.bd-sidebar-primary {
+    background: var(--rp-paper) !important;
+    border-right: 0.75px solid var(--rp-hairline) !important;
+    flex: 0 0 17rem !important;
+    min-width: 17rem !important;
+    max-width: 17rem !important;
+    padding: 1.6rem 1.1rem 1rem;
+}
+
+.bd-sidebar-secondary {
+    background: var(--rp-paper) !important;
+    border-left: 0.75px solid var(--rp-hairline) !important;
+    flex: 0 0 15rem !important;
+    min-width: 15rem !important;
+    max-width: 15rem !important;
+}
+
+.bd-sidebar-primary .sidebar-primary-item:has(.navbar-brand) {
+    padding: 0;
+}
+
+.bd-sidebar-primary .navbar-brand.logo {
+    display: flex;
+    justify-content: flex-start !important;
+    align-items: flex-start;
+    width: 100%;
+    padding: 0 0 0.6rem;
+}
+
+.navbar-brand img.logo__image {
+    max-height: 3.6rem;
+    width: auto;
+    margin: 0;
+    border-radius: 2px;
+}
+
+.bd-sidebar-primary .navbar-brand .logo__title {
+    font-family: var(--rp-serif);
+    font-weight: 600;
+    color: var(--rp-ink);
+}
+
+.bd-sidebar-primary .search-button-field {
+    background: transparent;
+    border: 0.75px solid var(--rp-hairline);
+    border-radius: 2px;
+    box-shadow: none;
+    font-size: 0.82rem;
+    color: var(--rp-muted);
+}
+
+.bd-sidebar-primary .search-button-field .search-button__kbd-shortcut {
+    opacity: 0.6;
+}
+
+.bd-sidebar-primary .bd-links,
+.bd-sidebar-primary nav.bd-links {
+    font-size: 0.84rem;
+}
+
+.bd-sidebar-primary .bd-links p.caption,
+.bd-sidebar-primary .bd-links .caption-text {
+    font-family: var(--rp-sans);
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--rp-muted);
+}
+
+.bd-sidebar-primary .bd-links p.caption {
+    margin-top: 1.4rem;
+    margin-bottom: 0.25rem;
+}
+
+.bd-sidebar-primary .bd-links a,
+.bd-sidebar-primary .bd-links .reference {
+    color: var(--rp-ink-2);
+    padding-top: 0.18rem;
+    padding-bottom: 0.18rem;
+}
+
+.bd-sidebar-primary .bd-links a:hover {
+    color: var(--rp-accent);
+    text-decoration: none;
+    background: transparent;
+}
+
+.bd-sidebar-primary .bd-links li.current > a,
+.bd-sidebar-primary .bd-links a.current {
+    color: var(--rp-accent);
+    font-weight: 600;
+    box-shadow: inset 2px 0 0 var(--rp-accent);
+    background: transparent;
+}
+
+.bd-sidebar-primary .bd-links code.literal {
+    font-size: 0.8em;
+    background: transparent;
+    border: none;
+    padding: 0;
+    color: inherit;
+}
+
+/* The chart categories and sources: small, at the foot of the sidebar */
+.bd-sidebar-primary .ablog-sidebar-item h2,
+.bd-sidebar-primary .ablog-sidebar-item h3,
+.bd-sidebar-primary h2,
+.bd-sidebar-primary h3 {
+    font-family: var(--rp-sans);
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--rp-muted);
+    margin: 1.6rem 0 0.4rem;
+}
+
+.bd-sidebar-primary h2 a,
+.bd-sidebar-primary h3 a {
+    color: var(--rp-muted);
+    text-decoration: none;
+}
+
+.bd-sidebar-primary .ablog-sidebar-item ul,
+.bd-sidebar-primary ul.ablog-cloud {
+    padding-left: 0;
+    list-style: none;
+    font-size: 0.8rem;
+}
+
+.bd-sidebar-primary .ablog-sidebar-item li a,
+.bd-sidebar-primary ul.ablog-cloud a {
+    color: var(--rp-ink-2);
+    text-decoration: none;
+}
+
+.bd-sidebar-primary ul.ablog-cloud li,
+.bd-sidebar-primary li.ablog-cloud {
+    display: inline;
+    margin-right: 0.7rem;
+    font-size: 0.8rem !important;
+    line-height: 1.7;
+}
+
+.bd-header-article {
+    background: var(--rp-paper);
+    border-bottom: 0.75px solid var(--rp-hairline);
+}
+
+.bd-header-article .btn,
+.bd-header-article button {
+    color: var(--rp-muted);
+}
+
+.bd-sidebar-secondary .onthispage,
+.bd-sidebar-secondary .page-toc .section-nav,
+.bd-sidebar-secondary nav {
+    font-size: 0.8rem;
+}
+
+.bd-sidebar-secondary .tocsection {
+    font-size: 0.7rem;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--rp-muted);
+}
+
+.bd-sidebar-secondary .tocsection i {
+    display: none;
+}
+
+.bd-sidebar-secondary nav.page-toc a,
+.bd-sidebar-secondary .section-nav a {
+    color: var(--rp-muted);
+}
+
+.bd-sidebar-secondary .section-nav a.active,
+.bd-sidebar-secondary .section-nav li.active > a {
+    color: var(--rp-accent);
+    font-weight: 600;
+    box-shadow: inset 2px 0 0 var(--rp-accent);
+}
+
+.bd-sidebar-secondary .section-nav {
+    border-left: 0.75px solid var(--rp-hairline);
+}
+
+.bd-sidebar-secondary nav.page-toc > ul.section-nav {
+    padding-left: 0.85rem;
+}
+
+.bd-article section:has(> .rp-contents-mark) code.literal,
+.bd-sidebar-primary code.literal {
+    font-weight: 400;
+}
+
+.prev-next-area a p.prev-next-title {
+    font-family: var(--rp-serif);
+    color: var(--rp-ink);
+}
+
+.prev-next-area a p.prev-next-subtitle {
+    font-variant-caps: all-small-caps;
+    letter-spacing: 0.06em;
+    color: var(--rp-muted);
+}
+
+.bd-footer-content {
+    font-size: 0.8rem;
+    color: var(--rp-muted);
+}
+
+/* --- Phones: a narrower page, the same paper ------------------------------- */
+
+@media (max-width: 959.98px) {
+    .bd-sidebar-primary {
+        flex: none !important;
+        min-width: 0 !important;
+        max-width: 80vw !important;
+        width: 80vw !important;
+    }
+}
+
+@media (max-width: 720px) {
+    .bd-main .bd-content .bd-article-container {
+        padding-left: 1.15rem;
+        padding-right: 1.15rem;
+    }
+
+    .bd-article {
+        font-size: 1.02rem;
+        hyphens: auto;
+    }
+
+    .bd-article h1 {
+        font-size: 1.95rem;
+    }
+
+    .bd-article section:has(> .rp-titlepage) > h1 {
+        font-size: 2.25rem;
+    }
+
+    .bd-article h2 {
+        font-size: 1.3rem;
+        margin-top: 2.2rem;
+    }
+
+    .bd-article .rp-dek-mark + p,
+    .bd-article .rp-titlepage p.rp-abstract {
+        font-size: 1.05rem;
+    }
+
+    .bd-article .rp-abstract-label {
+        display: block;
+        margin-bottom: 0.25rem;
+    }
+
+    .bd-article .rp-figure-frame iframe {
+        height: 380px;
+    }
+
+    .bd-article .rp-figure p:last-child {
+        margin-top: 0.4rem;
+        text-align: left;
+    }
+
+    .bd-article table tbody td:first-child {
+        white-space: normal;
+        padding-right: 1rem;
+    }
+}
+
+/* --- Previous and next ------------------------------------------------------ */
+
+.prev-next-area a,
+.prev-next-area a:hover {
+    text-decoration: none;
+    border-bottom: none;
+}
+
+.prev-next-area a p.prev-next-title {
+    text-decoration: none;
+}
+
+.prev-next-area code.literal {
+    background: transparent;
+    font-size: 0.85em;
+    font-weight: 400;
+    padding: 0;
+}
+
+/* A notebook's dataframe output: the same rules, the frame the notebook drew removed */
+.bd-article div.cell_output table.dataframe {
+    border-left: none;
+    border-right: none;
+}
+
+.bd-article div.cell_output table.dataframe tbody th {
+    font-weight: 600;
+    text-align: left;
+    padding-right: 1.2rem;
+}

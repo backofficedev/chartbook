@@ -46,6 +46,26 @@ def get_docs_src_path(pipeline_theme: str = "pipeline", writer: str = "sphinx"):
     return Path(str(package_path)) / f"docs_src_{pipeline_theme}"
 
 
+#: What a theme folder holds that is not a file of the site: the other themes, and the
+#: configuration a theme adds to conf.py, rendered from the package itself.
+THEME_SOURCE_ONLY = ("themes", "conf_theme.py.j2")
+
+
+def site_theme_dirs(manifest: dict, pipeline_theme: str = "pipeline", writer: str = "sphinx") -> list[Path]:
+    """The folders a site's theme files come from, the one that wins first.
+
+    The classic look is the theme folder alone. Another ``[project] theme``
+    is a folder of ``docs_src_pipeline/themes`` laid over it: its files
+    replace the classic ones of the same name, and its ``conf_theme.py.j2``,
+    when it has one, is rendered at the end of ``conf.py``.
+    """
+    base = get_docs_src_path(pipeline_theme, writer)
+    name = manifest.get("project", {}).get("theme", "classic")
+    if pipeline_theme != "pipeline" or writer != "sphinx" or name == "classic":
+        return [base]
+    return [base / "themes" / name, base]
+
+
 def run_build_markdown(
     project_dir: Path,
     pipeline_theme: str = "catalog",
@@ -228,7 +248,7 @@ def _write_sphinx_project(
 
     conf_output_path = sources_dir / "conf.py"
     env = Environment(
-        loader=FileSystemLoader(get_docs_src_path(pipeline_theme)),
+        loader=FileSystemLoader(site_theme_dirs(manifest, pipeline_theme)),  # the theme's own templates first
         undefined=StrictUndefined,
     )
     conf_content = env.get_template("conf.py.j2").render(site_config=site_config)
@@ -1453,10 +1473,12 @@ def _retrieve_correct_docs_src_dir(
     :param pipeline_theme: Theme to use for pipeline documentation.
     :type pipeline_theme: str
     """
-    docs_src_path = get_docs_src_path(pipeline_theme, manifest["project"].get("writer", "sphinx"))
-    for item in docs_src_path.glob("*"):
+    # The classic theme folder first, then the chosen theme's files over it
+    base, *over = reversed(site_theme_dirs(manifest, pipeline_theme, manifest["project"].get("writer", "sphinx")))
+    for item in base.glob("*"):
         dest = temp_docs_src_dir / item.name
-
+        if item.name in THEME_SOURCE_ONLY:
+            continue
         if item.is_file():
             copy_file(item, temp_docs_src_dir / item.name)
         elif item.is_dir():
@@ -1465,6 +1487,14 @@ def _retrieve_correct_docs_src_dir(
                     dest, ignore_errors=True
                 )  # manually delete first to avoid permission errors
             copy_tree(item, dest)
+    for theme_dir in over:
+        for item in theme_dir.glob("*"):
+            if item.name in THEME_SOURCE_ONLY:
+                continue
+            if item.is_file():
+                copy_file(item, temp_docs_src_dir / item.name)
+            elif item.is_dir():
+                copy_tree(item, temp_docs_src_dir / item.name)
 
     (temp_docs_src_dir / "_static").mkdir(exist_ok=True)
     (temp_docs_src_dir / "assets").mkdir(exist_ok=True)

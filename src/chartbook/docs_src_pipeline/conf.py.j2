@@ -131,6 +131,9 @@ html_theme_options = {
     "use_edit_page_button": False,
     "use_issues_button": False,
     "body_max_width": "none",
+    # sphinx-book-theme 1.4 leaves this to pydata-sphinx-theme, which then puts
+    # a second search box in a header bar: the sidebar holds the one search
+    "navbar_persistent": [],
 }
 html_logo = "_static/logo.png"
 html_favicon = "_static/favicon.ico"
@@ -233,3 +236,7 @@ html_sidebars = {
 #     # ],
 # }
 
+
+# -- The look chosen in [project] theme ---------------------------------------
+# Empty for the classic look; another theme's conf_theme.py.j2 is rendered here
+{% include "conf_theme.py.j2" ignore missing %}
