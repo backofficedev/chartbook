@@ -6,9 +6,10 @@ date: "{{chart_date | yaml_escape}}"
 
 # {{name}}
 
-:::{container} rp-dek
+```{raw} html
+<span class="rp-dek-mark" hidden></span>
+```
 {{description}}
-:::
 
 {% include "freshness.md" %}
 

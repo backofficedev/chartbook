@@ -1,6 +1,6 @@
 # {{pipeline_manifest.project.name}}
 
-:::{container} rp-titlepage
+::::::{container} rp-titlepage
 {% if pipeline_manifest.project.description %}
 ```{raw} html
 <p class="rp-abstract"><span class="rp-abstract-label">Abstract</span>{{ pipeline_manifest.project.description | e }}</p>
@@ -13,11 +13,14 @@ Last updated: {sub-ref}`today`
 {% if version %}
 **A snapshot of this pipeline:** commit `{{ version.short }}`, made {{ version.made }}. Its owner declared it ready; the write-ups, the data dictionary and the data are as they were then.
 {% endif %}
-:::
+::::::
 
 ## Contents
 
-:::{container} rp-contents
+```{raw} html
+<span class="rp-contents-mark" hidden></span>
+```
+
 {% if index_toc_content %}
 {{ index_toc_content }}
 {% elif site_pages_list %}
@@ -73,7 +76,6 @@ cb/charts.md
 {{files_file_list | sort | join("\n")}}
 ```
 {% endif %}
-:::
 
 {% include "pipeline_dependencies.md" %}
 

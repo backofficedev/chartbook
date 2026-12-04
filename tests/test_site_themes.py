@@ -141,6 +141,13 @@ def test_changing_the_theme_rebuilds_every_page(pipeline_project):
 # --- the sites ---------------------------------------------------------------
 
 
+#: The headings of the classic template a theme words otherwise or draws as something else
+RENAMED_SECTIONS = {
+    # "Table of Contents" is "Contents"; a chart's "Chart" heading is its figure's title
+    "report": {"table-of-contents", "chart"},
+}
+
+
 class _Article(HTMLParser):
     """The links and table cells of a page's article: what the page says, not how."""
 
@@ -148,6 +155,8 @@ class _Article(HTMLParser):
         super().__init__()
         self.depth = 0
         self.links = Counter()
+        self.sections = []
+        self.rubrics = 0
         self.cells = []
         self._cell = None
 
@@ -160,6 +169,10 @@ class _Article(HTMLParser):
             return
         if tag == "article":
             self.depth += 1
+        if tag == "section" and attrs.get("id"):
+            self.sections.append(attrs["id"])
+        if tag == "p" and "rubric" in (attrs.get("class") or "").split():
+            self.rubrics += 1
         if tag == "a" and attrs.get("href") and not attrs["href"].startswith("#"):
             self.links[attrs["href"]] += 1
         if tag in ("td", "th"):
@@ -214,6 +227,15 @@ def sites(tmp_path_factory):
             include_dataframes=True,
             include_charts=True,
             include_notes=True,
+            include_site_dir=True,
+        )
+        # A pipeline's own front-page text with a note and a heading of its own: a
+        # theme's front page holds it as classic does, its sections still sections
+        (project / "docs_src" / "site" / "index_toc.md").write_text(
+            ":::{note}\nRead the method first.\n:::\n\n## Start here\n\n"
+            "```{toctree}\n:maxdepth: 2\n:caption: Site Pages\nsample_page.md\n```\n",
+            encoding="utf-8",
+            newline="\n",
         )
         _set_project(project, f'theme = "{theme}"')
         cwd = Path.cwd()
@@ -233,22 +255,38 @@ def test_a_theme_has_every_page_classic_has(sites, theme):
 
 @pytest.mark.parametrize("theme", [t for t in SITE_THEMES if t != "classic"])
 def test_a_theme_shows_every_link_and_value_classic_shows(sites, theme):
-    """Restyled and rearranged, never dropped: each page links and tabulates what the classic page does."""
+    """Restyled and rearranged, never dropped: each page links, tabulates and has the sections the classic page does.
+
+    A heading MyST meets inside a directive is drawn as a rubric, not a
+    section; a theme that wraps a pipeline's own text in one loses its sections.
+    """
     missing = {}
     for page in sorted(_pages(sites["classic"])):
         classic = _article(sites["classic"] / page, sites["classic"])
         themed = _article(sites[theme] / page, sites[theme])
         lost_links = classic.links - themed.links  # each time a link is there, not only whether
         lost_cells = [cell for cell in classic.cells if cell not in themed.cells]
-        if lost_links or lost_cells:
-            missing[page] = {"links": sorted(lost_links), "cells": lost_cells}
+        # The first section is the page's own, its id the title's wording; past it, only the theme's own renames
+        lost_sections = [
+            section
+            for section in classic.sections[1:]
+            if section not in themed.sections and section not in RENAMED_SECTIONS[theme]
+        ]
+        if lost_links or lost_cells or lost_sections or themed.rubrics > classic.rubrics:
+            missing[page] = {
+                "links": sorted(lost_links),
+                "cells": lost_cells,
+                "sections": lost_sections,
+                "rubrics": (classic.rubrics, themed.rubrics),
+            }
     assert not missing, missing
 
 
 def test_report_reads_as_a_report(sites):
     site = sites["report"]
     index = (site / "index.html").read_text(encoding="utf-8")
-    assert "rp-titlepage" in index and "rp-contents" in index
+    assert "rp-titlepage" in index and "rp-contents-mark" in index
+    assert "Read the method first." in index and 'id="start-here"' in index
     assert "_static/report.css" in index
     chart = site / "cb" / "charts" / "test_pipeline.chart_0_0.html"
     text = chart.read_text(encoding="utf-8")

@@ -248,7 +248,7 @@ def _write_sphinx_project(
 
     conf_output_path = sources_dir / "conf.py"
     env = Environment(
-        loader=FileSystemLoader(list(reversed(site_theme_dirs(manifest, pipeline_theme)))),
+        loader=FileSystemLoader(site_theme_dirs(manifest, pipeline_theme)),  # the theme's own templates first
         undefined=StrictUndefined,
     )
     conf_content = env.get_template("conf.py.j2").render(site_config=site_config)

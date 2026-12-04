@@ -362,7 +362,7 @@ body {
 
 /* --- A chart: a numbered exhibit, framed by thin rules -------------------- */
 
-.bd-article .rp-dek p {
+.bd-article .rp-dek-mark + p {
     font-size: 1.2rem;
     line-height: 1.5;
     color: var(--rp-ink-2);
@@ -496,17 +496,17 @@ html[data-theme="dark"] .bd-article .rp-figure-frame {
 }
 
 /* The contents: each list a numbered part, each entry numbered in it */
-.bd-article .rp-contents {
+.bd-article section:has(> .rp-contents-mark) {
     counter-reset: rp-part;
     max-width: 46rem;
 }
 
-.bd-article .rp-contents .toctree-wrapper {
+.bd-article section:has(> .rp-contents-mark) .toctree-wrapper {
     counter-reset: rp-entry;
     margin: 0;
 }
 
-.bd-article .rp-contents p.caption {
+.bd-article section:has(> .rp-contents-mark) p.caption {
     counter-increment: rp-part;
     font-family: var(--rp-serif);
     font-size: 1.15rem;
@@ -519,7 +519,7 @@ html[data-theme="dark"] .bd-article .rp-figure-frame {
     align-items: baseline;
 }
 
-.bd-article .rp-contents p.caption::before {
+.bd-article section:has(> .rp-contents-mark) p.caption::before {
     content: counter(rp-part);
     flex: 0 0 2.5rem;
     font-family: var(--rp-sans);
@@ -530,21 +530,21 @@ html[data-theme="dark"] .bd-article .rp-figure-frame {
     font-variant-numeric: tabular-nums;
 }
 
-.bd-article .rp-contents p.caption .headerlink {
+.bd-article section:has(> .rp-contents-mark) p.caption .headerlink {
     display: none;
 }
 
-.bd-article .rp-contents ul {
+.bd-article section:has(> .rp-contents-mark) ul {
     list-style: none;
     padding-left: 0;
     margin: 0;
     max-width: none;
 }
 
-.bd-article .rp-contents li.toctree-l1,
-.bd-article .rp-contents ul.postlist-style-none > li,
-.bd-article .rp-contents ul.postlist > li,
-.bd-article .rp-contents .postlist li {
+.bd-article section:has(> .rp-contents-mark) li.toctree-l1,
+.bd-article section:has(> .rp-contents-mark) ul.postlist-style-none > li,
+.bd-article section:has(> .rp-contents-mark) ul.postlist > li,
+.bd-article section:has(> .rp-contents-mark) .postlist li {
     counter-increment: rp-entry;
     display: grid;
     grid-template-columns: 2.5rem minmax(0, 1fr);
@@ -556,10 +556,10 @@ html[data-theme="dark"] .bd-article .rp-figure-frame {
 }
 
 
-.bd-article .rp-contents li.toctree-l1::before,
-.bd-article .rp-contents ul.postlist-style-none > li::before,
-.bd-article .rp-contents ul.postlist > li::before,
-.bd-article .rp-contents .postlist li::before {
+.bd-article section:has(> .rp-contents-mark) li.toctree-l1::before,
+.bd-article section:has(> .rp-contents-mark) ul.postlist-style-none > li::before,
+.bd-article section:has(> .rp-contents-mark) ul.postlist > li::before,
+.bd-article section:has(> .rp-contents-mark) .postlist li::before {
     content: counter(rp-part) "." counter(rp-entry);
     font-family: var(--rp-sans);
     font-size: 0.82rem;
@@ -568,45 +568,45 @@ html[data-theme="dark"] .bd-article .rp-figure-frame {
     font-variant-numeric: tabular-nums;
 }
 
-.bd-article .rp-contents li a,
-.bd-article .rp-contents li a.reference {
+.bd-article section:has(> .rp-contents-mark) li a,
+.bd-article section:has(> .rp-contents-mark) li a.reference {
     border-bottom: none;
     color: var(--rp-ink);
     font-size: 1.02rem;
 }
 
-.bd-article .rp-contents li a:hover {
+.bd-article section:has(> .rp-contents-mark) li a:hover {
     color: var(--rp-accent);
 }
 
-.bd-article .rp-contents li.toctree-l1 > ul,
-.bd-article .rp-contents li > p {
+.bd-article section:has(> .rp-contents-mark) li.toctree-l1 > ul,
+.bd-article section:has(> .rp-contents-mark) li > p {
     grid-column: 2;
 }
 
-.bd-article .rp-contents li.toctree-l2 {
+.bd-article section:has(> .rp-contents-mark) li.toctree-l2 {
     padding: 0.15rem 0;
     font-size: 0.95rem;
 }
 
-.bd-article .rp-contents li.toctree-l2 a {
+.bd-article section:has(> .rp-contents-mark) li.toctree-l2 a {
     color: var(--rp-ink-2);
     font-size: 0.95rem;
 }
 
 /* The chart list under "Charts": the same entries, no own bullets or icons */
-.bd-article .rp-contents .ablog-post {
+.bd-article section:has(> .rp-contents-mark) .ablog-post {
     padding: 0.28rem 0;
     max-width: none;
 }
 
-.bd-article .rp-contents .ablog-post p.ablog-post-title {
+.bd-article section:has(> .rp-contents-mark) .ablog-post p.ablog-post-title {
     margin: 0;
     max-width: none;
 }
 
-.bd-article .rp-contents .ablog-post-title,
-.bd-article .rp-contents .ablog-post-title a.reference.internal {
+.bd-article section:has(> .rp-contents-mark) .ablog-post-title,
+.bd-article section:has(> .rp-contents-mark) .ablog-post-title a.reference.internal {
     font-family: var(--rp-serif);
     font-size: 1.02rem;
     font-weight: normal;
@@ -870,7 +870,7 @@ html[data-theme="dark"] .bd-article .rp-figure-frame {
     padding-left: 0.85rem;
 }
 
-.bd-article .rp-contents code.literal,
+.bd-article section:has(> .rp-contents-mark) code.literal,
 .bd-sidebar-primary code.literal {
     font-weight: 400;
 }
@@ -926,7 +926,7 @@ html[data-theme="dark"] .bd-article .rp-figure-frame {
         margin-top: 2.2rem;
     }
 
-    .bd-article .rp-dek p,
+    .bd-article .rp-dek-mark + p,
     .bd-article .rp-titlepage p.rp-abstract {
         font-size: 1.05rem;
     }
