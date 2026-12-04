@@ -1535,24 +1535,29 @@ def validate_files(manifest: dict, base_dir: Path) -> dict:
     return entries
 
 
-def _refuse_site_keys(project_raw: dict, source: str) -> None:
-    """Stop at ``[project] writer``, ``theme`` or ``accent_color``: the look is set once, in the settings.
+def _site_keys_said(raw_manifest: dict, base_dir: Path) -> Optional[str]:
+    """What a build of this manifest says, and stops at, of ``[project] writer``, ``theme`` or ``accent_color``.
 
-    A project that chose its own look would make one person's projects, or an organization's,
-    look different from one another. The message gives the lines for the settings file. A version
-    built from the store is history, which no one can edit: there the lines are passed over, and
-    the look is the builder's.
+    The look is set once, in the settings: a project that chose its own would make one person's
+    projects, or an organization's, look different from one another. Kept with the manifest as
+    ``_site_keys_said``, and said by :func:`chartbook.config.site_look_of`, which every build asks
+    first: a build stops, and a read of data, which looks at no site, does not. The message gives
+    the lines for the settings file. A version built from the store is history, which no one can
+    edit: there the lines are passed over, and the look is the builder's.
     """
+    project_raw = raw_manifest.get("project") or {}
     found = [key for key in SITE_KEYS if key in project_raw]
     if not found:
-        return
+        return None
     from chartbook.config import get_global_settings_path, untrusted_source
 
     if untrusted_source():
-        return
+        return None
+    base_path = Path(base_dir)
+    source = base_path / ("catalog.toml" if (base_path / "catalog.toml").is_file() else "chartbook.toml")
     lines = "\n".join(f"    {key} = {_toml_text(project_raw[key])}" for key in found)
     one = len(found) == 1
-    raise ValueError(
+    return (
         f"{source}: [project] {', '.join(found)} {'is' if one else 'are'} no longer set in a project: how a "
         f"site looks is the same for every project you build. Remove {'the line' if one else 'the lines'} "
         f"from [project], and set {'it' if one else 'them'} once in {get_global_settings_path()} (or the "
@@ -1574,7 +1579,7 @@ def _warn_unknown_project_keys(project_raw: dict, source: str) -> None:
     problem) from recurring.
     """
     for key in project_raw:
-        if key not in PROJECT_DEFAULTS and key not in SITE_KEYS:  # those stop, or are passed over (_refuse_site_keys)
+        if key not in PROJECT_DEFAULTS and key not in SITE_KEYS:  # those stop a build, or are passed over (_site_keys_said)
             suggestion = difflib.get_close_matches(key, PROJECT_DEFAULTS.keys(), n=1)
             hint = f" Did you mean {suggestion[0]!r}?" if suggestion else ""
             warnings.warn(
@@ -1596,7 +1601,6 @@ def _resolve_project(raw_manifest: dict, base_dir: Path, project_type: str) -> d
     manifest_name = "catalog.toml" if (base_path / "catalog.toml").is_file() else "chartbook.toml"
     source = str(base_path / manifest_name)
     project_raw = raw_manifest.get("project", {})
-    _refuse_site_keys(project_raw, source)
     _warn_unknown_project_keys(project_raw, source)
 
     # Each field as its default's type: a path or a name is a string, a
@@ -2081,6 +2085,7 @@ def _load_pipeline_manifest(raw_manifest):
     manifest = raw_manifest.copy()
 
     manifest["project"] = _resolve_project(raw_manifest, base_dir, "pipeline")
+    manifest["_site_keys_said"] = _site_keys_said(raw_manifest, base_dir)
     _resolve_site_dir(manifest["project"], base_dir)
     if "policy" in raw_manifest:
         # A pipeline's own policy: what it holds itself to when it is
@@ -2677,6 +2682,7 @@ def _load_catalog_manifest(raw_manifest):
         _refuse_paths_outside(raw_manifest, Path(base_dir))
 
     manifest["project"] = _resolve_project(raw_manifest, base_dir, "catalog")
+    manifest["_site_keys_said"] = _site_keys_said(raw_manifest, base_dir)
     manifest["project"]["_resolved_site_dir"] = None
     manifest["policy"] = _resolve_policy(raw_manifest, source)
     if "dependencies" in raw_manifest:

@@ -804,7 +804,8 @@ way to that writer's first: with the organization's `writer = "react"` and `them
 snapshots, on the next build.
 
 A `chartbook.toml` or `catalog.toml` whose `[project]` still sets `writer`, `theme` or
-`accent_color` stops every command that reads it, with the `[site]` lines to put here instead.
+`accent_color` stops every build of its site (`chartbook docs build`, a catalog's build), with the
+`[site]` lines to put here instead. A read of its data does not stop: it looks at no site.
 A snapshot's site, which a catalog builds from the store, passes those lines over: it is history,
 and takes the look of whoever builds the catalog. `logo` and `favicon` stay in `[project]`: the
 React site shows them when each is a picture (png, jpg, gif, svg, webp, ico; an SVG as a picture,

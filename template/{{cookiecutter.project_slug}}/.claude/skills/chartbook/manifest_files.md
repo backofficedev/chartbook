@@ -65,8 +65,9 @@ All keys are optional:
 | `enable_data_download` | bool | `false` |
 | `scratch` | string (path inside the pipeline): where `data.scratch()` puts throwaway files; refused inside, holding, or where a glob reaches, a declared asset | `"./_data/_scratch"` |
 
-`writer`, `theme` and `accent_color` are not keys of a project: a manifest that has one stops with the line to
-put in the settings instead (a snapshot built from the store passes them over).
+`writer`, `theme` and `accent_color` are not keys of a project: a manifest that has one stops a build of its site
+with the line to put in the settings instead (a read of its data goes on; a snapshot built from the store
+passes them over).
 
 ### The site's look: `[site]` in the settings
 

@@ -17,7 +17,7 @@ from click.testing import CliRunner
 
 from chartbook import config, versions
 from chartbook.cli import main
-from chartbook.config import WRITER_THEMES, get_site_look, site_look_environment
+from chartbook.config import WRITER_THEMES, get_site_look, site_look_environment, site_look_of
 from chartbook.manifest import load_manifest
 from tests.fixtures import use_site
 from tests.test_writer_react import _site, shell  # noqa: F401 - a fixture: the stand-in shell
@@ -119,10 +119,11 @@ def test_a_site_that_is_not_a_table_in_the_organizations_file_is_said_and_ignore
 # --- a project no longer sets it ---------------------------------------------
 
 
-def test_a_pipeline_that_sets_its_writer_stops_with_the_line_to_move(pipeline_project):
+def test_a_pipeline_that_sets_its_writer_stops_a_build_with_the_line_to_move(pipeline_project):
     path = _add_to_project(pipeline_project, 'writer = "react"')
+    manifest = load_manifest(pipeline_project)  # loads: a read of data looks at no site
     with pytest.raises(ValueError) as said:
-        load_manifest(pipeline_project)
+        site_look_of(manifest)
     text = str(said.value)
     assert text.startswith(f"{path}: [project] writer is no longer set in a project")
     assert str(config.get_global_settings_path()) in text
@@ -132,14 +133,14 @@ def test_a_pipeline_that_sets_its_writer_stops_with_the_line_to_move(pipeline_pr
 def test_all_three_are_named_at_once(pipeline_project):
     _add_to_project(pipeline_project, 'writer = "react"\ntheme = "navy"\naccent_color = "#1f6feb"')
     with pytest.raises(ValueError, match=r"\[project\] writer, theme, accent_color are no longer set") as said:
-        load_manifest(pipeline_project)
+        site_look_of(load_manifest(pipeline_project))
     assert '[site]\n    writer = "react"\n    theme = "navy"\n    accent_color = "#1f6feb"' in str(said.value)
 
 
 def test_so_does_a_catalog(catalog_project):
     _add_to_project(catalog_project, 'theme = "report"')
     with pytest.raises(ValueError, match=r"\[project\] theme is no longer set in a project"):
-        load_manifest(catalog_project)
+        site_look_of(load_manifest(catalog_project))
 
 
 def test_the_build_stops_and_says_so(pipeline_project, monkeypatch):
@@ -151,13 +152,25 @@ def test_the_build_stops_and_says_so(pipeline_project, monkeypatch):
     assert not (pipeline_project / "docs" / "index.html").exists()
 
 
+def test_a_read_of_data_does_not_stop(pipeline_project):
+    """Only a build looks at the site: a pipeline's data reads on, with the line still there."""
+    from chartbook.resolve import resolve
+
+    _add_to_project(pipeline_project, 'writer = "react"')
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        location = resolve("dataframe_0", start_dirs=[pipeline_project])
+    assert location.path == pipeline_project / "_data" / "test_pipeline" / "dataframe_0.parquet"
+
+
 def test_a_version_from_the_store_passes_the_lines_over(pipeline_project, monkeypatch):
     """A snapshot is history: no one can edit its manifest, and its site takes the builder's look."""
     _add_to_project(pipeline_project, 'writer = "mkdocs"\ntheme = "material"')
     monkeypatch.setenv(config.UNTRUSTED_ENV_VAR, "1")
     with warnings.catch_warnings():
         warnings.simplefilter("error")  # passed over, and not said as an unknown key either
-        load_manifest(pipeline_project)
+        manifest = load_manifest(pipeline_project)
+    assert site_look_of(manifest)["writer"] == "sphinx"  # the builder's
 
 
 def test_a_version_is_built_in_the_builders_look(monkeypatch):

@@ -31,7 +31,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed — how a site looks is a setting, never a project's (breaking)
 
-- **`writer`, `theme` and `accent_color` moved from a project's `[project]` to `[site]` in the settings**: `~/.chartbook/settings.toml`, the organization's settings file, or `CHARTBOOK_SITE_WRITER`, `CHARTBOOK_SITE_THEME` and `CHARTBOOK_SITE_ACCENT_COLOR`, read in that order, as the store is. Every pipeline and catalog one person or one organization builds now looks the same; a project no longer chooses. A `chartbook.toml` or `catalog.toml` that still sets one of them stops every command that reads it, with the lines to put in the settings:
+- **`writer`, `theme` and `accent_color` moved from a project's `[project]` to `[site]` in the settings**: `~/.chartbook/settings.toml`, the organization's settings file, or `CHARTBOOK_SITE_WRITER`, `CHARTBOOK_SITE_THEME` and `CHARTBOOK_SITE_ACCENT_COLOR`, read in that order, as the store is. Every pipeline and catalog one person or one organization builds now looks the same; a project no longer chooses. A `chartbook.toml` or `catalog.toml` that still sets one of them stops every build of its site, with the lines to put in the settings (a read of its data goes on):
 
   ```toml
   [site]

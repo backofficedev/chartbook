@@ -1209,8 +1209,16 @@ def site_look_of(manifest: dict) -> dict:
     """The look (:func:`get_site_look`) a build of *manifest* uses: read once, then kept with it.
 
     One build reads the settings once, so that every page, the fingerprint of an incremental
-    build and the shell agree, whatever changes in the settings while it runs.
+    build and the shell agree, whatever changes in the settings while it runs. Every build asks
+    this first, so a manifest that still sets its own look stops it here
+    (:func:`chartbook.manifest._site_keys_said`), before anything is written.
+
+    :raises ValueError: If the manifest sets ``[project] writer``, ``theme`` or ``accent_color``,
+        or the settings are faulty (:func:`get_site_look`).
     """
+    said = manifest.get("_site_keys_said")
+    if said:
+        raise ValueError(said)
     look = manifest.get("_site_look")
     if look is None:
         look = manifest["_site_look"] = get_site_look()

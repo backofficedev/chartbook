@@ -61,7 +61,6 @@ def site_theme_dirs(manifest: dict, pipeline_theme: str = "pipeline", writer: st
     ones of the same name, and its ``conf_theme.py.j2``, when it has one, is
     rendered at the end of ``conf.py``. A catalog's Sphinx site has one look.
     """
-    from chartbook.config import site_look_of
 
     base = get_docs_src_path(pipeline_theme, writer)
     name = site_look_of(manifest)["theme"]
@@ -518,6 +517,8 @@ def generate_docs(
 
     # Load configuration
     manifest = load_manifest(project_dir)
+    # The look, read once: a manifest that sets its own stops the build here, before anything else
+    site_look_of(manifest)
     pipeline_theme = manifest["project"]["type"]
     if all_versions and pipeline_theme != "catalog":
         raise ValueError(
@@ -580,8 +581,6 @@ def generate_docs(
                     err=True,
                 )
                 raise SystemExit(1)
-
-    from chartbook.config import site_look_of
 
     writer = site_look_of(manifest)["writer"]
     if writer == "mkdocs" and incremental:
@@ -1213,7 +1212,6 @@ def _write_assistant_file(manifest: dict, built: dict, output_dir: Path) -> None
     :meth:`chartbook.writers.sphinx.SphinxWriter.assistant_file`); left
     alone when its text has not changed, as the index is.
     """
-    from chartbook.config import site_look_of
     from chartbook.writers import writer_class
 
     writer = writer_class(site_look_of(manifest)["writer"])(built, theme=manifest["project"]["type"])
