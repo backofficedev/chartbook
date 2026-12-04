@@ -251,12 +251,12 @@
   --shadow: none;
 }
 /* mono's sidebar marks the page you are on in black (white in dark mode) */
-:root[data-look="mono"] [data-sidebar] a[data-status="active"],
-:root[data-look="mono"] [data-sidebar] a[data-status="active"] * {
+:root[data-look="mono"] [data-sidebar] nav a[data-status="active"],
+:root[data-look="mono"] [data-sidebar] nav a[data-status="active"] * {
   background-color: var(--ink);
   color: var(--bg);
 }
-:root[data-look="mono"] [data-sidebar] a[data-status="active"] * {
+:root[data-look="mono"] [data-sidebar] nav a[data-status="active"] * {
   background-color: transparent;
 }
 /* navy's sidebar: its own colours, the same in light and in dark */
