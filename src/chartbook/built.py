@@ -307,8 +307,10 @@ def _as_it_is(path: Path, before: Optional[dict] = None, since: Optional[int] = 
     stat = path.stat()
     # Its inode and its time of last change of status too, as git's index has them: a copy that keeps
     # the time of last change and the size (cp -p, rsync -a, unzip, a sync) writes a new status time
+    # On Windows st_ctime is the time the file was made, and a rewrite in place keeps it and its file ID: nothing there
+    # tells such an edit from no change, so each source file is hashed again there
     same = (
-        before is not None and before.get("size") == stat.st_size and before.get("time") == stat.st_mtime_ns
+        os.name != "nt" and before is not None and before.get("size") == stat.st_size and before.get("time") == stat.st_mtime_ns
         and before.get("ctime") == stat.st_ctime_ns and before.get("inode") == stat.st_ino
         and isinstance(before.get("hash"), str)
         and since is not None and stat.st_mtime_ns // 1_000_000_000 < since
