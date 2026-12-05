@@ -1440,18 +1440,17 @@ def write_global_settings(settings: dict) -> None:
 def set_default_catalog_path(catalog_path: Path) -> None:
     """Set the default catalog path in global settings.
 
-    Validates that *catalog_path* points to an existing catalog-type
-    ``chartbook.toml``.  If a directory is given, ``chartbook.toml`` is
-    appended automatically.
+    Validates that *catalog_path* points to an existing ``catalog.toml``.
+    If a directory is given, ``catalog.toml`` is appended automatically.
 
-    :param catalog_path: Path to the catalog's ``chartbook.toml`` or its parent directory.
+    :param catalog_path: Path to the catalog's ``catalog.toml`` or its parent directory.
     :type catalog_path: Path
     :raises FileNotFoundError: If the resolved path does not exist.
-    :raises ValueError: If the file is not a catalog-type ``chartbook.toml``.
+    :raises ValueError: If the file is not a catalog's ``catalog.toml``.
     """
     catalog_path = Path(catalog_path).resolve()
 
-    # If a directory is given, append chartbook.toml
+    # If a directory is given, append catalog.toml
     if catalog_path.is_dir():
         catalog_path = catalog_path / "catalog.toml"
 
