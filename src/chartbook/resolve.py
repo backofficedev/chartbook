@@ -2086,12 +2086,9 @@ def _catalog_notes() -> tuple[dict, Optional[Path]]:
         catalog = get_default_catalog_path()
         if catalog is None or not Path(catalog).is_file():
             return {}, None
-        try:
-            import tomllib
-        except ModuleNotFoundError:  # Python 3.10
-            import tomli as tomllib
-        with open(catalog, "rb") as file:
-            table = tomllib.load(file).get("pipelines") or {}
+        from chartbook import tomlfile
+
+        table = tomlfile.read(catalog).get("pipelines") or {}
     except Exception:  # noqa: BLE001 - a catalog that cannot be read says nothing here; its own commands say why
         return {}, None
     notes = {}
