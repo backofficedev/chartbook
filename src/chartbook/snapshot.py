@@ -984,7 +984,9 @@ def _git(directory: Path, *arguments: str, stdin: str = "") -> str:
     It takes no lock it does not need, so that looking at a repository
     never gets in the way of whoever is working in it.
     """
-    environment = {**_git_environment(), "GIT_OPTIONAL_LOCKS": "0"}
+    from chartbook.identity import no_filters_unless_trusted
+
+    environment = no_filters_unless_trusted(directory, {**_git_environment(), "GIT_OPTIONAL_LOCKS": "0"})
     try:
         result = subprocess.run(
             ["git", "-C", str(directory), *arguments],

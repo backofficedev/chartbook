@@ -874,7 +874,8 @@ def trust_of(folder) -> Optional[str]:
     - ``CHARTBOOK_TRUST=all`` trusts every folder at ``run``; the variable
       takes no other value, and another is warned about once and ignored,
       so what follows applies under it as under no value at all;
-    - under ``CI`` (the environment variable, set to anything), the
+    - under ``CI`` (the environment variable, set to anything but a no:
+      :func:`in_ci`), the
       checkout is trusted at ``run``: a folder in the git repository the
       working directory is in, or in the working directory itself when it
       is in none.

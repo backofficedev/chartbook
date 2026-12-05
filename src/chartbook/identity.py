@@ -238,14 +238,60 @@ def _git_environment() -> dict:
     # runs on `git status` and `git ls-files`. ChartBook asks git about folders it is not trusted to run (a
     # snapshot is refused for one only after git is asked), so that program is never run: it only makes git
     # faster. Added to what the environment already gives git this way
+    return with_git_config(environment, {"core.fsmonitor": "false"})
+
+
+def with_git_config(environment: dict, settings: dict) -> dict:
+    """*environment* with git settings added through ``GIT_CONFIG_COUNT``, after any it gives already."""
     try:
         count = int(environment.get("GIT_CONFIG_COUNT", "0") or 0)
     except ValueError:
         count = 0
-    environment[f"GIT_CONFIG_KEY_{count}"] = "core.fsmonitor"
-    environment[f"GIT_CONFIG_VALUE_{count}"] = "false"
-    environment["GIT_CONFIG_COUNT"] = str(count + 1)
+    count = max(count, 0)  # a count below 0 would put these where git does not read them
+    for key, value in settings.items():
+        environment[f"GIT_CONFIG_KEY_{count}"] = key
+        environment[f"GIT_CONFIG_VALUE_{count}"] = value
+        count += 1
+    environment["GIT_CONFIG_COUNT"] = str(count)
     return environment
+
+
+def no_filters_unless_trusted(directory, environment: dict) -> dict:
+    """*environment* for git in a folder, with each filter driver it names emptied where the folder is not trusted.
+
+    A filter's ``clean`` or ``process`` program, named in the folder's own
+    ``.git/config`` and chosen by its ``.gitattributes``, runs on a ``git
+    status`` of a file whose time changed: a folder that arrived with its
+    ``.git/`` (an unpacked archive) would run code. In a folder trusted to
+    render or run, filters stay (Git LFS is one), as the user set them.
+    """
+    key = str(directory)
+    if key not in _filters_emptied:
+        _filters_emptied[key] = _filters_to_empty(directory, environment)
+    keys = _filters_emptied[key]
+    return with_git_config(environment, {name: "" for name in keys}) if keys else environment
+
+
+#: What :func:`no_filters_unless_trusted` found of each folder, once a process: a snapshot asks git many times
+_filters_emptied: dict = {}
+
+
+def _filters_to_empty(directory, environment: dict) -> tuple:
+    from chartbook.config import trust_of
+
+    try:
+        if trust_of(directory) is not None:
+            return ()
+    except (OSError, ValueError):
+        pass
+    try:
+        listed = subprocess.run(
+            ["git", "-C", str(directory), "config", "--get-regexp", r"^filter\..*\.(clean|process|smudge)$"],
+            capture_output=True, text=True, timeout=15, env=environment, encoding="utf-8", errors="replace",
+        )
+    except (OSError, subprocess.SubprocessError):
+        return ()
+    return tuple(sorted({line.split(" ", 1)[0] for line in listed.stdout.splitlines() if line.strip()}))
 
 
 def _ask_git(directory: str, *arguments: str) -> Optional[str]:
