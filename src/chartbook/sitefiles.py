@@ -776,41 +776,6 @@ def _a_site_page(relative: Path) -> bool:
 SPHINX_OWN_PAGES = frozenset({"search", "genindex", "py-modindex"})
 
 
-def _write_ups_in(index: dict, pipeline: dict, folder: Path) -> set:
-    """The files of a site folder that are one of the pipeline's records' write-ups, by path there.
-
-    Each shows on its record's page; copied as a site page too it would be published twice (with
-    heading warnings, a write-up beginning at ``##``). One that ``index_toc.md`` names is kept,
-    as the page it lists.
-    """
-    from chartbook.snapshot import safe_relative
-
-    location = pipeline.get("location") or {}
-    if location.get("kind") == "store" or not location.get("value"):
-        return set()
-    base = Path(location["value"])
-    try:
-        root = folder.resolve()
-        listed = (folder / "index_toc.md").read_text(encoding="utf-8", errors="replace") if (folder / "index_toc.md").is_file() else ""
-    except OSError:
-        return set()
-    found = set()
-    for record in index.get("records", []):
-        if record.get("pipeline") != pipeline.get("id") or record.get("kind") == "Pipeline":
-            continue
-        path = (record.get("docs") or {}).get("path")
-        plain = safe_relative(path) if path else None
-        if plain is None:
-            continue
-        try:
-            page = (base / plain).resolve().relative_to(root).as_posix()
-        except (OSError, ValueError):
-            continue
-        if page.removesuffix(".md") not in listed:
-            found.add(page)
-    return found
-
-
 def copy_site_pages(index: dict, docs_build_dir: Path) -> None:
     """Copy a pipeline's own site pages (its `site_dir`) to the root of the Sphinx tree.
 
@@ -827,7 +792,6 @@ def copy_site_pages(index: dict, docs_build_dir: Path) -> None:
         if not folder:
             continue
         folder = Path(folder)
-        write_ups = _write_ups_in(index, record, folder)
         for source in folder.rglob("*"):
             if not source.is_file():
                 continue
@@ -862,8 +826,6 @@ def copy_site_pages(index: dict, docs_build_dir: Path) -> None:
                     stacklevel=2,
                 )
                 continue
-            if relative.as_posix() in write_ups:
-                continue  # a record's write-up shows on its record's page; a second copy would be a page of its own
             destination = root / relative
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, destination)

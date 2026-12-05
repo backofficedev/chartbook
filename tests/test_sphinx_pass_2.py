@@ -40,24 +40,6 @@ def test_no_web_page_link_to_the_builders_own_folder(first_pipeline, monkeypatch
     assert "file://" not in front and "Pipeline Web Page" not in front
 
 
-def test_a_write_up_in_the_site_folder_is_not_a_second_page(first_pipeline, monkeypatch):
-    (first_pipeline / "docs_src").mkdir()
-    (first_pipeline / "docs_src" / "rates.md").write_text("## Description\n\nThe rates.\n", encoding="utf-8", newline="\n")
-    (first_pipeline / "docs_src" / "method.md").write_text("# Method\n\nHow.\n", encoding="utf-8", newline="\n")
-
-    def edit(m):
-        m["project"]["site_dir"] = "./docs_src/"
-        m["dataframes"]["rates"].pop("docs", None)
-        m["dataframes"]["rates"]["docs_path"] = "./docs_src/rates.md"
-
-    _edit(first_pipeline, edit)
-    _built(first_pipeline, monkeypatch)
-    assert not (first_pipeline / "docs" / "rates.html").exists()
-    assert (first_pipeline / "docs" / "method.html").exists()
-    frame = (first_pipeline / "docs" / "cb" / "dataframes" / "first_pipeline" / "rates.html").read_text(encoding="utf-8")
-    assert "The rates." in frame
-
-
 def test_a_site_page_named_as_sphinx_own_is_refused_with_a_warning(tmp_path):
     import pytest
 
