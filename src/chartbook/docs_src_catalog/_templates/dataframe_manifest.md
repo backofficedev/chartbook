@@ -1,4 +1,4 @@
-| Dataframe Name                 | {{dataframe_manifest.name}}                                                          |
+| Dataframe Name                 | {{dataframe_manifest.name | cell}}                                                        |
 |--------------------------------|--------------------------------------------------------------------------------------|
 | Dataframe ID                   | [{{dataframe_id}}]({{link_to_dataframe_docs}})                                       |
 {% if dataframe_manifest.sources %}| Sources                        | {{dataframe_manifest.sources | join(', ') | cell}}                                          |

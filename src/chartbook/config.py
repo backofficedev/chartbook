@@ -1127,6 +1127,10 @@ ACCENT_COLOR = re.compile(r"#(?:[0-9a-fA-F]{3}){1,2}")
 def _site_table(settings: dict, origin: Path) -> dict:
     """One settings file's ``[site]``: each key it sets, as a string, and the file it is in.
 
+    A key set to ``""`` is set, to the default (the writer's first theme, no accent colour), as
+    an environment variable set empty is: a user's ``accent_color = ""`` is the look's own, not
+    the organization's accent showing through.
+
     :raises ValueError: Naming *origin*, if ``[site]`` is not a table, names a key ChartBook does
         not read, or gives a value that is not a string.
     """
@@ -1143,8 +1147,7 @@ def _site_table(settings: dict, origin: Path) -> dict:
             )
         if not isinstance(value, str):
             raise ValueError(f'{origin}: [site] {key} must be a string, e.g. {key} = "{_SITE_EXAMPLES[key]}".')
-        if value.strip():
-            found[key] = (value.strip(), f'{origin}: [site] {key} = "{value.strip()}"')
+        found[key] = (value.strip(), f'{origin}: [site] {key} = "{value.strip()}"')
     return found
 
 
@@ -1170,7 +1173,7 @@ def get_site_look(where: Optional[dict] = None) -> dict:
     the one above it is silent:
 
     1. ``CHARTBOOK_SITE_WRITER``, ``CHARTBOOK_SITE_THEME``, ``CHARTBOOK_SITE_ACCENT_COLOR``: one that
-       is set decides, even when empty, which says the default;
+       is set decides, even when empty, which says the default (a file's key set to ``""`` too);
     2. ``[site]`` in the user's ``~/.chartbook/settings.toml``;
     3. ``[site]`` in the organization's settings file (:func:`get_system_settings_path`);
     4. the writer ``"sphinx"``, the writer's first theme (:data:`WRITER_THEMES`), no accent colour.
@@ -1194,7 +1197,7 @@ def get_site_look(where: Optional[dict] = None) -> dict:
     # A fault in the organization's file must not stop every build on the machine
     # (read_system_settings): a value it gives that ChartBook cannot use is warned about and passed over
     for key, (value, said) in list(system.items()):
-        fault = _site_value_fault(key, value)
+        fault = _site_value_fault(key, value) if value else ""
         if fault:
             warnings.warn(f"{said} {fault} It is ignored.", stacklevel=2)
             del system[key]
@@ -1208,10 +1211,14 @@ def get_site_look(where: Optional[dict] = None) -> dict:
             from_environment = os.environ[variable].strip()
             if from_environment:
                 chosen[key] = (from_environment, f"{variable}={from_environment}")
-        elif key in user:
-            chosen[key], layer[key] = user[key], 1
-        elif key in system:
-            chosen[key], layer[key] = system[key], 2
+        else:
+            # A file's key set to "" is set too, to the default, as a variable set empty is
+            for number, table in ((1, user), (2, system)):
+                if key in table:
+                    layer[key] = number
+                    if table[key][0]:
+                        chosen[key] = table[key]
+                    break
 
     writer, writer_from = chosen.get("writer", (DEFAULT_WRITER, f'the default writer, "{DEFAULT_WRITER}"'))
     if writer not in WRITERS:

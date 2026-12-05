@@ -251,3 +251,84 @@ class TestTheTemplateSearchPath:
         loader = writer._environment(pipeline_project).loader
         (_, templates) = loader.loaders
         assert templates.searchpath and all(Path(folder).is_dir() for folder in templates.searchpath), templates.searchpath
+
+
+def _edit_manifest(project: Path, change) -> None:
+    path = project / "chartbook.toml"
+    manifest = tomli.loads(path.read_text(encoding="utf-8"))
+    change(manifest)
+    path.write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
+
+
+class TestWhatABugHuntFound:
+    def test_a_pipe_in_a_name_or_description_stays_in_its_cell(self, first_pipeline, monkeypatch):  # noqa: F811
+        """A chart named ``A | B`` ended the Chart Specs table's cell at the pipe, and the whole
+        table came out as a paragraph of pipes, with Sphinx and with MkDocs alike."""
+        project = first_pipeline
+        (project / "_data" / "m.bin").write_bytes(b"model")
+        (project / "_data" / "f.txt").write_text("file", encoding="utf-8", newline="\n")
+
+        def change(manifest):
+            manifest["charts"]["rates_chart"]["name"] = "Rates | chart"
+            manifest["dataframes"]["rates"]["name"] = "Rates | frame"
+            manifest["models"] = {"m": {"name": "Model | one", "description": "Fits | predicts", "path": "./_data/m.bin", "trained_on": ["rates"]}}
+            manifest["files"] = {"f": {"name": "Files | one", "description": "Kept | as is", "path": "./_data/f.txt"}}
+
+        _edit_manifest(project, change)
+        index = _built(project, monkeypatch)
+        chart_html = (project / "docs" / "cb" / "charts" / "first_pipeline.rates_chart.html").read_text(encoding="utf-8")
+        assert "| Chart Name" not in chart_html and "| Dataframe Name" not in chart_html
+        mkdocs = MkDocsWriter(index, theme="pipeline", docs_src_dir=project / "no-overrides")
+        sphinx = SphinxWriter(index, theme="pipeline")
+        for writer in (mkdocs, sphinx):
+            pages = dict(_pages(writer, index))
+            chart = next(text for path, text in pages.items() if path.startswith("cb/charts/"))
+            assert re.search(r"^\| Chart Name +\| Rates \\\| chart +\|$", chart, re.M), chart
+            assert re.search(r"^\| Dataframe Name +\| Rates \\\| frame +\|$", chart, re.M), chart
+            model = next(text for path, text in pages.items() if path.startswith("cb/models/"))
+            assert re.search(r"^\| Model Name +\| Model \\\| one +\|$", model, re.M), model
+            assert re.search(r"^\| Description +\| Fits \\\| predicts +\|$", model, re.M), model
+            files_page = writer.page(next(r for r in index["records"] if r["kind"] == "File"))
+            assert re.search(r"^\| Name +\| Files \\\| one +\|$", files_page, re.M), files_page
+            assert re.search(r"^\| Description +\| Kept \\\| as is +\|$", files_page, re.M), files_page
+
+    def test_a_note_is_listed_by_its_heading_as_sphinx_lists_it(self, first_pipeline, monkeypatch):  # noqa: F811
+        """The MkDocs navigation and front page named a note by its key, ``method``, where the
+        Sphinx site names it by its page's heading. A ``#`` line in code or front matter is no heading."""
+        project = first_pipeline
+        (project / "docs_src").mkdir(exist_ok=True)
+        (project / "docs_src" / "method.md").write_text(
+            '---\ntitle: front\n---\n\n```python\n# not the title\n```\n\n# How it is made: "yes"\n\nText.\n',
+            encoding="utf-8",
+            newline="\n",
+        )
+        _edit_manifest(project, lambda m: m.update(notes={"method": {"path": "./docs_src/method.md"}}))
+        index = _built(project, monkeypatch)
+        writer = MkDocsWriter(index, theme="pipeline", docs_src_dir=project / "no-overrides")
+        nav = writer.config(site_name="First")["nav"]
+        notes = next(entry["Notes"] for entry in nav if "Notes" in entry)
+        assert notes == [{'How it is made: "yes"': "cb/method.md"}]
+        assert '[How it is made: "yes"](cb/method.md)' in writer.pipeline_page("first_pipeline")
+
+    @pytest.mark.parametrize("writer, left_by", [("sphinx", "--keep-build-dirs"), ("sphinx", "--incremental"), ("mkdocs", "--keep-build-dirs")])
+    def test_a_whole_build_starts_from_nothing(self, first_pipeline, monkeypatch, writer, left_by):  # noqa: F811
+        """A build tree that --incremental or --keep-build-dirs left behind held the last build's
+        pages, and the next whole build put a chart since taken out of the manifest back in the site."""
+        if writer == "mkdocs":
+            for module in ("mkdocs", "material", "mkdocs_jupyter"):
+                pytest.importorskip(module)
+        project = first_pipeline
+        _set_writer(project, writer)
+        monkeypatch.chdir(project)
+        result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f", left_by])
+        assert result.exit_code == 0, result.output
+        site = project / "docs"
+        chart_page = site / "cb" / "charts" / "first_pipeline.rates_chart.html"
+        chart_file = site / "_static" / "first_pipeline" / "rates_chart.html"
+        assert chart_page.is_file() and chart_file.is_file()
+        assert (project / "_docs").is_dir()
+        _edit_manifest(project, lambda m: m.pop("charts"))
+        result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f"])
+        assert result.exit_code == 0, result.output
+        assert (site / "index.html").is_file()
+        assert not chart_page.exists() and not chart_file.exists()

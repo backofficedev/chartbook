@@ -359,9 +359,10 @@ def _in_a_table_cell(value: object) -> str:
 
     A source written ``CRSP | WRDS`` was cut at the pipe, and the rest of
     it left off the page. Both site tools read ``\\|`` in a cell as a
-    pipe. One written that way already is left as it is.
+    pipe. One written that way already is left as it is. A value that is
+    not there (None) is an empty cell, as it was before the filter.
     """
-    return re.sub(r"(?<!\\)\|", r"\\|", str(value))
+    return re.sub(r"(?<!\\)\|", r"\\|", "" if value is None else str(value))
 
 
 def _inside_code(value: object, longest: int = _LONGEST_CODE) -> str:

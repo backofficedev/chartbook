@@ -94,6 +94,26 @@ def test_a_variable_set_empty_says_the_default_over_the_files(no_environment, mo
     assert get_site_look()["accent_color"] == ""
 
 
+def test_a_users_key_set_empty_says_the_default_over_the_organizations(no_environment):
+    """As a variable set empty does: the user's ``accent_color = ""`` (the look's own, as the docs
+    put it) let the organization's accent show through, and ``writer = ""`` its writer."""
+    _settings(Path(config.get_system_settings_path()), {"writer": "react", "theme": "navy", "accent_color": "#ff0000"})
+    _settings(config.get_global_settings_path(), {"accent_color": ""})
+    where: dict = {}
+    assert get_site_look(where) == {"writer": "react", "theme": "navy", "accent_color": ""}
+    assert where["accent_color"] == str(config.get_global_settings_path())
+    _settings(config.get_global_settings_path(), {"writer": ""})
+    # The organization's navy is a React look, said below the user's writer: it gives way
+    assert get_site_look() == {"writer": "sphinx", "theme": "classic", "accent_color": "#ff0000"}
+
+
+def test_an_organizations_key_set_empty_is_no_fault(no_environment):
+    _settings(Path(config.get_system_settings_path()), {"writer": "", "theme": "", "accent_color": ""})
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        assert get_site_look() == {"writer": "sphinx", "theme": "classic", "accent_color": ""}
+
+
 @pytest.mark.parametrize(
     "site, said",
     [
