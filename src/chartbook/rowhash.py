@@ -619,7 +619,8 @@ class Table:
         from chartbook import formats
 
         return formats.scan(
-            self.path, self.format, self.read_options, files=self.files, listed=self.listed, inside=self.inside
+            self.path, self.format, self.read_options, files=self.files, listed=self.listed, inside=self.inside,
+            as_one=False,  # each file is asked about here, beside the first (_beside)
         )
 
     def schema(self):
@@ -861,7 +862,8 @@ class Table:
                 return
             error = asked(
                 lambda: formats.scan(
-                    root, self.format, self.read_options, files=(str(first), str(file)), listed=self.listed, inside=self.inside
+                    root, self.format, self.read_options, files=(str(first), str(file)), listed=self.listed, inside=self.inside,
+                    as_one=False,
                 ).tail(1)
             )
             if error is not None and not isinstance(error, pl.exceptions.ColumnNotFoundError):

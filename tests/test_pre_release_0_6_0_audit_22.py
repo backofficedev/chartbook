@@ -33,7 +33,15 @@ def _written(folder: Path, frames: list, under: str = "f{}.parquet") -> Path:
 
 def _reader(path) -> pl.DataFrame:
     """The whole table as ChartBook's reader gives it; what it raises where it refuses the table."""
-    return formats.scan(str(path)).collect()
+    from chartbook.errors import UnreadableTableError
+
+    try:
+        return formats.scan(str(path)).collect()
+    except UnreadableTableError as refused:
+        # Refused as it is scanned, its files not read as one (formats._read_as_one): polars' own error is the cause
+        if not isinstance(refused.__cause__, pl.exceptions.PolarsError):
+            raise
+        raise refused.__cause__ from None
 
 
 #: Folders the reader refuses: a later file is not read beside the first.

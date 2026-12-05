@@ -1092,6 +1092,85 @@ def _csv(read: Reading, sources, named=None) -> tuple:
 READ_ERRORS = (pl.exceptions.PolarsError, OSError, pl.exceptions.PanicException)
 
 
+def _read_as_one(read: Reading, sources, folder: Optional[Path], inside, shown: str, path) -> None:
+    """Refuse a parquet or Arrow IPC dataset of several files that the reader does not read as one table.
+
+    Polars takes a table's columns from its first file and refuses a later
+    file with a column the first has not, or one of another type, but
+    only when the frame is collected, with advice of options ChartBook
+    gives it none of; DuckDB reads such files as the first, dropping the
+    column or casting 2.5 to 2. So both are refused here, as
+    :meth:`chartbook.rowhash.Table._beside` refuses to hash them.
+
+    A file whose footer gives polars the first file's columns, every file
+    of nearly every table, is read with it and not asked about. Of
+    another, the reader is asked for the last row of the two together, as
+    the table is read, so that which types it reads together stays its own
+    rule, which is not the same from one polars to the next.
+
+    :raises UnreadableTableError: Naming the first file and the one refused beside it.
+    """
+    if read.format not in ("parquet", "ipc"):
+        return
+    root = folder
+    if isinstance(sources, list):
+        opened = list(sources)
+    elif is_glob_pattern(sources) and not os.path.exists(sources):
+        from chartbook import hashing
+
+        opened = _files(sources)
+        root = hashing.split_glob(sources)[0]
+    elif folder is not None:
+        from chartbook.utils import directory_tables
+
+        opened = [str(file) for file in directory_tables(folder)]
+    else:
+        return
+    if len(opened) < 2:
+        return
+    schema_of = pl.read_parquet_schema if read.format == "parquet" else pl.read_ipc_schema
+    scan_of = pl.scan_parquet if read.format == "parquet" else pl.scan_ipc
+    by_file = _by_location(inside)
+
+    def columns(file):
+        try:
+            return dict(schema_of(file))
+        except READ_ERRORS:
+            return None  # asked of the reader, below
+
+    first = columns(opened[0])
+    # The columns of files read with the first: each set is asked about once
+    read_together = [first] if first is not None else []
+    for file in opened[1:]:
+        own = columns(file)
+        if own is not None and own in read_together:
+            continue
+        pair = [opened[0], file]
+        try:
+            kept_apart = _kept_apart(pair, inside)
+            if kept_apart:
+                frame = _joined_to_keys(scan_of, kept_apart)
+            elif root is not None:
+                frame = _hive(scan_of, pair, Path(root), by_file)
+            else:
+                frame = _scan_files(scan_of, pair, hive_partitioning=False)
+            frame.tail(1).collect()
+        except READ_ERRORS as error:
+            from chartbook.rowhash import _file_said, _refusal_said
+
+            said = lambda one: _file_said(one, root, by_file) if root is not None else Path(one).name  # noqa: E731
+            raise UnreadableTableError(
+                path,
+                read.format,
+                f"{shown}: its files are not read as one table. A table's columns are those of its first file, "
+                f"{said(opened[0])}, and the reader refuses {said(file)} beside it ({_refusal_said(error)}). "
+                f"Write every file with the same columns, of the same types, or declare the files that differ "
+                f"as a dataframe of their own.",
+            ) from error
+        if own is not None:
+            read_together.append(own)
+
+
 def scan(
     path: Union[str, Path],
     format: Optional[str] = None,
@@ -1102,6 +1181,7 @@ def scan(
     inside=None,
     where: Optional[str] = None,
     public: bool = False,
+    as_one: bool = True,
 ):
     """A dataframe's file as a polars LazyFrame, read as its format is.
 
@@ -1135,6 +1215,9 @@ def scan(
     :param where: What a message names first: ``"Dataframe 'rates'"``.
     :param public: Whether a message is for a page, which names the file by
         its name alone: a machine's paths belong on no page.
+    :param as_one: Whether to refuse a parquet or Arrow IPC dataset whose
+        files the reader does not read as one table (:func:`_read_as_one`).
+        A rows hash asks of each file itself, and says so in its own words.
     :raises FileNotFoundError: If the file is not there, or a glob matches no file.
     :raises UnreadableTableError: If it cannot be read as its format, a
         folder holds no file of it, or ``schema_overrides`` names a column
@@ -1164,6 +1247,8 @@ def scan(
     except READ_ERRORS as error:
         said = _unreadable(shown, path, read, sources, _reason(error, path if public else None))
         raise UnreadableTableError(path, read.format, said) from error
+    if as_one:
+        _read_as_one(read, sources, folder, inside, shown, path)
     overrides = read.options.get("schema_overrides") or {}
     missing = [column for column in overrides if column not in schema]
     if missing:
@@ -1542,6 +1627,8 @@ def sql(location) -> str:
         )
     inside = getattr(location, "inside", None)
     sources, folder = _sources(path, read, location.files, location.listed, inside)
+    # Files DuckDB would read as the first, where polars refuses them: refused here too
+    _read_as_one(read, sources, folder, inside, str(path), path)
     # With / on every system: DuckDB reads it so on Windows too, and SQL
     # with a path in it reads the same wherever it is pasted
     if read.format == "parquet":
@@ -1638,6 +1725,7 @@ def handed(location):
     """
     read = reading_of(location)
     if read.format == "ipc":
+        scan_location(location)  # says now what it cannot read: files the reader does not read as one
         return arrow_dataset(location)
     if read.format == "jsonl" and read.options.get("schema_overrides"):
         return scan_location(location)

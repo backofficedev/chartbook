@@ -1,7 +1,6 @@
 """Explicit, consumer-local working-copy overrides; never lockfile identity."""
 from __future__ import annotations
 import os
-import warnings
 from pathlib import Path
 import tomli
 import tomli_w
@@ -194,10 +193,11 @@ def resolve(asset, folder, key=None):
     if link is None:
         return None
     actual, target = link
-    from chartbook.resolve import _resolve_local
+    from chartbook.resolve import _resolve_local, _warn
     warned = (str(Path(folder).resolve()), actual)
     if warned not in _warned:
-        warnings.warn(f"{actual} reads working files at {target}; its pin is not in use ({NAME}).", LinkedDependencyWarning, stacklevel=3)
+        # From the user's line that read, and not from ChartBook's own
+        _warn(LinkedDependencyWarning(f"{actual} reads working files at {target}; its pin is not in use ({NAME})."))
         _warned.add(warned)
     from chartbook.refs import AssetRef
     return _resolve_local(AssetRef(name=asset.name, kind=asset.kind, rev=asset.rev), target)
