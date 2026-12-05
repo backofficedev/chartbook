@@ -780,8 +780,10 @@ def read_trust() -> list:
                 continue
             if kind == "pipeline":
                 try:
+                    if "\x00" in value:
+                        raise ValueError("a NUL character")
                     expanded = Path(value.strip()).expanduser()
-                except (RuntimeError, OSError):
+                except (RuntimeError, OSError, ValueError):
                     warnings.warn(
                         f"{path}: [[pipeline]] entry {position} ({_shown_entry(entry)}) names a folder this "
                         f"machine cannot resolve, and is passed over.",
@@ -955,8 +957,14 @@ def _covers(root: Path, folder: Path) -> bool:
 
 
 def _same_but_case(one, other) -> bool:
-    """Whether two paths are written the same but for letter case (the only difference a disk is asked about)."""
-    return os.path.normcase(str(one)).casefold() == os.path.normcase(str(other)).casefold()
+    """Whether two paths are written the same but for letter case or Unicode form (the only differences a disk is asked about)."""
+    import unicodedata
+
+    def plain(path) -> str:
+        # macOS keeps a name as typed (é one character) or decomposed (e and an accent), and matches either
+        return unicodedata.normalize("NFC", os.path.normcase(str(path))).casefold()
+
+    return plain(one) == plain(other)
 
 
 def _same_folder(one: os.stat_result, other: os.stat_result) -> bool:
@@ -1044,9 +1052,11 @@ def forget_trust(path=None, url: Optional[str] = None) -> int:
     raw = _raw_for_write(trust_path)
     removed = 0
     if path is not None:
-        resolved = str(Path(path).resolve())
+        # The folder resolved, and as named: an entry whose folder has since become a link
+        # (which then trusts nothing) is still forgotten by the path it lists
+        named = {str(Path(path).resolve()), _trusted_path(Path(path).expanduser().absolute())}
         before = _raw_entries(raw, "pipeline")
-        raw["pipeline"] = [entry for entry in before if not _records_folder(entry, resolved)]
+        raw["pipeline"] = [entry for entry in before if not any(_records_folder(entry, one) for one in named)]
         removed += len(before) - len(raw["pipeline"])
     if url is not None:
         key = repository_key(url)

@@ -6876,7 +6876,7 @@ def trust(path, render_only, repository, list_, forget):
                 removed = config.forget_trust(url=remote)
                 named = remote
             else:
-                removed = config.forget_trust(path=folder)
+                removed = config.forget_trust(path=folder) or config.forget_trust(path=_as_named(path))
                 named = str(folder)
         except (ValueError, OSError) as error:
             fail(error)
@@ -6884,6 +6884,7 @@ def trust(path, render_only, repository, list_, forget):
             click.echo(f"No longer trusted: {named} ({removed} entr{'y' if removed == 1 else 'ies'} removed).")
         else:
             click.echo(f"Nothing was recorded for {named}; `chartbook trust --list` shows what is.")
+        _say_what_still_trusts(folder, None)
         return
 
     if repository:
@@ -6915,10 +6916,58 @@ def trust(path, render_only, repository, list_, forget):
         fail(error)
     notes = ", ".join(note for note in (pipeline_id, remote) if note)
     click.echo(f"{verb[level]}: {folder}" + (f" ({notes})" if notes else ""))
+    _say_what_still_trusts(folder, level)
     if not manifest_path.is_file():
         click.echo(
             f"There is no chartbook.toml in {folder}, so this trusts every pipeline in the folders inside it."
         )
+
+
+def _say_what_still_trusts(folder: Path, meant) -> None:
+    """After `chartbook trust --forget` or `--render`: say so if something else still trusts *folder* further than *meant*.
+
+    A parent folder's entry, the folder's repository, ``CI`` or ``CHARTBOOK_TRUST=all`` can
+    trust it to run whatever its own entry says, and "No longer trusted" would mislead.
+    """
+    import os
+    import warnings as _warnings
+
+    from chartbook import config
+    from chartbook.identity import get_git_remote_url, repository_key
+
+    rank = {None: 0, "render": 1, "run": 2}
+    try:
+        with _warnings.catch_warnings():
+            _warnings.simplefilter("ignore")
+            now = config.trust_of(folder)
+            entries = config.read_trust()
+    except (ValueError, OSError):
+        return
+    if rank[now] <= rank[meant]:
+        return
+    if os.environ.get(config.TRUST_ENV_VAR, "").strip() == "all":
+        by = [f"{config.TRUST_ENV_VAR}=all"]
+    elif os.environ.get("CI", "").strip() and config._covers(config._ci_checkout(), folder.resolve()):
+        by = ["CI (the environment variable), which trusts the checkout"]
+    else:
+        here = folder.resolve()
+        remote = None
+        by = []
+        for entry in entries:
+            if rank[entry["level"]] <= rank[meant]:
+                continue
+            if entry["kind"] == "pipeline" and config._covers(Path(entry["path"]), here):
+                by.append(f"the entry for {entry['path']}")
+            elif entry["kind"] == "repository":
+                remote = remote if remote is not None else (repository_key(get_git_remote_url(here)) or "")
+                if remote and entry["url"] == remote:
+                    by.append(f"the entry for the repository {entry['url']}")
+    if not by:
+        return
+    click.echo(
+        f"It is still trusted to {now}, by {', and '.join(by)}"
+        + ("; `chartbook trust --forget` with that folder (or --repository) takes it out." if not by[0].startswith(("CI", config.TRUST_ENV_VAR)) else ".")
+    )
 
 
 @main.command()

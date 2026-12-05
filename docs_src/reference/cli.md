@@ -178,9 +178,9 @@ Open the rendered site, `OUTPUT_DIR/index.html` (default `./docs/index.html`), i
 chartbook trust [PATH] [--render] [--repository] [--list] [OPTIONS] [--forget]
 ```
 
-Say that a pipeline's folder is yours to build. Usually you need not: the first build of a folder asks you, at a terminal (below). A build of a folder you have not trusted, where no one is asked (a script, CI), runs as a build of files from a store does: `chartbook docs build` renders its site with no query run (the dataframe's glimpse says why) and no template or file from outside the folder, every template in Jinja's sandbox, with a warning that says how to trust it; `chartbook run` and `chartbook run` refuse to run its build script, which is code, naming the folder and this command. A project `chartbook init` made is trusted as it is made. One you cloned is trusted when you say so, here. `chartbook run --check` is not gated, and its last line says the level when it is not `run`.
+Say that a pipeline's folder is yours to build. Usually you need not: the first build of a folder asks you, at a terminal (below). A build of a folder you have not trusted, where no one is asked (a script, CI), runs as a build of files from a store does: `chartbook docs build` renders its site with no query run (the dataframe's glimpse says why) and no template or file from outside the folder, every template in Jinja's sandbox, with a warning that says how to trust it; `chartbook run` refuses to run its build script, which is code, naming the folder and this command. A project `chartbook init` made is trusted as it is made. One you cloned is trusted when you say so, here. `chartbook run --check` is not gated, and its last line says the level when it is not `run`.
 
-**Asked at a terminal.** The first `chartbook run`, `chartbook run` or `chartbook docs build` of a folder you have not trusted asks, when you are at a terminal:
+**Asked at a terminal.** The first `chartbook run` or `chartbook docs build` of a folder you have not trusted asks, when you are at a terminal. `chartbook run` asks:
 
 ```text
 ChartBook has not run the code in this folder before:
@@ -188,20 +188,19 @@ ChartBook has not run the code in this folder before:
 Its build command runs on this machine:
     doit
   y  it's mine: trust this folder and the folders inside it, and don't ask again
-  r  render its site only, without running its code
   n  stop
-Trust this folder? [y/r/N]:
+Trust this folder? [y/N]:
 ```
 
-`y` (or `yes`) records the folder at `run`, as `chartbook trust` there would, so the folders inside it too, and nothing asks again; since a later `chartbook run` then runs its build command without asking, `docs build`'s question shows that command as well. `r` renders the site and runs no build command: a folder not trusted at all renders as a build of files from a store is rendered (a `Warning:` line says so), and one trusted to render renders as it always does. It records nothing, and is offered by `chartbook run` and `docs build`, which have a site to render, not by `run`. Enter, `n`, end of input and Ctrl-C stop at once, and nothing is run; any other answer is asked again. A folder trusted to render only is asked about running. A catalog asks once, `[y/N]`, listing the catalog's own folder and each member folder this command needs and does not have (for `chartbook run`, a member trusted to render only too), each with its build command; `y` records them all. One command asks once. What the question shows of a folder (its path, ID, repository and build command) is shown plainly: blank lines and runs of space folded, a control or format character written as `<U+202E>`, at most ten lines. No one is asked when stdin or stderr is not a terminal, under `CI`, or in a build `chartbook run` or `chartbook run` is running (`CHARTBOOK_BATCH`, `CHARTBOOK_RUN_DIR`): there the build refuses and `docs build` renders without the folder's code, as described here, and `chartbook trust` is the way to say it beforehand. `chartbook trust` also does what a question cannot: a parent folder for everything inside it, a repository for every clone of it, a level of `render` only.
+`chartbook docs build` asks the same of a folder it has not rendered ("ChartBook has not rendered this folder before:"), with a third answer, `[y/r/N]`. `y` (or `yes`) records the folder at `run`, as `chartbook trust` there would, so the folders inside it too, and nothing asks again; since a later `chartbook run` then runs its build command without asking, `docs build`'s question shows that command as well. `r`, offered only by `docs build`, renders the site without the folder's queries or files from outside it: a folder not trusted at all renders as a build of files from a store is rendered (a `Warning:` line says so). It records nothing. Enter, `n`, end of input and Ctrl-C stop at once, and nothing is run; any other answer is asked again. A folder trusted to render only is asked about running. A catalog is never asked about: it renders stored snapshots. One command asks once. What the question shows of a folder (its path, ID, repository and build command) is shown plainly: blank lines and runs of space folded, a control or format character written as `<U+202E>`, at most ten lines. No one is asked when stdin or stderr is not a terminal, under `CI`, or in a build `chartbook run` is running (`CHARTBOOK_BATCH`, `CHARTBOOK_RUN_DIR`): there the build refuses and `docs build` renders without the folder's code, as described here, and `chartbook trust` is the way to say it beforehand. `chartbook trust` also does what a question cannot: a parent folder for everything inside it, a repository for every clone of it, a level of `render` only.
 
 | Option | Effect |
 |---|---|
 | `PATH` | The folder; this one by default. Its trust covers the folders inside it, so `chartbook trust ~/GitRepositories/ftsfr` trusts every pipeline under it, and the command says so when the folder has no `chartbook.toml` |
-| `--render` | Trust it to render only: queries run for glimpses and the index, and the files its manifest names are read wherever they are. `build` and `run` still refuse, saying "trusted to render, not to run" |
+| `--render` | Trust it to render only: queries run for glimpses and the index, and the files its manifest names are read wherever they are. `chartbook run` still refuses, saying "trusted to render, not to run" |
 | `--repository` | Trust the folder's `origin` repository instead of the folder: every clone of it, wherever it is on this machine. The folder must have an `origin` remote |
 | `--list` | What is trusted, and how: each folder and repository with its level and when it was recorded, and whether `CHARTBOOK_TRUST=all` or `CI` trusts more |
-| `--forget` | Take the folder (or, with `--repository`, its repository) out of the record. A parent folder's entry that covers it is left as it is |
+| `--forget` | Take the folder (or, with `--repository`, its repository) out of the record. A parent folder's entry that covers it is left as it is, and the command says what still trusts the folder (that entry, its repository, `CI` or `CHARTBOOK_TRUST=all`); `--render` says the same when something trusts it further |
 
 Two levels: `run`, the default, lets the build script run, and includes `render`. A folder's level is the highest of every entry that covers it: its own, a parent folder's, its repository's.
 
@@ -222,7 +221,7 @@ Pipelines (each covers the folders inside it):
 
 `chartbook docs build`, `chartbook run`, `chartbook create-data-glimpses` and `chartbook publish` use the pipeline trust gate; `chartbook run --check` reports the trust level without requiring trust. `chartbook catalog build` renders stored snapshots without member trust.
 
-No prompt: a command that needs trust refuses and prints this command, so a script behaves as a person does. The reasoning is {design}`trust`.
+Where no one is asked, a command that needs trust refuses and prints this command, so a script behaves the same every time. The reasoning is {design}`trust`.
 
 ## chartbook path
 
