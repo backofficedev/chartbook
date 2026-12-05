@@ -135,12 +135,12 @@ def portable_pipeline_id(pipeline_id: str) -> str:
         if part.endswith("."):
             raise ValueError(
                 f"Invalid pipeline id {pipeline_id!r}: {part!r} ends in '.', which Windows drops from a folder's "
-                f"name, so its pages would share a folder with {part.rstrip('.')!r}'s."
+                f"name, so its folders would be those of {part.rstrip('.')!r}."
             )
         if part.split(".")[0].lower() in RESERVED_ON_WINDOWS:
             raise ValueError(
                 f"Invalid pipeline id {pipeline_id!r}: {part!r} is a name Windows keeps for a device, and no "
-                f"folder there can have it. Choose another name."
+                f"folder there can have it."
             )
     if len(pipeline_id) > MAX_ID_LENGTH:
         raise ValueError(
@@ -652,7 +652,7 @@ def derive_pipeline_id(project: dict, base_dir: Path | str) -> str:
     """
     explicit = project.get("id", "")
     if explicit:
-        return portable_pipeline_id(explicit)
+        return validate_pipeline_id(explicit)
     recorded = read_version_file(base_dir).get("pipeline")
     if isinstance(recorded, str) and recorded:
         try:
@@ -678,9 +678,9 @@ def derive_pipeline_id(project: dict, base_dir: Path | str) -> str:
             # not as the folder this copy of it happens to be in
             name_part = repository_name
         if scope:
-            return portable_pipeline_id(f"{scope}/{name_part}")
+            return validate_pipeline_id(f"{scope}/{name_part}")
 
-    return portable_pipeline_id(name_part)
+    return validate_pipeline_id(name_part)
 
 
 #: A reference in git's short form for a remote, ``[user@]host:path``: a host

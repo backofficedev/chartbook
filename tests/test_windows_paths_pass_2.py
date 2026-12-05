@@ -82,3 +82,38 @@ class TestStoreNamesOnWindows:
             pytest.skip("macOS and Linux only")
         assert store.plain_parts("q?.csv") == ["q?.csv"]
         assert store.plain_parts("part-2024-01-01T00:00") == ["part-2024-01-01T00:00"]
+
+
+class TestWhatTheReviewFound:
+    """The rules are a working folder's: a snapshot made before them is built as it is, and init stops first."""
+
+    def _laid_out(self, folder, table):
+        import json
+
+        from chartbook.identity import VERSION_FILE
+
+        _write(folder, table)
+        (folder / VERSION_FILE).write_text(json.dumps({"pipeline": table["project"]["id"]}), encoding="utf-8")
+        return folder
+
+    def test_a_laid_out_version_with_a_device_name_id_loads(self, tmp_path):
+        folder = self._laid_out(tmp_path / "v", {"project": {"id": "acme/aux"}})
+        assert load_manifest(folder)["project"]["id"] == "acme/aux"
+
+    def test_a_laid_out_version_with_backslashes_loads(self, tmp_path):
+        folder = self._laid_out(tmp_path / "v", {"project": {"id": "acme/bs"}, "dataframes": {"t": {"path": "_data\\t.parquet", "docs": "d"}}})
+        assert load_manifest(folder)
+
+    def test_an_id_from_the_folder_name_says_so(self, tmp_path):
+        folder = _write(tmp_path / "foo.", {"dataframes": {"t": {"path": "./t.csv", "docs": "d"}}})
+        with pytest.raises(ValueError) as raised:
+            load_manifest(folder)
+        said = str(raised.value)
+        assert str(folder / "chartbook.toml") in said
+        assert "comes from the folder's name" in said and "[project] id" in said
+
+    def test_init_refuses_the_name_before_anything_is_made(self):
+        from chartbook import scaffold
+
+        with pytest.raises(scaffold.ScaffoldError, match="Nothing was created"):
+            scaffold._refuse_names_the_site_does_not_take({"project_slug": "aux", "project_name": "Aux"})

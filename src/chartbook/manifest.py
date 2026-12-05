@@ -1260,7 +1260,7 @@ def validate_dependencies(dependencies, base_dir: Union[str, Path]) -> dict:
 
         entry = dict(entry)
         if "path" in entry:
-            if isinstance(entry["path"], str) and "\\" in entry["path"]:
+            if isinstance(entry["path"], str) and "\\" in entry["path"] and _a_working_folder(base_dir):
                 raise ValueError(_backslash_said(Path(base_dir) / "chartbook.toml", f"{where} path", entry["path"]))
             entry["_resolved_path"] = (Path(base_dir) / entry["path"]).resolve()
         if by_id:
@@ -1784,6 +1784,37 @@ def _refuse_paths_outside(raw_manifest: dict, base_dir: Path) -> None:
             )
 
 
+def _a_working_folder(base_dir) -> bool:
+    """Whether a pipeline's folder is one being worked in: not a version laid out from a store, nor files not one's own.
+
+    The rules a pipeline is held to anew (paths in forward slashes, an ID
+    every system can name folders after) are for such a folder: a snapshot
+    made before them is read and built as it is.
+    """
+    from chartbook.config import untrusted_source
+    from chartbook.identity import read_version_file
+
+    return not untrusted_source() and not read_version_file(base_dir)
+
+
+def _refuse_an_unportable_id(raw_manifest: dict, pipeline_id: str, base_dir: Path) -> None:
+    """Refuse an ID Windows cannot name folders after, saying where it came from and what to write instead."""
+    from chartbook.identity import portable_pipeline_id
+
+    try:
+        portable_pipeline_id(pipeline_id)
+    except ValueError as error:
+        project = raw_manifest.get("project")
+        declared = isinstance(project, dict) and project.get("id")
+        source = base_dir / "chartbook.toml"
+        if declared:
+            raise ValueError(f"{source}: {error} Declare another in [project] id.") from None
+        raise ValueError(
+            f"{source}: {error} The ID comes from the folder's name or its git remote, as none is declared: "
+            f"declare one in [project] id (`id = \"...\"`)."
+        ) from None
+
+
 def _backslash_said(source, where: str, value: str) -> str:
     """The refusal of a path written with backslashes: the one way it reads the same on every machine."""
     return (
@@ -2145,12 +2176,16 @@ def _load_pipeline_manifest(raw_manifest):
     base_dir = raw_manifest["base_dir"]
     from chartbook.config import untrusted_source
 
-    _refuse_backslashes(raw_manifest, Path(base_dir))
+    working = _a_working_folder(base_dir)
+    if working:
+        _refuse_backslashes(raw_manifest, Path(base_dir))
     if untrusted_source():
         _refuse_paths_outside(raw_manifest, Path(base_dir))
     manifest = raw_manifest.copy()
 
     manifest["project"] = _resolve_project(raw_manifest, base_dir, "pipeline")
+    if working:
+        _refuse_an_unportable_id(raw_manifest, manifest["project"]["id"], Path(base_dir))
     manifest["_site_keys_said"] = _site_keys_said(raw_manifest, base_dir)
     _resolve_site_dir(manifest["project"], base_dir)
     if "policy" in raw_manifest:

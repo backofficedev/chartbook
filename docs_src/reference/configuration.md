@@ -126,7 +126,7 @@ So adding a remote to a pipeline that had none changes its ID, from `first_pipel
 
 Two checkouts of one repository share an ID. Catalogs show the snapshots published to their stores, independently of checkout folders.
 
-Each part of an ID is letters, digits, `.`, `_` and `-`, and names folders on every machine that builds or reads the pipeline (its store folder, its site pages, a cache), so a pipeline is not given a part Windows cannot name (a store or lockfile that already names one is read as it is): one ending in `.`, which Windows drops (`acme/foo.` would share `acme/foo`'s folders), and a device name (`con`, `aux`, `nul`, `prn`, `com0`–`com9`, `lpt0`–`lpt9`, with or without an extension). An ID is at most 200 characters, so that every folder named after it fits the 255 characters a folder's name may have.
+Each part of an ID is letters, digits, `.`, `_` and `-`, and names folders on every machine that builds or reads the pipeline (its store folder, its site pages, a cache), so a pipeline's folder is refused an ID with a part Windows cannot name (a snapshot, store or lockfile that already names one is read and built as it is, and `chartbook init` refuses such a project name before it makes anything): one ending in `.`, which Windows drops (`acme/foo.` would share `acme/foo`'s folders), and a device name (`con`, `aux`, `nul`, `prn`, `com0`–`com9`, `lpt0`–`lpt9`, with or without an extension). An ID is at most 200 characters, so that every folder named after it fits the 255 characters a folder's name may have.
 
 A scope derived from a remote is in lowercase, and a reference must be too: `Acme/rates`, as a web page shows the owner, does not find `acme/rates`, and the error suggests it.
 
