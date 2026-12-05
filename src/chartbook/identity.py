@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -525,6 +526,13 @@ def clear_git_remote_cache() -> None:
     _git_top_cache.clear()
 
 
+#: Latin letters that are no letter and an accent, as Unicode decomposes none of them.
+_LATIN_LETTERS = str.maketrans({
+    "ß": "ss", "ẞ": "SS", "ø": "o", "Ø": "O", "æ": "ae", "Æ": "AE", "œ": "oe", "Œ": "OE",
+    "ł": "l", "Ł": "L", "đ": "d", "Đ": "D", "ð": "d", "Ð": "D", "þ": "th", "Þ": "TH", "ı": "i",
+})
+
+
 def _sanitize_component(component: str, fallback: str = "pipeline") -> str:
     """Coerce an arbitrary string (e.g. a directory name) into an ID component.
 
@@ -532,6 +540,10 @@ def _sanitize_component(component: str, fallback: str = "pipeline") -> str:
     authored IDs may still use any characters the grammar allows. One with
     nothing left but dots (``_.._``) names no component, and is *fallback*.
     """
+    # An accented letter is its letter, in either of Unicode's forms: a folder named
+    # café is cafe whether the disk, or what was typed, composes it or not
+    component = "".join(c for c in unicodedata.normalize("NFKD", component) if not unicodedata.combining(c))
+    component = component.translate(_LATIN_LETTERS)
     sanitized = component.strip().lower().replace("-", "_").replace(" ", "_")
     sanitized = re.sub(r"[^a-z0-9_.]", "_", sanitized)
     sanitized = re.sub(r"_+", "_", sanitized).strip("_")

@@ -2455,7 +2455,7 @@ def _expand_exclude_patterns(patterns: list, base_dir: Path) -> set:
     excluded = set()
     for pattern in patterns:
         expanded = str(Path(base_dir) / pattern)
-        matches = glob_module.glob(expanded)
+        matches = glob_module.glob(os.path.join(glob_module.escape(str(base_dir)), pattern))  # the folder's own [ ] are no pattern
         if matches:
             excluded.update(Path(m).resolve() for m in matches)
         else:
@@ -2512,7 +2512,7 @@ def _discover_member_pipelines(
     for pattern in members:
         is_glob = is_glob_pattern(pattern)
         expanded = str(Path(base_dir) / pattern)
-        matches = sorted(glob_module.glob(expanded))
+        matches = sorted(glob_module.glob(os.path.join(glob_module.escape(str(base_dir)), pattern)))  # the folder's own [ ] are no pattern
         match_dirs = [Path(m).resolve() for m in matches if Path(m).is_dir()]
 
         if not match_dirs:
