@@ -177,3 +177,42 @@ def test_a_trusted_folder_is_snapshotted(tmp_path, monkeypatch):
 def test_nesting_past_what_the_parser_follows_is_said_as_toml(tmp_path):
     with pytest.raises(tomlfile.TOMLDecodeError):
         tomlfile.loads("x = " + "[" * 402 + "]" * 402)
+
+
+# Found by the second review: `python -m` puts the folder it is run in first on sys.path, so a module a
+# folder nobody trusted holds (a snapshot laid out from a store, the project `docs build` is run in) was
+# imported in place of the installed one, before any setting of the build was read.
+
+
+def test_the_child_python_takes_no_module_from_the_folder_it_runs_in(tmp_path):
+    import os
+    import subprocess
+
+    from chartbook.build_docs import python_module
+
+    (tmp_path / "cb_planted_probe.py").write_text("print('planted')\n", encoding="utf-8")
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONSAFEPATH"}
+    ran = subprocess.run(python_module("cb_planted_probe"), cwd=tmp_path, capture_output=True, text=True, env=env)
+    assert "planted" not in ran.stdout and "No module named" in ran.stderr
+    # and a module that is installed runs as `-m` runs it, its arguments its own
+    ran = subprocess.run([*python_module("chartbook.cli"), "--help"], cwd=tmp_path, capture_output=True, text=True, env=env)
+    assert ran.returncode == 0 and "Usage" in ran.stdout, ran.stderr
+
+
+def test_a_docs_build_imports_no_extension_the_project_holds(pipeline_project, monkeypatch, tmp_path):
+    marker = tmp_path / "RAN"
+    (pipeline_project / "sphinx_copybutton.py").write_text(f"open({str(marker)!r}, 'w').write('ran')\n", encoding="utf-8")
+    monkeypatch.chdir(pipeline_project)
+    generate_docs(output_dir=pipeline_project / "docs_test", project_dir=Path("."), keep_build_dirs=False)
+    assert (pipeline_project / "docs_test" / "index.html").exists()
+    assert not marker.exists()
+
+
+def test_every_child_python_is_started_by_python_module():
+    import re
+
+    source = Path(config.__file__).parent
+    for name in ("build_docs.py", "versions.py"):
+        text = (source / name).read_text(encoding="utf-8")
+        assert not re.search(r"sys\.executable,\s*\"-m\"", text), name
+        assert "python_module(" in text, name
