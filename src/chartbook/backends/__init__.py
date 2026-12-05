@@ -549,7 +549,15 @@ def duckdb_connection(path: str, read_only: bool = False):
     """
     import duckdb
 
-    return duckdb.connect(path, read_only=read_only, config={"TimeZone": "UTC"})
+    # Set on the session, not in the connect config: DuckDB refuses a second connection to a file
+    # with a config other than the first's, so a user's own read-only connection to it would stop ours
+    connection = duckdb.connect(path, read_only=read_only)
+    try:
+        connection.execute("set TimeZone = 'UTC'")
+    except duckdb.Error:
+        connection.close()
+        raise
+    return connection
 
 
 class DuckDBBackend(Backend):

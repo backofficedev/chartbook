@@ -58,3 +58,21 @@ def test_a_duckdb_sources_time_zone_column_reads_in_utc(tmp_path, in_tokyo):
     loaded = data.load("ts", project_dir=folder).collect()
     assert loaded["t"].dtype == pl.Datetime("us", "UTC")
     assert loaded["t"].dt.date().to_list()[0].isoformat() == "2020-01-01"
+
+
+def test_a_file_the_user_has_open_read_only_is_still_read(tmp_path):
+    """Review: the zone set in the connect config made DuckDB refuse a second connection to the file."""
+    import duckdb
+
+    folder = _pipeline(tmp_path, '[sources.local]\nbackend = "duckdb"\nurl = "duckdb:///_data/db.duckdb"\n\n[dataframes.ts]\nsource = "local"\ntable = "ts"\n')
+    connection = duckdb.connect(str(folder / "_data" / "db.duckdb"))
+    connection.sql("create table ts as select TIMESTAMPTZ '2020-01-01 23:30:00+00' t")
+    connection.close()
+    mine = duckdb.connect(str(folder / "_data" / "db.duckdb"), read_only=True)
+    try:
+        assert data.load("ts", project_dir=folder).collect()["t"].dtype == pl.Datetime("us", "UTC")
+        theirs = data.connect("local", project_dir=folder)
+        duckdb.connect(str(folder / "_data" / "db.duckdb"), read_only=True).close()  # and the user's next one
+        theirs.close()
+    finally:
+        mine.close()
