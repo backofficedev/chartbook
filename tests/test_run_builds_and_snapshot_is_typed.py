@@ -461,7 +461,8 @@ class TestASnapshotIsTyped:
         assert result.output.splitlines() == [
             "Error: acme/demo has changes that are not committed:",
             "  ?? notes.txt",
-            "A snapshot is labelled with the commit it was built from, so everything in the pipeline's folder must be committed first.",
+            "A snapshot is labelled with the commit it was built from, so everything in the pipeline's folder must be committed first. "
+            "A file the build writes and the manifest does not declare (a log, a cache) belongs in .gitignore.",
         ]
         assert _snapshots(store) == []
 
@@ -915,7 +916,7 @@ class TestWhatWasDeclared:
         assert by_hand.output.splitlines() == [f"Error: {why}"]
         strict = _run("--snapshot", "--no-gc-reminder")
         assert strict.exit_code == 1 and isinstance(strict.exception, SystemExit)
-        assert f"Error: acme/arrays: {why.rstrip('.')}. Nothing after it was run." in strict.output.splitlines()
+        assert f"Error: {why.rstrip('.')}. Nothing after it was run." in strict.output.splitlines()
         assert _snapshots(store) == []
 
     @posix

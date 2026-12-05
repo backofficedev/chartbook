@@ -4352,6 +4352,8 @@ def run_command(script, project_dir, force, make_snapshot, frozen, remake, upstr
     have everything committed, and its build must leave it so. The first
     that fails stops the run.
     """
+    if not script.strip():
+        raise click.UsageError("The script's name is empty. Name one from [scripts] in chartbook.toml, or leave it out to run `build`.")
     if not check_only:
         _say_if_the_skill_is_stale()
     if check_only:
@@ -4676,7 +4678,9 @@ def _run_script(
                 raise SystemExit(report.exit_code or 1)  # the list has said it
         click.echo(
             click.style("Error: ", fg="red", bold=True)
-            + f"{report.failed.id}: {report.reason}. Nothing after it was run.",
+            # A reason that names the pipeline first already says whose it is
+            + (report.reason if report.reason.startswith(f"{report.failed.id} ") else f"{report.failed.id}: {report.reason}")
+            + ". Nothing after it was run.",
             err=True,
         )
         raise SystemExit(report.exit_code or 1)
@@ -5006,8 +5010,9 @@ def _stores_to_list(store_name):
     from chartbook.multi_store import Stores
     from chartbook.store import default_store
 
-    if store_name or (not os.environ.get("CHARTBOOK_STORE") and get_default_catalog_path() is not None):
+    if store_name or (not os.environ.get("CHARTBOOK_STORE", "").strip() and get_default_catalog_path() is not None):
         configured = Stores.configured()
+        configured.refuse_a_missing_catalog()
         if configured is not None and (configured.catalog is not None or store_name is not None):
             # An unreachable store is listed too, and said to be unreachable
             entries = [configured.named(store_name)] if store_name else configured.entries
@@ -5077,7 +5082,9 @@ def store_info(store_name):
     try:
         import os
         from chartbook.config import get_default_catalog_path
-        configured = Stores.configured() if store_name or (not os.environ.get("CHARTBOOK_STORE") and get_default_catalog_path() is not None) else None
+        configured = Stores.configured() if store_name or (not os.environ.get("CHARTBOOK_STORE", "").strip() and get_default_catalog_path() is not None) else None
+        if configured is not None:
+            configured.refuse_a_missing_catalog()
         if configured is not None and (configured.catalog is not None or store_name is not None):
             from chartbook.snapshot import readable_snapshots
             entries = [configured.named(store_name)] if store_name else configured.entries
@@ -7415,6 +7422,10 @@ def ls_stores(ctx, as_json):
         if not resolved.is_file():
             raise click.ClickException(f"Catalog file not found: {resolved}")
     stores = Stores.configured(resolved)
+    try:
+        stores.refuse_a_missing_catalog()
+    except ValueError as error:
+        raise click.ClickException(str(error)) from None
     if as_json or ctx.obj.get("json"):
         _echo_json([
             {"name": entry.name, "url": str(entry.store), "read_only": bool(entry.read_only), "reachable": bool(entry.reachable)}
