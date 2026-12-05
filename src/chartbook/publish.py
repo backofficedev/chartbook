@@ -212,9 +212,12 @@ def get_pipeline_publishing_plan(manifest, publish_dir):
             if not full_path.is_file():
                 continue
             try:
-                rel = Path(os.path.abspath(candidate)).relative_to(base_absolute)
-                if ".." in rel.parts:
-                    raise ValueError(rel)
+                try:
+                    rel = Path(os.path.abspath(candidate)).relative_to(base_absolute)
+                except ValueError:
+                    # Declared by a path that reaches the folder another way (/tmp for
+                    # /private/tmp, c:\ for C:\): where it is in the folder, resolved
+                    rel = full_path.relative_to(base_dir.resolve())
             except ValueError:
                 def _clean_parts(parts):
                     return [

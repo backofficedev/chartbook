@@ -44,6 +44,8 @@ def test_the_subdirectory_is_spelled_as_the_tree_spells_it(tmp_path, committed, 
     assert snapshot._as_git_names_it(repo, "plain") == "plain"
     assert snapshot._as_git_names_it(repo, "") == ""
     assert snapshot._as_git_names_it(repo, f"nowhere/{typed}") == f"nowhere/{typed}"
+    # A folder not committed yet below one that is: the tree's spelling as far as it goes
+    assert snapshot._as_git_names_it(repo, f"data/{typed}/new") == f"data/{committed}/new"
 
 
 @pytest.mark.parametrize("name, derived", [("straße", "strasse"), ("øre", "ore"), ("Łódź", "lodz"), ("ﬁnance", "finance")])
@@ -107,3 +109,21 @@ def test_publish_stages_both_a_link_and_its_target_when_both_are_declared(tmp_pa
     plan = publish.get_pipeline_publishing_plan(manifest_mod.load_manifest(proj), out)
     staged = {dest.relative_to(out).as_posix() for dest in plan.values()}
     assert {"_data/v2/rates.parquet", "_data/latest.parquet"} <= {path.split("/", 1)[-1] if path.startswith("p/") else path for path in staged}, staged
+
+
+def test_publish_places_a_file_declared_through_a_link_to_the_folder(tmp_path):
+    real = tmp_path / "real" / "pipe"
+    (real / "_data").mkdir(parents=True)
+    (real / "_data" / "r.csv").write_text("a\n1\n", encoding="utf-8")
+    (real / "README.md").write_text("# Pipe\n", encoding="utf-8")
+    if os.name == "nt":
+        pytest.skip("symbolic links need a privilege on Windows")
+    (tmp_path / "link").symlink_to(tmp_path / "real", target_is_directory=True)
+    declared = (tmp_path / "link" / "pipe" / "_data" / "r.csv").as_posix()
+    (real / "chartbook.toml").write_text(
+        f'[project]\nid = "p"\ntitle = "P"\n[dataframes.r]\npath = "{declared}"\ndocs = "R"\n', encoding="utf-8"
+    )
+    out = tmp_path / "out"
+    plan = publish.get_pipeline_publishing_plan(manifest_mod.load_manifest(real), out)
+    staged = {dest.relative_to(out).as_posix() for dest in plan.values()}
+    assert any(path.endswith("_data/r.csv") and "_external" not in path for path in staged), staged

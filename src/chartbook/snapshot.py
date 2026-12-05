@@ -1223,13 +1223,14 @@ def _as_git_names_it(top: Path, subdirectory: str) -> str:
                 top, "-c", "core.precomposeunicode=false", "ls-tree", "-z", "--name-only", "HEAD:" + "/".join(spelled)
             ).split("\0")
         except SnapshotError:
-            return subdirectory
+            names = []  # not in the tree yet: the disk's, from here on
         wanted = unicodedata.normalize("NFC", part)
         found = [name for name in names if name == part] or [
             name for name in names if unicodedata.normalize("NFC", name) == wanted
         ]
         if len(found) != 1:
-            return subdirectory
+            # The parts the tree has, as it spells them; the rest as the disk does
+            return "/".join(spelled + subdirectory.split("/")[len(spelled):])
         spelled.append(found[0])
     return "/".join(spelled)
 
