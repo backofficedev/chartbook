@@ -36,9 +36,57 @@ const ONE_NUMBER: [RegExp, string][] = [
   [/\\(begin|end)\{equation\*?\}/g, ""],
   [/\\(begin|end)\{multline\*?\}/g, "\\$1{gathered}"],
 ];
-const oneNumberPlugin = () => (tree: MystNode) =>
+/** A formula that numbers its own rows with \tag: KaTeX allows one \tag in an `aligned`, so it keeps its environment and takes no page number. */
+const OWN_TAGS = /\\tag\*?\s*\{/;
+export const oneNumberPlugin = () => (tree: MystNode) =>
   visitMath(tree, (m) => {
-    if (m.value) for (const [re, to] of ONE_NUMBER) m.value = m.value.replace(re, to);
+    if (!m.value) return;
+    if (OWN_TAGS.test(m.value)) {
+      m.enumerated = false;
+      return;
+    }
+    for (const [re, to] of ONE_NUMBER) m.value = m.value.replace(re, to);
+  });
+
+/**
+ * A toctree, as the parser reads it, keeps its entries and options only on the directive, which
+ * basicTransformationsPlugin lifts away: they are put on its `toc` node first, which
+ * components/Myst.tsx draws as a list of links to the pages it names.
+ */
+export function tocEntries(body: string): { title?: string; target: string }[] {
+  const entries: { title?: string; target: string }[] = [];
+  for (const line of (body ?? "").split(/\r?\n/)) {
+    const entry = line.trim();
+    if (!entry || entry.startsWith(":")) continue;
+    const titled = /^(.*\S)\s*<([^<>]+)>$/.exec(entry);
+    entries.push(titled ? { title: titled[1], target: titled[2].trim() } : { target: entry });
+  }
+  return entries;
+}
+
+export const keepTocEntriesPlugin = () => (tree: MystNode) =>
+  visitParents(tree, (parent) => {
+    // a {cite} role's citations are marked as the role's: a bare @word is a cite node too, and is drawn as written
+    if (parent.type === "mystRole" && /^cite(:|$)/.test(String(parent.name))) {
+      const mark = (n: MystNode) => {
+        if (n.type === "cite") n.role = parent.name;
+        for (const c of n.children ?? []) mark(c);
+      };
+      for (const c of parent.children!) mark(c);
+      return;
+    }
+    if (parent.type !== "mystDirective" || parent.name !== "toctree") return;
+    const options = parent.options ?? {};
+    for (const toc of parent.children!) {
+      if (toc.type !== "toc") continue;
+      toc.toctree = {
+        entries: tocEntries(parent.value ?? ""),
+        caption: typeof options.caption === "string" ? options.caption : undefined,
+        hidden: options.hidden != null && options.hidden !== false,
+        glob: options.glob != null && options.glob !== false,
+        maxdepth: Number.parseInt(String(options.maxdepth ?? ""), 10) || undefined,
+      };
+    }
   });
 
 /*
@@ -160,6 +208,7 @@ function transform(text: string, numbered: boolean): MystNode {
   // numbering is read from the page's frontmatter, as mystmd reads a page's own
   const state = new ReferenceState("page", { frontmatter: { numbering: { equation: { enabled: numbered } } } as any, vfile: file });
   unified()
+    .use(keepTocEntriesPlugin as any)
     .use(basicTransformationsPlugin as any, { parser: mystParse })
     .use(markHtmlPairsPlugin as any)
     .use(htmlPlugin as any, {})

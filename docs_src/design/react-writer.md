@@ -151,6 +151,31 @@ the widget code, `vendor/widgets.js`, 1.2 MB uncompressed and 0.33 MB in the whe
   folder, a hidden one (`.env`), a Markdown file that is no site page, one over `size_threshold`, and,
   in a site laid out from a store or from a pipeline not trusted, anything but a picture. A link to an
   anchor on the page (`#method`) is scrolled to.
+- **A pipeline's own pages, as Sphinx lists them** (`chartbook.writers.react_nav`). `index_toc.md`, at
+  the root of the site folder, is read as the Sphinx site reads it: its toctrees decide which pages are
+  in the pipeline's page list, in the author's order, each under its `:caption:`, and anything else in
+  it is text on the pipeline's front page (the Overview tab). A listed page's own toctrees nest their
+  pages under it. A page it does not list is still built and opens from a link, but is not in the list.
+  Without `index_toc.md`, every page is listed, the site folder's own first, then each folder's (its
+  `index.md` first), but another record's write-up (a `site_dir` of `docs_src` holds them), which shows
+  on its record's page. The list is in the sidebar, under the site's own links, and on the pipeline's
+  Pages tab; a page shows where it is in the list and the pages before and after it. The writer gives
+  it as `nav` (groups of `{caption, items}`, each item a `page` with its `children`), `toc_children`
+  (the pages each page's toctrees name) and `front_text` in `site.js`. A `{toctree}` inside a page is
+  drawn as a list of links to the pages it names, its entries read as Sphinx reads a document's name
+  (relative to the page, or to the site folder with a leading `/`, with or without `.md`; `:glob:`,
+  `:caption:`, `:hidden:`, and `:maxdepth: 1` to leave out the second level).
+- **What the shell draws of Sphinx's MyST.** Besides the toctree: a bare `@word`, which the parser
+  takes for a citation, and a `{cite}` role (no bibliography) are drawn as written; a `{ref}` to a
+  label the page does not have shows the label, and a `{doc}` link with no text the page's title; a
+  notebook's `{glue:text}`, `{glue}`, `{glue:md}` and the glue directives are filled from the values
+  its cells glued (myst-nb's `application/papermill.record/*` outputs, the writer's `glue`), with the
+  Python format spec of ``{glue:text}`name:.1%` ``, and a name the notebook glued nothing for shows the
+  name, muted; an `align` whose rows carry `\tag` keeps its environment (KaTeX allows one `\tag` in an
+  `aligned`) and takes no page number. What it still does not draw (`eval-rst`, `include`, `raw`,
+  sphinx-design's `grid`, `card` and `tab-set`, `{cite}` with a bibliography, glue on a site page, a
+  role it does not know) is said by the build, once per page, with each line:
+  `Warning: docs_src/site/notes/a.md uses Sphinx syntax the React site does not draw: the {eval-rst} directive (not drawn) on line 3.`
 - **Theming from the manifest.** `[project] logo` and `favicon`, the fields the Sphinx site uses, are
   copied to `_static/brand/logo.<ending>` and `favicon.<ending>` and named in `site.js` (`brand`). The
   sidebar shows the logo with `<img>`, so an SVG runs no script; the shell adds the favicon as

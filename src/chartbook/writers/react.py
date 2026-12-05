@@ -36,6 +36,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Optional
 
+from chartbook.writers import react_nav
 from chartbook.writers.sphinx import REACT_SEGMENT, SphinxWriter, _local_name, _slug, react_route
 
 #: The shell's folder in the package: index.html, assets/ and vendor/, as the release build made them.
@@ -575,6 +576,32 @@ def _with_attachments(source: str, attachments: Optional[dict]) -> str:
     return source
 
 
+#: Where myst-nb's glue (and scrapbook's) keeps a value in an output: the value's MIME types under this prefix.
+GLUE_PREFIX = "application/papermill.record/"
+
+
+def glued(output: dict) -> tuple:
+    """The name and value of an output that glues one (myst-nb's ``glue(name, value)``), else ``(None, None)``.
+
+    The value is ``{"text": its text/plain, "out": the output it shows as}``,
+    which the notebook's markdown pastes where ``{glue:text}`name``` and the
+    other glue roles and directives name it.
+    """
+    scrapbook = (output.get("metadata") or {}).get("scrapbook") if isinstance(output, dict) else None
+    data = output.get("data") if isinstance(output, dict) else None
+    if not isinstance(scrapbook, dict) or not isinstance(data, dict) or not isinstance(scrapbook.get("name"), str):
+        return None, None
+    prefix = scrapbook.get("mime_prefix") if isinstance(scrapbook.get("mime_prefix"), str) else GLUE_PREFIX
+    bundle = {mime[len(prefix):]: value for mime, value in data.items() if mime.startswith(prefix)} or data
+    value: dict = {}
+    if "text/plain" in bundle:
+        value["text"] = _text(bundle["text/plain"])
+    shown = _output({"output_type": "display_data", "data": bundle})
+    if shown and shown.get("t") != "text":
+        value["out"] = shown
+    return scrapbook["name"], value
+
+
 def notebook_page(notebook: dict) -> dict:
     """What a notebook's page draws: its cells, and the saved state of the widgets they show.
 
@@ -607,7 +634,12 @@ def notebook_page(notebook: dict) -> dict:
         return shown
 
     cells = []
+    glue: dict = {}
     for cell in notebook.get("cells", []):
+        for output in cell.get("outputs", []) if cell.get("cell_type") == "code" else []:
+            name, value = glued(output)
+            if name:
+                glue[name] = value
         tags = set((cell.get("metadata") or {}).get("tags") or [])
         if "remove-cell" in tags:
             continue
@@ -633,7 +665,10 @@ def notebook_page(notebook: dict) -> dict:
             if cell["t"] == "code":
                 cell["out"] = [o for o in (as_text[id(o)] if o["t"] == "widget" else o for o in cell["out"]) if o]
         widgets = []
-    return {"cells": cells, "widgets": widgets}
+    page = {"cells": cells, "widgets": widgets}
+    if glue:
+        page["glue"] = glue
+    return page
 
 
 def notebook_cells(notebook: dict) -> list:
@@ -949,6 +984,88 @@ class ReactWriter(SphinxWriter):
                 continue
         return pages
 
+    def _index_toc(self, pipeline: dict) -> Optional[str]:
+        """The text of the pipeline's ``index_toc.md``, at the root of its site folder; None without one."""
+        from chartbook.config import untrusted_source
+        from chartbook.hashing import escapes
+
+        folder = (pipeline.get("site_dir") or {}).get("resolved_path")
+        if not folder:
+            return None
+        names = {str(p).lower(): str(p) for p in pipeline.get("site_pages") or [] if "/" not in str(p)}
+        if react_nav.INDEX_TOC not in names:
+            return None
+        path = Path(folder) / names[react_nav.INDEX_TOC]
+        if untrusted_source() and escapes(path, Path(folder)) is not None:
+            return None
+        try:
+            return path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            return None
+
+    def _write_ups_among_pages(self, pipeline: dict, pages: dict, site_folder: Path) -> set:
+        """The site pages that are one of the pipeline's records' write-ups (a site folder of ``docs_src``): each shows on its record's page."""
+        from chartbook.snapshot import safe_relative
+
+        base = self._base_dir(pipeline)
+        if base is None:
+            return set()
+        try:
+            folder = site_folder.resolve()
+        except OSError:
+            return set()
+        found = set()
+        for record in self.records.values():
+            if record.get("pipeline") != pipeline["id"] or record.get("kind") == "Pipeline":
+                continue
+            path = (record.get("docs") or {}).get("path")
+            plain = safe_relative(path) if path else None
+            if plain is None:
+                continue
+            try:
+                page = (base / plain).resolve().relative_to(folder).as_posix()
+            except (OSError, ValueError):
+                continue
+            if page in pages:
+                found.add(page)
+        return found
+
+    def _site_navigation(self, pipeline: dict, view: dict, pages: dict, index_toc: Optional[str], site_folder: Path, html_dir: Path) -> None:
+        """The pipeline's page list (``nav``), each page's toctrees' pages (``toc_children``) and the front page's text.
+
+        Read from ``index_toc.md`` as Sphinx reads it (:mod:`chartbook.writers.react_nav`), and
+        the syntax of each page the shell does not draw said once, by page and line.
+        """
+        import warnings
+
+        # even empty: an index_toc.md that lists no page leaves every page out of the list
+        view["nav"] = react_nav.navigation(pages, index_toc, self._write_ups_among_pages(pipeline, pages, site_folder))
+        children = react_nav.toc_children(pages)
+        if children:
+            view["toc_children"] = children
+        front = react_nav.without_toctrees(index_toc) if index_toc is not None else ""
+        if front:
+            view["front_text"] = front
+            links = self._linked_files(front, site_folder, pipeline, html_dir)
+            if links:
+                view["front_links"] = links
+        base = self._base_dir(pipeline)
+        try:
+            shown_folder = site_folder.resolve().relative_to(base.resolve()).as_posix() if base else ""
+        except (OSError, ValueError):
+            shown_folder = ""
+        texts = dict(pages)
+        if front:
+            texts[react_nav.INDEX_TOC] = index_toc
+        for page, text in texts.items():
+            found = react_nav.not_drawn(text)
+            if found:
+                where = f"{shown_folder}/{page}" if shown_folder and shown_folder != "." else page
+                warnings.warn(
+                    f"{where} uses Sphinx syntax the React site does not draw: {react_nav.describe(found)}.",
+                    stacklevel=2,
+                )
+
     # --- laying the site out -------------------------------------------------------------
 
     def write(self, html_dir: Path, shell: Optional[Path] = None, site_name: str = "") -> dict:
@@ -993,9 +1110,12 @@ class ReactWriter(SphinxWriter):
                     view["docs_links"] = links
             if kind == "Pipeline" and not view["from_store"]:
                 pages = self._site_pages(record)
+                index_toc = self._index_toc(record)
+                if pages or index_toc is not None:
+                    site_folder = Path(record["site_dir"]["resolved_path"])
+                    self._site_navigation(record, view, pages, index_toc, site_folder, html_dir)
                 if pages:
                     view["pages"] = pages
-                    site_folder = Path(record["site_dir"]["resolved_path"])
                     page_links = {
                         page: links
                         for page, page_text in pages.items()
