@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import type { Rec } from "../data";
-import { pageTitle, type NavGroup, type NavItem } from "../sitePages";
+import { notebookRoute, pageTitle, type NavGroup, type NavItem } from "../sitePages";
 import { safeUrl } from "../safe";
 import { cx } from "./ui";
 
@@ -30,6 +30,10 @@ function Item({ p, it, current, depth, dense }: { p: Rec; it: NavItem; current?:
           aria-current={active ? "page" : undefined}
           className={row}
         >
+          {title}
+        </Link>
+      ) : it.notebook ? (
+        <Link {...(notebookRoute(it.notebook) as any)} title={it.notebook} className={row}>
           {title}
         </Link>
       ) : (

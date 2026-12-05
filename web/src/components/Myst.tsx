@@ -1,11 +1,11 @@
 import "katex/dist/katex.min.css";
 import { AlertTriangle, Info, Lightbulb, OctagonAlert } from "lucide-react";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { createContext, createElement, useContext, type ReactNode } from "react";
 import type { MystNode } from "../myst";
 import { useMyst } from "../mystLoader";
 import { safeUrl, sanitizeHtml } from "../safe";
-import { glued, glueText, isWebEntry, pageTitle, resolveEntry, type Glued } from "../sitePages";
+import { glued, glueText, isWebEntry, notebookRoute, pageTitle, resolveEntry, type Glued, type SiteNotebook } from "../sitePages";
 import { CodeBlock, cx } from "./ui";
 
 /** Scroll to an anchor on this page. The URL's hash is the router's, so anchors cannot use it. */
@@ -40,6 +40,8 @@ export interface WriteUpLinks {
   pages?: Record<string, string>;
   /** The pages each page's own toctrees list (the writer's toc_children): a toctree's second level */
   tocChildren?: Record<string, string[]>;
+  /** The pipeline's notebooks, by each name a toctree may give one (the writer's site_notebooks) */
+  notebooks?: Record<string, SiteNotebook>;
   /** In a notebook: the values its cells glued, by name (myst-nb's glue) */
   glue?: Record<string, Glued>;
 }
@@ -123,18 +125,25 @@ function LinkText({ n }: { n: MystNode }) {
   return n.children?.length ? <Kids n={n} /> : <>{n.url}</>;
 }
 
-type TocItem = { page?: string; url?: string; missing?: string; title: string };
+type TocItem = { page?: string; notebook?: string; url?: string; missing?: string; title: string };
+
+/** A link to a notebook record's page. */
+function NotebookLink({ id, children }: { id: string; children: ReactNode }) {
+  return <Link {...(notebookRoute(id) as any)}>{children}</Link>;
+}
 
 /** A toctree: its caption, and a link to each page it names; a page's own toctrees' pages under it unless :maxdepth: is 1. */
 function Toctree({ t }: { t: { entries: { title?: string; target: string }[]; caption?: string; glob?: boolean; maxdepth?: number } }) {
-  const { pipe, page, pages, tocChildren } = useContext(LinksContext);
-  const keys = Object.keys(pages ?? {});
-  const title = (p: string) => pageTitle(p, pages?.[p]);
+  const { pipe, page, pages, tocChildren, notebooks } = useContext(LinksContext);
+  const keys = [...Object.keys(pages ?? {}), ...Object.keys(notebooks ?? {}).filter((n) => !pages?.[n])];
+  const title = (p: string) => (pages?.[p] === undefined && notebooks?.[p] ? notebooks[p].title : pageTitle(p, pages?.[p]));
+  const child = (c: string, label: ReactNode) =>
+    pages?.[c] === undefined && notebooks?.[c] ? <NotebookLink id={notebooks[c].id}>{label}</NotebookLink> : <PageLink page={c} pipe={pipe}>{label}</PageLink>;
   const items: TocItem[] = t.entries.flatMap((e): TocItem[] => {
     if (isWebEntry(e.target)) return [{ url: e.target, title: e.title ?? e.target }];
     const found = page !== undefined ? resolveEntry(e.target, page, keys, t.glob) : [];
     if (found.length) return found.map((p) => ({ page: p, title: (found.length === 1 && e.title) || title(p) }));
-    return e.target === "self" || (t.glob && /[*?]/.test(e.target)) ? [] : [{ missing: e.target, title: e.title ?? e.target }];
+    return e.target === "self" || (t.glob && /[*?[]/.test(e.target)) ? [] : [{ missing: e.target, title: e.title ?? e.target }];
   });
   if (!items.length && !t.caption) return null;
   const deep = t.maxdepth !== 1;
@@ -145,7 +154,7 @@ function Toctree({ t }: { t: { entries: { title?: string; target: string }[]; ca
         {items.map((it, i) => (
           <li key={i} className="!my-1">
             {it.page ? (
-              <PageLink page={it.page} pipe={pipe}>{it.title}</PageLink>
+              child(it.page, it.title)
             ) : it.url ? (
               <a href={safeUrl(it.url)} target="_blank" rel="noreferrer">{it.title}</a>
             ) : (
@@ -155,7 +164,7 @@ function Toctree({ t }: { t: { entries: { title?: string; target: string }[]; ca
               <ul className="!my-0.5 !pl-4 text-[0.95em]">
                 {tocChildren![it.page].map((c) => (
                   <li key={c} className="!my-0.5">
-                    <PageLink page={c} pipe={pipe}>{title(c)}</PageLink>
+                    {child(c, title(c))}
                   </li>
                 ))}
               </ul>
@@ -225,7 +234,7 @@ function Kids({ n }: { n: MystNode }) {
 }
 
 function Node({ n }: { n: MystNode }): ReactNode {
-  const { links, pipe, page, pages, glue } = useContext(LinksContext);
+  const { links, pipe, page, pages, glue, notebooks } = useContext(LinksContext);
   switch (n.type) {
     case "root":
     case "block":
@@ -291,8 +300,10 @@ function Node({ n }: { n: MystNode }): ReactNode {
         // a {doc} role, or a link to a page by its name without ".md": one of the pipeline's site pages
         const named =
           page !== undefined && pages && typeof n.url === "string" && !/^[a-z][a-z0-9+.-]*:/i.test(n.url)
-            ? resolveEntry(n.url.split("#")[0], page, Object.keys(pages))[0]
+            ? resolveEntry(n.url.split("#")[0], page, [...Object.keys(pages), ...Object.keys(notebooks ?? {}).filter((k) => pages[k] === undefined)])[0]
             : undefined;
+        if (named && pages![named] === undefined && notebooks?.[named])
+          return <NotebookLink id={notebooks[named].id}>{n.children?.length ? <Kids n={n} /> : notebooks[named].title}</NotebookLink>;
         if (named)
           return (
             <PageLink page={named} pipe={pipe} title={n.title}>

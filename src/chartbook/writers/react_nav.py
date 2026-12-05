@@ -207,14 +207,19 @@ def resolve(target: str, page: str, pages: Iterable[str], glob: bool = False) ->
     return []
 
 
-def toc_children(pages: dict) -> dict:
-    """The pages each page's own toctrees name, in order, each once: a toctree's second level."""
+def toc_children(pages: dict, notebooks: Optional[dict] = None) -> dict:
+    """The pages each page's own toctrees name, in order, each once: a toctree's second level.
+
+    A name in *notebooks* (one of the pipeline's notebooks, by a name a toctree
+    may give it: :func:`notebook_names`) is listed too.
+    """
+    names = list(pages) + [n for n in (notebooks or {}) if n not in pages]
     children = {}
     for page, text in pages.items():
         named: list = []
         for toc in toctrees(text):
             for _, target in toc["entries"]:
-                for found in resolve(target, page, pages, toc["glob"]):
+                for found in resolve(target, page, names, toc["glob"]):
                     if found != page and found not in named:
                         named.append(found)
         if named:
@@ -226,8 +231,47 @@ def _humane(folder: str) -> str:
     return " / ".join(part.replace("_", " ").replace("-", " ").strip().capitalize() for part in folder.split("/"))
 
 
-def navigation(pages: dict, index_toc: Optional[str], unlisted: Iterable[str] = ()) -> list:
-    """The pipeline's page list: groups of ``{"caption", "items"}``, each item ``{"page"|"url", "title"?, "children"?}``.
+def notebook_names(pipeline_slug: str, notebooks: Iterable[tuple], site_folder: Optional[str]) -> dict:
+    """The names a toctree may give each of the pipeline's notebooks, to ``{"id": its record's ID, "title"}``.
+
+    *notebooks* holds ``(record ID, the notebook's file, its name)``. Sphinx builds a
+    pipeline's notebooks at ``cb/notebooks/<pipeline>/<file's stem>``; a
+    notebook kept in the site folder is named by its path there as well.
+    """
+    names: dict = {}
+    for record_id, path, title in notebooks:
+        if not path:
+            continue
+        shown = {"id": record_id, "title": title or posixpath.splitext(posixpath.basename(path.replace(chr(92), "/")))[0]}
+        names[f"cb/notebooks/{pipeline_slug}/{posixpath.splitext(posixpath.basename(path.replace(chr(92), '/')))[0]}.ipynb"] = shown
+        if site_folder:
+            relative = posixpath.relpath(path.replace(chr(92), "/"), site_folder.replace(chr(92), "/"))
+            if not relative.startswith(".."):
+                names.setdefault(relative, shown)
+    return names
+
+
+def unshown_notebooks(index_toc: Optional[str], pages: dict, notebooks: dict, site_files: Iterable[str]) -> list:
+    """The notebooks of the site folder ``index_toc.md`` lists that are none of the pipeline's: the site cannot draw them."""
+    if index_toc is None:
+        return []
+    loose = [f for f in site_files if f.lower().endswith(".ipynb") and f not in notebooks]
+    found: list = []
+    for toc in toctrees(index_toc):
+        for _, target in toc["entries"]:
+            if is_web(target) or resolve(target, INDEX_TOC, list(pages) + list(notebooks), toc["glob"]):
+                continue
+            for name in resolve(target, INDEX_TOC, loose, toc["glob"]):
+                if name not in found:
+                    found.append(name)
+    return found
+
+
+def navigation(pages: dict, index_toc: Optional[str], unlisted: Iterable[str] = (), notebooks: Optional[dict] = None) -> list:
+    """The pipeline's page list: groups of ``{"caption", "items"}``, each item ``{"page"|"notebook"|"url", "title"?, "children"?}``.
+
+    An entry naming one of the pipeline's notebooks (a name in *notebooks*,
+    from :func:`notebook_names`) is ``{"notebook": its record's ID, "title"}``.
 
     With *index_toc* (its text), one group per toctree in it, in order, with
     its caption; its entries' own toctrees' pages nest under them. Without,
@@ -235,10 +279,14 @@ def navigation(pages: dict, index_toc: Optional[str], unlisted: Iterable[str] = 
     that record's page), the site folder's own first, then each folder's,
     its ``index.md`` first.
     """
-    children = toc_children(pages)
+    notebooks = notebooks or {}
+    children = toc_children(pages, notebooks)
+    names = list(pages) + [n for n in notebooks if n not in pages]
 
     def item(page: str, title: Optional[str], seen: frozenset, depth: int) -> dict:
-        it: dict = {"page": page}
+        if page not in pages:
+            return {"notebook": notebooks[page]["id"], "title": title or notebooks[page]["title"]}
+        it = {"page": page}
         if title:
             it["title"] = title
         if depth < 4:
@@ -255,7 +303,7 @@ def navigation(pages: dict, index_toc: Optional[str], unlisted: Iterable[str] = 
                 if is_web(target):
                     items.append({"url": target.strip(), "title": title or target.strip()})
                     continue
-                found = resolve(target, INDEX_TOC, pages, toc["glob"])
+                found = resolve(target, INDEX_TOC, names, toc["glob"])
                 for page in found:
                     items.append(item(page, title if len(found) == 1 else None, frozenset({page}), 1))
             if items:

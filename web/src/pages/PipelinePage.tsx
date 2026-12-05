@@ -63,7 +63,7 @@ function SitePage({ p, page }: { p: Rec; page: string }) {
         )}
         {at < 0 && <span className="ml-1 rounded bg-surface-2 px-1.5 py-0.5 text-[11.5px]" title="index_toc.md does not list this page: it is reached by a link">not in the page list</span>}
       </div>
-      <Markdown key={page} text={p.pages[page]} links={p.page_links?.[page]} pipe={p.key} page={page} pages={p.pages} tocChildren={p.toc_children} />
+      <Markdown key={page} text={p.pages[page]} links={p.page_links?.[page]} pipe={p.key} page={page} pages={p.pages} tocChildren={p.toc_children} notebooks={p.site_notebooks} />
       {(before || after) && (
         <nav className="mt-12 flex gap-3 border-t border-line pt-6" aria-label="Pages">
           {before ? step(before, "prev") : <span className="flex-1" />}
@@ -150,7 +150,7 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
           {tab === "overview" && (
             <div className="space-y-12">
               {/* what index_toc.md says beside its toctrees: the front page's text, as on the Sphinx site */}
-              {p.front_text && <Markdown text={p.front_text} links={p.front_links} pipe={p.key} page="index_toc.md" pages={p.pages} tocChildren={p.toc_children} />}
+              {p.front_text && <Markdown text={p.front_text} links={p.front_links} pipe={p.key} page="index_toc.md" pages={p.pages} tocChildren={p.toc_children} notebooks={p.site_notebooks} />}
               {charts.length > 0 && (
                 <section>
                   <SectionTitle aside={`${charts.length}`}>Charts</SectionTitle>

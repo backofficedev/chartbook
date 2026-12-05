@@ -88,7 +88,18 @@ export function resolveEntry(target: string, from: string, pages: string[], glob
 }
 
 /** One entry of the pipeline's navigation: a page, with the pages its own toctrees list under it. */
-export type NavItem = { page?: string; url?: string; title?: string; children?: NavItem[] };
+export type NavItem = { page?: string; notebook?: string; url?: string; title?: string; children?: NavItem[] };
+
+/** One of the pipeline's notebooks, as a toctree names it (the writer's site_notebooks): its record's ID and name. */
+export type SiteNotebook = { id: string; title: string };
+
+/** The route of a notebook record's page, by its ID: as data.ts's linkOf gives it, without the site's records. */
+export function notebookRoute(id: string) {
+  return {
+    to: "/p/$pipe/notebook/$name",
+    params: { pipe: id.split(":")[0].split("/").join("--"), name: id.split(":").pop()!.split("/").pop()! },
+  };
+}
 /** A group of the navigation: one toctree of index_toc.md, under its caption, or a folder's pages. */
 export type NavGroup = { caption?: string; items: NavItem[] };
 

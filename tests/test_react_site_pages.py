@@ -131,6 +131,83 @@ class TestNavigation:
         }
 
 
+class TestNotebooksInTheList:
+    NOTEBOOKS = {
+        "cb/notebooks/acme--p/analysis.ipynb": {"id": "acme/p:analysis", "title": "Analysis"},
+        "nb/inner.ipynb": {"id": "acme/p:inner", "title": "Inner"},
+    }
+
+    def test_the_names_sphinx_gives_a_notebook_and_its_path_in_the_site_folder(self):
+        names = react_nav.notebook_names(
+            "acme--p",
+            [("acme/p:analysis", "/w/p/_output/analysis.ipynb", "Analysis"), ("acme/p:inner", "/w/p/site/nb/inner.ipynb", None)],
+            "/w/p/site",
+        )
+        assert names == {
+            "cb/notebooks/acme--p/analysis.ipynb": {"id": "acme/p:analysis", "title": "Analysis"},
+            "cb/notebooks/acme--p/inner.ipynb": {"id": "acme/p:inner", "title": "inner"},
+            "nb/inner.ipynb": {"id": "acme/p:inner", "title": "inner"},
+        }
+
+    def test_an_entry_naming_a_notebook_links_to_its_page(self):
+        index_toc = "```{toctree}\n:caption: Work\nplan/index\ncb/notebooks/acme--p/analysis\nThe inner one <nb/inner.ipynb>\n```\n"
+        nav = react_nav.navigation(PAGES, index_toc, notebooks=self.NOTEBOOKS)
+        items = nav[0]["items"]
+        assert items[1] == {"notebook": "acme/p:analysis", "title": "Analysis"}
+        assert items[2] == {"notebook": "acme/p:inner", "title": "The inner one"}
+
+    def test_a_pages_toctree_may_name_a_notebook(self):
+        pages = {"guide.md": "# Guide\n\n```{toctree}\nnb/inner\n```\n"}
+        assert react_nav.toc_children(pages, self.NOTEBOOKS) == {"guide.md": ["nb/inner.ipynb"]}
+        nav = react_nav.navigation(pages, "```{toctree}\nguide\n```\n", notebooks=self.NOTEBOOKS)
+        assert nav[0]["items"][0]["children"] == [{"notebook": "acme/p:inner", "title": "Inner"}]
+
+    def test_a_notebook_that_is_none_of_the_pipelines_is_said(self):
+        index_toc = "```{toctree}\nnb/inner\nnb/loose\nmissing\n```\n"
+        files = ["index_toc.md", "nb/inner.ipynb", "nb/loose.ipynb"]
+        assert react_nav.unshown_notebooks(index_toc, PAGES, self.NOTEBOOKS, files) == ["nb/loose.ipynb"]
+        assert react_nav.unshown_notebooks(None, PAGES, self.NOTEBOOKS, files) == []
+
+    def test_the_site_gets_them(self, pipeline_project, shell, monkeypatch):
+        import json as _json
+
+        import tomli
+        import tomli_w
+
+        project = pipeline_project.resolve()
+        _set_writer(project, "react")
+        _set_project(project, 'site_dir = "./site/"')
+        notebook = {"cells": [{"cell_type": "markdown", "metadata": {}, "source": ["# A"]}], "metadata": {}, "nbformat": 4, "nbformat_minor": 5}
+        for path in ("_output/analysis.ipynb", "site/nb/inner.ipynb", "site/nb/loose.ipynb"):
+            (project / path).parent.mkdir(parents=True, exist_ok=True)
+            (project / path).write_text(_json.dumps(notebook), encoding="utf-8", newline="\n")
+        config = tomli.loads((project / "chartbook.toml").read_text(encoding="utf-8"))
+        config.setdefault("notebooks", {}).update(
+            {"analysis": {"path": "_output/analysis.ipynb"}, "inner": {"path": "site/nb/inner.ipynb"}}
+        )
+        (project / "chartbook.toml").write_text(tomli_w.dumps(config), encoding="utf-8", newline="\n")
+        (project / "site" / "guide.md").write_text("# Guide\n", encoding="utf-8", newline="\n")
+        slug = config["project"]["id"].replace("/", "--")
+        (project / "site" / "index_toc.md").write_text(
+            f"```{{toctree}}\nguide\ncb/notebooks/{slug}/analysis\nnb/inner.ipynb\nnb/loose\n```\n", encoding="utf-8", newline="\n"
+        )
+        monkeypatch.chdir(project)
+        with warnings.catch_warnings():
+            warnings.simplefilter("always")
+            result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f"])
+        assert result.exit_code == 0, result.output
+        site = _site(project / "docs")
+        pipeline = next(r for r in site["records"] if r["kind"] == "Pipeline")
+        items = pipeline["nav"][0]["items"]
+        assert items[0] == {"page": "guide.md"}
+        assert [i.get("notebook", "").split("/")[-1] for i in items[1:]] == ["analysis", "inner"]
+        notebook_ids = {r["id"] for r in site["records"] if r["kind"] == "Notebook"}
+        assert {i["notebook"] for i in items[1:]} <= notebook_ids
+        assert "nb/inner.ipynb" in pipeline["site_notebooks"]
+        said = [line for line in result.output.splitlines() if "index_toc.md lists" in line]
+        assert len(said) == 1 and "nb/loose.ipynb" in said[0] and "chartbook.toml" in said[0]
+
+
 class TestNotDrawn:
     def test_what_the_shell_does_not_draw_by_line(self):
         text = (

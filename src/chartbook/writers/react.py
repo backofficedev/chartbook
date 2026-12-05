@@ -1030,6 +1030,20 @@ class ReactWriter(SphinxWriter):
                 found.add(page)
         return found
 
+    @staticmethod
+    def _site_notebook_files(site_folder: Path) -> list:
+        """The notebooks kept in a site folder, by path there: what its ``index_toc.md`` may list."""
+        from chartbook.sitefiles import _a_site_page
+
+        try:
+            return sorted(
+                path.relative_to(site_folder).as_posix()
+                for path in site_folder.rglob("*.ipynb")
+                if _a_site_page(path.relative_to(site_folder)) and ".ipynb_checkpoints" not in path.parts
+            )
+        except OSError:
+            return []
+
     def _site_navigation(self, pipeline: dict, view: dict, pages: dict, index_toc: Optional[str], site_folder: Path, html_dir: Path) -> None:
         """The pipeline's page list (``nav``), each page's toctrees' pages (``toc_children``) and the front page's text.
 
@@ -1038,11 +1052,31 @@ class ReactWriter(SphinxWriter):
         """
         import warnings
 
+        notebooks = react_nav.notebook_names(
+            _slug(pipeline.get("id", "")),
+            [
+                (r["id"], (r.get("location") or {}).get("resolved_path"), r.get("name"))
+                for r in self.records.values()
+                if r.get("kind") == "Notebook" and r.get("pipeline") == pipeline["id"]
+            ],
+            str(site_folder),
+        )
         # even empty: an index_toc.md that lists no page leaves every page out of the list
-        view["nav"] = react_nav.navigation(pages, index_toc, self._write_ups_among_pages(pipeline, pages, site_folder))
-        children = react_nav.toc_children(pages)
+        view["nav"] = react_nav.navigation(
+            pages, index_toc, self._write_ups_among_pages(pipeline, pages, site_folder), notebooks
+        )
+        children = react_nav.toc_children(pages, notebooks)
         if children:
             view["toc_children"] = children
+        if notebooks:
+            view["site_notebooks"] = notebooks
+        loose = react_nav.unshown_notebooks(index_toc, pages, notebooks, self._site_notebook_files(site_folder)) if index_toc else []
+        if loose:
+            warnings.warn(
+                f"index_toc.md lists {', '.join(loose)}, a notebook that is not one of the pipeline's: "
+                "the React site cannot show it. Declare it as a notebook in chartbook.toml to show it.",
+                stacklevel=2,
+            )
         front = react_nav.without_toctrees(index_toc) if index_toc is not None else ""
         if front:
             view["front_text"] = front
