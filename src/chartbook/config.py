@@ -226,6 +226,11 @@ def _normalized(settings: dict, origin: Path) -> dict:
     store = result.get("store")
     if store is not None:
         url = store.get("url")
+        if url is not None and not isinstance(url, str):
+            raise ValueError(
+                f"{origin}: [store] url must be a string, the store's folder or URL, e.g. "
+                f"url = \"/a/bigger/disk/chartbook-store\"; it is {url!r}."
+            )
         if not (isinstance(url, str) and url.strip()):
             path = store.get("path")
             if isinstance(path, str) and path.strip():
@@ -409,7 +414,7 @@ def get_store_url() -> str:
     return get_store_setting()[0]
 
 
-def get_store_setting() -> tuple[str, str]:
+def get_store_setting(ignore_env: bool = False) -> tuple[str, str]:
     """Where the store is (:func:`get_store_url`), and which layer said so.
 
     :returns: The URL, and where it came from: ``"environment"``
@@ -418,7 +423,7 @@ def get_store_setting() -> tuple[str, str]:
         ``"default"``.
     :raises ValueError: If the user's settings file is faulty.
     """
-    from_environment = os.environ.get(STORE_ENV_VAR, "").strip()
+    from_environment = "" if ignore_env else os.environ.get(STORE_ENV_VAR, "").strip()
     if from_environment:
         return from_environment, "environment"
     configured = read_settings().get("store")
@@ -1452,10 +1457,43 @@ def write_global_settings(settings: dict) -> None:
     :param settings: The settings dictionary to write.
     :type settings: dict
     """
+    import tomlkit
+
+    from chartbook import tomlfile
+
     config_dir = get_global_config_dir()
     config_dir.mkdir(parents=True, exist_ok=True)
-    with open(get_global_settings_path(), "wb") as f:
-        tomli_w.dump(settings, f)
+    import shutil
+
+    from chartbook.replacing import replace_when_let
+
+    # Through a link (a dotfiles repository's copy), to the file itself
+    path = Path(os.path.realpath(get_global_settings_path()))
+    if path.exists() and not path.is_file():
+        raise ValueError(f"{path} is not a file; ChartBook's settings file is a TOML file there.")
+    # Edited in place, so the comments and the order a person wrote are kept
+    document = tomlfile.parse_for_edit(path) if path.is_file() else tomlkit.document()
+    _keep_in_step(document, settings)
+    staged = path.with_name(f".{path.name}.{os.getpid()}.tmp")
+    try:
+        staged.write_text(tomlkit.dumps(document), encoding="utf-8", newline="\n")
+        if path.is_file():
+            shutil.copymode(path, staged)  # a file kept private stays so
+        replace_when_let(staged, path)
+    except BaseException:
+        staged.unlink(missing_ok=True)
+        raise
+
+
+def _keep_in_step(document, settings: dict) -> None:
+    """Make the tomlkit *document* hold what *settings* holds, changing only what differs."""
+    for key in [key for key in document if key not in settings]:
+        del document[key]
+    for key, value in settings.items():
+        if isinstance(value, dict) and isinstance(document.get(key), dict):
+            _keep_in_step(document[key], value)
+        elif key not in document or document[key] != value:
+            document[key] = value
 
 
 def set_default_catalog_path(catalog_path: Path) -> None:
