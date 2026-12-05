@@ -24,7 +24,7 @@
 {% endif %}**Linked Charts:**
 {% if dataframe_manifest.linked_charts %}
 {% for chart_id in dataframe_manifest.linked_charts %}
-- [{{pipeline_id}}:chart/{{chart_id}}]({{dot_or_dotdot}}/charts/{{pipeline_id | replace('/', '--')}}.{{chart_id}}.md)
+- [`{{pipeline_id}}:chart/{{chart_id}}`]({{dot_or_dotdot}}/charts/{{pipeline_id | replace('/', '--')}}.{{chart_id}}.md)
 {% endfor %}
 {% else %}
 - None

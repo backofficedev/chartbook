@@ -805,7 +805,7 @@ class TestWhatANewUserFound:
     def test_a_linked_chart_is_named_by_its_address(self, first_pipeline, monkeypatch):
         _built(first_pipeline, monkeypatch)
         page = (first_pipeline / "_docs" / "cb" / "dataframes" / "first_pipeline" / "rates.md").read_text(encoding="utf-8")
-        assert "- [first_pipeline:chart/rates_chart](../../charts/first_pipeline.rates_chart.md)" in page
+        assert "- [`first_pipeline:chart/rates_chart`](../../charts/first_pipeline.rates_chart.md)" in page
         html = (first_pipeline / "docs" / "cb" / "dataframes" / "first_pipeline" / "rates.html").read_text(encoding="utf-8")
         assert "first_pipeline:chart/rates_chart" in html
 
