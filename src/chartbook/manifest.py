@@ -2749,6 +2749,23 @@ def _load_catalog_manifest(raw_manifest):
         except ValueError as error:
             raise type(error)(f"{source}: [pipelines] {key!r}: {error}") from None
         if not isinstance(note, dict) or set(note) - {"disabled", "repository", "first_commit"}:
+            if (Path(base_dir) / "catalog.toml").is_file():
+                # Already a catalog.toml: `chartbook catalog migrate` would refuse it, so the entry itself is said
+                if not isinstance(note, dict):
+                    raise ValueError(
+                        f'{source}: [pipelines] "{key}" must be a table, [pipelines."{key}"], which takes only '
+                        f"disabled, repository and first_commit."
+                    )
+                unknown = ", ".join(sorted(set(note) - {"disabled", "repository", "first_commit"}))
+                said = (
+                    f'{source}: [pipelines."{key}"] takes only disabled, repository and first_commit, not {unknown}.'
+                )
+                if "path" in note:
+                    said += (
+                        " A catalog shows the pipelines its stores hold, not folders: `chartbook snapshot` in the "
+                        "pipeline's folder puts it in the store."
+                    )
+                raise ValueError(said)
             raise ValueError(
                 f"[pipelines.{key}] accepts only disabled, repository and first_commit; run `chartbook catalog migrate`."
             )

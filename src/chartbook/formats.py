@@ -1149,6 +1149,9 @@ def scan(
     shown = f"{where}: {shown}" if where else shown
     if isinstance(sources, str) and is_glob_pattern(sources) and not _matches_any(sources):
         raise FileNotFoundError(f"{shown} matches no file yet.")
+    if isinstance(sources, str) and not is_glob_pattern(sources) and not os.path.exists(sources):
+        # Said as a glob's is, and not as the reader's "os error 2"
+        raise FileNotFoundError(f"{shown}: no file is there yet. If it is this pipeline's own, its build makes it.")
     try:
         kept_apart = _kept_apart(sources, inside) if read.format in ("parquet", "ipc") else []
         if kept_apart:
@@ -1297,8 +1300,13 @@ def to_pandas(location, where: Optional[str] = None):
     if isinstance(sources, str) and is_glob_pattern(sources):
         return _pandas_of(frame)
     if isinstance(sources, list) and inside:
-        # Files the store keeps in several folders have no one base for pyarrow to read keys below
-        return _pandas_of(frame)
+        # Files the store keeps in several folders have no one base for pyarrow to read keys below:
+        # the scan's rows, its Hive keys categories as they are of a folder in one place
+        collected = _pandas_of(frame)
+        for key in _key_names(sources, folder, _by_location(inside)):
+            if key in collected.columns:
+                collected[key] = collected[key].astype("category")
+        return collected
     if folder is not None:
         if isinstance(sources, list):
             files = sources

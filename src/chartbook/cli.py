@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import codecs
 import contextlib
+import math
 import sys
 import warnings
 from pathlib import Path
@@ -5950,6 +5951,16 @@ def _format_bytes(size):
         size /= 1024
 
 
+class _Days(click.FloatRange):
+    """A number of days: a range that also refuses ``nan``, which no comparison with a bound catches, and which kept nothing for its age."""
+
+    def convert(self, value, param, ctx):
+        days = super().convert(value, param, ctx)
+        if math.isnan(days):
+            self.fail(f"{value!r} is not a number of days.", param, ctx)
+        return days
+
+
 @store.command("gc")
 @click.option("--dry-run", is_flag=True, help="List what would be removed (or, with --undo, put back), and change nothing")
 @click.option("--yes", "-y", is_flag=True, help="Do not ask")
@@ -5971,7 +5982,7 @@ def _format_bytes(size):
 )
 @click.option(
     "--keep-days",
-    type=click.FloatRange(min=0),
+    type=_Days(min=0),
     default=None,
     metavar="DAYS",
     help="Keep a snapshot that nothing pins and that is not the newest of its pipeline for this long (default: 7)",
@@ -6870,7 +6881,7 @@ def trust(path, render_only, repository, list_, forget):
 def config():
     """Configure the default catalog path for data loading.
 
-    Sets the path to a catalog's ``chartbook.toml`` in
+    Sets the path to a catalog's ``catalog.toml`` in
     ``~/.chartbook/settings.toml`` so that ``data.load()`` can find
     pipelines without an explicit ``catalog_path`` argument.
     """
