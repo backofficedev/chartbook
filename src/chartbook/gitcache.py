@@ -302,6 +302,21 @@ def repository_slug(url: str) -> Path:
     return Path(*safe) if safe else Path("local", "repository")
 
 
+
+def _names_a_missing_head(said: str, url: str, repo) -> bool:
+    """Whether git's error is of the remote's HEAD, and not only of a URL or a folder whose name holds "HEAD".
+
+    git says "couldn't find remote ref HEAD" in every language with the word
+    as it is; a repository named ``HEADLINES`` failing for another reason is
+    not fetched twice.
+    """
+    import re
+
+    for named in sorted({url, strip_url_credentials(url), str(repo)}, key=len, reverse=True):
+        if named:
+            said = said.replace(named, "")
+    return re.search(r"\bHEAD\b", said) is not None
+
 class GitCache:
     """The clones and checkouts that ``git`` dependencies are fetched into.
 
@@ -489,7 +504,7 @@ class GitCache:
             # "couldn't find remote ref HEAD", and a dependency at a tag or a branch could never be fetched
             # (found by trying one). Its branches and tags are fetched without it, and it has no default
             # branch: a dependency with no `rev` says so
-            if "HEAD" not in str(error):
+            if not _names_a_missing_head(str(error), url, repo):
                 raise
             self._git(*refs, url=url, timeout=timeout)
             self._git(f"--git-dir={repo}", "update-ref", "-d", DEFAULT_REF, url=url, timeout=timeout)

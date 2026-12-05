@@ -174,3 +174,14 @@ class TestALockfileOfAnotherShape:
         _write(path, json.dumps({"schema": "chartbook/lock/v2", "records": []}))
         with pytest.raises(lock.LockError, match=r"\(it has no 'root'\)"):
             lock.read_lock(path)
+
+
+def test_a_repository_named_with_head_is_not_taken_for_a_missing_head():
+    """A URL or a folder that holds "HEAD" (HEADLINES) failing for another reason is not fetched twice."""
+    from chartbook.gitcache import _names_a_missing_head
+
+    url = "https://example.org/acme/HEADLINES.git"
+    repo = "/cache/repos/example.org/acme/HEADLINES.git"
+    assert not _names_a_missing_head(f"could not fetch {url}: repository not found ({repo})", url, repo)
+    assert _names_a_missing_head(f"could not fetch {url}: fatal: couldn't find remote ref HEAD", url, repo)
+    assert _names_a_missing_head("fatal: Konnte Remote-Referenz HEAD nicht finden", url, repo)
