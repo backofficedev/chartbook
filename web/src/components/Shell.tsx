@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ago, charts, dataframes, fileAssets, linkOf, models, newestSnapshot, notebooks, pipelineColor, pipelineOf, pipelines, records, site, siteName, type Rec } from "../data";
 import { search } from "../search";
 import { setTheme, useTheme } from "../theme";
+import { navOf, SiteNav } from "./SiteNav";
 import { cx } from "./ui";
 
 const KIND_ICON: Record<string, any> = { Chart: ChartLine, Dataframe: Database, Model: Cpu, Notebook: BookOpen, Pipeline: Boxes, File: FolderOpen };
@@ -30,6 +31,30 @@ function Logo() {
       <rect x="1" y="1" width="22" height="22" rx="6" fill="var(--ink)" />
       <path d="M6 15.5 9.5 11l3 2.5L18 7" fill="none" stroke="var(--bg)" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
+  );
+}
+
+/**
+ * The open pipeline's own pages, as its index_toc.md lists them: on a pipeline's site always, in a
+ * catalog while one of the pipeline's pages is open. The page list a Sphinx site keeps in its sidebar.
+ */
+function PagesOfPipeline() {
+  const location = useRouterState({ select: (s) => s.location });
+  const key = /^\/p\/([^/]+)/.exec(location.pathname)?.[1];
+  const p = site.mode === "catalog" ? (key ? pipelines.find((r) => r.key === decodeURIComponent(key)) : undefined) : pipelines[0];
+  if (!p || !navOf(p).length) return null;
+  const tab = (location.search as { tab?: unknown }).tab;
+  const current = typeof tab === "string" && tab.startsWith("page:") ? tab.slice(5) : undefined;
+  return (
+    <div className="mt-6 border-t border-line px-1 pt-5">
+      <div className="mb-2 flex items-baseline justify-between px-2">
+        <Link to="/p/$pipe" params={{ pipe: p.key }} search={{ tab: "pages" } as any} className="text-[11.5px] font-semibold uppercase tracking-wide text-ink-3 hover:text-ink">
+          Pages
+        </Link>
+        {site.mode === "catalog" && <span className="min-w-0 truncate pl-2 text-[11.5px] text-ink-3">{p.name}</span>}
+      </div>
+      <SiteNav p={p} current={current} dense />
+    </div>
   );
 }
 
@@ -70,6 +95,7 @@ function Sidebar({ onSearch }: { onSearch: () => void }) {
         )}
       </nav>
 
+      <PagesOfPipeline />
 
       <div className="mt-auto flex items-center justify-between gap-2 border-t border-line px-3 pt-4 text-[11.5px] text-ink-3">
         <div className="leading-snug">
@@ -186,6 +212,8 @@ export function Shell({ children }: { children?: ReactNode }) {
   const [search, setSearch] = useState(false);
   const [menu, setMenu] = useState(false);
   const path = useRouterState({ select: (s) => s.location.pathname });
+  // a page of a pipeline is a search of its route (?tab=page:…): opening one from the menu closes it too
+  const href = useRouterState({ select: (s) => s.location.href });
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -202,9 +230,9 @@ export function Shell({ children }: { children?: ReactNode }) {
     return () => window.removeEventListener("keydown", onKey);
   }, []);
   useEffect(() => {
-    setMenu(false);
     window.scrollTo({ top: 0 });
   }, [path]);
+  useEffect(() => setMenu(false), [href]);
 
   return (
     <div className="min-h-screen">
@@ -227,7 +255,7 @@ export function Shell({ children }: { children?: ReactNode }) {
       </div>
       {menu && (
         <div className="fixed inset-0 z-40 bg-black/30 lg:hidden" onClick={() => setMenu(false)}>
-          <div data-sidebar="" className="animate-in h-full w-[280px] bg-bg px-3 py-5" onClick={(e) => e.stopPropagation()}>
+          <div data-sidebar="" className="animate-in h-full w-[280px] overflow-y-auto bg-bg px-3 py-5 scrollbar-thin" onClick={(e) => e.stopPropagation()}>
             <button aria-label="Close" onClick={() => setMenu(false)} className="absolute right-3 top-3 rounded-lg p-2 text-ink-3">
               <X className="size-4" />
             </button>

@@ -361,6 +361,54 @@ class TestTheStopBeforeABuild:
         assert result.exit_code == 0, result.output
         assert (costly / "build.log").read_text(encoding="utf-8").split() == ["built"]
 
+    def test_the_remake_line_keeps_what_was_typed(self, costly, monkeypatch):
+        """`chartbook run --snapshot` stopped for a kept asset named `chartbook run --remake`, which builds
+        and makes no snapshot: the line it gives is the command typed, with --remake."""
+        snapshot.make(costly)
+        (costly / "_data" / "embeddings.parquet").unlink()
+        monkeypatch.chdir(costly)
+        result = CliRunner().invoke(main, ["run", "--snapshot", "--complete"])
+        assert result.exit_code == 1
+        assert "\n  chartbook run --snapshot --complete --remake runs the build without it" in result.output
+        result = CliRunner().invoke(main, ["run", "--force"])
+        assert "\n  chartbook run --force --remake runs the build without it" in result.output
+        assert not (costly / "build.log").exists()
+
+    def test_a_snapshot_refused_for_a_kept_asset_that_is_gone_says_to_restore_it_first(self, costly, monkeypatch):
+        """The snapshot's refusal named `chartbook run`, which stops before the build for a kept asset the
+        store has: what comes first is said, and the commands it names do what it says."""
+        monkeypatch.chdir(costly)
+        assert CliRunner().invoke(main, ["run", "--snapshot"]).exit_code == 0
+        (costly / "_data" / "embeddings.parquet").unlink()
+        result = CliRunner().invoke(main, ["snapshot", "--no-gc-reminder"])
+        assert result.exit_code == 1
+        assert "these differ from what its build left: _data/embeddings.parquet (gone)" in result.output
+        assert (
+            "  Kept, and not on disk: embeddings. `chartbook run` stops for it before the build: first "
+            "`chartbook restore`, which puts it back from the store, or `chartbook run --remake`, which makes it again."
+        ) in result.output
+        assert CliRunner().invoke(main, ["restore"]).exit_code == 0
+        assert CliRunner().invoke(main, ["run"]).exit_code == 0
+        assert CliRunner().invoke(main, ["snapshot", "--no-gc-reminder"]).exit_code == 0
+
+    def test_nothing_built_and_a_kept_asset_the_store_has_says_to_restore_it_first(self, costly, monkeypatch):
+        """A fresh clone: nothing on disk, and `Build it first: chartbook run` would be stopped."""
+        snapshot.make(costly)
+        remove_tree(costly / "_data")
+        monkeypatch.chdir(costly)
+        result = CliRunner().invoke(main, ["snapshot", "--no-gc-reminder"])
+        assert result.exit_code == 1
+        assert "Build it first: `chartbook run`." in result.output
+        assert "  Kept, and not on disk: embeddings. `chartbook run` stops for it before the build" in result.output
+
+    def test_a_refusal_with_nothing_kept_missing_says_nothing_of_restore(self, costly, monkeypatch):
+        monkeypatch.chdir(costly)
+        assert CliRunner().invoke(main, ["run", "--snapshot"]).exit_code == 0
+        (costly / "_data" / "summary.parquet").unlink()
+        result = CliRunner().invoke(main, ["snapshot", "--no-gc-reminder"])
+        assert result.exit_code == 1 and "summary.parquet (gone)" in result.output
+        assert "restore" not in result.output
+
     def test_kept_missing_alone(self, costly):
         assert run.kept_missing(costly) == []
         taken = snapshot.make(costly).snapshot
