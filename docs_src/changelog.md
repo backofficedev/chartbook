@@ -35,6 +35,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - A notebook's ``{glue:text}`name:.1%` ``, `{glue}` and the glue directives show the values its cells glued, formatted as myst-nb formats them. They showed as code. A name the notebook glued nothing for shows the name, muted.
   - A formula whose rows carry `\tag{1}`, `\tag{2}` (an `align` block) is drawn. It showed as red TeX, "Multiple \tag".
   - A `{ref}` to a label the page does not have shows the label, and a `{doc}` link with no text shows the page's title. Both showed nothing.
+- `chartbook run --snapshot` stopped for a kept asset that is not on disk named `chartbook run --remake`, which builds and makes no snapshot. Its line is now the command as it was typed, with `--remake` (`chartbook run --snapshot --remake`; `--force`, `--frozen` and `--complete` too).
+- `chartbook snapshot` refused for a kept asset that is gone (`emb.csv (gone)`, or nothing built in a fresh clone) said only `chartbook run`, which then stopped for that same asset. It now says so, and to run `chartbook restore` first, or `chartbook run --remake`.
 
 ### Changed — how a site looks is a setting, never a project's (breaking)
 
