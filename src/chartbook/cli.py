@@ -3832,6 +3832,9 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
             click.echo(f"  not built: {name} ({(str(why).splitlines() or [''])[0]})", err=True)
         if len(not_built) > 10:
             click.echo(f"  and {len(not_built) - 10} more", err=True)
+        if isinstance(e, snapshots.NothingToSnapshot) and not_built:
+            # Its line names `chartbook run`, which stops for a kept asset the store has
+            _say_kept_to_restore_first(project_dir, here)
         if isinstance(e, ReadOnlyStoreError) and not store_names:
             # A class's store listed ahead of one's own stops every snapshot of a pipeline the catalog
             # sends nowhere, until the catalog says where this one goes: the way out, where there is one
@@ -3948,7 +3951,33 @@ def _held_against_its_build(project_dir, here: str, deep: bool, store_names, com
         click.echo(click.style("Error: ", fg="red", bold=True) + first, err=True)
         for line in rest:
             click.echo(line, err=True)
+        _say_kept_to_restore_first(project_dir, here)
         raise SystemExit(1) from None
+
+
+def _say_kept_to_restore_first(project_dir, here: str) -> None:
+    """After a snapshot's refusal that names `chartbook run`: where a kept asset is not on disk and the store has it, that run stops before the build, so `chartbook restore` comes first.
+
+    Said only where it is so (:func:`chartbook.run.kept_missing`); a
+    manifest or a store that cannot be read says nothing more here.
+    """
+    from chartbook import run as runner
+    from chartbook.store import StoreError
+
+    try:
+        kept = runner.kept_missing(project_dir)
+    except (ValueError, OSError, StoreError):
+        return
+    if not kept:
+        return
+    names = ", ".join(name for name, _, _ in kept)
+    it = "them" if len(kept) > 1 else "it"
+    click.echo(
+        f"  Kept, and not on disk: {names}. `chartbook run{here}` stops for {it} before the build: first "
+        f"`chartbook restore{here}`, which puts {it} back from the store, or `chartbook run --remake{here}`, "
+        f"which makes {it} again.",
+        err=True,
+    )
 
 
 def _a_store_to_send_it_to(project_dir):
@@ -4262,6 +4291,10 @@ def run_command(script, project_dir, force, make_snapshot, frozen, remake, upstr
         snapshot=make_snapshot,
         frozen=frozen,
         remake=remake,
+        # The command the stop for a kept asset names, as it was typed (--upstream is added by the stop itself)
+        remake_command="chartbook run" + "".join(
+            f" {flag}" for flag, given in (("--force", force), ("--frozen", frozen), ("--snapshot", make_snapshot), ("--complete", complete)) if given
+        ) + " --remake",
         upstream=upstream,
         no_gc_reminder=no_gc_reminder,
         complete=complete,

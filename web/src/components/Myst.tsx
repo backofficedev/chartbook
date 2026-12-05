@@ -1,10 +1,11 @@
 import "katex/dist/katex.min.css";
 import { AlertTriangle, Info, Lightbulb, OctagonAlert } from "lucide-react";
-import { useNavigate } from "@tanstack/react-router";
+import { Link, useNavigate } from "@tanstack/react-router";
 import { createContext, createElement, useContext, type ReactNode } from "react";
 import type { MystNode } from "../myst";
 import { useMyst } from "../mystLoader";
 import { safeUrl, sanitizeHtml } from "../safe";
+import { glued, glueMarkdown, glueText, isWebEntry, notebookRoute, pageTitle, plainText, resolveEntry, toctreeEntries, type Glued, type SiteNotebook } from "../sitePages";
 import { CodeBlock, cx } from "./ui";
 
 /** Scroll to an anchor on this page. The URL's hash is the router's, so anchors cannot use it. */
@@ -33,6 +34,16 @@ export interface WriteUpLinks {
   links?: Record<string, string>;
   /** The pipeline's key in a route, for a link to one of its site pages */
   pipe?: string;
+  /** On a site page: its path in the site folder, which a toctree's entries and a {doc} link are read from */
+  page?: string;
+  /** The pipeline's site pages, by path, as text: what a toctree's entries name, and their titles */
+  pages?: Record<string, string>;
+  /** The pages each page's own toctrees list (the writer's toc_children): a toctree's second level */
+  tocChildren?: Record<string, string[]>;
+  /** The pipeline's notebooks, by each name a toctree may give one (the writer's site_notebooks) */
+  notebooks?: Record<string, SiteNotebook>;
+  /** In a notebook: the values its cells glued, by name (myst-nb's glue) */
+  glue?: Record<string, Glued>;
 }
 export const LinksContext = createContext<WriteUpLinks>({});
 
@@ -109,12 +120,128 @@ function admonitionKind(n: MystNode) {
 
 const BLOCKISH = new Set(["div", "section", "figure", "p", "center", "details", "ul", "ol", "table"]);
 
+/** A link's text; a link written with none (a {doc} role's) shows where it goes. */
+function LinkText({ n }: { n: MystNode }) {
+  return n.children?.length ? <Kids n={n} /> : <>{n.url}</>;
+}
+
+type TocItem = { page?: string; notebook?: string; url?: string; missing?: string; title: string };
+
+/** A link to a notebook record's page. */
+function NotebookLink({ id, children }: { id: string; children: ReactNode }) {
+  return <Link {...(notebookRoute(id) as any)}>{children}</Link>;
+}
+
+/** A toctree: its caption, and a link to each page it names; a page's own toctrees' pages under it unless :maxdepth: is 1. */
+function Toctree({ t }: { t: { entries: { title?: string; target: string }[]; caption?: string; glob?: boolean; maxdepth?: number } }) {
+  const { pipe, page, pages, tocChildren, notebooks } = useContext(LinksContext);
+  const keys = [...Object.keys(pages ?? {}), ...Object.keys(notebooks ?? {}).filter((n) => !pages?.[n])];
+  const title = (p: string) => (pages?.[p] === undefined && notebooks?.[p] ? notebooks[p].title : pageTitle(p, pages?.[p]));
+  const child = (c: string, label: ReactNode) =>
+    pages?.[c] === undefined && notebooks?.[c] ? <NotebookLink id={notebooks[c].id}>{label}</NotebookLink> : <PageLink page={c} pipe={pipe}>{label}</PageLink>;
+  const items: TocItem[] = (page !== undefined ? toctreeEntries(t.entries, page, keys, t.glob) : t.entries.map((e) => ({ ...e, found: [] as string[], pattern: !!t.glob && !e.title && /[*?[]/.test(e.target) }))).flatMap((e): TocItem[] => {
+    if (isWebEntry(e.target)) return [{ url: e.target, title: e.title ?? e.target }];
+    const found = e.found;
+    if (found.length) return found.map((p) => ({ page: p, title: (found.length === 1 && e.title) || title(p) }));
+    return e.target === "self" || e.pattern ? [] : [{ missing: e.target, title: e.title ?? e.target }];
+  });
+  if (!items.length && !t.caption) return null;
+  const deep = t.maxdepth !== 1;
+  return (
+    <nav data-toctree="" className="my-5 rounded-xl border border-line bg-surface px-4 py-3" aria-label={t.caption ?? "Pages"}>
+      {t.caption && <div className="mb-1 text-[12px] font-semibold uppercase tracking-wide text-ink-3">{t.caption}</div>}
+      <ul className="!my-0 !pl-4">
+        {items.map((it, i) => (
+          <li key={i} className="!my-1">
+            {it.page ? (
+              child(it.page, it.title)
+            ) : it.url ? (
+              <a href={safeUrl(it.url)} target="_blank" rel="noreferrer">{it.title}</a>
+            ) : (
+              <span className="text-ink-3" title="No site page of this pipeline has this name">{it.title}</span>
+            )}
+            {deep && it.page && (tocChildren?.[it.page]?.length ?? 0) > 0 && (
+              <ul className="!my-0.5 !pl-4 text-[0.95em]">
+                {tocChildren![it.page].map((c) => (
+                  <li key={c} className="!my-0.5">
+                    {child(c, title(c))}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </li>
+        ))}
+      </ul>
+    </nav>
+  );
+}
+
+/** A glue name the notebook saved no value for: the name, muted. */
+function Unglued({ name }: { name: string }) {
+  return (
+    <span data-unglued="" className="rounded bg-surface-2 px-1 text-[0.9em] text-ink-3" title="This notebook glued no value by this name">
+      {name}
+    </span>
+  );
+}
+
+/** A glued output as it shows: a picture, HTML made safe, or its text. */
+function GluedOutput({ g, block }: { g: Glued; block?: boolean }) {
+  const o = g.out;
+  if (o?.t === "image" && typeof o.v === "string" && typeof o.mime === "string")
+    return <img src={`data:${o.mime};base64,${o.v}`} alt="" className={block ? "my-2 max-w-full" : "inline max-h-[1.4em] align-middle"} />;
+  if (o?.t === "html" && typeof o.v === "string" && !o.script)
+    return createElement(block ? "div" : "span", { dangerouslySetInnerHTML: { __html: sanitizeHtml(o.v) } });
+  if (o?.t === "md" && typeof o.v === "string") return <Markdown text={o.v} numbered={false} className={block ? "" : "inline [&>*]:inline"} />;
+  const text = plainText(g) ?? (typeof o?.v === "string" ? o.v : "");
+  return block ? <pre className="my-2 whitespace-pre-wrap text-[13px]">{text}</pre> : <>{text}</>;
+}
+
+/** {glue:text}`name:spec`, {glue}`name`, {glue:any}, {glue:md}: a value the notebook saved, where the text names it. */
+function GlueRole({ name, value, glue }: { name: string; value: string; glue?: Record<string, Glued> }) {
+  const [g] = glued(glue, value);
+  if (name === "glue:md") {
+    // its text/markdown, as myst-nb pastes it (the spec after ":" names a Markdown flavour, not a format)
+    const [md] = glued(glue, value);
+    const v = md ? glueMarkdown(md) : undefined;
+    return v === undefined ? <Unglued name={value} /> : <Markdown text={v} numbered={false} className="inline [&>*]:inline" />;
+  }
+  if (name === "glue:text") {
+    const text = glueText(glue, value);
+    return text === undefined ? <Unglued name={value} /> : <>{text}</>;
+  }
+  return g ? <GluedOutput g={g} /> : <Unglued name={value} />;
+}
+
+/** ```{glue} name```, {glue:figure} (with its caption), {glue:any}, {glue:md}, {glue:math}: a value the notebook saved, as a block. */
+function GlueBlock({ n, glue }: { n: MystNode; glue?: Record<string, Glued> }) {
+  const key = String(n.args ?? "").trim();
+  const [g] = glued(glue, key);
+  if (!g) return <div className="my-4"><Unglued name={key} /></div>;
+  if (n.name === "glue:md") return <Markdown text={glueMarkdown(g) ?? ""} numbered={false} />;
+  if (n.name === "glue:math") {
+    // its text/latex (sympy, IPython's Math), without the dollars around it; else its text
+    const tex = g.out?.t === "latex" && typeof g.out.v === "string" ? g.out.v.trim().replace(/^\$\$?|\$\$?$/g, "") : (glueText(glue, key) ?? "");
+    return <Markdown text={`$$\n${tex}\n$$`} numbered={false} />;
+  }
+  return (
+    <figure className="my-6">
+      <GluedOutput g={g} block />
+      {n.name === "glue:figure" && n.value && (
+        <figcaption className="mt-2 text-center text-[13px] text-ink-3">
+          <Markdown text={String(n.value)} numbered={false} />
+        </figcaption>
+      )}
+    </figure>
+  );
+}
+
 function Kids({ n }: { n: MystNode }) {
   return <>{(n.children ?? []).map((c, i) => <Node key={i} n={c} />)}</>;
 }
 
 function Node({ n }: { n: MystNode }): ReactNode {
-  const { links, pipe } = useContext(LinksContext);
+  const { links, pipe, page, pages, glue, notebooks } = useContext(LinksContext);
   switch (n.type) {
     case "root":
     case "block":
@@ -168,19 +295,32 @@ function Node({ n }: { n: MystNode }): ReactNode {
         if (to?.startsWith("page:"))
           return (
             <PageLink page={to.slice(5)} pipe={pipe} title={n.title}>
-              <Kids n={n} />
+              {n.children?.length ? <Kids n={n} /> : pages?.[to.slice(5)] !== undefined ? pageTitle(to.slice(5), pages[to.slice(5)]) : n.url}
             </PageLink>
           );
         if (to !== undefined)
           return (
             <a href={to} title={n.title} target="_blank" rel="noreferrer">
-              <Kids n={n} />
+              <LinkText n={n} />
             </a>
+          );
+        // a {doc} role, or a link to a page by its name without ".md": one of the pipeline's site pages
+        const named =
+          page !== undefined && pages && typeof n.url === "string" && !/^[a-z][a-z0-9+.-]*:/i.test(n.url)
+            ? resolveEntry(n.url.split("#")[0], page, [...Object.keys(pages), ...Object.keys(notebooks ?? {}).filter((k) => pages[k] === undefined)])[0]
+            : undefined;
+        if (named && pages![named] === undefined && notebooks?.[named])
+          return <NotebookLink id={notebooks[named].id}>{n.children?.length ? <Kids n={n} /> : notebooks[named].title}</NotebookLink>;
+        if (named)
+          return (
+            <PageLink page={named} pipe={pipe} title={n.title}>
+              {n.children?.length ? <Kids n={n} /> : pageTitle(named, pages![named])}
+            </PageLink>
           );
       }
       return (
         <a href={safeUrl(n.url)} title={n.title} target={/^https?:/.test(n.url ?? "") ? "_blank" : undefined} rel="noreferrer">
-          <Kids n={n} />
+          <LinkText n={n} />
         </a>
       );
     case "list":
@@ -226,6 +366,8 @@ function Node({ n }: { n: MystNode }): ReactNode {
       );
     }
     case "crossReference":
+      // a label this page does not have ({ref} to another document's): its text, as written
+      if (!n.children?.length) return <span className="text-ink-2">{n.label ?? n.identifier}</span>;
       return (
         <Anchor id={n.html_id ?? n.identifier} className="!no-underline font-medium text-accent-ink">
           <Kids n={n} />
@@ -301,14 +443,29 @@ function Node({ n }: { n: MystNode }): ReactNode {
           <Kids n={n} />
         </div>
       );
+    case "toc":
+      // a toctree: the pages it names, as links. Sphinx's {contents} (a toc with no entries) draws nothing here
+      return n.toctree && !n.toctree.hidden ? <Toctree t={n.toctree} /> : null;
+    case "cite":
+      // no bibliography: the citation as written (a bare @word in the text, or the key of a {cite} role)
+      return n.role ? <span className="text-ink-2">[{n.label ?? n.identifier}]</span> : <>@{n.label ?? n.identifier}</>;
+    case "citeGroup":
+      return (
+        <span className="text-ink-2">
+          [{(n.children ?? []).map((c, i) => <span key={i}>{i > 0 && "; "}{c.label ?? c.identifier}</span>)}]
+        </span>
+      );
     case "html":
       return <span dangerouslySetInnerHTML={{ __html: htmlWithLinks(n.value ?? "", links) }} />;
     case "comment":
     case "mystTarget":
     case "mystComment":
       return null;
-    case "mystDirective":
     case "mystRole":
+      if (typeof n.name === "string" && /^glue(:|$)/.test(n.name)) return <GlueRole name={n.name} value={n.value ?? ""} glue={glue} />;
+    // falls through
+    case "mystDirective":
+      if (n.type === "mystDirective" && typeof n.name === "string" && /^glue(:|$)/.test(n.name)) return <GlueBlock n={n} glue={glue} />;
       // a directive or role nothing here knows: shown, plainly, rather than dropped
       return <code className="text-ink-3">{n.type === "mystRole" ? `{${n.name}}\`${n.value}\`` : `{${n.name}} ${n.args ?? ""}`}</code>;
     default:
@@ -338,12 +495,12 @@ export function Markdown({
   text,
   className = "",
   numbered = true,
-  links,
-  pipe,
+  ...given
 }: { text: string; className?: string; numbered?: boolean } & WriteUpLinks) {
   const myst = useMyst();
   if (!myst) return <div className="h-24 animate-pulse rounded-lg bg-surface-2" />;
   const tree = <MystTree node={myst.parseMyst(text, numbered)} className={className} />;
-  return links ? <LinksContext.Provider value={{ links, pipe }}>{tree}</LinksContext.Provider> : tree;
+  // what the caller gives is this write-up's; one given nothing (a glued figure's caption) reads its page's
+  return Object.values(given).some((v) => v !== undefined) ? <LinksContext.Provider value={given}>{tree}</LinksContext.Provider> : tree;
 }
 

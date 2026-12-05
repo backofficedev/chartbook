@@ -743,6 +743,27 @@ A catalog has no `[scripts]`, and runs no code: `chartbook run` in a catalog's f
 
 Custom markdown pages merge into the generated site from `./docs_src/site/` — auto-detected, no configuration needed. Set `site_dir` in `[project]` only to use a different directory. Chart and dataframe doc fragments stay outside it (`docs_src/charts/`, `docs_src/dataframes/`) so they aren't published twice. The built HTML output remains `./docs/`.
 
+An `index_toc.md` at the root of the site folder lists the pages, in the order you want, under headings of your own. It is not a page: its toctrees decide the pipeline's page list, and anything else in it is text on the pipeline's front page. Every site writer reads it, Sphinx and React alike; MkDocs takes its order.
+
+````markdown
+```{toctree}
+:maxdepth: 1
+:caption: The paper
+
+plan/index
+Reading list <literature>
+```
+
+```{toctree}
+:maxdepth: 1
+:caption: Notes
+
+notes/index
+```
+````
+
+Entries are page names relative to the site folder, with or without `.md`; `Title <page>` gives a page a title of its own. A page's own toctree (in `notes/index.md`, say) nests its pages under it, and a toctree inside a page is drawn as a list of links. A page `index_toc.md` does not list is still built and opens from a link, but is not in the list. Without `index_toc.md`, every page is listed, by folder.
+
 ## Migrating from v1
 
 The old `[config]`/`[site]`/`[pipeline]` format is not supported; loading a v1 file fails with a pointer to the migration script:
