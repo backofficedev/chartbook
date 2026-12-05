@@ -3223,11 +3223,15 @@ def _short_hash(content_hash):
     return content_hash
 
 
-def _run_pin(project_dir, dependencies=None, on_refused=None):
+def _run_pin(project_dir, dependencies=None, on_refused=None, unpinned_refuses=None):
     """Run a pin, or an update when *dependencies* is given; exit 1 on a problem.
 
     :param on_refused: Called before exiting when the lockfile was not
-        written because its new pins would close a cycle, or lead into one.
+        written because its new pins would close a cycle, or lead into one,
+        or could not be read or written at all.
+    :param unpinned_refuses: A dependency's key that is refused too where it
+        could not be pinned (`chartbook add --commit` of a commit no snapshot
+        is at): *on_refused* is then called as well.
     """
     from chartbook import lock
     from chartbook.store import StoreError
@@ -3242,6 +3246,8 @@ def _run_pin(project_dir, dependencies=None, on_refused=None):
             report = lock.update(project_dir, dependencies, raise_floor=True)
     except (lock.LockError, StoreError, ValueError, OSError) as e:
         click.echo(click.style("Error: ", fg="red", bold=True) + _explain_os_error(e), err=True)
+        if on_refused is not None:
+            on_refused()  # nothing was pinned: what was added for it is taken back
         raise SystemExit(1)
     if report.refused:
         # Nothing was written, so what it would have pinned is not shown as pinned
@@ -3280,6 +3286,10 @@ def _run_pin(project_dir, dependencies=None, on_refused=None):
             f"\n{len(others)} {'other ' if listed else ''}thing(s) could not be pinned.", err=True
         )
     if report.problems:
+        if unpinned_refuses is not None and on_refused is not None and any(
+            event.dependency == unpinned_refuses for event in report.problems
+        ):
+            on_refused()
         raise SystemExit(1)
 
 
@@ -3548,20 +3558,24 @@ def _run_check(project_dir):
     except (lock.LockError, StoreError, ValueError, OSError) as e:
         click.echo(click.style("Error: ", fg="red", bold=True) + _explain_os_error(e), err=True)
         raise SystemExit(1)
-    _echo_frozen_report(None, report)
-    if report.problems:
-        raise SystemExit(1)
-    # Built from its lockfile alone, as `chartbook run --frozen` would: not in a cycle
+    # Built from its lockfile alone, as `chartbook run --frozen` would: not in a cycle. Found before the report,
+    # whose last line says all is in the store, is said
     from chartbook import lineage
     from chartbook.snapshot import SnapshotError
 
     from chartbook.snapshot import pipeline_in
 
-    try:
-        folder = resolve_project_dir(project_dir)
-        loop, pipeline_id = lineage.cycle(folder), pipeline_in(folder)
-    except (SnapshotError, ValueError, OSError):
-        loop = None
+    loop = None
+    if not report.problems:
+        try:
+            folder = resolve_project_dir(project_dir)
+            loop, pipeline_id = lineage.cycle(folder), pipeline_in(folder)
+        except (SnapshotError, ValueError, OSError):
+            loop = None
+    if loop is None:
+        _echo_frozen_report(None, report)
+    if report.problems:
+        raise SystemExit(1)
     if loop is not None:
         click.echo(
             click.style("Error: ", fg="red", bold=True)
@@ -3775,7 +3789,7 @@ def _add_dependency(project_dir, pipeline, key=None, commit=None):
             f.write(text)
         click.echo(f"{pipeline} was not added: {manifest_file} is as it was.", err=True)
 
-    _run_pin(project_dir, on_refused=put_back)
+    _run_pin(project_dir, on_refused=put_back, unpinned_refuses=key if commit else None)
 
 
 @main.command()
