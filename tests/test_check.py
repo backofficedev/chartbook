@@ -18,6 +18,7 @@ from chartbook.check import (
     check_paths,
     check_required_fields,
     check_siblings,
+    check_within_folder,
     display_path,
     load_policy,
     parse_expiration,
@@ -244,6 +245,38 @@ class TestCheckGlobNames:
         assert check_glob_names(load_manifest(project), project) == []
         result = _invoke("--project-dir", project, "--policy", lenient_policy)
         assert result.exit_code == 0, result.output
+
+
+class TestCheckWithinFolder:
+    """Found by a bug hunt: `chartbook snapshot` refuses a path that reaches outside the pipeline's folder, and the check passed it."""
+
+    def test_a_path_that_climbs_out_fails(self, pipeline_project, lenient_policy):
+        (pipeline_project.parent / "shared.parquet").write_bytes(b"built")
+        _edit_toml(pipeline_project, lambda c: c["dataframes"]["dataframe_0"].update(path="../shared.parquet"))
+        assert [(p.table, p.field) for p in check_within_folder(load_manifest(pipeline_project), pipeline_project)] == [
+            ("dataframes.dataframe_0", "path")
+        ]
+        result = _invoke("--project-dir", pipeline_project, "--policy", lenient_policy)
+        assert result.exit_code == 1
+        assert (
+            "chartbook.toml: [dataframes.dataframe_0] path: '../shared.parquet' reaches "
+            f"{(pipeline_project.parent / 'shared.parquet').resolve()}, outside the pipeline's folder, "
+            "so `chartbook snapshot` refuses it"
+        ) in result.output
+
+    @pytest.mark.skipif(os.name == "nt", reason="a symlink needs a privilege on Windows")
+    def test_a_symlink_that_points_out_fails(self, pipeline_project, tmp_path):
+        manifest = load_manifest(pipeline_project)
+        declared = Path(manifest["dataframes"]["dataframe_0"]["path"])
+        target = pipeline_project / declared if not declared.is_absolute() else declared
+        (tmp_path / "elsewhere.parquet").write_bytes(target.read_bytes())
+        target.unlink()
+        target.symlink_to(tmp_path / "elsewhere.parquet")
+        (problem,) = check_within_folder(manifest, pipeline_project)
+        assert "outside the pipeline's folder" in problem.message
+
+    def test_paths_inside_the_folder_are_fine(self, pipeline_project):
+        assert check_within_folder(load_manifest(pipeline_project), pipeline_project) == []
 
 
 class TestCheckSiblings:

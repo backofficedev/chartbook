@@ -662,7 +662,9 @@ def _render_site(
     # there is nothing to render, as `chartbook docs build` says it
     project_dir = resolve_project_dir(project_dir)
     if not (project_dir / "chartbook.toml").is_file() and not (project_dir / "catalog.toml").is_file():
-        click.echo(click.style("Error: ", fg="red", bold=True) + f"No chartbook.toml in {project_dir}.", err=True)
+        from chartbook.errors import no_manifest_said
+
+        click.echo(click.style("Error: ", fg="red", bold=True) + no_manifest_said(project_dir), err=True)
         raise SystemExit(1)
     # Before anything of the project is read: a folder the user has not
     # trusted is rendered as a build of files from a store is
@@ -3490,16 +3492,24 @@ def _said(error) -> str:
     return without_credentials(str(error))
 
 
-def _explain_os_error(error):
-    """An OSError as a sentence: what a read-only store means, else the error."""
+def _explain_os_error(error, snapshot: bool = False):
+    """An OSError as a sentence: what a read-only store means, else the error.
+
+    :param snapshot: Whether the command was to make a snapshot, which has to write the store: then
+        `run --frozen`, which builds and writes nothing, is no way on, and is not named.
+    """
     from chartbook import lock
     from chartbook.store import ReadOnlyStoreError, default_store
 
+    way_on = (
+        "A snapshot is made only in a store that can be written." if snapshot else
+        "Do it where the store can be written; or, if the store already has what the lockfile names, "
+        "use `run --frozen` (or `pin --check` to only check)."
+    )
     if isinstance(error, ReadOnlyStoreError):
         return _said(
             f"{str(error).rstrip('.')}. This had to write it: a git dependency's first pin and a "
-            f"snapshot both put files into the store. Do it where the store can be written; or, "
-            f"if the store already has what the lockfile names, use `run --frozen` (or `pin --check` to only check)."
+            f"snapshot both put files into the store. {way_on}"
         )
     if isinstance(error, OSError) and lock.is_read_only(error):
         try:
@@ -3511,9 +3521,7 @@ def _explain_os_error(error):
             return _said(
                 f"The store at {the_store} is read-only for you, and this had to write "
                 f"it: a git dependency's first pin and a snapshot "
-                f"both put files into the store. Do it where the store can be "
-                f"written; or, if the store already has what the lockfile names, "
-                f"use `run --frozen` (or `pin --check` to only check). ({error})"
+                f"both put files into the store. {way_on} ({error})"
             )
     return _said(error)
 
@@ -3843,7 +3851,7 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
             built_by_run=ran_by_chartbook,
         )
     except (snapshots.SnapshotError, StoreError, ValueError, OSError) as e:
-        said = _explain_os_error(e)
+        said = _explain_os_error(e, snapshot=True)
         if isinstance(e, snapshots.NothingToSnapshot) and here:
             # The command it names builds this pipeline from wherever the snapshot was typed
             said = said.replace("Build it first: `chartbook run`.", f"Build it first: `chartbook run{here}`.")

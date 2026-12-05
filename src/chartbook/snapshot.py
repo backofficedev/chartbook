@@ -3030,7 +3030,9 @@ def pipeline_in(directory: Union[str, Path]) -> str:
     try:
         raw = _read_manifest_file(directory)
     except FileNotFoundError:
-        raise SnapshotError(f"No {MANIFEST_NAME} in {directory}.") from None
+        from chartbook.errors import no_manifest_said
+
+        raise SnapshotError(no_manifest_said(directory)) from None
     if resolve_project_type(raw, source=str(manifest_path)) != "pipeline":
         raise SnapshotError(
             f"{directory} is a catalog. A snapshot is of one pipeline: run "

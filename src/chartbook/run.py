@@ -396,8 +396,10 @@ class RunReport:
         not_noted: Of those, by ID, the ones of whose build no note could
             be kept because git does not trust the repository they are in,
             with what :func:`chartbook.snapshot.code_of` says of it: the
-            command that makes git trust it. A snapshot of one would be
-            refused, so ``chartbook run`` ends by saying this instead.
+            command that makes git trust it; or because another run of it
+            began while it ran, or the note could not be written. A
+            snapshot of one would be refused, so ``chartbook run`` ends by
+            saying this instead.
         linked: Of those, by ID, the ones whose build read a dependency
             by ``chartbook.links.toml``, or left a file that an earlier
             such build made, with why a snapshot of it is refused
@@ -679,7 +681,9 @@ def plan(
     try:
         raw = _read_manifest(start)
     except FileNotFoundError:
-        raise RunError(f"No {MANIFEST_NAME} in {start}.") from None
+        from chartbook.errors import no_manifest_said
+
+        raise RunError(no_manifest_said(start)) from None
     if resolve_project_type(raw, source=str(start / MANIFEST_NAME)) == "catalog":
         raise RunError("A catalog lists stored snapshots. Run `chartbook run` in a pipeline, or orchestrate pipelines with doit.")
     roots = [start]
@@ -1915,6 +1919,7 @@ def run(
                     break
 
             left = None
+            not_kept = None
             if noted is not None:
                 # Built, and everything it declares is there: what it left, noted
                 try:
@@ -1922,16 +1927,17 @@ def run(
                 except (OSError, ValueError):
                     left = None
                 if left is None or not noted.kept:
-                    echo(
-                        f"{step.id}: the note of this build could not be kept, so `chartbook snapshot` "
-                        f"will ask for it to be built again, or for `{built.AS_IS}`."
-                    )
+                    not_kept = f"`chartbook snapshot` will ask for it to be built again, or for `{built.AS_IS}`"
 
             if building and step.source == "asked" and not snapshot and not step.snapshot_first:
                 # Built, and no snapshot asked for: none is made, and the run's last line names the
                 # command that makes one. One that declares nothing a snapshot could hold is told nothing
                 if _declares_what_a_snapshot_holds(step.directory):
                     report.to_snapshot.append(step)
+                    if not_kept is not None:
+                        # Another run of it began since, or the note could not be written: the last lines
+                        # say so in place of the command, which was just said to refuse this build
+                        report.not_noted[step.id] = not_kept
                     refusal = built.linked(left) if left is not None else None
                     if refusal is not None:
                         report.linked[step.id] = refusal
@@ -1947,6 +1953,9 @@ def run(
                             report.not_noted[step.id] = str(error)
                         except snapshots.SnapshotError:
                             pass
+            if not_kept is not None and step.id not in report.not_noted:
+                # Said now where the run's last lines will not say it: a run that makes a snapshot, an upstream
+                echo(f"{step.id}: the note of this build could not be kept, so {not_kept}.")
 
             if (snapshot and step.source == "asked") or step.snapshot_first:
                 # A build that changes a committed file, or that commits, leaves

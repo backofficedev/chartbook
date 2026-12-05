@@ -707,9 +707,9 @@ class TestAFirstStoreThatIsOnlyRead:
 
     READ_ONLY = (
         "Error: Store 'first' is read-only. This had to write it: a git dependency's first pin and a snapshot both put "
-        "files into the store. Do it where the store can be written; or, if the store already has what the lockfile "
-        "names, use `run --frozen` (or `pin --check` to only check)."
+        "files into the store. A snapshot is made only in a store that can be written."
     )
+    # Not `run --frozen`, which builds and writes nothing: no way to a snapshot (found by a bug hunt)
 
     def test_the_snapshot_says_how_to_send_it_elsewhere(self, stores, demo, work):
         stores(first={"url": str(work / "first"), "read_only": True}, second={"url": str(work / "second")})

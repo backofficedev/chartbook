@@ -769,13 +769,32 @@ class TestTheNotesThemselves:
         monkeypatch.setattr(built, "_write", refuse)
         result = _run()
         assert result.exit_code == 0 and _ran(demo) == 1
-        assert (
-            "acme/demo: the note of this build could not be kept, so `chartbook snapshot` will ask for it to be built again, "
-            "or for `--as-is`."
-        ) in result.output.splitlines()
+        # Said in the last lines, in place of the command, which would refuse this build (found by a bug hunt:
+        # the run said so, and then named `chartbook snapshot` all the same)
+        assert result.output.splitlines()[-2:] == [
+            "acme/demo: built.",
+            "  No note of this build was kept: `chartbook snapshot` will ask for it to be built again, or for `--as-is`.",
+        ]
+        assert "could not be kept" not in result.output  # said once
         # And the run that makes its own snapshot holds it against what it has in hand
         strict = _run("--snapshot", "--no-gc-reminder")
         assert strict.exit_code == 0, strict.output
+
+    def test_a_build_another_run_overtook_names_no_snapshot(self, demo, store, monkeypatch):
+        """Found by a bug hunt, two runs of one folder at once: the slower said its note could not be kept, then `commit, then chartbook snapshot`."""
+        finished = built.finished
+
+        def another_run_began(building):
+            built.began(building.directory, "acme/demo")  # as a second `chartbook run` started meanwhile does
+            return finished(building)
+
+        monkeypatch.setattr(built, "finished", another_run_began)
+        result = _run()
+        assert result.exit_code == 0 and _ran(demo) == 1
+        assert result.output.splitlines()[-2:] == [
+            "acme/demo: built.",
+            "  No note of this build was kept: `chartbook snapshot` will ask for it to be built again, or for `--as-is`.",
+        ]
 
     def test_a_run_that_makes_its_own_snapshot_holds_it_against_its_own_build(self, demo, store, monkeypatch):
         """A file that changes between the end of the build and the snapshot is not the build's."""

@@ -71,6 +71,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `NO_COLOR` set to anything (https://no-color.org) now takes the colour out of every command's output at a terminal, errors and usage errors included.
 - `chartbook restore acme/alpha:prices` typed in `acme/alpha` itself said it named another pipeline's asset. It now says the reference names this pipeline, and the name to give (`prices`), as `chartbook path` does.
 - `chartbook index diff` of an index whose `versions`, `columns`, `dependencies`, `snapshots` or `date_range` is not what this version writes (another schema's, or a file edited by hand) says what changed. It ended in a traceback (`TypeError: 'int' object is not iterable`).
+- `chartbook run --check` reports an asset's `path` that reaches outside the pipeline's folder (`path = "../shared/t.parquet"`, or a file under `_data/` that is a symlink to another disk). It passed such a path, which `chartbook snapshot` refuses whatever is committed.
+- A `chartbook run` whose note of its build could not be kept (another run of the folder began while it ran, or the cache could not be written) no longer ends `commit, then chartbook snapshot` right after saying that the snapshot would ask for another build: its last line is `No note of this build was kept: …`, in place of the command.
+- `chartbook snapshot` into a store that is read-only for you no longer says to `run --frozen` (or `pin --check`), which build or check and make no snapshot; it says that a snapshot is made only in a store that can be written.
+- `chartbook run`, `snapshot`, `pin` and `docs build` in a folder with no `chartbook.toml` say where one is: `It is inside the pipeline whose chartbook.toml is in …` (a command typed in `src/`), `That is the manifest itself: give its folder, …` (`--project-dir chartbook.toml`), `The folders in it that hold a pipeline: down, up.` (the top of a repository of pipelines), or `There is no such folder.`
 
 ### Changed — how a site looks is a setting, never a project's (breaking)
 
