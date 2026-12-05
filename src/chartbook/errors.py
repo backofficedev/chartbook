@@ -487,11 +487,10 @@ class MissingSourceFilesError(Exception):
         ]
 
         for mf in self.missing_files:
+            label, key = _where_declared(mf)
+            lines.append(f"  - {label}: {click.style(str(mf.file_path), fg='cyan')}")
             lines.append(
-                f"  - {mf.file_type.capitalize()}: {click.style(str(mf.file_path), fg='cyan')}"
-            )
-            lines.append(
-                f"    Referenced by: {click.style(f'{mf.file_type}s.{mf.item_id}', fg='yellow')} "
+                f"    Referenced by: {click.style(key, fg='yellow')} "
                 f"in pipeline {click.style(mf.pipeline_id, fg='yellow')}"
             )
 
@@ -650,3 +649,30 @@ def no_manifest_said(directory) -> str:
     except OSError:
         pass
     return said
+
+
+#: For each kind of missing file: what it is, in words, and the manifest table and key that name it.
+_DECLARED = {
+    "dataframe": ("Dataframe", "dataframes", "path"),
+    "dataframe_docs": ("Dataframe write-up", "dataframes", "docs_path"),
+    "chart": ("Chart", "charts", "path"),
+    "chart_docs": ("Chart write-up", "charts", "docs_path"),
+    "notebook": ("Notebook", "notebooks", "path"),
+    "note": ("Note", "notes", "path"),
+    "model": ("Model", "models", "path"),
+    "model_metrics": ("Model metrics", "models", "metrics_path"),
+    "model_docs": ("Model write-up", "models", "docs_path"),
+    "file": ("Files", "files", "path"),
+    "file_docs": ("Files write-up", "files", "docs_path"),
+}
+
+
+def _where_declared(mf) -> tuple:
+    """A missing file's kind in words, and where chartbook.toml names it: ``charts.c1.docs_path``, ``project.readme``."""
+    if mf.file_type in _DECLARED:
+        label, table, key = _DECLARED[mf.file_type]
+        item = mf.item_id if all(c.isalnum() or c in "_-" for c in str(mf.item_id)) else f'"{mf.item_id}"'
+        return label, f"{table}.{item}.{key}"
+    if mf.file_type in ("readme", "logo", "favicon"):
+        return mf.file_type.capitalize(), f"project.{mf.file_type}"
+    return mf.file_type.replace("_", " ").capitalize(), f"{mf.file_type}.{mf.item_id}"

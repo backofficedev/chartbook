@@ -772,6 +772,10 @@ def _a_site_page(relative: Path) -> bool:
     return True
 
 
+#: The pages Sphinx writes at a site's root itself; a site page by one of these names would be replaced.
+SPHINX_OWN_PAGES = frozenset({"search", "genindex", "py-modindex"})
+
+
 def copy_site_pages(index: dict, docs_build_dir: Path) -> None:
     """Copy a pipeline's own site pages (its `site_dir`) to the root of the Sphinx tree.
 
@@ -812,6 +816,13 @@ def copy_site_pages(index: dict, docs_build_dir: Path) -> None:
                 warnings.warn(
                     f"Ignoring '{source}': a root index.md in site_dir would replace the "
                     f"site's front page. Put what it should show in index_toc.md instead.",
+                    stacklevel=2,
+                )
+                continue
+            if relative.parent == Path(".") and relative.stem.lower() in SPHINX_OWN_PAGES:
+                warnings.warn(
+                    f"Ignoring '{source}': {relative.stem}.html is Sphinx's own page, which would replace "
+                    f"it without a word. Give the page another name.",
                     stacklevel=2,
                 )
                 continue
