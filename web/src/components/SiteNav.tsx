@@ -1,6 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import type { Rec } from "../data";
 import { pageTitle, type NavGroup, type NavItem } from "../sitePages";
+import { safeUrl } from "../safe";
 import { cx } from "./ui";
 
 /** The pipeline's page list: what index_toc.md lists (the writer's `nav`), else every page by folder. */
@@ -32,7 +33,7 @@ function Item({ p, it, current, depth, dense }: { p: Rec; it: NavItem; current?:
           {title}
         </Link>
       ) : (
-        <a href={it.url} target="_blank" rel="noreferrer" className={row}>
+        <a href={safeUrl(it.url)} target="_blank" rel="noreferrer" className={row}>
           {title}
         </a>
       )}

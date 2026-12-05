@@ -28,9 +28,42 @@ export function isWebEntry(target: string) {
   return /^[a-zA-Z][a-zA-Z0-9+.-]*:\/\//.test(target) || target.startsWith("mailto:");
 }
 
-function globPattern(name: string) {
-  const escaped = name.replace(/[.+^${}()|\\]/g, "\\$&").replace(/\*/g, ".*").replace(/\?/g, ".");
-  return new RegExp(`^${escaped}$`);
+/**
+ * A toctree glob as Sphinx reads it: "*" and "?" within one folder, "**" across folders, "[...]" a
+ * class of characters but "/", and a "[" with no "]" the character itself.
+ */
+export function globPattern(pattern: string): RegExp {
+  let out = "";
+  let i = 0;
+  const n = pattern.length;
+  while (i < n) {
+    const c = pattern[i++];
+    if (c === "*") {
+      if (pattern[i] === "*") {
+        i++;
+        out += ".*";
+      } else out += "[^/]*";
+    } else if (c === "?") out += "[^/]";
+    else if (c === "[") {
+      let j = i;
+      if (pattern[j] === "!") j++;
+      if (pattern[j] === "]") j++;
+      while (j < n && pattern[j] !== "]") j++;
+      if (j >= n) out += "\\[";
+      else {
+        let stuff = pattern.slice(i, j).replace(/[\\\]]/g, "\\$&");
+        i = j + 1;
+        if (stuff.startsWith("!")) stuff = "^/" + stuff.slice(1);
+        else if (stuff.startsWith("^")) stuff = "\\" + stuff;
+        out += `[${stuff}]`;
+      }
+    } else out += c.replace(/[.*+?^${}()|[\]\\/-]/g, "\\$&");
+  }
+  try {
+    return new RegExp(`^${out}$`);
+  } catch {
+    return /(?!)/; // matches nothing
+  }
 }
 
 /**
@@ -46,7 +79,7 @@ export function resolveEntry(target: string, from: string, pages: string[], glob
   const name = normalized(t.startsWith("/") ? t.slice(1) : folder + t);
   if (name === null) return [];
   const bare = name.replace(DOC_SUFFIX, "");
-  if (glob && /[*?]/.test(bare)) {
+  if (glob && /[*?[]/.test(bare)) {
     const pattern = globPattern(bare);
     return pages.filter((p) => p !== from && pattern.test(p.replace(DOC_SUFFIX, ""))).sort();
   }
@@ -87,10 +120,43 @@ export type Glued = { text?: string; out?: { t: string; [k: string]: unknown } }
  * fill and alignment, sign, ",", width, precision and the types f, e, g, %, d. undefined when the
  * spec is not one of these.
  */
-export function pyFormat(value: number, spec: string): string | undefined {
+export function pyFormat(value: number, spec: string, isInt = false): string | undefined {
+  try {
+    return formatted(value, spec, isInt);
+  } catch {
+    return undefined; // a precision past what JavaScript formats: the value's own text instead
+  }
+}
+
+/** The digits of |v| to *digits* significant places, as "d.ddd" and its exponent: toExponential's parts. */
+function sci(v: number, digits?: number): [string, number] {
+  const [mant, exp] = v.toExponential(digits === undefined ? undefined : digits - 1).split("e");
+  return [mant, Number(exp)];
+}
+
+function expText(mant: string, exp: number, alt: boolean) {
+  const m = alt || !mant.includes(".") ? mant : mant.replace(/\.?0+$/, "");
+  return `${m}e${exp < 0 ? "-" : "+"}${String(Math.abs(exp)).padStart(2, "0")}`;
+}
+
+/**
+ * Python's general format of |v| (types g and none): fixed while the exponent is at least -4 and
+ * below *limit*, else with one. *digits* undefined is repr's shortest; *pointZero* keeps a ".0".
+ */
+function general(v: number, digits: number | undefined, limit: number, alt: boolean, pointZero: boolean) {
+  const [mant, exp] = sci(v, digits);
+  if (exp < -4 || exp >= limit) return expText(mant, exp, alt);
+  const places = digits === undefined ? Math.max(0, mant.replace(/^\d\.?/, "").length - exp) : Math.max(0, digits - 1 - exp);
+  let body = v.toFixed(places);
+  if (!alt && body.includes(".")) body = body.replace(/\.?0+$/, "");
+  if (pointZero && !body.includes(".")) body += ".0";
+  return body;
+}
+
+function formatted(value: number, spec: string, isInt: boolean): string | undefined {
   const m = /^(?:(.)?([<>^=]))?([+\- ])?(#)?(0)?(\d+)?([,_])?(?:\.(\d+))?([eEfFgGdn%])?$/.exec(spec);
   if (!m || !Number.isFinite(value)) return undefined;
-  const [, fill = " ", align, sign = "-", , zero, width, group, precision, type] = m;
+  const [, fill = " ", align, sign = "-", alt, zero, width, group, precision, type] = m;
   const p = precision === undefined ? undefined : Number(precision);
   let v = Math.abs(value);
   let body: string;
@@ -115,9 +181,15 @@ export function pyFormat(value: number, spec: string): string | undefined {
       break;
     case "g":
     case "G":
+      body = general(v, Math.max(1, p ?? 6), Math.max(1, p ?? 6), !!alt, false);
+      if (type === "G") body = body.toUpperCase();
+      break;
     case undefined:
-      if (type === undefined && p === undefined) body = String(v);
-      else body = String(Number(v.toPrecision(Math.max(1, p ?? 6))));
+      if (isInt) {
+        if (p !== undefined) return undefined; // Python: no precision for an integer
+        body = String(v);
+      } else if (p === undefined) body = general(v, undefined, 16, false, true);
+      else body = general(v, Math.max(1, p), Math.max(1, p), !!alt, true);
       break;
     default:
       return undefined;
@@ -160,5 +232,5 @@ export function glueText(glue: Record<string, Glued> | undefined, written: strin
   const text = g.text.replace(/^'+|'+$/g, "");
   if (!spec) return text;
   const n = Number(text);
-  return text.trim() !== "" && Number.isFinite(n) ? (pyFormat(n, spec) ?? text) : text;
+  return text.trim() !== "" && Number.isFinite(n) ? (pyFormat(n, spec, /^\s*[+-]?\d+\s*$/.test(text)) ?? text) : text;
 }

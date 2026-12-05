@@ -17,7 +17,6 @@ from __future__ import annotations
 
 import posixpath
 import re
-from fnmatch import fnmatchcase
 from typing import Iterable, Optional
 
 #: The file whose toctrees are the navigation and whose other text is the front page's.
@@ -40,11 +39,21 @@ def _blank(match: re.Match) -> str:
     return re.sub(r"[^\n]", " ", match.group(0))
 
 
+#: The directives whose body is code: what is written in one is shown, not read.
+_CODE_DIRECTIVES = frozenset({"code", "code-block", "code-cell", "sourcecode", "literalinclude"})
+
+
+def _is_directive_fence(info: str) -> bool:
+    """Whether a fence's info names a directive whose body is MyST (not code, as ``{code-block}``'s is)."""
+    named = re.match(r"\s*\{([^}\s]+)\}", info)
+    return bool(named) and named.group(1) not in _CODE_DIRECTIVES
+
+
 def _code_blanked(text: str) -> str:
     """The text with its comments and code as spaces, so that what is found is where it is."""
     text = _COMMENT.sub(_blank, text)
     # a directive's fence is kept whole (its closing fence is not taken for another's opening); code's is blanked
-    text = _FENCE.sub(lambda m: m.group(0) if m.group(3).lstrip().startswith("{") else _blank(m), text)
+    text = _FENCE.sub(lambda m: m.group(0) if _is_directive_fence(m.group(3)) else _blank(m), text)
 
     def inline(m: re.Match) -> str:
         if m.group(1):  # a role: its name and backticks stay, its text goes
@@ -126,6 +135,44 @@ def without_toctrees(text: str) -> str:
     return re.sub(r"\n{3,}", "\n\n", "".join(out)).strip()
 
 
+def glob_regex(pattern: str) -> "re.Pattern":
+    """A toctree glob as Sphinx reads it: ``*`` and ``?`` within one folder, ``**`` across folders,
+    ``[...]`` a class of characters but ``/``, and a ``[`` with no ``]`` the character itself."""
+    i, n, out = 0, len(pattern), []
+    while i < n:
+        c = pattern[i]
+        i += 1
+        if c == "*":
+            if i < n and pattern[i] == "*":
+                i += 1
+                out.append(".*")
+            else:
+                out.append("[^/]*")
+        elif c == "?":
+            out.append("[^/]")
+        elif c == "[":
+            j = i
+            if j < n and pattern[j] == "!":
+                j += 1
+            if j < n and pattern[j] == "]":
+                j += 1
+            while j < n and pattern[j] != "]":
+                j += 1
+            if j >= n:
+                out.append("\\[")
+            else:
+                stuff = pattern[i:j].replace("\\", "\\\\")
+                i = j + 1
+                if stuff.startswith("!"):
+                    stuff = "^/" + stuff[1:]
+                elif stuff.startswith("^"):
+                    stuff = "\\" + stuff
+                out.append(f"[{stuff}]")
+        else:
+            out.append(re.escape(c))
+    return re.compile("".join(out) + r"\Z")
+
+
 def is_web(target: str) -> bool:
     return bool(_WEB.match(target.strip()))
 
@@ -149,7 +196,8 @@ def resolve(target: str, page: str, pages: Iterable[str], glob: bool = False) ->
         return []
     bare = _DOC_SUFFIX.sub("", name)
     if glob and any(c in bare for c in "*?["):
-        return sorted(p for p in pages if p != page and fnmatchcase(_DOC_SUFFIX.sub("", p), bare))
+        pattern = glob_regex(bare)
+        return sorted(p for p in pages if p != page and pattern.match(_DOC_SUFFIX.sub("", p)))
     for p in pages:
         if p == name:
             return [p]

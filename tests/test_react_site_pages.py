@@ -80,6 +80,20 @@ class TestToctrees:
     def test_an_entry_names_a_page_as_sphinx_reads_a_documents_name(self, target, page, expected):
         assert react_nav.resolve(target, page, PAGES) == expected
 
+    def test_a_glob_reads_as_sphinx_reads_it(self):
+        pages = ["a.md", "sub/b.md", "guide/index.md", "a[x.md", "ab.md"]
+        assert react_nav.resolve("*", "index_toc.md", pages, glob=True) == ["a.md", "a[x.md", "ab.md"]
+        assert react_nav.resolve("**", "index_toc.md", pages, glob=True) == sorted(pages)
+        assert react_nav.resolve("a[*", "index_toc.md", pages, glob=True) == ["a[x.md"]
+        assert react_nav.resolve("a[bc]", "index_toc.md", pages, glob=True) == ["ab.md"]
+        assert not react_nav.glob_regex("a[!b]").match("a/")
+
+    def test_a_toctree_shown_in_a_code_block_is_code(self):
+        text = "before\n\n````{code-block} markdown\n```{toctree}\na\n```\n````\n\nafter {cite}`x`\n"
+        assert react_nav.toctrees(text) == []
+        assert react_nav.without_toctrees(text) == text.strip()
+        assert [what for _, what in react_nav.not_drawn("````{code-cell} python\n{cite}`x`\n````\n")] == []
+
     def test_a_glob_names_the_pages_it_matches_sorted_but_its_own(self):
         assert react_nav.resolve("r*", "plan/index.md", PAGES, glob=True) == ["plan/r1.md", "plan/r2.md"]
 

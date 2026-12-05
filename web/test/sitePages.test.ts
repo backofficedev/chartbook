@@ -1,7 +1,7 @@
 // Run with `npm test`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { glued, glueText, groupOf, navOrder, pageTitle, pyFormat, resolveEntry, type NavGroup } from "../src/sitePages.ts";
+import { globPattern, glued, glueText, groupOf, navOrder, pageTitle, pyFormat, resolveEntry, type NavGroup } from "../src/sitePages.ts";
 
 const PAGES = ["index_toc.md", "literature.md", "notes/index.md", "notes/units.md", "notes/tips_duration.md", "plan/index.md", "plan/r1.md", "data_sources.md"];
 
@@ -70,4 +70,32 @@ test("a glued value is pasted as myst-nb pastes it: text without its quotes, a n
   assert.equal(glueText(glue, "a:b"), "colon", "a name may hold a colon");
   assert.equal(glueText(glue, "missing"), undefined);
   assert.equal(glued(glue, "example_vol:.0%")[1], ".0%");
+});
+
+test("a glob reads as Sphinx reads it: * within a folder, ** across, a lone [ as itself", () => {
+  const pages = ["a.md", "sub/b.md", "guide/index.md", "a[x.md", "ab.md"];
+  assert.deepEqual(resolveEntry("*", "index_toc.md", pages, true), ["a.md", "a[x.md", "ab.md"]);
+  assert.deepEqual(resolveEntry("**", "index_toc.md", pages, true), ["a.md", "a[x.md", "ab.md", "guide/index.md", "sub/b.md"]);
+  assert.deepEqual(resolveEntry("a[*", "index_toc.md", pages, true), ["a[x.md"]);
+  assert.deepEqual(resolveEntry("a[bc]", "index_toc.md", pages, true), ["ab.md"]);
+  assert.equal(globPattern("a[!b]").test("a/"), false);
+  assert.equal(globPattern("(.+").test("(.+"), true);
+});
+
+test("a format spec Python reads differently from JavaScript, or one JavaScript cannot do", () => {
+  assert.equal(pyFormat(1234567, ".3g"), "1.23e+06");
+  assert.equal(pyFormat(1e20, "g"), "1e+20");
+  assert.equal(pyFormat(0.0001234, "g"), "0.0001234");
+  assert.equal(pyFormat(0.00001234, "g"), "1.234e-05");
+  assert.equal(pyFormat(1.5, ".3g"), "1.5");
+  assert.equal(pyFormat(1.5, "#.3g"), "1.50");
+  assert.equal(pyFormat(1234.5, ".2"), "1.2e+03");
+  assert.equal(pyFormat(12, ".3"), "12.0");
+  assert.equal(pyFormat(1234567, ","), "1,234,567.0", "a float keeps its .0");
+  assert.equal(pyFormat(1234567, ",", true), "1,234,567", "an integer does not");
+  assert.equal(pyFormat(1e16, ""), "1e+16");
+  assert.equal(pyFormat(5, ".2", true), undefined, "Python allows no precision on an integer");
+  assert.equal(pyFormat(1.5, ".200f"), undefined, "past what JavaScript formats: the text instead");
+  assert.equal(glueText({ x: { text: "1.5" } }, "x:.200f"), "1.5");
+  assert.equal(glueText({ n: { text: "1234567" } }, "n:,"), "1,234,567");
 });
