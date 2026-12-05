@@ -772,7 +772,7 @@ class TestCheckCommand:
     def test_missing_manifest_is_a_clean_error(self, invalid_project_missing_file):
         result = _invoke("--project-dir", invalid_project_missing_file)
         assert result.exit_code == 1
-        assert "No chartbook.toml found" in result.output
+        assert "No chartbook.toml in" in result.output
 
     def test_manifest_warnings_are_reported_but_do_not_fail(
         self, pipeline_project, lenient_policy

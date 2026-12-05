@@ -230,6 +230,32 @@ class TestPlan:
         with pytest.raises(RunError, match="No chartbook.toml in"):
             plan(work)
 
+    def test_no_manifest_says_where_one_is(self, work):
+        """Found by a bug hunt: a command typed in src/, or given the manifest or a folder that is not there, said only `No chartbook.toml in …`."""
+        directory = _pipeline(work / "a", {"build": "doit"})
+        (directory / "src").mkdir()
+        with pytest.raises(RunError) as e:
+            plan(directory / "src")
+        assert str(e.value) == (
+            f"No chartbook.toml in {(directory / 'src').resolve()}. It is inside the pipeline whose chartbook.toml "
+            f"is in {directory.resolve()}: run the command there."
+        )
+        with pytest.raises(RunError) as e:
+            plan(directory / "chartbook.toml")
+        assert str(e.value).endswith(f"That is the manifest itself: give its folder, {directory.resolve()}.")
+        with pytest.raises(RunError) as e:
+            plan(work / "nowhere")
+        assert str(e.value) == f"No chartbook.toml in {(work / 'nowhere').resolve()}. There is no such folder."
+        _pipeline(work / "b", {"build": "doit"})
+        with pytest.raises(RunError) as e:
+            plan(work)  # the top of a repository of pipelines
+        assert str(e.value) == f"No chartbook.toml in {work.resolve()}. The folders in it that hold a pipeline: a, b. Run the command in one of them."
+        # And the same from the command line, for a snapshot and a pin too
+        for command in (["run"], ["run", "--check"], ["snapshot"], ["pin"]):
+            result = CliRunner().invoke(main, [*command, "--project-dir", str(directory / "src")])
+            assert result.exit_code == 1
+            assert f"It is inside the pipeline whose chartbook.toml is in {directory.resolve()}" in result.output
+
     def test_a_malformed_table_names_the_file(self, work):
         directory = _pipeline(work / "a", {"build": "doit"}, {"x": "../x"})
         with pytest.raises(ValueError) as e:

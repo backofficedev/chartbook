@@ -1564,9 +1564,9 @@ def _read_pipeline(project_dir: Path) -> tuple[str, dict]:
         raw = _read_manifest_file(project_dir)
         project_type = resolve_project_type(raw, source=str(source))
     except FileNotFoundError:
-        raise LockError(
-            f"No {MANIFEST_NAME} in {project_dir}. Pinning is done in a pipeline."
-        ) from None
+        from chartbook.errors import no_manifest_said
+
+        raise LockError(f"{no_manifest_said(project_dir)} Pinning is done in a pipeline.") from None
     if project_type != "pipeline":
         raise LockError(
             f"{source} is a catalog. A catalog depends on no pipeline, so it "
