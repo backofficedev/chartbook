@@ -638,7 +638,7 @@ A snapshot records what the pipeline was pinned to, so after `chartbook pin --up
 
 An asset that is declared and not built is listed, and the rest is in the snapshot all the same. A pipeline that has built nothing has no snapshot to make, and the refusal names each thing that is not there (`not built: ftsfr/fed_yield_curve:treasury_rates (./_data/treasury_rates.parquet)`, ten of them and then how many more).
 
-A pipeline whose `chartbook.toml` git does not track (one in a folder `.gitignore` names, which shows nothing uncommitted) has no snapshot: its commit holds none of its code, and the refusal says to take the folder out of `.gitignore` and commit it. What the built note holds a build to is each source file's hash, taken again wherever its size, its time of last change, its inode or its status time differ (as git's index has it, so a copy that keeps the time, `cp -p` or `rsync -a`, is hashed again), and each submodule's commit.
+A pipeline whose `chartbook.toml` git does not track (one in a folder `.gitignore` names, which shows nothing uncommitted) has no snapshot: its commit holds none of its code, and the refusal says to take the folder out of `.gitignore` and commit it. What the built note holds a build to is each source file's hash, taken again wherever its size, its time of last change, its inode or its status time differ (as git's index has it, so a copy that keeps the time, `cp -p` or `rsync -a`, is hashed again; on Windows, where nothing tells an edit in place from no change, each source file is hashed every time), and each submodule's commit.
 
 **Where it refuses, it says the way on.** Two cases have a line of their own:
 
