@@ -309,7 +309,9 @@ class DependencyNotDeclaredError(LookupError):
             f"{pipeline!r}, which is not declared in [dependencies] of "
             f"{manifest_path}.",
         ]
-        close = [other] if other else difflib.get_close_matches(pipeline, self.declared, n=1)
+        # A pipeline the catalog or the store has by this very name is meant: no other is suggested
+        meant = found_at is not None or pipeline in known
+        close = [other] if other else [] if meant else difflib.get_close_matches(pipeline, self.declared, n=1)
         if close:
             lines.append(f"Did you mean {close[0]!r}?")
         if other:

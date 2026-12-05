@@ -116,6 +116,18 @@ class TestADatasetSpreadOverTwoSnapshots:
         pandas = data.load("news:articles", format="pandas", project_dir=forecast)
         assert sorted(pandas["n"].tolist()) == [1, 2, 3] and "year" in pandas.columns
 
+    def test_pandas_gives_the_hive_key_as_a_category_as_it_does_for_a_folder_in_one_place(self, grown):
+        """Found in a hunt: the key came back as int64 here, and as a category from the pipeline's own folder."""
+        import pandas as pd
+
+        news, forecast, first, second = grown
+        pinned = data.load("news:articles", format="pandas", project_dir=forecast)
+        own = data.load("articles", format="pandas", project_dir=news)
+        assert isinstance(own["year"].dtype, pd.CategoricalDtype)
+        assert isinstance(pinned["year"].dtype, pd.CategoricalDtype)
+        assert sorted(pinned["year"].cat.categories) == [2023, 2024]
+        assert sorted(zip(pinned["year"].astype(int), pinned["n"])) == [(2023, 1), (2023, 2), (2024, 3)]
+
     def test_sql_reads_both_years_with_the_hive_key(self, grown):
         news, forecast, first, second = grown
         counted = data.sql(
