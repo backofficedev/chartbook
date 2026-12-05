@@ -90,6 +90,14 @@ TO_KNOW = (
 class _Main(_Group):
     renamed = {"browse": "docs open"}
 
+    def make_context(self, info_name, args, parent=None, **extra):
+        """A command's context; `NO_COLOR` set to anything (https://no-color.org) prints no colour at a terminal either, usage errors included."""
+        import os
+
+        if parent is None and "color" not in extra and os.environ.get("NO_COLOR"):
+            extra["color"] = False
+        return super().make_context(info_name, args, parent=parent, **extra)
+
     def invoke(self, ctx):
         """Run the command; a store that this version does not open (one in a bucket) is said in one line, by whichever command meets it."""
         from chartbook.store import StoreNotAvailableError
@@ -211,13 +219,20 @@ def _utf8_output(streams=None) -> None:
     the ANSI code page (cp1252), which has no ``├──``, ``→`` or ``…``: a
     command that prints one, such as `chartbook lineage`, raised
     UnicodeEncodeError the moment its output was piped, which is how an
-    agent always reads it. A console is left as it is.
+    agent always reads it. A console keeps its encoding, which is what it
+    shows: one that is not UTF-8 (a terminal whose locale is Latin-1, say)
+    shows `?` for a character it has no room for, where the command used
+    to stop with UnicodeEncodeError.
 
     :param streams: The streams to set, by default stdout and stderr.
     """
     for stream in (sys.stdout, sys.stderr) if streams is None else streams:
         try:
-            if stream is None or stream.isatty() or codecs.lookup(stream.encoding or "ascii").name == "utf-8":
+            if stream is None or codecs.lookup(stream.encoding or "ascii").name == "utf-8":
+                continue
+            if stream.isatty():
+                if stream.errors == "strict":  # stderr's own backslashreplace says more than `?`
+                    stream.reconfigure(errors="replace")
                 continue
             stream.reconfigure(encoding="utf-8", errors="replace")
         except (AttributeError, LookupError, OSError, ValueError):
@@ -559,6 +574,7 @@ def docs_open(output_dir, project_dir):
     if path_args:
         validate_cli_paths(path_args, shell_env, auto_confirm=True)
 
+    project_given = project_dir
     project_dir = resolve_project_dir(project_dir)
     index_path = (project_dir / Path(output_dir) / "index.html").resolve()
 
@@ -566,7 +582,15 @@ def docs_open(output_dir, project_dir):
         click.echo("Error: Documentation not found.", err=True)
         click.echo(f"  Expected: {index_path}", err=True)
         click.echo("", err=True)
-        click.echo("Run 'chartbook docs build' first.", err=True)
+        from chartbook.missing import _quoted
+
+        # The build puts the site where this looked, and only when told the same folders
+        command = ["chartbook", "docs", "build"]
+        if Path(output_dir) != Path("./docs"):
+            command.append(_quoted(output_dir))
+        if project_given:
+            command += ["--project-dir", _quoted(project_given)]
+        click.echo(f"Run `{' '.join(command)}` first.", err=True)
         raise SystemExit(1)
 
     import webbrowser

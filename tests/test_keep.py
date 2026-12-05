@@ -339,6 +339,15 @@ class TestRestore:
         assert snapshot.restore(costly, ["chart/none"]).left == [("chart/none", "not declared with a path in chartbook.toml")]
         with pytest.raises(ValueError, match="names another pipeline's asset"):
             snapshot.restore(costly, ["other:embeddings"])
+        # Its own ID is no other pipeline's: the name to give is said instead
+        own = snapshot.pipeline_in(costly)
+        with pytest.raises(ValueError, match=f"names this pipeline, {re.escape(own)}.*'embeddings'"):
+            snapshot.restore(costly, [f"{own}:embeddings"])
+        # and in another letter case, or by the last part of a scoped ID
+        for written in {own.upper(), own.rpartition("/")[2]}:
+            with pytest.raises(ValueError, match="names this pipeline"):
+                snapshot.restore(costly, [f"{written}:embeddings"])
+        assert snapshot._is_this_pipeline("costly", "org/costly") and not snapshot._is_this_pipeline("x/costly", "org/costly")
 
     def test_a_table_in_a_source_has_no_file_to_put_back(self, costly, work):
         table = {
