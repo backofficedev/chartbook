@@ -35,6 +35,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - A notebook's ``{glue:text}`name:.1%` ``, `{glue}` and the glue directives show the values its cells glued, formatted as myst-nb formats them. They showed as code. A name the notebook glued nothing for shows the name, muted.
   - A formula whose rows carry `\tag{1}`, `\tag{2}` (an `align` block) is drawn. It showed as red TeX, "Multiple \tag".
   - A `{ref}` to a label the page does not have shows the label, and a `{doc}` link with no text shows the page's title. Both showed nothing.
+- On the React site, a notebook that was not built (or could not be read) says so on its page. The page showed a grey box that never finished loading, and an error in the browser's console.
+- On the React site's notebook pages, the output Plotly saves before a notebook's first figure (`init_notebook_mode`, the first `fig.show()`) is no longer drawn as an empty white box above the figure.
+- On a phone, the React site's top bar cuts a long site name short, so the menu button stays on the screen. A long name pushed it off the right edge.
+- On a phone, the React site's pages no longer scroll sideways. The lineage box widened a chart's, data's, model's or file's page and a pipeline's page; a title, a pipeline's ID or an asset's path with no spaces (a notebook named `01_treasury_duration_supply_ipynb`), and a long link or file path in the text, ran off the screen. They now wrap.
+- On the React site, Esc closes the search after Tab has moved into its results, and closes the phone menu. Both stayed open.
 - `chartbook run --snapshot` stopped for a kept asset that is not on disk named `chartbook run --remake`, which builds and makes no snapshot. Its line is now the command as it was typed, with `--remake` (`chartbook run --snapshot --remake`; `--force`, `--frozen` and `--complete` too).
 - `chartbook snapshot` refused for a kept asset that is gone (`emb.csv (gone)`, or nothing built in a fresh clone) said only `chartbook run`, which then stopped for that same asset. It now says so, and to run `chartbook restore` first, or `chartbook run --remake`.
 
