@@ -136,6 +136,20 @@ class TestNoSnapshotButAWorkingFolder:
         assert str(work / "rates") in str(said.value)
         assert not (forecast / lock.LOCK_FILE).exists()  # nothing records the read, and no empty lockfile is made
 
+    def test_what_to_do_is_said_once(self, tmp_path, monkeypatch):
+        work = tmp_path.resolve()
+        _rates(work / "rates", 7.0)
+        forecast = _forecast(work / "forecast", {"acme/rates": {"path": "../rates"}})
+        _git(work, "init", "--quiet", "-b", "main")
+        _commit(work)
+        monkeypatch.chdir(forecast)
+        with pytest.raises(AssetNotPinnedError) as said:
+            _value("acme/rates:treasury")
+        said = str(said.value)
+        assert said.count("`chartbook snapshot`") == 1, said
+        assert said.count("has no snapshot") == 1, said
+        assert said.startswith("acme/rates:treasury has no snapshot at or before "), said
+
     def test_a_batch_run_refuses_it(self, tmp_path, monkeypatch):
         work = tmp_path.resolve()
         _rates(work / "rates", 7.0)

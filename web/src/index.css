@@ -348,6 +348,8 @@ body {
   font-optical-sizing: auto;
   letter-spacing: -0.015em;
   font-weight: 450;
+  /* a title with no spaces (a notebook's file stem) breaks rather than pushing a phone's page sideways */
+  overflow-wrap: anywhere;
 }
 
 /* ---- prose: write-ups, READMEs, notebook markdown ---------------------- */
@@ -384,6 +386,10 @@ body {
 .prose-cb strong {
   color: var(--ink);
   font-weight: 600;
+}
+/* a long link or path in the text (a URL, `_data/archive/a_long_name.jsonl.gz`) breaks rather than widening a phone's page */
+.prose-cb :is(p, li) :is(a, code) {
+  overflow-wrap: anywhere;
 }
 .prose-cb a {
   color: var(--accent-ink);

@@ -69,7 +69,7 @@ export function Eyebrow({ r }: { r: Rec }) {
     <>
       <PipelineChip r={r} />
       <span className="text-line-strong">/</span>
-      <span className="font-mono text-[12px] text-ink-3">{r.id.split(":")[1]}</span>
+      <span className="min-w-0 font-mono text-[12px] text-ink-3 [overflow-wrap:anywhere]">{r.id.split(":")[1]}</span>
     </>
   );
 }
@@ -143,7 +143,7 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
         )}
       </p>
 
-      <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-12 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0">
           {r.docs_text ? (
             <>
@@ -273,7 +273,7 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
       />
 
       {tab === "overview" && (
-        <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-12 lg:grid-cols-[minmax(0,1fr)_320px]">
           <div className="min-w-0 space-y-12">
             {r.coverage && (
               <section>
@@ -502,7 +502,7 @@ export function ModelPage({ pipe, name }: { pipe: string; name: string }) {
         </Card>
       )}
 
-      <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_340px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-12 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="min-w-0 space-y-12">
           {r.docs_text && (
             <section>
@@ -583,7 +583,7 @@ export function FilePage({ pipe, name }: { pipe: string; name: string }) {
         <Stat label="Size" value={fmtBytes(r.size_bytes) || "—"} />
         <Stat label="Kinds" value={(r.extensions ?? []).join(", ") || "—"} />
       </Card>
-      <div className="grid gap-12 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-12 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0 space-y-10">
           {r.docs_text && (
             <section>
