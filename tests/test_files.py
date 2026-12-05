@@ -621,7 +621,9 @@ class TestMkDocs:
         """The files page is plain Markdown, shared with the Sphinx writer; MkDocs lists it and resolves its links."""
         pytest.importorskip("mkdocs")
         pytest.importorskip("material")
-        _edit_toml(project, lambda config: config["project"].update(writer="mkdocs"))
+        from tests.fixtures import use_site
+
+        use_site(writer="mkdocs")
         monkeypatch.chdir(project)
         result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f", "--keep-build-dirs"])
         assert result.exit_code == 0, result.output

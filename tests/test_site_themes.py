@@ -1,4 +1,4 @@
-"""A pipeline's Sphinx site in each look of ``[project] theme``.
+"""A pipeline's Sphinx site in each look of ``[site] theme``, the user's setting.
 
 "classic" is the theme folder itself; every other theme is a folder of
 ``docs_src_pipeline/themes`` laid over it. These tests hold the setting's
@@ -21,17 +21,11 @@ from chartbook.build_docs import (
     get_docs_src_path,
     site_theme_dirs,
 )
-from chartbook.manifest import SITE_THEMES, load_manifest
+from chartbook.config import WRITER_THEMES, get_site_look
+from chartbook.manifest import load_manifest
+from tests.fixtures import site_look, use_site
 
-
-def _set_project(project: Path, line: str) -> None:
-    """Add a line under ``[project]`` in a project's manifest: a catalog's catalog.toml, a pipeline's chartbook.toml."""
-    path = project / "catalog.toml"
-    if not path.is_file():
-        path = project / "chartbook.toml"
-    text = path.read_text(encoding="utf-8")
-    assert "[project]\n" in text
-    path.write_text(text.replace("[project]\n", f"[project]\n{line}\n", 1), encoding="utf-8", newline="\n")
+SITE_THEMES = WRITER_THEMES["sphinx"]
 
 
 def _themes_dir() -> Path:
@@ -41,40 +35,39 @@ def _themes_dir() -> Path:
 # --- the setting -------------------------------------------------------------
 
 
-def test_the_default_is_classic(pipeline_project):
-    assert load_manifest(pipeline_project)["project"]["theme"] == "classic"
+def test_the_default_is_classic():
+    assert get_site_look()["theme"] == "classic"
 
 
 @pytest.mark.parametrize("theme", SITE_THEMES)
-def test_each_theme_loads(pipeline_project, theme):
-    _set_project(pipeline_project, f'theme = "{theme}"')
-    assert load_manifest(pipeline_project)["project"]["theme"] == theme
+def test_each_theme_is_read(theme):
+    use_site(theme=theme)
+    assert get_site_look()["theme"] == theme
 
 
-@pytest.mark.parametrize("value", ["Report", "fancy", "", "../report"])
-def test_a_theme_chartbook_does_not_have_is_refused(pipeline_project, value):
-    _set_project(pipeline_project, f'theme = "{value}"')
-    with pytest.raises(ValueError, match=r"\[project\] theme = .* the themes are: classic, report"):
-        load_manifest(pipeline_project)
+@pytest.mark.parametrize("value", ["Report", "fancy", "../report"])
+def test_a_theme_chartbook_does_not_have_is_refused(value):
+    use_site(theme=value)
+    with pytest.raises(ValueError, match=r"CHARTBOOK_SITE_THEME=.* is not a look ChartBook has. The sphinx site's themes are: classic, report"):
+        get_site_look()
+
+
+def test_a_react_look_is_not_the_sphinx_sites():
+    use_site(theme="navy")
+    with pytest.raises(ValueError, match=r"is a look of the react site, and the writer is 'sphinx'"):
+        get_site_look()
 
 
 @pytest.mark.parametrize("writer", ["mkdocs", "react"])
-def test_a_theme_is_of_the_sphinx_site_only(pipeline_project, writer):
-    _set_project(pipeline_project, f'theme = "report"\nwriter = "{writer}"')
-    with pytest.raises(ValueError, match=rf"is a look of the Sphinx site, and this pipeline's writer is '{writer}'"):
-        load_manifest(pipeline_project)
+def test_report_is_of_the_sphinx_site_only(writer):
+    use_site(writer=writer, theme="report")
+    with pytest.raises(ValueError, match=rf"is a look of the sphinx site, and the writer is '{writer}'"):
+        get_site_look()
 
 
-@pytest.mark.parametrize("writer", ["mkdocs", "react"])
-def test_classic_goes_with_any_writer(pipeline_project, writer):
-    _set_project(pipeline_project, f'theme = "classic"\nwriter = "{writer}"')
-    assert load_manifest(pipeline_project)["project"]["writer"] == writer
-
-
-def test_a_catalog_has_one_look(catalog_project):
-    _set_project(catalog_project, 'theme = "report"')
-    with pytest.raises(ValueError, match=r"a catalog has one look"):
-        load_manifest(catalog_project)
+def test_a_sphinx_catalog_has_one_look(catalog_project):
+    use_site(theme="report")
+    assert site_theme_dirs(load_manifest(catalog_project), "catalog") == [get_docs_src_path("catalog")]
 
 
 def test_every_theme_has_a_folder_and_every_folder_is_a_theme():
@@ -91,7 +84,7 @@ def test_classic_is_the_theme_folder_alone(pipeline_project):
 
 
 def test_another_theme_comes_first(pipeline_project):
-    _set_project(pipeline_project, 'theme = "report"')
+    use_site(theme="report")
     manifest = load_manifest(pipeline_project)
     base = get_docs_src_path("pipeline")
     assert site_theme_dirs(manifest) == [base / "themes" / "report", base]
@@ -100,7 +93,7 @@ def test_another_theme_comes_first(pipeline_project):
 
 
 def test_the_theme_files_are_laid_over_the_classic_ones(pipeline_project, tmp_path):
-    _set_project(pipeline_project, 'theme = "report"')
+    use_site(theme="report")
     manifest = load_manifest(pipeline_project)
     tree = tmp_path / "_docs_src"
     tree.mkdir()
@@ -130,12 +123,12 @@ def test_classic_copies_no_theme_folder(pipeline_project, tmp_path):
     assert not (tree / "_static" / "report.css").exists()
 
 
-def test_changing_the_theme_rebuilds_every_page(pipeline_project):
-    manifest = load_manifest(pipeline_project)
+@pytest.mark.parametrize("look", [{"theme": "report"}, {"writer": "react"}, {"accent_color": "#00aa55"}])
+def test_changing_the_look_rebuilds_every_page(pipeline_project, look):
     theme_dir = get_docs_src_path("pipeline")
-    classic = incremental.global_fingerprint(manifest, theme_dir, {})
-    manifest["project"]["theme"] = "report"
-    assert incremental.global_fingerprint(manifest, theme_dir, {}) != classic
+    classic = incremental.global_fingerprint(load_manifest(pipeline_project), theme_dir, {})
+    use_site(**look)
+    assert incremental.global_fingerprint(load_manifest(pipeline_project), theme_dir, {}) != classic
 
 
 # --- the sites ---------------------------------------------------------------
@@ -237,11 +230,11 @@ def sites(tmp_path_factory):
             encoding="utf-8",
             newline="\n",
         )
-        _set_project(project, f'theme = "{theme}"')
         cwd = Path.cwd()
         try:
             os.chdir(project)
-            generate_docs(output_dir=project / "docs", project_dir=Path("."), keep_build_dirs=False)
+            with site_look(writer="sphinx", theme=theme):
+                generate_docs(output_dir=project / "docs", project_dir=Path("."), keep_build_dirs=False)
         finally:
             os.chdir(cwd)
         built[theme] = project / "docs"

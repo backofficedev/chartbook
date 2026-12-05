@@ -10,6 +10,7 @@ from typing import Optional
 from jinja2 import Environment, FileSystemLoader, StrictUndefined
 
 from chartbook import hashing, index, sitefiles
+from chartbook.config import site_look_of
 from chartbook.diagnostics import generate_metadata_diagnostics
 from chartbook.errors import MissingSourceFilesError, ValidationError, handle_validation_error
 from chartbook.manifest import (
@@ -54,13 +55,15 @@ THEME_SOURCE_ONLY = ("themes", "conf_theme.py.j2")
 def site_theme_dirs(manifest: dict, pipeline_theme: str = "pipeline", writer: str = "sphinx") -> list[Path]:
     """The folders a site's theme files come from, the one that wins first.
 
-    The classic look is the theme folder alone. Another ``[project] theme``
-    is a folder of ``docs_src_pipeline/themes`` laid over it: its files
-    replace the classic ones of the same name, and its ``conf_theme.py.j2``,
-    when it has one, is rendered at the end of ``conf.py``.
+    The classic look is the theme folder alone. Another Sphinx look
+    (``[site] theme`` in the settings) is a folder of
+    ``docs_src_pipeline/themes`` laid over it: its files replace the classic
+    ones of the same name, and its ``conf_theme.py.j2``, when it has one, is
+    rendered at the end of ``conf.py``. A catalog's Sphinx site has one look.
     """
+
     base = get_docs_src_path(pipeline_theme, writer)
-    name = manifest.get("project", {}).get("theme", "classic")
+    name = site_look_of(manifest)["theme"]
     if pipeline_theme != "pipeline" or writer != "sphinx" or name == "classic":
         return [base]
     return [base / "themes" / name, base]
@@ -514,6 +517,8 @@ def generate_docs(
 
     # Load configuration
     manifest = load_manifest(project_dir)
+    # The look, read once: a manifest that sets its own stops the build here, before anything else
+    site_look_of(manifest)
     pipeline_theme = manifest["project"]["type"]
     if all_versions and pipeline_theme != "catalog":
         raise ValueError(
@@ -577,13 +582,13 @@ def generate_docs(
                 )
                 raise SystemExit(1)
 
-    writer = manifest["project"].get("writer", "sphinx")
+    writer = site_look_of(manifest)["writer"]
     if writer == "mkdocs" and incremental:
         import click
 
         click.echo(
             click.style("Error: ", fg="red", bold=True)
-            + "--incremental and --watch build with Sphinx or the React shell; a site with [project] writer = "
+            + "--incremental and --watch build with Sphinx or the React shell; a site with [site] writer = "
             f"\"{writer}\" is built whole. Run `chartbook docs build` without them.",
             err=True,
         )
@@ -736,7 +741,7 @@ def _add_versions(manifest: dict, built: dict, html_build_dir: Path, rendered: O
         store=manifest.get("stores"),
         echo=lambda line: click.echo(click.style("warning: ", fg="yellow") + line.removeprefix("warning: "), err=True),
         rendered_by_moment=rendered,
-        react=manifest["project"].get("writer") == "react",
+        react=site_look_of(manifest)["writer"] == "react",
     )
 
 
@@ -808,7 +813,7 @@ def _generate_docs_mkdocs(
 
         click.echo(
             click.style("Error: ", fg="red", bold=True)
-            + f"this site is built with MkDocs ([project] writer = \"mkdocs\"), which is not installed: "
+            + f"this site is built with MkDocs ([site] writer = \"mkdocs\"), which is not installed: "
             f"pip install {mkdocs_writer.EXTRA}",
             err=True,
         )
@@ -938,7 +943,7 @@ def _generate_docs_react(
     html_dir = _docs_dir / "_build" / "html"
     from chartbook.versions import fingerprint
 
-    built_by = {"writer": "react", "chartbook": fingerprint(), "theme": pipeline_theme, "shell": _shell_mark(react.shell_path())}
+    built_by = {"writer": "react", "chartbook": fingerprint(), "theme": pipeline_theme, "look": site_look_of(manifest), "shell": _shell_mark(react.shell_path())}
     fresh = True
     if incremental:
         kept_tree.check_build_tree(_docs_dir)
@@ -1105,7 +1110,7 @@ def _warn_about_sphinx_syntax_in_site_pages(built: dict, pages_dir: Path) -> Non
                 click.echo(
                     click.style("warning: ", fg="yellow")
                     + f"{page} uses Sphinx syntax (a ```{{...}} block), which MkDocs shows as code; "
-                    f"this site is built with MkDocs ([project] writer = \"mkdocs\").",
+                    f"this site is built with MkDocs ([site] writer = \"mkdocs\").",
                     err=True,
                 )
 
@@ -1209,7 +1214,7 @@ def _write_assistant_file(manifest: dict, built: dict, output_dir: Path) -> None
     """
     from chartbook.writers import writer_class
 
-    writer = writer_class(manifest["project"].get("writer", "sphinx"))(built, theme=manifest["project"]["type"])
+    writer = writer_class(site_look_of(manifest)["writer"])(built, theme=manifest["project"]["type"])
     target = output_dir / writer.ASSISTANT_FILE
     text = writer.assistant_file()
     try:
@@ -1474,7 +1479,7 @@ def _retrieve_correct_docs_src_dir(
     :type pipeline_theme: str
     """
     # The classic theme folder first, then the chosen theme's files over it
-    base, *over = reversed(site_theme_dirs(manifest, pipeline_theme, manifest["project"].get("writer", "sphinx")))
+    base, *over = reversed(site_theme_dirs(manifest, pipeline_theme, site_look_of(manifest)["writer"]))
     for item in base.glob("*"):
         dest = temp_docs_src_dir / item.name
         if item.name in THEME_SOURCE_ONLY:

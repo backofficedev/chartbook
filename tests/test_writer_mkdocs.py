@@ -27,10 +27,10 @@ MYST = re.compile(r"^```\{[a-z-]+\}|\{(?:ref|doc|sub-ref)\}`|^:::+\{|\{toctree\}
 
 
 def _set_writer(project: Path, name: str) -> None:
-    path = project / ("catalog.toml" if (project / "catalog.toml").is_file() else "chartbook.toml")
-    manifest = tomli.loads(path.read_text(encoding="utf-8"))
-    manifest["project"]["writer"] = name
-    path.write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
+    """Build the sites of this test with *name*: ``[site] writer`` is the user's setting, never *project*'s."""
+    from tests.fixtures import use_site
+
+    use_site(writer=name)
 
 
 def _built(project: Path, monkeypatch) -> dict:
@@ -139,16 +139,16 @@ def _links(nav):
                 yield from _links(value)
 
 
-class TestTheManifest:
-    def test_the_writer_is_named_in_the_manifest(self, pipeline_project):
-        from chartbook.manifest import load_manifest
+class TestTheSetting:
+    def test_the_writer_is_named_in_the_settings(self, pipeline_project):
+        from chartbook.config import get_site_look
 
-        assert load_manifest(pipeline_project)["project"]["writer"] == "sphinx"
+        assert get_site_look()["writer"] == "sphinx"
         _set_writer(pipeline_project, "mkdocs")
-        assert load_manifest(pipeline_project)["project"]["writer"] == "mkdocs"
+        assert get_site_look()["writer"] == "mkdocs"
         _set_writer(pipeline_project, "hugo")
-        with pytest.raises(ValueError, match="writer = 'hugo' names a site tool ChartBook does not write for; the writers are: sphinx, mkdocs, react"):
-            load_manifest(pipeline_project)
+        with pytest.raises(ValueError, match="CHARTBOOK_SITE_WRITER=hugo names a site tool ChartBook does not write for; the writers are: sphinx, mkdocs, react"):
+            get_site_look()
         assert writer_class("mkdocs") is MkDocsWriter and writer_class("sphinx") is SphinxWriter
 
 
@@ -229,7 +229,7 @@ class TestTheBuild:
         monkeypatch.chdir(project)
         result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f", "--incremental"])
         assert result.exit_code == 1
-        assert "build with Sphinx or the React shell; a site with [project] writer = \"mkdocs\" is built whole" in result.output
+        assert "build with Sphinx or the React shell; a site with [site] writer = \"mkdocs\" is built whole" in result.output
 
     def test_without_mkdocs_the_message_names_the_extra(self, pipeline_project, monkeypatch):
         from chartbook.writers import mkdocs as mkdocs_writer

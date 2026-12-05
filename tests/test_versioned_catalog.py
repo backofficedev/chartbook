@@ -17,6 +17,7 @@ from chartbook import lock, snapshot, versions
 from chartbook.cli import main
 from chartbook.config import get_cache_path
 from chartbook.store import default_store
+from tests.fixtures import use_site
 from tests.fixtures import create_catalog_project
 from tests.test_model_versions import _git
 from tests.fixtures import needs_symlinks, remove_tree
@@ -132,8 +133,19 @@ class TestTheSite:
             from tests.test_writer_mkdocs import _set_writer
             from tests.test_writer_react import stand_in_shell
 
+            from chartbook import config
+
             stand_in_shell(tmp_path, monkeypatch)
             _set_writer(root, "react")
+            # A snapshot's site is built in a subprocess, which the stand-in shell does not reach (a checkout
+            # whose web/ was never built, as CI's, has no shell): there it is built with Sphinx. What this
+            # test reads, the copying and the line atop each page, is the catalog's.
+            real = config.site_look_environment
+            monkeypatch.setattr(
+                config,
+                "site_look_environment",
+                lambda look=None: {**real(look), "CHARTBOOK_SITE_WRITER": "sphinx", "CHARTBOOK_SITE_THEME": "classic"},
+            )
         _build(root, monkeypatch, "--incremental")
         name = versions.version_name(second.commit, second.made_at)
         page = root / "_docs" / "_build" / "html" / versions.site_path("pipeline_a", name) / "index.html"
@@ -199,7 +211,7 @@ class TestWithMkDocs:
         pytest.importorskip("material")
         root, first, second = catalog
         manifest = tomli.loads((root / ("catalog.toml" if (root / "catalog.toml").is_file() else "chartbook.toml")).read_text(encoding="utf-8"))
-        manifest["project"]["writer"] = "mkdocs"
+        use_site(writer="mkdocs")  # the user's setting, not the catalog's
         (root / ("catalog.toml" if (root / "catalog.toml").is_file() else "chartbook.toml")).write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
         result = _build(root, monkeypatch)
         assert "contains a link" not in result.output, result.output
@@ -297,7 +309,7 @@ class TestWhatTheReviewFound:
         monkeypatch.setattr(versions, "fingerprint", lambda: "0.0.0-changed")
         again = versions.render(second)
         assert again.built and again.now and len(calls) == 1
-        assert (again.folder.parent / ".chartbook-version-site").read_text(encoding="utf-8").startswith("0.0.0-changed\n")
+        assert (again.folder.parent / ".chartbook-version-site").read_text(encoding="utf-8").startswith("0.0.0-changed ")
         assert versions.render(second).now is False  # and kept, once built by this one
 
     def test_a_kept_site_is_one_short_folder_in_the_cache(self, catalog):
@@ -503,7 +515,7 @@ class TestLinksFollowPins:
         pytest.importorskip("material")
         root, first, second = trained
         manifest = tomli.loads((root / ("catalog.toml" if (root / "catalog.toml").is_file() else "chartbook.toml")).read_text(encoding="utf-8"))
-        manifest["project"]["writer"] = "mkdocs"
+        use_site(writer="mkdocs")  # the user's setting, not the catalog's
         (root / ("catalog.toml" if (root / "catalog.toml").is_file() else "chartbook.toml")).write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
         result = _build(root, monkeypatch)
         assert "contains a link" not in result.output, result.output
@@ -614,7 +626,7 @@ class TestWhatTheLinksReviewFound:
         pytest.importorskip("material")
         root, first, second = trained
         manifest = tomli.loads((root / ("catalog.toml" if (root / "catalog.toml").is_file() else "chartbook.toml")).read_text(encoding="utf-8"))
-        manifest["project"]["writer"] = "mkdocs"
+        use_site(writer="mkdocs")  # the user's setting, not the catalog's
         (root / ("catalog.toml" if (root / "catalog.toml").is_file() else "chartbook.toml")).write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
         _build(root, monkeypatch)
         page = root / "docs" / "cb" / "models" / "pipeline_b" / "m.html"
@@ -786,7 +798,7 @@ class TestAPipelineFromTheStoreAlone:
         self._elsewhere(tmp_path)
         manifest = tomli.loads((root / ("catalog.toml" if (root / "catalog.toml").is_file() else "chartbook.toml")).read_text(encoding="utf-8"))
         manifest.setdefault("pipelines", {})["pipeline_c"] = {}
-        manifest["project"]["writer"] = "mkdocs"
+        use_site(writer="mkdocs")  # the user's setting, not the catalog's
         (root / ("catalog.toml" if (root / "catalog.toml").is_file() else "chartbook.toml")).write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
         result = _build(root, monkeypatch)
         assert "contains a link" not in result.output, result.output
@@ -923,10 +935,12 @@ def test_a_version_that_did_not_build_an_asset_has_a_site_that_says_so(tmp_path)
     assert "update the paths" not in pages
 
 
-def _show_from_the_store(root: Path, pipeline_id: str = "pipeline_c", **settings) -> None:
+def _show_from_the_store(root: Path, pipeline_id: str = "pipeline_c", writer: str = None, **settings) -> None:
     manifest = tomli.loads((root / ("catalog.toml" if (root / "catalog.toml").is_file() else "chartbook.toml")).read_text(encoding="utf-8"))
     manifest.setdefault("pipelines", {})[pipeline_id] = {}
     manifest["project"].update(settings)
+    if writer:
+        use_site(writer=writer)  # the user's setting, not the catalog's
     (root / ("catalog.toml" if (root / "catalog.toml").is_file() else "chartbook.toml")).write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
 
 

@@ -55,15 +55,12 @@ Every field is optional. Types and defaults:
 | `copyright` | string | current year |
 | `logo` | path | bundled default |
 | `favicon` | path | bundled default |
-| `accent_color` | a CSS hex colour, `#rgb` or `#rrggbb` (`"#1f6feb"`): the React site's accent, for links, tags and highlights. The site mixes from it the shades it needs, darker for text in light mode and lighter in dark mode. Anything else is refused when the manifest loads. The React site also shows `logo` in its sidebar and `favicon` in the browser's tab, when each is a picture (png, jpg, gif, svg, webp, ico); an SVG is shown as a picture, never as part of the page. In a catalog, only the catalog's own manifest sets these three, never a pipeline's | `""` (the site's own) |
 | `os_compatibility` | array of strings | `[]` |
 | `build` | string (multi-line allowed). The same as `build` in {ref}`[scripts] <scripts>` | `""` |
 | `requires_chartbook` | a version specifier, as a pip requirement has it after the name: `">=0.5.0"`, `">=0.5,<0.7"`. Every command that acts on the manifest (renders, builds, runs, pins, snapshots, restores, checks, reads data) stops first when the ChartBook running does not meet it, and says how to install one that does; in a catalog, a member's stops the catalog, and the message names `chartbook catalog disable` to leave it out meanwhile. `chartbook trust`, `store gc` and `init` do not read it. A bare version (`"0.3.0"`) or the whole requirement (`"chartbook>=0.3"`) is refused with the specifier to write. `chartbook init` writes it. `chartbook pin`, `pin --update` and `add` raise it when they leave a `chartbook.lock` that an earlier ChartBook cannot read (version 2, which began with 0.6.0): `">=0.5.0"` becomes `">=0.6.0"`, and `">=0.5,<0.7"` becomes `">=0.6.0,<0.7"`, in place, with the rest of the file as it was; the command says so. `chartbook run` and a read write no manifest, and say that `chartbook pin` raises it; `chartbook run --check` fails on such a lockfile under a line that admits an earlier one. A manifest without the key is left without it, and so is one whose lockfile git ignores while it does not ignore the manifest. A ChartBook older than 0.2.0 does not know it and warns of an unknown key | `""` (any) |
 | `site_dir` | path | `"./docs_src/site/"` when that directory exists |
 | `scratch` | path inside the pipeline: where `data.scratch()` puts throwaway files, which are not assets and ignore themselves in git. Not at or inside a declared dataset, files asset or model, nor where a glob's folders reach (`./_data/**/*.parquet` reaches `_data/_scratch`), whose files it would join and go to the store with; and not holding one, which deleting the scratch folder would delete. Such a value is refused, and so is `data.scratch()` when the default would be there (name one outside, e.g. `"./_scratch"`) | `"./_data/_scratch"` |
 | `enable_data_download` | bool | `false` |
-| `writer` | `"sphinx"`, `"mkdocs"` or `"react"`: the site tool the pages are written for. MkDocs needs `pip install chartbook[mkdocs]`; the build says so when it is missing. `"react"` lays the site out for the React shell that comes with ChartBook: no site tool runs, and the pages are drawn in the browser | `"sphinx"` |
-| `theme` | `"classic"` or `"report"`: how a pipeline's Sphinx site looks. `"report"` reads like a research note: serif text on warm paper, a title page with a numbered list of contents, each chart a figure with its source under it, and tables with rules above and below. It shows everything the classic look does. Only a pipeline's own Sphinx site has a theme: a catalog, or a pipeline with `writer = "mkdocs"` or `"react"`, refuses any other than `"classic"` when the manifest loads | `"classic"` |
 
 Each field has the one type the table gives, and a value of another type does not load: the error names the file, the table and the key, says what the value is, and shows the form to write. Nothing is guessed. A list is written in brackets even with one item: `contributors = "Alice Smith"` is refused, not read as a list of one (it would otherwise be read letter by letter); write `contributors = ["Alice Smith"]`. The same holds in every table below: `path`, every `*_path` and `docs` are strings, and `tags`, `sources`, `providers` and `provider_links` are lists of strings.
 
@@ -775,6 +772,44 @@ df = data.load(pipeline="yield_curve", dataframe="repo_public")
 ```
 
 An explicit `catalog_path` argument always takes priority over the global setting. See the {doc}`cli` reference for details.
+
+### How every site looks: `[site]`
+
+How a site looks is the same for every pipeline and catalog you build, and for every one an
+organization builds, so it is set once, here, and never in a `chartbook.toml` or `catalog.toml`.
+ChartBook is there to index your projects and their assets, not to make each one a website of its
+own: one look, chosen once, keeps all of them alike.
+
+```toml
+[site]
+writer = "react"          # "sphinx" (the default), "react", or "mkdocs"
+theme = "navy"            # the writer's own: see below
+accent_color = "#1f6feb"  # the React site's accent; "" (the default) for the look's own
+```
+
+| Key | What it says | Default |
+|-----|--------------|---------|
+| `writer` | The site tool the pages are written for. `"react"` lays the site out for the React shell that comes with ChartBook: no site tool runs, and the pages are drawn in the browser. MkDocs needs `pip install chartbook[mkdocs]`; the build says so when it is missing | `"sphinx"` |
+| `theme` | The writer's look. Sphinx: `"classic"`, or `"report"`, which reads like a research note (serif text, a title page with a numbered list of contents, each chart a figure with its source under it, tables with rules above and below; it shows everything the classic look does). React: `"mono"` (white and neutral greys, black as the accent, flat), `"navy"` (white with a deep navy sidebar), `"slate"` (a faint cool grey under white cards, a blue accent, sans-serif titles), or `"warm"` (an off-white page and warm greys). MkDocs has one, `"material"`. A theme of another writer stops the build, naming the writer's themes. A catalog built with Sphinx or MkDocs has one look whatever the theme; a React catalog takes any React look | the writer's first: `"classic"`, `"mono"`, `"material"` |
+| `accent_color` | A CSS hex colour, `#rgb` or `#rrggbb`: the React site's accent, for links, tags and highlights, over any look. The site mixes from it the shades it needs, darker for text in light mode and lighter in dark mode | `""` |
+
+Each key is read in layers, each only where the one above it is silent, as the store is:
+`CHARTBOOK_SITE_WRITER`, `CHARTBOOK_SITE_THEME` and `CHARTBOOK_SITE_ACCENT_COLOR` (for one shell or
+one CI job, such as one that publishes a site; one that is set decides, and set to nothing it says
+the default); the user's `~/.chartbook/settings.toml`; the
+organization's settings file; then the defaults. A value that is not one stops the build and names
+the layer it came from. A theme said in a lower layer than the writer, and of another writer, gives
+way to that writer's first: with the organization's `writer = "react"` and `theme = "navy"`,
+`CHARTBOOK_SITE_WRITER=sphinx` builds one site in the classic look. A change of look rebuilds every page, and a catalog's sites of its
+snapshots, on the next build.
+
+A `chartbook.toml` or `catalog.toml` whose `[project]` still sets `writer`, `theme` or
+`accent_color` stops every build of its site (`chartbook docs build`, a catalog's build), with the
+`[site]` lines to put here instead. A read of its data does not stop: it looks at no site.
+A snapshot's site, which a catalog builds from the store, passes those lines over: it is history,
+and takes the look of whoever builds the catalog. `logo` and `favicon` stay in `[project]`: the
+React site shows them when each is a picture (png, jpg, gif, svg, webp, ico; an SVG as a picture,
+never as part of the page), and in a catalog only the catalog's own manifest sets them.
 
 **Recently worked on.** A catalog built with `writer = "react"` opens with the pipelines that had commits in the last few days, and the last ten worked on, each a link to its page. The browser counts the days when the page opens, and offers 7, 30 and 90. A catalog is built from the store, which knows only when each snapshot was made; where it can, the build also reads each pipeline's git history, in this order:
 

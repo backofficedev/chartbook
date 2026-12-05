@@ -28,7 +28,7 @@ def note_names_taken() -> tuple:
 
 
 def writer_class(name: str):
-    """The writer class for a site tool named in ``[project] writer``.
+    """The writer class for a site tool named in ``[site] writer`` (:func:`chartbook.config.get_site_look`).
 
     :raises ValueError: If no writer has that name.
     """

@@ -450,7 +450,9 @@ class TestAudit21ANoteIsNotNamedAsOneOfTheSitesOwnPages:
             pytest.skip("MkDocs is not installed")
         project = create_pipeline_project(tmp_path / "pipeline", include_notes=True)
         manifest = tomli.loads((project / "chartbook.toml").read_text(encoding="utf-8"))
-        manifest["project"]["writer"] = writer
+        from tests.fixtures import use_site
+
+        use_site(writer=writer)
         # Notes of the names a catalog's pages have, which a pipeline's site does not: each is in the site
         for name in ("models", "dataframes", "versions"):
             (project / "docs_src" / f"{name}.md").write_text(f"# A note\n\nNOTE-ABOUT-{name.upper()}\n", encoding="utf-8", newline="\n")
@@ -821,7 +823,9 @@ class TestAudit21SmallThingsOnAPage:
         }
         (project / "_output" / "nb.ipynb").write_text(json.dumps(notebook), encoding="utf-8", newline="\n")
         manifest = tomli.loads((project / "chartbook.toml").read_text(encoding="utf-8"))
-        manifest["project"]["writer"] = "mkdocs"
+        from tests.fixtures import use_site
+
+        use_site(writer="mkdocs")
         manifest["notebooks"] = {"nb": {"name": "NB", "description": "A notebook", "path": "_output/nb.ipynb"}}
         (project / "chartbook.toml").write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
         elsewhere = tmp_path / "elsewhere"

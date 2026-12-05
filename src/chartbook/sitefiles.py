@@ -778,7 +778,9 @@ def write_site(
         cache.save()
     enable_data_download = bool(manifest["project"].get("enable_data_download", False))
 
-    writer = writer_class(manifest["project"].get("writer", "sphinx"))(
+    from chartbook.config import site_look_of
+
+    writer = writer_class(site_look_of(manifest)["writer"])(
         built_index,
         theme=pipeline_theme,
         docs_src_dir=docs_src_dir,

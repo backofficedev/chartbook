@@ -12,7 +12,11 @@ import { PipelinePage } from "./pages/PipelinePage";
 
 document.title = siteName;
 
-// The manifest's favicon and accent colour (the writer checked both); index.css derives the accent's shades
+// The look the settings chose ([site] theme): a block of colours in index.css. One this shell does not know is mono
+const LOOKS = ["mono", "navy", "slate", "warm"];
+document.documentElement.dataset.look = LOOKS.includes(site.look ?? "") ? site.look! : "mono";
+
+// The manifest's favicon, and the settings' accent colour (the writer checked both); index.css derives the accent's shades
 if (site.brand?.favicon) {
   const icon = document.createElement("link");
   icon.rel = "icon";

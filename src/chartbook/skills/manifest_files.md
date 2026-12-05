@@ -58,15 +58,34 @@ All keys are optional:
 | `copyright` | string | current year |
 | `logo` | string (path) | bundled default asset |
 | `favicon` | string (path) | bundled default asset |
-| `accent_color` | string: a CSS hex colour, `#rgb` or `#rrggbb` (`"#1f6feb"`); the React site's accent. That site also shows `logo` and `favicon` when each is a picture; in a catalog only the catalog's own manifest sets them | `""` (the site's own) |
 | `os_compatibility` | array of strings | `[]` |
 | `build` | string (multi-line allowed); the same as `[scripts] build` | `""` |
 | `requires_chartbook` | a version specifier, as a pip requirement has it after the name (`">=0.5.0"`); every command that acts on the manifest stops first, saying how to install a ChartBook that meets it; a bare version, or the name with it, is refused with the specifier to write. `chartbook pin` and `pin --update` raise it in place (`">=0.5.0"` to `">=0.6.0"`) when they leave a `chartbook.lock` an earlier ChartBook cannot read, and say so: commit both files (`chartbook run` writes no manifest, and says that `chartbook pin` does) | `""` (any) |
 | `site_dir` | string (path) | `"./docs_src/site/"` when that directory exists, else disabled |
 | `enable_data_download` | bool | `false` |
-| `writer` | `"sphinx"`, `"mkdocs"` or `"react"`: the site tool (MkDocs needs `pip install chartbook[mkdocs]`; `"react"` needs nothing more) | `"sphinx"` |
-| `theme` | `"classic"` or `"report"` (a research note's look): a pipeline's Sphinx site only; a catalog, MkDocs or React refuses another | `"classic"` |
 | `scratch` | string (path inside the pipeline): where `data.scratch()` puts throwaway files; refused inside, holding, or where a glob reaches, a declared asset | `"./_data/_scratch"` |
+
+`writer`, `theme` and `accent_color` are not keys of a project: a manifest that has one stops a build of its site
+with the line to put in the settings instead (a read of its data goes on; a snapshot built from the store
+passes them over).
+
+### The site's look: `[site]` in the settings
+
+How a site looks is the same for every pipeline and catalog one person or one organization builds, so it is
+set once, in `~/.chartbook/settings.toml` or the organization's settings file, never in a `chartbook.toml` or
+`catalog.toml`. `CHARTBOOK_SITE_WRITER`, `CHARTBOOK_SITE_THEME` and `CHARTBOOK_SITE_ACCENT_COLOR` override it
+for one shell or one CI job.
+
+```toml
+[site]
+writer = "react"        # "sphinx" (default), "react" or "mkdocs" (pip install chartbook[mkdocs])
+theme = "navy"          # sphinx: "classic" (default), "report"; react: "mono" (default), "navy", "slate", "warm"
+accent_color = "#1f6feb" # the React site's accent, a CSS hex colour; "" for the look's own
+```
+
+A theme of another writer stops the build and names the writer's themes. A Sphinx or MkDocs catalog has one
+look; a React catalog takes any React look. `logo` and `favicon` stay in `[project]`: the React site shows
+them when each is a picture, and in a catalog only the catalog's own manifest sets them.
 
 ### Scripts
 

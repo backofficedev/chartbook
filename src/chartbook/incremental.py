@@ -41,6 +41,7 @@ from typing import Callable, Iterable, Optional
 from importlib import metadata
 
 from chartbook.__about__ import __version__
+from chartbook.config import site_look_of
 from chartbook.manifest import _working_pipeline_ids, get_pipeline_manifest
 from chartbook.utils import is_glob_pattern
 from chartbook.writers import ASSISTANT_FILE
@@ -248,8 +249,9 @@ def global_fingerprint(manifest: dict, theme_dir: Path, options: dict) -> str:
                 "chartbook": __version__,
                 "rendering": _rendering_versions(),
                 "type": manifest["project"]["type"],
-                # The look: another theme's files are laid over the classic ones
-                "theme": manifest["project"].get("theme", "classic"),
+                # The look, from the settings: the writer, another theme's files laid over
+                # the classic ones, the accent colour
+                "look": site_look_of(manifest),
                 "enable_data_download": bool(
                     manifest["project"].get("enable_data_download", False)
                 ),

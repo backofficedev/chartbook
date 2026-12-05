@@ -1166,13 +1166,15 @@ def _run_docs_build(manifest_dir, incremental, watch, watch_interval, **build_kw
 
     # Said once, before the loop, which would otherwise take the refusal for a failed build and keep watching
     try:
-        writer = load_manifest(base_dir=manifest_dir)["project"].get("writer", "sphinx")
+        from chartbook.config import site_look_of
+
+        writer = site_look_of(load_manifest(base_dir=manifest_dir))["writer"]
     except (ValueError, OSError, TypeError, KeyError, StoreError) as e:
         report(e)
         raise SystemExit(1)
     if writer == "mkdocs":
         report(
-            f"--watch rebuilds with Sphinx or the React shell; this site is built with MkDocs ([project] writer = \"{writer}\"), "
+            f"--watch rebuilds with Sphinx or the React shell; this site is built with MkDocs ([site] writer = \"{writer}\"), "
             "whole, each time. Run `chartbook docs build` without --watch."
         )
         raise SystemExit(1)
@@ -2604,7 +2606,9 @@ def catalog_generate(ctx, force_write, strict, clean, watch, watch_interval, run
     from chartbook.store import StoreError
 
     try:
-        writer = load_manifest(project_dir)["project"].get("writer", "sphinx")
+        from chartbook.config import site_look_of
+
+        writer = site_look_of(load_manifest(project_dir))["writer"]
     except (ValueError, OSError, TypeError, KeyError, StoreError) as e:
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
         raise SystemExit(1)
@@ -2612,7 +2616,7 @@ def catalog_generate(ctx, force_write, strict, clean, watch, watch_interval, run
     if not incremental and watch:
         click.echo(
             click.style("Error: ", fg="red", bold=True)
-            + f"--watch rebuilds with Sphinx or the React shell; this catalog is built with MkDocs ([project] writer = \"{writer}\"), "
+            + f"--watch rebuilds with Sphinx or the React shell; this catalog is built with MkDocs ([site] writer = \"{writer}\"), "
             "whole, each time. Run it without --watch.",
             err=True,
         )
