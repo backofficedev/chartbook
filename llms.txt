@@ -1,6 +1,6 @@
 # ChartBook
 
-> Composable data pipelines for humans and agents. Give your coding agents a living catalog of every dataset, chart, and model. Snapshot pipelines like packages, compose them safely, and verify every number they touch.
+> Package management for data science projects. Each project declares what it makes (datasets, charts, models) and what it depends on; ChartBook locks the versions, traces the lineage and catalogs it all, so people and coding agents can find, reuse and audit every result.
 
 A **pipeline** is a folder in git with a `chartbook.toml` manifest declaring what it builds (dataframes, charts, models, files, notebooks, notes) and how to build it (`[scripts] build`). A **snapshot** freezes everything one pipeline built at a commit by content hash in a **store**; downstream pipelines **pin** it in `chartbook.lock` and load it by name. A **catalog** is one searchable website and CLI over every snapshot in your stores. Every page is also published as Markdown: `guide/agents.html` is `guide/agents.md`.
 

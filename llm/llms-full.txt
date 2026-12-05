@@ -1,6 +1,6 @@
 # ChartBook
 
-> Data pipelines with provenance. ChartBook connects a team's data pipelines, in any language, so each one builds on another's exact, versioned output: every chart traces back to its sources, every input is verified by hash, and everything lands in one catalog that people browse and agents build on.
+> Package management for data science projects. ChartBook connects a team's data pipelines, in any language, so each one builds on another's exact, versioned output: a lockfile pins what a pipeline reads from the others, each pin is verified by hash, lineage follows the pins upstream, and everything lands in one catalog that people browse and agents build on.
 
 ChartBook organizes analytics work into **pipelines** (self-contained projects) or **catalogs** (multi-pipeline collections). All configuration uses TOML format (`chartbook.toml`).
 

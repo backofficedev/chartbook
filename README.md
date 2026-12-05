@@ -1,13 +1,15 @@
 # ChartBook
 
-**Composable data pipelines for humans and agents.**
-
-Give your coding agents a living catalog of every dataset, chart, and model. Snapshot pipelines like packages, compose them safely, and verify every number they touch.
+**Package management for data science projects.**
 
 [![PyPI - Version](https://img.shields.io/pypi/v/chartbook?logo=pypi)](https://pypi.org/project/chartbook)
 [![PyPI - Python Version](https://img.shields.io/pypi/pyversions/chartbook?logo=python)](https://pypi.org/project/chartbook)
 [![GitHub Stars](https://img.shields.io/github/stars/backofficedev/chartbook?style=flat&logo=github)](https://github.com/backofficedev/chartbook)
 [![Documentation](https://img.shields.io/badge/docs-backofficedev.github.io%2Fchartbook-blue)](https://backofficedev.github.io/chartbook/)
+
+Coding agents make analysis cheap to produce and hard to trust. A chart appears, but which data made it, which version of that data, and could anyone make it again? Across dozens of projects those questions pile up, and every agent session starts without knowing what the last one built.
+
+ChartBook treats each project like a package. A project declares what it makes (datasets, charts, models) and what it depends on. `chartbook snapshot` freezes a committed build, and `chartbook.lock` pins each dataset it reads from another project to an exact snapshot. Your code and your build tool stay as they are: Python, R, Stata, SQL, a Makefile.
 
 ```bash
 pip install chartbook
@@ -15,12 +17,14 @@ pip install chartbook
 
 One install includes everything: the CLI, data loading, plotting, and the catalog site builder.
 
-## Why ChartBook
+## What it lets you do
 
-- **A skills catalog for your agents.** Run `chartbook install agents` once and your coding agents (Claude Code, Cursor, Codex) can search every dataset, read column schemas and docs, and load data cleanly—no hallucinated paths or reinvented ETL.
-- **Snapshot pipelines like packages.** Split large analyses into small, independent repos. `chartbook snapshot` freezes a committed build; downstream projects pin it in `chartbook.lock` and update only when you run `chartbook pin --update`.
-- **Verify everything agents build.** Every dataset, chart, and model records its exact commit, upstream pins, and content hashes. Inspect results in the browsable catalog or audit the entire chain with `chartbook lineage`.
-- **Works with any stack.** Keep your existing Python scripts, R, Stata, SQL, DuckDB, or Makefiles. ChartBook runs whatever build command you declare.
+- **Depend:** read another project's dataset by name with `data.load("yield_curve:repo_public")`, pinned by content hash. Nothing moves until you run `chartbook pin --update`.
+- **Reproduce:** every snapshot records its commit and the exact upstream versions it was pinned to, so a rebuild starts from the same code and the same upstream data.
+- **Trace:** `chartbook lineage` follows a pipeline's pins back through every upstream snapshot, commit and hash, and the catalog shows which dataset each chart and model came from. Your projects become one knowledge graph of what was made from what.
+- **Find:** one catalog covers every project, asset and version in your stores, with schemas and docs.
+- **Expose:** `chartbook install agents` teaches your coding agents to use the catalog: a skill for Claude Code, and an `AGENTS.md` section for Cursor, Codex and others. They search it, read the docs and load data by name instead of guessing paths.
+- **Unify:** every project uses the same small manifest and looks the same in the catalog. There is nothing you have to design per project.
 
 ## Four commands cover 95% of your day
 
@@ -136,7 +140,7 @@ uv run doit      # run notebooks, docs, examples, package build, and test matrix
 
 ### Building from source needs Node for one part
 
-A site built with `[project] writer = "react"` is drawn by a React app that comes compiled in the wheel on PyPI, so installing from PyPI needs nothing more. Building ChartBook from source (`pip install git+https://github.com/backofficedev/chartbook`, `pip install .`, `uv build`) compiles that app with [Node](https://nodejs.org/) 24 or later. Without Node the build still succeeds, with a warning, and leaves the React app out: everything else works, and a site with `writer = "react"` says what is missing. In a development checkout (`uv sync`), build it once yourself: `cd web && npm ci && npm run build` ([web/README.md](web/README.md)).
+A site built with `writer = "react"` (under `[site]` in your settings) is drawn by a React app that comes compiled in the wheel on PyPI, so installing from PyPI needs nothing more. Building ChartBook from source (`pip install git+https://github.com/backofficedev/chartbook`, `pip install .`, `uv build`) compiles that app with [Node](https://nodejs.org/) 24 or later. Without Node the build still succeeds, with a warning, and leaves the React app out: everything else works, and a site with `writer = "react"` says what is missing. In a development checkout (`uv sync`), build it once yourself: `cd web && npm ci && npm run build` ([web/README.md](web/README.md)).
 
 ## License
 

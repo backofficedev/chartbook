@@ -1,9 +1,10 @@
 # ChartBook
 
 <div class="cb-hero">
-<p class="cb-hero-title">Composable data pipelines for humans and agents.</p>
-<p class="cb-hero-sub">Give your coding agents a living catalog of every dataset, chart, and model.
-Snapshot pipelines like packages, compose them safely, and verify every number they touch.</p>
+<p class="cb-hero-title">Package management for data science projects.</p>
+<p class="cb-hero-sub">Declare what each project makes and what it depends on. ChartBook locks the
+versions, traces the lineage and catalogs it all, so you and your coding agents can find, reuse and
+audit every result.</p>
 </div>
 
 ```{code-block} bash
@@ -115,31 +116,47 @@ pip install chartbook
 
 ## Why ChartBook
 
+<p class="cb-section-lead">Coding agents make analysis cheap to produce and hard to trust. A chart appears, but which data made it, which version of that data, and could anyone make it again? Across dozens of projects those questions pile up, and every agent session starts without knowing what the last one built.</p>
+
+ChartBook treats each project like a package. A project declares what it makes (datasets, charts, models) and what it depends on. `chartbook snapshot` freezes a committed build, and `chartbook.lock` pins each dataset it reads from another project to an exact snapshot. Your code and your build tool stay as they are. From that you can:
+
 ::::{grid} 1 2 2 2
 :gutter: 3
 
-:::{grid-item-card} {octicon}`hubot;1.5em` A skills catalog for your agents
-:link: guide/agents
-:link-type: doc
-Run `chartbook install agents` once so Claude Code, Cursor, and other coding agents can search your catalog, read schemas, load clean data, and audit lineage (`chartbook lineage`) without guessing paths.
-:::
-
-:::{grid-item-card} {octicon}`package-dependencies;1.5em` Snapshot pipelines like packages
+:::{grid-item-card} {octicon}`package-dependencies;1.5em` Depend
 :link: guide/depending-on-pipelines
 :link-type: doc
-Split large analyses into modular repos that snap together cleanly. `chartbook snapshot` freezes a committed build by content hash; downstream projects pin it in `chartbook.lock` and update only when you choose.
+Read another project's dataset by name with `data.load("yield_curve:repo_public")`, pinned by content hash. Nothing moves until you run `chartbook pin --update`.
 :::
 
-:::{grid-item-card} {octicon}`sync;1.5em` Share artifacts across machines & teams
+:::{grid-item-card} {octicon}`history;1.5em` Reproduce
+:link: guide/depending-on-pipelines
+:link-type: doc
+Every snapshot records its commit and the exact upstream versions it was pinned to, so a rebuild starts from the same code and the same upstream data.
+:::
+
+:::{grid-item-card} {octicon}`git-branch;1.5em` Trace
+:link: tutorials/explore-a-catalog
+:link-type: doc
+`chartbook lineage` follows a pipeline's pins back through every upstream snapshot, commit and hash, and the catalog shows which dataset each chart and model came from. Your projects become one knowledge graph of what was made from what.
+:::
+
+:::{grid-item-card} {octicon}`search;1.5em` Find
 :link: guide/catalogs-and-data
 :link-type: doc
-Point your store at Google Drive, Dropbox, OneDrive, or a shared drive—no server required. Share datasets, trained models, and build artifacts seamlessly across teammates, laptops, and parallel agents.
+One catalog covers every project, asset and version in your stores, with schemas and docs. Keep a store on Google Drive, Dropbox or a shared drive and your team reads the same snapshots, with no server.
 :::
 
-:::{grid-item-card} {octicon}`book;1.5em` One searchable site with verified lineage
+:::{grid-item-card} {octicon}`hubot;1.5em` Expose
+:link: guide/agents
+:link-type: doc
+`chartbook install agents` teaches your coding agents to use the catalog: a skill for Claude Code, and an `AGENTS.md` section for Cursor and others. They search it, read the docs and load data by name instead of guessing paths.
+:::
+
+:::{grid-item-card} {octicon}`book;1.5em` Unify
 :link: guide/documenting-a-pipeline
 :link-type: doc
-Describe your dataframes, charts, models, and notebooks in `chartbook.toml`. ChartBook turns them into browsable pages with automatic data glimpses and hash-verified provenance back to every source.
+Every project uses the same small manifest and looks the same in the catalog. There is nothing you have to design per project.
 :::
 
 ::::

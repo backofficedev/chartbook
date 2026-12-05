@@ -1,7 +1,7 @@
 [project]
 name = "chartbook"
 dynamic = ["version"]
-description = "A tool for generating chart documentation websites"
+description = "Package management for data science projects: lockfiles, lineage and a catalog of every dataset, chart and model, for people and coding agents"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "BSD-3-Clause"

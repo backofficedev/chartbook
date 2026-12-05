@@ -151,8 +151,8 @@ html_static_path = ["_static"]
 html_context = {
     "social_card": "https://backofficedev.github.io/chartbook/_static/social-card.png",
     "social_description": (
-        "Composable data pipelines for humans and agents. Give your coding agents a living catalog "
-        "of every dataset, chart, and model—snapshot pipelines like packages and verify every number."
+        "Package management for data science projects. Lock the versions, trace the lineage and "
+        "catalog every dataset, chart and model, for you and your coding agents."
     ),
 }
 
