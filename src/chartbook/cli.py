@@ -4298,6 +4298,8 @@ def run_command(script, project_dir, force, make_snapshot, frozen, remake, upstr
     have everything committed, and its build must leave it so. The first
     that fails stops the run.
     """
+    if not script.strip():
+        raise click.UsageError("The script's name is empty. Name one from [scripts] in chartbook.toml, or leave it out to run `build`.")
     if not check_only:
         _say_if_the_skill_is_stale()
     if check_only:
@@ -4622,7 +4624,9 @@ def _run_script(
                 raise SystemExit(report.exit_code or 1)  # the list has said it
         click.echo(
             click.style("Error: ", fg="red", bold=True)
-            + f"{report.failed.id}: {report.reason}. Nothing after it was run.",
+            # A reason that names the pipeline first already says whose it is
+            + (report.reason if report.reason.startswith(f"{report.failed.id} ") else f"{report.failed.id}: {report.reason}")
+            + ". Nothing after it was run.",
             err=True,
         )
         raise SystemExit(report.exit_code or 1)
@@ -4720,8 +4724,9 @@ def restore_command(names, project_dir):
         click.echo("Nothing to restore: nothing marked `keep = true` is missing from disk.")
     # Asked for by name and not put back: an error. Found missing on its own
     # and not put back (a first build, with no snapshot yet): said, and
-    # nothing more, so that a CI step may run this before every build
-    if names and report.left:
+    # nothing more, so that a CI step may run this before every build. One a
+    # snapshot holds and the store could not give back is an error either way
+    if (names and report.left) or report.lost:
         raise SystemExit(1)
 
 
@@ -6238,7 +6243,15 @@ def store_gc(dry_run, yes, forget_missing, forget_note=None, keep_days=None, kee
     def carry_out():
         """Empty the trash of the runs past their days, then move what the plan says to into the trash, and say what could not be moved, if anything could not."""
         nonlocal trash_run
-        with _trash_run_of(the_store, command) as run:
+        import contextlib
+
+        with contextlib.ExitStack() as stack:
+            try:
+                run = stack.enter_context(_trash_run_of(the_store, command))
+            except StoreError as error:
+                # A trash that cannot be used (its path is a file): said before anything is moved, as the store words it
+                click.echo(click.style("Error: ", fg="red", bold=True) + _said(error), err=True)
+                raise SystemExit(1)
             trash_run = run
             _empty_trash(the_store, dry_run=False)
             return _carry_out()
@@ -7718,12 +7731,21 @@ catalog.commands.pop("add", None)
 def store_move(pipeline, to, keep, dry_run, no_route):
     """Copy and verify a pipeline in the destination before removing its sources."""
     from chartbook.multi_store import Stores
-    from chartbook.transfer import move
+    from chartbook.transfer import move, sends_to
     from chartbook.store import StoreError
     try:
-        count, size = move(pipeline, Stores.configured(), to, keep=keep, dry_run=dry_run, route=not no_route)
+        stores = Stores.configured()
+        sent_to = sends_to(stores, pipeline) if stores.entries else []
+        count, size = move(pipeline, stores, to, keep=keep, dry_run=dry_run, route=not no_route)
     except (ValueError, StoreError, OSError) as error:
         raise click.ClickException(str(error)) from None
+    if count == 0:
+        rerouted = not no_route and stores.catalog and sent_to != [to]
+        click.echo(
+            f"Every snapshot of {pipeline} is in {to} already: nothing to move."
+            + (f" The catalog {'would send' if dry_run else 'now sends'} its next snapshots there." if rerouted else "")
+        )
+        return
     click.echo(f"{'Would move' if dry_run else 'Copied' if keep else 'Moved'} {count} snapshot(s), {_format_bytes(size)}, to {to}.")
     if not keep and not dry_run:
         click.echo("Paths previously printed from source stores may be gone; resolve them again with `chartbook path`.")

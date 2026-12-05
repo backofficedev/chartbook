@@ -505,7 +505,9 @@ class DuckDBBackend(Backend):
         duckdb_path(url, ".")
 
     def engine(self) -> tuple:
-        # A DuckDB file is its URL, whatever source names it
+        # A DuckDB file is its URL, whatever source names it; a :memory: one is each source's own
+        if duckdb_path(self.url, ".") == ":memory:":
+            return (self.name, self.url, self.source)
         return (self.name, self.url)
 
     @classmethod
@@ -534,9 +536,11 @@ class DuckDBBackend(Backend):
             return self._connection
         path = duckdb_path(self.url, Path.cwd())
         if path == ":memory:":
-            if self.url not in self._memory:
-                self._memory[self.url] = duckdb.connect(":memory:")
-            return self._memory[self.url]
+            # Each source's own: two sources that both say :memory: hold what is put in each
+            key = (self.url, self.source)
+            if key not in self._memory:
+                self._memory[key] = duckdb.connect(":memory:")
+            return self._memory[key]
         if not Path(path).is_file():
             raise BackendError(
                 f"The DuckDB file {path} is not there. The pipeline builds it; "

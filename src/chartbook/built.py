@@ -588,6 +588,29 @@ def finished(building: Building) -> dict:
     return note
 
 
+def changed_by_the_build(building: Building) -> list:
+    """The source files a build changed, added or removed as it ran, by their paths in the folder: the snapshot after it would find each one differs."""
+    try:
+        source = source_files(building.directory)
+    except (OSError, ValueError):
+        return []
+    if source is None:
+        return []
+    changed = []
+    for name in sorted(source):
+        before = building.source.get(name)
+        if not isinstance(before, dict):
+            changed.append(f"{name} (new)")
+            continue
+        try:
+            if _as_it_is(source[name], before, building.hashed_at)["hash"] != before.get("hash"):
+                changed.append(name)
+        except OSError:
+            changed.append(f"{name} (gone)")
+    changed += [f"{name} (gone)" for name in sorted(building.source) if name not in source and not (building.directory / name).exists()]
+    return changed
+
+
 def _differences(directory: Path, note: dict) -> tuple[list, list]:
     """What differs from a finished note: the source files, and the built files, each as it is said."""
     built = built_files(directory)

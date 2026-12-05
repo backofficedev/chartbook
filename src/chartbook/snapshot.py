@@ -2887,6 +2887,7 @@ def require_committed(
             f"{pipeline} has changes that are not committed:\n{shown}{more}\n"
             f"A snapshot is labelled with the commit it was built from, so "
             f"everything in the pipeline's folder must be committed first."
+            + _ignore_hint(changes)
         )
     return code
 
@@ -2903,6 +2904,14 @@ def _manifest_tracked(directory: Union[str, Path]) -> bool:
     except OSError:
         return True
     return done.returncode == 0
+
+
+def _ignore_hint(changes: list) -> str:
+    """A line on .gitignore for a refusal of what is not committed: only where a file git does not track (other than the lockfile, which is committed) is among them."""
+    untracked = [line for line in changes if line.startswith("??") and not line.rstrip().endswith("chartbook.lock")]
+    if not untracked:
+        return ""
+    return " A file the build writes and the manifest does not declare (a log, a cache) belongs in .gitignore."
 
 
 def check_within(directory: Union[str, Path], pipeline: str) -> None:
@@ -4993,6 +5002,10 @@ def _place_asset(
     return None
 
 
+#: Why a kept asset is not put back where no snapshot holds it yet (a first build): no failure of a bare `chartbook restore`.
+NO_SNAPSHOT_HOLDS_IT = "no snapshot of this pipeline holds it"
+
+
 def newest_holder(snapshots: list, store: Store, name: str) -> tuple[Optional[Snapshot], str]:
     """The newest snapshot holding an asset built, with its bytes in the store and whole; or why there is none.
 
@@ -5022,7 +5035,7 @@ def newest_holder(snapshots: list, store: Store, name: str) -> tuple[Optional[Sn
         if unsynced:
             return None, f"{where} names an object that {unsynced}"
         return taken, ""
-    return None, "no snapshot of this pipeline holds it"
+    return None, NO_SNAPSHOT_HOLDS_IT
 
 
 @dataclass
@@ -5049,6 +5062,10 @@ class Restored:
     put_back: list[tuple[str, str, Snapshot, int]] = field(default_factory=list)
     left: list[tuple[str, str]] = field(default_factory=list)
     arriving: list[Path] = field(default_factory=list)
+    #: Of *left*, the names a snapshot holds and that could not be put back from it (the store lacks its bytes,
+    #: they are not what the record says, a sync is still bringing them, or the file could not be written where
+    #: it goes): a failure even where nothing was named, unlike one no snapshot holds yet
+    lost: list[str] = field(default_factory=list)
 
 
 def _is_this_pipeline(written: str, pipeline: str) -> bool:
@@ -5156,6 +5173,8 @@ def restore(
         holder, why = newest_holder(snapshots, store, name)
         if holder is None:
             report.left.append((name, why))
+            if why != NO_SNAPSHOT_HOLDS_IT:
+                report.lost.append(name)
             continue
         record = holder.assets[name]
         found_bad: set = set()
@@ -5176,6 +5195,8 @@ def restore(
             now = hashing.find_files(absolute)
             if now is not None and now.files:
                 placed = f"on disk at {path}; nothing is written over"
+            else:
+                report.lost.append(name)
             report.left.append((name, placed))
             continue
         size = record.get("size_bytes")
