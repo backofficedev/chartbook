@@ -133,8 +133,19 @@ class TestTheSite:
             from tests.test_writer_mkdocs import _set_writer
             from tests.test_writer_react import stand_in_shell
 
+            from chartbook import config
+
             stand_in_shell(tmp_path, monkeypatch)
             _set_writer(root, "react")
+            # A snapshot's site is built in a subprocess, which the stand-in shell does not reach (a checkout
+            # whose web/ was never built, as CI's, has no shell): there it is built with Sphinx. What this
+            # test reads, the copying and the line atop each page, is the catalog's.
+            real = config.site_look_environment
+            monkeypatch.setattr(
+                config,
+                "site_look_environment",
+                lambda look=None: {**real(look), "CHARTBOOK_SITE_WRITER": "sphinx", "CHARTBOOK_SITE_THEME": "classic"},
+            )
         _build(root, monkeypatch, "--incremental")
         name = versions.version_name(second.commit, second.made_at)
         page = root / "_docs" / "_build" / "html" / versions.site_path("pipeline_a", name) / "index.html"
