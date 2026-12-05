@@ -4894,6 +4894,7 @@ NOT_ITS_BYTES = "its copy in the store is not what its record says"
 
 def _place_asset(
     record: dict, store: Store, folder: Path, of: Snapshot, at: Optional[str] = None, read_first: bool = False,
+    found_bad: Optional[set] = None,
 ) -> Optional[str]:
     """Copy one asset's bytes from the store to its path under *folder*; why it was not, if it was not: the copy in the snapshot *of* which it is, or in the newest of its pipeline that holds it whole.
 
@@ -4907,6 +4908,8 @@ def _place_asset(
         (:data:`NOT_ITS_BYTES`, with the file): for :func:`restore`, whose
         copy is the asset from then on. A copy damaged at its size passes
         every other check.
+    :param found_bad: Store files already found not what their records say,
+        added to here: snapshots that share one file are not read again for it.
     """
     from chartbook.hashing import glob_root
     from chartbook.identity import VERSION_FILE
@@ -4939,12 +4942,17 @@ def _place_asset(
     if read_first:
         from chartbook.hashing import hash_file
 
+        found_bad = set() if found_bad is None else found_bad
         for file in kept.files:
+            if str(file.location) in found_bad:
+                return f"{NOT_ITS_BYTES} ({file.location})"
             try:
                 same = hash_file(file.location).content_hash == file.content_hash
-            except OSError:
-                same = False
+            except OSError as error:
+                # not read (not synced yet, no permission): said as it is, not as damage
+                return f"the store does not give it: {file.location} could not be read: {error.strerror or error}"
             if not same:
+                found_bad.add(str(file.location))
                 return f"{NOT_ITS_BYTES} ({file.location})"
     if is_glob_pattern(plain) or record.get("files") or not kept.single:
         copied = _copy_kept(kept, folder / (glob_root(plain) if is_glob_pattern(plain) else plain))
@@ -5116,14 +5124,15 @@ def restore(
             report.left.append((name, why))
             continue
         record = holder.assets[name]
-        placed = _place_asset(record, store, directory, holder, at=path, read_first=True)
+        found_bad: set = set()
+        placed = _place_asset(record, store, directory, holder, at=path, read_first=True, found_bad=found_bad)
         if placed is not None and placed.startswith(NOT_ITS_BYTES):
             # The same version, whole, in an older snapshot that holds the same bytes: never an older version
             for other in reversed(snapshots):
                 same = other.assets.get(name) or {}
                 if other is holder or same.get("content_hash") != record.get("content_hash"):
                     continue
-                if _place_asset(same, store, directory, other, at=path, read_first=True) is None:
+                if _place_asset(same, store, directory, other, at=path, read_first=True, found_bad=found_bad) is None:
                     holder, record, placed = other, same, None
                     break
             else:

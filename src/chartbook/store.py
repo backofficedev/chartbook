@@ -2690,8 +2690,10 @@ class FolderStore(Store):
                 known = set(f.read().splitlines())
             more = [line for line in dict.fromkeys(theirs) if line not in known]
             if more:
+                with open(_any_length(target), "rb") as f:
+                    ends = f.read().endswith(b"\n") or os.path.getsize(_any_length(target)) == 0
                 with open(_any_length(target), "a", encoding="utf-8", newline="\n") as f:
-                    f.write("".join(line + "\n" for line in more))
+                    f.write(("" if ends else "\n") + "".join(line + "\n" for line in more))
         _found_whole.difference_update({seen for seen in _found_whole if seen[0] == str(self.root)})
         self._forget()
         # Only what this undo saw goes: a thing moved in since (a gc still running elsewhere) stays in the run
@@ -3063,7 +3065,7 @@ class FolderStore(Store):
         try:
             self._discard(on_disk)  # read-only, as the store keeps its files: Windows removes no such file as it is
         except OSError as error:
-            if not os.path.lexists(on_disk):
+            if self._gone_meanwhile(on_disk):
                 return False  # gone meanwhile: another `store gc`, in another terminal or on another machine, took it
             raise StoreError(
                 f"Cannot remove the snapshot record {self._shown(path)}: {error.strerror or error}. "
@@ -3865,10 +3867,24 @@ class FolderStore(Store):
         try:
             self._discard(note)
         except OSError:
-            if not os.path.lexists(note):
+            if self._gone_meanwhile(note):
                 return old  # gone meanwhile: another `store gc` forgot it
             raise
         return True
+
+    def _gone_meanwhile(self, path) -> bool:
+        """Whether *path* went because another `store gc` took it: it is gone and the store itself is still here.
+
+        A share or a synced folder that went away (unmounted) takes the store
+        with it; that is a failure to say, not something already removed.
+        """
+        if os.path.lexists(path):
+            return False
+        try:
+            # the snapshots' folder, which a gc never removes (its run folder makes `_chartbook` again)
+            return os.path.isdir(_any_length(self.root / self._places().pipelines))
+        except (OSError, StoreError):
+            return False
 
     def _root_file(self, lockfile: Union[str, Path], machine: Optional[str] = None) -> Path:
         """Where the store notes one lockfile of a machine; this machine's by default."""
@@ -4086,7 +4102,7 @@ class FolderStore(Store):
         try:
             self._discard(path, tree=True)
         except OSError as error:
-            if not os.path.lexists(path):
+            if self._gone_meanwhile(path):
                 return False  # gone meanwhile: another `store gc` took it
             raise StoreError(
                 f"Cannot remove the object {content_hash} at {self._shown(path)}: {error.strerror or error}. "

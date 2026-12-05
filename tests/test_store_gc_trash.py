@@ -330,6 +330,25 @@ class TestTheMove:
         assert "could not be removed" not in result.output and "another user's" not in result.output
         assert (took / "snapshot.json").is_file() and not record.exists()
 
+    def test_a_store_that_went_away_midway_is_a_failure_not_a_removal(self, work, rates, store, monkeypatch):
+        """An unmounted share takes the whole store with it: that is said, not counted as another gc's removal."""
+        first, _ = _two(rates, store)
+        record = first.path
+        away = store.root.parent / "unmounted"
+        move = store_module.TrashRun.take
+
+        def unmount_first(self, path):
+            if Path(store_module._plain_path(path)) == record and not away.exists():
+                for folder in [store.root, *store.root.rglob("*")]:
+                    if folder.is_dir():
+                        os.chmod(folder, 0o755)
+                os.rename(store.root, away)
+            return move(self, path)
+
+        monkeypatch.setattr(store_module.TrashRun, "take", unmount_first)
+        result = _gc("--yes")
+        assert result.exit_code != 0, result.output
+
     def test_undo_takes_no_option_of_gc_s_plan(self, store):
         result = _gc("--undo", "--aggressive")
         assert result.exit_code == 2 and "--undo puts back the last run of gc" in result.output

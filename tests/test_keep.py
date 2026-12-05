@@ -302,6 +302,24 @@ class TestRestore:
         assert not (costly / "_data" / "embeddings.parquet").exists()
         assert [path.name for path in (costly / "_data").iterdir()] == ["summary.parquet"]
 
+    def test_a_damaged_file_found_once_is_not_read_again(self, costly, work, monkeypatch):
+        """Increments can point at one file of a complete snapshot: found damaged once, it is not read again for each."""
+        from chartbook import hashing
+        from chartbook.store import default_store
+
+        taken = snapshot.make(costly).snapshot
+        self._damage(taken, "embeddings.parquet", b"emb-X")
+        (costly / "_data" / "embeddings.parquet").unlink()
+        reads = []
+        real = hashing.hash_file
+        monkeypatch.setattr(hashing, "hash_file", lambda path, *a, **k: reads.append(str(path)) or real(path, *a, **k))
+        found_bad: set = set()
+        record = taken.assets["embeddings"]
+        for _ in range(2):
+            why = snapshot._place_asset(record, default_store(), costly, taken, read_first=True, found_bad=found_bad)
+            assert why.startswith(snapshot.NOT_ITS_BYTES)
+        assert len(reads) == 1 and len(found_bad) == 1
+
     def test_an_older_version_never_stands_in_for_a_damaged_newer_one(self, costly, work):
         snapshot.make(costly, made_at=OLDER)
         _write(costly, "embeddings", b"emb-2")
