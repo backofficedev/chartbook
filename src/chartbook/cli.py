@@ -231,7 +231,8 @@ def _utf8_output(streams=None) -> None:
             if stream is None or codecs.lookup(stream.encoding or "ascii").name == "utf-8":
                 continue
             if stream.isatty():
-                stream.reconfigure(errors="replace")
+                if stream.errors == "strict":  # stderr's own backslashreplace says more than `?`
+                    stream.reconfigure(errors="replace")
                 continue
             stream.reconfigure(encoding="utf-8", errors="replace")
         except (AttributeError, LookupError, OSError, ValueError):

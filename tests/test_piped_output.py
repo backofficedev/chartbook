@@ -73,3 +73,19 @@ def test_a_console_that_is_not_utf8_shows_what_it_cannot_as_a_question_mark():
     console.flush()
     assert console.encoding == "latin-1"
     assert raw.getvalue() == "??? café\n".encode("latin-1")
+
+
+def test_a_terminals_stderr_keeps_its_own_way_of_showing_what_it_cannot():
+    """A terminal's stderr says `\\u2192` for what it cannot show (backslashreplace); only a strict stream is made to say `?`."""
+    import io
+
+    from chartbook.cli import _utf8_output
+
+    class Terminal(io.TextIOWrapper):
+        def isatty(self):
+            return True
+
+    stderr = Terminal(io.BytesIO(), encoding="latin-1", errors="backslashreplace")
+    stdout = Terminal(io.BytesIO(), encoding="latin-1", errors="strict")
+    _utf8_output([stdout, stderr])
+    assert (stdout.errors, stderr.errors) == ("replace", "backslashreplace")
