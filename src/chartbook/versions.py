@@ -44,7 +44,6 @@ import os
 import re
 import shutil
 import subprocess
-import sys
 import tempfile
 import time
 import uuid
@@ -419,9 +418,11 @@ def render(taken, store=None, timeout: float = BUILD_TIMEOUT) -> Rendered:
             except Exception as error:  # noqa: BLE001 - a version that cannot be laid out is said, not fatal
                 why = f"it could not be laid out from the store: {_one_line(error)}"
             else:
+                from chartbook.build_docs import python_module as _python_module
+
                 try:
                     result = subprocess.run(
-                        [sys.executable, "-m", "chartbook.cli", "docs", "build", str(staging / "site"), "-f"],
+                        [*_python_module("chartbook.cli"), "docs", "build", str(staging / "site"), "-f"],
                         cwd=laid.folder,
                         capture_output=True,
                         text=True,

@@ -76,7 +76,8 @@ class TestRunSphinxBuild:
         # own Sphinx, not whichever sphinx-build is first on PATH
         mock_run.assert_called_once()
         call_args = mock_run.call_args[0][0]
-        assert call_args[:3] == [sys.executable, "-m", "sphinx"]
+        # as `python -m sphinx` runs it, without the folder it is run in on sys.path (python_module)
+        assert call_args[:2] == [sys.executable, "-c"] and "run_module('sphinx'" in call_args[2]
         assert "-M" in call_args
         assert "html" in call_args
 

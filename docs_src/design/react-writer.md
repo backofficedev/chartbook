@@ -85,7 +85,9 @@ A catalog shows what anyone who can write to a store wrote. The rules the Sphinx
 - A link is kept only when it is a plain web link (`identity.web_link`).
 - In the browser, raw HTML in MyST and a notebook's HTML output pass through DOMPurify; an output that
   runs scripts (Altair, Bokeh) is drawn in a sandboxed frame (`allow-scripts`, no same origin),
-  and on a site laid out from a store (`untrusted_source()`) every HTML output is. An ipywidget is
+  and on a site laid out from a store (`untrusted_source()`) every HTML output is, and so is a
+  glued block of HTML; HTML such a site inserts in a write-up (raw HTML, a glued value in a line) keeps
+  no `style`, `class` or `id`, so it cannot be placed over the page. An ipywidget is
   always drawn in a sandboxed frame of its own, which fetches nothing, holds HTML cleaned of anything
   that could send it elsewhere, and is removed if it loads a second document (see "ipywidgets" below).
 - A chart's page shows the chart's own file, as the pipeline made it, in a sandboxed frame

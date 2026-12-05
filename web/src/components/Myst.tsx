@@ -8,6 +8,8 @@ import { useMyst } from "../mystLoader";
 import { safeUrl, sanitizeHtml } from "../safe";
 import { glued, glueMarkdown, glueText, isWebEntry, notebookRoute, pageTitle, plainText, resolveEntry, toctreeEntries, type Glued, type SiteNotebook } from "../sitePages";
 import { CodeBlock, cx } from "./ui";
+import { ScriptedHtml } from "./Frame";
+import { site } from "../data";
 
 /** Scroll to an anchor on this page. The URL's hash is the router's, so anchors cannot use it. */
 function Anchor({ id, className, children, title }: { id?: string; className?: string; children: ReactNode; title?: string }) {
@@ -82,7 +84,7 @@ function PageLink({ page, pipe, title, children }: { page: string; pipe?: string
 
 /** Raw HTML of a write-up, made safe, with each src and href it names that the writer copied pointed at the copy. */
 function htmlWithLinks(raw: string, links?: Record<string, string>) {
-  const clean = sanitizeHtml(raw);
+  const clean = sanitizeHtml(raw, !!site.untrusted);
   if (!links || !/\b(src|href)=/i.test(clean)) return clean;
   const doc = new DOMParser().parseFromString(`<body>${clean}</body>`, "text/html");
   for (const el of Array.from(doc.body.querySelectorAll("[src],[href]"))) {
@@ -191,8 +193,10 @@ function GluedOutput({ g, block }: { g: Glued; block?: boolean }) {
   const o = g.out;
   if (o?.t === "image" && typeof o.v === "string" && typeof o.mime === "string")
     return <img src={`data:${o.mime};base64,${o.v}`} alt="" className={block ? "my-2 max-w-full" : "inline max-h-[1.4em] align-middle"} />;
+  // a site laid out from a store draws a glued block of HTML in a sandbox, as it does a cell's output
+  if (o?.t === "html" && typeof o.v === "string" && block && site.untrusted) return <ScriptedHtml html={o.v} />;
   if (o?.t === "html" && typeof o.v === "string" && !o.script)
-    return createElement(block ? "div" : "span", { dangerouslySetInnerHTML: { __html: sanitizeHtml(o.v) } });
+    return createElement(block ? "div" : "span", { dangerouslySetInnerHTML: { __html: sanitizeHtml(o.v, !!site.untrusted) } });
   if (o?.t === "md" && typeof o.v === "string") return <Markdown text={o.v} numbered={false} className={block ? "" : "inline [&>*]:inline"} />;
   const text = plainText(g) ?? (typeof o?.v === "string" ? o.v : "");
   return block ? <pre className="my-2 whitespace-pre-wrap text-[13px]">{text}</pre> : <>{text}</>;
@@ -474,7 +478,8 @@ function Node({ n }: { n: MystNode }): ReactNode {
         const tag = typeof n.type === "string" && /^[a-z][a-z0-9]*$/.test(n.type) ? n.type : BLOCKISH.has(n.type) ? "div" : "span";
         // HTML elements the html plugin lifted into the tree (div, span, b, …)
         const safe = ["div", "span", "b", "i", "em", "strong", "p", "center", "small", "mark", "u", "s", "sub", "sup", "section", "figure", "figcaption", "ul", "ol", "li"].includes(tag) ? tag : "div";
-        return createElement(safe, { className: n.class }, <Kids n={n} />);
+        // a site laid out from a store takes no class from its HTML: this page's own classes could place it over the page
+        return createElement(safe, { className: site.untrusted ? undefined : n.class }, <Kids n={n} />);
       }
       return n.value ?? null;
   }
