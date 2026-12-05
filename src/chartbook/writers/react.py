@@ -839,7 +839,7 @@ def _typed(view: dict) -> dict:
         for entry in value:
             if not (isinstance(entry, dict) and all(_is_text(entry.get(k)) for k in ("commit", "made_at", "name"))):
                 continue
-            shown = {k: entry[k] for k in ("commit", "made_at", "name", "store", "words", "last", "content_hash") if _is_text(entry.get(k))}
+            shown = {k: entry[k] for k in ("commit", "made_at", "name", "store", "words", "last", "content_hash", "no_index") if _is_text(entry.get(k))}
             shown.update({k: entry[k] for k in ("row_count", "size_bytes") if _count(entry.get(k))})
             shown.update({k: entry[k] for k in ("changed", "rendered", "present", "site") if isinstance(entry.get(k), bool)})
             if _is_text(entry.get("changes")) or _count(entry.get("changes")):

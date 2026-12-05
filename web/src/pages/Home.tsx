@@ -2,6 +2,7 @@ import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
 import { activity, ago, allSnapshots, assetsOf, byId, charts, dataframes, fmtDateTime, models, newestSnapshot, pipelineColor, pipelines, site, siteName } from "../data";
 import { ChartCard } from "../components/parts";
+import { activityWords } from "../snapshotWords";
 import { RecentWork } from "../components/Recent";
 import { Card, RecLink, SectionTitle, Stat } from "../components/ui";
 import { PipelinePage } from "./PipelinePage";
@@ -73,7 +74,7 @@ export function Home() {
                     <span className="font-mono text-[12px] text-ink-2">{snap.commit.slice(0, 7)}</span>
                   </div>
                   <div className="mt-0.5 truncate text-[12.5px] text-ink-3">
-                    {changed.length ? <>Changed: {changed.map((c) => c.name).join(", ")}</> : snap.changes === 0 ? "Nothing changed" : "First snapshot in this store"}
+                    {activityWords(snap, changed.map((c) => c.name), snap === pipeline.snapshots?.[pipeline.snapshots.length - 1])}
                   </div>
                 </div>
                 <span className="tnum shrink-0 text-[12px] text-ink-3" title={fmtDateTime(snap.made_at)}>

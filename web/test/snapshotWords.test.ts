@@ -1,0 +1,34 @@
+// Run with `npm test`.
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { activityWords, changeWords } from "../src/snapshotWords.ts";
+
+test("a snapshot says what changed in it", () => {
+  assert.equal(changeWords({ changes: 0 }, false), "Nothing changed.");
+  assert.equal(changeWords({ changes: 2 }, false), "2 changed");
+  assert.equal(changeWords({ changes: "Rows: 10 → 12\nmore" }, false), "Rows: 10 → 12");
+  assert.equal(changeWords({ changes: 2, words: "Its own words" }, false), "Its own words");
+});
+
+test("only the oldest snapshot is the first; a later one the build could not compare says so", () => {
+  // found on a catalog, 2026-12-05: every snapshot after one with no index, and the snapshot itself, said it was the first
+  assert.equal(changeWords({}, true), "First snapshot in this store");
+  assert.equal(changeWords({}, false), "Not compared with the snapshot before.");
+  assert.equal(changeWords({ no_index: "was not recorded when the snapshot was made" }, false), "Its index was not recorded when the snapshot was made.");
+});
+
+test("an asset's line for a snapshot that does not hold it says so", () => {
+  // an asset added later was listed as first in every snapshot from before it
+  assert.equal(changeWords({ present: false }, true), "Not in this snapshot.");
+  assert.equal(changeWords({ present: false }, false), "Not in this snapshot.");
+  assert.equal(changeWords({ present: true, words: "added" }, false), "added");
+});
+
+test("the catalog's Activity names the assets that changed, and says a later snapshot with none of them changed as its tab does", () => {
+  assert.equal(activityWords({ changes: 1 }, ["Rates", "Spreads"], false), "Changed: Rates, Spreads");
+  // found on a catalog, 2026-12-05: a snapshot that changed a note, not an asset, was said to be the first
+  assert.equal(activityWords({ changes: 1 }, [], false), "1 changed");
+  assert.equal(activityWords({ changes: 0 }, [], false), "Nothing changed.");
+  assert.equal(activityWords({}, [], true), "First snapshot in this store");
+  assert.equal(activityWords({}, [], false), "Not compared with the snapshot before.");
+});

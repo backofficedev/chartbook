@@ -17,6 +17,10 @@ export interface Snapshot {
   size_bytes?: number;
   last?: string;
   content_hash?: string;
+  /** For an asset: whether this snapshot holds it */
+  present?: boolean;
+  /** Why this snapshot's index is not read: it was not recorded, or cannot be read here */
+  no_index?: string;
   /** This snapshot's own site (notebooks, write-ups), when the catalog built one */
   href?: string;
 }

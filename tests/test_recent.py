@@ -315,3 +315,51 @@ class TestWhatTheReviewFound:
         monkeypatch.setattr("chartbook.gitcache.subprocess.run", slow)
         with pytest.raises(GitError, match="did not finish in 3 seconds"):
             GitCache(tmp_path / "c").fetch("https://example.org/acme/rates", timeout=3)
+
+
+class TestAPipelineWhoseIdChanged:
+    def test_a_catalog_of_thousands_stays_quick(self):
+        """Every pipeline was compared with every other one: 2000 took eleven seconds."""
+        import time
+        from types import SimpleNamespace
+
+        from chartbook.recent import _moved_on
+
+        made = [
+            SimpleNamespace(pipeline=f"org/p{n}", repository=f"https://github.com/org/p{n}", subdirectory="",
+                            first_commit=f"{n:040x}", made_at=f"2026-01-01T00:00:{n % 60:02d}Z")
+            for n in range(3000)
+        ]
+        renamed = SimpleNamespace(pipeline="org/p0-new", repository="https://github.com/org/p0", subdirectory="",
+                                  first_commit=f"{0:040x}", made_at="2026-02-01T00:00:00Z")
+        started = time.perf_counter()
+        assert _moved_on([*made, renamed]) == {"org/p0"}
+        assert time.perf_counter() - started < 2
+
+    """Found by a catalog hunt, 2026-12-05: a pipeline given a [project] id went on under it, and the old ID was shown as worked on too."""
+
+    def test_the_old_id_keeps_its_snapshots_and_the_new_one_reads_git(self, repo, monkeypatch):
+        head = _git(repo, "rev-parse", "HEAD")
+        first = _first(repo)
+        taken = [
+            _snapshot("rates", "a" * 40, "2026-11-20T10:00:00Z", "rates", first_commit=first),
+            _snapshot("acme/rates", head, "2026-11-27T10:00:00Z", "rates", first_commit=first),
+        ]
+        _with_store(monkeypatch, taken)
+        record_trust(repo, "run")
+        found = recent.recent_work(_records(taken), store=None, now=NOW)
+        assert found["acme/rates"]["source"] == "local"
+        assert found["rates"]["source"] == "snapshots"
+        assert [c["commit"] for c in found["rates"]["commits"]] == ["a" * 40]
+
+    def test_another_pipeline_of_the_repository_still_reads_git(self, repo, monkeypatch):
+        head = _git(repo, "rev-parse", "HEAD")
+        first = _first(repo)
+        taken = [
+            _snapshot("acme/credit", head, "2026-11-20T10:00:00Z", "credit", first_commit=first),
+            _snapshot("acme/rates", head, "2026-11-27T10:00:00Z", "rates", first_commit=first),
+        ]
+        _with_store(monkeypatch, taken)
+        record_trust(repo, "run")
+        found = recent.recent_work(_records(taken), store=None, now=NOW)
+        assert found["acme/credit"]["source"] == "local" and found["acme/rates"]["source"] == "local"

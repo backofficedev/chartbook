@@ -235,6 +235,38 @@ def same_repository(checkout, taken) -> bool:
     return bool(taken.first_commit) and checkout.first_commit == taken.first_commit
 
 
+def _moved_on(newest: Iterable) -> set:
+    """The pipelines whose newest snapshot has a newer one under another ID at the same place: the same folder of one repository, told as :func:`same_repository` tells them.
+
+    Each snapshot's repository is worked out once, and only snapshots that
+    share a place and a repository (or a first commit, where one names no
+    repository) are compared: a catalog of thousands of pipelines stays quick.
+    """
+    from chartbook.identity import repository_key
+
+    by_key: dict = {}
+    by_first: dict = {}
+    keyed = []
+    for taken in newest:
+        if taken is None:
+            continue
+        key = repository_key(taken.repository) if taken.repository else ""
+        place = taken.subdirectory or ""
+        keyed.append((taken, key, place))
+        if key:
+            by_key.setdefault((place, key), []).append((taken, key))
+        if taken.first_commit:
+            by_first.setdefault((place, taken.first_commit), []).append((taken, key))
+    moved = set()
+    for taken, key, place in keyed:
+        alike = by_key.get((place, key), []) if key else []
+        # by first commit only where one of the two names no repository, as same_repository has it
+        alike = alike + [(o, k) for o, k in by_first.get((place, taken.first_commit), []) if not (key and k)]
+        if any(other.pipeline != taken.pipeline and other.made_at > taken.made_at for other, _ in alike):
+            moved.add(taken.pipeline)
+    return moved
+
+
 def _from_snapshots(own: Iterable) -> list[dict]:
     return [
         {"commit": t.commit, "at": _utc(t.made_at), "subject": ""}
@@ -282,14 +314,21 @@ def recent_work(records: list[dict], store, source: str = DEFAULT_SOURCE, git_ca
     folders = local_folders() if source in ("local", "remote") else []
     fetched: dict = {}
     result = {}
+    owned = {}
     for record in pipelines:
         listed = {(s.get("commit"), s.get("made_at")) for s in record["snapshots"] if isinstance(s, dict)}
         own = [t for t in by_pipeline.get(record["id"], []) if (t.commit, t.made_at) in listed]
-        newest = max(own, key=lambda t: t.made_at, default=None)
+        owned[record["id"]] = (own, max(own, key=lambda t: t.made_at, default=None))
+    moved_ids = _moved_on(newest for _, newest in owned.values()) if source in ("local", "remote") else set()
+    for record in pipelines:
+        own, newest = owned[record["id"]]
         repository = web_link(newest.repository) if newest is not None and newest.repository else ""
         subdirectory = (newest.subdirectory or "") if newest is not None else ""
+        # A pipeline whose ID changed (it got a remote, or a [project] id) goes on under the new one, at the same
+        # place of the same repository: that place's commits since are the new ID's, and the old one has its snapshots
+        moved = newest is not None and newest.pipeline in moved_ids
         commits, read_from = None, "snapshots"
-        if newest is not None and source in ("local", "remote"):
+        if newest is not None and source in ("local", "remote") and not moved:
             for folder, checkout in folders:
                 if same_repository(checkout, newest):
                     # none at the pipeline's place: it has moved in the repository since, and the snapshots say more
@@ -297,7 +336,7 @@ def recent_work(records: list[dict], store, source: str = DEFAULT_SOURCE, git_ca
                     if commits:
                         read_from = "local"
                         break
-        if commits is None and source == "remote" and repository:
+        if commits is None and source == "remote" and repository and not moved:
             if repository not in fetched:
                 fetched[repository] = _fetched(repository, git_cache)
             if fetched[repository] is not None:
