@@ -60,8 +60,9 @@ class Node:
     Attributes:
         label: How the pipeline below names it: its key in ``[dependencies]``,
             or, at the top, the pipeline's ID.
-        pipeline: The pipeline's ID, as its snapshot names it; empty when
-            no snapshot was found.
+        pipeline: The pipeline's ID, as its snapshot names it; where no
+            snapshot was found, as the lockfile names it, and empty when it
+            names none.
         commit: The commit of the snapshot, or of a ``git`` dependency's
             clone.
         made_at: When the snapshot was made.
@@ -264,7 +265,11 @@ class _Walker:
         """
         key = _text(entry.get("id")) or "?"
         location = entry.get("location") if isinstance(entry.get("location"), dict) else {}
-        node = Node(label=key, commit=_text(location.get("commit")), made_at=_text(entry.get("snapshot")))
+        node = Node(
+            label=key, commit=_text(location.get("commit")), made_at=_text(entry.get("snapshot")),
+            # As the lockfile names it, where no snapshot of it is found to: a git pin, a gap
+            pipeline=_text(entry.get("pinned_from")) or _text(location.get("pipeline")),
+        )
         hashed = {
             asset_id: record for asset_id, record in records.items()
             if isinstance(record, dict) and _text(record.get("content_hash"))
@@ -305,7 +310,11 @@ class _Walker:
     def _from_input(self, key: str, entry: dict, depth: int) -> Node:
         """A dependency a snapshot recorded among its inputs."""
         location = entry.get("location") if isinstance(entry.get("location"), dict) else {}
-        node = Node(label=key, commit=_text(location.get("commit")), made_at=_text(entry.get("snapshot")))
+        node = Node(
+            label=key, commit=_text(location.get("commit")), made_at=_text(entry.get("snapshot")),
+            # As the lockfile names it, where no snapshot of it is found to: a git pin, a gap
+            pipeline=_text(entry.get("pinned_from")) or _text(location.get("pipeline")),
+        )
         if location.get("kind") == "git":
             node.kind = "git"
             return node

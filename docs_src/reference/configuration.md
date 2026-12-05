@@ -62,7 +62,7 @@ Every field is optional. Types and defaults:
 | `scratch` | path inside the pipeline: where `data.scratch()` puts throwaway files, which are not assets and ignore themselves in git. Not at or inside a declared dataset, files asset or model, nor where a glob's folders reach (`./_data/**/*.parquet` reaches `_data/_scratch`), whose files it would join and go to the store with; and not holding one, which deleting the scratch folder would delete. Such a value is refused, and so is `data.scratch()` when the default would be there (name one outside, e.g. `"./_scratch"`) | `"./_data/_scratch"` |
 | `enable_data_download` | bool | `false` |
 
-Each field has the one type the table gives, and a value of another type does not load: the error names the file, the table and the key, says what the value is, and shows the form to write. Nothing is guessed. A list is written in brackets even with one item: `contributors = "Alice Smith"` is refused, not read as a list of one (it would otherwise be read letter by letter); write `contributors = ["Alice Smith"]`. The same holds in every table below: `path`, every `*_path` and `docs` are strings, and `tags`, `sources`, `providers` and `provider_links` are lists of strings.
+Each field has the one type the table gives, and a value of another type is refused by `chartbook run --check` and `chartbook docs build` (a `catalog build` leaves that version's site out, with a warning): the error names the file, the table and the key, says what the value is, and shows the form to write. Nothing is guessed. A build (`chartbook run`) and a read do not check it, and a snapshot of such a manifest is made with its bytes and documents but records no index, and says so (`index not recorded: …`); what this page says "does not load" below is refused in the same places. A list is written in brackets even with one item: `contributors = "Alice Smith"` is refused, not read as a list of one (it would otherwise be read letter by letter); write `contributors = ["Alice Smith"]`. The same holds in every table below: `path`, every `*_path` and `docs` are strings, and `tags`, `sources`, `providers` and `provider_links` are lists of strings.
 
 Unknown keys in `[project]` produce a warning naming the closest known key, so typos don't silently become dead metadata.
 
@@ -83,7 +83,7 @@ os_compatibility = ["Windows", "Linux", "macOS"]
 build = "doit"
 ```
 
-The **minimal** valid pipeline manifest is an empty file — its presence alone marks a directory as a chartbook pipeline. In practice you'll usually want at least:
+The **minimal** valid pipeline manifest is an empty file beside a `README.md` (the default of `[project] readme`, which `chartbook run --check` looks for) — its presence alone marks a directory as a chartbook pipeline. In practice you'll usually want at least:
 
 ```toml
 [project]
@@ -177,7 +177,7 @@ repository = "https://github.com/acme/rates"
 
 The first store is the default destination. A pipeline in one or several `pipelines` lists is written to those stores; reads always search all stores, with newest snapshots chosen within a repository. `read_only` prevents writes. A relative URL names a folder relative to this file. Duplicate locations are rejected. `CHARTBOOK_STORE` overrides the catalog with one isolated store. Without catalog stores the settings' `[store] url`, then `~/.chartbook/store`, remain the fallback.
 
-`[pipelines."ID"]` accepts only `disabled`, `repository` and `first_commit`. One ID is one pipeline: where snapshots from several repositories claim an ID, `chartbook ls` and `chartbook catalog build` stop and print, for each of them, the line that says which the catalog shows. The same note says which one a read from no pipeline means (`data.load("acme/rates:yields")` in a script outside any pipeline, or `chartbook path`); inside a pipeline, its `[dependencies]` entry says it. A repository with a remote is named by its address (`repository = "https://github.com/acme/rates"`). One with no remote is told from another by its first commit alone, so it is named by that, in full: `first_commit = "4f2a91c…"`, which `git rev-list --max-parents=0 HEAD` prints in the pipeline's folder. Amending the first commit of a pipeline with no remote, or running `git init` in its folder anew, makes its next snapshot one of another repository, and `chartbook snapshot` says so when it makes it, with the line to write. Working-folder paths and member globs are replaced by snapshots. Use `chartbook catalog migrate` to upgrade a former catalog file. `chartbook.links.toml` beside a consumer's manifest supplies explicit local working-copy overrides; never commit it.
+`[pipelines."ID"]` accepts only `disabled`, `repository` and `first_commit`. One ID is one pipeline: where snapshots from several repositories claim an ID, `chartbook ls` and `chartbook catalog build` stop and print, for each of them, the line that says which the catalog shows. The same note says which one a read from no pipeline means (`data.load("acme/rates:yields")` in a script outside any pipeline, or `chartbook path`); inside a pipeline, its `[dependencies]` entry says it. A repository with a remote is named by its address (`repository = "https://github.com/acme/rates"`). One with no remote is told from another by its first commit alone, so it is named by that, in full: `first_commit = "4f2a91c…"`, which `git rev-list --max-parents=0 HEAD` prints in the pipeline's folder. Amending the first commit of a pipeline with no remote, or running `git init` in its folder anew, makes its next snapshot one of another repository, and `chartbook snapshot` says so when it makes it, with the line to write. Working-folder paths and member globs are replaced by snapshots. Use `chartbook catalog migrate` to upgrade a former catalog file. `chartbook.links.toml` beside a consumer's manifest supplies explicit local working-copy overrides; never commit it. The `.gitignore` that `chartbook init` writes lists it; in a pipeline made another way, add `/chartbook.links.toml` to its `.gitignore`.
 
 ## `[policy]` — Which Fields Are Required
 
@@ -580,10 +580,10 @@ Each version keeps, from the snapshot that made it: the commit (which code), wha
 | Rule for `aliases` | Example |
 |---|---|
 | A label is letters, digits, `.`, `_` and `-` | `champion`, `last-quarter` |
-| A label may not look like the start of a hash | `beef = "…"` does not load |
+| A label may not look like the start of a hash | `beef = "…"` does not load; `@beef` is read as a hash |
 | It points at the start of a content hash, at least 12 digits, or all of it | `champion = "7f3a9c2e41b0"` |
 
-`chartbook run --check` warns about a label whose version is not on this machine. It may still be right: the version may be in the store of the machine that made it.
+A label that breaks a rule is refused by `chartbook run --check` and `chartbook docs build`; a snapshot leaves it out (`label not recorded: …`), and `chartbook path` and `models.path()` refuse to read it by that name, so that a read and a snapshot agree (a name that reads as the start of a hash, as `beef` does, is read as one). `chartbook run --check` warns about a label whose version is not on this machine. It may still be right: the version may be in the store of the machine that made it.
 
 **Out of date.** A snapshot records what each model was trained on, input by input, as the hash of each at the time. When a model file's bytes are a version and an input has since moved (a local dataframe rebuilt, another pipeline's pinned elsewhere by `chartbook pin --update`), the model's page says so and lists the inputs, `index.json` has them under `stale_inputs`, and `chartbook run --check` warns. `chartbook run` retrains it, and the next snapshot makes the new bytes a version that is up to date.
 

@@ -798,7 +798,8 @@ def validate_doc_fields(
     if not has_path and not has_str:
         raise ValueError(
             f"{object_type} '{object_id}' must have either docs_path (a markdown "
-            f"file) or docs (inline markdown)."
+            f"file) or docs (inline markdown): write docs = \"What it is.\" or "
+            f"docs_path = \"./docs_src/{object_id}.md\"."
         )
 
     if has_path:
@@ -2321,9 +2322,11 @@ def _load_pipeline_manifest(raw_manifest):
             )
             if "tags" in dataframe_manifest:
                 dataframe_manifest["tags"] = normalize_tags(dataframe_manifest["tags"])
-            doc_mode, doc_value = validate_doc_fields(
-                dataframe_manifest, "dataframe", dataframe_id
-            )
+            try:
+                doc_mode, doc_value = validate_doc_fields(dataframe_manifest, "dataframe", dataframe_id)
+            except ValueError as error:
+                # Named as every other refusal of the file is: the file and the table
+                raise ValueError(f"{Path(base_dir) / 'chartbook.toml'}: [dataframes.{dataframe_id}]: {error}") from None
             dataframe_manifest["_doc_mode"] = doc_mode
             dataframe_manifest["_doc_value"] = doc_value
             validate_series(dataframe_manifest, dataframe_id)
@@ -2333,9 +2336,10 @@ def _load_pipeline_manifest(raw_manifest):
                 chart_manifest = manifest["charts"][chart_id]
                 if "tags" in chart_manifest:
                     chart_manifest["tags"] = normalize_tags(chart_manifest["tags"])
-                doc_mode, doc_value = validate_doc_fields(
-                    chart_manifest, "chart", chart_id
-                )
+                try:
+                    doc_mode, doc_value = validate_doc_fields(chart_manifest, "chart", chart_id)
+                except ValueError as error:
+                    raise ValueError(f"{Path(base_dir) / 'chartbook.toml'}: [charts.{chart_id}]: {error}") from None
                 chart_manifest["_doc_mode"] = doc_mode
                 chart_manifest["_doc_value"] = doc_value
 
