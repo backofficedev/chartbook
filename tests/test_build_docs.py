@@ -1036,3 +1036,85 @@ def test_a_site_with_no_maintainer_has_the_year_alone_in_its_footer(pipeline_pro
     footer = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", (output_dir / "index.html").read_text(encoding="utf-8")))
     assert "Copyright 2026." in footer
     assert "2026, ." not in footer
+
+
+class TestSphinxWarningsAreHeard:
+    """Sphinx starts a warning about a page with where it is: the build said none of those."""
+
+    def test_a_warning_about_a_page_is_said_with_the_page(self, tmp_path, capsys):
+        from chartbook.build_docs import _echo_sphinx_warnings
+
+        docs_dir = tmp_path / "_docs"
+        stderr = (
+            f"{docs_dir}{os.sep}cb{os.sep}note.md:3: WARNING: image file not readable: _output/a.png [image.not_readable]\n"
+            "WARNING: html_static_path entry 'x' does not exist\n"
+            f"{docs_dir}{os.sep}index.md:12: ERROR: Unknown directive type: 'nope'\n"
+            f"{docs_dir}{os.sep}n.ipynb:40002: WARNING: skipping unknown output mime type: "
+            "application/vnd.plotly.v1+json [mystnb.unknown_mime_type]\n"
+            "reading sources... [ 50%] cb/note\n"
+        )
+        _echo_sphinx_warnings(stderr, docs_dir)
+        assert capsys.readouterr().err.splitlines() == [
+            "warning: cb/note.md:3: image file not readable: _output/a.png [image.not_readable]",
+            "warning: html_static_path entry 'x' does not exist",
+            "warning: index.md:12: Unknown directive type: 'nope'",
+        ]
+
+    def test_a_note_naming_a_missing_picture_is_warned_of(self, pipeline_project, monkeypatch):
+        from click.testing import CliRunner
+
+        from chartbook.cli import main
+
+        project = pipeline_project.resolve()
+        (project / "docs_src" / "method.md").write_text("# Method\n\n![F](../nowhere.png)\n", encoding="utf-8", newline="\n")
+        manifest = project / "chartbook.toml"
+        manifest.write_text(
+            manifest.read_text(encoding="utf-8") + '\n[notes.method]\npath = "./docs_src/method.md"\n',
+            encoding="utf-8",
+            newline="\n",
+        )
+        monkeypatch.chdir(project)
+        result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f"])
+        assert result.exit_code == 0, result.output
+        assert "warning: cb/method.md:3: image file not readable" in result.output, result.output
+
+
+class TestDocsOpenWithNoSite:
+    @pytest.mark.parametrize(
+        "arguments, said",
+        [
+            ([], "Run `chartbook docs build` first."),
+            (["site_out"], "Run `chartbook docs build site_out` first."),
+            (["site_out", "--project-dir", "p"], "Run `chartbook docs build site_out --project-dir p` first."),
+        ],
+    )
+    def test_docs_open_with_no_site_names_the_build_that_makes_it(self, tmp_path, monkeypatch, arguments, said):
+        """`docs open site_out` said to run `chartbook docs build`, which builds ./docs, not site_out."""
+        from click.testing import CliRunner
+
+        from chartbook.cli import main
+
+        (tmp_path / "p").mkdir()
+        monkeypatch.chdir(tmp_path if "--project-dir" in arguments else tmp_path / "p")
+        result = CliRunner().invoke(main, ["docs", "open", *arguments])
+        assert result.exit_code == 1
+        assert said in result.output, result.output
+
+
+class TestASitePageNotListed:
+    def test_a_site_page_index_toc_does_not_list_is_no_warning(self, tmp_path, monkeypatch):
+        from click.testing import CliRunner
+
+        from chartbook.cli import main
+        from tests.fixtures import create_pipeline_project
+
+        project = create_pipeline_project(tmp_path / "p", include_site_dir=True).resolve()
+        site = project / "docs_src" / "site"
+        (site / "listed.md").write_text("# Listed\n", encoding="utf-8", newline="\n")
+        (site / "unlisted.md").write_text("# Unlisted\n", encoding="utf-8", newline="\n")
+        (site / "index_toc.md").write_text("```{toctree}\n:maxdepth: 1\n\nlisted\n```\n", encoding="utf-8", newline="\n")
+        monkeypatch.chdir(project)
+        result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f"])
+        assert result.exit_code == 0, result.output
+        assert "toctree" not in result.output, result.output
+        assert (project / "docs" / "unlisted.html").is_file()

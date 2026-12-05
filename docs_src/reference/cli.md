@@ -169,7 +169,7 @@ Two things an incremental build does not promise, both fixed by one plain `chart
 chartbook docs open [OUTPUT_DIR] [OPTIONS] [--project-dir PATH]
 ```
 
-Open the rendered site, `OUTPUT_DIR/index.html` (default `./docs/index.html`), in your default browser. There is no server: the file is opened as it is, and after a rebuild you refresh the page. If there is no site yet, it says to run `chartbook docs build` first.
+Open the rendered site, `OUTPUT_DIR/index.html` (default `./docs/index.html`), in your default browser. There is no server: the file is opened as it is, and after a rebuild you refresh the page. If there is no site yet, it says to run `chartbook docs build` first, with the same `OUTPUT_DIR` and `--project-dir`.
 
 (chartbook-trust)=
 ## chartbook trust

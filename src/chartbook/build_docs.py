@@ -151,7 +151,7 @@ def run_sphinx_build(_docs_dir: Path):
     result = subprocess.run(build_cmd, capture_output=True, text=True, check=False, encoding="utf-8", errors="replace")
     if result.returncode != 0:
         raise RuntimeError(f"Sphinx build failed:\n{result.stderr}")
-    _echo_site_tool_warnings(result.stderr, "WARNING:")
+    _echo_sphinx_warnings(result.stderr, _docs_dir)
     return result.stdout
 
 
@@ -1148,6 +1148,37 @@ def _echo_site_tool_warnings(output: str, prefix: str) -> None:
     for line in output.splitlines():
         if line.startswith(prefix):
             click.echo(click.style("warning: ", fg="yellow") + line.removeprefix(prefix).lstrip(" -"), err=True)
+
+
+#: What myst-nb says of every Plotly figure in a notebook, beside the HTML form it draws instead
+#: (one saved as JSON alone is given that form first: sitefiles.draw_plotly_outputs)
+_PLOTLY_FIGURE_SKIPPED = "skipping unknown output mime type: application/vnd.plotly.v1+json"
+
+
+def _echo_sphinx_warnings(stderr: str, _docs_dir: Path) -> None:
+    """Print Sphinx's warnings and errors as the build's own ``warning:`` lines.
+
+    Sphinx starts a warning about a page with where it is
+    (``/abs/_docs/cb/note.md:3: WARNING: image file not readable: ...``),
+    so a line is one of its warnings wherever ``WARNING:`` comes. The place
+    is said as the page's path in the site, since the build's working
+    folder is gone once the build is done.
+    """
+    import re
+
+    import click
+
+    roots = sorted({str(Path(_docs_dir).resolve()), str(Path(_docs_dir))}, key=len, reverse=True)
+    for line in stderr.splitlines():
+        match = re.match(r"^(?:(?P<where>.*?): )?(?:WARNING|ERROR|CRITICAL): (?P<what>.*)$", line)
+        if match is None or match.group("what").startswith(_PLOTLY_FIGURE_SKIPPED):
+            continue
+        where = match.group("where") or ""
+        for root in roots:
+            if where.startswith(root):
+                where = where[len(root):].lstrip("/\\").replace("\\", "/")
+                break
+        click.echo(click.style("warning: ", fg="yellow") + (f"{where}: " if where else "") + match.group("what"), err=True)
 
 
 def _check_policy(manifest: dict, diagnostic_rows) -> None:
