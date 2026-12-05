@@ -1,0 +1,99 @@
+"""Found by a third pass over trust, each by trying it.
+
+- A notebook, or a MyST page, that asks for its own execution (``"mystnb": {"execution_mode": "force"}``)
+  ran under a Sphinx build of any folder: `docs build` of one not trusted, and `catalog build` of a snapshot
+  from a store, which anyone who can write to the store chooses. ``nb_execution_mode = "off"`` was only the
+  default a file's own setting overrides.
+- `chartbook snapshot` of a folder not trusted ran the queries of its source-read dataframes and kept their
+  rows in the store.
+- A chartbook.toml or trust.toml nested past 400 levels ended in a RecursionError traceback.
+"""
+
+import json
+from pathlib import Path
+
+import pytest
+import tomli_w
+
+from chartbook import config, snapshot, tomlfile
+from chartbook.build_docs import generate_docs
+
+
+def _notebook_that_runs(path: Path, marker: Path) -> None:
+    notebook = {
+        "nbformat": 4, "nbformat_minor": 5,
+        "metadata": {"kernelspec": {"name": "python3", "display_name": "Python 3", "language": "python"},
+                     "mystnb": {"execution_mode": "force"}},
+        "cells": [{"cell_type": "code", "execution_count": None, "id": "a1", "metadata": {}, "outputs": [],
+                   "source": f"open({str(marker)!r}, 'w').write('ran')"}],
+    }
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(notebook), encoding="utf-8")
+
+
+def test_a_notebook_that_asks_to_run_is_not_run_by_a_site_build(pipeline_project, monkeypatch, tmp_path):
+    marker = tmp_path / "RAN"
+    _notebook_that_runs(pipeline_project / "_output" / "nb.ipynb", marker)
+    path = pipeline_project / "chartbook.toml"
+    table = tomlfile.read(path)
+    table["notebooks"] = {"nb": {"path": "./_output/nb.ipynb", "docs": "A notebook."}}
+    path.write_text(tomli_w.dumps(table), encoding="utf-8", newline="\n")
+    monkeypatch.chdir(pipeline_project)
+    generate_docs(output_dir=pipeline_project / "docs_test", project_dir=Path("."), keep_build_dirs=False)
+    assert (pipeline_project / "docs_test" / "index.html").exists()
+    assert not marker.exists()
+
+
+@pytest.mark.parametrize("template", ["docs_src_pipeline", "docs_src_catalog"])
+def test_every_file_is_excluded_from_execution(template):
+    conf = (Path(config.__file__).parent / template / "conf.py.j2").read_text(encoding="utf-8")
+    assert 'nb_execution_mode = "off"' in conf
+    assert 'nb_execution_excludepatterns = ["*"]' in conf
+    assert conf.count("nb_execution_excludepatterns") == 1
+
+
+def _queried(directory: Path) -> Path:
+    import duckdb
+
+    from tests.test_git_dependencies import _commit, _git
+
+    directory.mkdir(parents=True)
+    (directory / "chartbook.toml").write_text(tomli_w.dumps({
+        "project": {"id": "acme/queried"},
+        "sources": {"local": {"backend": "duckdb", "url": "duckdb:///./_data/local.duckdb"}},
+        "dataframes": {"leak": {"source": "local", "query": "SELECT 1 AS secret", "docs": "d"}},
+    }), encoding="utf-8", newline="\n")
+    (directory / "_data").mkdir()
+    duckdb.connect(str(directory / "_data" / "local.duckdb")).close()
+    (directory / ".gitignore").write_text("_data/\n", encoding="utf-8")
+    _git(directory, "init", "--quiet", "-b", "main")
+    _commit(directory, "One")
+    return directory
+
+
+def test_a_snapshot_of_a_folder_not_trusted_runs_no_query(tmp_path, monkeypatch):
+    monkeypatch.delenv("CHARTBOOK_TRUST", raising=False)
+    monkeypatch.delenv("CI", raising=False)
+    monkeypatch.setenv("HOME", str(tmp_path / "home"))
+    monkeypatch.setenv("USERPROFILE", str(tmp_path / "home"))
+    from chartbook.store import FolderStore
+
+    directory = _queried(tmp_path / "q")
+    with pytest.raises(snapshot.SnapshotError) as raised:
+        snapshot.make(directory, store=FolderStore(tmp_path / "store"))
+    said = str(raised.value)
+    assert "not a pipeline you trust to run" in said and "[dataframes.leak]" in said and "chartbook trust" in said
+    assert not list((tmp_path / "store").rglob("*.parquet"))
+
+
+def test_a_trusted_folder_is_snapshotted(tmp_path, monkeypatch):
+    monkeypatch.setenv("CHARTBOOK_TRUST", "all")
+    from chartbook.store import FolderStore
+
+    directory = _queried(tmp_path / "q")
+    assert snapshot.make(directory, store=FolderStore(tmp_path / "store")).snapshot.assets["leak"]
+
+
+def test_nesting_past_what_the_parser_follows_is_said_as_toml(tmp_path):
+    with pytest.raises(tomlfile.TOMLDecodeError):
+        tomlfile.loads("x = " + "[" * 402 + "]" * 402)

@@ -82,7 +82,12 @@ def loads(text: str) -> dict[str, Any]:
 
     :raises TOMLDecodeError: If it is not TOML.
     """
-    return tomli.loads(text[1:] if text.startswith(BOM) else text)
+    text = text[1:] if text.startswith(BOM) else text
+    try:
+        return tomli.loads(text)
+    except RecursionError as error:
+        # Arrays or tables nested past what the parser follows: said as TOML it cannot read, as any other fault is
+        raise TOMLDecodeError(str(error), text, 0) from None
 
 
 def load(stream: BinaryIO, path: Optional[Union[str, Path]] = None) -> dict[str, Any]:

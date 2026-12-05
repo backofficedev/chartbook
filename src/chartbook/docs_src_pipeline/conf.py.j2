@@ -71,9 +71,13 @@ myst_enable_extensions = [
 myst_url_schemes = ["mailto", "http", "https"]
 nb_execution_allow_errors = False
 nb_execution_cache_path = ""
-nb_execution_excludepatterns = []
 nb_execution_in_temp = False
 nb_execution_mode = "off"
+# A notebook or a page may ask for its own execution ("mystnb": {"execution_mode": "force"} in its metadata or front
+# matter), which a file-level setting gives it over the one above: no file of a site ChartBook builds runs, whoever
+# wrote it (a snapshot read from a store, a folder not trusted). A pattern that matches every file is the one setting
+# myst-nb takes from here alone
+nb_execution_excludepatterns = ["*"]
 nb_execution_timeout = 30
 nb_output_stderr = "show"
 numfig = True
