@@ -646,6 +646,11 @@ def render_listed(index: dict, store=None, echo=print, into=(), progress=None, a
         made_at)``: the snapshot and its :class:`Rendered`, for
         :func:`add_to_site` to copy.
     """
+    from chartbook.sitefiles import refuse_pages_that_would_collide
+
+    # Before any version is built: two pipelines sharing pages share a versions/ folder too. Charts are
+    # checked where the Sphinx and MkDocs pages are written (write_site); the React site's never meet
+    refuse_pages_that_would_collide(index, check_charts=False)
     from chartbook import snapshot as snapshots
     from chartbook.store import default_store
 
