@@ -270,8 +270,14 @@ def check_paths(
         and not reported: what ``chartbook run --check`` lists, and does not
         count. The files kept in the repository are checked as ever.
     """
+    from chartbook.conf_validation import FolderNotFileError
+
     problems = []
-    missing_files = validate_source_files(manifest, base_dir)
+    try:
+        missing_files = validate_source_files(manifest, base_dir)
+    except FolderNotFileError as error:
+        # Listed as a finding, as a path not there is; the rest of the paths are checked once it names its file
+        return [Problem(error.file, error.table, "path", error.said)]
     gathered = not_built is not None
     # A lone pipeline that has built nothing yet (a project just made, a
     # fresh clone) lacks every output, which is not a mistake in its
@@ -1665,7 +1671,12 @@ def nothing_is_built(manifest: dict, base_dir: Path) -> bool:
     declared = sum(declared_outputs(get_pipeline_manifest(manifest, pid)) for pid in _working_pipeline_ids(manifest))
     if not declared:
         return bool(sources)
-    missing = [found for found in validate_source_files(manifest, base_dir) if found.file_type in OUTPUT_FILE_TYPES]
+    from chartbook.conf_validation import FolderNotFileError
+
+    try:
+        missing = [found for found in validate_source_files(manifest, base_dir) if found.file_type in OUTPUT_FILE_TYPES]
+    except FolderNotFileError:
+        return False  # something is there, named wrongly: what the check says
     return built_nothing(manifest, missing)
 
 
