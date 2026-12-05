@@ -315,7 +315,7 @@ class TestReadingWhatIsNotInIt:
         assert raised.value.reason == "not_in_store"
         assert "'acme/rates:chart/curve' is not in " in said and "chartbook.lock: a chart is drawn anew by every build. " in said
         assert f"It is read from a snapshot of acme/rates at {entry['location']['commit'][:7]}, the commit the lockfile names, and the store at " in said
-        assert f" has none. Where a store is shared, wait for its sync. Otherwise build that commit yourself: in its folder, ../rates, at {entry['location']['commit'][:7]}, `chartbook run --snapshot`." in said
+        assert f" has none. Where a store is shared, wait for its sync. Otherwise build that commit yourself: in its folder, ../rates, at {entry['location']['commit'][:7]}, `chartbook snapshot`." in said
 
     def test_a_plain_file_is_said_for_what_it_is(self, pinned, work, monkeypatch):
         monkeypatch.setenv(config.STORE_ENV_VAR, str(work / "empty"))
@@ -1094,7 +1094,8 @@ class TestTheCheckOfADependencyOfChartsOnly:
         monkeypatch.setenv(config.STORE_ENV_VAR, str(work / "empty"))
         (problem,) = lock.verify(reader, FolderStore(work / "empty")).problems
         assert "with none of its assets in the lockfile" in problem.message and "has no snapshot of it at that commit" in problem.message
-        assert "`chartbook run --snapshot`" in problem.message
+        # It has no build script: a snapshot is all there is to make
+        assert "(`chartbook snapshot` there)" in problem.message
 
     def test_chartbook_check_does_not_say_it_builds_without_its_folder(self, reader, work, monkeypatch):
         from chartbook import check

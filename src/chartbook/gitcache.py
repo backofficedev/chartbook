@@ -302,6 +302,21 @@ def repository_slug(url: str) -> Path:
     return Path(*safe) if safe else Path("local", "repository")
 
 
+
+def _names_a_missing_head(said: str, url: str, repo) -> bool:
+    """Whether git's error is of the remote's HEAD, and not only of a URL or a folder whose name holds "HEAD".
+
+    git says "couldn't find remote ref HEAD" in every language with the word
+    as it is; a repository named ``HEADLINES`` failing for another reason is
+    not fetched twice.
+    """
+    import re
+
+    for named in sorted({url, strip_url_credentials(url), str(repo)}, key=len, reverse=True):
+        if named:
+            said = said.replace(named, "")
+    return re.search(r"\bHEAD\b", said) is not None
+
 class GitCache:
     """The clones and checkouts that ``git`` dependencies are fetched into.
 
@@ -480,19 +495,19 @@ class GitCache:
                 if not (repo / "HEAD").is_file():
                     raise
         # The URL is given here and now, and is not kept in the clone
-        self._git(
-            f"--git-dir={repo}",
-            "fetch",
-            "--quiet",
-            "--prune",
-            "--force",
-            url,
-            "+refs/heads/*:refs/heads/*",
-            "+refs/tags/*:refs/tags/*",
-            f"+HEAD:{DEFAULT_REF}",
-            url=url,
-            timeout=timeout,
-        )
+        refs = [f"--git-dir={repo}", "fetch", "--quiet", "--prune", "--force", url, "+refs/heads/*:refs/heads/*", "+refs/tags/*:refs/tags/*"]
+        try:
+            self._git(*refs, f"+HEAD:{DEFAULT_REF}", url=url, timeout=timeout)
+        except GitError as error:
+            # A repository whose HEAD names a branch it does not have, as a bare one made with `git init
+            # --bare` (whose HEAD is master) and pushed only main has: git refuses the whole fetch for
+            # "couldn't find remote ref HEAD", and a dependency at a tag or a branch could never be fetched
+            # (found by trying one). Its branches and tags are fetched without it, and it has no default
+            # branch: a dependency with no `rev` says so
+            if not _names_a_missing_head(str(error), url, repo):
+                raise
+            self._git(*refs, url=url, timeout=timeout)
+            self._git(f"--git-dir={repo}", "update-ref", "-d", DEFAULT_REF, url=url, timeout=timeout)
         return repo
 
     def fetch_commit(self, url: str, commit: str) -> None:
@@ -537,7 +552,10 @@ class GitCache:
                 f"--git-dir={repo}", "rev-parse", "--verify", "--quiet", f"{wanted}^{{commit}}"
             )
         except GitError:
-            what = f"no revision {rev!r}" if rev is not None else "no default branch"
+            what = (
+                f"no revision {rev!r}" if rev is not None
+                else "no default branch (its HEAD names a branch it does not have): give the dependency a `rev`, a branch or a tag of it"
+            )
             raise GitError(f"{shown} has {what}.") from None
         commit = found.strip()
         if not _FULL_COMMIT.match(commit):
