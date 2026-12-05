@@ -1260,6 +1260,8 @@ def validate_dependencies(dependencies, base_dir: Union[str, Path]) -> dict:
 
         entry = dict(entry)
         if "path" in entry:
+            if isinstance(entry["path"], str) and "\\" in entry["path"]:
+                raise ValueError(_backslash_said(Path(base_dir) / "chartbook.toml", f"{where} path", entry["path"]))
             entry["_resolved_path"] = (Path(base_dir) / entry["path"]).resolve()
         if by_id:
             entry["_store"] = entry.get("id", key)
@@ -1764,16 +1766,52 @@ def _refuse_paths_outside(raw_manifest: dict, base_dir: Path) -> None:
     from chartbook.snapshot import safe_relative
 
     source = base_dir / "chartbook.toml"
+    named = _named_paths(raw_manifest)
+    project = raw_manifest.get("project")
+    if not isinstance(project, dict) or not (isinstance(project.get("readme"), str) and project["readme"].strip()):
+        named.append(("[project] readme", "./README.md"))
+    if not isinstance(project, dict) or not (isinstance(project.get("site_dir"), str) and project["site_dir"].strip()):
+        named.append(("[project] site_dir", "./docs_src/site"))
+    for where, value in named:
+        if not isinstance(value, str) or not value.strip():
+            continue
+        if safe_relative(value) is None or escapes(base_dir / value, base_dir) is not None:
+            raise ValueError(
+                f"{source}: {where} = {value!r} is not a plain path inside the pipeline's folder, "
+                f"and a build of files that are not your own (from a store, or a folder you have not "
+                f"trusted) reads nothing outside the folder. `chartbook trust` in a folder trusts the "
+                f"pipeline there."
+            )
+
+
+def _backslash_said(source, where: str, value: str) -> str:
+    """The refusal of a path written with backslashes: the one way it reads the same on every machine."""
+    return (
+        f"{source}: {where} = {value!r} is written with backslashes, which only Windows reads as folders: "
+        f"on macOS and Linux it names one file with backslashes in its name, so the pipeline would build "
+        f"on one machine and not another. Write it with forward slashes, {value.replace(chr(92), '/')!r}, "
+        f"which every system reads."
+    )
+
+
+def _refuse_backslashes(raw_manifest: dict, base_dir: Path) -> None:
+    """Refuse a path in ``[project]`` or an asset table written with ``\\``, on every system alike."""
+    source = Path(base_dir) / "chartbook.toml"
+    for where, value in _named_paths(raw_manifest):
+        if isinstance(value, str) and "\\" in value:
+            raise ValueError(_backslash_said(source, where, value))
+
+
+def _named_paths(raw_manifest: dict) -> list:
+    """Each path a pipeline's manifest names, in ``[project]`` and every asset table, with where it is."""
+    from chartbook.resolve import ASSET_TABLES
+
     named: list[tuple[str, object]] = []
     project = raw_manifest.get("project")
     if isinstance(project, dict):
         for key in _PROJECT_PATH_KEYS:
             if key in project:
                 named.append((f"[project] {key}", project[key]))
-    if not isinstance(project, dict) or not (isinstance(project.get("readme"), str) and project["readme"].strip()):
-        named.append(("[project] readme", "./README.md"))
-    if not isinstance(project, dict) or not (isinstance(project.get("site_dir"), str) and project["site_dir"].strip()):
-        named.append(("[project] site_dir", "./docs_src/site"))
     for table in ASSET_TABLES:
         entries = raw_manifest.get(table)
         if not isinstance(entries, dict):
@@ -1791,16 +1829,7 @@ def _refuse_paths_outside(raw_manifest: dict, base_dir: Path) -> None:
                         for s_key, s_value in s_entry.items():
                             if s_key == "path" or s_key.endswith("_path"):
                                 named.append((f"[{table}.{name}.series.{s_name}] {s_key}", s_value))
-    for where, value in named:
-        if not isinstance(value, str) or not value.strip():
-            continue
-        if safe_relative(value) is None or escapes(base_dir / value, base_dir) is not None:
-            raise ValueError(
-                f"{source}: {where} = {value!r} is not a plain path inside the pipeline's folder, "
-                f"and a build of files that are not your own (from a store, or a folder you have not "
-                f"trusted) reads nothing outside the folder. `chartbook trust` in a folder trusts the "
-                f"pipeline there."
-            )
+    return named
 
 
 def _refuse_scratch_in_an_asset(manifest: dict, base_dir: Path, scratch: Optional[str] = None) -> None:
@@ -2116,6 +2145,7 @@ def _load_pipeline_manifest(raw_manifest):
     base_dir = raw_manifest["base_dir"]
     from chartbook.config import untrusted_source
 
+    _refuse_backslashes(raw_manifest, Path(base_dir))
     if untrusted_source():
         _refuse_paths_outside(raw_manifest, Path(base_dir))
     manifest = raw_manifest.copy()

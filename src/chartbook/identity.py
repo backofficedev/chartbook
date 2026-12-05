@@ -28,6 +28,15 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, Optional
 
+#: Names Windows keeps for devices: no file or folder there has one, with or without an extension.
+RESERVED_ON_WINDOWS = frozenset(
+    {"con", "prn", "aux", "nul"} | {f"com{n}" for n in range(10)} | {f"lpt{n}" for n in range(10)}
+)
+
+#: The longest a pipeline ID may be: its store folder (``/`` as ``+``, and a ``~`` and eight hex digits where
+#: it has capitals) and its site folders must stay under the 255 characters a folder's name may have.
+MAX_ID_LENGTH = 200
+
 #: Allowed characters for each component of a pipeline ID (excluding "." and "..").
 ID_COMPONENT_PATTERN = re.compile(r"^(?!\.{1,2}\Z)[A-Za-z0-9._-]+\Z")
 
@@ -105,6 +114,38 @@ def validate_pipeline_id(pipeline_id: str) -> str:
         raise ValueError(
             f"Invalid pipeline id {pipeline_id!r}. Expected 'name' or 'scope/name' "
             f"where each component matches [A-Za-z0-9._-]+ and is not '.' or '..'."
+        )
+    return pipeline_id
+
+
+def portable_pipeline_id(pipeline_id: str) -> str:
+    """Validate an ID a pipeline declares or is given: also one every system can name folders after.
+
+    Each part names folders on every machine that builds or reads the
+    pipeline (its store folder, its site pages, a cache). A store or a
+    lockfile written before this rule may hold such an ID, and is read as it
+    is (:func:`validate_pipeline_id`); a pipeline is not given one anew.
+
+    :raises ValueError: Naming what Windows cannot hold, or the length.
+    """
+    validate_pipeline_id(pipeline_id)
+    parts = pipeline_id.split("/")
+    for part in parts:
+        # Each part names folders (the store's, a site's pages, a cache): every system must be able to hold them
+        if part.endswith("."):
+            raise ValueError(
+                f"Invalid pipeline id {pipeline_id!r}: {part!r} ends in '.', which Windows drops from a folder's "
+                f"name, so its pages would share a folder with {part.rstrip('.')!r}'s."
+            )
+        if part.split(".")[0].lower() in RESERVED_ON_WINDOWS:
+            raise ValueError(
+                f"Invalid pipeline id {pipeline_id!r}: {part!r} is a name Windows keeps for a device, and no "
+                f"folder there can have it. Choose another name."
+            )
+    if len(pipeline_id) > MAX_ID_LENGTH:
+        raise ValueError(
+            f"Invalid pipeline id {pipeline_id!r:.60}...: it is {len(pipeline_id)} characters long, and an ID is "
+            f"at most {MAX_ID_LENGTH}, as the folders named after it must fit every system's limit of 255."
         )
     return pipeline_id
 
@@ -611,7 +652,7 @@ def derive_pipeline_id(project: dict, base_dir: Path | str) -> str:
     """
     explicit = project.get("id", "")
     if explicit:
-        return validate_pipeline_id(explicit)
+        return portable_pipeline_id(explicit)
     recorded = read_version_file(base_dir).get("pipeline")
     if isinstance(recorded, str) and recorded:
         try:
@@ -637,9 +678,9 @@ def derive_pipeline_id(project: dict, base_dir: Path | str) -> str:
             # not as the folder this copy of it happens to be in
             name_part = repository_name
         if scope:
-            return validate_pipeline_id(f"{scope}/{name_part}")
+            return portable_pipeline_id(f"{scope}/{name_part}")
 
-    return validate_pipeline_id(name_part)
+    return portable_pipeline_id(name_part)
 
 
 #: A reference in git's short form for a remote, ``[user@]host:path``: a host
