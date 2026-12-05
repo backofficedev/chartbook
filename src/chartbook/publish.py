@@ -237,7 +237,8 @@ def get_pipeline_publishing_plan(manifest, publish_dir):
                     rel = Path("_external", *root_parts, inner) if root_parts else Path("_external", inner)
             dest = publish_dir / rel
             if dest.resolve() != full_path:
-                publishing_plan[full_path] = dest
+                # By the path as declared: a link and its target, both declared, are both staged
+                publishing_plan[Path(os.path.abspath(candidate))] = dest
 
     for pipeline_id in pipeline_ids:
         pipeline_manifest = get_pipeline_manifest(manifest, pipeline_id)
