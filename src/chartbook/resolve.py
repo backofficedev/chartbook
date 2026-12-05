@@ -1363,12 +1363,12 @@ def _spread(record: dict, kept, path: Path, content_hash: str, said: dict) -> "F
     read. Every file is listed, and where each is said, for a reader of
     files that are not tables (:func:`chartbook.assets.files`).
     """
-    from chartbook.store import StoreError, plain_parts
+    from chartbook.store import StoreError, file_parts
 
     inside = {}
     read = []
     for file in kept.files:
-        parts = plain_parts(file.relative)
+        parts = file_parts(file.relative)
         if parts is None:
             raise StoreError(
                 f"{record.get('id')!r}: its record lists {file.relative!r}, which is not a plain path "
