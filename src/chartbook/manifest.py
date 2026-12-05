@@ -507,7 +507,7 @@ def resolve_project_type(raw_manifest: dict, source: str = "chartbook.toml") -> 
         raise ValueError(
             f"{source}: project.type is 'pipeline' but a [pipelines] registry "
             f"table is present. A pipeline cannot contain a catalog registry; "
-            f"remove [pipelines] or set type = 'catalog'."
+            f"remove [pipelines]: a catalog's notes live in catalog.toml, not in a pipeline's chartbook.toml."
         )
 
     if explicit == "catalog" and entity_sections:
@@ -1268,7 +1268,37 @@ def validate_dependencies(dependencies, base_dir: Union[str, Path]) -> dict:
 
                 entry["_repository"] = web_link(remote_to_web_url(entry["repository"]))
         validated[key] = entry
+    _refuse_one_pipeline_twice(validated)
     return validated
+
+
+def _refuse_one_pipeline_twice(validated: dict) -> None:
+    """Refuse two keys of ``[dependencies]`` that name one pipeline: by its ID (in either letter case), or a path to its folder and its ID.
+
+    Each would be pinned on its own and drift apart, and a read by the
+    pipeline's ID would take one of them without a word.
+
+    :raises ValueError: Naming both keys, and which line to delete.
+    """
+    from chartbook.identity import derive_pipeline_id
+
+    named: dict = {}
+    for key, entry in validated.items():
+        pipeline_id = entry.get("_store")
+        if pipeline_id is None and entry.get("_resolved_path") is not None:
+            folder = entry["_resolved_path"]
+            try:
+                pipeline_id = derive_pipeline_id(tomlfile.read(folder / "chartbook.toml").get("project") or {}, folder)
+            except Exception:  # noqa: BLE001 - a folder that is not there yet, or cannot be read, is the pin's to say
+                pipeline_id = None
+        if not pipeline_id:
+            continue
+        other = named.setdefault(pipeline_id.casefold(), key)
+        if other != key:
+            raise ValueError(
+                f"[dependencies] names {pipeline_id} twice, as {other!r} and as {key!r}. Each would be pinned on its "
+                f"own, and the two pins drift apart: keep one of them, and delete the other's line."
+            )
 
 
 def dependency_line(key: str, entry: dict) -> str:

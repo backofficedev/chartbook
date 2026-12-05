@@ -66,6 +66,8 @@ class TestASnapshotCarriesItsLineage:
         lock.pin(forecast)
         other = forecast.parent / "other"
         shutil.copytree(rates, other)
+        copied = (other / "chartbook.toml").read_text(encoding="utf-8")
+        (other / "chartbook.toml").write_text(copied.replace('"acme/rates"', '"acme/other"'), encoding="utf-8", newline="\n")
         manifest = (forecast / "chartbook.toml").read_text(encoding="utf-8")
         (forecast / "chartbook.toml").write_text(manifest.replace('[dependencies.rates]\npath = "../rates"', '[dependencies.rates]\npath = "../rates"\n\n[dependencies.other]\npath = "../other"'), encoding="utf-8", newline="\n")
         _commit(forecast.parent)

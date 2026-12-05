@@ -15,6 +15,7 @@ Mark any of these with `keep = true` in `chartbook.toml`. ChartBook will preserv
 ```toml
 [dataframes.embeddings]
 path = "./_data/embeddings.parquet"
+docs = "Sentence embeddings of every filing, one row per paragraph."
 keep = true
 
 [models.forecaster]

@@ -467,6 +467,73 @@ def _not_json_remedy(path: Path) -> str:
     return "The file is not JSON, as ChartBook writes it: restore it from git, or remove it and run `chartbook pin`"
 
 
+#: Where a pin comes from, as a dependency's entry in a lockfile says it
+_LOCATION_KINDS = ("store", "path", "git")
+
+
+def _shape_problem(document: dict) -> Optional[str]:
+    """What makes a lockfile's JSON one ChartBook did not write, where its values are of the wrong kind; None where none is.
+
+    Each value a pin is read by is checked for its type, so that a hand edit
+    is said as one, and is not a TypeError in a later sort, a pin kept as it
+    was written, or one record quietly read in place of another.
+    """
+    def text(value) -> bool:
+        return isinstance(value, str)
+
+    # A field left out, or records that are not objects, are said by the reader as JSON of another shape
+    if "root" in document and not text(document["root"]):
+        return "its root is not the name of a pipeline"
+    records = document.get("records")
+    if not isinstance(records, list) or not all(isinstance(record, dict) for record in records):
+        return None
+    pipelines = [record for record in records if record.get("kind") == "Pipeline"]
+    if len(pipelines) > 1:
+        return f"it has {len(pipelines)} Pipeline records, and a lockfile has one"
+    seen: set = set()
+    for entry in (pipelines[0].get("dependencies") or []) if pipelines else []:
+        if not isinstance(entry, dict):
+            continue  # said by the reader, as a dependency without an id
+        name = entry.get("id")
+        if not text(name):
+            continue  # said by the reader, as a dependency without an id
+        if name in seen:
+            return f"it lists the dependency {name!r} twice"
+        seen.add(name)
+        for field_name in ("via", "snapshot", "pinned_from", "pinned_hash", "commit", "first_commit", "repository"):
+            if field_name in entry and not text(entry[field_name]):
+                return f"its entry of {name!r} has a {field_name} that is not text"
+        location = entry.get("location")
+        if isinstance(location, dict):
+            if location.get("kind") not in _LOCATION_KINDS:
+                return f"its entry of {name!r} has a location of kind {location.get('kind')!r}, which is none of {', '.join(_LOCATION_KINDS)}"
+            for field_name in ("commit", "path", "url", "ref"):
+                if field_name in location and not text(location[field_name]):
+                    return f"its entry of {name!r} has a location.{field_name} that is not text"
+    ids: set = set()
+    for record in records:
+        if record.get("kind") == "Pipeline":
+            continue
+        name = record.get("id")
+        if not text(name) or not name:
+            return f"it has a {record.get('kind') or 'record'} without an id that is a name"
+        if name in ids:
+            return f"it has two records of {name!r}"
+        ids.add(name)
+        for field_name in ("content_hash", "as_of", "date_col", "pipeline", "label", "missing"):
+            if field_name in record and record[field_name] is not None and not text(record[field_name]):
+                return f"its record of {name!r} has a {field_name} that is not text"
+        size = record.get("size_bytes")
+        if size is not None and (isinstance(size, bool) or not isinstance(size, int)):
+            return f"its record of {name!r} has a size_bytes that is not a whole number"
+        location = record.get("location")
+        if isinstance(location, dict):
+            for field_name in ("commit", "path", "kind"):
+                if field_name in location and location[field_name] is not None and not text(location[field_name]):
+                    return f"its record of {name!r} has a location.{field_name} that is not text"
+    return None
+
+
 def _lock_from_document(document: dict, where: str) -> Lock:
     """A :class:`Lock` from a lockfile's JSON, as :func:`read_lock` builds it.
 
@@ -480,6 +547,11 @@ def _lock_from_document(document: dict, where: str) -> Lock:
             raise ValueError(
                 f"its schema is {document.get('schema')!r}, and this version of "
                 f"ChartBook reads {SCHEMA!r}{later_form_said(document.get('schema'), SCHEMA)}"
+            )
+        problem = _shape_problem(document)
+        if problem is not None:
+            raise ValueError(
+                f"{problem}. The file is not one ChartBook wrote: restore it from git, or remove it and run `chartbook pin`"
             )
         lock = Lock(root=document["root"], read_as=document["schema"])
         earlier = document["schema"] != SCHEMA
@@ -2128,9 +2200,9 @@ def _sync_now(
             records, listed = _sync_from_snapshots(
                 key, None, was, listed, had, may_move, store, report,
                 newest_of=(lambda chosen=chosen: (chosen[0], "", chosen[1])) if chosen is not None else (
-                    lambda entry=entry, repository=repository, first_commit=first_commit, named=named: _newest_in_store(
+                    lambda entry=entry, repository=repository, first_commit=first_commit, named=named, declared=bool(entry.get("first_commit")): _newest_in_store(
                         entry["_store"], entry.get("commit"), store, repository,
-                        found=snapshots_in_store(), first_commit=first_commit, named=named,
+                        found=snapshots_in_store(), first_commit=first_commit, named=named, first_commit_declared=declared,
                     )
                 ),
                 found=snapshots_in_store,
@@ -3267,6 +3339,7 @@ def _newest_in_store(
     found: Optional[list] = None,
     first_commit: Optional[str] = None,
     named: bool = False,
+    first_commit_declared: bool = False,
 ) -> tuple[Optional["snapshot.Snapshot"], str, dict]:
     """The newest snapshot of a pipeline in the store, by its ID; None, and why, if there is none to take.
 
@@ -3348,7 +3421,10 @@ def _newest_in_store(
                 return group_of[id(taken)] in chosen
             return unnamed_of(lambda index: index in chosen, none_named_is_one=True)
 
-        there = f"the repository it was first pinned from ({repository or f'first commit {first_commit[:7]}'})"
+        there = (
+            f"the repository [dependencies] names (first commit {first_commit[:7]})" if first_commit_declared and first_commit
+            else f"the repository it was first pinned from ({repository or f'first commit {first_commit[:7]}'})"
+        )
     else:
         claiming = sorted({group_of[id(t)] for t in mine if id(t) in group_of})
         if len(claiming) > 1:
@@ -3379,9 +3455,13 @@ def _newest_in_store(
         # Its repository goes on under another ID, perhaps: said beside why there is nothing here
         elsewhere = {} if at else _under_another_id(pipeline_id, accepted, known, "", found, named, store)
         if there:
+            remedy = (
+                "If that is not its first commit, correct first_commit in its [dependencies] entry, or take it out"
+                if first_commit_declared and first_commit
+                else "If it has moved, say where with repository = \"...\" in its [dependencies] entry"
+            )
             return None, (
-                f"the store at {store} has no snapshot of {pipeline_id}{where} made in {there}{claim}{dated}. "
-                f"If it has moved, say where with repository = \"...\" in its [dependencies] entry"
+                f"the store at {store} has no snapshot of {pipeline_id}{where} made in {there}{claim}{dated}. {remedy}"
             ), elsewhere
         other = None if every else in_another_case({t.pipeline for t in found}, pipeline_id)
         if other:
