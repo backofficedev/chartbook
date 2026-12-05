@@ -800,11 +800,12 @@ def _can_ask() -> bool:
     """
     import os
 
+    from chartbook import config
     from chartbook.config import untrusted_source
     from chartbook.resolve import batch
     from chartbook.run import RUN_DIR_ENV_VAR
 
-    if os.environ.get("CI", "").strip() or batch() or os.environ.get(RUN_DIR_ENV_VAR) or untrusted_source():
+    if config.in_ci() or batch() or os.environ.get(RUN_DIR_ENV_VAR) or untrusted_source():
         return False
     return _stdin_is_a_terminal() and _stderr_is_a_terminal()
 
@@ -6977,7 +6978,7 @@ def trust(path, render_only, repository, list_, forget):
         mode = os.environ.get(config.TRUST_ENV_VAR, "").strip()
         if mode == "all":
             click.echo(f"{config.TRUST_ENV_VAR}=all: every folder is trusted to run, whatever the record says.")
-        elif os.environ.get("CI", "").strip():
+        elif config.in_ci():
             click.echo(f"CI is set: {config._ci_checkout()} and the folders inside it are trusted to run.")
         pipelines = [entry for entry in entries if entry["kind"] == "pipeline"]
         repositories = [entry for entry in entries if entry["kind"] == "repository"]
@@ -7097,7 +7098,7 @@ def _say_what_still_trusts(folder: Path, meant) -> None:
         return
     if os.environ.get(config.TRUST_ENV_VAR, "").strip() == "all":
         by = [f"{config.TRUST_ENV_VAR}=all"]
-    elif os.environ.get("CI", "").strip() and config._covers(config._ci_checkout(), folder.resolve()):
+    elif config.in_ci() and config._covers(config._ci_checkout(), folder.resolve()):
         by = ["CI (the environment variable), which trusts the checkout"]
     else:
         here = folder.resolve()

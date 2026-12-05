@@ -188,13 +188,16 @@ def read_settings() -> dict:
     :raises ValueError: If the user's file cannot be read or parsed, or a
         table in it is malformed; the message names the file.
     """
-    try:
-        merged = _normalized(read_system_settings(), get_system_settings_path())
-    except ValueError as error:
-        # The organization's file is one file for every user on the machine:
-        # a fault in it is said, and must not stop every command
-        warnings.warn(f"{error} It is ignored.", stacklevel=2)
-        merged = {}
+    merged = {}
+    origin = get_system_settings_path()
+    # The organization's file is one file for every user on the machine: a fault in it is said, and must not
+    # stop every command. Table by table, so that a fault in its [cache] does not drop its [store] too, and
+    # move every machine's snapshots to the default store without a word
+    for key, value in read_system_settings().items():
+        try:
+            merged.update(_normalized({key: value}, origin))
+        except ValueError as error:
+            warnings.warn(f"{error} That table is ignored; the rest of the file is read.", stacklevel=2)
     for key, value in _normalized(read_global_settings(), get_global_settings_path()).items():
         if isinstance(value, dict) and isinstance(merged.get(key), dict):
             merged[key].update(value)
@@ -221,7 +224,7 @@ def _normalized(settings: dict, origin: Path) -> dict:
         if table in result and not isinstance(result[table], dict):
             raise ValueError(
                 f"{origin}: [{table}] must be a table, e.g. [{table}] with "
-                f"{'url' if table == 'store' else 'path'} = \"...\"."
+                f"{ {'store': 'url', 'resolve': 'default_host'}.get(table, 'path') } = \"...\"."
             )
     store = result.get("store")
     if store is not None:
@@ -250,13 +253,15 @@ def _normalized(settings: dict, origin: Path) -> dict:
     if git is not None:
         path = git.get("path")
         if not (isinstance(path, str) and path.strip()):
-            raise ValueError(f"{origin}: [git] needs a 'path', e.g. path = \"/a/bigger/disk/chartbook-git\".")
+            said = f" It is {path!r}, not a folder's name." if path is not None else ""
+            raise ValueError(f"{origin}: [git] needs a 'path', e.g. path = \"/a/bigger/disk/chartbook-git\".{said}")
         git["path"] = str(_absolute_if_folder(path.strip(), origin))
     cache = result.get("cache")
     if cache is not None:
         path = cache.get("path")
         if not (isinstance(path, str) and path.strip()):
-            raise ValueError(f"{origin}: [cache] needs a 'path', e.g. path = \"/a/bigger/disk/chartbook-cache\".")
+            said = f" It is {path!r}, not a folder's name." if path is not None else ""
+            raise ValueError(f"{origin}: [cache] needs a 'path', e.g. path = \"/a/bigger/disk/chartbook-cache\".{said}")
         cache["path"] = str(_absolute_if_folder(path.strip(), origin))
     catalog = result.get("catalog")
     if catalog is not None and "path" in catalog:
@@ -891,7 +896,7 @@ def trust_of(folder) -> Optional[str]:
             stacklevel=2,
         )
     here = Path(folder).resolve()
-    if os.environ.get("CI", "").strip() and _covers(_ci_checkout(), here):
+    if in_ci() and _covers(_ci_checkout(), here):
         return "run"
     return recorded_trust(here)
 
@@ -1077,6 +1082,15 @@ def forget_trust(path=None, url: Optional[str] = None) -> int:
     return removed
 
 
+def in_ci() -> bool:
+    """Whether this runs in CI, as CI services say: ``CI`` set to a value that is not one of saying no.
+
+    ``CI=false`` (``CI=false npm run build``), ``0``, ``no``, ``off`` and an empty value say this is not CI,
+    and grant nothing: in CI the checkout is trusted to run.
+    """
+    return os.environ.get("CI", "").strip().lower() not in ("", "0", "false", "no", "off")
+
+
 def _raw_for_write(path: Path) -> dict:
     """The trust record as read, for a write that keeps everything it does not change.
 
@@ -1088,7 +1102,7 @@ def _raw_for_write(path: Path) -> dict:
     for kind in ("pipeline", "repository"):
         if kind in raw and not isinstance(raw[kind], list):
             raise ValueError(
-                f"{path}: [{kind}] is a table, not an array of tables, and writing the file would drop it. "
+                f"{path}: [{kind}] is {'a table' if isinstance(raw[kind], dict) else type(raw[kind]).__name__.replace('str', 'a string').replace('int', 'a number')}, not an array of tables, and writing the file would drop it. "
                 f'Each entry is written as [[{kind}]] on a line of its own, then {"path" if kind == "pipeline" else "url"} = "…" '
                 f'and level = "run" or "render"; fix it or remove it, and run this again.'
             )

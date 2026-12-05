@@ -233,7 +233,19 @@ def _git_environment() -> dict:
 
     from chartbook.gitcache import GIT_LOCATION_VARIABLES
 
-    return {k: v for k, v in os.environ.items() if k not in GIT_LOCATION_VARIABLES}
+    environment = {k: v for k, v in os.environ.items() if k not in GIT_LOCATION_VARIABLES}
+    # A folder's own .git/config may name a program for git to run as it looks at the folder: core.fsmonitor
+    # runs on `git status` and `git ls-files`. ChartBook asks git about folders it is not trusted to run (a
+    # snapshot is refused for one only after git is asked), so that program is never run: it only makes git
+    # faster. Added to what the environment already gives git this way
+    try:
+        count = int(environment.get("GIT_CONFIG_COUNT", "0") or 0)
+    except ValueError:
+        count = 0
+    environment[f"GIT_CONFIG_KEY_{count}"] = "core.fsmonitor"
+    environment[f"GIT_CONFIG_VALUE_{count}"] = "false"
+    environment["GIT_CONFIG_COUNT"] = str(count + 1)
+    return environment
 
 
 def _ask_git(directory: str, *arguments: str) -> Optional[str]:

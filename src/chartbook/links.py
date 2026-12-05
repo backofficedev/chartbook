@@ -17,7 +17,9 @@ class LinkedDependencyWarning(UserWarning):
 
 
 def read(folder, *, active=True):
-    if active and (os.environ.get("CI", "").lower() not in ("", "0", "false") or os.environ.get("CHARTBOOK_FROZEN") == "1"):
+    from chartbook.config import in_ci
+
+    if active and (in_ci() or os.environ.get("CHARTBOOK_FROZEN") == "1"):
         return {}
     folder = Path(folder).resolve()
     path = folder / NAME

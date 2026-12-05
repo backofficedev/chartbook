@@ -1123,6 +1123,17 @@ def execute(
         except (AttributeError, OSError, ValueError):
             pass
     environment = dict(os.environ)
+    # A folder named relatively in the variables that say where ChartBook keeps things is the folder this
+    # process reads, from where it was started: a script runs in the pipeline's folder, where the same words
+    # would name another (a store under the pipeline, written to by every read in the build)
+    from chartbook import config as _config
+
+    for variable in (_config.STORE_ENV_VAR, _config.GIT_CACHE_ENV_VAR, _config.CACHE_ENV_VAR, _config.SYSTEM_SETTINGS_ENV_VAR):
+        value = environment.get(variable, "").strip()
+        if value and _config.store_kind(value) == "folder" and not value.lower().startswith("file:"):
+            expanded = os.path.expanduser(value)
+            if not os.path.isabs(expanded):
+                environment[variable] = os.path.abspath(expanded)
     if foreign:
         # A git dependency's working copy, which is the cache's: git in its
         # build must find that copy, never the repository a git hook says
