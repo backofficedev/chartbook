@@ -842,7 +842,7 @@ never as part of the page), and in a catalog only the catalog's own manifest set
 2. with `recent = "remote"`, the repository's remote, as the newest snapshot recorded it, fetched into the git cache (`~/.chartbook/git`, over the network);
 3. the snapshots in the store.
 
-A pipeline whose ID changed (it got a remote, or a `[project] id`) is read under its new ID only: its old ID, whose snapshots are older than a snapshot of the same repository and folder under the new one, shows its own snapshots.
+A pipeline whose ID changed (it got a remote, or a `[project] id`) is read under its new ID only: its old ID, whose snapshots are older than a snapshot of the same repository and folder under the new one, shows its own snapshots. Two repositories made from one template share a first commit: where one of them has no remote, they are told apart by nothing else, and the older pipeline shows its snapshots too.
 
 Three settings of this machine choose, never of the catalog:
 

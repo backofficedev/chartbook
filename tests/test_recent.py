@@ -318,6 +318,24 @@ class TestWhatTheReviewFound:
 
 
 class TestAPipelineWhoseIdChanged:
+    def test_a_catalog_of_thousands_stays_quick(self):
+        """Every pipeline was compared with every other one: 2000 took eleven seconds."""
+        import time
+        from types import SimpleNamespace
+
+        from chartbook.recent import _moved_on
+
+        made = [
+            SimpleNamespace(pipeline=f"org/p{n}", repository=f"https://github.com/org/p{n}", subdirectory="",
+                            first_commit=f"{n:040x}", made_at=f"2026-01-01T00:00:{n % 60:02d}Z")
+            for n in range(3000)
+        ]
+        renamed = SimpleNamespace(pipeline="org/p0-new", repository="https://github.com/org/p0", subdirectory="",
+                                  first_commit=f"{0:040x}", made_at="2026-02-01T00:00:00Z")
+        started = time.perf_counter()
+        assert _moved_on([*made, renamed]) == {"org/p0"}
+        assert time.perf_counter() - started < 2
+
     """Found by a catalog hunt, 2026-12-05: a pipeline given a [project] id went on under it, and the old ID was shown as worked on too."""
 
     def test_the_old_id_keeps_its_snapshots_and_the_new_one_reads_git(self, repo, monkeypatch):
