@@ -260,8 +260,19 @@ class Stores:
         if path and path.is_dir():
             path /= "catalog.toml"
         raw = {}
+        if path and not catalog and not path.is_file():
+            # Named by the settings, and not there (a synced or network folder not mounted): the snapshots and pins
+            # meant for its stores do not go quietly to another
+            raise ValueError(
+                f"{path}, the catalog your settings name ([catalog] path), is not there. If it is on a synced or "
+                f"network folder, mount it and try again; `chartbook config` names another, and `chartbook catalog "
+                f"init` makes one there."
+            )
         if path and path.is_file():
-            raw = tomlfile.read(path)
+            try:
+                raw = tomlfile.read(path)
+            except tomlfile.TOMLDecodeError as error:
+                raise ValueError(f"{named or path} is not valid TOML: {error}") from None
         if path and path.name == "chartbook.toml" and (raw.get("project", {}).get("type") == "catalog" or "pipelines" in raw):
             raise ValueError(f"{path} is an old catalog. Run `chartbook catalog migrate`.")
         definitions = raw.get("stores", {})

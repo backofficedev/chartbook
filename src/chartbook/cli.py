@@ -4956,7 +4956,7 @@ def _stores_to_list(store_name):
     from chartbook.multi_store import Stores
     from chartbook.store import default_store
 
-    if store_name or (not os.environ.get("CHARTBOOK_STORE") and get_default_catalog_path() is not None):
+    if store_name or (not os.environ.get("CHARTBOOK_STORE", "").strip() and get_default_catalog_path() is not None):
         configured = Stores.configured()
         if configured is not None and (configured.catalog is not None or store_name is not None):
             # An unreachable store is listed too, and said to be unreachable
@@ -5027,7 +5027,7 @@ def store_info(store_name):
     try:
         import os
         from chartbook.config import get_default_catalog_path
-        configured = Stores.configured() if store_name or (not os.environ.get("CHARTBOOK_STORE") and get_default_catalog_path() is not None) else None
+        configured = Stores.configured() if store_name or (not os.environ.get("CHARTBOOK_STORE", "").strip() and get_default_catalog_path() is not None) else None
         if configured is not None and (configured.catalog is not None or store_name is not None):
             from chartbook.snapshot import readable_snapshots
             entries = [configured.named(store_name)] if store_name else configured.entries
