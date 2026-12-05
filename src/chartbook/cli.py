@@ -1894,7 +1894,7 @@ def _from_the_store(manifest, kinds=("Dataframe", "Chart")):
         _say_no_index(pipeline_id, taken, store)
         assets = snapshot.stored_assets(taken, store) if taken is not None else []
         shown = sorted((a for a in assets if a["kind"] in kinds), key=lambda a: (kinds.index(a["kind"]), a["id"]))
-        rows = [(a["kind"], a["id"], a["name"] or "Unknown") for a in shown]
+        rows = [(a["kind"], a["id"], a["name"] or "") for a in shown]
         listed[pipeline_id] = (rows[: snapshot.STORED_ASSETS_SHOWN], max(len(rows) - snapshot.STORED_ASSETS_SHOWN, 0))
     return listed
 
@@ -2009,7 +2009,8 @@ def ls(ctx, catalog, as_json):
                     click.echo(f"[pipeline] {pipeline_id}: {STORE_ONLY}")
                     rows, more = stored.get(pipeline_id, ([], 0))
                     for kind, asset_id, name in rows:
-                        click.echo(f"  [{kind.lower()}] {asset_id}: {name}")
+                        # A snapshot with no index records no names: listed by ID alone
+                        click.echo(f"  [{kind.lower()}] {asset_id}" + (f": {name}" if name else ""))
                     if more:
                         click.echo(f"  ... and {more} more")
                     continue
@@ -2020,18 +2021,15 @@ def ls(ctx, catalog, as_json):
                 # List dataframes under this pipeline
                 if "dataframes" in pipeline_manifest:
                     for df_id in sorted(pipeline_manifest["dataframes"].keys()):
-                        df_name = pipeline_manifest["dataframes"][df_id].get(
-                            "name", "Unknown"
-                        )
-                        click.echo(f"  [dataframe] {pipeline_id}:{df_id}: {df_name}")
+                        df_name = pipeline_manifest["dataframes"][df_id].get("name")
+                        # A snapshot with no index records no names: listed by ID alone
+                        click.echo(f"  [dataframe] {pipeline_id}:{df_id}" + (f": {df_name}" if df_name else ""))
 
                 # List charts under this pipeline
                 if "charts" in pipeline_manifest:
                     for chart_id in sorted(pipeline_manifest["charts"].keys()):
-                        chart_name = pipeline_manifest["charts"][chart_id].get(
-                            "name", "Unknown"
-                        )
-                        click.echo(f"  [chart] {pipeline_id}:chart/{chart_id}: {chart_name}")
+                        chart_name = pipeline_manifest["charts"][chart_id].get("name")
+                        click.echo(f"  [chart] {pipeline_id}:chart/{chart_id}" + (f": {chart_name}" if chart_name else ""))
         else:
             # Single pipeline
             pipeline_id = manifest["project"]["id"]
@@ -2091,7 +2089,7 @@ def ls_dataframes(ctx, as_json):
             if pipeline_id not in manifest["pipelines"]:
                 rows, more = stored[pipeline_id]
                 for _, asset_id, name in rows:
-                    click.echo(f"{asset_id}: {name}")
+                    click.echo(f"{asset_id}" + (f": {name}" if name else ""))
                 if more:
                     click.echo(f"... and {more} more of {pipeline_id}")
                 continue
@@ -2127,7 +2125,7 @@ def ls_charts(ctx, as_json):
             if pipeline_id not in manifest["pipelines"]:
                 rows, more = stored[pipeline_id]
                 for _, asset_id, name in rows:
-                    click.echo(f"{asset_id}: {name}")
+                    click.echo(f"{asset_id}" + (f": {name}" if name else ""))
                 if more:
                     click.echo(f"... and {more} more of {pipeline_id}")
                 continue

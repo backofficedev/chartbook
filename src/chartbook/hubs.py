@@ -283,11 +283,26 @@ def selected_snapshots(found, pipeline, repository=None, first_commit=None):
     from chartbook.identity import repository_key
     chosen = [taken for taken in found if taken.pipeline == pipeline]
     groups = snapshot.by_repository(chosen)
-    if repository:
-        key = repository_key(repository)
-        return [taken for group in groups if any(repository_key(t.repository) == key for t in group if t.repository) for taken in group]
-    if first_commit:
-        return [taken for group in groups if any(t.first_commit == first_commit for t in group) for taken in group]
+    if repository or first_commit:
+        if repository:
+            key = repository_key(repository)
+            kept = [taken for group in groups if any(repository_key(t.repository) == key for t in group if t.repository) for taken in group]
+            line = f"repository = {repository!r}"
+        else:
+            kept = [taken for group in groups if any(t.first_commit == first_commit for t in group) for taken in group]
+            line = f"first_commit = {first_commit!r}"
+        if chosen and not kept:
+            # A note naming none of the repositories whose snapshots claim the ID (one renamed or moved, a hash
+            # from another) would show the pipeline with no snapshot, and say nothing
+            lines = [
+                f"catalog.toml's [pipelines.\"{pipeline}\"] says {line}, and no snapshot of {pipeline!r} in the "
+                f"stores is of that repository. The repositories whose snapshots claim it:",
+                "",
+            ]
+            lines += [f"    {one['line']}    # {snapshot.said_of_claiming(one)}" for one in snapshot.claiming(chosen)]
+            lines += ["", "Write one of these lines in its place, or take the note out if one repository claims it."]
+            raise ValueError("\n".join(lines))
+        return kept
     if len(groups) > 1:
         lines = [
             f"Several repositories claim {pipeline!r}; say which one the catalog shows, in catalog.toml.",
