@@ -1155,6 +1155,10 @@ def _echo_site_tool_warnings(output: str, prefix: str) -> None:
 _PLOTLY_FIGURE_SKIPPED = "skipping unknown output mime type: application/vnd.plotly.v1+json"
 
 
+#: Sphinx's warning for a page no toctree lists (older Sphinx gives it no type to suppress)
+_NOT_IN_A_TOCTREE = "document isn't included in any toctree"
+
+
 def _echo_sphinx_warnings(stderr: str, _docs_dir: Path) -> None:
     """Print Sphinx's warnings and errors as the build's own ``warning:`` lines.
 
@@ -1172,6 +1176,10 @@ def _echo_sphinx_warnings(stderr: str, _docs_dir: Path) -> None:
     for line in stderr.splitlines():
         match = re.match(r"^(?:(?P<where>.*?): )?(?:WARNING|ERROR|CRITICAL): (?P<what>.*)$", line)
         if match is None or match.group("what").startswith(_PLOTLY_FIGURE_SKIPPED):
+            continue
+        # a site page index_toc.md does not list is built by design; Sphinx before 7.3
+        # cannot suppress this by its type (toc.not_included), so it is left out here
+        if match.group("what").startswith(_NOT_IN_A_TOCTREE):
             continue
         where = match.group("where") or ""
         for root in roots:
