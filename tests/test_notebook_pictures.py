@@ -171,3 +171,97 @@ class TestAVersionsSite:
 
         shown = [src for src in re.findall(r'<img[^>]*src="([^"]+)"', page.read_text(encoding="utf-8")) if "figure_" in src]
         assert len(shown) == 3 and all((page.parent / src).resolve().read_bytes() == PNG for src in shown), shown
+
+
+class TestANotesPictures:
+    """A note is copied to ``cb/<name>.md``: the pictures it names from where it was written come with it."""
+
+    def _add_note(self, project: Path) -> Path:
+        (project / "assets").mkdir(exist_ok=True)
+        (project / "assets" / "figure_4.png").write_bytes(PNG)
+        note = project / "docs_src" / "method.md"
+        note.parent.mkdir(parents=True, exist_ok=True)
+        note.write_text("# Method\n\n![Figure 4](../assets/figure_4.png)\n", encoding="utf-8", newline="\n")
+        manifest_path = project / "chartbook.toml"
+        manifest = tomli.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest.setdefault("notes", {})["method"] = {"path": "./docs_src/method.md"}
+        manifest_path.write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
+        return note
+
+    @pytest.mark.parametrize("writer", ["sphinx", "mkdocs"])
+    def test_the_notes_page_shows_them(self, pipeline_project, monkeypatch, writer):
+        import re
+
+        if writer == "mkdocs":
+            from chartbook.writers.mkdocs import is_installed
+
+            if not is_installed():
+                pytest.skip("MkDocs is not installed")
+            _set_writer(pipeline_project, "mkdocs")
+        project = pipeline_project.resolve()
+        note = self._add_note(project)
+        before = note.read_text(encoding="utf-8")
+        monkeypatch.chdir(project)
+        result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f"])
+        assert result.exit_code == 0, result.output
+        assert "figure_4" not in result.output, result.output  # no warning that it is not there
+        page = project / "docs" / "cb" / "method.html"
+        shown = [src for src in re.findall(r'<img[^>]*src="([^"]+)"', page.read_text(encoding="utf-8")) if "figure_4" in src]
+        assert len(shown) == 1, shown
+        assert (page.parent / shown[0]).resolve().read_bytes() == PNG
+        assert note.read_text(encoding="utf-8") == before  # the pipeline's note is never changed
+
+
+    @pytest.mark.parametrize("name, link", [("a b.png", "<../assets/a b.png>"), ("a b.png", "../assets/a%20b.png"), ("ü.png", "../assets/ü.png")])
+    def test_a_picture_named_with_a_space_or_a_letter_past_ascii_shows_in_sphinx(self, pipeline_project, monkeypatch, name, link):
+        import re
+
+        project = pipeline_project.resolve()
+        note = self._add_note(project)
+        (project / "assets" / name).write_bytes(PNG)
+        note.write_text(f"# Method\n\n![Figure]({link})\n", encoding="utf-8", newline="\n")
+        monkeypatch.chdir(project)
+        result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f"])
+        assert result.exit_code == 0, result.output
+        assert "not readable" not in result.output, result.output
+        page = project / "docs" / "cb" / "method.html"
+        shown = [src for src in re.findall(r'<img[^>]*src="([^"]+)"', page.read_text(encoding="utf-8")) if "logo" not in src]
+        assert len(shown) == 1, shown
+        assert (page.parent / shown[0]).resolve().read_bytes() == PNG
+
+
+class TestAWriteUpsPictures:
+    """A chart's or dataframe's write-up is read into its page, under ``cb/``: the pictures it names come with it."""
+
+    @pytest.mark.parametrize("writer", ["sphinx", "mkdocs"])
+    def test_the_assets_pages_show_them_and_an_incremental_build_keeps_them(self, pipeline_project, monkeypatch, writer):
+        import re
+
+        if writer == "mkdocs":
+            from chartbook.writers.mkdocs import is_installed
+
+            if not is_installed():
+                pytest.skip("MkDocs is not installed")
+            _set_writer(pipeline_project, "mkdocs")
+        project = pipeline_project.resolve()
+        (project / "assets").mkdir(exist_ok=True)
+        (project / "assets" / "figure_4.png").write_bytes(PNG)
+        for kind in ("charts/chart_0_0", "dataframes/dataframe_0"):
+            write_up = project / "docs_src" / f"{kind}.md"
+            write_up.write_text(write_up.read_text(encoding="utf-8") + "\n![Figure 4](../../assets/figure_4.png)\n", encoding="utf-8", newline="\n")
+        monkeypatch.chdir(project)
+
+        def shown():
+            for page in (project / "docs" / "cb" / "charts").glob("*chart_0_0.html"), (project / "docs" / "cb" / "dataframes").rglob("dataframe_0.html"):
+                (page,) = list(page)
+                (src,) = [s for s in re.findall(r'<img[^>]*src="([^"]+)"', page.read_text(encoding="utf-8")) if "figure_4" in s]
+                assert (page.parent / src).resolve().read_bytes() == PNG, (page, src)
+
+        builds = [["docs", "build", "./docs", "-f"]]
+        if writer == "sphinx":  # the pipeline is reused by the second incremental build, its pictures too
+            builds += [["docs", "build", "./docs", "-f", "--incremental"]] * 2
+        for build in builds:
+            result = CliRunner().invoke(main, build)
+            assert result.exit_code == 0, result.output
+            assert "figure_4" not in result.output, result.output
+            shown()

@@ -258,7 +258,7 @@ def _normalized(settings: dict, origin: Path) -> dict:
         path = catalog["path"]
         if not isinstance(path, str):
             raise ValueError(
-                f"{origin}: [catalog] path must be a string, e.g. path = \"~/catalogs/rates/chartbook.toml\"."
+                f"{origin}: [catalog] path must be a string, e.g. path = \"~/catalogs/rates/catalog.toml\"."
             )
         if path.strip():
             # As the store, the git cache and the cache are: relative to the
@@ -798,7 +798,7 @@ def read_trust() -> list:
                         stacklevel=2,
                     )
                     continue
-                resolved = str(expanded.resolve())
+                resolved = _trusted_path(expanded)
                 entries.append(
                     {
                         "kind": "pipeline",
@@ -919,9 +919,49 @@ def recorded_trust(folder) -> Optional[str]:
     return max(levels, key=TRUST_LEVELS.index)
 
 
+def _trusted_path(written: Path) -> str:
+    """A trust entry's folder: the folders above it resolved (``/tmp`` is ``/private/tmp``, ``~`` a link),
+    the folder itself as written. A trusted folder that has since become a symlink (a pull can
+    make one) does not carry the trust to wherever it now points, such as ``/``."""
+    plain = Path(os.path.normpath(str(written)))
+    return str(plain.parent.resolve() / plain.name) if plain.name else str(plain.resolve())
+
+
 def _covers(root: Path, folder: Path) -> bool:
-    """Whether a trusted folder covers *folder*: it is that folder, or a folder inside it."""
-    return folder == root or root in folder.parents
+    """Whether a trusted folder covers *folder*: it is that folder, or a folder inside it.
+
+    By the path, or, where both are on disk, by the folder itself: on a disk
+    that does not tell case apart (macOS's, Windows'), ``~/repos/Rates``
+    typed to `chartbook trust` is the folder ``~/repos/rates``, which a
+    build resolves under the case it has on disk.
+    """
+    if folder == root or root in folder.parents:
+        return True
+    try:
+        trusted = root.stat()
+    except OSError:  # a folder trusted and since moved or removed: its path alone says
+        return False
+    for candidate in (folder, *folder.parents):
+        # only a name the same but for case is asked of the disk: the disk never
+        # matches two different names (a share that numbers every folder 0 would)
+        if not _same_but_case(candidate, root):
+            continue
+        try:
+            if _same_folder(candidate.stat(), trusted):
+                return True
+        except OSError:
+            continue
+    return False
+
+
+def _same_but_case(one, other) -> bool:
+    """Whether two paths are written the same but for letter case (the only difference a disk is asked about)."""
+    return os.path.normcase(str(one)).casefold() == os.path.normcase(str(other)).casefold()
+
+
+def _same_folder(one: os.stat_result, other: os.stat_result) -> bool:
+    """Whether two stats are of one folder: by device and inode, never by an inode of 0 (a disk that numbers none)."""
+    return bool(one.st_ino) and bool(other.st_ino) and os.path.samestat(one, other)
 
 
 def _ci_checkout() -> Path:
@@ -1043,12 +1083,21 @@ def _raw_entries(raw: dict, kind: str) -> list:
 
 
 def _records_folder(entry: object, resolved: str) -> bool:
-    """Whether a raw ``[[pipeline]]`` entry is of the folder *resolved* names; a relative path is of none."""
+    """Whether a raw ``[[pipeline]]`` entry is of the folder *resolved* names (by its path, or as the same folder on disk); a relative path is of none."""
     if not isinstance(entry, dict) or not isinstance(entry.get("path"), str):
         return False
     try:
         written = Path(entry["path"].strip()).expanduser()
-        return written.is_absolute() and str(written.resolve()) == resolved
+        if not written.is_absolute():
+            return False
+        if _trusted_path(written) == resolved:
+            return True
+        # The same folder in another case, on a disk that does not tell case apart
+        return (
+            _same_but_case(written, resolved)
+            and written.is_dir()
+            and _same_folder(written.stat(), Path(resolved).stat())
+        )
     except (RuntimeError, OSError):
         return False
 

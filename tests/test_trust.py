@@ -115,6 +115,73 @@ class TestTrustOf:
         assert config.trust_of(work / "a" / "b") == "render"
         assert config.trust_of(work.parent) is None
 
+    def test_a_disk_that_numbers_every_folder_0_never_carries_trust_to_another(self, work, monkeypatch):
+        # some network shares and FUSE mounts give st_ino 0 for every file
+        for name in ("mine", "evil"):
+            (work / "share" / name).mkdir(parents=True)
+        config.record_trust(work / "share" / "mine", "run")
+        real_stat = Path.stat
+
+        def no_inode(self, *args, **kwargs):
+            st = real_stat(self, *args, **kwargs)
+            return os.stat_result((st.st_mode, 0, st.st_dev, *tuple(st)[3:10]))
+
+        monkeypatch.setattr(Path, "stat", no_inode)
+        assert config.trust_of(work / "share" / "evil") is None
+        assert config.trust_of(work / "share") is None
+        config.record_trust(work / "share" / "evil", "render")
+        assert len(config.read_trust()) == 2, "recording one folder takes no other folder's entry"
+
+    @pytest.mark.skipif(os.name == "nt", reason="making a symlink needs a privilege on Windows")
+    def test_a_trusted_folder_that_becomes_a_symlink_carries_no_trust_where_it_points(self, work):
+        sub = work / "repo" / "sub"
+        sub.mkdir(parents=True)
+        (work / "elsewhere" / "x").mkdir(parents=True)
+        config.record_trust(sub, "run")
+        sub.rmdir()
+        sub.symlink_to(work / "elsewhere")  # a pull can turn a folder into a symlink
+        assert config.trust_of(work / "elsewhere" / "x") is None
+        assert config.trust_of(work / "elsewhere") is None
+
+    @pytest.mark.skipif(os.name == "nt", reason="making a symlink needs a privilege on Windows")
+    def test_an_entry_written_through_a_linked_parent_still_covers_its_folder(self, work):
+        # a hand-written /tmp/… entry on macOS, or ~ behind a link: the folders above it are resolved
+        (work / "real" / "pipe").mkdir(parents=True)
+        (work / "link").symlink_to(work / "real")
+        config.get_trust_path().parent.mkdir(parents=True, exist_ok=True)
+        config.get_trust_path().write_text(
+            f'[[pipeline]]\npath = "{(work / "link" / "pipe").as_posix()}"\nlevel = "run"\n', encoding="utf-8"
+        )
+        assert config.trust_of(work / "real" / "pipe") == "run"
+        assert config.trust_of(work / "link" / "pipe") == "run"
+
+    @pytest.mark.skipif(os.name == "nt", reason="making a symlink needs a privilege on Windows")
+    def test_trusting_a_folder_keeps_an_entry_that_became_a_link_to_it(self, work):
+        sub, evil = work / "pipe" / "sub", work / "pipe" / "evil"
+        sub.mkdir(parents=True)
+        evil.mkdir()
+        config.record_trust(sub, "run")
+        sub.rmdir()
+        sub.symlink_to(evil)
+        config.record_trust(evil, "render")
+        assert len(config.read_trust()) == 2
+
+    def test_a_folder_typed_in_another_case_is_the_folder_on_a_disk_that_ignores_case(self, work):
+        folder = work / "rates"
+        (folder / "inner").mkdir(parents=True)
+        if not (work / "RATES").is_dir():
+            pytest.skip("this disk tells letter case apart")
+        # `chartbook trust ~/repos/RATES` typed for ~/repos/rates: a build resolves the case on disk
+        config.record_trust(work / "RATES", "run")
+        assert config.trust_of(folder) == "run"
+        assert config.trust_of(folder / "inner") == "run"
+        assert config.trust_of(work / "other") is None
+        # One folder is one entry, and forgetting it in either case takes it
+        config.record_trust(folder, "render")
+        assert len(config.read_trust()) == 1
+        assert config.forget_trust(path=work / "Rates") == 1
+        assert config.trust_of(folder) is None
+
     def test_a_repository_by_the_folders_origin_remote(self, work):
         first = _repository(work / "first", "git@github.com:Acme/Rates.git")
         second = _repository(work / "elsewhere" / "second", "https://github.com/acme/rates/")

@@ -1,4 +1,5 @@
 import importlib.resources
+import os
 import re
 import shutil
 import subprocess
@@ -151,7 +152,7 @@ def run_sphinx_build(_docs_dir: Path):
     result = subprocess.run(build_cmd, capture_output=True, text=True, check=False, encoding="utf-8", errors="replace")
     if result.returncode != 0:
         raise RuntimeError(f"Sphinx build failed:\n{result.stderr}")
-    _echo_site_tool_warnings(result.stderr, "WARNING:")
+    _echo_sphinx_warnings(result.stderr, _docs_dir)
     return result.stdout
 
 
@@ -1166,6 +1167,68 @@ def _echo_site_tool_warnings(output: str, prefix: str) -> None:
     for line in output.splitlines():
         if line.startswith(prefix):
             click.echo(click.style("warning: ", fg="yellow") + line.removeprefix(prefix).lstrip(" -"), err=True)
+
+
+#: What myst-nb says of every Plotly figure in a notebook, beside the HTML form it draws instead
+#: (one saved as JSON alone is given that form first: sitefiles.draw_plotly_outputs)
+_PLOTLY_FIGURE_SKIPPED = "skipping unknown output mime type: application/vnd.plotly.v1+json"
+
+
+#: Sphinx's warning for a page no toctree lists (older Sphinx gives it no type to suppress)
+_NOT_IN_A_TOCTREE = "document isn't included in any toctree"
+
+
+def _in_site(where: str, roots: list[str]) -> str:
+    """*where* (a page's place as Sphinx says it, maybe with ``:line``) said from the site's folder.
+
+    Windows may write the same folder with another letter case or as its short
+    (8.3) name, so the place is also resolved and compared with case folded.
+    """
+    for root in roots:
+        if where.startswith(root):
+            return where[len(root):].lstrip("/\\").replace("\\", "/")
+    path, colon, line = where.rpartition(":") if re.search(r":\d+$", where) else (where, "", "")
+    try:
+        written = str(Path(path).resolve())
+    except (OSError, ValueError):
+        return where
+    resolved = os.path.normcase(written)
+    for root in roots:
+        try:
+            base = os.path.normcase(str(Path(root).resolve()))
+        except (OSError, ValueError):
+            continue
+        if resolved == base or resolved.startswith(base.rstrip("/\\") + os.sep):
+            return written[len(base):].lstrip("/\\").replace("\\", "/") + colon + line
+    return where
+
+
+def _echo_sphinx_warnings(stderr: str, _docs_dir: Path) -> None:
+    """Print Sphinx's warnings and errors as the build's own ``warning:`` lines.
+
+    Sphinx starts a warning about a page with where it is
+    (``/abs/_docs/cb/note.md:3: WARNING: image file not readable: ...``),
+    so a line is one of its warnings wherever ``WARNING:`` comes. The place
+    is said as the page's path in the site, since the build's working
+    folder is gone once the build is done.
+    """
+    import re
+
+    import click
+
+    roots = sorted({str(Path(_docs_dir).resolve()), str(Path(_docs_dir))}, key=len, reverse=True)
+    # Sphinx colours its lines on Windows (with colorama) even when they are captured
+    stderr = re.sub(r"\x1b\[[0-9;]*m", "", stderr)
+    for line in stderr.splitlines():
+        match = re.match(r"^(?:(?P<where>.*?): )?(?:WARNING|ERROR|CRITICAL): (?P<what>.*)$", line)
+        if match is None or match.group("what").startswith(_PLOTLY_FIGURE_SKIPPED):
+            continue
+        # a site page index_toc.md does not list is built by design; Sphinx before 7.3
+        # cannot suppress this by its type (toc.not_included), so it is left out here
+        if match.group("what").startswith(_NOT_IN_A_TOCTREE):
+            continue
+        where = _in_site(match.group("where") or "", roots)
+        click.echo(click.style("warning: ", fg="yellow") + (f"{where}: " if where else "") + match.group("what"), err=True)
 
 
 def _check_policy(manifest: dict, diagnostic_rows) -> None:
