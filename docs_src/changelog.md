@@ -24,6 +24,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- `chartbook docs build` refuses a `--docs-build-dir` or `--temp-docs-src-dir` that is the site's folder, holds it or is inside it, before anything changes. A build empties the one and replaces the other, and took a site's `.git` and `CNAME` with it.
+
 - A pipe in a chart's, dataframe's, model's or files asset's name, or in a model's or files asset's description (`name = "Rates | daily"`), no longer breaks the table on its page into a paragraph of pipes, on the Sphinx and the MkDocs site alike.
 - A whole `chartbook docs build` (with Sphinx or MkDocs) starts from nothing, as its help says: a build folder left by `--incremental` or `--keep-build-dirs` no longer brings the page and chart file of an asset since taken out of the manifest back into the site.
 - `[site] writer`, `theme` or `accent_color` set to `""` in your `~/.chartbook/settings.toml` says the default, as the variable set empty does: `accent_color = ""` is the look's own, where the organization's accent used to show through.
