@@ -1,4 +1,5 @@
 import importlib.resources
+import os
 import re
 import shutil
 import subprocess
@@ -1159,6 +1160,31 @@ _PLOTLY_FIGURE_SKIPPED = "skipping unknown output mime type: application/vnd.plo
 _NOT_IN_A_TOCTREE = "document isn't included in any toctree"
 
 
+def _in_site(where: str, roots: list[str]) -> str:
+    """*where* (a page's place as Sphinx says it, maybe with ``:line``) said from the site's folder.
+
+    Windows may write the same folder with another letter case or as its short
+    (8.3) name, so the place is also resolved and compared with case folded.
+    """
+    for root in roots:
+        if where.startswith(root):
+            return where[len(root):].lstrip("/\\").replace("\\", "/")
+    path, colon, line = where.rpartition(":") if re.search(r":\d+$", where) else (where, "", "")
+    try:
+        written = str(Path(path).resolve())
+    except (OSError, ValueError):
+        return where
+    resolved = os.path.normcase(written)
+    for root in roots:
+        try:
+            base = os.path.normcase(str(Path(root).resolve()))
+        except (OSError, ValueError):
+            continue
+        if resolved == base or resolved.startswith(base.rstrip("/\\") + os.sep):
+            return written[len(base):].lstrip("/\\").replace("\\", "/") + colon + line
+    return where
+
+
 def _echo_sphinx_warnings(stderr: str, _docs_dir: Path) -> None:
     """Print Sphinx's warnings and errors as the build's own ``warning:`` lines.
 
@@ -1181,11 +1207,7 @@ def _echo_sphinx_warnings(stderr: str, _docs_dir: Path) -> None:
         # cannot suppress this by its type (toc.not_included), so it is left out here
         if match.group("what").startswith(_NOT_IN_A_TOCTREE):
             continue
-        where = match.group("where") or ""
-        for root in roots:
-            if where.startswith(root):
-                where = where[len(root):].lstrip("/\\").replace("\\", "/")
-                break
+        where = _in_site(match.group("where") or "", roots)
         click.echo(click.style("warning: ", fg="yellow") + (f"{where}: " if where else "") + match.group("what"), err=True)
 
 

@@ -1041,6 +1041,23 @@ def test_a_site_with_no_maintainer_has_the_year_alone_in_its_footer(pipeline_pro
 class TestSphinxWarningsAreHeard:
     """Sphinx starts a warning about a page with where it is: the build said none of those."""
 
+
+    def test_a_place_written_another_way_is_still_said_from_the_site(self, tmp_path):
+        """Windows may name the build folder by another case or its short name: the place is resolved, not compared as text."""
+        from chartbook.build_docs import _in_site
+
+        docs = tmp_path / "real" / "_docs"
+        (docs / "cb").mkdir(parents=True)
+        (docs / "cb" / "Method.md").write_text("x", encoding="utf-8", newline="\n")
+        other = tmp_path / "other"
+        try:
+            other.symlink_to(tmp_path / "real", target_is_directory=True)
+        except OSError:
+            pytest.skip("this machine does not let a test make a link")
+        roots = [str(docs)]
+        assert _in_site(str(other / "_docs" / "cb" / "Method.md") + ":3", roots) == "cb/Method.md:3"
+        assert _in_site(str(docs / "cb" / "Method.md"), roots) == "cb/Method.md"
+        assert _in_site(str(tmp_path / "elsewhere.md") + ":1", roots) == str(tmp_path / "elsewhere.md") + ":1"
     def test_a_warning_about_a_page_is_said_with_the_page(self, tmp_path, capsys):
         from chartbook.build_docs import _echo_sphinx_warnings
 
