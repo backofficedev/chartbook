@@ -281,7 +281,7 @@ def _submodule_commit(path: Path) -> str:
     import subprocess
 
     try:
-        done = subprocess.run(["git", "-C", str(path), "rev-parse", "HEAD"], capture_output=True, text=True, check=False)
+        done = subprocess.run(["git", "-C", str(path), "rev-parse", "HEAD"], capture_output=True, text=True, encoding="utf-8", check=False)
     except FileNotFoundError as error:
         raise OSError(str(error)) from None
     if done.returncode != 0 or not done.stdout.strip():

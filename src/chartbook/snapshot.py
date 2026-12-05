@@ -2898,7 +2898,7 @@ def _manifest_tracked(directory: Union[str, Path]) -> bool:
     try:
         done = subprocess.run(
             ["git", "ls-files", "--error-unmatch", "--", "chartbook.toml"],
-            cwd=str(directory), capture_output=True, text=True, check=False,
+            cwd=str(directory), capture_output=True, text=True, encoding="utf-8", check=False,
         )
     except OSError:
         return True
