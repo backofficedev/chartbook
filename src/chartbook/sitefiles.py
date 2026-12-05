@@ -277,6 +277,34 @@ def write_not_built(index: dict, docs_build_dir: Path, skip: Iterable[str] = ())
                 file.write("\n")
 
 
+def _read_notebook(copied: Path, record: dict) -> dict:
+    """A copied notebook's JSON, refused in one line that names the notebook where it is no Jupyter notebook.
+
+    A file that is not notebook JSON (a jupytext ``.ipynb.py``, a JSON list) ended the build with
+    ``Expecting value: line 1 column 1`` or a traceback, naming no file.
+    """
+    def refused(why: str) -> ValueError:
+        named = (record.get("location") or {}).get("path") or copied.name
+        return ValueError(
+            f"{named} ([notebooks.{record.get('ref', {}).get('name', copied.stem)}] of {record.get('pipeline')}) is not a "
+            f"Jupyter notebook ({why}). A notebook's path names its .ipynb file, as Jupyter saves it; a jupytext "
+            f"script is converted first (jupytext --to ipynb)."
+        )
+
+    try:
+        with open(copied, "r", encoding="utf-8") as file:
+            notebook = json.load(file)
+    except UnicodeDecodeError:
+        raise refused("not UTF-8 text") from None
+    except ValueError as error:
+        raise refused(f"not JSON: {error}") from None
+    if not isinstance(notebook, dict) or not isinstance(notebook.get("cells", []), list) or not all(
+        isinstance(cell, dict) for cell in notebook.get("cells", [])
+    ):
+        raise refused("JSON, with no list of cells")
+    return notebook
+
+
 def ensure_notebook_titles(index: dict, docs_build_dir: Path, skip: Iterable[str] = ()) -> None:
     """Give each copied notebook a title cell if its first cell is not a heading.
 
@@ -294,8 +322,9 @@ def ensure_notebook_titles(index: dict, docs_build_dir: Path, skip: Iterable[str
         copied = root / "cb" / "notebooks" / _slug(record["pipeline"]) / Path(location["path"]).name
         if not copied.exists():
             continue
-        with open(copied, "r", encoding="utf-8") as file:
-            notebook = json.load(file)
+        notebook = _read_notebook(copied, record)
+        if "cells" not in notebook and isinstance(notebook.get("nbformat"), int) and notebook["nbformat"] < 4:
+            continue  # nbformat 3 keeps its cells under worksheets, where a title cell added here would not be read
         cells = notebook.get("cells", [])
         if cells and cells[0].get("cell_type") == "markdown":
             if "".join(cells[0].get("source", [])).lstrip().startswith("#"):
@@ -722,8 +751,7 @@ def draw_notebook_figures(index: dict, docs_build_dir: Path, skip: Iterable[str]
         copied = root / "cb" / "notebooks" / _slug(record["pipeline"]) / Path(location["path"]).name
         if not copied.exists():
             continue
-        with open(copied, "r", encoding="utf-8") as file:
-            notebook = json.load(file)
+        notebook = _read_notebook(copied, record)
         # Both, every time: `or` would skip the second once the first changed something
         changed = [draw_plotly_outputs(notebook, record["id"]), edge_rules_as_html(notebook)]
         source = location.get("resolved_path")

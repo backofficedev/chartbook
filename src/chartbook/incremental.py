@@ -186,6 +186,8 @@ def pipeline_input_files(pipeline_manifest: dict) -> list[Path]:
                 else:
                     files.add(declared_path)
 
+    files.update(_pictures_shown(pipeline_manifest, base_dir))
+
     from chartbook.backends import duckdb_path
 
     for source in (pipeline_manifest.get("sources") or {}).values():
@@ -201,6 +203,54 @@ def pipeline_input_files(pipeline_manifest: dict) -> list[Path]:
         if resolved != ":memory:":
             files.add(Path(resolved))
     return sorted(files)
+
+
+def _pictures_shown(pipeline_manifest: dict, base_dir: Path) -> set:
+    """The pictures the pipeline's write-ups, notes and notebooks show from its folder, which a site build copies.
+
+    A picture is copied beside the page that shows it, not hashed as a declared file: an
+    incremental build that left them out kept the old picture after the file was made again.
+    """
+    from chartbook.sitefiles import markdown_pictures, notebook_pictures, read_notebook
+
+    found: set = set()
+
+    def shown(texts, written_in: Path) -> None:
+        try:
+            found.update(base_dir / relative for relative in markdown_pictures(texts, written_in, base_dir).values())
+        except (OSError, ValueError):
+            pass
+
+    for section in ("dataframes", "charts", "notebooks", "notes", "models", "files"):
+        for entry in (pipeline_manifest.get(section) or {}).values():
+            if not isinstance(entry, dict):
+                continue
+            inline = entry.get("docs")
+            if isinstance(inline, str) and inline.strip():
+                shown([inline], base_dir / "chartbook.toml")
+            text_paths = [entry.get("docs_path")] + ([entry.get("path")] if section == "notes" else [])
+            for declared in text_paths:
+                if isinstance(declared, str) and declared.strip() and not is_glob_pattern(declared):
+                    path = base_dir / declared
+                    try:
+                        text = path.read_text(encoding="utf-8") if path.is_file() else None
+                    except (OSError, UnicodeDecodeError):
+                        text = None
+                    if text is not None:
+                        shown([text], path)
+            if section == "notebooks":
+                declared = entry.get("path")
+                if isinstance(declared, str) and declared.strip() and not is_glob_pattern(declared):
+                    notebook = read_notebook(base_dir / declared)
+                    if notebook is not None:
+                        try:
+                            found.update(
+                                base_dir / relative
+                                for relative in notebook_pictures(notebook, base_dir / declared, base_dir).values()
+                            )
+                        except (OSError, ValueError):
+                            pass
+    return found
 
 
 def pipeline_fingerprint(pipeline_id: str, pipeline_manifest: dict, salt: str = "") -> str:
