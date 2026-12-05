@@ -35,6 +35,7 @@ The catalog reads your stores, never a pipeline's folder, and shows each pipelin
 Your personal store lives at `~/.chartbook/store`. To share snapshots with a team or research group, point everyone at a **synced or shared folder**—Google Drive, Dropbox, OneDrive, or a network drive:
 
 ```bash
+mkdir -p ~/"Google Drive/chartbook-store-team"   # the folder must exist first
 chartbook store add team "~/Google Drive/chartbook-store-team"
 ```
 
