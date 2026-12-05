@@ -69,6 +69,7 @@ import hashlib
 import errno
 import json
 import os
+import subprocess
 import uuid
 import warnings
 from dataclasses import dataclass, field
@@ -83,6 +84,7 @@ from chartbook.identity import (
     derive_pipeline_id,
     get_git_remote_url,
     id_from_address,
+    _without_git_suffix,
     in_another_case,
     repository_key,
     strip_url_credentials,
@@ -2457,11 +2459,24 @@ def build_it_said(entry: Optional[dict], folder: Optional[Union[str, Path]] = No
         where = f"in a clone of {repository}{of}"
     else:
         where = f"in a clone of its repository{of}"
-    make = "chartbook snapshot" if location.get("kind") == "path" and not _has_a_build(folder) else "chartbook run --snapshot"
+    make = make_said(location, folder)
     return (
         f"{where}, `git checkout {commit[:7]}` and `{make}`: a build of yours meets a pin by "
         f"the same file or, for a dataframe, by the same rows up to the pin's last date"
     )
+
+
+def make_said(location: dict, folder: Optional[Union[str, Path]]) -> str:
+    """The command that makes a dependency's snapshot again at its pinned commit, after `git checkout`.
+
+    A pipeline with no build script declares files nothing builds; after a
+    checkout they are on disk as the user left them, and no build of
+    ``chartbook run`` noted them, so a plain ``chartbook snapshot`` is
+    refused: ``--as-is`` takes them as they are (:mod:`chartbook.built`).
+    """
+    if location.get("kind") == "path" and not _has_a_build(folder):
+        return "chartbook snapshot --as-is"
+    return "chartbook run --snapshot"
 
 
 def _has_a_build(folder: Optional[Union[str, Path]]) -> bool:
@@ -3022,11 +3037,29 @@ def verify(project_dir: Union[str, Path] = ".", store: Optional[Store] = None, n
             # Its entry is the whole of its pin: what is read of it is read
             # from a build of that commit, the one a read would take, so the store must have one
             commit = entry["location"]["commit"]
-            if read_from(entry, snapshots_in_store(), dependencies[key].get("_resolved_path")):
+            taken = read_from(entry, snapshots_in_store(), dependencies[key].get("_resolved_path"))
+            # Its snapshot holds what a lockfile always records (a dataframe, a model): the lockfile has lost
+            # them, in a merge, say, and a read of one would find no pin
+            lost = sorted(
+                name for name, record in (taken[0].assets if taken else {}).items()
+                if record.get("content_hash") and in_lockfile(record)
+            )
+            if lost:
+                shown = ", ".join(f"{key}:{name}" for name in lost[:6]) + (f" and {len(lost) - 6} more" if len(lost) > 6 else "")
+                report.problems.append(
+                    FrozenProblem(
+                        key, None,
+                        f"is pinned to its snapshot at {commit[:7]}, and the lockfile has no record of {shown}, which "
+                        f"that snapshot holds, so a read of it finds no pin: the lockfile has lost them (in a merge, "
+                        f"say). Restore chartbook.lock from git, or `chartbook pin --update {key}` pins its newest snapshot whole.",
+                        "nothing_pinned",
+                    )
+                )
+            elif taken:
                 report.by_entry += 1
             else:
                 folder = dependencies[key].get("_resolved_path")
-                make = "chartbook snapshot" if entry["location"].get("kind") == "path" and not _has_a_build(folder) else "chartbook run --snapshot"
+                make = make_said(entry["location"], folder)
                 report.problems.append(
                     FrozenProblem(
                         key, None,
@@ -3081,9 +3114,16 @@ def verify(project_dir: Union[str, Path] = ".", store: Optional[Store] = None, n
                     )
                 )
             elif not content_hash:
+                # A git dependency is built in ChartBook's own clone, by `chartbook run`: there is no "there" of yours
+                in_git = ((entry or {}).get("location") or {}).get("kind") == "git"
                 report.problems.append(
                     FrozenProblem(
-                        key, asset_id, "was declared and not built when it was pinned. Build it there, declare it ready, and `chartbook pin --update`.",
+                        key, asset_id,
+                        "was declared and not built when it was pinned. Where its repository has a build script, "
+                        "`chartbook run` here builds it in a clean copy and pins it; otherwise it has only what its "
+                        "repository commits, and its owner commits it."
+                        if in_git else
+                        "was declared and not built when it was pinned. Build it there, declare it ready, and `chartbook pin --update`.",
                         "not_built",
                     )
                 )
@@ -3182,9 +3222,43 @@ def _declared_elsewhere(was: dict, now: dict) -> bool:
         }
         if "repository" in location:
             location["repository"] = repository_key(location["repository"])
+        # One folder or address however it is written: ../a, ../a/ and ./../a; a URL with .git or
+        # a final slash
+        if isinstance(location.get("path"), str):
+            location["path"] = _one_spelling(location["path"])
+        if isinstance(location.get("url"), str):
+            # A host's address as its key; a local one only as one spelling: /srv/r.git and /srv/r are two folders
+            location["url"] = repository_key(location["url"]) or _one_spelling(location["url"])
+        location.pop("at", None)
         return location
 
-    return declared(was) != declared(now)
+    return declared(was) != declared(now) or not _one_commit(
+        was.get("location", {}).get("at"), now.get("location", {}).get("at")
+    )
+
+
+def _one_spelling(path: str) -> str:
+    """A folder or a local address as one spelling: ``../a/`` and ``./../a`` are ``../a``."""
+    import posixpath
+
+    head, rest = ("file://", path[len("file://"):]) if path.startswith("file://") else ("", path)
+    if not rest:
+        return path
+    # A start of exactly two slashes is a network share (//server/share), as posixpath keeps it
+    root = "//" if rest.startswith("//") and not rest.startswith("///") else "/" if rest.startswith("/") else ""
+    # Empty parts and "." go; ".." stays, as it reads the disk (a link above it)
+    kept = [part for part in rest.split("/") if part not in ("", ".")]
+    return head + (root + "/".join(kept) if root or kept else ".")
+
+
+def _one_commit(was: Optional[str], now: Optional[str]) -> bool:
+    """Whether two commits a manifest gives are one: the same, or one the other's start, as git takes a short hash."""
+    if was == now:
+        return True
+    if not isinstance(was, str) or not isinstance(now, str) or min(len(was), len(now)) < 7:
+        return False
+    was, now = was.lower(), now.lower()
+    return was.startswith(now) or now.startswith(was)
 
 
 def _where(record: dict) -> str:
@@ -3735,6 +3809,45 @@ def _while_a_store_is_away(store: Store) -> str:
     )
 
 
+def _behind(
+    directory, newest: "snapshot.Snapshot", locked_commit: Optional[str], locked_made: Optional[str] = None
+) -> bool:
+    """Whether a path dependency's newest snapshot is of a commit before the pinned one, by git's history in its folder.
+
+    By the commits, not by when the snapshots were made: a snapshot made
+    later of an older commit is behind, and a clock that is off is no
+    matter. The pinned commit itself is not behind it. Where git cannot
+    say (a clone that has not fetched the pinned commit, a shallow one, no
+    git), by when they were made.
+    """
+    if not locked_commit or not getattr(newest, "commit", None) or _one_commit(newest.commit, locked_commit):
+        return False
+    try:
+        found = subprocess.run(
+            ["git", "-C", str(directory), "merge-base", "--is-ancestor", newest.commit, locked_commit],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+        )
+    except OSError:
+        found = None
+    if found is not None and found.returncode in (0, 1):
+        return found.returncode == 0
+    return bool(locked_made) and _made_before(newest, locked_made)
+
+
+def _behind_said(newest: "snapshot.Snapshot", locked_commit: str, what: str) -> str:
+    """What a pin or an update says of a path dependency whose folder is on a commit behind the pin."""
+    if what == "stays":
+        return (
+            f"its folder is on a commit whose newest snapshot, at {newest.commit[:7]}, is older than the one pinned "
+            f"at {locked_commit[:7]}: nothing changed upstream, and the pin stays. `chartbook pin --update` would "
+            f"move it back; check out a newer commit there to move forward"
+        )
+    return (
+        f"moved back to the snapshot at {newest.commit[:7]}, older than the one pinned at {locked_commit[:7]}, as "
+        f"its folder is on a commit behind the pin. Check out a newer commit there, and update again, to move forward"
+    )
+
+
 def _made_before(taken: "snapshot.Snapshot", made_at: str) -> bool:
     """Whether a snapshot was made before a time a lockfile records; False where either is no time."""
     from datetime import datetime, timezone
@@ -3861,6 +3974,11 @@ def _sync_from_snapshots(
             )
             listed = {**listed, "via": was.get("via", listed.get("via")), "location": dict(was["location"])}
         newer = newest is not None and not newest.same_moment(locked_commit, locked_made)
+        if newer and directory is not None and _behind(directory, newest, locked_commit, locked_made):
+            # The folder is on a commit behind the pin: its newest snapshot is an older one, and
+            # nothing changed upstream since the pin
+            newer = False
+            report.events.append(PinEvent("behind", key, detail=_behind_said(newest, locked_commit, "stays")))
         theirs = newest.content() if newer else {}
         # Pinned bytes the store does not have: a snapshot of yours of that
         # commit may hold the same rows, and stand in for the one pinned
@@ -4065,6 +4183,10 @@ def _sync_from_snapshots(
                 )
             )
         return dict(had), as_it_was()
+
+    if directory is not None and is_pinned and _behind(directory, newest, locked_commit, locked_made):
+        # Moved as the folder is, and said: an update is expected to move forward
+        report.events.append(PinEvent("behind", key, detail=_behind_said(newest, locked_commit, "moved back")))
 
     records: dict[str, dict] = {}
     unlocked: set = set()

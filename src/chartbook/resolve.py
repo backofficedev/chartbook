@@ -1207,7 +1207,7 @@ def _read_unlocked(pinned: AssetRef, dependency: PipelineLocation, entry: dict, 
         )
     where = location.get("repository") or (location.get("path") if location.get("kind") == "path" else None) or "its repository"
     # One with no build script commits what it declares: a snapshot is all there is to make
-    make = "chartbook snapshot" if location.get("kind") == "path" and not locks._has_a_build(folder) else "chartbook run --snapshot"
+    make = locks.make_said(location, folder)
     build_it = f"in {'its folder, ' if location.get('kind') == 'path' else 'a clone of '}{where}, at {commit[:7]}, `{make}`"
     if not at_commit:
         raise AssetNotPinnedError(

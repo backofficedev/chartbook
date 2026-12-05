@@ -412,7 +412,7 @@ class TestWithNoBuildOfYours:
         assert result.output.splitlines() == [
             f"acme/rates: 3 of its 3 pins are not in the store at {work / 'student'}, and no build of yours at "
             f"{commit} stands in: codes, model/ar1, treasury",
-            f"  To build it yourself: in ../rates, `git checkout {commit}` and `chartbook snapshot`: a build "
+            f"  To build it yourself: in ../rates, `git checkout {commit}` and `chartbook snapshot --as-is`: a build "
             f"of yours meets a pin by the same file or, for a dataframe, by the same rows up to the pin's last date.",
             "  What it reads in turn may not be in the store either: `chartbook run` lists all there is to build, in order.",
             "  Where a store is shared: point CHARTBOOK_STORE at the one that has them; in a synced folder, wait "
@@ -440,7 +440,7 @@ class TestWithNoBuildOfYours:
         with pytest.raises(AssetNotPinnedError) as raised:
             assets.path("acme/rates:treasury", project_dir=report)
         assert raised.value.reason == "not_in_store"
-        assert f"Or build 'acme/rates' yourself, in ../rates, `git checkout {commit}` and `chartbook snapshot`" in str(raised.value)
+        assert f"Or build 'acme/rates' yourself, in ../rates, `git checkout {commit}` and `chartbook snapshot --as-is`" in str(raised.value)
 
     def test_the_pinned_snapshot_with_its_file_lost_is_no_build_of_yours(self, report, work):
         """The author's own store, a file gone from it: what is said is that it is not there, not that a build differs."""
