@@ -35,7 +35,7 @@ The file's name says what it is:
 - `catalog.toml` → **catalog**
 - `chartbook.toml` → **pipeline**
 
-A `chartbook.toml` with a `[pipelines]` table or `type = "catalog"` is a catalog from before 0.4, and every command refuses it with the line to run: `chartbook catalog migrate`. An explicit `type` in `[project]` is allowed where it agrees with the file's name; `type = "pipeline"` in a `catalog.toml` is refused.
+A `chartbook.toml` with a `[pipelines]` or `[stores]` table, or `type = "catalog"`, is a catalog from before 0.4, and is refused. Where it holds nothing of a pipeline's, the refusal gives the line to run: `chartbook catalog migrate`. An explicit `type` in `[project]` is allowed where it agrees with the file's name; `type = "pipeline"` in a `catalog.toml` is refused.
 
 ## The `[project]` Table
 

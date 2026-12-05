@@ -28,7 +28,8 @@ def test_a_pipeline_with_a_registry_is_not_told_to_set_type_catalog(tmp_path):
         '[project]\nid = "acme/demo"\ntype = "pipeline"\n\n[pipelines."acme/x"]\ndisabled = true\n',
         encoding="utf-8", newline="\n",
     )
-    with pytest.raises(Exception) as raised:
+    with pytest.raises(ValueError) as raised:
         load_manifest(tmp_path)
     said = str(raised.value)
-    assert "set type = 'catalog'" not in said
+    assert "remove [pipelines]: a catalog's notes live in catalog.toml" in said
+    assert "set type = 'catalog'" not in said and "catalog migrate" not in said
