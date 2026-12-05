@@ -301,7 +301,7 @@ class TestWhatTheReviewFound:
         real = versions.subprocess.run
 
         def counted(command, *args, **kwargs):
-            if "chartbook.cli" in command:
+            if any("chartbook.cli" in part for part in command):
                 calls.append(command)
             return real(command, *args, **kwargs)
 

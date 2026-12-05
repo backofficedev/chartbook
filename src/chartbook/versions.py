@@ -44,7 +44,6 @@ import os
 import re
 import shutil
 import subprocess
-import sys
 import tempfile
 import time
 import uuid
@@ -419,9 +418,11 @@ def render(taken, store=None, timeout: float = BUILD_TIMEOUT) -> Rendered:
             except Exception as error:  # noqa: BLE001 - a version that cannot be laid out is said, not fatal
                 why = f"it could not be laid out from the store: {_one_line(error)}"
             else:
+                from chartbook.build_docs import python_module as _python_module
+
                 try:
                     result = subprocess.run(
-                        [sys.executable, "-m", "chartbook.cli", "docs", "build", str(staging / "site"), "-f"],
+                        [*_python_module("chartbook.cli"), "docs", "build", str(staging / "site"), "-f"],
                         cwd=laid.folder,
                         capture_output=True,
                         text=True,
@@ -480,8 +481,17 @@ def forget(taken) -> bool:
         folder = _kept(taken)
     except ValueError:
         return False
-    old = _forget_04s(taken)
-    if not folder.is_dir():
+    # A cache that cannot be read (a folder not open to this user) is only a copy of a site, not the store's
+    # removal, which is done: gc said "Nothing was removed." of a snapshot it had moved. Each part on its own,
+    # so an unreadable folder of 0.4's leaves this one's site to be cleared
+    try:
+        old = _forget_04s(taken)
+    except OSError:
+        old = False
+    try:
+        if not folder.is_dir():
+            return old
+    except OSError:
         return old
     shutil.rmtree(folder, ignore_errors=True)
     return True
