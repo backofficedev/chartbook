@@ -143,7 +143,13 @@ export function groupOf(groups: NavGroup[] | undefined, page: string): NavGroup 
  * each format spec the notebook's markdown asks for ("" for none): formatted by the writer, in Python
  * (glue_plain_text), so a number reads as it does on the Sphinx site.
  */
-export type Glued = { text?: string; out?: { t: string; [k: string]: unknown }; formats?: Record<string, string> };
+export type Glued = { text?: string; out?: { t: string; [k: string]: unknown }; formats?: Record<string, string>; md?: string };
+
+/** What {glue:md} pastes: the value's text/markdown, else its text. */
+export function glueMarkdown(g: Glued): string | undefined {
+  if (typeof g.md === "string") return g.md;
+  return g.out?.t === "md" && typeof g.out.v === "string" ? g.out.v : plainText(g);
+}
 
 /** The value a glue role or directive names, and the format spec after its ":" (a name may hold ":" itself). */
 export function glued(glue: Record<string, Glued> | undefined, written: string): [Glued | undefined, string] {

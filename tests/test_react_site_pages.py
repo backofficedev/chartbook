@@ -104,6 +104,17 @@ class TestToctrees:
         assert [t["entries"] for t in react_nav.toctrees("~~~{toctree}\na\n~~~\n")] == [[(None, "a")]]
         assert react_nav.not_drawn("~~~{eval-rst}\nx\n~~~\n")
 
+    @pytest.mark.parametrize(
+        "text",
+        [
+            "```{note}\ntext\n  ```\n\n```{toctree}\ngood\n```\n",
+            "- item\n\n  ```{note}\n  text\n   ```\n\n```{toctree}\ngood\n```\n",
+            "```python\nx\n  ```\n\n```{toctree}\ngood\n```\n",
+        ],
+    )
+    def test_a_fence_closed_at_another_indent_ends_there(self, text):
+        assert [t["entries"] for t in react_nav.toctrees(text)] == [[(None, "good")]]
+
     def test_code_inside_a_directive_is_code(self):
         text = "````{note}\nSee:\n\n```python\nx = {cite}`k`\n```\n\n{cite}`real`\n````\n"
         assert [line for line, _ in react_nav.not_drawn(text)] == [8]
@@ -317,6 +328,12 @@ class TestGlue:
         from chartbook.writers.react import glue_plain_text
 
         assert glue_plain_text(text, spec) == shown
+
+    def test_a_values_markdown_is_kept_when_it_shows_as_html(self):
+        _, value = glued(self._output("t", {"text/plain": "<T>", "text/html": "<b>x</b>", "text/markdown": "**x**"}))
+        assert value["out"]["t"] == "html" and value["md"] == "**x**"
+        _, value = glued(self._output("t", {"text/plain": "<T>", "text/markdown": "**x**"}))
+        assert value["out"] == {"t": "md", "v": "**x**"} and "md" not in value
 
     def test_the_page_carries_each_spec_its_markdown_asks_for(self):
         notebook = {

@@ -5,7 +5,7 @@ import { createContext, createElement, useContext, type ReactNode } from "react"
 import type { MystNode } from "../myst";
 import { useMyst } from "../mystLoader";
 import { safeUrl, sanitizeHtml } from "../safe";
-import { glued, glueText, isWebEntry, notebookRoute, pageTitle, plainText, resolveEntry, toctreeEntries, type Glued, type SiteNotebook } from "../sitePages";
+import { glued, glueMarkdown, glueText, isWebEntry, notebookRoute, pageTitle, plainText, resolveEntry, toctreeEntries, type Glued, type SiteNotebook } from "../sitePages";
 import { CodeBlock, cx } from "./ui";
 
 /** Scroll to an anchor on this page. The URL's hash is the router's, so anchors cannot use it. */
@@ -139,7 +139,7 @@ function Toctree({ t }: { t: { entries: { title?: string; target: string }[]; ca
   const title = (p: string) => (pages?.[p] === undefined && notebooks?.[p] ? notebooks[p].title : pageTitle(p, pages?.[p]));
   const child = (c: string, label: ReactNode) =>
     pages?.[c] === undefined && notebooks?.[c] ? <NotebookLink id={notebooks[c].id}>{label}</NotebookLink> : <PageLink page={c} pipe={pipe}>{label}</PageLink>;
-  const items: TocItem[] = (page !== undefined ? toctreeEntries(t.entries, page, keys, t.glob) : t.entries.map((e) => ({ ...e, found: [] as string[], pattern: false }))).flatMap((e): TocItem[] => {
+  const items: TocItem[] = (page !== undefined ? toctreeEntries(t.entries, page, keys, t.glob) : t.entries.map((e) => ({ ...e, found: [] as string[], pattern: !!t.glob && !e.title && /[*?[]/.test(e.target) }))).flatMap((e): TocItem[] => {
     if (isWebEntry(e.target)) return [{ url: e.target, title: e.title ?? e.target }];
     const found = e.found;
     if (found.length) return found.map((p) => ({ page: p, title: (found.length === 1 && e.title) || title(p) }));
@@ -203,7 +203,7 @@ function GlueRole({ name, value, glue }: { name: string; value: string; glue?: R
   if (name === "glue:md") {
     // its text/markdown, as myst-nb pastes it (the spec after ":" names a Markdown flavour, not a format)
     const [md] = glued(glue, value);
-    const v = md?.out?.t === "md" && typeof md.out.v === "string" ? md.out.v : md ? plainText(md) : undefined;
+    const v = md ? glueMarkdown(md) : undefined;
     return v === undefined ? <Unglued name={value} /> : <Markdown text={v} numbered={false} className="inline [&>*]:inline" />;
   }
   if (name === "glue:text") {
@@ -218,7 +218,7 @@ function GlueBlock({ n, glue }: { n: MystNode; glue?: Record<string, Glued> }) {
   const key = String(n.args ?? "").trim();
   const [g] = glued(glue, key);
   if (!g) return <div className="my-4"><Unglued name={key} /></div>;
-  if (n.name === "glue:md") return <Markdown text={g.out?.t === "md" && typeof g.out.v === "string" ? g.out.v : (plainText(g) ?? "")} numbered={false} />;
+  if (n.name === "glue:md") return <Markdown text={glueMarkdown(g) ?? ""} numbered={false} />;
   if (n.name === "glue:math") {
     // its text/latex (sympy, IPython's Math), without the dollars around it; else its text
     const tex = g.out?.t === "latex" && typeof g.out.v === "string" ? g.out.v.trim().replace(/^\$\$?|\$\$?$/g, "") : (glueText(glue, key) ?? "");

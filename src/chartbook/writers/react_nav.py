@@ -27,7 +27,8 @@ _DIRECTIVE = re.compile(r"^([ \t]*)(`{3,}|~{3,}|:{3,})[ \t]*\{([^}\s]+)\}([^\n]*
 #: A role, at its name: {name}`…`.
 _ROLE = re.compile(r"\{([A-Za-z][\w:.+-]*)\}(?=`)")
 #: A fenced block, from its opening fence to its closing one: code, unless its info is a directive's ({name}).
-_FENCE = re.compile(r"^([ \t]*)(`{3,}|~{3,})([^\n]*)\n.*?(?:^\1\2[`~]*[ \t]*$|\Z)", re.S | re.M)
+#: Its closing fence may be indented otherwise than its opening one (CommonMark allows up to three spaces; in a list, more).
+_FENCE = re.compile(r"^([ \t]*)(`{3,}|~{3,})([^\n]*)\n.*?(?:^[ \t]*\2[`~]*[ \t]*$|\Z)", re.S | re.M)
 #: Code inline, or a role's text after its name: `{toctree}` written as code in a sentence is code.
 _INLINE = re.compile(r"(\{[A-Za-z][\w:.+-]*\})?(`+)(?!`)([^\n]*?[^`\n])\2(?!`)")
 _COMMENT = re.compile(r"<!--.*?(?:-->|\Z)", re.S)
@@ -55,7 +56,7 @@ def _inside_blanked(match: re.Match) -> str:
     head, newline, rest = whole.partition("\n")
     last = rest.rfind("\n")
     closing = rest[last + 1 :] if last >= 0 else rest
-    if re.fullmatch(rf"{re.escape(match.group(1))}{re.escape(match.group(2))}[`~]*[ \t]*", closing):
+    if re.fullmatch(rf"[ \t]*{re.escape(match.group(2))}[`~]*[ \t]*", closing):
         body, tail = (rest[:last], rest[last:]) if last >= 0 else ("", rest)
     else:
         body, tail = rest, ""
@@ -78,7 +79,7 @@ def _code_blanked(text: str) -> str:
 
 def _closing(text: str, start: int, indent: str, fence: str) -> int:
     """Where the directive opened by *fence* before *start* ends: just after its closing fence, or the text's end."""
-    closing = re.compile(rf"^{re.escape(indent)}{re.escape(fence[0])}{{{len(fence)},}}[ \t]*$", re.M)
+    closing = re.compile(rf"^[ \t]*{re.escape(fence[0])}{{{len(fence)},}}[ \t]*$", re.M)
     found = closing.search(text, start)
     return found.end() if found else len(text)
 

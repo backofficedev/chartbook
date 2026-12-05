@@ -600,6 +600,8 @@ def glued(output: dict) -> tuple:
     shown = _output({"output_type": "display_data", "data": bundle})
     if shown and shown.get("t") != "text":
         value["out"] = shown
+    if "text/markdown" in bundle and (shown or {}).get("t") != "md":
+        value["md"] = _text(bundle["text/markdown"])  # what {glue:md} pastes, when it shows as another
     return scrapbook["name"], value
 
 
