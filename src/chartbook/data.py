@@ -866,7 +866,13 @@ def sql(
     files = []
     locations = {}
     for text in dict.fromkeys(found):
-        asset = _assets.parse(text.strip(), kind="dataframe")
+        try:
+            asset = _assets.parse(text.strip(), kind="dataframe")
+        except ValueError as error:
+            raise ValueError(
+                f"{str(error).rstrip('.')}. If {{{text}}} is not a reference but a literal brace (a struct, JSON, "
+                f"a glob), write each brace twice: {{{{{text}}}}}."
+            ) from None
         locations[text] = location = resolve(asset, start_dirs=start_dirs)
         if location.kind != "file":
             backend = open_backend(location.backend, location.url, location.source)

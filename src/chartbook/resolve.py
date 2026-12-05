@@ -181,7 +181,7 @@ def nothing_to_read(location: "Location") -> Optional[str]:
     record lists (:class:`FileLocation`); when it lists files and none is
     a table a read takes, the folder is not handed to the engine, which
     would read whatever it holds (a half-written ``_tmp/part.parquet``).
-    ``data.path()`` still gives the folder, for a reader of what it holds.
+    ``data.files()`` lists its files, for a reader of what they hold.
     """
     listed = getattr(location, "listed", ())
     if not listed or getattr(location, "files", ()):
@@ -190,7 +190,8 @@ def nothing_to_read(location: "Location") -> Optional[str]:
     return (
         f"The folder {Path(location.path).name!r} holds the {len(listed)} file(s) its record lists ({shown}), "
         f"and none is a parquet table: a folder is read as parquet unless its entry's format says otherwise. "
-        f"data.path() gives the folder, for a reader of what it holds."
+        f"Where its files are a table in another format, its entry's format says which (format = \"csv\"); "
+        f"data.files() lists them, for a reader of what they hold."
     )
 
 
@@ -1170,7 +1171,10 @@ def _read_unlocked(pinned: AssetRef, dependency: PipelineLocation, entry: dict, 
         if not record.get("content_hash"):
             not_built = not_built or f"its snapshot made {taken.made_at} did not build {name}"
         elif not store.has(record["content_hash"], taken.pipeline):
-            lacking = lacking or f"the store does not have the bytes of {name} from its snapshot made {taken.made_at}"
+            lacking = lacking or (
+                f"the store does not have the bytes of {name} from its snapshot made {taken.made_at} "
+                f"(`chartbook store verify` says more)"
+            )
         else:
             _note_the_read(lock_path, locked, store)
             return _held(store, record, taken.pipeline, (taken.commit, taken.made_at))
@@ -1829,7 +1833,7 @@ def resolve(
         folder = listed.get("pipelines", {}).get(key, {}).get("pipeline_base_dir")
     except (KeyError, OSError, ValueError) as error:
         why_not = error  # the store may still have it
-    base_ref = AssetRef(name=str(ref))
+    base_ref = AssetRef(name=str(ref).strip())
     try:
         asset = base_ref.in_pipeline((_own_id(Path(folder)) if folder else None) or key)
     except ValueError:
@@ -1859,7 +1863,13 @@ def resolve(
             first_commit=None if repository else note.get("first_commit"),
         )
         if newest is None:
+            # Another snapshot is the way only where there is none: two repositories claiming the ID are said in the catalog
+            if any(taken.pipeline == key for taken in found):
+                raise AssetNotPinnedError(str(asset), "no_snapshot", f"{asset}: {_outside_a_pipeline(why, key, catalog)}.")
             raise AssetNotPinnedError(str(asset), "no_snapshot", f"{asset}: {why}. Run `chartbook snapshot` in its pipeline.")
+        unreadable = _unreadable_newer(stores, newest.pipeline, newest)
+        if unreadable is not None:
+            raise AssetNotPinnedError(str(asset), "no_snapshot", f"{asset}: {_unreadable_said(newest.pipeline, unreadable)}.")
         if asset.local_name not in newest.assets:
             raise KeyError(f"Dataframe {asset.name!r} not found in pipeline {key!r} in its newest snapshot. Available assets: {', '.join(sorted(newest.assets))}")
         location, why = _held_in(asset, newest, found, stores)
@@ -2064,7 +2074,97 @@ def _read_snapshots(files) -> list:
     return found
 
 
-def _newest_snapshot_of(asset: AssetRef, store=None):
+def _catalog_notes() -> tuple[dict, Optional[Path]]:
+    """The default catalog's notes of which repository each pipeline ID means (``[pipelines."ID"]``), and the catalog's file; nothing where there is none.
+
+    Only that table of the file is read: no store is listed for it, so a read
+    that asks it costs one small file.
+    """
+    from chartbook.config import get_default_catalog_path
+
+    try:
+        catalog = get_default_catalog_path()
+        if catalog is None or not Path(catalog).is_file():
+            return {}, None
+        from chartbook import tomlfile
+
+        table = tomlfile.read(catalog).get("pipelines") or {}
+    except Exception:  # noqa: BLE001 - a catalog that cannot be read says nothing here; its own commands say why
+        return {}, None
+    notes = {}
+    for pipeline_id, note in table.items() if isinstance(table, dict) else ():
+        if isinstance(note, dict):
+            kept = {key: note[key] for key in ("repository", "first_commit") if isinstance(note.get(key), str) and note[key].strip()}
+            if kept:
+                notes[pipeline_id] = kept
+    return notes, Path(catalog)
+
+
+def _outside_a_pipeline(why: str, pipeline_id: str, catalog: Optional[Path]) -> str:
+    """A reason worded for a read from no pipeline: there is no [dependencies] entry to say which repository an ID means, and the catalog's [pipelines] says it instead."""
+    if "[dependencies] entry" not in why:
+        return why
+    if "[dependencies] entry, with" not in why:
+        where = f"the catalog {catalog}" if catalog is not None else "the catalog (~/.chartbook/catalog.toml)"
+        return why.replace("in its [dependencies] entry", f"in [pipelines.\"{pipeline_id}\"] of {where}")
+    where = f"the catalog {catalog}" if catalog is not None else "the catalog (~/.chartbook/catalog.toml)"
+    why = why.replace(
+        "Say which in its [dependencies] entry, with",
+        f"Say which in [pipelines.\"{pipeline_id}\"] of {where}, with",
+    )
+    return why.split(". Or name a commit of it with commit = ")[0]
+
+
+def _claimed_by_several(why: str) -> bool:
+    """Whether a reason is that snapshots of several repositories claim one ID (:func:`chartbook.lock._newest_in_store`)."""
+    return "repositories claim the ID" in why
+
+
+def _unreadable_newer(store, pipeline_id: str, newest) -> Optional[tuple[Path, str]]:
+    """A record of the pipeline's in the store, newer than *newest* by its folder's name, that cannot be read, and why; None if there is none.
+
+    The newest snapshot read is then not the newest there is: an older one
+    read in its place would be taken for the newest. Only the pipeline's own
+    folders are looked in, in each store in a folder.
+    """
+    from chartbook import snapshot
+    from chartbook.store import FolderStore, INCREMENTS_DIR, PIPELINES_DIR, SNAPSHOTS_DIR, pipeline_folder
+
+    folder = pipeline_folder(pipeline_id)
+    newest_stamp = newest.made_at[:10] + "T" + newest.made_at[11:19].replace(":", "")
+    stores = store.in_order() if hasattr(store, "in_order") else [store]
+    for one in stores:
+        if not isinstance(one, FolderStore):
+            continue
+        for top in dict.fromkeys((SNAPSHOTS_DIR, INCREMENTS_DIR, PIPELINES_DIR)):
+            place = Path(one.root) / top / folder
+            try:
+                names = sorted(os.listdir(place))
+            except OSError:
+                continue
+            for name in names:
+                if name[:17] <= newest_stamp:
+                    continue
+                record = place / name / "_chartbook" / "snapshot.json"
+                if not record.is_file():
+                    continue
+                try:
+                    snapshot.read(record)
+                except (snapshot.SnapshotError, OSError, ValueError) as error:
+                    return record, str(error)
+    return None
+
+
+def _unreadable_said(pipeline_id: str, found: tuple) -> str:
+    path, error = found
+    return (
+        f"the newest snapshot of {pipeline_id} in the store, {path.parent.parent.name}, cannot be read "
+        f"({str(error).rstrip('.')}), and an older one is not read in its place. If a sync is still bringing it, "
+        f"wait for it to finish; if it is damaged, `chartbook store verify` says more"
+    )
+
+
+def _newest_snapshot_of(asset: AssetRef, store=None, notes: Optional[dict] = None):
     """The asset as the newest snapshot of its pipeline in the store holds it.
 
     The pipeline is found by its ID, or by a bare name that only one ID in
@@ -2101,8 +2201,21 @@ def _newest_snapshot_of(asset: AssetRef, store=None):
             return None, f"the store at {store} has no snapshot of {pipeline_id}{hint}", None, False
         pipeline_id = ending[0]
     newest, why, _ = lock._newest_in_store(pipeline_id, None, store, found=found)
+    if newest is None and notes is not None and _claimed_by_several(why):
+        # Which repository the ID means, where the catalog says it: asked only when several claim it, so a
+        # note that is stale, or names a store this read is not of, never stops a read that needs none
+        note = notes.get(pipeline_id, {})
+        repository = note.get("repository")
+        if note:
+            newest, why, _ = lock._newest_in_store(
+                pipeline_id, None, store, repository, found=found, named=bool(repository),
+                first_commit=None if repository else note.get("first_commit"),
+            )
     if newest is None:
         return None, why, None, True
+    unreadable = _unreadable_newer(store, newest.pipeline, newest)
+    if unreadable is not None:
+        return None, _unreadable_said(newest.pipeline, unreadable), None, True
     location, why = _held_in(asset, newest, found, store)
     # A snapshot that lacks the asset settles it too: the folder is read
     # only when the store has no snapshot of the pipeline at all
@@ -2152,7 +2265,10 @@ def _held_in(asset: AssetRef, newest, found: list, store):
     if not record.get("content_hash"):
         return None, f"its newest snapshot, {newest.commit[:7]}, did not build {name}"
     if not store.has(record["content_hash"], newest.pipeline):
-        return None, f"the store does not have the bytes of {name} from its newest snapshot"
+        return None, (
+            f"the store does not have the bytes of {name} from its newest snapshot. `chartbook store verify` says "
+            f"more; its owner can run `chartbook snapshot` again"
+        )
     return _held(store, record, newest.pipeline), ""
 
 
@@ -2272,6 +2388,12 @@ def _read_outside_a_pipeline(asset: AssetRef, working) -> Location:
     location, why, _, settled = _newest_snapshot_of(asset)
     if location is not None:
         return location
+    if _claimed_by_several(why):
+        notes, catalog = _catalog_notes()  # the catalog's file is read only where several repositories claim the ID
+        location, why, _, settled = _newest_snapshot_of(asset, notes=notes)
+        if location is not None:
+            return location
+        why = _outside_a_pipeline(why, asset.pipeline_id, catalog)
     if settled:
         raise AssetNotPinnedError(str(asset), "no_snapshot", f"{asset} cannot be read: {why}.")
     error = AssetNotPinnedError(
