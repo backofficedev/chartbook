@@ -641,7 +641,7 @@ class TestCheckCommand:
         assert (
             "chartbook.toml: [project] repo_url: required by the pipeline's policy"
         ) in result.output
-        assert "problem(s) found in 1 manifest(s)" in result.output
+        assert "problem(s) found in 1 file(s)" in result.output
 
     def test_an_output_that_is_not_built_is_listed_and_is_no_problem(self, pipeline_project, lenient_policy):
         """What a build writes: a checkout that has not been built is no mistake, and `chartbook run` fails where its build did not write one."""
@@ -659,7 +659,7 @@ class TestCheckCommand:
         assert result.exit_code == 1
         assert "[project] readme: file not found" in result.output
         assert "[charts.chart_0_0] path: not built yet: " in result.output
-        assert "1 problem(s) found in 1 manifest(s). 1 output is not built yet, which is no problem." in result.output
+        assert "1 problem(s) found in 1 file(s). 1 output is not built yet, which is no problem." in result.output
 
     def test_expired_license_exits_nonzero(self, pipeline_project, lenient_policy):
         expired = date.today() - timedelta(days=3)

@@ -1582,8 +1582,19 @@ def _site_keys_said(raw_manifest: dict, base_dir: Path) -> Optional[str]:
         said.append("[site] belongs in the settings, not in a project; remove the table from this file")
     # Each key once, [project]'s first, as the settings would have it
     lines = {key: project_raw[key] for key in found}
+    clash = [key for key in in_site if key in lines and site_raw[key] != lines[key]]
     lines.update({key: site_raw[key] for key in in_site if key not in lines})
-    text = "\n".join(f"    {key} = {_toml_text(value)}" for key, value in lines.items())
+    if clash:
+        said.append(
+            f"The two disagree about {', '.join(clash)}: the lines below take [project]'s; choose the one you mean"
+        )
+    from chartbook.config import _site_value_fault
+
+    def _line(key, value):
+        fault = _site_value_fault(key, value) if isinstance(value, str) else "must be a string."
+        return f"    {key} = {_toml_text(value)}" + (f"  # {fault.rstrip('.')}: change it" if fault else "")
+
+    text = "\n".join(_line(key, value) for key, value in lines.items())
     return (
         f"{source}: {'. '.join(said)}. How a site looks is the same for every project you build: set it once "
         f"in {get_global_settings_path()} (or the organization's settings file):\n\n    [site]\n{text}\n"

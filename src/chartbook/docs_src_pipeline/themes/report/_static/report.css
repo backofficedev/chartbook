@@ -112,6 +112,14 @@ body {
     -webkit-hyphens: auto;
 }
 
+/* An address or code is never hyphenated: a hyphen at the break reads as part of it */
+.bd-article a,
+.bd-article code {
+    hyphens: manual;
+    -webkit-hyphens: manual;
+    overflow-wrap: anywhere;
+}
+
 .bd-article p,
 .bd-article > section > ul,
 .bd-article section > ul,

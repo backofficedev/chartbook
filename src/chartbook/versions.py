@@ -910,11 +910,16 @@ def _lead_back(site: Path, catalog_site: Path, pipeline_id: str, taken, newest: 
                 same = "index.html"
             where = "this page in the catalog" if same == relative else (
                 "this pipeline in the catalog" if same == pipeline_page else "the catalog")
+        # In a React site the sidebar is fixed at the left from the top, over the line, from the width the
+        # shell shows it at (Tailwind's lg, 1024px): the line starts to its right there
+        beside = (
+            f"<style>@media (min-width:1024px){{.{_LED_BACK}{{margin-left:260px}}}}</style>" if react else ""
+        )
         line = (
-            f'<div class="{_LED_BACK}" style="padding:.5rem 1rem;border-bottom:1px solid #c9c9c9;'
-            f'background:#fff8e1;color:#222;font:14px/1.4 system-ui,sans-serif;">'
+            f'{beside}<div class="{_LED_BACK}" style="padding:.5rem 1rem;border-bottom:1px solid #e3e6eb;'
+            f'background:#f4f6f8;color:#1a1d21;font:14px/1.4 system-ui,sans-serif;">'
             f"This is {what} of <code>{html.escape(pipeline_id)}</code>: commit <code>{html.escape(taken.commit[:7])}</code>, "
-            f'made {html.escape(made)}. <a href="{up}{same}" style="color:#0b57d0;">Back to {where}</a>'
+            f'made {html.escape(made)}. <a href="{up}{same}" style="color:#1f4f8f;">Back to {where}</a>'
             f"{'' if newest else ', which shows its newest snapshot'}.</div>"
         )
         try:

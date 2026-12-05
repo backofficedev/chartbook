@@ -1162,7 +1162,7 @@ def _site_value_fault(key: str, value: str) -> str:
     return ""
 
 
-def get_site_look() -> dict:
+def get_site_look(where: Optional[dict] = None) -> dict:
     """How every site this user builds looks: ``{"writer", "theme", "accent_color"}``.
 
     The look is a setting of the user or the organization, never of a project, so that all of
@@ -1181,6 +1181,9 @@ def get_site_look() -> dict:
     :raises ValueError: If the environment or the user's file names a writer ChartBook does not
         have, a theme the writer does not have, or an accent colour that is not one; the message
         names the layer.
+
+    :param where: If given, filled with what said each key: the variable's name, the settings file,
+        or ``"the default"`` (``"the writer's first"`` for a theme that gave way to the writer).
     """
     user = _site_table(read_global_settings(), get_global_settings_path())
     try:
@@ -1217,10 +1220,12 @@ def get_site_look() -> dict:
         )
     themes = WRITER_THEMES[writer]
     theme, theme_from = chosen.get("theme", (themes[0], ""))
+    labels = {0: None, 1: str(get_global_settings_path()), 2: str(get_system_settings_path()), 3: "the default"}
+    said_by = {key: labels[layer[key]] or SITE_ENV_VARS[key] for key in SITE_ENV_VARS}
     if theme not in themes and layer["theme"] > layer["writer"] and any(theme in looks for looks in WRITER_THEMES.values()):
         # A theme said below the writer is of the look the writer below chose: the organization's
         # "react" and "navy", say, under CHARTBOOK_SITE_WRITER=sphinx for one build. It gives way
-        theme = themes[0]
+        theme, said_by["theme"] = themes[0], f"the writer's first ({theme_from} is a look of another writer)"
     elif theme not in themes and layer["theme"] == 2:
         # The organization's theme does not go with the writer in force (its own, or the default):
         # warned about and passed over, as any fault of its file is
@@ -1229,7 +1234,7 @@ def get_site_look() -> dict:
             f"{', '.join(themes)}. It is ignored.",
             stacklevel=2,
         )
-        theme = themes[0]
+        theme, said_by["theme"] = themes[0], "the writer's first"
     if theme not in themes:
         owner = next((w for w, looks in WRITER_THEMES.items() if theme in looks), None)
         said = (
@@ -1243,7 +1248,22 @@ def get_site_look() -> dict:
         raise ValueError(
             f'{accent_from} is not a colour ChartBook reads. Write a CSS hex colour, #rgb or #rrggbb, e.g. "#1f6feb".'
         )
+    if where is not None:
+        where.update(said_by)
     return {"writer": writer, "theme": theme, "accent_color": accent}
+
+
+def describe_site_look() -> str:
+    """One line for a build to say which look it uses and where that was set, or "" if the settings are faulty (the build says so)."""
+    where: dict = {}
+    try:
+        look = get_site_look(where)
+    except ValueError:
+        return ""
+    parts = [f"writer {look['writer']} ({where['writer']})", f"theme {look['theme']} ({where['theme']})"]
+    if look["accent_color"]:
+        parts.append(f"accent colour {look['accent_color']} ({where['accent_color']})")
+    return "Site look: " + ", ".join(parts)
 
 
 def site_look_of(manifest: dict) -> dict:
