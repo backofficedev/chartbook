@@ -261,6 +261,38 @@ def _edit_manifest(project: Path, change) -> None:
 
 
 class TestWhatABugHuntFound:
+    def test_review_edges_of_cells_and_headings(self, tmp_path):
+        """A line break in a cell is a space; a heading after a BOM, indented, closed by #s, or after a longer fence is found."""
+        from chartbook.writers.mkdocs import _first_heading
+        from chartbook.writers.sphinx import _in_a_table_cell
+
+        assert _in_a_table_cell("one\ntwo | three") == "one two \\| three"
+        assert _in_a_table_cell(None) == ""
+        cases = {
+            "\ufeff# Title\n": "Title",
+            "  # Indented\n": "Indented",
+            "# Closed ##\n": "Closed",
+            "# C#\n": "C#",
+            "```\n# not\n`````\n# After\n": "After",
+            "    # code, not a heading\n": None,
+        }
+        for n, (text, title) in enumerate(cases.items()):
+            page = tmp_path / f"p{n}.md"
+            page.write_text(text, encoding="utf-8", newline="\n")
+            assert _first_heading(page) == title, text
+
+    def test_a_build_folder_that_is_the_site_or_in_it_is_refused(self, tmp_path):
+        """With the build folder the site's (or inside it), a build emptied the site's .git and CNAME."""
+        from chartbook.incremental import refuse_files_not_chartbooks
+
+        site = tmp_path / "docs"
+        (site / ".git").mkdir(parents=True)
+        for build in (site, site / "_docs", tmp_path):
+            with pytest.raises(ValueError, match="the site's folder"):
+                refuse_files_not_chartbooks(site, build, None)
+        refuse_files_not_chartbooks(site, tmp_path / "_docs", None)  # beside it: fine
+        assert (site / ".git").is_dir()
+
     def test_a_pipe_in_a_name_or_description_stays_in_its_cell(self, first_pipeline, monkeypatch):  # noqa: F811
         """A chart named ``A | B`` ended the Chart Specs table's cell at the pipe, and the whole
         table came out as a paragraph of pipes, with Sphinx and with MkDocs alike."""

@@ -700,7 +700,8 @@ def _start_from_nothing(_docs_dir: Path) -> None:
     """
     from chartbook.incremental import KEPT_IN_A_TREE, remove_own
 
-    remove_own(_docs_dir, keep=KEPT_IN_A_TREE + (hashing.CACHE_FILE,), ignore_errors=False)
+    # as the end of a build has it: a file held open (Windows) stays, and the build goes on
+    remove_own(_docs_dir, keep=KEPT_IN_A_TREE + (hashing.CACHE_FILE,), ignore_errors=True)
 
 
 def _render_versions(manifest: dict, built: dict, into: tuple = ()) -> Optional[dict]:

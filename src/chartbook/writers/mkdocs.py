@@ -24,6 +24,7 @@ the Sphinx pages use holds.
 
 from __future__ import annotations
 
+import re
 import functools
 import importlib.resources
 from datetime import datetime, timezone
@@ -339,25 +340,26 @@ def _first_heading(path: Path) -> Optional[str]:
     a block of Python at the top of a page is not its title.
     """
     try:
-        lines = path.read_text(encoding="utf-8", errors="replace").splitlines()
+        lines = path.read_text(encoding="utf-8", errors="replace").removeprefix("\ufeff").splitlines()
     except OSError:
         return None
     fence = ""
-    if lines and lines[0].lstrip("\ufeff").strip() == "---":
+    if lines and lines[0].strip() == "---":
         closing = next((i for i, line in enumerate(lines[1:], 1) if line.strip() in ("---", "...")), None)
         if closing is not None:
             lines = lines[closing + 1:]
     for line in lines:
         stripped = line.strip()
         if fence:
-            if stripped.startswith(fence) and not stripped[len(fence):].strip():
-                fence = ""
+            if stripped.startswith(fence) and not stripped.lstrip(fence[0]).strip():
+                fence = ""  # closed by a fence as long or longer
             continue
         if stripped.startswith(("```", "~~~")):
             fence = stripped[:len(stripped) - len(stripped.lstrip(stripped[0]))]
             continue
-        if line.startswith("# ") and line[2:].strip():
-            return line[2:].strip()
+        heading = re.match(r"^ {0,3}#[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$", line)
+        if heading and heading.group(1).strip():
+            return heading.group(1).strip()
     return None
 
 

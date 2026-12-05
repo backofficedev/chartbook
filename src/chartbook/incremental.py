@@ -813,6 +813,29 @@ DOCS_BUILD_ADVICE = {
 }
 
 
+def _refuse_folders_inside_the_site(site: Optional[Path], others, advice: dict) -> None:
+    """Refuse a build or theme folder that is the site's folder, holds it, or is in it.
+
+    A build empties those folders and replaces the site: one that is the
+    other, or holds it, took what a person keeps in a site (``.git``,
+    ``CNAME``) with it, and one inside the site came out in it.
+    """
+    if site is None:
+        return
+    plain_site = Path(os.path.realpath(site))
+    for kind, folder in others:
+        if folder is None:
+            continue
+        plain = Path(os.path.realpath(folder))
+        if plain == plain_site or plain.is_relative_to(plain_site) or plain_site.is_relative_to(plain):
+            how = "is" if plain == plain_site else ("is inside" if plain.is_relative_to(plain_site) else "holds")
+            raise ValueError(
+                f"The {kind} folder {folder} {how} the site's folder {site}: a build empties the one and replaces "
+                f"the other, and would remove what is kept in the site (.git, CNAME). Nothing was changed. "
+                f"Give it a folder of its own, beside the site, or {advice[kind]}."
+            )
+
+
 def refuse_files_not_chartbooks(site: Path, build: Path, theme: Path, advice: Optional[dict] = None) -> None:
     """Refuse a build whose folders hold files that no ChartBook build wrote, before anything is written or removed.
 
@@ -832,6 +855,7 @@ def refuse_files_not_chartbooks(site: Path, build: Path, theme: Path, advice: Op
         the folder, some of what it holds, and what to do.
     """
     advice = DOCS_BUILD_ADVICE if advice is None else advice
+    _refuse_folders_inside_the_site(site, (("build", build), ("theme", theme)), advice)
     for kind, folder in (("site", site), ("build", build), ("theme", theme)):
         if folder is None:
             continue
