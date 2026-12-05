@@ -2612,9 +2612,9 @@ def _noted_as() -> Optional[str]:
     own checkout pins is kept. Runners given one ``CHARTBOOK_MACHINE_ID``
     replace their note under that name.
     """
-    from chartbook.config import MACHINE_ENV_VAR
+    from chartbook.config import MACHINE_ENV_VAR, in_ci
 
-    if os.environ.get("CI", "").strip().lower() not in ("", "0", "false") and not os.environ.get(MACHINE_ENV_VAR, "").strip():
+    if in_ci() and not os.environ.get(MACHINE_ENV_VAR, "").strip():
         return ""
     return None
 
@@ -3822,10 +3822,12 @@ def _behind(
     """
     if not locked_commit or not getattr(newest, "commit", None) or _one_commit(newest.commit, locked_commit):
         return False
+    from chartbook.identity import _git_environment
+
     try:
         found = subprocess.run(
             ["git", "-C", str(directory), "merge-base", "--is-ancestor", newest.commit, locked_commit],
-            capture_output=True, text=True, encoding="utf-8", errors="replace",
+            capture_output=True, text=True, encoding="utf-8", errors="replace", env=_git_environment(),
         )
     except OSError:
         found = None

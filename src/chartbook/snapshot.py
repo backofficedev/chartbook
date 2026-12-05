@@ -984,7 +984,9 @@ def _git(directory: Path, *arguments: str, stdin: str = "") -> str:
     It takes no lock it does not need, so that looking at a repository
     never gets in the way of whoever is working in it.
     """
-    environment = {**_git_environment(), "GIT_OPTIONAL_LOCKS": "0"}
+    from chartbook.identity import no_filters_unless_trusted
+
+    environment = no_filters_unless_trusted(directory, {**_git_environment(), "GIT_OPTIONAL_LOCKS": "0"})
     try:
         result = subprocess.run(
             ["git", "-C", str(directory), *arguments],
@@ -2935,6 +2937,7 @@ def _manifest_tracked(directory: Union[str, Path]) -> bool:
         done = subprocess.run(
             ["git", "ls-files", "--error-unmatch", "--", "chartbook.toml"],
             cwd=str(directory), capture_output=True, text=True, encoding="utf-8", check=False,
+            env={**_git_environment(), "GIT_OPTIONAL_LOCKS": "0"},
         )
     except OSError:
         return True
@@ -3175,7 +3178,9 @@ def _asked_which_stores(stores, pipeline: str, store_names, ask: bool = True) ->
         is_tty = sys.stdin is not None and sys.stdin.isatty()
     except (AttributeError, ValueError, OSError):
         is_tty = False
-    if len(writable) > 1 and is_tty and not os.environ.get("CI") and not os.environ.get("CHARTBOOK_BATCH"):
+    from chartbook.config import in_ci
+
+    if len(writable) > 1 and is_tty and not in_ci() and not os.environ.get("CHARTBOOK_BATCH"):
         return writable
     return []
 
