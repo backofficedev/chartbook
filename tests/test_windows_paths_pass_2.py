@@ -104,6 +104,7 @@ class TestWhatTheReviewFound:
         folder = self._laid_out(tmp_path / "v", {"project": {"id": "acme/bs"}, "dataframes": {"t": {"path": "_data\\t.parquet", "docs": "d"}}})
         assert load_manifest(folder)
 
+    @pytest.mark.skipif(os.name == "nt", reason="Windows drops a folder name's trailing dot: no folder foo. is made there")
     def test_an_id_from_the_folder_name_says_so(self, tmp_path):
         folder = _write(tmp_path / "foo.", {"dataframes": {"t": {"path": "./t.csv", "docs": "d"}}})
         with pytest.raises(ValueError) as raised:
