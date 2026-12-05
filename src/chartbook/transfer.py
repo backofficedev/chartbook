@@ -192,6 +192,11 @@ def _check_writable(store):
         check()
 
 
+def sends_to(stores, pipeline):
+    """The names of the stores a pipeline's next snapshots are written to, as the catalog routes them."""
+    return [entry.name for entry in stores.entries if pipeline in entry.pipelines] or [stores.entries[0].name]
+
+
 def move(pipeline, stores, to, *, keep=False, dry_run=False, route=True):
     from chartbook.identity import validate_pipeline_id
     validate_pipeline_id(pipeline)
@@ -265,6 +270,10 @@ def move(pipeline, stores, to, *, keep=False, dry_run=False, route=True):
         held = _readable_snapshots(target)
         if not any(t.pipeline == pipeline for t in held):
             raise StoreError(f"No reachable store has a snapshot of {pipeline!r}")
+        # Every snapshot is in the target already. The catalog is rewritten only where it sends the pipeline's
+        # next snapshots somewhere else: a move with nothing to move, to where they go, changes nothing
+        if sends_to(stores, pipeline) == [to]:
+            return 0, 0
     if dry_run:
         return count, total
     # Copy and verify every snapshot and note before removing anything.
