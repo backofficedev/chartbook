@@ -135,3 +135,36 @@ def test_behind_is_by_history_and_not_by_when_a_snapshot_was_made(work, store, m
     assert "older than the one pinned" not in result.output, result.output
     result = CliRunner().invoke(main, ["pin", "--update"])
     assert "Moved back" not in result.output, result.output
+
+
+def test_where_git_cannot_say_behind_is_by_when_made(tmp_path):
+    """Found by review: a clone that had not fetched the pinned commit was never behind, and an update went back silently."""
+    from types import SimpleNamespace
+
+    folder = tmp_path / "f"
+    folder.mkdir()
+    _git(folder, "init", "--quiet", "-b", "main")
+    (folder / "x").write_text("x", encoding="utf-8")
+    _git(folder, "add", "-A")
+    _git(folder, "commit", "--quiet", "-m", "One")
+    head = _git(folder, "rev-parse", "HEAD").strip()
+    newest = SimpleNamespace(commit=head, created_at="2026-01-01T00:00:00Z")
+    unknown = "f" * 40  # a commit this clone does not have
+    from unittest import mock
+
+    with mock.patch.object(lock, "_made_before", return_value=True) as made:
+        assert lock._behind(folder, newest, unknown, "2026-06-01T00:00:00Z")
+        made.assert_called_once()
+    with mock.patch.object(lock, "_made_before", return_value=False):
+        assert not lock._behind(folder, newest, unknown, "2026-06-01T00:00:00Z")
+    # The pinned commit, spelt short or in capitals, is not behind itself
+    assert not lock._behind(folder, newest, head[:7].upper(), None)
+
+
+def test_one_spelling_keeps_a_share_and_an_empty_path():
+    assert lock._one_spelling("//server/share/") == "//server/share"
+    assert lock._one_spelling("/server/share/") == "/server/share"
+    assert lock._one_spelling("///x//") == "/x"
+    assert lock._one_spelling("") == "" and lock._one_spelling("file://") == "file://"
+    assert lock._one_spelling("/") == "/" and lock._one_spelling(".") == "." and lock._one_spelling("./") == "."
+    assert lock._one_spelling("file:///srv/a/") == "file:///srv/a"

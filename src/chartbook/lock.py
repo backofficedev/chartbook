@@ -3242,10 +3242,13 @@ def _one_spelling(path: str) -> str:
     import posixpath
 
     head, rest = ("file://", path[len("file://"):]) if path.startswith("file://") else ("", path)
+    if not rest:
+        return path
+    # A start of exactly two slashes is a network share (//server/share), as posixpath keeps it
+    root = "//" if rest.startswith("//") and not rest.startswith("///") else "/" if rest.startswith("/") else ""
     # Empty parts and "." go; ".." stays, as it reads the disk (a link above it)
-    parts = rest.split("/")
-    kept = [part for i, part in enumerate(parts) if part not in ("", ".") or (i == 0 and part == "")]
-    return head + ("/".join(kept) if kept != [""] else "/") if kept else head + "."
+    kept = [part for part in rest.split("/") if part not in ("", ".")]
+    return head + (root + "/".join(kept) if root or kept else ".")
 
 
 def _one_commit(was: Optional[str], now: Optional[str]) -> bool:
@@ -3806,14 +3809,18 @@ def _while_a_store_is_away(store: Store) -> str:
     )
 
 
-def _behind(directory, newest: "snapshot.Snapshot", locked_commit: Optional[str]) -> bool:
+def _behind(
+    directory, newest: "snapshot.Snapshot", locked_commit: Optional[str], locked_made: Optional[str] = None
+) -> bool:
     """Whether a path dependency's newest snapshot is of a commit before the pinned one, by git's history in its folder.
 
     By the commits, not by when the snapshots were made: a snapshot made
     later of an older commit is behind, and a clock that is off is no
-    matter. The pinned commit itself is not behind it.
+    matter. The pinned commit itself is not behind it. Where git cannot
+    say (a clone that has not fetched the pinned commit, a shallow one, no
+    git), by when they were made.
     """
-    if not locked_commit or not getattr(newest, "commit", None) or newest.commit == locked_commit:
+    if not locked_commit or not getattr(newest, "commit", None) or _one_commit(newest.commit, locked_commit):
         return False
     try:
         found = subprocess.run(
@@ -3821,8 +3828,10 @@ def _behind(directory, newest: "snapshot.Snapshot", locked_commit: Optional[str]
             capture_output=True, text=True, encoding="utf-8", errors="replace",
         )
     except OSError:
-        return False
-    return found.returncode == 0
+        found = None
+    if found is not None and found.returncode in (0, 1):
+        return found.returncode == 0
+    return bool(locked_made) and _made_before(newest, locked_made)
 
 
 def _behind_said(newest: "snapshot.Snapshot", locked_commit: str, what: str) -> str:
@@ -3965,7 +3974,7 @@ def _sync_from_snapshots(
             )
             listed = {**listed, "via": was.get("via", listed.get("via")), "location": dict(was["location"])}
         newer = newest is not None and not newest.same_moment(locked_commit, locked_made)
-        if newer and directory is not None and _behind(directory, newest, locked_commit):
+        if newer and directory is not None and _behind(directory, newest, locked_commit, locked_made):
             # The folder is on a commit behind the pin: its newest snapshot is an older one, and
             # nothing changed upstream since the pin
             newer = False
@@ -4175,7 +4184,7 @@ def _sync_from_snapshots(
             )
         return dict(had), as_it_was()
 
-    if directory is not None and is_pinned and _behind(directory, newest, locked_commit):
+    if directory is not None and is_pinned and _behind(directory, newest, locked_commit, locked_made):
         # Moved as the folder is, and said: an update is expected to move forward
         report.events.append(PinEvent("behind", key, detail=_behind_said(newest, locked_commit, "moved back")))
 
