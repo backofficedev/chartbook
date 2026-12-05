@@ -1193,7 +1193,7 @@ def _execute(script: str, directory: Path, environment: dict) -> int:
     if bash:
         command = [bash, "-e", "-o", "pipefail", "-c", script]
     else:
-        command = ["/bin/sh", "-e", "-c", "(set -o pipefail) 2>/dev/null && set -o pipefail\n" + script]
+        command = ["/bin/sh", "-e", "-c", "(set -o pipefail) 2>/dev/null && set -o pipefail; " + script]
     return subprocess.run(command, cwd=directory, env=environment).returncode
 
 
@@ -1886,6 +1886,13 @@ def run(
             if code != 0:
                 report.failed, report.exit_code = step, code
                 report.reason = f"its {script!r} script exited with {code}"
+                if code == 141 and os.name != "nt":
+                    # 128 + SIGPIPE: under pipefail, a command a later one cut short (`| head`, `grep -q`)
+                    report.reason += (
+                        " (SIGPIPE: a command in a pipe was cut short by the one after it, as `| head` or "
+                        "`grep -q` do; a script runs with `set -o pipefail`, so end that command with `|| true`, "
+                        "or put `set +o pipefail` before it)"
+                    )
                 report.undeclared = its_own
                 break
             if step.source == "git":

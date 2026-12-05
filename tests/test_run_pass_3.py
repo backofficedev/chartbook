@@ -102,3 +102,16 @@ def test_a_failing_command_in_a_pipe_fails_the_build(work, store, monkeypatch):
     assert result.exit_code != 0, result.output
     assert (demo / "out.csv").read_text(encoding="utf-8") == "a,b\n"
     assert _snapshot().exit_code == 1
+
+
+@posix
+@pytest.mark.skipif(shutil.which("bash") is None, reason="pipefail is bash's")
+def test_a_pipe_cut_short_says_why_and_how(work, store, monkeypatch):
+    demo = _folder(work / "demo", {**DEMO, "scripts": {"build": "yes | head -1 >/dev/null && echo a,b > out.csv"}})
+    _committed(demo)
+    monkeypatch.chdir(demo)
+    result = _run()
+    assert result.exit_code != 0 and "exited with 141 (SIGPIPE" in result.output and "|| true" in result.output, result.output
+    _write(demo, {**DEMO, "scripts": {"build": "(yes || true) | head -1 >/dev/null && echo a,b > out.csv"}})
+    _committed(demo)
+    assert _run().exit_code == 0
