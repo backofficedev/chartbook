@@ -82,7 +82,7 @@ def test_an_unreadable_newest_record_is_not_passed_over(tmp_path, monkeypatch):
     record = newest.path
     record.chmod(0o644)
     record.write_bytes(record.read_bytes()[:100])
-    with pytest.raises(Exception, match="cannot be read .a sync may still be bringing it"):
+    with pytest.raises(Exception, match="cannot be read .*If a sync is still bringing it"):
         data.load("acme/upstream:dataframe_0")
 
 
@@ -111,3 +111,43 @@ def test_a_trailing_space_in_a_dataframe_name_is_dropped(tmp_path, monkeypatch):
     nowhere.mkdir()
     monkeypatch.chdir(nowhere)
     assert data.load(pipeline="acme/upstream", dataframe="dataframe_0 ", catalog_path=path) is not None
+
+
+def test_a_stale_catalog_note_does_not_stop_a_read_that_needs_none(tmp_path, monkeypatch):
+    folder = pipeline(tmp_path)
+    store = FolderStore(tmp_path / "store")
+    snapshot.make(folder, store)
+    path = configure(tmp_path, monkeypatch, {"one": {"url": str(store.root)}})
+    doc = tomli.loads(path.read_text())
+    doc["pipelines"] = {"acme/upstream": {"repository": "https://github.com/acme/moved-away"}}
+    path.write_text(tomli_w.dumps(doc))
+    monkeypatch.setenv("CHARTBOOK_STORE", str(store.root))
+    nowhere = tmp_path / "nowhere"
+    nowhere.mkdir()
+    monkeypatch.chdir(nowhere)
+    assert data.load("acme/upstream:dataframe_0") is not None
+
+
+def test_a_record_of_a_later_version_says_so(tmp_path, monkeypatch):
+    import json
+
+    folder = pipeline(tmp_path)
+    store = FolderStore(tmp_path / "store")
+    snapshot.make(folder, store, made_at="2026-01-01T00:00:00.000000Z")
+    pl.DataFrame({"chosen": [42]}).write_parquet(next((folder / "_data").rglob("*.parquet")))
+    _git(folder, "add", "-A")
+    _git(folder, "commit", "--quiet", "-m", "Newer data")
+    newest = snapshot.make(folder, store, made_at="2026-02-01T00:00:00.000000Z").snapshot
+    configure(tmp_path, monkeypatch, {"one": {"url": str(store.root)}})
+    monkeypatch.setenv("CHARTBOOK_STORE", str(store.root))
+    nowhere = tmp_path / "nowhere"
+    nowhere.mkdir()
+    monkeypatch.chdir(nowhere)
+    record = newest.path
+    record.chmod(0o644)
+    document = json.loads(record.read_text(encoding="utf-8"))
+    document["schema"] = "chartbook/snapshot/v99"
+    record.write_text(json.dumps(document), encoding="utf-8")
+    with pytest.raises(Exception) as said:
+        data.load("acme/upstream:dataframe_0")
+    assert "v99" in str(said.value) or "this version of ChartBook" in str(said.value), str(said.value)
