@@ -387,6 +387,15 @@ def _text(value) -> str:
     return "".join(value) if isinstance(value, list) else str(value)
 
 
+_SCRIPT_ELEMENT = re.compile(r"<script\b[^>]*>.*?</script\s*>", re.IGNORECASE | re.DOTALL)
+
+
+def _plotly_loader(html: str) -> bool:
+    """Whether an HTML output is only Plotly's notebook loader (``init_notebook_mode``, the first ``fig.show()``
+    of a notebook): scripts that load plotly.js and draw nothing, which a frame would show as an empty box."""
+    return "plotly" in html.lower() and not _SCRIPT_ELEMENT.sub("", html).strip()
+
+
 def _output(output: dict) -> Optional[dict]:
     kind = output.get("output_type")
     if kind == "stream":
@@ -403,6 +412,8 @@ def _output(output: dict) -> Optional[dict]:
             return {"t": "plotly", "v": value}
         if mime == "text/html":
             html = _text(value)
+            if _plotly_loader(html):
+                return None  # it shows nothing: the page draws each figure with its own Plotly
             # HTML that runs scripts (Altair, Bokeh, folium, widgets) is drawn in a sandboxed frame
             return {"t": "html", "v": html, "script": "<script" in html.lower()}
         if mime == "image/svg+xml":
@@ -1646,6 +1657,7 @@ class ReactWriter(SphinxWriter):
             page = notebook_page(json.loads(path.read_text(encoding="utf-8")))
             cells = page["cells"]
         except (OSError, ValueError, TypeError, AttributeError, RecursionError):
+            view["unreadable"] = True
             return view  # not a notebook this page can read: its page says so
         view["cell_count"] = len(cells)
         # What the site's search reads of it: the markdown, which says what the notebook is about
