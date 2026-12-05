@@ -2872,6 +2872,13 @@ def require_committed(
         code = code_of(directory)
     except SnapshotError as error:
         raise SnapshotError(f"{pipeline} cannot have a snapshot: {error}.") from None
+    if not _manifest_tracked(directory):
+        # A folder git ignores has nothing uncommitted to show, and its commit holds none of its code
+        raise SnapshotError(
+            f"{pipeline} cannot have a snapshot: its chartbook.toml is not committed, so commit {code.commit[:7]} holds "
+            f"none of its code. Where git ignores the pipeline's folder (`git check-ignore -v chartbook.toml` says by "
+            f"which line), take it out of .gitignore; then commit the folder, and snapshot again."
+        )
     changes = uncommitted(directory, ignoring)
     if changes:
         shown = "\n".join(f"  {line}" for line in changes[:10])
@@ -2883,6 +2890,20 @@ def require_committed(
             + _ignore_hint(changes)
         )
     return code
+
+
+def _manifest_tracked(directory: Union[str, Path]) -> bool:
+    """Whether git tracks the pipeline's chartbook.toml; True where git cannot be asked, which code_of has found out already."""
+    import subprocess
+
+    try:
+        done = subprocess.run(
+            ["git", "ls-files", "--error-unmatch", "--", "chartbook.toml"],
+            cwd=str(directory), capture_output=True, text=True, encoding="utf-8", check=False,
+        )
+    except OSError:
+        return True
+    return done.returncode == 0
 
 
 def _ignore_hint(changes: list) -> str:
@@ -4769,8 +4790,10 @@ def materialize(taken: Snapshot, into: Union[str, Path], store: Optional[Store] 
     except ValueError as error:  # a hash that is not one: a record written to mislead
         raise SnapshotError(f"The snapshot of {taken.pipeline} names an object that is not a hash: {error}") from None
     if missing:
+        several = len(getattr(store, "entries", ())) > 1
         raise (StoreNotReadyError if all(isinstance(h, str) for h in missing) else SnapshotError)(
-            f"The store {store} does not have {len(missing)} object(s) the snapshot of {taken.pipeline} at "
+            f"{'The stores' if several else 'The store'} {store} {'do' if several else 'does'} not have "
+            f"{len(missing)} object(s) the snapshot of {taken.pipeline} at "
             f"{taken.commit[:7]} names, {missing[0]} first; in a store a sync service keeps, the sync may "
             f"not have finished. `chartbook store verify` says more."
         )

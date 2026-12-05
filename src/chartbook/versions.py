@@ -273,7 +273,7 @@ def behind(catalog: Path) -> Behind:
         if note.get("disabled"):
             continue  # not shown, by the catalog's own word
         try:
-            chosen = selected_snapshots(found, pipeline, **said_which(note))
+            chosen = selected_snapshots(found, pipeline, **said_which(note), complete=not away and not unreadable)
         except ValueError as error:
             # Several repositories claim it: its build stops and says so, until the catalog is told which
             refused = refused or str(error).strip().splitlines()[0].rstrip(".")

@@ -1579,6 +1579,10 @@ def create_global_catalog(title: str = "My Catalog", author: str = "") -> Path:
         raise FileExistsError(f"Global catalog already exists: {catalog_path}")
 
     url = get_store_url()
+    if store_kind(url) == "folder" and not url.strip().startswith(("~", "file:")) and not Path(url.strip()).is_absolute():
+        # A relative CHARTBOOK_STORE is the folder it names from where the command ran: the catalog, read from
+        # its own folder, records that folder and not the words
+        url = str(folder_of_store_url(url))
     if store_kind(url) == "s3":
         # Refused before a catalog is written that every later command would refuse
         from chartbook.store import store_for_url
