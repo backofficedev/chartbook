@@ -106,9 +106,9 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
       {!home && <Crumbs items={[{ label: "Overview", to: "/" }, { label: "Pipelines" }, { label: p.name }]} />}
       <PageHeader
         eyebrow={
-          <span className="inline-flex items-center gap-2 text-[13px] font-medium text-ink-2">
-            <span className="size-2.5 rounded-full" style={{ background: pipelineColor(p.id) }} />
-            Pipeline <span className="font-mono text-[12px] text-ink-3">{p.id}</span>
+          <span className="inline-flex min-w-0 items-center gap-2 text-[13px] font-medium text-ink-2">
+            <span className="size-2.5 shrink-0 rounded-full" style={{ background: pipelineColor(p.id) }} />
+            Pipeline <span className="min-w-0 font-mono text-[12px] text-ink-3 [overflow-wrap:anywhere]">{p.id}</span>
           </span>
         }
         title={p.name}
@@ -146,7 +146,7 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
         ]}
       />
 
-      <div className="grid gap-10 xl:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-10 xl:grid-cols-[minmax(0,1fr)_300px]">
         <div className="min-w-0">
           {tab === "overview" && (
             <div className="space-y-12">
