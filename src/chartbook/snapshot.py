@@ -1197,7 +1197,42 @@ def code_of(directory: Union[str, Path]) -> Code:
             f"{directory} is not under {top}, which is the top of its repository as git gives it, so where the "
             f"folder is in its repository cannot be told"
         ) from None
-    return Code(top, commit, "" if subdirectory == "." else subdirectory)
+    subdirectory = "" if subdirectory == "." else subdirectory
+    return Code(top, commit, _as_git_names_it(top, subdirectory))
+
+
+def _as_git_names_it(top: Path, subdirectory: str) -> str:
+    """A pipeline's folder in its repository as the commit's tree spells it, where the disk spells it in Unicode's other form.
+
+    A disk may keep ``café`` decomposed (NFD) where the tree has it composed
+    (NFC), or the other way: the one commit was two pipelines in the store,
+    and the disk's spelling named no folder to git where git does not
+    compose names (Linux, Windows). Each part is the tree's name that is
+    the same in the other form, read with ``core.precomposeunicode`` off,
+    as git on macOS otherwise gives every name composed whatever the tree
+    holds; the disk's where the tree has none.
+    """
+    import unicodedata
+
+    if not subdirectory or subdirectory.isascii():
+        return subdirectory
+    spelled: list = []
+    for part in subdirectory.split("/"):
+        try:
+            names = _git(
+                top, "-c", "core.precomposeunicode=false", "ls-tree", "-z", "--name-only", "HEAD:" + "/".join(spelled)
+            ).split("\0")
+        except SnapshotError:
+            names = []  # not in the tree yet: the disk's, from here on
+        wanted = unicodedata.normalize("NFC", part)
+        found = [name for name in names if name == part] or [
+            name for name in names if unicodedata.normalize("NFC", name) == wanted
+        ]
+        if len(found) != 1:
+            # The parts the tree has, as it spells them; the rest as the disk does
+            return "/".join(spelled + subdirectory.split("/")[len(spelled):])
+        spelled.append(found[0])
+    return "/".join(spelled)
 
 
 def uncommitted(directory: Union[str, Path], ignoring: tuple = (), only: str = ".") -> list[str]:
