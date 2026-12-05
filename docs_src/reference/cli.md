@@ -377,7 +377,7 @@ Rename a folder catalog to `catalog.toml`, preserving `[project]`, `[policy]`, a
 
 ### catalog disable / enable
 
-Switch a pipeline off or on without deleting its registration. Explicit entries get `disabled = true`; member-discovered pipelines are tracked on the `pipelines.disabled` ID list. In a catalog with only explicit entries, an unknown ID errors and lists the available pipelines; in a member-based catalog the ID is simply added to (or removed from) the list, and if it matches no pipeline the next build warns with a did-you-mean suggestion.
+Switch a pipeline off or on in the catalog's pages. `disable` writes `disabled = true` under `[pipelines."ID"]` in `catalog.toml`, and `enable` takes it out. Any well-formed ID is taken: it is not checked against the stores, so a pipeline not yet snapshotted can be switched off ahead of time. An old `chartbook.toml` catalog is refused with the line to run, `chartbook catalog migrate`.
 
 ```console
 chartbook catalog disable ftsfr/sovereign_bonds [--catalog PATH]

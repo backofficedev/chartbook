@@ -30,12 +30,12 @@ Each of these files, and `~/.chartbook/settings.toml`, `chartbook.lock` and `cha
 
 ## Project Types
 
-You almost never need to declare the type — it is inferred from structure:
+The file's name says what it is:
 
-- A `[pipelines]` registry table present → **catalog**
-- Otherwise → **pipeline**
+- `catalog.toml` → **catalog**
+- `chartbook.toml` → **pipeline**
 
-An explicit `type = "pipeline"` or `type = "catalog"` in `[project]` is allowed. A file whose explicit type contradicts its structure (e.g. `type = "pipeline"` alongside `[pipelines]`) is a hard error asking you to fix one or the other.
+A `chartbook.toml` with a `[pipelines]` or `[stores]` table, or `type = "catalog"`, is a catalog from before 0.4, and is refused. Where it holds nothing of a pipeline's, the refusal gives the line to run: `chartbook catalog migrate`. An explicit `type` in `[project]` is allowed where it agrees with the file's name; `type = "pipeline"` in a `catalog.toml` is refused.
 
 ## The `[project]` Table
 
@@ -43,7 +43,7 @@ Every field is optional. Types and defaults:
 
 | Key | Type | Default |
 |-----|------|---------|
-| `type` | `"pipeline"` or `"catalog"` | inferred (see above) |
+| `type` | `"pipeline"` or `"catalog"` | from the file's name (see above) |
 | `id` | `scope/name` or bare `name` | derived from the git remote and the folder (see [Pipeline Identity](#pipeline-identity)) |
 | `name` | string | directory name |
 | `description` | string | `""` |
@@ -227,7 +227,7 @@ excel_path = "./excel/revenue_trend.xlsx"    # optional Excel version
 docs_path = "./docs_src/charts/revenue_trend.md"
 ```
 
-Exactly one of `docs_path` (a markdown file) or `docs` (inline markdown, usually a multi-line string) is required per chart.
+Each chart needs a `dataframe` key naming one of the pipeline's `[dataframes]`, the data it draws, and exactly one of `docs_path` (a markdown file) or `docs` (inline markdown, usually a multi-line string).
 
 `keep = true` says every version of the chart is kept in the store; it is the one value the key takes, and it is left out otherwise. The same key goes on any dataframe, notebook, note, model or files asset: {doc}`../guide/keeping-costly-outputs`.
 

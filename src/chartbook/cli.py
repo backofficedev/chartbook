@@ -7088,7 +7088,7 @@ def config():
 
 @main.group(cls=_Install)
 def install():
-    """Install bundled resources: user-level by default, or into the current directory with --project."""
+    """Install bundled resources: user-level by default, or, for `install claude-skill`, into the current directory with --project."""
 
 
 @install.command("claude-skill")
