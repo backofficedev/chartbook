@@ -1239,8 +1239,8 @@ def check_site_look(manifest: dict, base_dir: Path) -> list[Problem]:
             raw = {}
         project_raw = raw.get("project") if isinstance(raw.get("project"), dict) else {}
         keys = [("project", key) for key in SITE_KEYS if key in project_raw]
-        if not keys and _is_look_table(raw.get("site")):
-            keys = [("site", key) for key in raw["site"]] or [("site", "")]
+        if _is_look_table(raw.get("site")):
+            keys += [("site", key) for key in SITE_KEYS if key in raw["site"]]
         for table, key in keys:
             problems.append(
                 Problem(

@@ -250,6 +250,26 @@ def test_a_site_table_put_in_a_project_is_said_to_belong_in_the_settings(pipelin
     assert '[site]\n    writer = "react"\n    theme = "navy"\n' in text
 
 
+def test_both_tables_are_said_at_once(pipeline_project):
+    path = _add_to_project(pipeline_project, 'writer = "react"')
+    path.write_text(path.read_text(encoding="utf-8") + '\n[site]\ntheme = "navy"\n', encoding="utf-8", newline="\n")
+    with pytest.raises(ValueError) as said:
+        site_look_of(load_manifest(pipeline_project))
+    text = str(said.value)
+    assert "[project] writer is no longer set in a project" in text and "[site] belongs in the settings" in text
+    assert '[site]\n    writer = "react"\n    theme = "navy"\n' in text
+
+
+def test_an_empty_site_table_is_not_a_look(pipeline_project):
+    """A bare [site] header has nothing to move: it is not taken for the settings' table (it is v1's, as before)."""
+    from chartbook.manifest import V1FormatError
+
+    path = pipeline_project / "chartbook.toml"
+    path.write_text(path.read_text(encoding="utf-8") + "\n[site]\n", encoding="utf-8", newline="\n")
+    with pytest.raises(V1FormatError):
+        load_manifest(pipeline_project)
+
+
 def test_a_v1_site_table_is_still_v1(pipeline_project):
     from chartbook.manifest import V1FormatError
 
