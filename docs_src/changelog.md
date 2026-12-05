@@ -44,6 +44,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A `chartbook.lock` whose record of an asset has a `ref` or a `location` that is not an object (a hand edit) no longer ends `pin`, `pin --check`, `path` and `store gc` in a traceback: each says the file is not one ChartBook wrote, and to restore it from git or remove it and run `chartbook pin`.
 - A `chartbook.lock` that is not JSON now says what to do, as the reference says `store gc` does: where a git merge left its conflict marks in it, to take one side (`git checkout --ours` or `--theirs`) and run `chartbook pin`; otherwise, to restore it from git or remove it and pin again. It said only `Expecting value: line 1 column 1 (char 0)`.
 - `chartbook store gc --keep-days nan` is refused. It passed the check for a negative number and kept nothing for its age, as `--keep-days 0` does.
+- `data.load(…, format="pandas")` of another pipeline's Hive folder gives its keys as categories, as it does for a folder of your own. Read from the store, `year` came back as plain integers.
+- `data.load` of a file that is not there yet says so, naming the dataframe (`Dataframe 'rates': …/rates.parquet: no file is there yet.`), as it does for a glob that matches nothing, rather than with the reader's `No such file or directory (os error 2)`.
+- A read of a pipeline that `[dependencies]` does not declare no longer asks "Did you mean" another, declared one when the store or the catalog has the pipeline by the very name you typed.
+- The reference page said a catalog read (`data.load(pipeline=…, dataframe=…)`) of a pipeline with no snapshot reads the catalog's folder with a warning. It raises an error: a catalog reads no working folder.
 
 ### Changed — how a site looks is a setting, never a project's (breaking)
 

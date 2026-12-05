@@ -28,12 +28,12 @@ Three forms of reference resolve today:
   ``chartbook.lock`` to the copy in the store. So what a pipeline reads
   from another one does not change until it runs ``chartbook pin --update``.
   Before a pin, interactively, a read pins on first use, reads the newest
-  snapshot of a pipeline not declared, or reads a working folder when there
-  is no snapshot, each with what it did said; a batch run refuses all but
-  the pin, and a script in no pipeline reads the newest snapshot quietly
-  (see :func:`_read_in_a_pipeline`);
+  snapshot of a pipeline not declared, each with what it did said, and
+  reads a working folder only through an explicit ``chartbook link``; a
+  batch run refuses all but the pin, and a script in no pipeline reads the
+  newest snapshot quietly (see :func:`_read_in_a_pipeline`);
 - a **catalog** reference — a pipeline plus a dataframe name — read by the
-  same rules, with the catalog's folder as the working version.
+  same rules; a catalog reads no working folder.
 
 The rest of the grammar (``#part``, ``@rev``, a registry prefix) is
 recognized and refused as not yet supported. See
@@ -2442,7 +2442,8 @@ def _read_in_a_pipeline(asset: AssetRef, manifest_dir: Path, working, store=None
     - Not declared: its newest snapshot, with a warning that nothing records
       the read.
     - No snapshot to read, and a folder of it here (a ``path`` dependency,
-      or the catalog lists it): the working version, with a loud warning.
+      or the catalog lists it): an error that names ``chartbook snapshot``
+      there, and the ``chartbook link`` that reads it as it is.
 
     A dependency declared under a key other than its ID is found by its ID.
     A batch run (:func:`batch`) takes only the first: ``chartbook run`` pins
