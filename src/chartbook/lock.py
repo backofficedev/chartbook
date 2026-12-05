@@ -462,7 +462,7 @@ def _not_json_remedy(path: Path) -> str:
     if any(line.startswith(("<<<<<<< ", "=======", ">>>>>>> ")) for line in text.splitlines()):
         return (
             "It holds the marks a git merge leaves where it could not join two changes: take one side "
-            "(`git checkout --ours chartbook.lock` or `git checkout --theirs chartbook.lock`), then run `chartbook pin`"
+            "(`git checkout --ours chartbook.lock` or `git checkout --theirs chartbook.lock`), then run `chartbook pin` and `git add chartbook.lock`"
         )
     return "The file is not JSON, as ChartBook writes it: restore it from git, or remove it and run `chartbook pin`"
 
