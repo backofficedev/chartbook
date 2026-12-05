@@ -171,3 +171,35 @@ def test_a_declared_pivot_query_still_loads(tmp_path):
     )
     folder = _pipeline(tmp_path, body, {})
     assert data.load("q", project_dir=folder).collect().to_dict(as_series=False) == {"1": [2]}
+
+
+@pytest.mark.parametrize(
+    "query",
+    [
+        "copy (pivot {a} on x using sum(y)) to '<out>'",
+        "explain analyze copy (pivot {a} on x using sum(y)) to '<out>'",
+        "create table z as pivot {a} on x using sum(y)",
+    ],
+)
+def test_a_write_around_a_pivot_is_refused(tmp_path, query):
+    folder = _pipeline(tmp_path, '[dataframes.a]\nname = "a"\npath = "_data/a.csv"\n', {"_data/a.csv": "x,y\n1,2\n"})
+    out = tmp_path / "out.csv"
+    with pytest.raises(BackendError):
+        data.sql(query.replace("<out>", out.as_posix()), project_dir=folder)
+    assert not out.exists()
+    assert data.sql("with b as (from {a}) pivot b on x using sum(y);", project_dir=folder).collect().height == 1
+
+
+def test_a_long_skipped_title_and_a_broken_gzip(tmp_path):
+    import gzip
+
+    body = '[dataframes.t]\nname = "t"\npath = "_data/t.csv"\nread_options = { skip_lines = 1 }\n'
+    title = b"\xe9" * 70000 + b"\n"
+    folder = _pipeline(tmp_path, body, {"_data/t.csv": title + "a\né\n".encode("latin-1")})
+    with pytest.raises(UnreadableTableError, match="Save it again as UTF-8"):
+        data.load("t", project_dir=folder)
+    broken = gzip.compress(b"a\n1\n" * 1000)
+    broken = broken[:20] + b"\xff" * 30 + broken[50:]
+    folder = _pipeline(tmp_path / "gz", '[dataframes.t]\nname = "t"\npath = "_data/t.csv"\n', {"_data/t.csv": broken})
+    with pytest.raises(UnreadableTableError, match="Dataframe 't'"):
+        data.load("t", project_dir=folder)

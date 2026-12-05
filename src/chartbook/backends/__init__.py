@@ -499,11 +499,16 @@ def _one_select(connection, query: str) -> None:
 
     :raises chartbook.backends.BackendError: Saying which, and what to do.
     """
+    import duckdb
+
+    # A trailing semicolon ends the one statement; DuckDB 1.5 parses a PIVOT's as another
+    query = query.rstrip().rstrip(";")
     statements = connection.extract_statements(query)
+    pivot = False
     if len(statements) > 1 and all(not statement.query.strip() for statement in statements):
         # DuckDB 1.5 parses a PIVOT as statements of its own making, with no text of the
         # user's: a CREATE of the columns' type and the SELECT (DuckDB 2.0's MULTI)
-        statements = statements[-1:]
+        statements, pivot = statements[-1:], True
     if len(statements) > 1:
         raise BackendError(
             f"The query is {len(statements)} statements, and data.sql() runs one, a query that reads: "
@@ -518,6 +523,20 @@ def _one_select(connection, query: str) -> None:
                 f"with … select, from …, pivot): DuckDB would run it at once, before anything collects it. For "
                 f"SQL that writes, use data.connect(source)."
             )
+        if kind == "MULTI":
+            pivot = True
+    if pivot:
+        # DuckDB 2.0 says MULTI of any statement with a PIVOT in it, `copy (pivot …) to` too, and
+        # 1.5 splits a write around one in a transaction: a query that reads is one that parses
+        # as a subquery, which no write does
+        try:
+            connection.extract_statements(f"select * from (\n{query}\n)")
+        except duckdb.Error:
+            raise BackendError(
+                "The query has a PIVOT in a statement that does not read, and data.sql() runs a query "
+                "that reads: DuckDB would run it at once, before anything collects it. For SQL that "
+                "writes, use data.connect(source)."
+            ) from None
 
 
 class DuckDBBackend(Backend):

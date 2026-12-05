@@ -1211,6 +1211,7 @@ def _encoding_said(file, skipped: int = 0) -> Optional[str]:
     """
     import codecs
     import gzip
+    import zlib
 
     try:
         with open(file, "rb") as handle:
@@ -1219,14 +1220,18 @@ def _encoding_said(file, skipped: int = 0) -> Optional[str]:
             return None
         opener = gzip.open if magic.startswith(b"\x1f\x8b") else open
         with opener(file, "rb") as handle:
-            head = handle.read(_ENCODING_BYTES)
-    except (OSError, EOFError):
-        return None  # the reader says what is wrong with it
-    if skipped:
-        for mark, _ in _WIDE_MARKS:
-            if head.startswith(mark):
+            first = handle.read(4)
+            if skipped and any(first.startswith(mark) for mark, _ in _WIDE_MARKS):
                 return None  # its lines are no bytes ending in a newline: the reader says
-        head = b"\n".join(head.split(b"\n")[skipped:])
+            if skipped:
+                # Past the lines skipped, however long: no part of the table
+                handle.seek(0)
+                for _ in range(skipped):
+                    handle.readline()
+                first = b""
+            head = first + handle.read(_ENCODING_BYTES)
+    except (OSError, EOFError, zlib.error):
+        return None  # the reader says what is wrong with it
     for mark, name in _WIDE_MARKS:
         if head.startswith(mark):
             return name
