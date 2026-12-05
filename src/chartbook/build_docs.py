@@ -30,6 +30,31 @@ from chartbook.conf_validation import (
 )
 
 
+#: The stylesheet a site's ``[site] accent_color`` is written to, after every other, so that it wins
+ACCENT_CSS = "chartbook-accent.css"
+
+
+def _accent_css(manifest: dict, sources_dir: Path) -> str:
+    """Write the settings' accent colour as the Sphinx site's theme colours; the lines conf.py adds to load it, or "".
+
+    The build said "accent colour #ff0000" of a Sphinx site, which used it nowhere. The colour is a
+    hex colour, checked when the settings are read (:func:`chartbook.config.get_site_look`).
+    """
+    accent = site_look_of(manifest).get("accent_color") or ""
+    if not accent:
+        return ""
+    static = Path(sources_dir) / "_static"
+    static.mkdir(parents=True, exist_ok=True)
+    (static / ACCENT_CSS).write_text(
+        ':root, html[data-theme="light"], html[data-theme="dark"] {\n'
+        f"    --pst-color-primary: {accent};\n    --pst-color-secondary: {accent};\n"
+        f"    --pst-color-link: {accent};\n    --rp-accent: {accent};\n}}\n",
+        encoding="utf-8",
+        newline="\n",
+    )
+    return f"\n# [site] accent_color, after every other stylesheet\nhtml_css_files = html_css_files + [{ACCENT_CSS!r}]\n"
+
+
 def python_module(module: str) -> list:
     """The command that runs *module* as ``python -m`` would, without the folder it is run in on ``sys.path``.
 
@@ -276,6 +301,7 @@ def _write_sphinx_project(
         undefined=StrictUndefined,
     )
     conf_content = env.get_template("conf.py.j2").render(site_config=site_config)
+    conf_content += _accent_css(manifest, sources_dir)
     if untrusted_source():
         conf_content += _UNTRUSTED_CONF
         # No page takes in a file (include, literalinclude, csv-table)
@@ -920,6 +946,17 @@ def _generate_docs_mkdocs(
             site_url=manifest["project"].get("site_url", ""),
             copyright=str(getattr(site_config, "copyright", "") or ""),
         )
+        accent = site_look_of(manifest).get("accent_color") or ""
+        if accent:
+            # The settings' accent colour, said by the build as in use: Material's primary and accent colours
+            (pages_dir / "_static").mkdir(parents=True, exist_ok=True)
+            (pages_dir / "_static" / ACCENT_CSS).write_text(
+                f":root, [data-md-color-scheme] {{\n    --md-primary-fg-color: {accent};\n"
+                f"    --md-accent-fg-color: {accent};\n    --md-typeset-a-color: {accent};\n}}\n",
+                encoding="utf-8",
+                newline="\n",
+            )
+            configuration["extra_css"] = [*configuration.get("extra_css", []), f"_static/{ACCENT_CSS}"]
         (_docs_dir / "mkdocs.yml").write_text(yaml.safe_dump(configuration, sort_keys=False, allow_unicode=True), encoding="utf-8", newline="\n")
         run_mkdocs_build(_docs_dir)
         _add_versions(manifest, built, _docs_dir / "_build" / "html", rendered)

@@ -224,6 +224,15 @@ class MkDocsWriter(SphinxWriter):
             p for p in (pipeline.get("site_pages") or [])
             if p.lower() not in ("index_toc.md", "index.md") and _a_site_page(Path(p))
         ]
+        # MkDocs takes a README.md for its folder's index.md, and leaves it out where there is one (the site's
+        # top always has one): listed, it was a link to nothing on every page
+        # (only README.md as written: MkDocs builds a readme.md as a page of its own)
+        names = set(pipeline.get("site_pages") or [])
+        pages = [
+            p for p in pages
+            if Path(p).name != "README.md"
+            or (Path(p).parent != Path(".") and (Path(p).parent / "index.md").as_posix() not in names)
+        ]
         site_dir = (pipeline.get("site_dir") or {}).get("resolved_path")
         site_root = Path(site_dir) if site_dir else None
         toc = site_root / "index_toc.md" if site_root else None
@@ -313,6 +322,8 @@ class MkDocsWriter(SphinxWriter):
                 nav.append({"Stores": "cb/stores.md"})
             nav.append({"Diagnostics": "cb/diagnostics.md"})
             nav.append({"Contributing": "contributing.md"})
+        # Material sets each title in the page as HTML: `Spread <!-- draft` commented out the rest of every page
+        nav = _plain_titles(nav)
         configuration = {
             "site_name": site_name or "ChartBook",
             "docs_dir": PAGES_DIR,
@@ -335,6 +346,19 @@ class MkDocsWriter(SphinxWriter):
         if copyright:
             configuration["copyright"] = copyright
         return configuration
+
+
+def _plain_titles(entries):
+    """The navigation with every title as text: ``<`` and ``>`` as ‹ and ›, as the catalog shows a store's names.
+
+    Material puts a title in the page unescaped. Escaped (``&lt;``), it is decoded again in the page's
+    ``<title>`` (Jinja's ``striptags``), where ``</title><!--`` would end the title and hide the page.
+    """
+    if isinstance(entries, list):
+        return [_plain_titles(entry) for entry in entries]
+    if isinstance(entries, dict):
+        return {str(title).replace("<", "‹").replace(">", "›"): _plain_titles(value) for title, value in entries.items()}
+    return entries
 
 
 def _first_heading(path: Path) -> Optional[str]:
@@ -363,7 +387,10 @@ def _first_heading(path: Path) -> Optional[str]:
             continue
         heading = re.match(r"^ {0,3}#[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$", line)
         if heading and heading.group(1).strip():
-            return heading.group(1).strip()
+            # attr_list's braces (`# Intro {#intro .lead}`) are the heading's attributes, not its title
+            # attr_list's own pattern for a heading's attributes: any trailing {…} that does not begin with a space
+            title = re.sub(r"[ ]+\{\:?[ ]*[^\}\n ][^\n]*?[ ]*\}[ ]*$", "", heading.group(1).strip())
+            return title or heading.group(1).strip()
         # A setext heading: a line of text with a line of = under it
         # (one line of text that starts a paragraph: after a blank line or at the top, not indented as code, no other block)
         following = lines[number + 1] if number + 1 < len(lines) else ""

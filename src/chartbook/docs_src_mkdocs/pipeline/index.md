@@ -10,19 +10,19 @@ Last updated: {{ today }}
 {% if site_pages %}
 ## Site Pages
 
-{% for page in site_pages %}- [{{ page.title | link_text }}]({{ page.link }})
+{% for page in site_pages %}- [{{ page.title | link_text }}]({{ page.link | urlencode }})
 {% endfor %}
 {% endif %}
 {% if notebooks %}
 ## Notebooks 📖
 
-{% for page in notebooks %}- [{{ page.title | link_text }}]({{ page.link }})
+{% for page in notebooks %}- [{{ page.title | link_text }}]({{ page.link | urlencode }})
 {% endfor %}
 {% endif %}
 {% if notes %}
 ## Notes 📝
 
-{% for page in notes %}- [{{ page.title | link_text }}]({{ page.link }})
+{% for page in notes %}- [{{ page.title | link_text }}]({{ page.link | urlencode }})
 {% endfor %}
 {% endif %}
 ## Pipeline Charts 📈
