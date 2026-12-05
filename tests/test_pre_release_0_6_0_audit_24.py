@@ -590,7 +590,7 @@ class TestAudit24EveryReadOfAFileAnEditorSavesGoesThroughTomlfile:
             owner, attribute = call.func.value.id, call.func.attr
             if owner in ("tomli", "tomllib") and attribute in ("load", "loads") and name != "tomlfile.py":
                 stray.append(f"{name}:{call.lineno}: {owner}.{attribute}(), where chartbook.tomlfile reads past a byte-order mark")
-            if owner == "tomlkit" and attribute == "parse":
+            if owner == "tomlkit" and attribute == "parse" and name != "tomlfile.py":  # where read_text is
                 # Its text is what tomlfile.read_text gave: tomlkit.parse(tomlfile.read_text(path))
                 given = call.args[0] if call.args else None
                 through = (
