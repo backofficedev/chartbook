@@ -78,7 +78,8 @@ nb_execution_timeout = 30
 nb_output_stderr = "show"
 numfig = True
 pygments_style = "sphinx"
-suppress_warnings = ["myst.domains"]
+# A site page index_toc.md does not list is built all the same, and opens from a link
+suppress_warnings = ["myst.domains", "toc.not_included"]
 use_jupyterbook_latex = True
 use_multitoc_numbering = True
 comments_config = {"hypothesis": False, "utterances": False}
