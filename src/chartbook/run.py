@@ -884,7 +884,9 @@ def plan(
                 directory=directory,
                 source=source,
                 scripts=scripts,
-                has_dependencies=bool(dependencies),
+                # Or none now, where its lockfile still pins one: the pin lets those go, as it does where
+                # another dependency is still declared, and a snapshot is not then refused for them
+                has_dependencies=bool(dependencies) or _lockfile_pins_any(directory),
                 built=built,
             )
         )
@@ -901,6 +903,17 @@ def plan(
         )
         for step in order
     ]
+
+
+def _lockfile_pins_any(directory: Path) -> bool:
+    """Whether a pipeline's lockfile pins any dependency; False where it has none, or one that cannot be read."""
+    path = Path(directory) / lock.LOCK_FILE
+    if not path.is_file():
+        return False
+    try:
+        return bool(lock.read_lock(path).dependencies)
+    except Exception:  # noqa: BLE001 - a lockfile that cannot be read is said where it is read for the pins
+        return False
 
 
 def _cycle(step: Step, store: Optional[Store], git_cache: Optional[GitCache], lockfiles=None, shared=None, members=None):
