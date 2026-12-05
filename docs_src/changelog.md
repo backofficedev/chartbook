@@ -5,7 +5,11 @@ All notable changes to chartbook will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.6.1] - 2026-12-04
+
+### Read this first: upgrading from 0.6.0
+
+One thing may stop a build. If a `chartbook.toml` or `catalog.toml` sets `writer` under `[project]` (a React or MkDocs site), the site's build stops and prints the lines to put in `~/.chartbook/settings.toml` instead: how a site looks is now a setting of the person or organization that builds it, the same for every project (see "Changed" below). Reading data, pins and snapshots are as they were.
 
 ### Added
 
@@ -18,6 +22,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A React site is built again only where it changed.** `chartbook catalog build` keeps its working folder and redoes only what changed, as it does for a Sphinx catalog; `chartbook docs build --incremental` does the same for a pipeline, and `--watch` works with both. A snapshot's site already in the catalog is not copied again, a chart, dataframe or notebook whose file did not change is not read again, and only the files that differ are copied to the site's folder. Files the site no longer has are removed, including the scripts of an older ChartBook and pages a Sphinx build left there. On a catalog of 575 MB, a rebuild with nothing changed takes 11 seconds and writes one file.
 - **The React site takes its logo and favicon from the manifest, and an accent colour from the settings.** `[project] logo` shows in the sidebar and `[project] favicon` in the browser's tab, as the Sphinx site does. A new setting, `[site] accent_color = "#1f6feb"`, sets the colour of links, tags and highlights; the site mixes lighter and darker shades from it for light and dark mode. It must be a CSS hex colour, `#rgb` or `#rrggbb`, or the build stops. Only pictures are used (png, jpg, gif, svg, webp, ico), and an SVG is shown as a picture. In a catalog, only the catalog's own manifest sets the logo and favicon, never a pipeline's or a store's.
 - **ipywidgets on the React site's notebook pages.** A notebook saved with its widget state (in Jupyter, "Save Widget State") shows its widgets: sliders, dropdowns, checkboxes, boxes, HTML and Output widgets. What runs in the browser still works: a slider moves, and a `jslink` moves the widget it links. Nothing runs Python, so a plot drawn by a Python callback (`interact`, an `observe` handler) does not change. Only ipywidgets 8's own widgets are drawn. A widget of another package (bqplot, ipyleaflet), one from ipywidgets 7, and one whose state was not saved show as their text, as before. Each widget is drawn in a sandboxed frame of its own that loads nothing from the web, so a script in a widget's HTML does not run. A widget's HTML is cleaned of links and of anything else that could send its frame to another page, and a frame that goes to another page anyway is closed and shows the widget's text. A page draws at most 100 widgets and 8 MB of their saved state; past either, every widget shows its text. The widget code (about 1.2 MB) is loaded only by a notebook page that has a widget.
+- **Four looks for the React site: `[site] theme = "mono"`, `"navy"`, `"slate"` or `"warm"`.** One shell, four sets of colours, for the catalog and the pipeline site alike. `"mono"`, the new default, is white with neutral greys and black as the accent, flat, with no shadows. `"navy"` is white with a deep navy sidebar. `"slate"` puts white cards on a faint cool grey, with a blue accent and sans-serif titles. `"warm"` is the off-white look the React site had until now. `[site] accent_color` replaces any look's accent.
 
 ### Fixed
 
@@ -26,8 +31,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - The rebuild after a fresh one (a new ChartBook, or `--clean`) no longer copies every file of the site again: a file the fresh build found unchanged is now marked as current.
 - A picture a notebook's markdown shows from the pipeline's own folder by a relative path (`![Figure 4](../assets/figure_4.png)`, `<img src="../assets/a.png">`) now shows on the notebook's page, in a Sphinx site and a React one: it is copied beside the notebook and the link points there. A snapshot keeps such a picture, when git tracks it, so that a version's site in a catalog shows it too (#160).
 - In a React catalog, the line atop each page of a snapshot's site leads back to its pipeline's page in the catalog. It led to the catalog's front page, and called that "this page in the catalog".
-
-- **Four looks for the React site: `[site] theme = "mono"`, `"navy"`, `"slate"` or `"warm"`.** One shell, four sets of colours, for the catalog and the pipeline site alike. `"mono"`, the new default, is white with neutral greys and black as the accent, flat, with no shadows. `"navy"` is white with a deep navy sidebar. `"slate"` puts white cards on a faint cool grey, with a blue accent and sans-serif titles. `"warm"` is the off-white look the React site had until now. `[site] accent_color` replaces any look's accent.
 
 ### Changed — how a site looks is a setting, never a project's (breaking)
 
@@ -43,7 +46,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - A catalog's build reads its stores once, not twice: the check of the catalog's policy now uses the index the build made. On stores in a synced folder this saves several seconds a build.
-- `main` is a development version between releases (now `0.6.1.dev0`), so an install from `main` never reads as a release, and `pip install -U chartbook` replaces it with the release. A new project's `chartbook>=` floor stays at the last release.
+- `main` is a development version between releases (`0.6.1.dev0` before this one), so an install from `main` never reads as a release, and `pip install -U chartbook` replaces it with the release. A new project's `chartbook>=` floor stays at the last release.
 - ChartBook describes itself as package management for data science projects. The README, the documentation's home page, the package's description on PyPI, `llms.txt` and the Claude skill's description say the same thing: a project declares what it makes and what it depends on, and from that come the lockfile, the lineage, the catalog and the skill for agents. Nothing a command does has changed.
 
 ## [0.6.0] - 2026-11-30
