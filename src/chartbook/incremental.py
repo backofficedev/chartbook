@@ -286,6 +286,8 @@ def pipeline_owned_paths(pipeline_id: str, pipeline_manifest: dict) -> list[Path
         Path("cb") / "download_dataframe" / slug,
         Path("_static") / slug,
         Path("cb") / "pipelines" / f"{slug}_README.md",
+        # The pictures its charts' write-ups show (sitefiles.copy_write_up_pictures)
+        Path("cb") / "charts" / "_files" / slug,
     ]
     owned += [
         Path("cb") / "charts" / f"{slug}.{chart_id}.md"
