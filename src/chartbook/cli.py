@@ -4298,6 +4298,8 @@ def run_command(script, project_dir, force, make_snapshot, frozen, remake, upstr
     have everything committed, and its build must leave it so. The first
     that fails stops the run.
     """
+    if not script.strip():
+        raise click.UsageError("The script's name is empty. Name one from [scripts] in chartbook.toml, or leave it out to run `build`.")
     if not check_only:
         _say_if_the_skill_is_stale()
     if check_only:
@@ -4622,7 +4624,9 @@ def _run_script(
                 raise SystemExit(report.exit_code or 1)  # the list has said it
         click.echo(
             click.style("Error: ", fg="red", bold=True)
-            + f"{report.failed.id}: {report.reason}. Nothing after it was run.",
+            # A reason that names the pipeline first already says whose it is
+            + (report.reason if report.reason.startswith(f"{report.failed.id} ") else f"{report.failed.id}: {report.reason}")
+            + ". Nothing after it was run.",
             err=True,
         )
         raise SystemExit(report.exit_code or 1)

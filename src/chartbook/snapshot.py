@@ -2879,7 +2879,8 @@ def require_committed(
         raise SnapshotError(
             f"{pipeline} has changes that are not committed:\n{shown}{more}\n"
             f"A snapshot is labelled with the commit it was built from, so "
-            f"everything in the pipeline's folder must be committed first."
+            f"everything in the pipeline's folder must be committed first. "
+            f"What the build writes and the manifest does not declare (a log, a cache) belongs in .gitignore."
         )
     return code
 

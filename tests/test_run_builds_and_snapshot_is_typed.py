@@ -461,7 +461,8 @@ class TestASnapshotIsTyped:
         assert result.output.splitlines() == [
             "Error: acme/demo has changes that are not committed:",
             "  ?? notes.txt",
-            "A snapshot is labelled with the commit it was built from, so everything in the pipeline's folder must be committed first.",
+            "A snapshot is labelled with the commit it was built from, so everything in the pipeline's folder must be committed first. "
+            "What the build writes and the manifest does not declare (a log, a cache) belongs in .gitignore.",
         ]
         assert _snapshots(store) == []
 
@@ -496,7 +497,8 @@ class TestASnapshotIsTyped:
         assert refused.output.splitlines() == [
             "Error: acme/demo has changes that are not committed:",
             "  ?? chartbook.lock",
-            "A snapshot is labelled with the commit it was built from, so everything in the pipeline's folder must be committed first.",
+            "A snapshot is labelled with the commit it was built from, so everything in the pipeline's folder must be committed first. "
+            "What the build writes and the manifest does not declare (a log, a cache) belongs in .gitignore.",
             # Its owner commits it. In a clone at a commit somebody else pinned, a commit would be one nobody else has
             "  Only chartbook.lock is not committed: commit it. Or, at a commit somebody else pinned, `chartbook run "
             "--snapshot`, which builds and takes its snapshot with the lockfile as it is.",
@@ -915,7 +917,7 @@ class TestWhatWasDeclared:
         assert by_hand.output.splitlines() == [f"Error: {why}"]
         strict = _run("--snapshot", "--no-gc-reminder")
         assert strict.exit_code == 1 and isinstance(strict.exception, SystemExit)
-        assert f"Error: acme/arrays: {why.rstrip('.')}. Nothing after it was run." in strict.output.splitlines()
+        assert f"Error: {why.rstrip('.')}. Nothing after it was run." in strict.output.splitlines()
         assert _snapshots(store) == []
 
     @posix
