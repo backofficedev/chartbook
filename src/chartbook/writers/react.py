@@ -906,6 +906,10 @@ class ReactWriter(SphinxWriter):
         """A record's page: a route of the shell, relative to the site's root (the assistant file links it)."""
         return "index.html" + react_route(record)
 
+    def versions_page(self, record: dict) -> tuple:
+        """The shell has no versions page: a pipeline's versions are its page's Snapshots tab."""
+        return self.page_path(record) + "?tab=snapshots", "its Snapshots tab"
+
     def own_page_paths(self) -> list:
         return []
 
