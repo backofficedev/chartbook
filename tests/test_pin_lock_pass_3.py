@@ -96,3 +96,55 @@ def test_a_declared_first_commit_is_named_as_declared(elsewhere, monkeypatch):  
     assert "the repository [dependencies] names (first commit 0000000)" in result.output, result.output
     assert "correct first_commit in its [dependencies] entry" in result.output
     assert 'say where with repository = "..."' not in result.output
+
+
+class TestWhatTheReviewFoundInAdd:
+    """`chartbook add` takes its entry back with the lockfile as it was, and leaves an add whose lockfile was written."""
+
+    def test_a_commit_with_no_snapshot_leaves_the_lockfile_as_it_was(self, elsewhere, monkeypatch):
+
+
+        work, _first, _second = elsewhere
+        forecast = _forecast(work / "forecast", {"acme/rates": {}})
+        monkeypatch.chdir(forecast)
+        assert CliRunner().invoke(main, ["pin"]).exit_code == 0
+        manifest, lockfile = (forecast / "chartbook.toml").read_bytes(), (forecast / lock.LOCK_FILE).read_bytes()
+        result = CliRunner().invoke(main, ["add", "acme/other", "--commit", "1234567", "--as", "q"])
+        assert result.exit_code == 1
+        assert "chartbook.lock is put back as it was too." in result.output
+        assert (forecast / "chartbook.toml").read_bytes() == manifest
+        assert (forecast / lock.LOCK_FILE).read_bytes() == lockfile
+        assert CliRunner().invoke(main, ["pin", "--check"]).exit_code == 0
+
+    def test_with_no_lockfile_before_none_is_left_and_the_floor_is_as_it_was(self, elsewhere, monkeypatch):
+
+
+        work, _first, _second = elsewhere
+        forecast = _forecast(work / "forecast", {})
+        path = forecast / "chartbook.toml"
+        path.write_text(path.read_text(encoding="utf-8").replace('id = "acme/forecast"', 'id = "acme/forecast"\nrequires_chartbook = ">=0.5.0"'), encoding="utf-8", newline="\n")
+        manifest = path.read_bytes()
+        monkeypatch.chdir(forecast)
+        result = CliRunner().invoke(main, ["add", "acme/other", "--commit", "1234567", "--as", "q"])
+        assert result.exit_code == 1
+        assert path.read_bytes() == manifest
+        assert not (forecast / lock.LOCK_FILE).exists()
+
+    def test_a_failure_after_the_lockfile_was_written_keeps_the_add(self, elsewhere, monkeypatch):
+        import errno
+
+
+
+        work, _first, _second = elsewhere
+        forecast = _forecast(work / "forecast", {})
+        monkeypatch.chdir(forecast)
+
+        def no_note(*args, **kwargs):
+            raise OSError(errno.EIO, "I/O error")
+
+        monkeypatch.setattr(lock, "write_note", no_note)
+        result = CliRunner().invoke(main, ["add", "acme/rates"])
+        assert result.exit_code == 1
+        assert "was not added" not in result.output
+        assert "acme/rates" in (forecast / "chartbook.toml").read_text(encoding="utf-8")
+        assert "acme/rates" in (forecast / lock.LOCK_FILE).read_text(encoding="utf-8")

@@ -3247,7 +3247,7 @@ def _run_pin(project_dir, dependencies=None, on_refused=None, unpinned_refuses=N
     except (lock.LockError, StoreError, ValueError, OSError) as e:
         click.echo(click.style("Error: ", fg="red", bold=True) + _explain_os_error(e), err=True)
         if on_refused is not None:
-            on_refused()  # nothing was pinned: what was added for it is taken back
+            on_refused(after_error=True)  # what was added for it is taken back, where nothing was written
         raise SystemExit(1)
     if report.refused:
         # Nothing was written, so what it would have pinned is not shown as pinned
@@ -3783,11 +3783,41 @@ def _add_dependency(project_dir, pipeline, key=None, commit=None):
             err=True,
         )
 
-    def put_back():
-        # A dependency whose pin would close a cycle, or lead into one, is not added either
+    from chartbook import lock as _lock
+
+    lock_file = Path(manifest_file).parent / _lock.LOCK_FILE
+    try:
+        lock_before = lock_file.read_bytes()
+    except FileNotFoundError:
+        lock_before = None
+    except OSError:
+        lock_before = False  # not read: never put back
+
+    def lock_now():
+        try:
+            return lock_file.read_bytes()
+        except FileNotFoundError:
+            return None
+        except OSError:
+            return False
+
+    def put_back(after_error=False):
+        # A dependency whose pin would close a cycle, or lead into one, or that has no pin, is not added either.
+        # The lockfile goes back with the manifest, so that the two agree (a pin with problems writes it, and may
+        # raise requires_chartbook); a pin that failed after its lockfile was written leaves the add standing
+        if after_error and lock_now() != lock_before:
+            return
+        relocked = lock_before is not False and lock_now() != lock_before
+        if relocked:
+            if lock_before is None:
+                lock_file.unlink(missing_ok=True)
+            else:
+                lock_file.write_bytes(lock_before)
         with open(manifest_file, "w", encoding="utf-8", newline="") as f:
             f.write(text)
         click.echo(f"{pipeline} was not added: {manifest_file} is as it was.", err=True)
+        if relocked:
+            click.echo(f"{lock_file} is put back as it was too.", err=True)
 
     _run_pin(project_dir, on_refused=put_back, unpinned_refuses=key if commit else None)
 
