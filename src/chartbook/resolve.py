@@ -970,7 +970,7 @@ def _resolve_pinned(asset: AssetRef, manifest_dir: Path) -> Location:
                 f"{_your_build_differs(asset_id, dependency.id, stood, manifest_dir)}",
             )
         # A build of yours stands in only where the store does not have the snapshot pinned
-        build = "" if locks.has_named(listed, _snapshots_in(store), _folder_of(dependency)) else locks.build_it_said(listed)
+        build = "" if locks.has_named(listed, _snapshots_in(store), _folder_of(dependency)) else locks.build_it_said(listed, _folder_of(dependency))
         raise AssetNotPinnedError(
             asset_id,
             "not_in_store",
@@ -1202,7 +1202,9 @@ def _read_unlocked(pinned: AssetRef, dependency: PipelineLocation, entry: dict, 
             f"since, `chartbook pin --update` pins it.",
         )
     where = location.get("repository") or (location.get("path") if location.get("kind") == "path" else None) or "its repository"
-    build_it = f"in {'its folder, ' if location.get('kind') == 'path' else 'a clone of '}{where}, at {commit[:7]}, `chartbook run --snapshot`"
+    # One with no build script commits what it declares: a snapshot is all there is to make
+    make = "chartbook snapshot" if location.get("kind") == "path" and not locks._has_a_build(folder) else "chartbook run --snapshot"
+    build_it = f"in {'its folder, ' if location.get('kind') == 'path' else 'a clone of '}{where}, at {commit[:7]}, `{make}`"
     if not at_commit:
         raise AssetNotPinnedError(
             asset_id, "not_in_store",
