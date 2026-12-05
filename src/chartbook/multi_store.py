@@ -237,6 +237,7 @@ class Stores:
     def __init__(self, entries, catalog=None):
         self.entries = list(entries)
         self.catalog = catalog
+        self.missing_catalog = None
         self._warned = set()
         if not self.entries:
             raise ValueError("At least one store is required")
@@ -260,14 +261,9 @@ class Stores:
         if path and path.is_dir():
             path /= "catalog.toml"
         raw = {}
-        if path and not catalog and not path.is_file():
-            # Named by the settings, and not there (a synced or network folder not mounted): the snapshots and pins
-            # meant for its stores do not go quietly to another
-            raise ValueError(
-                f"{path}, the catalog your settings name ([catalog] path), is not there. If it is on a synced or "
-                f"network folder, mount it and try again; `chartbook config` names another, and `chartbook catalog "
-                f"init` makes one there."
-            )
+        # Named by the settings, and not there (a synced or network folder not mounted): reads go on from the
+        # settings' store, and a write, or a listing of the stores, stops (:meth:`refuse_a_missing_catalog`)
+        missing = path if path and not catalog and not path.is_file() else None
         if path and path.is_file():
             try:
                 raw = tomlfile.read(path)
@@ -347,7 +343,26 @@ class Stores:
                 _remember(entries[0].store.root)
             return cls(entries, path)
         url = get_store_url()
-        return cls([NamedStore("default", url, store_for_url(url), create=True)], path)
+        stores = cls([NamedStore("default", url, store_for_url(url), create=True)], path)
+        stores.missing_catalog = missing
+        return stores
+
+    def refuse_a_missing_catalog(self) -> None:
+        """Stop where the settings name a catalog that is not there: what is written, or listed, would be another store's.
+
+        :raises ValueError: Naming the catalog and what to do.
+        """
+        missing = self.missing_catalog
+        if missing is None:
+            return
+        from chartbook.config import get_global_settings_path
+
+        raise ValueError(
+            f"{missing}, the catalog your settings name ([catalog] path), is not there, so the stores it lists "
+            f"are not known. If it is on a synced or network folder, mount it and try again. `chartbook config` "
+            f"names another catalog; to use this machine's own instead, take [catalog] path out of "
+            f"{get_global_settings_path()}."
+        )
 
     def find(self, commit, subdirectory=""):
         from chartbook.snapshot import find
@@ -374,6 +389,7 @@ class Stores:
         raise ValueError(f"Unknown store {name!r}; choose {', '.join(e.name for e in self.entries)}")
 
     def for_writing(self, pipeline, names=None):
+        self.refuse_a_missing_catalog()
         chosen = ([self.named(name) for name in names] if names else
                   [e for e in self.entries if pipeline in e.pipelines] or [self.entries[0]])
         for entry in chosen:
@@ -600,6 +616,7 @@ class Stores:
         return self.default().begin(*args, **kwargs)
 
     def put(self, *args, **kwargs):
+        self.refuse_a_missing_catalog()
         self.for_writing("", [self.entries[0].name])
         return self.default().put(*args, **kwargs)
 

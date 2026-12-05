@@ -783,7 +783,7 @@ Per-user settings live in `~/.chartbook/settings.toml`, managed by the `chartboo
 path = "/absolute/path/to/catalog/catalog.toml"
 ```
 
-A relative `path` is relative to the settings file's own folder, as `[store] url`, `[git] path` and `[cache] path` are, never to the folder a command is run from; `~` is your home. The organization's settings file (below) may name a catalog the same way, read where the user's file names none. A catalog the settings name that is not there (on a synced or network folder not mounted) stops every command that goes by the stores, naming it, so that no snapshot or pin goes to another store meanwhile. A catalog made over a relative `CHARTBOOK_STORE` records the folder it names from where the command ran.
+A relative `path` is relative to the settings file's own folder, as `[store] url`, `[git] path` and `[cache] path` are, never to the folder a command is run from; `~` is your home. The organization's settings file (below) may name a catalog the same way, read where the user's file names none. A catalog the settings name that is not there (on a synced or network folder not mounted) stops a snapshot, anything else that writes to a store, `chartbook ls stores` and `chartbook store info`, naming it, so that nothing goes to another store meanwhile; a read of what a lockfile pins goes on from the settings' store. A catalog made over a relative `CHARTBOOK_STORE` records the folder it names from where the command ran.
 
 `data.load()` and `data.get_data_path()` work without an explicit `catalog_path` argument: they read the catalog the settings name, or `~/.chartbook/catalog.toml`, which the first command or read that needs it makes over the machine's store ({ref}`chartbook catalog <chartbook-catalog>`):
 

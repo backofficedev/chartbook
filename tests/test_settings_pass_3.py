@@ -34,7 +34,7 @@ def _settings(home, text):
 def test_a_named_catalog_not_there_stops_every_command(home):
     _settings(home, '[catalog]\npath = "nope/catalog.toml"\n')
     with pytest.raises(ValueError, match="the catalog your settings name"):
-        Stores.configured()
+        Stores.configured().for_writing("acme/x")
     for args in (["ls", "stores"], ["store", "info"]):
         result = CliRunner().invoke(main, args)
         assert result.exit_code != 0, (args, result.output)
@@ -72,3 +72,36 @@ def test_a_catalog_not_toml_is_named(home):
     result = CliRunner().invoke(main, ["ls", "stores"])
     assert result.exit_code != 0
     assert str(path) in result.output and "is not valid TOML" in result.output
+
+
+def test_a_read_of_a_pin_goes_on_without_the_named_catalog(home, tmp_path, monkeypatch):
+    """A laptop whose synced catalog is not mounted still reads what its lockfile pins from the settings' store."""
+    import tomli_w
+
+    from chartbook import data, lock, snapshot
+    from chartbook.store import FolderStore
+    from tests.test_git_dependencies import _commit, _git
+
+    store_dir = tmp_path / "store"
+    rates = tmp_path / "rates"
+    rates.mkdir()
+    (rates / "chartbook.toml").write_text(tomli_w.dumps({"project": {"id": "acme/rates"}, "dataframes": {"t": {"path": "./t.csv", "docs": "d", "format": "csv"}}}), encoding="utf-8", newline="\n")
+    (rates / "t.csv").write_text("a\n1\n", encoding="utf-8", newline="\n")
+    _git(rates, "init", "--quiet", "-b", "main")
+    _commit(rates, "One")
+    snapshot.make(rates, store=FolderStore(store_dir))
+    report = tmp_path / "report"
+    report.mkdir()
+    (report / "chartbook.toml").write_text(tomli_w.dumps({"project": {"id": "acme/report"}, "dependencies": {"acme/rates": {}}}), encoding="utf-8", newline="\n")
+    _settings(home, f'[store]\nurl = "{store_dir.as_posix()}"\n')
+    lock.pin(report)
+    _settings(home, f'[store]\nurl = "{store_dir.as_posix()}"\n\n[catalog]\npath = "nope/catalog.toml"\n')
+    monkeypatch.chdir(report)
+    assert data.load("acme/rates:t", format="pandas")["a"].tolist() == [1]
+
+
+def test_the_message_does_not_send_one_to_catalog_init(home):
+    _settings(home, '[catalog]\npath = "nope/catalog.toml"\n')
+    result = CliRunner().invoke(main, ["ls", "stores"])
+    assert "take [catalog] path out of" in result.output
+    assert "catalog init` makes one there" not in result.output
