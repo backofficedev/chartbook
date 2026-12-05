@@ -138,3 +138,36 @@ def test_a_backslash_path_is_said_as_such_by_a_read(tmp_path):
     folder = _pipeline(tmp_path, body, {"_data/a.csv": "a\n1\n"})
     with pytest.raises(ValueError, match="written with backslashes.*'./_data/a.csv'"):
         data.load("win", project_dir=folder)
+
+
+def test_a_compressed_csv_of_any_name_is_not_taken_for_latin1(tmp_path):
+    import gzip
+
+    folder = _pipeline(tmp_path, '[dataframes.t]\nname = "t"\npath = "_data/t.csv"\n', {"_data/t.csv": gzip.compress(b"a,b\n1,2\n")})
+    assert data.load("t", project_dir=folder).collect().height == 1
+
+
+def test_a_title_skip_lines_passes_over_is_not_read_for_its_encoding(tmp_path):
+    body = '[dataframes.t]\nname = "t"\npath = "_data/t.csv"\nread_options = { skip_lines = 1 }\n'
+    folder = _pipeline(tmp_path, body, {"_data/t.csv": b"Source: Banque de France \xa9 donn\xe9es\na,b\n1,2\n"})
+    loaded, queried = _both("t", folder)
+    assert loaded.to_dict(as_series=False) == queried.to_dict(as_series=False) == {"a": [1], "b": [2]}
+
+
+def test_explain_analyze_and_pivot(tmp_path):
+    folder = _pipeline(tmp_path, '[dataframes.a]\nname = "a"\npath = "_data/a.csv"\n', {"_data/a.csv": "x,y\n1,2\n"})
+    out = tmp_path / "out.csv"
+    with pytest.raises(BackendError, match="EXPLAIN statement"):
+        data.sql(f"explain analyze copy (select * from {{a}}) to '{out.as_posix()}'", project_dir=folder)
+    assert not out.exists()
+    # A PIVOT is one query that reads, on DuckDB 1.5 (two statements of DuckDB's own) and 2.0 (MULTI)
+    assert data.sql("pivot {a} on x using sum(y)", project_dir=folder).collect().to_dict(as_series=False) == {"1": [2]}
+
+
+def test_a_declared_pivot_query_still_loads(tmp_path):
+    body = (
+        '[sources.local]\nbackend = "duckdb"\nurl = "duckdb:///:memory:"\n\n'
+        '[dataframes.q]\nname = "q"\nsource = "local"\nquery = "pivot (select 1 as d, 2 as y) on d using sum(y)"\n'
+    )
+    folder = _pipeline(tmp_path, body, {})
+    assert data.load("q", project_dir=folder).collect().to_dict(as_series=False) == {"1": [2]}

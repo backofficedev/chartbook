@@ -483,8 +483,9 @@ class ParquetBackend:
 
 
 #: The kinds of statement a query that reads may be, by the name DuckDB's parser gives each: a
-#: ``PIVOT`` is ``MULTI``, as DuckDB runs it as more than one.
-_READING_STATEMENTS = ("SELECT", "EXPLAIN", "MULTI")
+#: ``PIVOT`` is ``MULTI``, as DuckDB runs it as more than one. Not ``EXPLAIN``: ``explain
+#: analyze`` runs the statement it explains.
+_READING_STATEMENTS = ("SELECT", "MULTI")
 
 
 def _one_select(connection, query: str) -> None:
@@ -499,6 +500,10 @@ def _one_select(connection, query: str) -> None:
     :raises chartbook.backends.BackendError: Saying which, and what to do.
     """
     statements = connection.extract_statements(query)
+    if len(statements) > 1 and all(not statement.query.strip() for statement in statements):
+        # DuckDB 1.5 parses a PIVOT as statements of its own making, with no text of the
+        # user's: a CREATE of the columns' type and the SELECT (DuckDB 2.0's MULTI)
+        statements = statements[-1:]
     if len(statements) > 1:
         raise BackendError(
             f"The query is {len(statements)} statements, and data.sql() runs one, a query that reads: "
@@ -510,7 +515,7 @@ def _one_select(connection, query: str) -> None:
         if kind not in _READING_STATEMENTS:
             raise BackendError(
                 f"The query is a {kind} statement, and data.sql() runs a query that reads (select, "
-                f"with … select, from …): DuckDB would run it at once, before anything collects it. For "
+                f"with … select, from …, pivot): DuckDB would run it at once, before anything collects it. For "
                 f"SQL that writes, use data.connect(source)."
             )
 
@@ -595,7 +600,7 @@ class DuckDBBackend(Backend):
     def _owns_connection(self) -> bool:
         return self._connection is None and duckdb_path(self.url, Path.cwd()) != ":memory:"
 
-    def sql(self, query: str, arrow: Optional[dict] = None):
+    def sql(self, query: str, arrow: Optional[dict] = None, one_read: bool = False):
         """Run SQL in this engine and return a Polars LazyFrame.
 
         The engine binds the query here, so a name it does not know or SQL
@@ -608,6 +613,9 @@ class DuckDBBackend(Backend):
             an Arrow IPC file, which DuckDB has no reader of its own for
             (:func:`chartbook.formats.arrow_dataset`). It is registered with
             the connection the query runs in, for as long as that lives.
+        :param one_read: Refuse a query that is not one statement that reads
+            (:func:`_one_select`): for ``data.sql()``, which runs nothing
+            until it is collected.
         :raises chartbook.backends.BackendError: If DuckDB refuses the query. The message is
             DuckDB's own; the SQL is the user's.
         """
@@ -618,7 +626,8 @@ class DuckDBBackend(Backend):
         try:
             connection = self.connect()
             try:
-                _one_select(connection, query)
+                if one_read:
+                    _one_select(connection, query)
             except BackendError:
                 if owned:
                     connection.close()

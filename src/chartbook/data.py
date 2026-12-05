@@ -907,6 +907,9 @@ def sql(
     replacements = {}
     for text, location in locations.items():
         handed = formats.handed(location) if location.kind == "file" else None
+        if handed is not None and not _takes_arrow(engine) and formats.has_text(location):
+            # An engine of a plugin, handed nothing: DuckDB's reader of it, as before
+            handed = None
         cut = _cut(location) if location.kind == "file" else None
         kept = _sql_up_to(location, *cut) if cut is not None and handed is None else None
         if cut is not None and kept is None:
@@ -946,7 +949,9 @@ def sql(
         replacements[text] = replacement
     query = _REFERENCE_IN_SQL.sub(lambda match: replacements.get(match.group(1), match.group(0)), query)
     query = query.replace(_LITERAL_OPEN, "{").replace(_LITERAL_CLOSE, "}")
-    return engine.sql(query, arrow=arrow) if arrow else engine.sql(query)
+    # One query that reads: DuckDB runs a write, and every statement but the last, at once
+    checked = {"one_read": True} if isinstance(engine, DuckDBBackend) else {}
+    return engine.sql(query, arrow=arrow, **checked) if arrow else engine.sql(query, **checked)
 
 
 def _sql_up_to(location, date_col: str, as_of: Optional[str]) -> Optional[str]:

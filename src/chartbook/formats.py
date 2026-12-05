@@ -1201,17 +1201,32 @@ _WIDE_MARKS = (
 )
 
 
-def _encoding_said(file) -> Optional[str]:
-    """What a text file is written in, when it is not UTF-8 by its first bytes; None when it is, or cannot be read here."""
+def _encoding_said(file, skipped: int = 0) -> Optional[str]:
+    """What a text file is written in, when it is not UTF-8 by its first bytes; None when it is, or cannot be told here.
+
+    A gzipped file is told by its first bytes, as polars tells one, whatever
+    its name; one compressed otherwise (zstd) is left to the reader. The
+    lines ``skip_lines`` passes over are not read: a title above the header
+    in another encoding is no part of the table.
+    """
     import codecs
     import gzip
 
     try:
-        opener = gzip.open if str(file).lower().endswith(".gz") else open
+        with open(file, "rb") as handle:
+            magic = handle.read(4)
+        if magic.startswith(b"\x28\xb5\x2f\xfd"):
+            return None
+        opener = gzip.open if magic.startswith(b"\x1f\x8b") else open
         with opener(file, "rb") as handle:
             head = handle.read(_ENCODING_BYTES)
     except (OSError, EOFError):
         return None  # the reader says what is wrong with it
+    if skipped:
+        for mark, _ in _WIDE_MARKS:
+            if head.startswith(mark):
+                return None  # its lines are no bytes ending in a newline: the reader says
+        head = b"\n".join(head.split(b"\n")[skipped:])
     for mark, name in _WIDE_MARKS:
         if head.startswith(mark):
             return name
@@ -1232,8 +1247,9 @@ def _refuse_other_encodings(path, read: Reading, files: list, shown: str) -> Non
 
     :raises UnreadableTableError: Naming the file and what to do.
     """
+    skipped = read.options.get("skip_lines", 0) if read.format == "csv" else 0
     for file in files:
-        said = _encoding_said(file)
+        said = _encoding_said(file, skipped)
         if said:
             named = shown if len(files) == 1 else f"{shown} ({Path(file).name})"
             raise UnreadableTableError(
@@ -1751,6 +1767,11 @@ def _handed_as(read: Reading, location, text: bool = False) -> Optional[str]:
     if any(_type(name) == "Datetime" for name in (options.get("schema_overrides") or {}).values()):
         return "a CSV file with a Datetime override, which polars makes UTC and DuckDB is handed"
     return None
+
+
+def has_text(location) -> bool:
+    """Whether a file has text to stand for it in SQL (:func:`sql`), though ``data.sql()`` may hand DuckDB what polars reads."""
+    return _handed_as(reading_of(location), location, text=True) is None
 
 
 def handed_name(location) -> str:
