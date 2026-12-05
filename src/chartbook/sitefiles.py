@@ -88,7 +88,8 @@ def copy_plan(
             if written and other != record["ref"]["name"]:
                 raise ValueError(
                     f"Notebooks {other!r} and {record['ref']['name']!r} of {record.get('pipeline')} have one file name, "
-                    f"{Path(written).stem!r}, and the site gives each a page by its file name: one would replace the other. "
+                    f"{Path(written).stem!r} (letter case aside, as on macOS and Windows), and the site gives each a page by its file name: "
+                    f"one would replace the other. "
                     f"Rename one of the files."
                 )
         if kind not in ("Chart", "Notebook", "Note", "Dataframe", "File") or record.get("pipeline") in skipped:

@@ -365,15 +365,28 @@ def _first_heading(path: Path) -> Optional[str]:
         if heading and heading.group(1).strip():
             return heading.group(1).strip()
         # A setext heading: a line of text with a line of = under it
+        # (one line of text that starts a paragraph: after a blank line or at the top, not indented as code, no other block)
         following = lines[number + 1] if number + 1 < len(lines) else ""
-        if stripped and re.match(r"^ {0,3}=+[ \t]*$", following) and not re.match(r"^ {0,3}([-*+>]|\d+[.)])[ \t]", line):
+        starts_paragraph = number == 0 or not lines[number - 1].strip()
+        if (
+            stripped and starts_paragraph and re.match(r"^ {0,3}=+[ \t]*$", following)
+            and re.match(r"^ {0,3}\S", line) and not re.match(r"^ {0,3}([-*+>#]|\d+[.)])", line)
+        ):
             return stripped
     return None
 
 
 def _link_text(value: object) -> str:
-    """A title set between a link's brackets: a bracket or a backslash in it is escaped, so the whole title is the link's text."""
-    return re.sub(r"([\\\[\]])", r"\\\1", str(value))
+    """A title set between a link's brackets, so that the whole title is the link's text.
+
+    A bracket outside code is escaped; in a code span a backslash would show,
+    so it is left as written there. A backslash that ends the title is
+    doubled, so it cannot escape the closing bracket.
+    """
+    parts = re.split(r"(`+[^`]*?`+)", str(value))
+    text = "".join(part if part.startswith("`") else re.sub(r"([\[\]])", r"\\\1", part) for part in parts)
+    trailing = len(text) - len(text.rstrip("\\"))
+    return text + "\\" * trailing if trailing % 2 else text
 
 
 def _one_line_text(value: object) -> str:

@@ -23,14 +23,19 @@ from tests.test_writer_sphinx import first_pipeline  # noqa: F401 - a fixture
 
 def test_link_text_escapes_brackets_and_backslashes():
     assert _link_text("Spread [beta") == r"Spread \[beta"
-    assert _link_text("a\\b ]x[") == r"a\\b \]x\["
+    assert _link_text("a\\b ]x[") == r"a\b \]x\["
     assert _link_text("plain") == "plain"
+    assert _link_text("Reading `frame[cols]` [x]") == r"Reading `frame[cols]` \[x\]"
+    assert _link_text(r"Using `C:\path`") == r"Using `C:\path`"
+    assert _link_text(r"Price \* qty") == r"Price \* qty"
+    assert _link_text("ends\\") == "ends\\\\"
 
 
 def test_a_closing_hash_run_is_escaped_in_a_heading():
     assert _heading_text("Spread in C#") == r"Spread in C\#"
     assert _heading_text("F##") == r"F\#\#"
     assert _heading_text("C# rates") == "C# rates"
+    assert _heading_text("a\\#") == "a\\\\\\#"
 
 
 @pytest.mark.parametrize(
@@ -42,6 +47,10 @@ def test_a_closing_hash_run_is_escaped_in_a_heading():
         (["﻿# T\n", "Body\n"], "Body\n"),
         (["## Not the title\n", "\n", "x\n"], "## Not the title\n\nx\n"),
         ([], ""),
+        (["<!-- badges -->\n", "# My Pipeline\n", "\n", "Body\n"], "Body\n"),
+        (['<h1 align="center">T</h1>\n', "\n", "Body\n"], "Body\n"),
+        (["---\n", "title: x\n", "---\n", "# T\n", "\n", "Body\n"], "Body\n"),
+        (["---\n", "title: x\n", "---\n", "Just text.\n"], "Just text.\n"),
     ],
 )
 def test_the_readme_loses_only_its_title(lines, body):
@@ -54,6 +63,9 @@ def test_a_setext_heading_is_a_page_title(tmp_path):
     assert _first_heading(page) == "Setext Title"
     page.write_text("- item\n===\n", encoding="utf-8")
     assert _first_heading(page) is None
+    for text in ("## Sub\n=====\n", "Line one\nLine two\n===\n\n# Real\n", "    code line\n===\n\n# Real\n"):
+        page.write_text(text, encoding="utf-8")
+        assert _first_heading(page) in (None, "Real"), text
 
 
 def test_the_pipeline_site_shows_names_descriptions_and_readme_whole(first_pipeline, monkeypatch):  # noqa: F811

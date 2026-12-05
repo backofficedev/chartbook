@@ -287,7 +287,11 @@ def _heading_text(value: object) -> str:
     """Text that ends a heading: Python-Markdown (MkDocs) takes a run of # at a heading's end for its closing marks, so they are escaped; CommonMark shows the escaped ones as written too."""
     text = str(value)
     stripped = text.rstrip("#")
-    return stripped + "\\#" * (len(text) - len(stripped))
+    if stripped == text:
+        return text
+    # A backslash just before them would escape the first escape: each is doubled
+    before = stripped.rstrip("\\")
+    return before + "\\\\" * (len(stripped) - len(before)) + "\\#" * (len(text) - len(stripped))
 
 
 def _readme_body(lines: list) -> str:
@@ -296,16 +300,35 @@ def _readme_body(lines: list) -> str:
     A README that opens with anything else is kept whole.
     """
     rest = list(lines)
-    while rest and not rest[0].strip():
-        rest.pop(0)
     if rest:
         rest[0] = rest[0].removeprefix("\ufeff")
+    whole = list(rest)
+    # Front matter, then blank lines and HTML comments (badges, a licence line) before the title, go with it
+    if rest and rest[0].strip() == "---":
+        closing = next((i for i, line in enumerate(rest[1:], 1) if line.strip() in ("---", "...")), None)
+        if closing is not None:
+            rest = rest[closing + 1:]
+            whole = list(rest)  # never shown, title or not
+    while rest:
+        if not rest[0].strip():
+            rest.pop(0)
+        elif rest[0].lstrip().startswith("<!--"):
+            end = next((i for i, line in enumerate(rest) if "-->" in line), None)
+            if end is None:
+                break
+            rest = rest[end + 1:]
+        else:
+            break
     if rest and re.match(r"^ {0,3}#(?:[ \t]|$)", rest[0]):
+        rest = rest[1:]
+    elif rest and re.match(r"^ {0,3}<h1[\s>].*</h1>\s*$", rest[0], re.I):
         rest = rest[1:]
     elif len(rest) > 1 and rest[0].strip() and re.match(r"^ {0,3}=+[ \t]*$", rest[1]):
         rest = rest[2:]
     else:
-        return "".join(rest)
+        while whole and not whole[0].strip():
+            whole.pop(0)
+        return "".join(whole)
     while rest and not rest[0].strip():
         rest.pop(0)
     return "".join(rest)
