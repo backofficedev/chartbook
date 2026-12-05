@@ -21,6 +21,7 @@ JSON file.
 from __future__ import annotations
 
 import array
+import ast
 import base64
 import hashlib
 import html
@@ -36,6 +37,7 @@ from datetime import date, datetime
 from pathlib import Path
 from typing import Optional
 
+from chartbook.writers import react_nav
 from chartbook.writers.sphinx import REACT_SEGMENT, SphinxWriter, _local_name, _slug, react_route
 
 #: The shell's folder in the package: index.html, assets/ and vendor/, as the release build made them.
@@ -575,6 +577,104 @@ def _with_attachments(source: str, attachments: Optional[dict]) -> str:
     return source
 
 
+#: Where myst-nb's glue (and scrapbook's) keeps a value in an output: the value's MIME types under this prefix.
+GLUE_PREFIX = "application/papermill.record/"
+
+
+def glued(output: dict) -> tuple:
+    """The name and value of an output that glues one (myst-nb's ``glue(name, value)``), else ``(None, None)``.
+
+    The value is ``{"text": its text/plain, "out": the output it shows as}``,
+    which the notebook's markdown pastes where ``{glue:text}`name``` and the
+    other glue roles and directives name it.
+    """
+    scrapbook = (output.get("metadata") or {}).get("scrapbook") if isinstance(output, dict) else None
+    data = output.get("data") if isinstance(output, dict) else None
+    if not isinstance(scrapbook, dict) or not isinstance(data, dict) or not isinstance(scrapbook.get("name"), str):
+        return None, None
+    prefix = scrapbook.get("mime_prefix") if isinstance(scrapbook.get("mime_prefix"), str) else GLUE_PREFIX
+    bundle = {mime[len(prefix):]: value for mime, value in data.items() if mime.startswith(prefix)} or data
+    value: dict = {}
+    if "text/plain" in bundle:
+        value["text"] = _text(bundle["text/plain"])
+    shown = _output({"output_type": "display_data", "data": bundle})
+    if shown and shown.get("t") != "text":
+        value["out"] = shown
+    if "text/markdown" in bundle and (shown or {}).get("t") != "md":
+        value["md"] = _text(bundle["text/markdown"])  # what {glue:md} pastes, when it shows as another
+    return scrapbook["name"], value
+
+
+#: A glue role that pastes a value as text: {glue:text}`name:spec`, as myst-nb reads it.
+_GLUE_TEXT_ROLE = re.compile(r"\{glue:text\}(`+)(.+?)\1")
+#: A glued text longer than this, or a format spec asking for a field wider than this, is shown as written.
+_GLUE_TEXT_LIMIT = 10_000
+_GLUE_FIELD_LIMIT = 1_000
+
+
+def glue_reference(written: str, names) -> tuple:
+    """The name and format spec a glue role names, as the shell reads them (``glued`` in ``web/src/sitePages.ts``).
+
+    The whole text when something is glued by it (a name may hold ``:``),
+    else the name before the last ``:`` and the spec after it, as written.
+    """
+    whole = written.strip()
+    if whole in names:
+        return whole, ""
+    at = whole.rfind(":")
+    return (whole[:at].strip(), whole[at + 1 :]) if at > 0 else (None, "")
+
+
+def glue_plain_text(text: str, spec: str) -> Optional[str]:
+    """A glued value's text as myst-nb pastes it: read as a Python literal, then formatted by *spec*.
+
+    myst-nb's ``format_plain_text``: the literal's ``str`` (a string without its
+    quotes), or the value made an ``int`` or ``float`` by the spec's type and
+    passed to ``format``. None when it cannot be formatted, or the text or the
+    field asked for is too large to try (store notebooks are not trusted).
+    """
+    if len(text) > _GLUE_TEXT_LIMIT or any(int(n) > _GLUE_FIELD_LIMIT for n in re.findall(r"\d+", spec)):
+        return None
+    try:
+        value = ast.literal_eval(text)
+    except (SyntaxError, ValueError, TypeError, MemoryError, RecursionError):
+        value = text
+    try:
+        if spec == "":
+            return str(value)
+        kind = spec[-1]
+        if kind == "s":
+            value = str(value)
+        elif kind in "bcdoxX":
+            value = int(value)
+        elif kind in "eEfFgGn%":
+            value = float(value)
+        return format(value, spec)
+    except Exception:  # noqa: BLE001 - myst-nb warns and pastes nothing; the page shows the text as written
+        return None
+
+
+def _glue_formats(glue: dict, markdown: list) -> None:
+    """Give each glued text value ``formats``: its text as myst-nb pastes it, by each spec the markdown asks for ("" for none)."""
+    wanted: dict = {}
+    for source in markdown:
+        for match in _GLUE_TEXT_ROLE.finditer(source):
+            name, spec = glue_reference(match.group(2), glue)
+            if name in glue:
+                wanted.setdefault(name, set()).add(spec)
+    for name, value in glue.items():
+        text = value.get("text")
+        if not isinstance(text, str):
+            continue
+        formats = {}
+        for spec in sorted(wanted.get(name, set()) | {""}):
+            shown = glue_plain_text(text, spec)
+            if shown is not None and (spec or shown != text):
+                formats[spec] = shown
+        if formats:
+            value["formats"] = formats
+
+
 def notebook_page(notebook: dict) -> dict:
     """What a notebook's page draws: its cells, and the saved state of the widgets they show.
 
@@ -607,7 +707,12 @@ def notebook_page(notebook: dict) -> dict:
         return shown
 
     cells = []
+    glue: dict = {}
     for cell in notebook.get("cells", []):
+        for output in cell.get("outputs", []) if cell.get("cell_type") == "code" else []:
+            name, value = glued(output)
+            if name:
+                glue[name] = value
         tags = set((cell.get("metadata") or {}).get("tags") or [])
         if "remove-cell" in tags:
             continue
@@ -633,7 +738,11 @@ def notebook_page(notebook: dict) -> dict:
             if cell["t"] == "code":
                 cell["out"] = [o for o in (as_text[id(o)] if o["t"] == "widget" else o for o in cell["out"]) if o]
         widgets = []
-    return {"cells": cells, "widgets": widgets}
+    page = {"cells": cells, "widgets": widgets}
+    if glue:
+        _glue_formats(glue, [cell["src"] for cell in cells if cell["t"] == "md"])
+        page["glue"] = glue
+    return page
 
 
 def notebook_cells(notebook: dict) -> list:
@@ -953,6 +1062,122 @@ class ReactWriter(SphinxWriter):
                 continue
         return pages
 
+    def _index_toc(self, pipeline: dict) -> Optional[str]:
+        """The text of the pipeline's ``index_toc.md``, at the root of its site folder; None without one."""
+        from chartbook.config import untrusted_source
+        from chartbook.hashing import escapes
+
+        folder = (pipeline.get("site_dir") or {}).get("resolved_path")
+        if not folder:
+            return None
+        names = {str(p).lower(): str(p) for p in pipeline.get("site_pages") or [] if "/" not in str(p)}
+        if react_nav.INDEX_TOC not in names:
+            return None
+        path = Path(folder) / names[react_nav.INDEX_TOC]
+        if untrusted_source() and escapes(path, Path(folder)) is not None:
+            return None
+        try:
+            return path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            return None
+
+    def _write_ups_among_pages(self, pipeline: dict, pages: dict, site_folder: Path) -> set:
+        """The site pages that are one of the pipeline's records' write-ups (a site folder of ``docs_src``): each shows on its record's page."""
+        from chartbook.snapshot import safe_relative
+
+        base = self._base_dir(pipeline)
+        if base is None:
+            return set()
+        try:
+            folder = site_folder.resolve()
+        except OSError:
+            return set()
+        found = set()
+        for record in self.records.values():
+            if record.get("pipeline") != pipeline["id"] or record.get("kind") == "Pipeline":
+                continue
+            path = (record.get("docs") or {}).get("path")
+            plain = safe_relative(path) if path else None
+            if plain is None:
+                continue
+            try:
+                page = (base / plain).resolve().relative_to(folder).as_posix()
+            except (OSError, ValueError):
+                continue
+            if page in pages:
+                found.add(page)
+        return found
+
+    @staticmethod
+    def _site_notebook_files(site_folder: Path) -> list:
+        """The notebooks kept in a site folder, by path there: what its ``index_toc.md`` may list."""
+        from chartbook.sitefiles import _a_site_page
+
+        try:
+            return sorted(
+                path.relative_to(site_folder).as_posix()
+                for path in site_folder.rglob("*.ipynb")
+                if _a_site_page(path.relative_to(site_folder)) and ".ipynb_checkpoints" not in path.parts
+            )
+        except OSError:
+            return []
+
+    def _site_navigation(self, pipeline: dict, view: dict, pages: dict, index_toc: Optional[str], site_folder: Path, html_dir: Path) -> None:
+        """The pipeline's page list (``nav``), each page's toctrees' pages (``toc_children``) and the front page's text.
+
+        Read from ``index_toc.md`` as Sphinx reads it (:mod:`chartbook.writers.react_nav`), and
+        the syntax of each page the shell does not draw said once, by page and line.
+        """
+        import warnings
+
+        notebooks = react_nav.notebook_names(
+            _slug(pipeline.get("id", "")),
+            [
+                (r["id"], (r.get("location") or {}).get("resolved_path"), r.get("name"))
+                for r in self.records.values()
+                if r.get("kind") == "Notebook" and r.get("pipeline") == pipeline["id"]
+            ],
+            str(site_folder),
+        )
+        # even empty: an index_toc.md that lists no page leaves every page out of the list
+        view["nav"] = react_nav.navigation(
+            pages, index_toc, self._write_ups_among_pages(pipeline, pages, site_folder), notebooks
+        )
+        children = react_nav.toc_children(pages, notebooks)
+        if children:
+            view["toc_children"] = children
+        if notebooks:
+            view["site_notebooks"] = notebooks
+        loose = react_nav.unshown_notebooks(index_toc, pages, notebooks, self._site_notebook_files(site_folder)) if index_toc else []
+        if loose:
+            warnings.warn(
+                f"index_toc.md lists {', '.join(loose)}, a notebook that is not one of the pipeline's: "
+                "the React site cannot show it. Declare it as a notebook in chartbook.toml to show it.",
+                stacklevel=2,
+            )
+        front = react_nav.without_toctrees(index_toc) if index_toc is not None else ""
+        if front:
+            view["front_text"] = front
+            links = self._linked_files(front, site_folder, pipeline, html_dir)
+            if links:
+                view["front_links"] = links
+        base = self._base_dir(pipeline)
+        try:
+            shown_folder = site_folder.resolve().relative_to(base.resolve()).as_posix() if base else ""
+        except (OSError, ValueError):
+            shown_folder = ""
+        texts = dict(pages)
+        if front:
+            texts[react_nav.INDEX_TOC] = index_toc
+        for page, text in texts.items():
+            found = react_nav.not_drawn(text)
+            if found:
+                where = f"{shown_folder}/{page}" if shown_folder and shown_folder != "." else page
+                warnings.warn(
+                    f"{where} uses Sphinx syntax the React site does not draw: {react_nav.describe(found)}.",
+                    stacklevel=2,
+                )
+
     # --- laying the site out -------------------------------------------------------------
 
     def write(self, html_dir: Path, shell: Optional[Path] = None, site_name: str = "") -> dict:
@@ -997,9 +1222,12 @@ class ReactWriter(SphinxWriter):
                     view["docs_links"] = links
             if kind == "Pipeline" and not view["from_store"]:
                 pages = self._site_pages(record)
+                index_toc = self._index_toc(record)
+                if pages or index_toc is not None:
+                    site_folder = Path(record["site_dir"]["resolved_path"])
+                    self._site_navigation(record, view, pages, index_toc, site_folder, html_dir)
                 if pages:
                     view["pages"] = pages
-                    site_folder = Path(record["site_dir"]["resolved_path"])
                     page_links = {
                         page: links
                         for page, page_text in pages.items()

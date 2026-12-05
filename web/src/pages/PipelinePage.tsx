@@ -1,9 +1,12 @@
-import { BookOpen, Cpu, Database, ExternalLink, GitBranch, Terminal } from "lucide-react";
-import { useNavigate, useSearch } from "@tanstack/react-router";
+import { ArrowLeft, ArrowRight, BookOpen, Cpu, Database, ExternalLink, GitBranch, Terminal } from "lucide-react";
+import { Link, useNavigate, useSearch } from "@tanstack/react-router";
+import { useEffect } from "react";
 import { ago, assetsOf, byId, byKey, fmtDate, fmtDateTime, fmtInt, pipelineColor, site, type Rec } from "../data";
 import { Markdown } from "../components/Myst";
 import { ChartCard, Lineage, Snapshots } from "../components/parts";
-import { Card, CodeBlock, Crumbs, Empty, KV, PageHeader, RecLink, SectionTitle, Tabs, Tag } from "../components/ui";
+import { navOf, SiteNav } from "../components/SiteNav";
+import { groupOf, navOrder, pageTitle } from "../sitePages";
+import { Card, CodeBlock, Crumbs, cx, Empty, KV, PageHeader, RecLink, SectionTitle, Tabs, Tag } from "../components/ui";
 
 function AssetRow({ r, icon: Icon, meta }: { r: Rec; icon: any; meta?: string }) {
   return (
@@ -20,10 +23,55 @@ function AssetRow({ r, icon: Icon, meta }: { r: Rec; icon: any; meta?: string })
   );
 }
 
-/** A site page's tab: its first heading, or its file's name. */
-export function pageTitle(path: string, text: string) {
-  const heading = /^#\s+(.+)$/m.exec(text ?? "")?.[1];
-  return (heading ?? path.split("/").pop()!.replace(/\.md$/, "").replace(/[-_]/g, " ")).replace(/[*_`]/g, "").slice(0, 40);
+export { pageTitle };
+
+/** One of the pipeline's site pages: where it is in the page list, its text, and the pages before and after it there. */
+function SitePage({ p, page }: { p: Rec; page: string }) {
+  const groups = navOf(p);
+  const order = navOrder(groups);
+  const at = order.indexOf(page);
+  const before = at > 0 ? order[at - 1] : undefined;
+  const after = at >= 0 && at < order.length - 1 ? order[at + 1] : undefined;
+  const caption = groupOf(groups, page)?.caption;
+  const step = (to: string, dir: "prev" | "next") => (
+    <Link
+      to="/p/$pipe"
+      params={{ pipe: p.key }}
+      search={{ tab: `page:${to}` } as any}
+      className={cx(
+        "group flex min-w-0 flex-1 flex-col gap-0.5 rounded-xl border border-line bg-surface px-4 py-3 shadow-card transition hover:border-line-strong",
+        dir === "next" && "items-end text-right",
+      )}
+    >
+      <span className="inline-flex items-center gap-1 text-[12px] text-ink-3">
+        {dir === "prev" ? <><ArrowLeft className="size-3" /> Previous</> : <>Next <ArrowRight className="size-3" /></>}
+      </span>
+      <span className="max-w-full truncate text-[14px] font-medium text-ink">{pageTitle(to, p.pages?.[to])}</span>
+    </Link>
+  );
+  return (
+    <>
+      <div className="mb-5 flex flex-wrap items-center gap-1.5 text-[12.5px] text-ink-3">
+        <Link to="/p/$pipe" params={{ pipe: p.key }} search={{ tab: "pages" } as any} className="hover:text-ink">
+          Pages
+        </Link>
+        {caption && (
+          <>
+            <span aria-hidden>/</span>
+            <span>{caption}</span>
+          </>
+        )}
+        {at < 0 && <span className="ml-1 rounded bg-surface-2 px-1.5 py-0.5 text-[11.5px]" title="index_toc.md does not list this page: it is reached by a link">not in the page list</span>}
+      </div>
+      <Markdown key={page} text={p.pages[page]} links={p.page_links?.[page]} pipe={p.key} page={page} pages={p.pages} tocChildren={p.toc_children} notebooks={p.site_notebooks} />
+      {(before || after) && (
+        <nav className="mt-12 flex gap-3 border-t border-line pt-6" aria-label="Pages">
+          {before ? step(before, "prev") : <span className="flex-1" />}
+          {after ? step(after, "next") : <span className="flex-1" />}
+        </nav>
+      )}
+    </>
+  );
 }
 
 export function PipelinePage({ pipe, home = false }: { pipe: string; home?: boolean }) {
@@ -31,10 +79,17 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
   // The tab is the URL's (?tab=…): a write-up's link to one of the pipeline's site pages opens it, and Back returns
   const asked = (useSearch({ strict: false }) as { tab?: unknown }).tab;
   const navigate = useNavigate();
+  // a list of only notebooks (index_toc.md naming no page) still has its Pages tab
+  const hasPages = Object.keys(p?.pages ?? {}).length > 0 || (p ? navOf(p).some((g) => g.items.length > 0) : false);
   const known = (t: unknown): t is string =>
-    typeof t === "string" && (["overview", "readme", "snapshots"].includes(t) || (t.startsWith("page:") && typeof p?.pages?.[t.slice(5)] === "string"));
+    typeof t === "string" &&
+    (["overview", "readme", "snapshots"].includes(t) || (t === "pages" && hasPages) || (t.startsWith("page:") && typeof p?.pages?.[t.slice(5)] === "string"));
   const tab = known(asked) ? asked : "overview";
   const setTab = (t: string) => navigate({ to: ".", search: (s: any) => ({ ...s, tab: t === "overview" ? undefined : t }) } as any);
+  // the shell scrolls to the top on a new route; a page opened from another is a new tab of this one
+  useEffect(() => {
+    if (tab.startsWith("page:")) window.scrollTo({ top: 0 });
+  }, [tab]);
   if (!p) return <Empty>No pipeline is called “{pipe}”.</Empty>;
   const a = assetsOf(p);
   const of = (k: string) => a.filter((r) => r.kind === k);
@@ -81,12 +136,12 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
       </PageHeader>
 
       <Tabs
-        value={tab}
+        value={tab.startsWith("page:") ? "pages" : tab}
         onChange={setTab}
         tabs={[
           { id: "overview", label: "Overview" },
           { id: "readme", label: "README" },
-          ...Object.keys(p.pages ?? {}).map((path) => ({ id: `page:${path}`, label: pageTitle(path, p.pages[path]) })),
+          ...(hasPages ? [{ id: "pages", label: "Pages", count: navOrder(navOf(p)).length || undefined }] : []),
           { id: "snapshots", label: "Snapshots", count: p.snapshots?.length },
         ]}
       />
@@ -95,6 +150,8 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
         <div className="min-w-0">
           {tab === "overview" && (
             <div className="space-y-12">
+              {/* what index_toc.md says beside its toctrees: the front page's text, as on the Sphinx site */}
+              {p.front_text && <Markdown text={p.front_text} links={p.front_links} pipe={p.key} page="index_toc.md" pages={p.pages} tocChildren={p.toc_children} notebooks={p.site_notebooks} />}
               {charts.length > 0 && (
                 <section>
                   <SectionTitle aside={`${charts.length}`}>Charts</SectionTitle>
@@ -144,7 +201,13 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
             </div>
           )}
           {tab === "readme" && (p.docs_text ? <Markdown text={p.docs_text} links={p.docs_links} pipe={p.key} /> : <Empty>This pipeline has no README.</Empty>)}
-          {tab.startsWith("page:") && <Markdown key={tab} text={p.pages[tab.slice(5)]} links={p.page_links?.[tab.slice(5)]} pipe={p.key} />}
+          {tab === "pages" && (
+            <Card className="p-5">
+              <SiteNav p={p} />
+              {!navOf(p).some((g) => g.items.length > 0) && <p className="text-[14px] text-ink-3">index_toc.md lists none of this pipeline's pages; each is reached by a link.</p>}
+            </Card>
+          )}
+          {tab.startsWith("page:") && <SitePage key={tab} p={p} page={tab.slice(5)} />}
           {tab === "snapshots" && <Snapshots snaps={p.snapshots} />}
         </div>
 
