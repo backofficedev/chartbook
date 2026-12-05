@@ -582,7 +582,7 @@ def load(
         kept = _cut_pandas(frame, *cut)
         if kept is None:
             # The date column is nowhere pandas put it: the rows as polars tells them, never the whole frame
-            kept = formats._pandas_of(_pinned(formats.scan_location(location, where), cut))
+            kept = formats._pandas_of(_pinned(formats.scan_location(location, where), cut), where)
         return kept
     if format == "polars_eager":
         return _pinned(formats.scan_location(location, where), cut).collect()
@@ -778,7 +778,11 @@ def ref(
     IPC file has none, since DuckDB reads one with no function of its own,
     and nor has a JSON lines file with ``schema_overrides``, which polars
     applies: :func:`sql` hands DuckDB what :func:`load` reads of each
-    (:func:`chartbook.formats.handed`).
+    (:func:`chartbook.formats.handed`). It does so too of a JSON lines glob
+    or folder, a CSV file with ``null_values`` and one with a Datetime
+    override, whose text here is DuckDB's reader, which reads a field of
+    text in one file and a number in another, a quoted null value and a
+    time's offset otherwise than :func:`load` does.
 
     :param reference: The dataframe: a name of this pipeline's, or
         ``pipeline:name`` for a pinned one of another's.
@@ -895,10 +899,17 @@ def sql(
                 f"the source {engine.source!r}, a {engine.name} engine, which reads its own tables only. "
                 f"Load them apart with data.load() and join the frames in Polars."
             )
+    for text, location in locations.items():
+        if location.kind == "file":
+            # Said by name, as data.load() says it, and not as DuckDB's "No files found" naming no dataframe
+            formats.scan_location(location, f"Dataframe {text.strip()!r}")
     arrow = {}
     replacements = {}
     for text, location in locations.items():
         handed = formats.handed(location) if location.kind == "file" else None
+        if handed is not None and not _takes_arrow(engine) and formats.has_text(location):
+            # An engine of a plugin, handed nothing: DuckDB's reader of it, as before
+            handed = None
         cut = _cut(location) if location.kind == "file" else None
         kept = _sql_up_to(location, *cut) if cut is not None and handed is None else None
         if cut is not None and kept is None:
@@ -938,7 +949,9 @@ def sql(
         replacements[text] = replacement
     query = _REFERENCE_IN_SQL.sub(lambda match: replacements.get(match.group(1), match.group(0)), query)
     query = query.replace(_LITERAL_OPEN, "{").replace(_LITERAL_CLOSE, "}")
-    return engine.sql(query, arrow=arrow) if arrow else engine.sql(query)
+    # One query that reads: DuckDB runs a write, and every statement but the last, at once
+    checked = {"one_read": True} if isinstance(engine, DuckDBBackend) else {}
+    return engine.sql(query, arrow=arrow, **checked) if arrow else engine.sql(query, **checked)
 
 
 def _sql_up_to(location, date_col: str, as_of: Optional[str]) -> Optional[str]:
