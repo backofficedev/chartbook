@@ -104,3 +104,18 @@ def read(path: Union[str, Path]) -> dict[str, Any]:
     """
     with open(path, "rb") as f:
         return load(f, path)
+
+
+def parse_for_edit(path: Union[str, Path]):
+    """The TOML file at *path* as a :mod:`tomlkit` document, for an edit that keeps its comments.
+
+    :raises OSError: If it cannot be opened.
+    :raises ValueError: If it is not TOML (or not UTF-8 text); the message names the file.
+    """
+    import tomlkit
+
+    text = read_text(path)
+    try:
+        return tomlkit.parse(text)
+    except ValueError as error:  # tomlkit's ParseError is a ValueError, and names no file
+        raise ValueError(f"{path} is not valid TOML: {error}") from None

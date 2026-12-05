@@ -76,3 +76,7 @@ test("a toctree lists as Sphinx lists it: a glob skips what an entry before it n
   assert.deepEqual(found([{ target: "*" }, { target: "intro" }]), ["a.md", "b.md", "intro.md", "intro.md"], "an entry after the glob is still listed");
   assert.deepEqual(found([{ title: "All", target: "*" }]), []);
 });
+
+test("a heading of markers only falls back to the file's name", () => {
+  assert.equal(pageTitle("a/my_page.md", "# _"), "my page");
+});

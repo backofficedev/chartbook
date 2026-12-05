@@ -1,3 +1,4 @@
+import { safeDecode } from "../text";
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
 import { BookOpen, Boxes, ChartLine, ClipboardCheck, Cpu, Database, FolderOpen, Menu, Moon, Network, Search, Sun, Workflow, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -41,7 +42,7 @@ function Logo() {
 function PagesOfPipeline() {
   const location = useRouterState({ select: (s) => s.location });
   const key = /^\/p\/([^/]+)/.exec(location.pathname)?.[1];
-  const p = site.mode === "catalog" ? (key ? pipelines.find((r) => r.key === decodeURIComponent(key)) : undefined) : pipelines[0];
+  const p = site.mode === "catalog" ? (key ? pipelines.find((r) => r.key === safeDecode(key)) : undefined) : pipelines[0];
   if (!p || !navOf(p).length) return null;
   const tab = (location.search as { tab?: unknown }).tab;
   const current = typeof tab === "string" && tab.startsWith("page:") ? tab.slice(5) : undefined;
