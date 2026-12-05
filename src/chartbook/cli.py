@@ -6600,18 +6600,22 @@ def _undo_gc(dry_run: bool) -> None:
         raise SystemExit(1)
     except (StoreError, OSError) as e:
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
-        try:
-            still = before and any(run.name == before[-1].name for run in the_store.trash_runs())
-        except OSError:
-            still = True
-        click.echo(
-            "What was put back before this stays put back, and the rest of the run is still in the trash: "
-            "`chartbook store gc --undo` again puts it back."
-            if still else
-            "The run is no longer in the trash: another `chartbook store gc --undo` may have put it back at the same "
-            "time. `chartbook store ls` says what the store holds.",
-            err=True,
-        )
+        if before:
+            # A run that was there is there still: what it had not put back stays in the trash. None of them: another
+            # undo, at the same time, put back what was left
+            try:
+                had = {run.name for run in before}
+                still = any(run.name in had and run.record for run in the_store.trash_runs())
+            except OSError:
+                still = True
+            click.echo(
+                "What was put back before this stays put back, and what was not is still in the trash: "
+                "`chartbook store gc --undo` again puts it back."
+                if still else
+                "No run of gc that was in the trash is there now: another `chartbook store gc --undo` may have put "
+                "it back at the same time. `chartbook store ls` says what the store holds.",
+                err=True,
+            )
         raise SystemExit(1)
     if put is None:
         click.echo("Nothing to put back: the store's trash holds no run of `chartbook store gc`.")

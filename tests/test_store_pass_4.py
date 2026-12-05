@@ -79,3 +79,36 @@ def test_a_snapshot_of_an_id_windows_cannot_hold_is_refused(work, monkeypatch):
     with pytest.raises(snapshot.SnapshotError, match="a name Windows keeps for a device"):
         snapshot.make(rates, store=FolderStore(work / "store"))
     assert not (work / "store" / "snapshots").exists() or not any((work / "store" / "snapshots").glob("acme+con*"))
+
+
+def test_run_snapshot_refuses_such_an_id_before_it_builds(work, monkeypatch):
+    """Found by review: the build ran, and then the snapshot was refused."""
+    monkeypatch.setenv(config.STORE_ENV_VAR, str(work / "store"))
+    monkeypatch.setenv(config.CACHE_ENV_VAR, str(work / "cache"))
+    rates = _rates(work / "rates")
+    import tomli
+    import tomli_w
+
+    raw = tomli.loads((rates / "chartbook.toml").read_text(encoding="utf-8"))
+    raw["project"]["id"] = "acme/con"
+    raw.setdefault("scripts", {})["build"] = f'"{sys.executable}" -c "open(\'marker.txt\', \'w\').close()"'
+    (rates / "chartbook.toml").write_text(tomli_w.dumps(raw), encoding="utf-8", newline="\n")
+    from tests.test_store_gc_trash import _commit
+
+    _commit(rates, "con")
+    monkeypatch.chdir(rates)
+    result = CliRunner().invoke(main, ["run", "--snapshot"])
+    assert result.exit_code == 1, result.output
+    assert "a name Windows keeps for a device" in result.output and "Nothing was built." in result.output
+    assert not (rates / "marker.txt").exists()
+
+
+def test_an_undo_with_no_run_in_the_trash_says_nothing_of_one(work, monkeypatch):
+    """Found by review: a store whose move to a layout was cut short said a run had been put back by another undo."""
+    root = work / "store"
+    (root / "tmp").mkdir(parents=True)
+    (root / "tmp" / "migrate.jsonl").write_text("", encoding="utf-8")
+    monkeypatch.setenv(config.STORE_ENV_VAR, str(root))
+    result = CliRunner().invoke(main, ["store", "gc", "--undo"])
+    assert result.exit_code == 1, result.output
+    assert "trash" not in result.output.split("Error:", 1)[-1].split("\n", 1)[-1]

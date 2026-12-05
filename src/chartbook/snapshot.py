@@ -3106,6 +3106,28 @@ def pipeline_in(directory: Union[str, Path]) -> str:
     return derive_pipeline_id(raw.get("project") or {}, directory)
 
 
+def unportable_id_said(directory: Union[str, Path], pipeline: str) -> Optional[str]:
+    """Why a pipeline's ID can name no folder on every system, where it can't, with what to write; None where it can.
+
+    A pipeline that already has snapshots by such an ID is another pipeline in the store under the ID it is
+    given instead, and what pins it is moved to it with `chartbook pin --update`.
+    """
+    from chartbook.manifest import _refuse_an_unportable_id
+
+    try:
+        raw = _read_manifest_file(Path(directory))
+    except (OSError, ValueError):
+        raw = {}
+    try:
+        _refuse_an_unportable_id(raw if isinstance(raw, dict) else {}, pipeline, Path(directory))
+    except ValueError as error:
+        return (
+            f"{error} Snapshots made by this ID before stay in the store as they are; under another ID it is "
+            f"another pipeline there, and a pipeline that reads it pins the new ID with `chartbook pin --update`."
+        )
+    return None
+
+
 def check_store_takes_one(pipeline: str, store: Optional[Store] = None) -> None:
     """Refuse a snapshot of a pipeline where the store it would be written to takes none: one laid out as ChartBook 0.5 laid one out.
 
@@ -3380,14 +3402,11 @@ def make(
             "build again with `chartbook run`, then snapshot."
         )
     pipeline = pipeline_in(directory)
-    from chartbook.identity import portable_pipeline_id
-
-    try:
-        # A snapshot names folders after its pipeline's ID on every machine that reads it: one Windows cannot hold,
-        # or too long for a folder's name, is refused here as `chartbook run --check` refuses it, not stored
-        portable_pipeline_id(pipeline)
-    except ValueError as error:
-        raise SnapshotError(f"{error} Declare another in [project] id.") from None
+    # A snapshot names folders after its pipeline's ID on every machine that reads it: one Windows cannot hold,
+    # or too long for a folder's name, is refused here as `chartbook run --check` refuses it, not stored
+    unportable = unportable_id_said(directory, pipeline)
+    if unportable:
+        raise SnapshotError(unportable)
     from chartbook.manifest import names_only_case_tells_apart, section_that_is_no_table
 
     no_table = section_that_is_no_table(_read_manifest_file(directory), MANIFEST_NAME)

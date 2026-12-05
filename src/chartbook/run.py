@@ -1599,6 +1599,10 @@ def run(
                     alike = None  # a manifest that cannot be read is said by what reads it next
                 if alike:
                     raise RunError(f"{step.id} cannot have a snapshot: {alike} Nothing was built.")
+                # An ID no folder on Windows can be named after, which snapshot.make refuses: said before the build
+                unportable = snapshots.unportable_id_said(step.directory, step.id)
+                if unportable:
+                    raise RunError(f"{step.id} cannot have a snapshot: {unportable} Nothing was built.")
                 try:
                     # A store that takes no snapshot (laid out as ChartBook 0.5 laid one out, say) says so now too
                     snapshots.check_store_takes_one(step.id, store)
