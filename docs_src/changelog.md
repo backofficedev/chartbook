@@ -44,6 +44,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A `chartbook.lock` whose record of an asset has a `ref` or a `location` that is not an object (a hand edit) no longer ends `pin`, `pin --check`, `path` and `store gc` in a traceback: each says the file is not one ChartBook wrote, and to restore it from git or remove it and run `chartbook pin`.
 - A `chartbook.lock` that is not JSON now says what to do, as the reference says `store gc` does: where a git merge left its conflict marks in it, to take one side (`git checkout --ours` or `--theirs`) and run `chartbook pin`; otherwise, to restore it from git or remove it and pin again. It said only `Expecting value: line 1 column 1 (char 0)`.
 - `chartbook store gc --keep-days nan` is refused. It passed the check for a negative number and kept nothing for its age, as `--keep-days 0` does.
+- A terminal whose locale is not UTF-8 (Latin-1, say) no longer ends `chartbook lineage` and other commands that print `├──`, `→` or `…` in `UnicodeEncodeError`: a character the terminal has no room for shows as `?`.
+- `NO_COLOR` set to anything (https://no-color.org) now takes the colour out of every command's output at a terminal, errors and usage errors included.
+- `chartbook restore acme/alpha:prices` typed in `acme/alpha` itself said it named another pipeline's asset. It now says the reference names this pipeline, and the name to give (`prices`), as `chartbook path` does.
+- `chartbook index diff` of an index whose `versions`, `columns`, `dependencies`, `snapshots` or `date_range` is not what this version writes (another schema's, or a file edited by hand) says what changed. It ended in a traceback (`TypeError: 'int' object is not iterable`).
 
 ### Changed — how a site looks is a setting, never a project's (breaking)
 

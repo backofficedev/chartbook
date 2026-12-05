@@ -54,3 +54,22 @@ def test_a_console_and_a_utf8_stream_are_left_as_they_are():
     already = io.TextIOWrapper(io.BytesIO(), encoding="UTF-8")
     _utf8_output([console, piped, already, None])
     assert (console.encoding, piped.encoding, already.encoding) == ("cp1252", "utf-8", "UTF-8")
+
+
+def test_a_console_that_is_not_utf8_shows_what_it_cannot_as_a_question_mark():
+    """A terminal whose locale is Latin-1 keeps its encoding; `chartbook lineage`'s tree there raised UnicodeEncodeError."""
+    import io
+
+    from chartbook.cli import _utf8_output
+
+    class Console(io.TextIOWrapper):
+        def isatty(self):
+            return True
+
+    raw = io.BytesIO()
+    console = Console(raw, encoding="latin-1")
+    _utf8_output([console])
+    console.write("├── café\n")
+    console.flush()
+    assert console.encoding == "latin-1"
+    assert raw.getvalue() == "??? café\n".encode("latin-1")

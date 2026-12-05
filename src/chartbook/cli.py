@@ -90,6 +90,14 @@ TO_KNOW = (
 class _Main(_Group):
     renamed = {"browse": "docs open"}
 
+    def make_context(self, info_name, args, parent=None, **extra):
+        """A command's context; `NO_COLOR` set to anything (https://no-color.org) prints no colour at a terminal either, usage errors included."""
+        import os
+
+        if parent is None and "color" not in extra and os.environ.get("NO_COLOR"):
+            extra["color"] = False
+        return super().make_context(info_name, args, parent=parent, **extra)
+
     def invoke(self, ctx):
         """Run the command; a store that this version does not open (one in a bucket) is said in one line, by whichever command meets it."""
         from chartbook.store import StoreNotAvailableError
@@ -211,13 +219,19 @@ def _utf8_output(streams=None) -> None:
     the ANSI code page (cp1252), which has no ``├──``, ``→`` or ``…``: a
     command that prints one, such as `chartbook lineage`, raised
     UnicodeEncodeError the moment its output was piped, which is how an
-    agent always reads it. A console is left as it is.
+    agent always reads it. A console keeps its encoding, which is what it
+    shows: one that is not UTF-8 (a terminal whose locale is Latin-1, say)
+    shows `?` for a character it has no room for, where the command used
+    to stop with UnicodeEncodeError.
 
     :param streams: The streams to set, by default stdout and stderr.
     """
     for stream in (sys.stdout, sys.stderr) if streams is None else streams:
         try:
-            if stream is None or stream.isatty() or codecs.lookup(stream.encoding or "ascii").name == "utf-8":
+            if stream is None or codecs.lookup(stream.encoding or "ascii").name == "utf-8":
+                continue
+            if stream.isatty():
+                stream.reconfigure(errors="replace")
                 continue
             stream.reconfigure(encoding="utf-8", errors="replace")
         except (AttributeError, LookupError, OSError, ValueError):

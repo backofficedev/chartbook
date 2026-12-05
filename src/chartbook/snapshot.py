@@ -5048,6 +5048,11 @@ def restore(
         wanted = []
         for name in names:
             ref = parse_declared_ref(name)
+            if not ref.is_local and ref.pipeline_id == pipeline:
+                raise ValueError(
+                    f"{name} names this pipeline, {pipeline}. Name its own assets by their own names "
+                    f"({ref.local_name!r}), as `chartbook path` does."
+                )
             if not ref.is_local:
                 raise ValueError(
                     f"{name} names another pipeline's asset. `chartbook restore` puts this pipeline's own "
