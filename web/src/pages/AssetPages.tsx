@@ -229,7 +229,7 @@ function cell(v: unknown, dtype: string) {
     return v.toLocaleString("en-US", { maximumFractionDigits: 4 });
   }
   // a whole number past what a browser holds exactly comes as text (the writer's _jsonable): grouped as the rest
-  if (typeof v === "string" && /^-?\d+$/.test(v) && /^(i|u)\d/.test(dtype)) {
+  if (typeof v === "string" && /^-?\d+$/.test(v) && /^(i|u)\d|^u?int/.test(dtype)) {
     try {
       return BigInt(v).toLocaleString("en-US");
     } catch {

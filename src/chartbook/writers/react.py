@@ -191,6 +191,24 @@ def _jsonable(value):
     return str(value)
 
 
+#: What a site laid out from a store may show from where: pictures and media of its own folder, and inline ones.
+#: Whoever writes to a store writes its notebooks and write-ups; a picture at a web address in them, however
+#: it is spelled (`http:host/x`, `<table background>`, an SVG `fill="url(…)"`, a frame's HTML), would tell them
+#: who opened the page, and when. The page's own frames take it from the page.
+UNTRUSTED_POLICY = "img-src 'self' data: blob: file:; media-src 'self' data: blob: file:"
+
+
+def _fetch_nothing_from_elsewhere(index: Path) -> None:
+    """Put :data:`UNTRUSTED_POLICY` in a store-built site's page, first in its head, as the browser reads it."""
+    text = index.read_text(encoding="utf-8")
+    if "Content-Security-Policy" in text:
+        return
+    meta = f'<meta http-equiv="Content-Security-Policy" content="{UNTRUSTED_POLICY}">'
+    head = re.search(r"<head[^>]*>", text, re.IGNORECASE)
+    at = head.end() if head is not None else 0  # a page with no head of its own: the browser makes one round it
+    _put_text(index, text[:at] + meta + text[at:])
+
+
 def _put_text(path: Path, text: str) -> None:
     """Write *text* to *path*, unless it holds that text already: a file left as it was keeps its time, and a site built
     again copies none of what did not change (:func:`chartbook.incremental.same_size_and_not_newer`)."""
@@ -1230,6 +1248,10 @@ class ReactWriter(SphinxWriter):
                 relative = source.relative_to(shell)
                 self._copy(source, html_dir / relative, keep_time=True)
                 produced.add(relative.as_posix())
+        from chartbook.config import untrusted_source
+
+        if untrusted_source():
+            _fetch_nothing_from_elsewhere(html_dir / "index.html")
 
         sizes: dict = {}
         views = []

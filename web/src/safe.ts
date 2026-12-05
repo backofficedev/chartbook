@@ -18,7 +18,14 @@ export function sanitizeHtml(html: string, untrusted = false): string {
 
 /** Whether a picture's address is fetched from elsewhere: a web address, or one with no scheme that names a host. */
 export function isRemote(url?: string | null): boolean {
-  return !!url && /^(https?:)?\/\//i.test(url.trim());
+  if (!url) return false;
+  // As the browser reads it: `http:host/x`, `/\\host/x` and a tab in the scheme are web addresses too
+  try {
+    const at = new URL(url, location.href);
+    return /^https?:$/.test(at.protocol) && at.origin !== location.origin;
+  } catch {
+    return /^\s*(https?:|[\\/]{2})/i.test(url);
+  }
 }
 
 /**
