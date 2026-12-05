@@ -820,7 +820,7 @@ def copy_site_pages(index: dict, docs_build_dir: Path) -> None:
             shutil.copyfile(source, destination)
 
 
-def refuse_pages_that_would_collide(index: dict) -> None:
+def refuse_pages_that_would_collide(index: dict, check_charts: bool = True) -> None:
     """Stop a site two pipelines, or two charts, would share a page of.
 
     A page's path writes a pipeline's ID with ``--`` for ``/``, and a chart's page is
@@ -828,6 +828,8 @@ def refuse_pages_that_would_collide(index: dict) -> None:
     pipeline ``x``'s chart ``y.z`` and pipeline ``x.y``'s chart ``z`` one chart page. The
     second would overwrite the first without a word.
 
+    :param check_charts: Whether chart pages are checked too: not for the React site, whose chart
+        routes are separate path segments and never meet.
     :raises ValueError: Naming both, and what to change.
     """
     pipelines: dict = {}
@@ -835,7 +837,7 @@ def refuse_pages_that_would_collide(index: dict) -> None:
     for record in index.get("records", []):
         if record.get("kind") == "Pipeline":
             pipelines.setdefault(record["id"].replace("/", "--"), []).append(record["id"])
-        elif record.get("kind") == "Chart" and record.get("pipeline") and (record.get("ref") or {}).get("name"):
+        elif check_charts and record.get("kind") == "Chart" and record.get("pipeline") and (record.get("ref") or {}).get("name"):
             page = f"{record['pipeline'].replace('/', '--')}.{record['ref']['name']}"
             charts.setdefault(page, []).append(f"{record['pipeline']}:chart/{record['ref']['name']}")
     for page, ids in sorted(pipelines.items()):

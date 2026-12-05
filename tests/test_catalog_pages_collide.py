@@ -34,3 +34,11 @@ def test_the_versions_are_not_built_before_it_stops():
 
     with pytest.raises(ValueError, match="would share"):
         versions.render_listed({"records": [_pipeline("a/b"), _pipeline("a--b")]})
+
+
+def test_charts_are_not_checked_where_the_react_site_is_built():
+    from chartbook import versions
+
+    records = [_pipeline("x"), _pipeline("x.y"), _chart("x", "y.z"), _chart("x.y", "z")]
+    refuse_pages_that_would_collide({"records": records}, check_charts=False)
+    versions.render_listed({"records": records})
