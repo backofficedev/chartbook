@@ -37,11 +37,16 @@ def python_module(module: str) -> list:
     ``sphinx_copybutton.py`` or ``chartbook/__init__.py`` in a folder nobody trusted (the project
     `docs build` is run in, a snapshot laid out from a store) would be imported in place of the
     real one, and run before any setting of the build is read. Python 3.11's ``-P`` does this,
-    and 3.10 has no ``-P``: the entry is taken out here, and the module run as ``-m`` runs it.
+    and 3.10 has no ``-P``: the entries are taken out here, and the module run as ``-m`` runs it.
     """
+    # Before any import but sys and os (both loaded before -c's code runs, so read from no folder): on
+    # 3.10 a runpy.py in the folder was imported first. Every entry that is the folder goes, not only
+    # the first: a PYTHONPATH with an empty part ("src:") adds the folder again, made absolute by site.
     code = (
-        "import runpy, sys\n"
-        "if not getattr(sys.flags, 'safe_path', False): del sys.path[0]\n"
+        "import sys, os\n"
+        "here = os.path.realpath(os.getcwd())\n"
+        "sys.path[:] = [p for p in sys.path if p not in ('', '.') and os.path.realpath(p) != here]\n"
+        "import runpy\n"
         f"runpy.run_module({module!r}, run_name='__main__', alter_sys=True)"
     )
     return [sys.executable, "-c", code]

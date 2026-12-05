@@ -194,6 +194,12 @@ def test_the_child_python_takes_no_module_from_the_folder_it_runs_in(tmp_path):
     env = {k: v for k, v in os.environ.items() if k != "PYTHONSAFEPATH"}
     ran = subprocess.run(python_module("cb_planted_probe"), cwd=tmp_path, capture_output=True, text=True, env=env)
     assert "planted" not in ran.stdout and "No module named" in ran.stderr
+    # Found by the review: a runpy.py there (imported first on 3.10), and a PYTHONPATH with an empty part
+    (tmp_path / "runpy.py").write_text("print('planted runpy')\nraise SystemExit(3)\n", encoding="utf-8")
+    emptied = {**env, "PYTHONPATH": os.pathsep.join([env.get("PYTHONPATH", ""), ""]).lstrip(os.pathsep) + os.pathsep}
+    ran = subprocess.run(python_module("cb_planted_probe"), cwd=tmp_path, capture_output=True, text=True, env=emptied)
+    assert "planted" not in ran.stdout and "No module named" in ran.stderr, (ran.stdout, ran.stderr)
+    (tmp_path / "runpy.py").unlink()
     # and a module that is installed runs as `-m` runs it, its arguments its own
     ran = subprocess.run([*python_module("chartbook.cli"), "--help"], cwd=tmp_path, capture_output=True, text=True, env=env)
     assert ran.returncode == 0 and "Usage" in ran.stdout, ran.stderr
