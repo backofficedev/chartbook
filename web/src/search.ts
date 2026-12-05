@@ -1,6 +1,7 @@
 // The site's search: names first, then tags, descriptions and IDs, then the words of
 // write-ups, site pages and notebooks' markdown. Pure functions, tested by Node (test/search.test.ts).
 import type { Rec } from "./data";
+import { withoutMarkers } from "./text.ts";
 
 const NAMED: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: " " };
 
@@ -45,21 +46,61 @@ export function score(r: Rec, q: string) {
 const plain = (s: string) =>
   s
     .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1") // a link or picture: its words
-    .replace(/<[^>]*>|\{[^}]*\}|(?<!&)#|[*_`>]/g, "") // a character reference's # is kept: it is read below
+    .replace(/<[^>]*>|\{[^}]*\}|(?<!&)#|^[ \t]*>/gm, "") // a character reference's # is kept: it is read below
+    .split("\n").map(withoutMarkers).join("\n") // emphasis and code markers; an underscore inside a word stays
     .replace(/\s+/g, " ");
+
+const escaped = (q: string) => q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Where *text* first says *q*, case aside, as an index of *text* itself (lowercasing can change a string's length: İ). */
+function find(text: string, q: string): number {
+  if (!q) return -1;
+  const at = text.search(new RegExp(escaped(q), "i"));
+  if (at >= 0) return at;
+  // q came lowercased (İ is i̇, two units), which a RegExp's case folding does not match: lowercase
+  // the text a character at a time, keeping where each lowered unit came from
+  let lowered = "";
+  const from: number[] = [];
+  for (let i = 0; i < text.length; ) {
+    const ch = String.fromCodePoint(text.codePointAt(i)!);
+    const low = ch.toLowerCase();
+    for (let k = 0; k < low.length; k++) from.push(i);
+    lowered += low;
+    i += ch.length;
+  }
+  const hit = lowered.indexOf(q);
+  return hit < 0 ? -1 : from[hit];
+}
+
+/** How many units of *text* from *at* the lowercased *q* covers (fewer than q.length where İ lowercased is two). */
+function matched(text: string, at: number, q: string): number {
+  let lowered = 0;
+  let i = at;
+  while (i < text.length && lowered < q.length) {
+    const ch = String.fromCodePoint(text.codePointAt(i)!);
+    lowered += ch.toLowerCase().length;
+    i += ch.length;
+  }
+  return i - at;
+}
 
 /** The words around the first place a record's text says *q*, for a result found in its text only. */
 export function snippet(r: Rec, q: string): { before: string; match: string; after: string } | undefined {
   // the markup taken out first, then the references read: a store's "&#60;" is a "<" of the text, not a tag
-  const text = decodeReferences(plain(textOf(r)));
-  const at = text.toLowerCase().indexOf(q);
+  let text = decodeReferences(plain(textOf(r)));
+  let at = find(text, q);
+  if (at < 0) {
+    // what was searched for is markup itself (a `{role}`, a `#`): the words around it as written
+    text = decodeReferences(textOf(r)).replace(/\s+/g, " ");
+    at = find(text, q);
+  }
   if (at < 0 || !q) return undefined;
   const start = Math.max(0, at - 50);
   const end = at + q.length + 90;
   return {
     before: (start > 0 ? "…" : "") + text.slice(start, at).trimStart(),
-    match: text.slice(at, at + q.length),
-    after: text.slice(at + q.length, end).trimEnd() + (end < text.length ? "…" : ""),
+    match: text.slice(at, at + matched(text, at, q)),
+    after: text.slice(at + matched(text, at, q), end).trimEnd() + (end < text.length ? "…" : ""),
   };
 }
 
