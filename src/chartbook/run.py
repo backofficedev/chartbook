@@ -1971,7 +1971,8 @@ def run(
                     echo(
                         f"{step.id}: its build changed source files: {shown}. `chartbook snapshot` takes no build "
                         f"whose source changed under it, so it will refuse this one each time: have the build write "
-                        f"them elsewhere, or add them to .gitignore, or declare them in chartbook.toml if they are what it makes."
+                        f"them elsewhere, or take them out of git's view (`git rm --cached` one git tracks, then add "
+                        f"them to .gitignore), or declare them in chartbook.toml if they are what it makes."
                     )
 
             if (snapshot and step.source == "asked") or step.snapshot_first:
@@ -1984,10 +1985,13 @@ def run(
                         echo(f"{step.id}: its build left files that are not committed:")
                         for line in changed[:10]:
                             echo(f"  {line}")
+                        rewritten = any(not line.startswith("??") for line in changed)
                         raise snapshots.SnapshotError(
-                            "its build left changes that are not committed, so no "
-                            "snapshot was made. Commit them, or, where the build writes them (a log, a cache), "
-                            "add them to .gitignore; then `chartbook run --snapshot` again"
+                            "its build left changes that are not committed, so no snapshot was made. Have the build "
+                            "leave them alone, or, where it writes them each time (a log, a cache), take them out of "
+                            "git's view: "
+                            + ("`git rm --cached` the tracked ones, and " if rewritten else "")
+                            + "add them to .gitignore; then `chartbook run --snapshot` again"
                         )
                     now = snapshots.code_of(step.directory).commit
                     if now != commits_before.get(step.directory, now):

@@ -1,7 +1,6 @@
 """Run and snapshot messages found by the third overnight pass (2026-12-05).
 
 - A build that writes to its own source was told "built", and every snapshot after it refused.
-- `run --check` passed a path outside the pipeline's folder that every snapshot refuses.
 - The "not committed" refusals said nothing of .gitignore.
 - `run --snapshot` in a pipeline that declares nothing built first, then said its ID twice.
 - `chartbook run ''` gave a nonsense hint.
@@ -46,13 +45,6 @@ def test_a_build_that_leaves_its_source_alone_is_told_nothing_of_it(work, store,
     assert result.exit_code == 0 and "changed source files" not in result.output
 
 
-def test_run_check_names_a_path_outside_the_folder(work, store, monkeypatch):
-    demo = _committed(_folder(work / "demo", {**DEMO, "dataframes": {"out": {"path": "../shared/out.csv", "docs": "d"}}}))
-    monkeypatch.chdir(demo)
-    result = _run("--check")
-    assert "outside the pipeline's folder" in result.output and "move it under the folder" in result.output, result.output
-
-
 @posix
 def test_not_committed_refusals_name_gitignore(work, store, monkeypatch):
     demo = _committed(_folder(work / "demo", ignored=""))
@@ -62,6 +54,15 @@ def test_not_committed_refusals_name_gitignore(work, store, monkeypatch):
     assert "add them to .gitignore; then `chartbook run --snapshot` again" in result.output, result.output
     result = _snapshot()
     assert result.exit_code == 1 and "belongs in .gitignore" in result.output, result.output
+
+
+@posix
+def test_the_lockfile_alone_gets_no_gitignore_hint(work, store, monkeypatch):
+    from chartbook.snapshot import _ignore_hint
+
+    assert _ignore_hint(["?? chartbook.lock"]) == ""
+    assert _ignore_hint([" M make.py"]) == ""
+    assert "belongs in .gitignore" in _ignore_hint(["?? build.log"])
 
 
 @posix

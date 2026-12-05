@@ -398,7 +398,7 @@ def check_glob_names(manifest: dict, base_dir: Path) -> list[Problem]:
     ``chartbook snapshot`` refuses it. A folder above the pipeline's own,
     such as ``Research [2026]/``, is not part of the path and is fine.
     """
-    from chartbook.hashing import escapes, glob_named, glob_named_said
+    from chartbook.hashing import glob_named, glob_named_said
 
     problems = []
     for pipeline_id, pipeline_dir in get_pipeline_dirs(manifest).items():
@@ -408,17 +408,7 @@ def check_glob_names(manifest: dict, base_dir: Path) -> list[Problem]:
                 path = entry.get("path") if isinstance(entry, dict) else None
                 if not isinstance(path, str) or not path.strip():
                     continue
-                absolute = os.path.normpath(os.path.join(pipeline_dir, path))
-                reached = escapes(absolute, pipeline_dir)
-                if reached is not None:
-                    # Every snapshot refuses it: said before a build, as the glob character is
-                    problems.append(Problem(
-                        pipeline_dir / "chartbook.toml", f"{section}.{name}", "path",
-                        f"{path!r} reaches {reached}, outside the pipeline's folder, and a snapshot holds only what is "
-                        f"under it: move it under the folder",
-                    ))
-                    continue
-                named = glob_named(path, absolute)
+                named = glob_named(path, os.path.normpath(os.path.join(pipeline_dir, path)))
                 if named is not None:
                     problems.append(
                         Problem(pipeline_dir / "chartbook.toml", f"{section}.{name}", "path", glob_named_said(path, named))

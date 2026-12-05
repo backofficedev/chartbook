@@ -654,8 +654,9 @@ class TestRunThenSnapshot:
         report = run.run(directory, echo=said.append, snapshot=True)
         assert report.failed.id == "upstream" and report.exit_code == 1
         assert report.reason == (
-            "its build left changes that are not committed, so no snapshot was made. Commit them, or, where the "
-            "build writes them (a log, a cache), add them to .gitignore; then `chartbook run --snapshot` again"
+            "its build left changes that are not committed, so no snapshot was made. Have the build leave them alone, "
+            "or, where it writes them each time (a log, a cache), take them out of git's view: `git rm --cached` the "
+            "tracked ones, and add them to .gitignore; then `chartbook run --snapshot` again"
         )
         assert "upstream: its build left files that are not committed:" in said
         assert "   M upstream/x.parquet" in said

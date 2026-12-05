@@ -2879,10 +2879,18 @@ def require_committed(
         raise SnapshotError(
             f"{pipeline} has changes that are not committed:\n{shown}{more}\n"
             f"A snapshot is labelled with the commit it was built from, so "
-            f"everything in the pipeline's folder must be committed first. "
-            f"What the build writes and the manifest does not declare (a log, a cache) belongs in .gitignore."
+            f"everything in the pipeline's folder must be committed first."
+            + _ignore_hint(changes)
         )
     return code
+
+
+def _ignore_hint(changes: list) -> str:
+    """A line on .gitignore for a refusal of what is not committed: only where a file git does not track (other than the lockfile, which is committed) is among them."""
+    untracked = [line for line in changes if line.startswith("??") and not line.rstrip().endswith("chartbook.lock")]
+    if not untracked:
+        return ""
+    return " A file the build writes and the manifest does not declare (a log, a cache) belongs in .gitignore."
 
 
 def check_within(directory: Union[str, Path], pipeline: str) -> None:
