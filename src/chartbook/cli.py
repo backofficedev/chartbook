@@ -6590,17 +6590,34 @@ def _undo_gc(dry_run: bool) -> None:
         the_store = default_store()
         if not isinstance(the_store, FolderStore):
             raise StoreError(f"The store at {the_store} is not a store in a folder, and has no trash: `store gc` removes nothing from it.")
+        before = the_store.trash_runs()
+    except (StoreError, OSError) as e:
+        # Nothing was tried: the store could not be opened, or its trash read
+        click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
+        raise SystemExit(1)
+    try:
         put = the_store.undo_trash(dry_run=dry_run)
     except TrashTakenError as e:
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
         raise SystemExit(1)
     except (StoreError, OSError) as e:
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
-        click.echo(
-            "What was put back before this stays put back, and the rest of the run is still in the trash: "
-            "`chartbook store gc --undo` again puts it back.",
-            err=True,
-        )
+        if before:
+            # A run that was there is there still: what it had not put back stays in the trash. None of them: another
+            # undo, at the same time, put back what was left
+            try:
+                had = {run.name for run in before}
+                still = any(run.name in had and run.record for run in the_store.trash_runs())
+            except OSError:
+                still = True
+            click.echo(
+                "What was put back before this stays put back, and what was not is still in the trash: "
+                "`chartbook store gc --undo` again puts it back."
+                if still else
+                "No run of gc that was in the trash is there now: another `chartbook store gc --undo` may have put "
+                "it back at the same time. `chartbook store ls` says what the store holds.",
+                err=True,
+            )
         raise SystemExit(1)
     if put is None:
         click.echo("Nothing to put back: the store's trash holds no run of `chartbook store gc`.")
@@ -7519,8 +7536,7 @@ def store_add(name, url, pipelines, read_only, catalog_path):
     from chartbook.catalog_config import edit_store
     from chartbook.store import StoreError, store_for_url
     from chartbook.snapshot import readable_snapshots
-    if catalog_path is None:
-        _catalog_or_make_one()  # the machine's own store is listed first, before the one added
+    made_catalog = False
     try:
         from chartbook.config import get_default_catalog_path, get_global_catalog_path, _absolute_if_folder, store_kind
         catalog_file = Path(catalog_path) if catalog_path else (get_default_catalog_path() or get_global_catalog_path())
@@ -7547,6 +7563,15 @@ def store_add(name, url, pipelines, read_only, catalog_path):
         found, errors = readable_snapshots(candidate)
         if errors:
             raise ValueError(f"Store has unreadable records: {errors[0][1]}")
+        import re
+
+        if not re.fullmatch(r"[A-Za-z0-9_.-]+", name) or name in (".", ".."):
+            # As the catalog reads a name: refused before a catalog is made for it
+            raise ValueError(f"Invalid store name {name!r}: a store's name is letters, digits, '.', '_' and '-'")
+        if catalog_path is None and not made_catalog:
+            # The machine's own store is listed first, before the one added; made only once the store is known good
+            _catalog_or_make_one()
+            made_catalog = True
         spec = {"url": url}
         if pipelines:
             spec["pipelines"] = list(pipelines)
