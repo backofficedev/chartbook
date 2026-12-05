@@ -3439,12 +3439,13 @@ def _check_lineage(directory: Path, pipeline: str, store: Store, deep: bool) -> 
 
 
 def _refuse_untrusted_queries(directory: Path, pipeline: str, raw: dict) -> None:
-    """Refuse a snapshot of a folder not trusted to run whose dataframes are read from a source.
+    """Refuse a snapshot of a folder not trusted whose dataframes are read from a source.
 
     A snapshot keeps what such a dataframe's table or query reads, so it
     runs that query, against whatever the manifest's source names, and keeps
-    the rows in the store: code of the folder's, which ChartBook runs only
-    for a folder the user trusts to run (``docs_src/design/trust.md``).
+    the rows in the store. A folder trusted to render runs its queries for
+    glimpses and the index, and one trusted to run does everything; one not
+    trusted runs none (``docs_src/design/trust.md``).
 
     :raises SnapshotError: Naming the first such dataframe and the line that trusts the folder.
     """
@@ -3452,12 +3453,12 @@ def _refuse_untrusted_queries(directory: Path, pipeline: str, raw: dict) -> None
 
     frames = raw.get("dataframes") if isinstance(raw.get("dataframes"), dict) else {}
     queried = [name for name, entry in frames.items() if isinstance(entry, dict) and entry.get("source")]
-    if not queried or trust_of(directory) == "run":
+    if not queried or trust_of(directory) in ("render", "run"):
         return
     from chartbook.missing import _quoted
 
     raise SnapshotError(
-        f"{pipeline} is not a pipeline you trust to run, and its snapshot would run the query of "
+        f"{pipeline} is not a pipeline you trust, and its snapshot would run the query of "
         f"[dataframes.{queried[0]}] (source = {frames[queried[0]]['source']!r}) to keep what it reads. ChartBook "
         f"runs nothing of a folder you have not trusted. `chartbook trust {_quoted(str(directory))}` trusts it, "
         f"once you have read its chartbook.toml."

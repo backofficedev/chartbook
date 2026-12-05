@@ -179,7 +179,33 @@ def _no_feed_link(app, pagename, templatename, context, doctree):
         context.pop("feed_path", None)
 
 
+def _never_execute(app, config):
+    """Run no notebook and no page, whatever its own metadata or front matter says.
+
+    myst-nb lays a file's ``mystnb`` table over the settings above, every key
+    of it, so a file may set ``execution_mode`` and empty
+    ``execution_excludepatterns`` both. The client that would run it is made
+    here with execution off, whoever wrote the file (a snapshot read from a
+    store, a folder not trusted).
+    """
+    try:
+        import myst_nb.sphinx_ as nb_sphinx
+    except ImportError:
+        return
+    if getattr(nb_sphinx.create_client, "_chartbook_never_executes", False):
+        return
+    made = nb_sphinx.create_client
+
+    def create_client(notebook, source, nb_config, *args, **kwargs):
+        off = nb_config.copy(execution_mode="off", execution_excludepatterns=("*",))
+        return made(notebook, source, off, *args, **kwargs)
+
+    create_client._chartbook_never_executes = True
+    nb_sphinx.create_client = create_client
+
+
 def setup(app):
+    app.connect("config-inited", _never_execute)
     app.connect("html-page-context", _no_feed_link)
 
 

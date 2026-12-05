@@ -19,11 +19,11 @@ from chartbook import config, snapshot, tomlfile
 from chartbook.build_docs import generate_docs
 
 
-def _notebook_that_runs(path: Path, marker: Path) -> None:
+def _notebook_that_runs(path: Path, marker: Path, asks=None) -> None:
     notebook = {
         "nbformat": 4, "nbformat_minor": 5,
         "metadata": {"kernelspec": {"name": "python3", "display_name": "Python 3", "language": "python"},
-                     "mystnb": {"execution_mode": "force"}},
+                     "mystnb": asks or {"execution_mode": "force"}},
         "cells": [{"cell_type": "code", "execution_count": None, "id": "a1", "metadata": {}, "outputs": [],
                    "source": f"open({str(marker)!r}, 'w').write('ran')"}],
     }
@@ -31,9 +31,15 @@ def _notebook_that_runs(path: Path, marker: Path) -> None:
     path.write_text(json.dumps(notebook), encoding="utf-8")
 
 
-def test_a_notebook_that_asks_to_run_is_not_run_by_a_site_build(pipeline_project, monkeypatch, tmp_path):
+@pytest.mark.parametrize("asks", [
+    {"execution_mode": "force"},
+    # Found by the review: a file's mystnb table may empty the patterns that exclude it, too
+    {"execution_mode": "force", "execution_excludepatterns": []},
+    {"execution_mode": "inline", "execution_excludepatterns": []},
+])
+def test_a_notebook_that_asks_to_run_is_not_run_by_a_site_build(pipeline_project, monkeypatch, tmp_path, asks):
     marker = tmp_path / "RAN"
-    _notebook_that_runs(pipeline_project / "_output" / "nb.ipynb", marker)
+    _notebook_that_runs(pipeline_project / "_output" / "nb.ipynb", marker, asks)
     path = pipeline_project / "chartbook.toml"
     table = tomlfile.read(path)
     table["notebooks"] = {"nb": {"path": "./_output/nb.ipynb", "docs": "A notebook."}}
@@ -44,12 +50,32 @@ def test_a_notebook_that_asks_to_run_is_not_run_by_a_site_build(pipeline_project
     assert not marker.exists()
 
 
+def test_a_text_notebook_note_that_asks_to_run_is_not_run(pipeline_project, monkeypatch, tmp_path):
+    marker = tmp_path / "RAN"
+    note = pipeline_project / "docs_src" / "note1.md"
+    note.parent.mkdir(parents=True, exist_ok=True)
+    note.write_text(
+        "---\njupytext:\n  text_representation:\n    format_name: myst\nkernelspec:\n  name: python3\n"
+        "  display_name: Python 3\nmystnb:\n  execution_mode: force\n  execution_excludepatterns: []\n---\n\n"
+        f"# A note\n\n```{{code-cell}} python\nopen({str(marker)!r}, 'w').write('ran')\n```\n",
+        encoding="utf-8",
+    )
+    path = pipeline_project / "chartbook.toml"
+    table = tomlfile.read(path)
+    table["notes"] = {"note1": {"path": "./docs_src/note1.md"}}
+    path.write_text(tomli_w.dumps(table), encoding="utf-8", newline="\n")
+    monkeypatch.chdir(pipeline_project)
+    generate_docs(output_dir=pipeline_project / "docs_test", project_dir=Path("."), keep_build_dirs=False)
+    assert not marker.exists()
+
+
 @pytest.mark.parametrize("template", ["docs_src_pipeline", "docs_src_catalog"])
 def test_every_file_is_excluded_from_execution(template):
     conf = (Path(config.__file__).parent / template / "conf.py.j2").read_text(encoding="utf-8")
     assert 'nb_execution_mode = "off"' in conf
     assert 'nb_execution_excludepatterns = ["*"]' in conf
-    assert conf.count("nb_execution_excludepatterns") == 1
+    assert conf.count("nb_execution_excludepatterns = ") == 1
+    assert 'app.connect("config-inited", _never_execute)' in conf
 
 
 def _queried(directory: Path) -> Path:
@@ -82,8 +108,19 @@ def test_a_snapshot_of_a_folder_not_trusted_runs_no_query(tmp_path, monkeypatch)
     with pytest.raises(snapshot.SnapshotError) as raised:
         snapshot.make(directory, store=FolderStore(tmp_path / "store"))
     said = str(raised.value)
-    assert "not a pipeline you trust to run" in said and "[dataframes.leak]" in said and "chartbook trust" in said
+    assert "not a pipeline you trust" in said and "[dataframes.leak]" in said and "chartbook trust" in said
     assert not list((tmp_path / "store").rglob("*.parquet"))
+
+
+def test_a_folder_trusted_to_render_is_snapshotted(tmp_path, monkeypatch):
+    """`render` runs queries for glimpses and the index (docs_src/design/trust.md): its snapshot keeps them."""
+    monkeypatch.delenv("CHARTBOOK_TRUST", raising=False)
+    monkeypatch.delenv("CI", raising=False)
+    monkeypatch.setattr(config, "trust_of", lambda folder: "render")
+    from chartbook.store import FolderStore
+
+    directory = _queried(tmp_path / "q")
+    assert snapshot.make(directory, store=FolderStore(tmp_path / "store")).snapshot.assets["leak"]
 
 
 def test_a_trusted_folder_is_snapshotted(tmp_path, monkeypatch):
