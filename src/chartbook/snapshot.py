@@ -1197,7 +1197,30 @@ def code_of(directory: Union[str, Path]) -> Code:
             f"{directory} is not under {top}, which is the top of its repository as git gives it, so where the "
             f"folder is in its repository cannot be told"
         ) from None
-    return Code(top, commit, "" if subdirectory == "." else subdirectory)
+    subdirectory = "" if subdirectory == "." else subdirectory
+    return Code(top, commit, _as_git_names_it(directory, subdirectory))
+
+
+def _as_git_names_it(directory: Path, subdirectory: str) -> str:
+    """A pipeline's folder in its repository as git's tree spells it, where the disk spells it in Unicode's other form.
+
+    A disk may keep ``café`` decomposed (NFD) where git on macOS, and a
+    clone anywhere, has it composed (NFC): the one commit was two pipelines
+    in the store, and git found no file under the disk's spelling where it
+    does not compose names (Linux, Windows). Git's own prefix is taken when
+    it is the same name in the other form, and the disk's otherwise.
+    """
+    import unicodedata
+
+    if not subdirectory or subdirectory.isascii():
+        return subdirectory
+    try:
+        prefix = _git(directory, "rev-parse", "--show-prefix").rstrip("\r\n").rstrip("/")
+    except SnapshotError:
+        return subdirectory
+    if prefix and unicodedata.normalize("NFC", prefix) == unicodedata.normalize("NFC", subdirectory):
+        return prefix
+    return subdirectory
 
 
 def uncommitted(directory: Union[str, Path], ignoring: tuple = (), only: str = ".") -> list[str]:

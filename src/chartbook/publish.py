@@ -201,7 +201,9 @@ def get_pipeline_publishing_plan(manifest, publish_dir):
             return
         from chartbook import hashing
 
-        base_resolved = base_dir.resolve()
+        # Lexically, not resolved: a link in the folder (`_data` on another disk,
+        # `latest.parquet` to `v2/…`) is staged where the manifest says it is
+        base_absolute = Path(os.path.abspath(base_dir))
         found = hashing.find_files(base_dir / file_path)
         if found is None:
             return
@@ -210,7 +212,9 @@ def get_pipeline_publishing_plan(manifest, publish_dir):
             if not full_path.is_file():
                 continue
             try:
-                rel = full_path.relative_to(base_resolved)
+                rel = Path(os.path.abspath(candidate)).relative_to(base_absolute)
+                if ".." in rel.parts:
+                    raise ValueError(rel)
             except ValueError:
                 def _clean_parts(parts):
                     return [

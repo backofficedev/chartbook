@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import json
 import re
+import unicodedata
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -532,6 +533,9 @@ def _sanitize_component(component: str, fallback: str = "pipeline") -> str:
     authored IDs may still use any characters the grammar allows. One with
     nothing left but dots (``_.._``) names no component, and is *fallback*.
     """
+    # An accented letter is its letter, in either of Unicode's forms: a folder named
+    # café is cafe whether the disk, or what was typed, composes it or not
+    component = "".join(c for c in unicodedata.normalize("NFKD", component) if not unicodedata.combining(c))
     sanitized = component.strip().lower().replace("-", "_").replace(" ", "_")
     sanitized = re.sub(r"[^a-z0-9_.]", "_", sanitized)
     sanitized = re.sub(r"_+", "_", sanitized).strip("_")
