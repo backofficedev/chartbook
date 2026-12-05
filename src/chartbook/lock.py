@@ -3197,7 +3197,7 @@ def _fetch(
         checkout = git_cache.get(url, rev)
     except (GitError, ValueError, OSError) as error:
         # What the lockfile says stays as it is; so do its pins
-        failure = f"could not fetch {shown}: {error}"
+        failure = f"could not fetch {shown}: {_said_of(strip_url_credentials(url), error)}"
         return None, (was if was is not None else listed), failure
 
     named = f" ({rev})" if rev and rev != checkout.commit else ""
@@ -3207,6 +3207,16 @@ def _fetch(
     listed = {**listed, "location": {**listed["location"], "commit": checkout.commit}}
     built = git_cache.find_work(url, checkout.commit)
     return (built or checkout.path), listed, None
+
+
+def _said_of(shown: str, error: Exception) -> str:
+    """A fetch's error after ``could not fetch URL:``: the address once, and no full stop, as more may follow it."""
+    text = str(error).strip().rstrip(".")
+    if text.startswith(f"{shown}: "):
+        return text[len(shown) + 2:]
+    if text.startswith(f"{shown} "):
+        return f"it{text[len(shown):]}"
+    return text
 
 
 def _made_in(taken: "snapshot.Snapshot") -> str:
@@ -3797,10 +3807,15 @@ def _sync_from_snapshots(
             elif unsynced := _incomplete(store, record, report.pipelines.get(key)):
                 report.events.append(PinEvent("unsynced", key, record["id"], old=old, new=old, detail=unsynced))
             else:
-                now = theirs.get(snapshot.local_name(record))
-                # A chart is other bytes in every build: only what code reads is said to have changed
-                status = "stale" if now is not None and now != old and in_lockfile(record) else "kept"
-                report.events.append(PinEvent(status, key, record["id"], old=old, new=old))
+                name = snapshot.local_name(record)
+                now = theirs.get(name)
+                # A chart is other bytes in every build: only what code reads is said to have changed. One the
+                # newer snapshot no longer has, or has not built, has changed too: an update would let it go
+                status = "stale" if newer and now != old and in_lockfile(record) else "kept"
+                gone = "" if now is not None or status != "stale" else (
+                    "the newest snapshot here did not build it" if name in theirs else "the newest snapshot here no longer declares it"
+                )
+                report.events.append(PinEvent(status, key, record["id"], old=old, new=old, detail=gone))
         for asset_id, record in sorted(had_labels.items()):
             # A label the owner has since moved is stale, like changed data
             old = record.get("content_hash")
@@ -4646,7 +4661,8 @@ def _refuse_a_cycle(project_dir: Path, root: str, store: Store, git_cache: Optio
             return None
         return (
             f"{root}: {lineage.cycle_lead(found)}, so there is no order to build in.\n"
-            f"{lineage.explain_cycle(found)}\nThe lockfile was left as it was."
+            f"{lineage.explain_cycle(found)}\n"
+            + ("The lockfile was left as it was." if (Path(project_dir) / LOCK_FILE).is_file() else "No lockfile was written.")
         )
 
     return refuse

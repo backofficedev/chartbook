@@ -51,11 +51,16 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `chartbook snapshot` refused for a kept asset that is gone (`emb.csv (gone)`, or nothing built in a fresh clone) said only `chartbook run`, which then stopped for that same asset. It now says so, and to run `chartbook restore` first, or `chartbook run --remake`.
 - A `chartbook.lock` whose record of an asset has a `ref` or a `location` that is not an object (a hand edit) no longer ends `pin`, `pin --check`, `path` and `store gc` in a traceback: each says the file is not one ChartBook wrote, and to restore it from git or remove it and run `chartbook pin`.
 - A `chartbook.lock` that is not JSON now says what to do, as the reference says `store gc` does: where a git merge left its conflict marks in it, to take one side (`git checkout --ours` or `--theirs`) and run `chartbook pin`; otherwise, to restore it from git or remove it and pin again. It said only `Expecting value: line 1 column 1 (char 0)`.
+- On Windows, a git dependency whose repository or owner has a name Windows keeps for a device (`https://github.com/acme/aux`, `aux.js`, `nul/rates`), or ends in `.`, can be cloned: its folder in the clone cache gets a `_` and a short hash (`_aux~321f6814`). The folder had the name as it was, which Windows cannot make.
 - `chartbook store gc --keep-days nan` is refused. It passed the check for a negative number and kept nothing for its age, as `--keep-days 0` does.
 - `data.load(…, format="pandas")` of another pipeline's Hive folder gives its keys as categories, as it does for a folder of your own. Read from the store, `year` came back as plain integers.
 - `data.load` of a file that is not there yet says so, naming the dataframe (`Dataframe 'rates': …/rates.parquet: no file is there yet.`), as it does for a glob that matches nothing, rather than with the reader's `No such file or directory (os error 2)`.
 - A read of a pipeline that `[dependencies]` does not declare no longer asks "Did you mean" another, declared one when the store or the catalog has the pipeline by the very name you typed.
 - The reference page said a catalog read (`data.load(pipeline=…, dataframe=…)`) of a pipeline with no snapshot reads the catalog's folder with a warning. It raises an error: a catalog reads no working folder.
+- A read of a folder dependency with no snapshot (`data.load`) says what to do once: "up:rates has no snapshot at or before 4f2a91c, … In ../up: commit, then run `chartbook snapshot`, or explicitly link it …". It said "has no snapshot: it has no snapshot", and named `chartbook snapshot` a second time.
+- `chartbook pin` says when the newest snapshot of a dependency no longer declares an asset it pinned, or did not build it: `changed upstream: up:rates (the newest snapshot here no longer declares it)`. It said `already pinned`, and `pin --update` then dropped the pin without warning.
+- A `git` dependency whose `rev` its repository does not have says `could not fetch URL: it has no revision 'v9'`. It named the address twice and ended in `.;`.
+- A pin refused for a cycle in a pipeline with no lockfile yet says `No lockfile was written.`, not `The lockfile was left as it was.`
 
 ### Changed — how a site looks is a setting, never a project's (breaking)
 

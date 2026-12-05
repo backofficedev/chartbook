@@ -3084,7 +3084,7 @@ def _echo_pin_report(report, listed=()):
             elif event.status == "not_built":
                 click.echo(f"  not built: {event.asset} ({event.detail})")
             elif event.status == "stale":
-                click.echo(f"  changed upstream: {event.asset}")
+                click.echo(f"  changed upstream: {event.asset}" + (f" ({event.detail})" if event.detail else ""))
             elif event.status == "let_go":
                 click.echo(f"  let go: {event.asset} ({event.detail})")
             elif event.status in ("outside", "glob_name"):
