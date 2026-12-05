@@ -675,6 +675,10 @@ class TrashTakenError(StoreError):
     """Raised by ``chartbook store gc --undo`` where a path it would put back is taken again: nothing is put back."""
 
 
+class TrashLockedError(TrashTakenError):
+    """Raised by ``chartbook store gc --undo`` where a folder a file is moved out of or into is read-only: nothing is put back."""
+
+
 class TrashBusyError(TrashTakenError):
     """Raised by ``chartbook store gc --undo`` where the run it would put back may still be moving things in (a gc on another machine, or in another terminal): nothing is put back."""
 
@@ -2463,6 +2467,14 @@ class FolderStore(Store):
         if self._trash is not None:
             yield self._trash
             return
+        # Checked before anything moves: a trash that is a file would fail each removal with a message about who owns it
+        trash = self.trash_path()
+        for part in (trash.parent, trash):
+            if os.path.lexists(_any_length(part)) and (not os.path.isdir(_any_length(part)) or os.path.islink(_any_length(part))):
+                raise StoreError(
+                    f"The store's trash at {self._shown(trash)} cannot be used: {self._shown(part)} is not a folder. "
+                    f"Nothing was removed. Move it aside (out of the store, so nothing is lost), and run {command} again."
+                )
         run = TrashRun(self, command)
         self._trash = run
         try:
@@ -2665,6 +2677,35 @@ class FolderStore(Store):
             elif "/".join(parts[:-1]) == V3_LAYOUT.roots:
                 done.notes += 1
         done.objects = len(objects)
+        # Each file is renamed back on its own, which its folder in the trash must let it be (gc moved a read-only
+        # snapshot folder whole, which asked only its parent): checked first, so that nothing is half put back
+        locked = sorted({Path(_any_length(source)).parent for source, _ in to_move if not os.access(Path(_any_length(source)).parent, os.W_OK)})
+        if locked:
+            from chartbook.missing import _quoted
+
+            more = f" (and {len(locked) - 1} more)" if len(locked) > 1 else ""
+            raise TrashLockedError(
+                f"The gc run of {_trash_when(run.ran_at)} in the trash of the store at {self} is not put back: "
+                f"{self._shown(locked[0])}{more} is read-only, and its files cannot be moved out of it. Nothing was put "
+                f"back. Make the run's folder writable (chmod -R u+w {_quoted(str(run.folder))}), and run "
+                f"`chartbook store gc --undo` again."
+            )
+        # And the folder each goes back into in the store, or the nearest one there is above it, where it is to be made
+        closed = set()
+        for _, target in to_move:
+            place = target.parent
+            while not os.path.isdir(_any_length(place)) and place != self.root and place.parent != place:
+                place = place.parent
+            if not os.access(_any_length(place), os.W_OK):
+                closed.add(place)
+        if closed:
+            closed = sorted(closed)
+            more = f" (and {len(closed) - 1} more)" if len(closed) > 1 else ""
+            raise TrashLockedError(
+                f"The gc run of {_trash_when(run.ran_at)} in the trash of the store at {self} is not put back: "
+                f"{self._shown(closed[0])}{more} in the store is read-only, and what the run holds cannot be moved back "
+                f"into it. Nothing was put back. Make it writable, and run `chartbook store gc --undo` again."
+            )
         if dry_run:
             return done
         self._forget()

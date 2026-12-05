@@ -38,7 +38,7 @@ NO_GLIMPSE_RECORDED = (
 
 #: The sections of a dataframe page, as the generator orders them.
 _DATAFRAME_PAGE = (
-    """# Dataframe: `{{pipeline_id}}:{{dataframe_id}}` - {{name}}\n\n"""
+    """# Dataframe: `{{pipeline_id}}:{{dataframe_id}}` - {{name | heading}}\n\n"""
     """{% include "freshness.md" %}\n\n"""
     """{{ write_up }}"""
     """\n\n
@@ -281,6 +281,57 @@ def _without_markup(value: object) -> str:
     from chartbook.identity import plain_line
 
     return " ".join("".join(_without_html(c) for c in plain_line(value)).split())
+
+
+def _heading_text(value: object) -> str:
+    """Text that ends a heading: Python-Markdown (MkDocs) takes a run of # at a heading's end for its closing marks, so they are escaped; CommonMark shows the escaped ones as written too."""
+    text = str(value)
+    stripped = text.rstrip("#")
+    if stripped == text:
+        return text
+    # A backslash just before them would escape the first escape: each is doubled
+    before = stripped.rstrip("\\")
+    return before + "\\\\" * (len(stripped) - len(before)) + "\\#" * (len(text) - len(stripped))
+
+
+def _readme_body(lines: list) -> str:
+    """A README without its title, which the page gives in its own heading: a first heading of the first level, and the blank lines after it.
+
+    A README that opens with anything else is kept whole.
+    """
+    rest = list(lines)
+    if rest:
+        rest[0] = rest[0].removeprefix("\ufeff")
+    whole = list(rest)
+    # Front matter, then blank lines and HTML comments (badges, a licence line) before the title, go with it
+    if rest and rest[0].strip() == "---":
+        closing = next((i for i, line in enumerate(rest[1:], 1) if line.strip() in ("---", "...")), None)
+        if closing is not None:
+            rest = rest[closing + 1:]
+            whole = list(rest)  # never shown, title or not
+    while rest:
+        if not rest[0].strip():
+            rest.pop(0)
+        elif rest[0].lstrip().startswith("<!--"):
+            end = next((i for i, line in enumerate(rest) if "-->" in line), None)
+            if end is None:
+                break
+            rest = rest[end + 1:]
+        else:
+            break
+    if rest and re.match(r"^ {0,3}#(?:[ \t]|$)", rest[0]):
+        rest = rest[1:]
+    elif rest and re.match(r"^ {0,3}<h1[\s>].*</h1>\s*$", rest[0], re.I):
+        rest = rest[1:]
+    elif len(rest) > 1 and rest[0].strip() and re.match(r"^ {0,3}=+[ \t]*$", rest[1]):
+        rest = rest[2:]
+    else:
+        while whole and not whole[0].strip():
+            whole.pop(0)
+        return "".join(whole)
+    while rest and not rest[0].strip():
+        rest.pop(0)
+    return "".join(rest)
 
 
 def _one_line(text: object, longest: int = 200) -> str:
@@ -904,7 +955,7 @@ class SphinxWriter:
             page = f"# `{pipeline_id}` {pipeline.get('name', '')} \n\n " + (
                 f'Pipeline GitHub Repo <a href="{repo_url}">{repo_url}.</a>\n\n\n'
                 + (f'Pipeline Web Page <a href="{site_url}">{site_url}.</a>\n\n\n' if site_url and not site_url.startswith("file:") else "")
-                + "".join(readme[2:])
+                + _readme_body(readme)
             )
             if dependencies:
                 page += "\n\n" + environment.get_template("pipeline_dependencies.md").render(dependencies=dependencies)
@@ -931,7 +982,7 @@ class SphinxWriter:
             dataframe_file_list=[self.dataframe_page_path(r) for r in self.records.values() if r["kind"] == "Dataframe"],
             model_file_list=[self.model_page_path(r) for r in self.records.values() if r["kind"] == "Model"],
             files_file_list=[self.files_page_path(r) for r in self.records.values() if r["kind"] == "File"],
-            readme_text="".join(readme[2:]),
+            readme_text=_readme_body(readme),
             pipeline_page_link="./index.md",
             dot_or_dotdot="cb",
             pipeline_id=pipeline_id,
@@ -2519,6 +2570,7 @@ def _sandboxed(paths: list, own: Optional[Path] = None) -> jinja2.Environment:
     environment.filters["yaml_escape"] = yaml_escape
     environment.filters["literal"] = _literal
     environment.filters["cell"] = _in_a_table_cell
+    environment.filters["heading"] = _heading_text
     return environment
 
 

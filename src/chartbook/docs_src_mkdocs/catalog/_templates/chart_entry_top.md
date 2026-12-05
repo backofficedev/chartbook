@@ -4,7 +4,7 @@ date: "{{chart_date | yaml_escape}}"
 {% endif %}{% if tags %}category: "{{tags | join(', ') | yaml_escape}}"
 {% endif %}---
 
-# Chart: {{name}}
+# Chart: {{name | heading}}
 {{description}}
 
 {% include "freshness.md" %}
