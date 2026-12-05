@@ -80,7 +80,7 @@ If a later step fails — a commit hook rejects the commit, or the repository na
 (chartbook-docs)=
 ## chartbook docs
 
-The documentation site, as a group of two commands: `chartbook docs build` renders it, and `chartbook docs open` opens it. Neither builds the project's data: {ref}`chartbook run <chartbook-run>` does that, and {ref}`chartbook run <chartbook-run>` runs the build script and then generates the site. `chartbook docs` on its own lists the two.
+The documentation site, as a group of two commands: `chartbook docs build` renders it, and `chartbook docs open` opens it. Neither builds the project's data: {ref}`chartbook run <chartbook-run>` does that, by running the build script, which may render the site as its last step. `chartbook docs` on its own lists the two.
 
 ### docs build
 
@@ -101,7 +101,7 @@ In a catalog's folder, `--all-versions` renders a site of its own for every snap
 ```text
 Warning: rates_study has built nothing it declares yet, so the site shows each as not built:
   - notebook: _output/01_example_notebook_interactive.ipynb
-`chartbook run` runs the build script. A script can render documentation as its final step.
+`chartbook run` runs its build script. `chartbook docs build` renders the site.
 With --strict, this is an error.
 ```
 
@@ -178,9 +178,9 @@ Open the rendered site, `OUTPUT_DIR/index.html` (default `./docs/index.html`), i
 chartbook trust [PATH] [--render] [--repository] [--list] [OPTIONS] [--forget]
 ```
 
-Say that a pipeline's folder is yours to build. Usually you need not: the first build of a folder asks you, at a terminal (below). A build of a folder you have not trusted, where no one is asked (a script, CI), runs as a build of files from a store does: `chartbook docs build` renders its site with no query run (the dataframe's glimpse says why) and no template or file from outside the folder, every template in Jinja's sandbox, with a warning that says how to trust it; `chartbook run` and `chartbook run` refuse to run its build script, which is code, naming the folder and this command. A project `chartbook init` made is trusted as it is made. One you cloned is trusted when you say so, here. `chartbook run --check` is not gated, and its last line says the level when it is not `run`.
+Say that a pipeline's folder is yours to build. Usually you need not: the first build of a folder asks you, at a terminal (below). A build of a folder you have not trusted, where no one is asked (a script, CI), runs as a build of files from a store does: `chartbook docs build` renders its site with no query run (the dataframe's glimpse says why) and no template or file from outside the folder, every template in Jinja's sandbox, with a warning that says how to trust it; `chartbook run` refuses to run its build script, which is code, naming the folder and this command. A project `chartbook init` made is trusted as it is made. One you cloned is trusted when you say so, here. `chartbook run --check` is not gated, and its last line says the level when it is not `run`.
 
-**Asked at a terminal.** The first `chartbook run`, `chartbook run` or `chartbook docs build` of a folder you have not trusted asks, when you are at a terminal:
+**Asked at a terminal.** The first `chartbook run` or `chartbook docs build` of a folder you have not trusted asks, when you are at a terminal. `chartbook run` asks:
 
 ```text
 ChartBook has not run the code in this folder before:
@@ -188,12 +188,25 @@ ChartBook has not run the code in this folder before:
 Its build command runs on this machine:
     doit
   y  it's mine: trust this folder and the folders inside it, and don't ask again
-  r  render its site only, without running its code
+  n  stop
+Trust this folder? [y/N]:
+```
+
+and `chartbook docs build`, which has a site to render either way:
+
+```text
+ChartBook has not rendered this folder before:
+  ~/GitRepositories/rates  (acme/rates, github.com/acme/rates)
+Rendering it as your own runs its manifest's SQL queries and reads the files it names, wherever they are.
+Trusting it also lets `chartbook run` run its build command, without asking:
+    doit
+  y  it's mine: trust this folder and the folders inside it, and don't ask again
+  r  render it without its queries and without files from outside it
   n  stop
 Trust this folder? [y/r/N]:
 ```
 
-`y` (or `yes`) records the folder at `run`, as `chartbook trust` there would, so the folders inside it too, and nothing asks again; since a later `chartbook run` then runs its build command without asking, `docs build`'s question shows that command as well. `r` renders the site and runs no build command: a folder not trusted at all renders as a build of files from a store is rendered (a `Warning:` line says so), and one trusted to render renders as it always does. It records nothing, and is offered by `chartbook run` and `docs build`, which have a site to render, not by `run`. Enter, `n`, end of input and Ctrl-C stop at once, and nothing is run; any other answer is asked again. A folder trusted to render only is asked about running. A catalog asks once, `[y/N]`, listing the catalog's own folder and each member folder this command needs and does not have (for `chartbook run`, a member trusted to render only too), each with its build command; `y` records them all. One command asks once. What the question shows of a folder (its path, ID, repository and build command) is shown plainly: blank lines and runs of space folded, a control or format character written as `<U+202E>`, at most ten lines. No one is asked when stdin or stderr is not a terminal, under `CI`, or in a build `chartbook run` or `chartbook run` is running (`CHARTBOOK_BATCH`, `CHARTBOOK_RUN_DIR`): there the build refuses and `docs build` renders without the folder's code, as described here, and `chartbook trust` is the way to say it beforehand. `chartbook trust` also does what a question cannot: a parent folder for everything inside it, a repository for every clone of it, a level of `render` only.
+`y` (or `yes`) records the folder at `run`, as `chartbook trust` there would, so the folders inside it too, and nothing asks again; since a later `chartbook run` then runs its build command without asking, `docs build`'s question shows that command as well. `r` renders the site and runs no build command: a folder not trusted at all renders as a build of files from a store is rendered (a `Warning:` line says so), and one trusted to render renders as it always does. It records nothing, and is offered by `docs build` alone, which has a site to render: `chartbook run` offers `y` and `n`. Enter, `n`, end of input and Ctrl-C stop at once, and nothing is run; any other answer is asked again. A folder trusted to render only is asked about running. A catalog asks once, `[y/N]`, listing the catalog's own folder and each member folder this command needs and does not have (for `chartbook run`, a member trusted to render only too), each with its build command; `y` records them all. One command asks once. What the question shows of a folder (its path, ID, repository and build command) is shown plainly: blank lines and runs of space folded, a control or format character written as `<U+202E>`, at most ten lines. No one is asked when stdin or stderr is not a terminal, under `CI`, or in a build `chartbook run` is running (`CHARTBOOK_BATCH`, `CHARTBOOK_RUN_DIR`): there the build refuses and `docs build` renders without the folder's code, as described here, and `chartbook trust` is the way to say it beforehand. `chartbook trust` also does what a question cannot: a parent folder for everything inside it, a repository for every clone of it, a level of `render` only.
 
 | Option | Effect |
 |---|---|
@@ -448,12 +461,12 @@ chartbook ls [--catalog PATH] charts [--json]
 $ chartbook ls
 Catalog: /data/my-catalog/catalog.toml
 
-[pipeline] acme/yield_curve: Yield Curve Analysis
+[pipeline] acme/yield_curve: (stored snapshots)
   [dataframe] acme/yield_curve:repo_public: Repo Public Data
   [chart] acme/yield_curve:chart/yield_spread: Yield Spread Chart
 ```
 
-Each asset is written as its reference, `pipeline:name`. A pipeline the catalog shows from the store alone is listed as store only, with the dataframes and charts its newest snapshot lists. Where that snapshot has no index (`chartbook snapshot` said `index not recorded`, or a synced folder has not delivered it), its assets are listed all the same, by ID and with no names, from the snapshot's own record, and a note on stderr says so.
+Each asset is written as its reference, `pipeline:name`. A catalog shows pipelines from its stores, so each is listed as `(stored snapshots)`, with the dataframes and charts its newest snapshot lists; `--json` gives each pipeline's name. Where that snapshot has no index (`chartbook snapshot` said `index not recorded`, or a synced folder has not delivered it), its assets are listed all the same, by ID and with no names, from the snapshot's own record, and a note on stderr says so.
 
 `--json` prints the listing as JSON, for a script or an agent: a list with one record per pipeline and per asset, of every kind (models, files assets, notes and notebooks too, which the tree leaves out), none cut off. Each record has `kind` (`pipeline`, `dataframe`, `chart`, `model`, `file`, `note`, `notebook`), `id`, `name` and `description`, and an asset's has its `pipeline`. The `id` is what {ref}`chartbook get-docs <chartbook-get-docs>` and `data.load` take. Each listing takes `--json` as well, and `chartbook ls --json charts` is `chartbook ls charts --json`.
 
@@ -737,9 +750,9 @@ Things to know:
 - **It costs disk where the disk has no copy-on-write clones.** A snapshot is its own copy of the files (a Mac, and Linux with btrfs or XFS, clone them for free). {ref}`chartbook store gc <chartbook-store-gc>` clears old ones: those nothing pins, that are not the newest of their pipeline, that no label points into, that hold no version of an asset marked `keep = true`, and that are over 7 days old.
 - **It is found by commit, or by the pipeline's ID.** A pipeline that depends on this folder, or on the same repository by URL, finds it by the commit; one that names this pipeline by its ID (`"ftsfr/fed_yield_curve" = {}`) finds it by the ID. It is in the store, so another machine that shares the store ({ref}`a store a team shares <chartbook-store>`) finds it the same ways once the store has synced, and by the ID with no folder of this pipeline there at all.
 
-(chartbook-restore)=
 `--store NAME` writes this snapshot to that catalog store; repeat it to write to several. Without it, catalog routing applies, then the first store. A read-only or unreachable destination is refused before any write. With several stores, the command says which it wrote to (`Stores: personal`).
 
+(chartbook-restore)=
 ## chartbook restore
 
 ```console
@@ -1298,7 +1311,7 @@ The CI gate: {ref}`chartbook run <chartbook-run>` told to run nothing. It checks
 - **a dependency that cannot be found** — an entry of {ref}`[dependencies] <dependencies>` whose `path` is not a directory with a pipeline's `chartbook.toml` in it, or a model's `trained_on` naming a dataframe that the other pipeline does not declare. A `path` whose folder is not on this machine, and that `chartbook.lock` pins with every pin in the store, is a warning instead (another machine's folder: the pipeline builds here with `run --frozen`), and either way the message gives the entry that names it by its ID;
 - **an expiring license** — a dataframe whose `license_expiration` has passed, or falls within `--within` days;
 - **a name the site does not take** — a `[project]` `name`, `maintainer` or `copyright` that `chartbook docs build` would stop on, since each is written into the site's configuration ({doc}`configuration`), with the build's own hint;
-- **a build tool's task that says `chartbook run`** — in the pipeline's `dodo.py`, `Makefile` or `justfile` (the file of the tool its build command runs), as a pipeline written for 0.1.1 has to render its site; reported on the `build` field, since `chartbook run` would run the build command, which runs that task again (see {ref}`chartbook run <chartbook-run>`).
+- **a build tool's task that says `chartbook build`, which is gone** — in the pipeline's `dodo.py`, `Makefile` or `justfile` (the file of the tool its build command runs), as a pipeline written before 0.4.0 has to render its site; reported on the `build` field, since that task now fails (the command was removed in 0.4.0): the command that renders the site is `chartbook docs build -f`.
 
 A project whose `[project] requires_chartbook` this ChartBook does not meet is not checked: the command stops first, as every command that acts on the manifest does, and says how to install one that meets it.
 
@@ -1383,7 +1396,7 @@ The check reads metadata and looks at whether files exist. Of a data file it ope
 
 **A lockfile the manifest does not ask enough for** is a problem. `chartbook.lock` in the version this ChartBook writes cannot be read by one from before 0.6.0, which says only which version it reads; given a `requires_chartbook` it does not meet, it says what to install. `chartbook pin` raises that line when it writes such a lockfile. A manifest that was put back, or merged from a branch that had not moved, or left by a `chartbook run` (which writes no manifest), is caught here: `[project] requires_chartbook: ">=0.5.0" admits a ChartBook that cannot read chartbook.lock …. Write ">=0.6.0" (\`chartbook pin\` does)`, where the command is named only if it can rewrite the line. A manifest without the key is not held to any version, nor is one whose lockfile git ignores and whose manifest it does not.
 
-**Warnings, not problems.** Nothing said with `warning:` fails the command. Besides those about IDs that changed (above), these are: a recommended field that is missing when no policy is given, a task that says `chartbook run` in a pipeline with no build command (where `chartbook run` only renders the site, as it did), a `git` dependency that has not been fetched here, a `path` dependency whose folder is not on this machine and whose pins are all in the store, a `path` dependency in another git repository than the pipeline's own, or in none (it works on this machine only, and the message gives the entry that names it by its ID), a dependency that has no pin yet, a `chartbook.lock` this version cannot read (no dependency is then said to be unpinned on its account), a model label whose version is not on this machine (it may be in the store of the machine that made it), a model that is out of date, trained on inputs that have since moved (`chartbook run` retrains it), a dataframe's path that names one file of a set (above), and a dataframe whose file has the column pandas makes of an index with no name, `__index_level_0__`: where it holds row positions, they shift when a pull has more rows, and no rebuild then has the rows a pin of it names (`to_parquet(index=False)` drops it; `reset_index()` keeps it as a column with a name).
+**Warnings, not problems.** Nothing said with `warning:` fails the command. Besides those about IDs that changed (above), these are: a recommended field that is missing when no policy is given, a task that says `chartbook build`, which is gone, in a pipeline with no build command (the warning gives `chartbook docs build -f` in its place), a `git` dependency that has not been fetched here, a `path` dependency whose folder is not on this machine and whose pins are all in the store, a `path` dependency in another git repository than the pipeline's own, or in none (it works on this machine only, and the message gives the entry that names it by its ID), a dependency that has no pin yet, a `chartbook.lock` this version cannot read (no dependency is then said to be unpinned on its account), a model label whose version is not on this machine (it may be in the store of the machine that made it), a model that is out of date, trained on inputs that have since moved (`chartbook run` retrains it), a dataframe's path that names one file of a set (above), and a dataframe whose file has the column pandas makes of an index with no name, `__index_level_0__`: where it holds row positions, they shift when a pull has more rows, and no rebuild then has the rows a pin of it names (`to_parquet(index=False)` drops it; `reset_index()` keeps it as a column with a name).
 
 **Trust.** The check reads and runs nothing, so it works in any folder, trusted or not. When the folder is not trusted to run ({ref}`chartbook trust <chartbook-trust>`), its last line says so, and what `run` and `docs` would do there, and names the command.
 
@@ -1426,6 +1439,8 @@ It is at `~/.chartbook/store/`. To put it somewhere else, set `CHARTBOOK_STORE`,
 url = "/a/bigger/disk/chartbook-store"
 ```
 
+That setting is read where the catalog names no stores. The catalog that the first command needing one makes ({ref}`chartbook catalog <chartbook-catalog>`) names the store in use then, under `[stores.default]` in `~/.chartbook/catalog.toml`, and from then on the catalog's `[stores]` say where snapshots go and are read from: a `[store] url` in a settings file is ignored, with a warning that says so. To move the store after that, change that `url` in `catalog.toml` (or add a store with `chartbook store add`). `CHARTBOOK_STORE` is used over the catalog's stores, as the one store of that command.
+
 `chartbook store info` says which one this machine uses, and what set it.
 
 **What is in the folder.** `snapshots/` holds one folder for each pipeline, and in it one folder for each complete snapshot: every file of that version, in its own place. `increments/` holds, pipeline by pipeline, the snapshots that are kept as increments: each folder there holds the files that one complete snapshot of its pipeline does not have, and its `_chartbook/INCREMENT.txt` names that one. `_chartbook/` holds ChartBook's own notes (of the lockfiles that pin what is here, of the folders snapshots were made from, and what is being written). `store.json` says which layout this is, and `README.txt` says all of this to whoever opens the folder.
@@ -1448,7 +1463,7 @@ The store at /shared/store has no store.json, and holds a roots/ folder with not
 
 A folder with both layouts in it is neither read nor written: a `store.json` that says this version's layout over a `pipelines/` folder with snapshots in it, or one that says the layout of 0.5 over a `snapshots/` folder with snapshots in it, most likely a store of 0.5 that this version wrote into before its `store.json` had arrived; or no `store.json` at all, and snapshots under both `pipelines/` and `snapshots/`, which read as either would pass the other's over. Every command that reads the store says so, and how to part the two, the store of 0.5 staying where every machine expects it: move `snapshots/` and `_chartbook/` out into a folder of their own, beside a `store.json` that holds `{"schema": "chartbook/store/v3"}`, and see that the `store.json` left behind holds `{"schema": "chartbook/store/v2"}`.
 
-**A store a team shares.** Point every machine's `[store] url` (or `CHARTBOOK_STORE`) at one folder on a shared disk or in a synced folder ({doc}`configuration` says what to know about a sync service), and a snapshot made on one machine is there for all of them: a colleague, or CI, runs `chartbook pin` and gets the bytes the lockfile names, with no build of their own. A dependency named by its ID (`"acme/rates" = {}`) is pinned and updated from the store alone, with no folder of it on that machine. A snapshot is always the store's own bytes (a copy-on-write clone or a copy, never a link to a file on someone's machine), so this works across machines. The folder may be read-only for everyone but its owner: pinning a `path` dependency from a snapshot writes nothing in the store but the note for `store gc`, and `pin` says when it could not leave it. Make `_chartbook/roots/` writable for everyone (`roots/` in a store that ChartBook 0.5 laid out; for a bucket, `s3:PutObject` on `<prefix>/roots/*`) and the notes get through. What does have to write the store says so and stops: a `git` dependency's first pin and `chartbook snapshot` both put files in. `chartbook run --frozen` writes nothing but, where it can, this machine's note for `store gc`, and is what CI should run to build; `chartbook pin --check` checks, and writes nothing to the project or the store. Under CI with no `CHARTBOOK_MACHINE_ID`, every note names the lockfile's path alone, so each run at the same checkout path replaces the last one's. Each machine's notes are its own (they name the machine, from `~/.chartbook/machine-id`, as well as the lockfile's path, since two machines can have a project at the same path), and `store gc` keeps what another machine's lockfiles recorded at their last pin. It is best run by the store's owner, from the machine the snapshots were made on: a label another machine gave is known here only through the snapshots that recorded it.
+**A store a team shares.** Point every machine's store at one folder (a store of its catalog, with `chartbook store add`; or `[store] url` or `CHARTBOOK_STORE`, as above) on a shared disk or in a synced folder ({doc}`configuration` says what to know about a sync service), and a snapshot made on one machine is there for all of them: a colleague, or CI, runs `chartbook pin` and gets the bytes the lockfile names, with no build of their own. A dependency named by its ID (`"acme/rates" = {}`) is pinned and updated from the store alone, with no folder of it on that machine. A snapshot is always the store's own bytes (a copy-on-write clone or a copy, never a link to a file on someone's machine), so this works across machines. The folder may be read-only for everyone but its owner: pinning a `path` dependency from a snapshot writes nothing in the store but the note for `store gc`, and `pin` says when it could not leave it. Make `_chartbook/roots/` writable for everyone (`roots/` in a store that ChartBook 0.5 laid out; for a bucket, `s3:PutObject` on `<prefix>/roots/*`) and the notes get through. What does have to write the store says so and stops: a `git` dependency's first pin and `chartbook snapshot` both put files in. `chartbook run --frozen` writes nothing but, where it can, this machine's note for `store gc`, and is what CI should run to build; `chartbook pin --check` checks, and writes nothing to the project or the store. Under CI with no `CHARTBOOK_MACHINE_ID`, every note names the lockfile's path alone, so each run at the same checkout path replaces the last one's. Each machine's notes are its own (they name the machine, from `~/.chartbook/machine-id`, as well as the lockfile's path, since two machines can have a project at the same path), and `store gc` keeps what another machine's lockfiles recorded at their last pin. It is best run by the store's owner, from the machine the snapshots were made on: a label another machine gave is known here only through the snapshots that recorded it.
 
 ### store info
 
@@ -1466,7 +1481,16 @@ Cache: /Users/x/.chartbook/cache
   where what is read from a remote store is kept on this machine
 ```
 
-What set it is one of: `CHARTBOOK_STORE`; `[store] url` in your settings file; `[store] url` in the organization's settings file; or the default, `~/.chartbook/store`. A folder that does not exist yet is said (`nothing is there yet`): the first snapshot or pin makes it. The kind is a folder, or a `scheme://` store a plugin provides, and the command makes sure this machine can use one of that kind: a scheme nothing installed provides is an error here, and exits `1`, rather than at the first pin or read. So is a store in an S3 bucket, which is not available in ChartBook 0.6.0: the command names the store and says the one line every command says of it.
+Where the catalog names stores, as the one made for you does, and `CHARTBOOK_STORE` is not set, it lists the catalog's stores instead, each with whether it can be written, its snapshots by pipeline, the newest, and what `store gc` would clear or the trash holds:
+
+```console
+$ chartbook store info
+Store default: /Users/x/.chartbook/store (writable)
+  acme/rates: 3 snapshot(s)
+  Newest: 2026-11-20T14:02:11.482910Z
+```
+
+What set the one store is one of: `CHARTBOOK_STORE`; `[store] url` in your settings file; `[store] url` in the organization's settings file; or the default, `~/.chartbook/store`. A folder that does not exist yet is said (`nothing is there yet`): the first snapshot or pin makes it. The kind is a folder, or a `scheme://` store a plugin provides, and the command makes sure this machine can use one of that kind: a scheme nothing installed provides is an error here, and exits `1`, rather than at the first pin or read. So is a store in an S3 bucket, which is not available in ChartBook 0.6.0: the command names the store and says the one line every command says of it.
 
 `--store NAME` shows just that catalog store. Without it, every store is shown, including read-only and unreachable stores.
 
@@ -1569,9 +1593,9 @@ Nothing puts a file back into a snapshot: its folder is not changed once its rec
 
 `chartbook pin` asks for the first or the last of these only, so a pin is always frozen. The two in the middle are there for what is cheap to make again, a build cache, which is not built yet. `verify` is how you find out that an object has changed. It reads every byte, so on a large store it takes a while.
 
-(chartbook-store-gc)=
 `--store NAME` selects one catalog store. Verification and garbage collection visit every store by default, each using its own retention notes.
 
+(chartbook-store-gc)=
 ### store gc
 
 ```console
@@ -1672,7 +1696,7 @@ Put back the gc run of 2026-11-29 10:15 UTC on laptop (chartbook store gc --yes)
 ### store export
 
 ```console
-chartbook store export PIPELINE --to FOLDER [--latest | --snapshot COMMIT[OPTIONS] [@MADE_AT] ...]
+chartbook store export PIPELINE --to FOLDER [--latest | --snapshot COMMIT[@MADE_AT] ...] [--store NAME]
 ```
 
 Write one pipeline's snapshots into a folder, to send to a collaborator. The folder is laid out as
