@@ -4790,8 +4790,10 @@ def materialize(taken: Snapshot, into: Union[str, Path], store: Optional[Store] 
     except ValueError as error:  # a hash that is not one: a record written to mislead
         raise SnapshotError(f"The snapshot of {taken.pipeline} names an object that is not a hash: {error}") from None
     if missing:
+        several = len(getattr(store, "entries", ())) > 1
         raise (StoreNotReadyError if all(isinstance(h, str) for h in missing) else SnapshotError)(
-            f"The store {store} does not have {len(missing)} object(s) the snapshot of {taken.pipeline} at "
+            f"{'The stores' if several else 'The store'} {store} {'do' if several else 'does'} not have "
+            f"{len(missing)} object(s) the snapshot of {taken.pipeline} at "
             f"{taken.commit[:7]} names, {missing[0]} first; in a store a sync service keeps, the sync may "
             f"not have finished. `chartbook store verify` says more."
         )

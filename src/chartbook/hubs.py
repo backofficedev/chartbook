@@ -81,10 +81,11 @@ def _facts(record: dict) -> dict:
 
 
 def enrich(records, stores, notes=None):
-    found, _ = snapshot.readable_snapshots(stores)
+    found, unreadable = snapshot.readable_snapshots(stores)
+    whole = read_whole(stores, unreadable)
     pipelines = [r for r in records if r.get("kind") == "Pipeline"]
     for pipeline in pipelines:
-        versions = sorted(selected_snapshots(found, pipeline["id"], **said_which((notes or {}).get(pipeline["id"]))), key=lambda t: t.made_at, reverse=True)
+        versions = sorted(selected_snapshots(found, pipeline["id"], **said_which((notes or {}).get(pipeline["id"])), complete=whole), key=lambda t: t.made_at, reverse=True)
         if not versions:
             continue
         indexes = [(taken, snapshot._stored_records(taken, stores)) for taken in versions]
@@ -262,13 +263,21 @@ def _records_of(listed) -> list:
     return [r for r in listed if isinstance(r, dict) and isinstance(r.get("kind"), str) and isinstance(r.get("id"), str)]
 
 
+def read_whole(stores, unreadable=()) -> bool:
+    """Whether the snapshots read from *stores* are all there are: no store away, and no record that could not be read."""
+    if unreadable:
+        return False
+    away = getattr(stores, "not_reached", None)
+    return not (away() if callable(away) else [])
+
+
 def said_which(note) -> dict:
     """What a catalog's ``[pipelines."<id>"]`` table says of which repository an ID means, as :func:`selected_snapshots` takes it."""
     note = note if isinstance(note, dict) else {}
     return {"repository": note.get("repository"), "first_commit": note.get("first_commit")}
 
 
-def selected_snapshots(found, pipeline, repository=None, first_commit=None):
+def selected_snapshots(found, pipeline, repository=None, first_commit=None, complete=True):
     """Keep a catalog's versions within its selected repository identity.
 
     One ID is one pipeline, so where snapshots from several repositories
@@ -278,16 +287,37 @@ def selected_snapshots(found, pipeline, repository=None, first_commit=None):
     commit (*first_commit*), which is all that tells such a repository
     from another. The error prints the line to write for each of them.
 
-    :raises ValueError: If several repositories claim the ID and neither says which.
+    :param complete: Whether every store was read, and every record in
+        them: where one is away (a drive not mounted), a note naming none
+        of the repositories found may name one whose snapshots are there,
+        and is not said to be wrong (:func:`read_whole`).
+    :raises ValueError: If several repositories claim the ID and neither
+        says which, or, of what was read whole, the note names none of them.
     """
     from chartbook.identity import repository_key
     chosen = [taken for taken in found if taken.pipeline == pipeline]
     groups = snapshot.by_repository(chosen)
-    if repository:
-        key = repository_key(repository)
-        return [taken for group in groups if any(repository_key(t.repository) == key for t in group if t.repository) for taken in group]
-    if first_commit:
-        return [taken for group in groups if any(t.first_commit == first_commit for t in group) for taken in group]
+    if repository or first_commit:
+        if repository:
+            key = repository_key(repository)
+            kept = [taken for group in groups if any(repository_key(t.repository) == key for t in group if t.repository) for taken in group]
+            line = f"repository = {repository!r}"
+        else:
+            kept = [taken for group in groups if any(t.first_commit == first_commit for t in group) for taken in group]
+            line = f"first_commit = {first_commit!r}"
+        if chosen and not kept and complete:
+            # A note naming none of the repositories whose snapshots claim the ID (one renamed or moved, a hash
+            # from another) would show the pipeline with no snapshot, and say nothing
+            lines = [
+                f"catalog.toml's [pipelines.\"{pipeline}\"] says {line}, and no snapshot of {pipeline!r} in the "
+                f"stores is of that repository.",
+                "The repositories whose snapshots claim it:",
+                "",
+            ]
+            lines += [f"    {one['line']}    # {snapshot.said_of_claiming(one)}" for one in snapshot.claiming(chosen)]
+            lines += ["", "Write one of these lines in its place, or take the note out if one repository claims it."]
+            raise ValueError("\n".join(lines))
+        return kept
     if len(groups) > 1:
         lines = [
             f"Several repositories claim {pipeline!r}; say which one the catalog shows, in catalog.toml.",
