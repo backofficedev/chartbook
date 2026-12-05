@@ -118,7 +118,7 @@ pip install chartbook
 
 <p class="cb-section-lead">Coding agents make analysis cheap to produce and hard to trust. A chart appears, but which data made it, which version of that data, and could anyone make it again? Across dozens of projects those questions pile up, and every agent session starts without knowing what the last one built.</p>
 
-ChartBook treats each project like a package. A project declares what it makes (datasets, charts, models) and what it depends on. `chartbook snapshot` freezes a committed build, and `chartbook.lock` pins every input to an exact snapshot. Your code and your build tool stay as they are. From that you can:
+ChartBook treats each project like a package. A project declares what it makes (datasets, charts, models) and what it depends on. `chartbook snapshot` freezes a committed build, and `chartbook.lock` pins each dataset it reads from another project to an exact snapshot. Your code and your build tool stay as they are. From that you can:
 
 ::::{grid} 1 2 2 2
 :gutter: 3
@@ -130,33 +130,33 @@ Read another project's dataset by name with `data.load("yield_curve:repo_public"
 :::
 
 :::{grid-item-card} {octicon}`history;1.5em` Reproduce
-:link: guide/how-the-build-works
+:link: guide/depending-on-pipelines
 :link-type: doc
-Every result names its commit and the exact inputs it was built from, so a rebuild starts from the same code and the same data.
+Every snapshot records its commit and the exact upstream versions it was pinned to, so a rebuild starts from the same code and the same upstream data.
 :::
 
 :::{grid-item-card} {octicon}`git-branch;1.5em` Trace
 :link: tutorials/explore-a-catalog
 :link-type: doc
-`chartbook lineage` walks any chart or model back through each dataset, commit and hash. Your projects become one knowledge graph of what was made from what.
+`chartbook lineage` follows a pipeline's pins back through every upstream snapshot, commit and hash, and the catalog shows which dataset each chart and model came from. Your projects become one knowledge graph of what was made from what.
 :::
 
 :::{grid-item-card} {octicon}`search;1.5em` Find
 :link: guide/catalogs-and-data
 :link-type: doc
-One catalog covers every project, asset and version, with schemas and docs. Keep the store on Google Drive, Dropbox or a shared drive and your team sees the same catalog, with no server.
+One catalog covers every project, asset and version in your stores, with schemas and docs. Keep a store on Google Drive, Dropbox or a shared drive and your team reads the same snapshots, with no server.
 :::
 
 :::{grid-item-card} {octicon}`hubot;1.5em` Expose
 :link: guide/agents
 :link-type: doc
-`chartbook install agents` gives Claude Code, Cursor and other coding agents the catalog as a skill. They search it, read the docs and load data by name instead of guessing paths.
+`chartbook install agents` teaches your coding agents to use the catalog: a skill for Claude Code, and an `AGENTS.md` section for Cursor and others. They search it, read the docs and load data by name instead of guessing paths.
 :::
 
 :::{grid-item-card} {octicon}`book;1.5em` Unify
 :link: guide/documenting-a-pipeline
 :link-type: doc
-Every project uses the same small manifest and looks the same in the catalog. There is nothing to design per project.
+Every project uses the same small manifest and looks the same in the catalog. There is nothing you have to design per project.
 :::
 
 ::::

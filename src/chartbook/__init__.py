@@ -1,5 +1,5 @@
 """
-chartbook - Data catalog and documentation generator.
+chartbook - Package management for data science projects.
 
 For data loading:
     from chartbook import data

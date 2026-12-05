@@ -7,13 +7,13 @@ metadata:
 
 # ChartBook Assistant
 
-Use this skill when helping users with ChartBook projects for data science documentation and analytics pipeline management.
+Use this skill when helping users with ChartBook projects: pipelines and their manifests, snapshots, pins, lineage and catalogs.
 
 ## What is ChartBook?
 
 ChartBook is package management for data science projects. A pipeline declares what it makes (dataframes, charts, models) and what it depends on. It provides:
 - Snapshots and a lockfile (`chartbook.lock`), so one pipeline reads another's data pinned to an exact version
-- Lineage: every dataframe, chart and model records its commit, its inputs and their hashes
+- Lineage: every snapshot records its commit and the pins it was built with, and `chartbook lineage` follows them upstream
 - One catalog of every pipeline, asset and version, for people (a website) and for agents (`chartbook ls --json`, `llms.txt`)
 - Data governance and licensing tracking
 - Programmatic data loading via Python API

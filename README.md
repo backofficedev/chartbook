@@ -9,7 +9,7 @@
 
 Coding agents make analysis cheap to produce and hard to trust. A chart appears, but which data made it, which version of that data, and could anyone make it again? Across dozens of projects those questions pile up, and every agent session starts without knowing what the last one built.
 
-ChartBook treats each project like a package. A project declares what it makes (datasets, charts, models) and what it depends on. `chartbook snapshot` freezes a committed build, and `chartbook.lock` pins every input to an exact snapshot. Your code and your build tool stay as they are: Python, R, Stata, SQL, a Makefile.
+ChartBook treats each project like a package. A project declares what it makes (datasets, charts, models) and what it depends on. `chartbook snapshot` freezes a committed build, and `chartbook.lock` pins each dataset it reads from another project to an exact snapshot. Your code and your build tool stay as they are: Python, R, Stata, SQL, a Makefile.
 
 ```bash
 pip install chartbook
@@ -20,11 +20,11 @@ One install includes everything: the CLI, data loading, plotting, and the catalo
 ## What it lets you do
 
 - **Depend:** read another project's dataset by name with `data.load("yield_curve:repo_public")`, pinned by content hash. Nothing moves until you run `chartbook pin --update`.
-- **Reproduce:** every result names its commit and the exact inputs it was built from, so a rebuild starts from the same code and the same data.
-- **Trace:** `chartbook lineage` walks any chart or model back through each dataset, commit and hash. Your projects become one knowledge graph of what was made from what.
-- **Find:** one catalog covers every project, asset and version, with schemas and docs.
-- **Expose:** `chartbook install agents` gives your coding agents (Claude Code, Cursor, Codex) the catalog as a skill. They search it, read the docs and load data by name instead of guessing paths.
-- **Unify:** every project uses the same small manifest and looks the same in the catalog. There is nothing to design per project.
+- **Reproduce:** every snapshot records its commit and the exact upstream versions it was pinned to, so a rebuild starts from the same code and the same upstream data.
+- **Trace:** `chartbook lineage` follows a pipeline's pins back through every upstream snapshot, commit and hash, and the catalog shows which dataset each chart and model came from. Your projects become one knowledge graph of what was made from what.
+- **Find:** one catalog covers every project, asset and version in your stores, with schemas and docs.
+- **Expose:** `chartbook install agents` teaches your coding agents to use the catalog: a skill for Claude Code, and an `AGENTS.md` section for Cursor, Codex and others. They search it, read the docs and load data by name instead of guessing paths.
+- **Unify:** every project uses the same small manifest and looks the same in the catalog. There is nothing you have to design per project.
 
 ## Four commands cover 95% of your day
 
