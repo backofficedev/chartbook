@@ -18,6 +18,8 @@ def migrate(path=None):
     target = source.with_name("catalog.toml")
     if target.exists():
         raise ValueError(f"{target} already exists; migration did not change it")
+    if not source.is_file():
+        raise ValueError(f"There is no old catalog to migrate at {source}: `--catalog` names one (its chartbook.toml or its folder).")
     raw = tomlfile.read(source)
     project = raw.get("project")
     if project is not None and not isinstance(project, dict):
@@ -97,6 +99,18 @@ def migrate(path=None):
     return target, missing
 
 
+def _same_store(one: str, other: str, catalog: Path) -> bool:
+    """Whether two store URLs, as a catalog at *catalog* reads them, are one store."""
+    from chartbook.config import _absolute_if_folder, store_kind
+
+    def plain(url):
+        if store_kind(url) == "folder":
+            return str(Path(_absolute_if_folder(url, catalog)).resolve())
+        return url.rstrip("/")
+
+    return plain(one) == plain(other)
+
+
 def edit_store(name, spec=None, catalog=None):
     """Edit one store table, preserving all other TOML and comments."""
     import tomlkit
@@ -105,14 +119,30 @@ def edit_store(name, spec=None, catalog=None):
     path = Path(catalog) if catalog else (get_default_catalog_path() or get_global_catalog_path())
     if path.is_dir():
         path /= "catalog.toml"
+    if not path.is_file():
+        # Never a bare catalog made in a pipeline's folder or wherever --catalog pointed: the machine's own is
+        # made by `chartbook catalog init` (or the first command that needs it), another by hand
+        raise ValueError(
+            f"There is no catalog at {path}. `chartbook catalog init` makes this machine's own; "
+            f"`--catalog` names another catalog.toml (or its folder)."
+        )
     if path.name != "catalog.toml":
         raise ValueError(f"{path} is not catalog.toml; run `chartbook catalog migrate` for an old catalog")
-    path.parent.mkdir(parents=True, exist_ok=True)
-    doc = tomlkit.parse(tomlfile.read_text(path)) if path.exists() else tomlkit.document()
-    tables = doc.setdefault("stores", tomlkit.table())
+    doc = tomlfile.parse_for_edit(path)
     from collections.abc import MutableMapping
+    listed = doc.get("stores")
+    if spec is not None and (listed is None or (isinstance(listed, MutableMapping) and not listed)):
+        # A catalog that lists no store reads the one the settings name; the first store added would end
+        # that, hiding every snapshot there, so that store is written in first, as `default`
+        from chartbook.config import get_store_setting, store_kind
+
+        fallback, _ = get_store_setting(ignore_env=True)
+        if name != "default" and not _same_store(fallback, spec["url"], path):
+            doc["stores"] = tomlkit.table()
+            doc["stores"]["default"] = {"url": fallback}
+    tables = doc.setdefault("stores", tomlkit.table())
     if not isinstance(tables, MutableMapping):
-        raise ValueError("[stores] must be a table")
+        raise ValueError(f"{path}: [stores] must be a table")
     if spec is None:
         if name not in tables:
             raise ValueError(f"Unknown store {name!r}")

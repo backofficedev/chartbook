@@ -265,14 +265,22 @@ class Stores:
         if path and path.name == "chartbook.toml" and (raw.get("project", {}).get("type") == "catalog" or "pipelines" in raw):
             raise ValueError(f"{path} is an old catalog. Run `chartbook catalog migrate`.")
         definitions = raw.get("stores", {})
+        where = named or path
         if not isinstance(definitions, dict):
-            raise ValueError("[stores] must be a table")
-        entries, seen = [], set()
+            raise ValueError(f"{where}: [stores] must be a table")
+        entries, seen = [], {}
         for name, spec in definitions.items():
             if not re.fullmatch(r"[A-Za-z0-9_.-]+", name) or name in (".", ".."):
                 raise ValueError(f"Invalid store name {name!r}")
-            if not isinstance(spec, dict) or set(spec) - {"url", "read_only", "pipelines"}:
-                raise ValueError(f"[stores.{name}] accepts url, read_only and pipelines")
+            if not isinstance(spec, dict):
+                raise ValueError(
+                    f"{where}: [stores.{name}] must be a table, e.g. [stores.{name}] on a line of its own, then url = \"…\""
+                )
+            unknown = sorted(set(spec) - {"url", "read_only", "pipelines"})
+            if unknown:
+                raise ValueError(
+                    f"{where}: [stores.{name}] has {', '.join(map(repr, unknown))}; a store accepts url, read_only and pipelines"
+                )
             url = spec.get("url")
             if isinstance(url, dict):
                 if set(url) - {"unix", "windows"} or not all(isinstance(v, str) and v.strip() for v in url.values()):
@@ -282,14 +290,17 @@ class Stores:
                     raise ValueError(f"[stores.{name}] has no URL for this platform ({platform_key})")
                 url = url[platform_key]
             if not isinstance(url, str) or not url.strip():
-                raise ValueError(f"[stores.{name}] needs a nonempty url")
+                raise ValueError(
+                    f"{where}: [stores.{name}] needs a url, the store's folder or URL"
+                    + (f"; it is {url!r}, not a string" if url is not None and not isinstance(url, str) else "")
+                )
             if store_kind(url) == "folder":
                 from chartbook.config import _absolute_if_folder
                 url = str(Path(_absolute_if_folder(url, path)).resolve())
             identity = url.rstrip("/")
             if identity in seen:
-                raise ValueError(f"Store {name!r} names a store already listed")
-            seen.add(identity)
+                raise ValueError(f"{where}: store {name!r} names a store already listed, as {seen[identity]!r}; list a store once")
+            seen[identity] = name
             read_only = spec.get("read_only", False)
             pipelines = spec.get("pipelines", [])
             if not isinstance(read_only, bool):
