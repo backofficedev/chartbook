@@ -154,18 +154,35 @@ for (const r of records) {
     usedBy.get(i)!.push(r);
   }
 }
-export const assetsOf = (p: Rec) => records.filter((r) => r.pipeline === p.id);
+// each pipeline's assets, grouped once: the records do not change while the page is open
+const assetsByPipeline = new Map<string, Rec[]>();
+for (const r of records) {
+  if (typeof r.pipeline !== "string") continue;
+  const list = assetsByPipeline.get(r.pipeline);
+  if (list) list.push(r);
+  else assetsByPipeline.set(r.pipeline, [r]);
+}
+export const assetsOf = (p: Rec): Rec[] => assetsByPipeline.get(p.id) ?? [];
 
-/** Every snapshot of every pipeline, newest first: the catalog's activity. */
+let feed: { pipeline: Rec; snap: Snapshot; changed: Rec[] }[] | undefined;
+
+/** Every snapshot of every pipeline, newest first: the catalog's activity. Made once, by one pass over each pipeline's assets. */
 export function activity() {
+  if (feed) return feed;
   const out: { pipeline: Rec; snap: Snapshot; changed: Rec[] }[] = [];
   for (const p of pipelines) {
-    for (const s of p.snapshots ?? []) {
-      const changed = assetsOf(p).filter((a) => a.snapshots?.some((x) => x.name === s.name && x.changed));
-      out.push({ pipeline: p, snap: s, changed });
-    }
+    const changedIn = new Map<string, Rec[]>();
+    for (const a of assetsOf(p))
+      for (const x of a.snapshots ?? [])
+        if (x.changed) {
+          const list = changedIn.get(x.name) ?? [];
+          if (list[list.length - 1] !== a) list.push(a); // an asset once per snapshot, however often it is listed
+          changedIn.set(x.name, list);
+        }
+    for (const s of p.snapshots ?? []) out.push({ pipeline: p, snap: s, changed: changedIn.get(s.name) ?? [] });
   }
-  return out.sort((a, b) => b.snap.made_at.localeCompare(a.snap.made_at));
+  feed = out.sort((a, b) => b.snap.made_at.localeCompare(a.snap.made_at));
+  return feed;
 }
 
 export const allSnapshots = pipelines.flatMap((p) => p.snapshots ?? []);
