@@ -997,7 +997,7 @@ Dependencies between pipelines must form a graph with no cycles. A pin whose new
 
 `chartbook pin --update` moves every pin, and `chartbook pin --update NAMES...` those of the dependencies named. (Until 0.6.0 this was `chartbook update`, which now says where it went.)
 
-Move pins forward, and rewrite `chartbook.lock`. A folder you depend on moves to its newest snapshot. A repository is fetched again, and moves to what its `rev` means now. With no argument every dependency is updated. Name some to update only those, as they are written in `[dependencies]`; the scope may be left off when only one has that name.
+Move pins forward, and rewrite `chartbook.lock`. A folder you depend on moves to its newest snapshot at or before the commit it is on; where that is older than the pinned one (the folder is checked out at an older commit), the pin moves back with it and the update says so, and a plain `chartbook pin` says the folder is behind rather than that anything changed upstream. A repository is fetched again, and moves to what its `rev` means now. With no argument every dependency is updated. Name some to update only those, as they are written in `[dependencies]`; the scope may be left off when only one has that name.
 
 ```console
 $ chartbook pin --update fed_yield_curve
