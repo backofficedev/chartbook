@@ -315,3 +315,33 @@ class TestWhatTheReviewFound:
         monkeypatch.setattr("chartbook.gitcache.subprocess.run", slow)
         with pytest.raises(GitError, match="did not finish in 3 seconds"):
             GitCache(tmp_path / "c").fetch("https://example.org/acme/rates", timeout=3)
+
+
+class TestAPipelineWhoseIdChanged:
+    """Found by a catalog hunt, 2026-12-05: a pipeline given a [project] id went on under it, and the old ID was shown as worked on too."""
+
+    def test_the_old_id_keeps_its_snapshots_and_the_new_one_reads_git(self, repo, monkeypatch):
+        head = _git(repo, "rev-parse", "HEAD")
+        first = _first(repo)
+        taken = [
+            _snapshot("rates", "a" * 40, "2026-11-20T10:00:00Z", "rates", first_commit=first),
+            _snapshot("acme/rates", head, "2026-11-27T10:00:00Z", "rates", first_commit=first),
+        ]
+        _with_store(monkeypatch, taken)
+        record_trust(repo, "run")
+        found = recent.recent_work(_records(taken), store=None, now=NOW)
+        assert found["acme/rates"]["source"] == "local"
+        assert found["rates"]["source"] == "snapshots"
+        assert [c["commit"] for c in found["rates"]["commits"]] == ["a" * 40]
+
+    def test_another_pipeline_of_the_repository_still_reads_git(self, repo, monkeypatch):
+        head = _git(repo, "rev-parse", "HEAD")
+        first = _first(repo)
+        taken = [
+            _snapshot("acme/credit", head, "2026-11-20T10:00:00Z", "credit", first_commit=first),
+            _snapshot("acme/rates", head, "2026-11-27T10:00:00Z", "rates", first_commit=first),
+        ]
+        _with_store(monkeypatch, taken)
+        record_trust(repo, "run")
+        found = recent.recent_work(_records(taken), store=None, now=NOW)
+        assert found["acme/credit"]["source"] == "local" and found["acme/rates"]["source"] == "local"
