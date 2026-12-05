@@ -67,3 +67,21 @@ def test_link_by_canonical_id_overrides_a_path_dependency_alias(tmp_path):
     with pytest.warns(links.LinkedDependencyWarning):
         result = resolve("yc:dataframe_0", start_dirs=[consumer])
     assert result.path.is_file() and upstream in result.path.parents
+
+
+def test_the_warning_names_the_users_line_that_read(tmp_path):
+    """Found in a hunt: the warning named a line of ChartBook's own (resolve.py, `return _resolve_pinned(...)`)
+    as the one that read, where every other warning of a read names the caller's."""
+    from chartbook import data
+
+    upstream = pipeline(tmp_path)
+    consumer = tmp_path / "consumer"
+    consumer.mkdir()
+    (consumer / "chartbook.toml").write_text(
+        '[project]\nid="acme/consumer"\n[dependencies]\n"acme/upstream"={}\n', encoding="utf-8", newline="\n"
+    )
+    links.add(consumer, "acme/upstream", upstream)
+    with pytest.warns(links.LinkedDependencyWarning) as said:
+        data.path("acme/upstream:dataframe_0", project_dir=consumer)
+    (warning,) = [w for w in said if issubclass(w.category, links.LinkedDependencyWarning)]
+    assert Path(warning.filename).resolve() == Path(__file__).resolve()

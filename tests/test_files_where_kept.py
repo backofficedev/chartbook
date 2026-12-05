@@ -128,6 +128,51 @@ class TestADatasetSpreadOverTwoSnapshots:
         assert sorted(pinned["year"].cat.categories) == [2023, 2024]
         assert sorted(zip(pinned["year"].astype(int), pinned["n"])) == [(2023, 1), (2023, 2), (2024, 3)]
 
+    def test_a_year_with_a_column_the_first_has_not_is_refused_by_every_read(self, work, store, cache):
+        """Found in a hunt: a dataset that gained a column in its second snapshot, kept as an increment,
+        raised polars' own error when collected, with advice of a scan option ChartBook takes none of,
+        and data.sql read it without the new column. Each read now refuses it, naming the two files by
+        their paths inside the dataset, wherever the store keeps them."""
+        news = work / "news"
+        news.mkdir()
+        (news / "chartbook.toml").write_text(
+            tomli_w.dumps({"project": {"id": "news"}, "dataframes": {"articles": {"path": "./_data/articles", "docs": "d"}}}),
+            encoding="utf-8", newline="\n",
+        )
+        _write_year(news, 2023, [1, 2])
+        commit_pipeline(news)
+        snapshot.make(news, store=store)
+        part = news / "_data" / "articles" / "year=2024"
+        part.mkdir()
+        pl.DataFrame({"n": [3], "source": ["wire"]}).write_parquet(part / "part-0.parquet")
+        snapshot.make(news, store=store)
+        reader = work / "reader"
+        reader.mkdir()
+        (reader / "chartbook.toml").write_text(
+            tomli_w.dumps({"project": {"id": "reader"}, "dependencies": {"acme/news": {"path": "../news"}}}),
+            encoding="utf-8", newline="\n",
+        )
+        assert lock.pin(reader, store).problems == []
+        try:
+            pl.scan_parquet(sorted(str(f) for f in (news / "_data" / "articles").rglob("*.parquet"))).collect()
+        except pl.exceptions.PolarsError:
+            pass
+        else:
+            pytest.skip(f"polars {pl.__version__} reads these files as one table")
+        from chartbook.errors import UnreadableTableError
+
+        for read in (
+            lambda: data.load("news:articles", project_dir=reader),
+            lambda: data.load("news:articles", format="pandas", project_dir=reader),
+            lambda: data.sql("select * from {news:articles}", project_dir=reader),
+        ):
+            with pytest.raises(UnreadableTableError) as error:
+                read()
+            assert (
+                "its files are not read as one table. A table's columns are those of its first file, "
+                "year=2023/part-0.parquet, and the reader refuses year=2024/part-0.parquet beside it ("
+            ) in str(error.value)
+
     def test_sql_reads_both_years_with_the_hive_key(self, grown):
         news, forecast, first, second = grown
         counted = data.sql(

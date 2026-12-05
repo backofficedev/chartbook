@@ -731,8 +731,81 @@ class TestLoad:
         if first_has_it:
             assert sorted(data.load("z", project_dir=directory).collect().select("i", "z", "k").rows()) == [(1, 5, 1), (2, None, 2)]
         else:
-            with pytest.raises(pl.exceptions.PolarsError, match="z"):
-                data.load("z", project_dir=directory).collect()
+            # Refused when it is loaded, by ChartBook, and not by polars when it is collected
+            with pytest.raises(UnreadableTableError, match="refuses k=2/f.parquet beside it .*: z"):
+                data.load("z", project_dir=directory)
+
+    @pytest.mark.parametrize(
+        "path, files",
+        [
+            # A column a later file brings, as a new year's partition does
+            ("./_data/hv", {"year=2024/0.parquet": pl.DataFrame({"a": [1]}), "year=2025/0.parquet": pl.DataFrame({"a": [2], "b": ["new"]})}),
+            # A folder with no keys, which pandas reads with its own reader
+            ("./_data/parts", {"1.parquet": pl.DataFrame({"a": [1]}), "2.parquet": pl.DataFrame({"a": [2], "b": [3]})}),
+            # A column of another type, which DuckDB cast to the first's: 2.5 was 2
+            ("./_data/parts", {"1.parquet": pl.DataFrame({"a": [1]}), "2.parquet": pl.DataFrame({"a": [2.5]})}),
+            # A column the first file has and a later one has not
+            ("./_data/parts/*.parquet", {"1.parquet": pl.DataFrame({"a": [1], "b": [3]}), "2.parquet": pl.DataFrame({"a": [2]})}),
+            ("./_data/parts/*.arrow", {"1.arrow": pl.DataFrame({"a": [1]}), "2.arrow": pl.DataFrame({"a": [2], "b": [3]})}),
+        ],
+    )
+    def test_files_the_reader_does_not_read_as_one_are_refused_by_every_read(self, tmp_path, path, files):
+        """Found by a bug hunt: a dataset whose files differ in their columns was read four ways. data.load
+        raised polars' own error when collected, with advice of a scan option ChartBook takes none of;
+        format="pandas" of a folder dropped the later file's column without a word; and data.sql read every
+        file as the first, dropping the column or casting 2.5 to 2. Each is now refused when it is read,
+        naming the first file and the one the reader refuses beside it."""
+        directory = _pipeline(tmp_path / "rates", {"t": {"path": path}})
+        folder = directory / "_data" / path.split("/")[2]
+        for name, frame in files.items():
+            _write(frame, folder / name)
+        first, refused = list(files)
+        try:
+            # Which files polars reads together is its own rule, and not the same from one polars to the next
+            (pl.scan_ipc if path.endswith(".arrow") else pl.scan_parquet)([str(folder / name) for name in files]).collect()
+        except pl.exceptions.PolarsError:
+            pass
+        else:
+            pytest.skip(f"polars {pl.__version__} reads these files as one table")
+        reads = {
+            "polars": lambda: data.load("t", project_dir=directory),
+            "polars_eager": lambda: data.load("t", format="polars_eager", project_dir=directory),
+            "pandas": lambda: data.load("t", format="pandas", project_dir=directory),
+            "sql": lambda: data.sql("select * from {t}", project_dir=directory),
+        }
+        if not path.endswith(".arrow"):
+            reads["ref"] = lambda: data.ref("t", project_dir=directory)
+        for how, read in reads.items():
+            with pytest.raises(UnreadableTableError) as error:
+                read()
+            said = str(error.value)
+            assert f"its files are not read as one table. A table's columns are those of its first file, {first}, " in said, how
+            assert f"and the reader refuses {refused} beside it (" in said, how
+            assert "hint" not in said and "extra_columns" not in said and "missing_columns" not in said, how
+
+    def test_files_the_reader_reads_as_one_are_read(self, tmp_path):
+        """What polars reads together is its own rule, asked of it: columns in another order, and a column
+        of nulls in a later file, are read as they were."""
+        import pyarrow as pa
+        import pyarrow.parquet as pq
+
+        directory = _pipeline(tmp_path / "rates", {"order": {"path": "./_data/order"}, "nulls": {"path": "./_data/nulls"}})
+        _write(pl.DataFrame({"a": [1], "b": [2]}), directory / "_data" / "order" / "1.parquet")
+        _write(pl.DataFrame({"b": [3], "a": [4]}), directory / "_data" / "order" / "2.parquet")
+        (directory / "_data" / "nulls").mkdir()
+        pq.write_table(pa.table({"a": ["x"]}), directory / "_data" / "nulls" / "1.parquet")
+        pq.write_table(pa.table({"a": pa.array([None], pa.null())}), directory / "_data" / "nulls" / "2.parquet")
+        assert sorted(data.load("order", project_dir=directory).collect().rows()) == [(1, 2), (4, 3)]
+        assert sorted(data.sql("select a, b from {order}", project_dir=directory).collect().rows()) == [(1, 2), (4, 3)]
+        try:
+            # Polars 2 reads the two together; whether an older one does is its own to say
+            expected = pl.scan_parquet([str(directory / "_data" / "nulls" / f"{i}.parquet") for i in (1, 2)]).collect()
+        except pl.exceptions.PolarsError:
+            with pytest.raises(UnreadableTableError, match="refuses 2.parquet beside it"):
+                data.load("nulls", project_dir=directory)
+        else:
+            assert data.load("nulls", project_dir=directory).collect().equals(expected)
+            assert data.load("nulls", format="pandas", project_dir=directory)["a"].tolist()[0] == "x"
 
     def test_a_folders_keys_are_read_with_a_scratch_file_a_value(self, tmp_path, monkeypatch):
         """Found by a fourth review: under a key above, polars was asked a folder's keys with a scratch
