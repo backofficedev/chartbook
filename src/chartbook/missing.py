@@ -1481,7 +1481,10 @@ def said(
                 f"its folder, {line.expected}, is not on this machine, and its repository is not recorded" if line.expected
                 else "its repository is not recorded"
             ) + ", so neither is what it reads in turn"
-            commands = [f"In a clone of it: {'`git checkout ' + commit + '`, then ' if pinned else ''}`{make}`"]
+            # In the folder of it within its repository, where the snapshot records one: at the clone's top there
+            # is no chartbook.toml of it
+            within = f", in its folder {line.subdirectory}/" if line.subdirectory else ""
+            commands = [f"In a clone of it{within}: {'`git checkout ' + commit + '`, then ' if pinned else ''}`{make}`"]
             unknown = ""
         if not line.not_trusted and not line.absent and any(above in waiting for above in line.reads):
             # It reads a line that cannot be built yet, so its own build would be refused for what is not in
