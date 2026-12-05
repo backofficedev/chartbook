@@ -115,6 +115,34 @@ class TestTrustOf:
         assert config.trust_of(work / "a" / "b") == "render"
         assert config.trust_of(work.parent) is None
 
+    def test_a_disk_that_numbers_every_folder_0_never_carries_trust_to_another(self, work, monkeypatch):
+        # some network shares and FUSE mounts give st_ino 0 for every file
+        for name in ("mine", "evil"):
+            (work / "share" / name).mkdir(parents=True)
+        config.record_trust(work / "share" / "mine", "run")
+        real_stat = Path.stat
+
+        def no_inode(self, *args, **kwargs):
+            st = real_stat(self, *args, **kwargs)
+            return os.stat_result((st.st_mode, 0, st.st_dev, *tuple(st)[3:10]))
+
+        monkeypatch.setattr(Path, "stat", no_inode)
+        assert config.trust_of(work / "share" / "evil") is None
+        assert config.trust_of(work / "share") is None
+        config.record_trust(work / "share" / "evil", "render")
+        assert len(config.read_trust()) == 2, "recording one folder takes no other folder's entry"
+
+    @pytest.mark.skipif(os.name == "nt", reason="making a symlink needs a privilege on Windows")
+    def test_a_trusted_folder_that_becomes_a_symlink_carries_no_trust_where_it_points(self, work):
+        sub = work / "repo" / "sub"
+        sub.mkdir(parents=True)
+        (work / "elsewhere" / "x").mkdir(parents=True)
+        config.record_trust(sub, "run")
+        sub.rmdir()
+        sub.symlink_to(work / "elsewhere")  # a pull can turn a folder into a symlink
+        assert config.trust_of(work / "elsewhere" / "x") is None
+        assert config.trust_of(work / "elsewhere") is None
+
     def test_a_folder_typed_in_another_case_is_the_folder_on_a_disk_that_ignores_case(self, work):
         folder = work / "rates"
         (folder / "inner").mkdir(parents=True)

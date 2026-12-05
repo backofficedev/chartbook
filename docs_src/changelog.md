@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A trusted folder that later becomes a symlink (a `git pull` can make one) no longer carries its trust to wherever it points: the trust record's paths are read as ChartBook wrote them, resolved when trusted, not resolved again at each read. One trusted `sub` folder turned into a link to `/` made every folder on the machine trusted. And on a disk that numbers every folder 0 (some network shares), trusting one folder no longer trusts the others on it.
 - A notebook whose Markdown outputs start or end with a horizontal rule (`display(Markdown("---\n...\n---"))`, several in a row) no longer stops the Sphinx build with `KeyError: 'mime_type'`: such a rule is drawn as HTML in the copy the build renders. In a catalog this left the snapshot without a site, and its pipeline's page without its "Full site" link.
 - The React site's search finds a store's write-up by any of its words: a write-up from a store keeps its punctuation as character references (`150&#44;000`), which the page shows as `150,000` and the search now reads the same way.
 - The rebuild after a fresh one (a new ChartBook, or `--clean`) no longer copies every file of the site again: a file the fresh build found unchanged is now marked as current.

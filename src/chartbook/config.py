@@ -798,7 +798,10 @@ def read_trust() -> list:
                         stacklevel=2,
                     )
                     continue
-                resolved = str(expanded.resolve())
+                # As written (ChartBook writes it resolved), not resolved again: a trusted
+                # folder that has since become a symlink (a pull can make one) must not
+                # carry the trust to wherever it now points, such as "/"
+                resolved = os.path.normpath(str(expanded))
                 entries.append(
                     {
                         "kind": "pipeline",
@@ -934,12 +937,26 @@ def _covers(root: Path, folder: Path) -> bool:
     except OSError:  # a folder trusted and since moved or removed: its path alone says
         return False
     for candidate in (folder, *folder.parents):
+        # only a name the same but for case is asked of the disk: the disk never
+        # matches two different names (a share that numbers every folder 0 would)
+        if not _same_but_case(candidate, root):
+            continue
         try:
-            if os.path.samestat(candidate.stat(), trusted):
+            if _same_folder(candidate.stat(), trusted):
                 return True
         except OSError:
             continue
     return False
+
+
+def _same_but_case(one, other) -> bool:
+    """Whether two paths are written the same but for letter case (the only difference a disk is asked about)."""
+    return os.path.normcase(str(one)).casefold() == os.path.normcase(str(other)).casefold()
+
+
+def _same_folder(one: os.stat_result, other: os.stat_result) -> bool:
+    """Whether two stats are of one folder: by device and inode, never by an inode of 0 (a disk that numbers none)."""
+    return bool(one.st_ino) and bool(other.st_ino) and os.path.samestat(one, other)
 
 
 def _ci_checkout() -> Path:
@@ -1071,7 +1088,11 @@ def _records_folder(entry: object, resolved: str) -> bool:
         if str(written.resolve()) == resolved:
             return True
         # The same folder in another case, on a disk that does not tell case apart
-        return written.is_dir() and os.path.samefile(written, resolved)
+        return (
+            _same_but_case(written, resolved)
+            and written.is_dir()
+            and _same_folder(written.stat(), Path(resolved).stat())
+        )
     except (RuntimeError, OSError):
         return False
 
