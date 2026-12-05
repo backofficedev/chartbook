@@ -48,3 +48,15 @@ test("a store's write-up keeps its snippet when its text holds < > { } or _", ()
   assert.equal(search([r], "raw values")[0]._snippet?.match, "raw values");
   assert.equal(search([r], "item_name")[0]._snippet?.match, "item_name");
 });
+
+test("a snake_case or 2*3 match has a snippet that reads as written", () => {
+  const r = rec({ docs_text: "We use `repo_rate` here, and 2*3 there, with **bold** words." });
+  assert.equal(snippet(r, "repo_rate")?.match, "repo_rate");
+  assert.equal(snippet(r, "2*3")?.match, "2*3");
+  assert.ok(!snippet(r, "bold")?.after.includes("*"));
+});
+
+test("the highlight is on the match after a letter whose lowercase is longer", () => {
+  const r = rec({ docs_text: "İİİ the target here." });
+  assert.equal(snippet(r, "target")?.match, "target");
+});

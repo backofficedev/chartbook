@@ -1,3 +1,4 @@
+import { safeDecode } from "../text";
 import "katex/dist/katex.min.css";
 import { AlertTriangle, Info, Lightbulb, OctagonAlert } from "lucide-react";
 import { Link, useNavigate } from "@tanstack/react-router";
@@ -286,7 +287,7 @@ function Node({ n }: { n: MystNode }): ReactNode {
       // an anchor on this page: the URL's hash is the router's, so it is scrolled to, not followed
       if (typeof n.url === "string" && n.url.startsWith("#"))
         return (
-          <Anchor id={decodeURIComponent(n.url.slice(1))}>
+          <Anchor id={safeDecode(n.url.slice(1))}>
             <Kids n={n} />
           </Anchor>
         );

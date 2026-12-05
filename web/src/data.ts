@@ -2,6 +2,7 @@
 // the per-chart and per-notebook files it loads when a page opens. The shapes
 // are the index's records (docs_src/design/index-schema.md) plus the few
 // things the writer read from the files they name.
+import { localDate } from "./text";
 
 export type Kind = "Catalog" | "Pipeline" | "Dataframe" | "Chart" | "Model" | "Notebook" | "File";
 
@@ -220,7 +221,7 @@ export function ago(iso?: string) {
   return "just now";
 }
 export const fmtDate = (iso?: string, opts: Intl.DateTimeFormatOptions = { year: "numeric", month: "short", day: "numeric" }) =>
-  iso ? new Date(iso.replace(" ", "T")).toLocaleDateString("en-US", opts) : "";
+  iso ? localDate(iso).toLocaleDateString("en-US", opts) : "";
 export const fmtDateTime = (iso?: string) =>
   iso ? new Date(iso).toLocaleString("en-US", { year: "numeric", month: "short", day: "numeric", hour: "numeric", minute: "2-digit" }) : "";
 export function fmtBytes(n?: number) {
