@@ -30,6 +30,28 @@ from chartbook.conf_validation import (
 )
 
 
+def python_module(module: str) -> list:
+    """The command that runs *module* as ``python -m`` would, without the folder it is run in on ``sys.path``.
+
+    ``python -m`` puts its working folder first on ``sys.path``, ahead of what is installed: a
+    ``sphinx_copybutton.py`` or ``chartbook/__init__.py`` in a folder nobody trusted (the project
+    `docs build` is run in, a snapshot laid out from a store) would be imported in place of the
+    real one, and run before any setting of the build is read. Python 3.11's ``-P`` does this,
+    and 3.10 has no ``-P``: the entries are taken out here, and the module run as ``-m`` runs it.
+    """
+    # Before any import but sys and os (both loaded before -c's code runs, so read from no folder): on
+    # 3.10 a runpy.py in the folder was imported first. Every entry that is the folder goes, not only
+    # the first: a PYTHONPATH with an empty part ("src:") adds the folder again, made absolute by site.
+    code = (
+        "import sys, os\n"
+        "here = os.path.realpath(os.getcwd())\n"
+        "sys.path[:] = [p for p in sys.path if p not in ('', '.') and os.path.realpath(p) != here]\n"
+        "import runpy\n"
+        f"runpy.run_module({module!r}, run_name='__main__', alter_sys=True)"
+    )
+    return [sys.executable, "-c", code]
+
+
 def get_docs_src_path(pipeline_theme: str = "pipeline", writer: str = "sphinx"):
     """Get the path to the docs_src directory included in the package.
 
@@ -140,9 +162,7 @@ def run_sphinx_build(_docs_dir: Path):
     # The Sphinx installed alongside this interpreter, not whichever
     # sphinx-build happens to be first on PATH
     build_cmd = [
-        sys.executable,
-        "-m",
-        "sphinx",
+        *python_module("sphinx"),
         "-M",
         "html",
         str(_docs_dir),
@@ -1143,7 +1163,7 @@ def run_mkdocs_build(_docs_dir: Path) -> str:
     import sys
 
     result = subprocess.run(
-        [sys.executable, "-m", "mkdocs", "build", "-f", str(Path(_docs_dir).resolve() / "mkdocs.yml")],
+        [*python_module("mkdocs"), "build", "-f", str(Path(_docs_dir).resolve() / "mkdocs.yml")],
         capture_output=True,
         # In the build directory: mkdocs-jupyter keeps a .cache/ where it is run, which was the project's folder
         cwd=str(Path(_docs_dir).resolve()),

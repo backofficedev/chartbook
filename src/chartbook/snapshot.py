@@ -3438,6 +3438,33 @@ def _check_lineage(directory: Path, pipeline: str, store: Store, deep: bool) -> 
     return stood_in
 
 
+def _refuse_untrusted_queries(directory: Path, pipeline: str, raw: dict) -> None:
+    """Refuse a snapshot of a folder not trusted whose dataframes are read from a source.
+
+    A snapshot keeps what such a dataframe's table or query reads, so it
+    runs that query, against whatever the manifest's source names, and keeps
+    the rows in the store. A folder trusted to render runs its queries for
+    glimpses and the index, and one trusted to run does everything; one not
+    trusted runs none (``docs_src/design/trust.md``).
+
+    :raises SnapshotError: Naming the first such dataframe and the line that trusts the folder.
+    """
+    from chartbook.config import trust_of
+
+    frames = raw.get("dataframes") if isinstance(raw.get("dataframes"), dict) else {}
+    queried = [name for name, entry in frames.items() if isinstance(entry, dict) and entry.get("source")]
+    if not queried or trust_of(directory) in ("render", "run"):
+        return
+    from chartbook.missing import _quoted
+
+    raise SnapshotError(
+        f"{pipeline} is not a pipeline you trust, and its snapshot would run the query of "
+        f"[dataframes.{queried[0]}] (source = {frames[queried[0]]['source']!r}) to keep what it reads. ChartBook "
+        f"runs nothing of a folder you have not trusted. `chartbook trust {_quoted(str(directory))}` trusts it, "
+        f"once you have read its chartbook.toml."
+    )
+
+
 def _make_in(directory: Path, pipeline: str, code: "Code", store: Store, made_at: Optional[str],
              built_by_run: bool, deep: bool, stood_in: Optional[dict] = None, also: tuple = (),
              complete: bool = False) -> SnapshotReport:
@@ -3445,6 +3472,7 @@ def _make_in(directory: Path, pipeline: str, code: "Code", store: Store, made_at
     raw = _read_manifest_file(directory)
     check_within(directory, pipeline)
     check_own_name(directory, pipeline, raw)
+    _refuse_untrusted_queries(directory, pipeline, raw)
     import tempfile
 
     from chartbook.store import FolderStore
@@ -4052,16 +4080,31 @@ def _version_index(directory: Path) -> dict:
     that says exactly what a build of this commit would say. The manifest's
     warnings are passed on, saying where they come from.
     """
+    import os
     import warnings
 
     from chartbook import index as index_module
+    from chartbook.config import UNTRUSTED_ENV_VAR, trust_of, untrusted_source
     from chartbook.manifest import apply_code_change_times, load_manifest
 
-    with warnings.catch_warnings(record=True) as caught:
-        warnings.simplefilter("always")
-        manifest = load_manifest(directory)
-        apply_code_change_times(manifest)
-        built = index_module.build_index(manifest, cache=hashing.HashCache())
+    # A folder the user has not trusted is indexed as a docs build of it renders it, as files from a store are:
+    # no query of its sources is run, and no file outside it is read (docs_src/design/trust.md)
+    untrusted = not untrusted_source() and trust_of(directory) is None
+    before = os.environ.get(UNTRUSTED_ENV_VAR)
+    if untrusted:
+        os.environ[UNTRUSTED_ENV_VAR] = "1"
+    try:
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            manifest = load_manifest(directory)
+            apply_code_change_times(manifest)
+            built = index_module.build_index(manifest, cache=hashing.HashCache())
+    finally:
+        if untrusted:
+            if before is None:
+                os.environ.pop(UNTRUSTED_ENV_VAR, None)
+            else:
+                os.environ[UNTRUSTED_ENV_VAR] = before
     for warning in caught:
         warnings.warn(f"While recording the version's index: {warning.message}", UserWarning, stacklevel=3)
     return index_module.published(built)
