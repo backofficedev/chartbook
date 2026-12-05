@@ -950,13 +950,13 @@ def _generate_docs_mkdocs(
         if accent:
             # The settings' accent colour, said by the build as in use: Material's primary and accent colours
             (pages_dir / "_static").mkdir(parents=True, exist_ok=True)
-            (pages_dir / "_static" / "chartbook-accent.css").write_text(
+            (pages_dir / "_static" / ACCENT_CSS).write_text(
                 f":root, [data-md-color-scheme] {{\n    --md-primary-fg-color: {accent};\n"
                 f"    --md-accent-fg-color: {accent};\n    --md-typeset-a-color: {accent};\n}}\n",
                 encoding="utf-8",
                 newline="\n",
             )
-            configuration["extra_css"] = [*configuration.get("extra_css", []), "_static/chartbook-accent.css"]
+            configuration["extra_css"] = [*configuration.get("extra_css", []), f"_static/{ACCENT_CSS}"]
         (_docs_dir / "mkdocs.yml").write_text(yaml.safe_dump(configuration, sort_keys=False, allow_unicode=True), encoding="utf-8", newline="\n")
         run_mkdocs_build(_docs_dir)
         _add_versions(manifest, built, _docs_dir / "_build" / "html", rendered)
