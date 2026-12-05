@@ -1520,6 +1520,7 @@ def plain_parts(relative: str) -> Optional[list[str]]:
     NUL; on Windows, also no backslash or colon, which it reads as a
     separator or a drive (elsewhere they are ordinary characters of a name,
     and an object may have a file named with them, ``part-2024-01-01T00:00``).
+    A file of an object that is opened goes by :func:`file_parts`.
     A record or a key may come from anyone who can write to a store, and a
     reader makes a path of each.
     """
@@ -1531,6 +1532,28 @@ def plain_parts(relative: str) -> Optional[list[str]]:
     if any(part in ("", ".", "..") for part in parts):
         return None
     return parts
+
+
+def file_parts(relative: str) -> Optional[list[str]]:
+    """The parts of the path of a file of an object that is opened, as :func:`plain_parts`; on Windows, also none
+    Windows cannot name (:func:`windows_can_name`): ``q?.csv``, ``x.``, which it opens as ``x``, or ``con``, a
+    device. Elsewhere they are names like any other."""
+    parts = plain_parts(relative)
+    if parts is not None and os.name == "nt" and not all(windows_can_name(part) for part in parts):
+        return None
+    return parts
+
+
+def windows_can_name(part: str) -> bool:
+    """Whether Windows can hold a file or folder of this name: none of ``<>:"|?*\\`` or a control character,
+    no ``.`` or space at its end (which Windows drops, so that ``x.`` opens ``x``), and no device name
+    (``con``, ``nul.txt``)."""
+    return not (
+        any(c in part for c in '\\:<>"|?*')
+        or any(ord(c) < 32 for c in part)
+        or part.endswith((".", " "))
+        or part.split(".")[0].lower() in _RESERVED_ON_WINDOWS
+    )
 
 
 def on_disk(folder: Path, parts: list[str]) -> Path:
@@ -5695,9 +5718,7 @@ class _FolderPending(PendingSnapshot):
 _SNAPSHOT_FOLDER = re.compile(r"^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{6}Z_[0-9a-f]{12}\Z")
 
 #: Names Windows keeps for devices, with or without an extension.
-_RESERVED_ON_WINDOWS = frozenset(
-    {"con", "prn", "aux", "nul"} | {f"com{n}" for n in range(10)} | {f"lpt{n}" for n in range(10)}
-)
+from chartbook.identity import RESERVED_ON_WINDOWS as _RESERVED_ON_WINDOWS  # noqa: E402
 
 
 def is_snapshot_folder(name: str) -> bool:
