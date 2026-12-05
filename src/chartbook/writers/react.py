@@ -166,12 +166,26 @@ NOT_INSTALLED = (
 # --- small readers ---------------------------------------------------------------
 
 
+#: The largest whole number a browser's JSON reader holds exactly (2**53 - 1): one past it is read as another number
+_EXACT_IN_A_BROWSER = 2**53 - 1
+
+
 def _jsonable(value):
-    """A value as JSON can hold it: no NaN, dates as ISO text."""
-    if value is None or isinstance(value, (str, bool, int)):
+    """A value as JSON can hold it, and a browser reads back as it is: no NaN, dates as ISO text.
+
+    A whole number beyond what a browser reads exactly (an ID of 2**63) is
+    text, which it shows as it is. A float keeps six decimals, and six
+    significant digits where it is smaller than that (``1.234e-09`` was
+    ``0``).
+    """
+    if value is None or isinstance(value, (str, bool)):
         return value
+    if isinstance(value, int):
+        return value if abs(value) <= _EXACT_IN_A_BROWSER else str(value)
     if isinstance(value, float):
-        return None if math.isnan(value) or math.isinf(value) else round(value, 6)
+        if math.isnan(value) or math.isinf(value):
+            return None
+        return float(f"{value:.6g}") if value and abs(value) < 1e-3 else round(value, 6)
     if isinstance(value, (datetime, date)):
         return value.isoformat()
     return str(value)

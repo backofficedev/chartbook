@@ -5,7 +5,7 @@ import { Link, useNavigate } from "@tanstack/react-router";
 import { createContext, createElement, useContext, type ReactNode } from "react";
 import type { MystNode } from "../myst";
 import { useMyst } from "../mystLoader";
-import { safeUrl, sanitizeHtml } from "../safe";
+import { isRemote, safeUrl, sanitizeHtml } from "../safe";
 import { glued, glueMarkdown, glueText, isWebEntry, notebookRoute, pageTitle, plainText, resolveEntry, toctreeEntries, type Glued, type SiteNotebook } from "../sitePages";
 import { CodeBlock, cx } from "./ui";
 import { ScriptedHtml } from "./Frame";
@@ -50,14 +50,21 @@ export interface WriteUpLinks {
 }
 export const LinksContext = createContext<WriteUpLinks>({});
 
+/** What a map of links gives a name, by its own keys alone: `toString` or `constructor` is no copied file. */
+function own(links: Record<string, string> | undefined, key: string): string | undefined {
+  if (!links || !Object.prototype.hasOwnProperty.call(links, key)) return undefined;
+  const to = links[key];
+  return typeof to === "string" ? to : undefined;
+}
+
 function linked(url: string | undefined, n: MystNode, links?: Record<string, string>) {
   if (!links) return undefined;
   for (const u of [n.urlSource, url]) {
     if (typeof u !== "string") continue;
-    if (links[u] !== undefined) return links[u];
+    if (own(links, u) !== undefined) return own(links, u);
     try {
       const plain = decodeURI(u);
-      if (links[plain] !== undefined) return links[plain];
+      if (own(links, plain) !== undefined) return own(links, plain);
     } catch {
       /* not a URI: as written only */
     }
@@ -90,7 +97,7 @@ function htmlWithLinks(raw: string, links?: Record<string, string>) {
   for (const el of Array.from(doc.body.querySelectorAll("[src],[href]"))) {
     for (const attr of ["src", "href"]) {
       const v = el.getAttribute(attr);
-      const to = v != null ? links[v] : undefined;
+      const to = v != null ? own(links, v) : undefined;
       if (to !== undefined && !to.startsWith("page:")) el.setAttribute(attr, to);
     }
   }
@@ -355,6 +362,8 @@ function Node({ n }: { n: MystNode }): ReactNode {
       {
         const to = linked(n.url, n, links);
         const src = to !== undefined && !to.startsWith("page:") ? to : safeUrl(n.url);
+        // a site laid out from a store fetches nothing from elsewhere: a picture at a web address is said by its words
+        if (site.untrusted && isRemote(src)) return <em>(picture: {n.alt || n.title || "not shown"})</em>;
         return <img src={src} alt={n.alt ?? ""} title={n.title} style={{ width: n.width }} className="my-4 max-w-full rounded-lg" />;
       }
     case "inlineMath":
