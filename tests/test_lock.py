@@ -565,12 +565,14 @@ class TestPin:
             {"dataframes": {"treasury": {"path": "./_data/treasury.parquet", "docs": "d"}}},
         )
         report = pin_from_snapshots(downstream, store)
+        # Still pinned, and said to have changed upstream: the newer snapshot no longer declares them
         assert _statuses(report) == {
             "treasury": "kept",
-            "by_year": "kept",
-            "chart/curve": "kept",
+            "by_year": "stale",
+            "chart/curve": "stale",
             "model/ar1": "not_built",
         }
+        assert {e.detail for e in report.events if e.status == "stale"} == {"the newer snapshot no longer declares it"}
         assert "acme/rates:by_year" in lock.read_lock(downstream).assets
         # The snapshot pinned from is kept whole, the model it had not built too
         assert (downstream / LOCK_FILE).read_bytes() == before

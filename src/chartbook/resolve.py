@@ -2199,10 +2199,12 @@ def _read_working(asset: AssetRef, folder: Path, why: str, manifest_dir: Optiona
         except OSError:
             pass
         link = f", or explicitly link it with `chartbook link {own} {_quoted(folder)}{where}`"
-    raise AssetNotPinnedError(
-        str(asset), "no_snapshot",
-        f"{asset} has no snapshot: {why}. Run `chartbook snapshot` in {folder}{link}.",
-    )
+    # A pin's reason can say both what is missing and what to do ("it has no snapshot at or before …. In ../up:
+    # commit, then run `chartbook snapshot`"): each is said once
+    said = f"{asset} {why[len('it '):]}" if why.startswith("it has no snapshot") else f"{asset} has no snapshot: {why}"
+    if "`chartbook snapshot`" not in why:
+        said = f"{said}. Run `chartbook snapshot` in {folder}"
+    raise AssetNotPinnedError(str(asset), "no_snapshot", f"{said}{link}.")
 
 
 def _in_a_catalog_folder(catalog_path=None):

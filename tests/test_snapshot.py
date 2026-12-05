@@ -645,6 +645,25 @@ class TestPinning:
         assert _statuses(report) == {"rates": "stale", "chart/curve": "kept"}
         assert (user / lock.LOCK_FILE).read_bytes() == before
 
+    def test_pin_says_a_newer_snapshot_no_longer_declares_a_pinned_asset(self, user, maker, work):
+        """Found by a hunt: an asset renamed upstream was `1 already pinned`, and the update then dropped it."""
+        snapshot.make(maker)
+        lock.pin(user)
+        _manifest(
+            maker,
+            {
+                "project": {"id": "acme/maker"},
+                "dataframes": {"yields": {"path": "./_data/rates.parquet", "docs": "d"}},
+                "charts": {"curve": {"path": "./_output/curve.html", "dataframe": "yields", "docs": "d", "lock": True}},
+            },
+        )
+        _commit(work)
+        snapshot.make(maker)
+        report = lock.pin(user)
+        assert _statuses(report) == {"rates": "stale", "chart/curve": "kept"}
+        (stale,) = [e for e in report.events if e.status == "stale"]
+        assert stale.detail == "the newer snapshot no longer declares it"
+
     def test_a_rebuild_with_no_snapshot_is_not_seen_by_pin_or_update(self, user, maker):
         snapshot.make(maker)
         lock.pin(user)
@@ -766,8 +785,8 @@ class TestPinning:
 
         report = lock.pin(user)
         assert [e.status for e in report.events if e.asset is None] == ["relocated"]
-        # It says what the new folder's snapshot would change, and stays put
-        assert _statuses(report) == {"rates": "stale", "chart/curve": "kept"}
+        # It says what the new folder's snapshot would change (it has no chart), and stays put
+        assert _statuses(report) == {"rates": "stale", "chart/curve": "stale"}
         (listed,) = lock.read_lock(user).dependencies
         assert listed["location"]["path"] == "../maker"  # still where the pins came from
 
