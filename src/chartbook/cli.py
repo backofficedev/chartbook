@@ -107,6 +107,8 @@ class _Main(_Group):
         except StoreNotAvailableError as error:
             click.echo(click.style("Error: ", fg="red", bold=True) + _said(error), err=True)
             raise SystemExit(1)
+        except BrokenPipeError:
+            _reader_gone()
 
     def format_commands(self, ctx, formatter):
         """The commands everyone learns, as they are typed, and then the rest by name.
@@ -170,6 +172,21 @@ class _Catalog(_Group):
         return super().parse_args(ctx, args)
 
 
+def _reader_gone() -> None:
+    """What reads the output stopped reading (`chartbook ls | head`): stop, without a word and without Python's own.
+
+    The rest of the output goes nowhere, so that the flush at exit does not meet the closed pipe again.
+    """
+    import os
+
+    try:
+        devnull = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(devnull, sys.stdout.fileno())
+    except (OSError, ValueError):
+        pass
+    raise SystemExit(0)
+
+
 class _Install(_Group):
     renamed = {"skill": "claude-skill"}
 
@@ -182,6 +199,8 @@ class _Ls(_Group):
 
         try:
             return super().invoke(ctx)
+        except BrokenPipeError:
+            _reader_gone()
         except (StoreError, ValueError, OSError) as error:  # a store this version does not read, or one with two layouts in it
             click.echo(click.style("Error: ", fg="red", bold=True) + _said(error), err=True)
             raise SystemExit(1)
@@ -3227,7 +3246,7 @@ def _short_hash(content_hash):
     return content_hash
 
 
-def _run_pin(project_dir, dependencies=None, on_refused=None, unpinned_refuses=None):
+def _run_pin(project_dir, dependencies=None, on_refused=None, unpinned_refuses=None, again="chartbook pin"):
     """Run a pin, or an update when *dependencies* is given; exit 1 on a problem.
 
     :param on_refused: Called before exiting when the lockfile was not
@@ -3236,6 +3255,8 @@ def _run_pin(project_dir, dependencies=None, on_refused=None, unpinned_refuses=N
     :param unpinned_refuses: A dependency's key that is refused too where it
         could not be pinned (`chartbook add --commit` of a commit no snapshot
         is at): *on_refused* is then called as well.
+    :param again: The command to come back with once what is missing is built: `chartbook add …` for an add,
+        whose entry *on_refused* takes out again, so that `chartbook pin` would add nothing.
     """
     from chartbook import lock
     from chartbook.store import StoreError
@@ -3282,7 +3303,7 @@ def _run_pin(project_dir, dependencies=None, on_refused=None, unpinned_refuses=N
         click.echo(click.style("Error: ", fg="red", bold=True) + f"{no_order.root}: {no_order}", err=True)
         raise SystemExit(1)
     if listing is not None:
-        for line in missing.said(listing, again="chartbook pin", done="pinned"):
+        for line in missing.said(listing, again=again, done="pinned"):
             click.echo(line, err=True)
     others = [event for event in report.problems if event.dependency not in listed]
     if others:
@@ -3715,6 +3736,13 @@ def _add_dependency(project_dir, pipeline, key=None, commit=None):
     """
     from chartbook.identity import validate_pipeline_id
     from chartbook.manifest import dependency_line, validate_dependencies, with_dependency
+    from chartbook.missing import _quoted
+
+    # The command to come back with, as it was typed: where the pin is refused, the entry is taken out again
+    again = " ".join(
+        ["chartbook add", _quoted(pipeline)]
+        + ([f"--as {_quoted(key)}"] if key else []) + ([f"--commit {_quoted(commit)}"] if commit else [])
+    )
     from chartbook.store import StoreError
 
     project_dir = resolve_project_dir(project_dir)
@@ -3833,7 +3861,7 @@ def _add_dependency(project_dir, pipeline, key=None, commit=None):
         if relocked:
             click.echo(f"{lock_file} is put back as it was too.", err=True)
 
-    _run_pin(project_dir, on_refused=put_back, unpinned_refuses=key if commit else None)
+    _run_pin(project_dir, on_refused=put_back, unpinned_refuses=key if commit else None, again=again)
 
 
 @main.command()
@@ -4378,6 +4406,11 @@ def run_command(script, project_dir, force, make_snapshot, frozen, remake, upstr
     if complete and not make_snapshot:
         # A run makes no snapshot unless it is asked for one, so there is none to keep complete
         raise click.UsageError("--complete goes with --snapshot: `chartbook run --snapshot --complete`.")
+    # Options that do not go together are a usage error, exit 2, as every other pair is
+    if frozen and make_snapshot:
+        raise click.UsageError("--frozen pins nothing and writes no object, and --snapshot writes a snapshot. One or the other.")
+    if frozen and upstream:
+        raise click.UsageError("--frozen writes nothing, and --upstream builds and snapshots upstream pipelines. One or the other.")
     project_dir = resolve_project_dir(project_dir)
     if _is_catalog_folder(project_dir):
         raise click.ClickException("A catalog lists stored snapshots. Run `chartbook run` in a pipeline, or orchestrate pipelines with doit.")
