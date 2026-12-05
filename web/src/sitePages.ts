@@ -87,6 +87,21 @@ export function resolveEntry(target: string, from: string, pages: string[], glob
   return page ? [page] : [];
 }
 
+/**
+ * Each entry of a toctree written on page *from* with the pages it names, as Sphinx lists them: an
+ * untitled entry with "*", "?" or "[" in a :glob: toctree names every page it matches that no entry
+ * before it named; a titled one is never a pattern. (The writer's react_nav.toctree_entries.)
+ */
+export function toctreeEntries(entries: { title?: string; target: string }[], from: string, pages: string[], glob = false) {
+  const pool = new Set(pages.filter((p) => p !== from));
+  return entries.map((e) => {
+    const pattern = glob && !e.title && !isWebEntry(e.target.trim()) && /[*?[]/.test(e.target);
+    const found = pattern ? resolveEntry(e.target, from, [...pool], true) : resolveEntry(e.target, from, pages);
+    for (const p of found) pool.delete(p);
+    return { ...e, found, pattern };
+  });
+}
+
 /** One entry of the pipeline's navigation: a page, with the pages its own toctrees list under it. */
 export type NavItem = { page?: string; notebook?: string; url?: string; title?: string; children?: NavItem[] };
 
@@ -123,125 +138,33 @@ export function groupOf(groups: NavGroup[] | undefined, page: string): NavGroup 
 
 // --- glue: a notebook's saved values, pasted where its markdown names them (myst-nb's glue) ---
 
-/** A value myst-nb glued: its text/plain, and the output it shows as. */
-export type Glued = { text?: string; out?: { t: string; [k: string]: unknown } };
-
 /**
- * A number formatted by a Python format spec, the part after ":" in {glue:text}`name:.1f`:
- * fill and alignment, sign, ",", width, precision and the types f, e, g, %, d. undefined when the
- * spec is not one of these.
+ * A value myst-nb glued: its text/plain, the output it shows as, and its text as myst-nb pastes it by
+ * each format spec the notebook's markdown asks for ("" for none): formatted by the writer, in Python
+ * (glue_plain_text), so a number reads as it does on the Sphinx site.
  */
-export function pyFormat(value: number, spec: string, isInt = false): string | undefined {
-  try {
-    return formatted(value, spec, isInt);
-  } catch {
-    return undefined; // a precision past what JavaScript formats: the value's own text instead
-  }
-}
-
-/** The digits of |v| to *digits* significant places, as "d.ddd" and its exponent: toExponential's parts. */
-function sci(v: number, digits?: number): [string, number] {
-  const [mant, exp] = v.toExponential(digits === undefined ? undefined : digits - 1).split("e");
-  return [mant, Number(exp)];
-}
-
-function expText(mant: string, exp: number, alt: boolean) {
-  const m = alt || !mant.includes(".") ? mant : mant.replace(/\.?0+$/, "");
-  return `${m}e${exp < 0 ? "-" : "+"}${String(Math.abs(exp)).padStart(2, "0")}`;
-}
-
-/**
- * Python's general format of |v| (types g and none): fixed while the exponent is at least -4 and
- * below *limit*, else with one. *digits* undefined is repr's shortest; *pointZero* keeps a ".0".
- */
-function general(v: number, digits: number | undefined, limit: number, alt: boolean, pointZero: boolean) {
-  const [mant, exp] = sci(v, digits);
-  if (exp < -4 || exp >= limit) return expText(mant, exp, alt);
-  const places = digits === undefined ? Math.max(0, mant.replace(/^\d\.?/, "").length - exp) : Math.max(0, digits - 1 - exp);
-  let body = v.toFixed(places);
-  if (!alt && body.includes(".")) body = body.replace(/\.?0+$/, "");
-  if (pointZero && !body.includes(".")) body += ".0";
-  return body;
-}
-
-function formatted(value: number, spec: string, isInt: boolean): string | undefined {
-  const m = /^(?:(.)?([<>^=]))?([+\- ])?(#)?(0)?(\d+)?([,_])?(?:\.(\d+))?([eEfFgGdn%])?$/.exec(spec);
-  if (!m || !Number.isFinite(value)) return undefined;
-  const [, fill = " ", align, sign = "-", alt, zero, width, group, precision, type] = m;
-  const p = precision === undefined ? undefined : Number(precision);
-  let v = Math.abs(value);
-  let body: string;
-  switch (type) {
-    case "%":
-      v *= 100;
-      body = v.toFixed(p ?? 6);
-      break;
-    case "f":
-    case "F":
-      body = v.toFixed(p ?? 6);
-      break;
-    case "e":
-    case "E":
-      body = v.toExponential(p ?? 6).replace(/e([+-])(\d)$/, "e$10$2");
-      if (type === "E") body = body.toUpperCase();
-      break;
-    case "d":
-    case "n":
-      if (!Number.isInteger(value)) return undefined;
-      body = String(v);
-      break;
-    case "g":
-    case "G":
-      body = general(v, Math.max(1, p ?? 6), Math.max(1, p ?? 6), !!alt, false);
-      if (type === "G") body = body.toUpperCase();
-      break;
-    case undefined:
-      if (isInt) {
-        if (p !== undefined) return undefined; // Python: no precision for an integer
-        body = String(v);
-      } else if (p === undefined) body = general(v, undefined, 16, false, true);
-      else body = general(v, Math.max(1, p), Math.max(1, p), !!alt, true);
-      break;
-    default:
-      return undefined;
-  }
-  if (group) {
-    const [int, frac] = body.split(".");
-    body = int.replace(/\B(?=(\d{3})+(?!\d))/g, group) + (frac !== undefined ? "." + frac : "");
-  }
-  if (type === "%") body += "%";
-  const signText = value < 0 || Object.is(value, -0) ? "-" : sign === "+" ? "+" : sign === " " ? " " : "";
-  const w = width ? Number(width) : 0;
-  if (zero && !align && body.length + signText.length < w) body = body.padStart(w - signText.length, "0");
-  let out = signText + body;
-  if (out.length < w) {
-    const pad = fill.repeat(w - out.length);
-    const how = align ?? (type === undefined && Number.isNaN(Number(out)) ? "<" : ">");
-    if (how === "<") out += pad;
-    else if (how === "^") out = pad.slice(0, Math.floor(pad.length / 2)) + out + pad.slice(Math.floor(pad.length / 2));
-    else if (how === "=") out = signText + pad + body;
-    else out = pad + out;
-  }
-  return out;
-}
+export type Glued = { text?: string; out?: { t: string; [k: string]: unknown }; formats?: Record<string, string> };
 
 /** The value a glue role or directive names, and the format spec after its ":" (a name may hold ":" itself). */
 export function glued(glue: Record<string, Glued> | undefined, written: string): [Glued | undefined, string] {
   const whole = written.trim();
   if (glue?.[whole]) return [glue[whole], ""];
   const at = whole.lastIndexOf(":");
-  return at > 0 ? [glue?.[whole.slice(0, at).trim()], whole.slice(at + 1).trim()] : [undefined, ""];
+  return at > 0 ? [glue?.[whole.slice(0, at).trim()], whole.slice(at + 1)] : [undefined, ""];
+}
+
+/** A glued value's text as myst-nb pastes it with no spec: a string without its quotes. */
+export function plainText(g: Glued): string | undefined {
+  return g.formats?.[""] ?? g.text;
 }
 
 /**
- * What {glue:text}`name:spec` shows, as myst-nb shows it: the value's text/plain without its
- * quotes, and a number formatted by the spec. undefined when nothing is glued by that name.
+ * What {glue:text}`name:spec` shows, as myst-nb shows it: the writer's text for that spec, else the
+ * value's text as written (myst-nb pastes nothing for a spec it cannot apply). undefined when nothing
+ * is glued by that name.
  */
 export function glueText(glue: Record<string, Glued> | undefined, written: string): string | undefined {
   const [g, spec] = glued(glue, written);
   if (!g || typeof g.text !== "string") return undefined;
-  const text = g.text.replace(/^'+|'+$/g, "");
-  if (!spec) return text;
-  const n = Number(text);
-  return text.trim() !== "" && Number.isFinite(n) ? (pyFormat(n, spec, /^\s*[+-]?\d+\s*$/.test(text)) ?? text) : text;
+  return g.formats?.[spec] ?? plainText(g);
 }

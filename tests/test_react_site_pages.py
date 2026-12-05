@@ -94,6 +94,20 @@ class TestToctrees:
         assert react_nav.without_toctrees(text) == text.strip()
         assert [what for _, what in react_nav.not_drawn("````{code-cell} python\n{cite}`x`\n````\n")] == []
 
+    def test_a_glob_skips_what_an_entry_before_it_named_and_a_titled_entry_is_no_pattern(self):
+        pages = {"intro.md": "# Intro\n", "a.md": "# A\n", "b.md": "# B\n"}
+        nav = react_nav.navigation(pages, "```{toctree}\n:glob:\nintro\n*\n```\n")
+        assert [i["page"] for i in nav[0]["items"]] == ["intro.md", "a.md", "b.md"]
+        assert react_nav.navigation(pages, "```{toctree}\n:glob:\nAll <*>\n```\n") == []
+
+    def test_a_tilde_fence_is_a_directive_too(self):
+        assert [t["entries"] for t in react_nav.toctrees("~~~{toctree}\na\n~~~\n")] == [[(None, "a")]]
+        assert react_nav.not_drawn("~~~{eval-rst}\nx\n~~~\n")
+
+    def test_code_inside_a_directive_is_code(self):
+        text = "````{note}\nSee:\n\n```python\nx = {cite}`k`\n```\n\n{cite}`real`\n````\n"
+        assert [line for line, _ in react_nav.not_drawn(text)] == [8]
+
     def test_a_glob_names_the_pages_it_matches_sorted_but_its_own(self):
         assert react_nav.resolve("r*", "plan/index.md", PAGES, glob=True) == ["plan/r1.md", "plan/r2.md"]
 
@@ -281,6 +295,40 @@ class TestTheSiteGetsIt:
 
 
 class TestGlue:
+    @pytest.mark.parametrize(
+        "text, spec, shown",
+        [
+            ("0.125", ".0%", "12%"),
+            ("2.5", ".0f", "2"),
+            ("123.456", ".3", "1.23e+02"),
+            ("1e22", ".2f", "10000000000000000000000.00"),
+            ("12345678901234567890", ",d", "12,345,678,901,234,567,890"),
+            ("1234567", "n", "1.23457e+06"),
+            ("123.456", "d", "123"),
+            ("'abc'", "6s", "abc   "),
+            ("0.5", " .2f", " 0.50"),
+            ('"it\'s"', "", "it's"),
+            ("'a\\\\b'", "", "a\\b"),
+            ("x", ".2f", None),
+            ("1", ".5000f", None),
+        ],
+    )
+    def test_a_value_is_formatted_as_myst_nb_formats_it(self, text, spec, shown):
+        from chartbook.writers.react import glue_plain_text
+
+        assert glue_plain_text(text, spec) == shown
+
+    def test_the_page_carries_each_spec_its_markdown_asks_for(self):
+        notebook = {
+            "cells": [
+                {"cell_type": "code", "source": "", "metadata": {}, "outputs": [self._output("v", {"text/plain": "0.125"}), self._output("s", {"text/plain": "'Apple'"})]},
+                {"cell_type": "markdown", "source": "{glue:text}`v:.0%` and {glue:text}`v: .2f`, {glue:text}`s`.", "metadata": {}},
+            ]
+        }
+        glue = notebook_page(notebook)["glue"]
+        assert glue["v"]["formats"] == {".0%": "12%", " .2f": " 0.12"}
+        assert glue["s"]["formats"] == {"": "Apple"}
+
     def _output(self, name, data):
         return {
             "output_type": "display_data",

@@ -23,7 +23,7 @@ from typing import Iterable, Optional
 INDEX_TOC = "index_toc.md"
 
 #: A MyST directive's opening fence: its indent, its fence and its name.
-_DIRECTIVE = re.compile(r"^([ \t]*)(`{3,}|:{3,})[ \t]*\{([^}\s]+)\}([^\n]*)$", re.M)
+_DIRECTIVE = re.compile(r"^([ \t]*)(`{3,}|~{3,}|:{3,})[ \t]*\{([^}\s]+)\}([^\n]*)$", re.M)
 #: A role, at its name: {name}`…`.
 _ROLE = re.compile(r"\{([A-Za-z][\w:.+-]*)\}(?=`)")
 #: A fenced block, from its opening fence to its closing one: code, unless its info is a directive's ({name}).
@@ -49,11 +49,24 @@ def _is_directive_fence(info: str) -> bool:
     return bool(named) and named.group(1) not in _CODE_DIRECTIVES
 
 
+def _inside_blanked(match: re.Match) -> str:
+    """A directive's fenced block with the code inside it blanked: its opening and closing fences kept."""
+    whole = match.group(0)
+    head, newline, rest = whole.partition("\n")
+    last = rest.rfind("\n")
+    closing = rest[last + 1 :] if last >= 0 else rest
+    if re.fullmatch(rf"{re.escape(match.group(1))}{re.escape(match.group(2))}[`~]*[ \t]*", closing):
+        body, tail = (rest[:last], rest[last:]) if last >= 0 else ("", rest)
+    else:
+        body, tail = rest, ""
+    return head + newline + _code_blanked(body) + tail
+
+
 def _code_blanked(text: str) -> str:
     """The text with its comments and code as spaces, so that what is found is where it is."""
     text = _COMMENT.sub(_blank, text)
     # a directive's fence is kept whole (its closing fence is not taken for another's opening); code's is blanked
-    text = _FENCE.sub(lambda m: m.group(0) if _is_directive_fence(m.group(3)) else _blank(m), text)
+    text = _FENCE.sub(lambda m: _inside_blanked(m) if _is_directive_fence(m.group(3)) else _blank(m), text)
 
     def inline(m: re.Match) -> str:
         if m.group(1):  # a role: its name and backticks stay, its text goes
@@ -207,6 +220,27 @@ def resolve(target: str, page: str, pages: Iterable[str], glob: bool = False) ->
     return []
 
 
+def toctree_entries(toc: dict, page: str, names: Iterable[str]) -> list:
+    """Each entry of a toctree on *page* with the pages it names: ``(title, target, [page, …])``, as Sphinx lists them.
+
+    An untitled entry with ``*``, ``?`` or ``[`` in a ``:glob:`` toctree names
+    every page it matches that no entry before it named (Sphinx takes each
+    page it lists out of the pool a later pattern matches); a titled one is
+    never a pattern.
+    """
+    names = list(names)
+    pool = set(names) - {page}
+    out = []
+    for title, target in toc["entries"]:
+        if toc["glob"] and title is None and not is_web(target) and any(c in target for c in "*?["):
+            found = resolve(target, page, sorted(pool), glob=True)
+        else:
+            found = resolve(target, page, names)
+        pool.difference_update(found)
+        out.append((title, target, found))
+    return out
+
+
 def toc_children(pages: dict, notebooks: Optional[dict] = None) -> dict:
     """The pages each page's own toctrees name, in order, each once: a toctree's second level.
 
@@ -218,8 +252,8 @@ def toc_children(pages: dict, notebooks: Optional[dict] = None) -> dict:
     for page, text in pages.items():
         named: list = []
         for toc in toctrees(text):
-            for _, target in toc["entries"]:
-                for found in resolve(target, page, names, toc["glob"]):
+            for _, _, pages_found in toctree_entries(toc, page, names):
+                for found in pages_found:
                     if found != page and found not in named:
                         named.append(found)
         if named:
@@ -258,10 +292,10 @@ def unshown_notebooks(index_toc: Optional[str], pages: dict, notebooks: dict, si
     loose = [f for f in site_files if f.lower().endswith(".ipynb") and f not in notebooks]
     found: list = []
     for toc in toctrees(index_toc):
-        for _, target in toc["entries"]:
-            if is_web(target) or resolve(target, INDEX_TOC, list(pages) + list(notebooks), toc["glob"]):
+        for title, target, pages_found in toctree_entries(toc, INDEX_TOC, list(pages) + list(notebooks)):
+            if is_web(target) or pages_found:
                 continue
-            for name in resolve(target, INDEX_TOC, loose, toc["glob"]):
+            for name in resolve(target, INDEX_TOC, loose, toc["glob"] and title is None):
                 if name not in found:
                     found.append(name)
     return found
@@ -299,11 +333,10 @@ def navigation(pages: dict, index_toc: Optional[str], unlisted: Iterable[str] = 
         groups = []
         for toc in toctrees(index_toc):
             items = []
-            for title, target in toc["entries"]:
+            for title, target, found in toctree_entries(toc, INDEX_TOC, names):
                 if is_web(target):
                     items.append({"url": target.strip(), "title": title or target.strip()})
                     continue
-                found = resolve(target, INDEX_TOC, names, toc["glob"])
                 for page in found:
                     items.append(item(page, title if len(found) == 1 else None, frozenset({page}), 1))
             if items:

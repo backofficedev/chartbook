@@ -169,8 +169,9 @@ the widget code, `vendor/widgets.js`, 1.2 MB uncompressed and 0.33 MB in the whe
   takes for a citation, and a `{cite}` role (no bibliography) are drawn as written; a `{ref}` to a
   label the page does not have shows the label, and a `{doc}` link with no text the page's title; a
   notebook's `{glue:text}`, `{glue}`, `{glue:md}` and the glue directives are filled from the values
-  its cells glued (myst-nb's `application/papermill.record/*` outputs, the writer's `glue`), with the
-  Python format spec of ``{glue:text}`name:.1%` ``, and a name the notebook glued nothing for shows the
+  its cells glued (myst-nb's `application/papermill.record/*` outputs, the writer's `glue`); the
+  writer formats each value by each spec the notebook's markdown gives, such as ``{glue:text}`name:.1%` ``,
+  in Python as myst-nb does (`glue_plain_text`), so a number reads exactly as on the Sphinx site, and a name the notebook glued nothing for shows the
   name, muted; an `align` whose rows carry `\tag` keeps its environment (KaTeX allows one `\tag` in an
   `aligned`) and takes no page number. What it still does not draw (`eval-rst`, `include`, `raw`,
   sphinx-design's `grid`, `card` and `tab-set`, `{cite}` with a bibliography, glue on a site page, a

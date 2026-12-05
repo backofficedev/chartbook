@@ -79,7 +79,8 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
   // The tab is the URL's (?tab=…): a write-up's link to one of the pipeline's site pages opens it, and Back returns
   const asked = (useSearch({ strict: false }) as { tab?: unknown }).tab;
   const navigate = useNavigate();
-  const hasPages = Object.keys(p?.pages ?? {}).length > 0;
+  // a list of only notebooks (index_toc.md naming no page) still has its Pages tab
+  const hasPages = Object.keys(p?.pages ?? {}).length > 0 || (p ? navOf(p).some((g) => g.items.length > 0) : false);
   const known = (t: unknown): t is string =>
     typeof t === "string" &&
     (["overview", "readme", "snapshots"].includes(t) || (t === "pages" && hasPages) || (t.startsWith("page:") && typeof p?.pages?.[t.slice(5)] === "string"));
@@ -203,7 +204,7 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
           {tab === "pages" && (
             <Card className="p-5">
               <SiteNav p={p} />
-              {navOrder(navOf(p)).length === 0 && <p className="text-[14px] text-ink-3">index_toc.md lists none of this pipeline's pages; each is reached by a link.</p>}
+              {!navOf(p).some((g) => g.items.length > 0) && <p className="text-[14px] text-ink-3">index_toc.md lists none of this pipeline's pages; each is reached by a link.</p>}
             </Card>
           )}
           {tab.startsWith("page:") && <SitePage key={tab} p={p} page={tab.slice(5)} />}

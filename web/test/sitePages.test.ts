@@ -1,7 +1,7 @@
 // Run with `npm test`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { globPattern, glued, glueText, groupOf, navOrder, pageTitle, pyFormat, resolveEntry, type NavGroup } from "../src/sitePages.ts";
+import { globPattern, glued, glueText, groupOf, navOrder, pageTitle, resolveEntry, toctreeEntries, type NavGroup } from "../src/sitePages.ts";
 
 const PAGES = ["index_toc.md", "literature.md", "notes/index.md", "notes/units.md", "notes/tips_duration.md", "plan/index.md", "plan/r1.md", "data_sources.md"];
 
@@ -42,34 +42,20 @@ test("the order of the page list, and the group a page is in", () => {
   assert.equal(groupOf(nav, "data_sources.md"), undefined);
 });
 
-test("Python format specs, as {glue:text}`name:spec` gives them", () => {
-  assert.equal(pyFormat(0.296784255683741, ".0%"), "30%");
-  assert.equal(pyFormat(0.296784255683741, ".1%"), "29.7%");
-  assert.equal(pyFormat(3.14159, ".2f"), "3.14");
-  assert.equal(pyFormat(1234567.891, ",.1f"), "1,234,567.9");
-  assert.equal(pyFormat(-2.5, ".1f"), "-2.5");
-  assert.equal(pyFormat(2.5, "+.1f"), "+2.5");
-  assert.equal(pyFormat(42, "d"), "42");
-  assert.equal(pyFormat(42, ">5d"), "   42");
-  assert.equal(pyFormat(42, "05d"), "00042");
-  assert.equal(pyFormat(12345.678, ".2e"), "1.23e+04");
-  assert.equal(pyFormat(1.5, "nonsense"), undefined);
-});
-
-test("a glued value is pasted as myst-nb pastes it: text without its quotes, a number formatted", () => {
+test("a glued value is pasted as the writer formatted it, in Python, for each spec the notebook asks for", () => {
   const glue = {
-    stock_list: { text: "'Apple, Microsoft, Disney'" },
-    example_vol: { text: "0.296784255683741" },
+    stock_list: { text: "'Apple, Microsoft, Disney'", formats: { "": "Apple, Microsoft, Disney" } },
+    example_vol: { text: "0.296784255683741", formats: { ".0%": "30%", " .2f": " 0.30" } },
     sample_start: { text: "1990" },
     "a:b": { text: "colon" },
   };
   assert.equal(glueText(glue, "stock_list"), "Apple, Microsoft, Disney");
   assert.equal(glueText(glue, "example_vol:.0%"), "30%");
+  assert.equal(glueText(glue, "example_vol: .2f"), " 0.30", "the spec as written: its space is a sign's");
   assert.equal(glueText(glue, "sample_start"), "1990");
-  assert.equal(glueText(glue, "stock_list:.1f"), "Apple, Microsoft, Disney", "a spec on text leaves the text");
+  assert.equal(glueText(glue, "stock_list:.1f"), "Apple, Microsoft, Disney", "a spec the writer could not apply leaves the text");
   assert.equal(glueText(glue, "a:b"), "colon", "a name may hold a colon");
-  assert.equal(glueText(glue, "missing"), undefined);
-  assert.equal(glued(glue, "example_vol:.0%")[1], ".0%");
+  assert.equal(glueText(glue, "nothing"), undefined);
 });
 
 test("a glob reads as Sphinx reads it: * within a folder, ** across, a lone [ as itself", () => {
@@ -82,20 +68,11 @@ test("a glob reads as Sphinx reads it: * within a folder, ** across, a lone [ as
   assert.equal(globPattern("(.+").test("(.+"), true);
 });
 
-test("a format spec Python reads differently from JavaScript, or one JavaScript cannot do", () => {
-  assert.equal(pyFormat(1234567, ".3g"), "1.23e+06");
-  assert.equal(pyFormat(1e20, "g"), "1e+20");
-  assert.equal(pyFormat(0.0001234, "g"), "0.0001234");
-  assert.equal(pyFormat(0.00001234, "g"), "1.234e-05");
-  assert.equal(pyFormat(1.5, ".3g"), "1.5");
-  assert.equal(pyFormat(1.5, "#.3g"), "1.50");
-  assert.equal(pyFormat(1234.5, ".2"), "1.2e+03");
-  assert.equal(pyFormat(12, ".3"), "12.0");
-  assert.equal(pyFormat(1234567, ","), "1,234,567.0", "a float keeps its .0");
-  assert.equal(pyFormat(1234567, ",", true), "1,234,567", "an integer does not");
-  assert.equal(pyFormat(1e16, ""), "1e+16");
-  assert.equal(pyFormat(5, ".2", true), undefined, "Python allows no precision on an integer");
-  assert.equal(pyFormat(1.5, ".200f"), undefined, "past what JavaScript formats: the text instead");
-  assert.equal(glueText({ x: { text: "1.5" } }, "x:.200f"), "1.5");
-  assert.equal(glueText({ n: { text: "1234567" } }, "n:,"), "1,234,567");
+
+test("a toctree lists as Sphinx lists it: a glob skips what an entry before it named, a titled entry is no pattern", () => {
+  const pages = ["intro.md", "a.md", "b.md"];
+  const found = (entries: { title?: string; target: string }[]) => toctreeEntries(entries, "index_toc.md", pages, true).flatMap((e) => e.found);
+  assert.deepEqual(found([{ target: "intro" }, { target: "*" }]), ["intro.md", "a.md", "b.md"]);
+  assert.deepEqual(found([{ target: "*" }, { target: "intro" }]), ["a.md", "b.md", "intro.md", "intro.md"], "an entry after the glob is still listed");
+  assert.deepEqual(found([{ title: "All", target: "*" }]), []);
 });

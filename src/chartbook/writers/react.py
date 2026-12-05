@@ -21,6 +21,7 @@ JSON file.
 from __future__ import annotations
 
 import array
+import ast
 import base64
 import hashlib
 import html
@@ -602,6 +603,76 @@ def glued(output: dict) -> tuple:
     return scrapbook["name"], value
 
 
+#: A glue role that pastes a value as text: {glue:text}`name:spec`, as myst-nb reads it.
+_GLUE_TEXT_ROLE = re.compile(r"\{glue:text\}(`+)(.+?)\1")
+#: A glued text longer than this, or a format spec asking for a field wider than this, is shown as written.
+_GLUE_TEXT_LIMIT = 10_000
+_GLUE_FIELD_LIMIT = 1_000
+
+
+def glue_reference(written: str, names) -> tuple:
+    """The name and format spec a glue role names, as the shell reads them (``glued`` in ``web/src/sitePages.ts``).
+
+    The whole text when something is glued by it (a name may hold ``:``),
+    else the name before the last ``:`` and the spec after it, as written.
+    """
+    whole = written.strip()
+    if whole in names:
+        return whole, ""
+    at = whole.rfind(":")
+    return (whole[:at].strip(), whole[at + 1 :]) if at > 0 else (None, "")
+
+
+def glue_plain_text(text: str, spec: str) -> Optional[str]:
+    """A glued value's text as myst-nb pastes it: read as a Python literal, then formatted by *spec*.
+
+    myst-nb's ``format_plain_text``: the literal's ``str`` (a string without its
+    quotes), or the value made an ``int`` or ``float`` by the spec's type and
+    passed to ``format``. None when it cannot be formatted, or the text or the
+    field asked for is too large to try (store notebooks are not trusted).
+    """
+    if len(text) > _GLUE_TEXT_LIMIT or any(int(n) > _GLUE_FIELD_LIMIT for n in re.findall(r"\d+", spec)):
+        return None
+    try:
+        value = ast.literal_eval(text)
+    except (SyntaxError, ValueError, TypeError, MemoryError, RecursionError):
+        value = text
+    try:
+        if spec == "":
+            return str(value)
+        kind = spec[-1]
+        if kind == "s":
+            value = str(value)
+        elif kind in "bcdoxX":
+            value = int(value)
+        elif kind in "eEfFgGn%":
+            value = float(value)
+        return format(value, spec)
+    except Exception:  # noqa: BLE001 - myst-nb warns and pastes nothing; the page shows the text as written
+        return None
+
+
+def _glue_formats(glue: dict, markdown: list) -> None:
+    """Give each glued text value ``formats``: its text as myst-nb pastes it, by each spec the markdown asks for ("" for none)."""
+    wanted: dict = {}
+    for source in markdown:
+        for match in _GLUE_TEXT_ROLE.finditer(source):
+            name, spec = glue_reference(match.group(2), glue)
+            if name in glue:
+                wanted.setdefault(name, set()).add(spec)
+    for name, value in glue.items():
+        text = value.get("text")
+        if not isinstance(text, str):
+            continue
+        formats = {}
+        for spec in sorted(wanted.get(name, set()) | {""}):
+            shown = glue_plain_text(text, spec)
+            if shown is not None and (spec or shown != text):
+                formats[spec] = shown
+        if formats:
+            value["formats"] = formats
+
+
 def notebook_page(notebook: dict) -> dict:
     """What a notebook's page draws: its cells, and the saved state of the widgets they show.
 
@@ -667,6 +738,7 @@ def notebook_page(notebook: dict) -> dict:
         widgets = []
     page = {"cells": cells, "widgets": widgets}
     if glue:
+        _glue_formats(glue, [cell["src"] for cell in cells if cell["t"] == "md"])
         page["glue"] = glue
     return page
 
