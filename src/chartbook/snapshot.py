@@ -4888,13 +4888,25 @@ def materialize(taken: Snapshot, into: Union[str, Path], store: Optional[Store] 
 NOTHING_PLACED = "on disk already: each of its files was there, or came to be there while it was copied"
 
 
-def _place_asset(record: dict, store: Store, folder: Path, of: Snapshot, at: Optional[str] = None) -> Optional[str]:
+#: Why :func:`_place_asset` put nothing back, where it read the store's copy first and found other bytes than its record says
+NOT_ITS_BYTES = "its copy in the store is not what its record says"
+
+
+def _place_asset(
+    record: dict, store: Store, folder: Path, of: Snapshot, at: Optional[str] = None, read_first: bool = False,
+) -> Optional[str]:
     """Copy one asset's bytes from the store to its path under *folder*; why it was not, if it was not: the copy in the snapshot *of* which it is, or in the newest of its pipeline that holds it whole.
 
     The path is the record's, or *at*, the path the manifest declares now,
     for :func:`restore`; either is judged as a record's is
     (:func:`safe_relative`), and nothing on disk is written over: a file
     that is there stays, and a folder's files that are there stay.
+
+    :param read_first: Hash each file of the store's copy before anything is
+        copied, and put nothing back where one is not what its record says
+        (:data:`NOT_ITS_BYTES`, with the file): for :func:`restore`, whose
+        copy is the asset from then on. A copy damaged at its size passes
+        every other check.
     """
     from chartbook.hashing import glob_root
     from chartbook.identity import VERSION_FILE
@@ -4924,6 +4936,16 @@ def _place_asset(record: dict, store: Store, folder: Path, of: Snapshot, at: Opt
     except StoreError as error:
         # A file of it is a link, or not synced yet: the rest of the version is laid out
         return f"the store does not give it: {str(error).rstrip('.')}"
+    if read_first:
+        from chartbook.hashing import hash_file
+
+        for file in kept.files:
+            try:
+                same = hash_file(file.location).content_hash == file.content_hash
+            except OSError:
+                same = False
+            if not same:
+                return f"{NOT_ITS_BYTES} ({file.location})"
     if is_glob_pattern(plain) or record.get("files") or not kept.single:
         copied = _copy_kept(kept, folder / (glob_root(plain) if is_glob_pattern(plain) else plain))
         if copied is False:
@@ -5009,8 +5031,11 @@ def restore(
     not: any asset a snapshot holds can be put back. Each comes from the
     newest snapshot of this pipeline that holds it built, with its bytes
     in the store and whole (:func:`newest_holder`), and is written at the
-    path the manifest declares now. Nothing on disk is written over: an
-    asset that is there is left, and said. An asset arrives whole or not
+    path the manifest declares now. The store's copy is hashed before
+    anything is copied: one that is not what its record says is not put
+    back, and the same bytes held whole by an older snapshot are put back
+    in its place, where one holds them; never an older version. Nothing
+    on disk is written over: an asset that is there is left, and said. An asset arrives whole or not
     at all: a file is copied beside its path under a name of this
     process's own and put in place once whole, a folder's or a glob's
     files together (:func:`_copy_kept`), so a restore that is
@@ -5091,7 +5116,18 @@ def restore(
             report.left.append((name, why))
             continue
         record = holder.assets[name]
-        placed = _place_asset(record, store, directory, holder, at=path)
+        placed = _place_asset(record, store, directory, holder, at=path, read_first=True)
+        if placed is not None and placed.startswith(NOT_ITS_BYTES):
+            # The same version, whole, in an older snapshot that holds the same bytes: never an older version
+            for other in reversed(snapshots):
+                same = other.assets.get(name) or {}
+                if other is holder or same.get("content_hash") != record.get("content_hash"):
+                    continue
+                if _place_asset(same, store, directory, other, at=path, read_first=True) is None:
+                    holder, record, placed = other, same, None
+                    break
+            else:
+                placed += "; `chartbook store verify` names every file of the store that is not what its record says"
         if placed is not None:
             # A second restore, or a build, put it there while this one was copying: it is on disk, and that is said
             now = hashing.find_files(absolute)
