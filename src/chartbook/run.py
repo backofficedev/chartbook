@@ -599,6 +599,44 @@ def _read_manifest(directory: Path) -> dict:
         raise ValueError(f"{manifest_path}: {error}") from None
 
 
+def date_cols_missing(directory: Union[str, Path]) -> list[str]:
+    """What a build left of each dataframe whose ``date_col`` names no column of it, said in a line each.
+
+    The reference says the build warns of it; only a snapshot did, after
+    the run, and a rows hash then took the frame for one with no dates.
+    A frame that cannot be read, or is not there, is left to what reads it.
+    """
+    from chartbook import formats
+
+    directory = Path(directory)
+    try:
+        dataframes = (_read_manifest(directory).get("dataframes") or {})
+    except (OSError, ValueError):
+        return []
+    if not isinstance(dataframes, dict):
+        return []  # a manifest that cannot be read so: said by run --check
+    said = []
+    for name, entry in dataframes.items():
+        if not isinstance(entry, dict) or not isinstance(entry.get("date_col"), str) or not entry.get("path"):
+            continue
+        date_col = entry["date_col"]
+        try:
+            columns = formats.scan(directory / entry["path"], entry.get("format"), entry.get("read_options")).collect_schema().names()
+        except Exception:  # noqa: BLE001 - unbuilt or unreadable: said by whatever reads it
+            continue
+        if date_col in columns:
+            continue
+        alike = [column for column in columns if column.lower() == date_col.lower()]
+        hint = f" It has {alike[0]!r}: the name is matched with its capitals." if alike else (
+            f" Its columns are: {', '.join(columns[:12])}{', ...' if len(columns) > 12 else ''}."
+        )
+        said.append(
+            f"[dataframes.{name}] date_col is {date_col!r}, which the dataframe does not have, so its rows are "
+            f"compared as rows with no date.{hint}"
+        )
+    return said
+
+
 def _locked_commit(directory: Path, key: str) -> Optional[str]:
     """The commit a pipeline's lockfile pins one of its git dependencies at."""
     try:

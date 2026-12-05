@@ -197,7 +197,7 @@ def resolve(asset, folder, key=None):
     from chartbook.resolve import _resolve_local
     warned = (str(Path(folder).resolve()), actual)
     if warned not in _warned:
-        warnings.warn(f"{actual} reads working files at {target}; its pin is not in use ({NAME}).", LinkedDependencyWarning, stacklevel=3)
+        warnings.warn(f"{actual} reads working files at {target}; its pin is not in use ({NAME}).", LinkedDependencyWarning, stacklevel=_outside_chartbook())
         _warned.add(warned)
     from chartbook.refs import AssetRef
     return _resolve_local(AssetRef(name=asset.name, kind=asset.kind, rev=asset.rev), target)
@@ -214,3 +214,18 @@ def provenance(folder):
             commit, dirty = None, None
         result.append({"pipeline": pipeline, "path": str(target), "commit": commit, "uncommitted": dirty})
     return result
+
+
+def _outside_chartbook() -> int:
+    """The stack level of the first caller outside ChartBook, for a warning that names the user's line.
+
+    ``data.load`` and ``data.path`` reach a link through calls of their own, more or fewer by the
+    reference, so a fixed level named a line of ChartBook's.
+    """
+    import sys
+
+    package = str(Path(__file__).resolve().parent)
+    frame, level = sys._getframe(1), 1
+    while frame is not None and str(Path(frame.f_code.co_filename).resolve()).startswith(package):
+        frame, level = frame.f_back, level + 1
+    return level

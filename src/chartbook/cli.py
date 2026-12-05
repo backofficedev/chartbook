@@ -1309,7 +1309,8 @@ def publish(publish_dir: Path | str | None, project_dir: Path | str, verbose: bo
             # if publish_dir is a relative path, convert it to an absolute path relative to the project directory
             if not publish_dir.is_absolute():
                 publish_dir = project_dir / Path(publish_dir)
-            publish_pipeline(publish_dir=publish_dir, base_dir=project_dir, verbose=verbose)
+            staged = publish_pipeline(publish_dir=publish_dir, base_dir=project_dir, verbose=verbose)
+        click.echo(f"Staged {staged} file{'' if staged == 1 else 's'} into {publish_dir}.")
     except (ValueError, OSError, StoreError) as e:
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
         raise SystemExit(1)
@@ -2518,7 +2519,7 @@ def catalog_disable(pipeline_id, catalog_path):
     """Disable a pipeline in the catalog.
 
     The pipeline entry is kept but skipped during builds.
-    Re-enable with ``chartbook catalog enable``.
+    Re-enable with `chartbook catalog enable`.
     """
     _set_pipeline_disabled(pipeline_id, catalog_path, disabled=True)
 
@@ -2600,7 +2601,7 @@ def catalog_generate(ctx, force_write, strict, clean, watch, watch_interval, run
     anything, and names the folder and what it found there.
 
     The build is incremental. Its working files are kept next to the catalog
-    (in ``_docs/``), and the next build redoes only the pipelines whose files
+    (in `_docs/`), and the next build redoes only the pipelines whose files
     changed since: for most of a large catalog, most of the time, nothing.
     Nothing runs in between; it is a record on disk that the next build
     reads. --clean discards it and rebuilds everything. --watch keeps
@@ -4696,6 +4697,8 @@ def _run_script(
     # may only read: a snapshot is not what comes next there
     for step in () if frozen else report.to_snapshot:
         click.echo(f"{step.id}: built.")
+        for line in runner.date_cols_missing(step.directory):
+            click.echo(click.style("  Warning: ", fg="yellow") + line, err=True)
         if step.id in report.not_noted:
             # A snapshot of it would be refused, for git's trust and then for the note this build could
             # not leave: what to do first is said (the note's, as the run went), and the run after it names
@@ -6711,7 +6714,12 @@ def init(use_git, use_github, public):
         # A source checkout git cannot read, or a project folder there already
         fail(e)
     except CookiecutterException as e:
-        click.echo(click.style("Error: ", fg="red", bold=True) + str(e), err=True)
+        from cookiecutter.exceptions import FailedHookException
+
+        if not isinstance(e, FailedHookException):
+            # A hook that refused has said why above: cookiecutter's "Hook script failed (exit
+            # status: 1)" says nothing more
+            click.echo(click.style("Error: ", fg="red", bold=True) + str(e), err=True)
         # The template's own message is above; its advice is said again
         # last, where it is seen. The name made from the project's name may
         # be refused too ("2024 Rates")
@@ -7064,9 +7072,9 @@ def _say_what_still_trusts(folder: Path, meant) -> None:
 def config():
     """Configure the default catalog path for data loading.
 
-    Sets the path to a catalog's ``catalog.toml`` in
-    ``~/.chartbook/settings.toml`` so that ``data.load()`` can find
-    pipelines without an explicit ``catalog_path`` argument.
+    Sets the path to a catalog's `catalog.toml` in
+    `~/.chartbook/settings.toml` so that `data.load()` can find
+    pipelines without an explicit `catalog_path` argument.
     """
     from chartbook.config import (
         set_default_catalog_path,
