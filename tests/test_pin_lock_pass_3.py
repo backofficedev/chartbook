@@ -148,3 +148,24 @@ class TestWhatTheReviewFoundInAdd:
         assert "was not added" not in result.output
         assert "acme/rates" in (forecast / "chartbook.toml").read_text(encoding="utf-8")
         assert "acme/rates" in (forecast / lock.LOCK_FILE).read_text(encoding="utf-8")
+
+    def test_the_store_note_goes_back_with_the_lockfile(self, elsewhere, monkeypatch):
+        """The pin that was taken back had let go of pins the lockfile put back holds: `store gc` keeps them again."""
+        import tomli_w
+
+        from chartbook import tomlfile
+
+        work, first, _second = elsewhere
+        forecast = _forecast(work / "forecast", {})
+        monkeypatch.chdir(forecast)
+        assert CliRunner().invoke(main, ["add", "acme/rates", "--commit", str(first.commit)[:12]]).exit_code == 0
+        assert "named by 1 lockfile(s)" in CliRunner().invoke(main, ["store", "gc", "--dry-run", "--keep-days", "0"]).output
+        path = forecast / "chartbook.toml"
+        table = tomlfile.read(path)
+        table["dependencies"] = {}
+        path.write_text(tomli_w.dumps(table), encoding="utf-8", newline="\n")
+        lockfile = (forecast / lock.LOCK_FILE).read_bytes()
+        result = CliRunner().invoke(main, ["add", "acme/other", "--commit", "1234567", "--as", "q"])
+        assert "put back as it was too" in result.output
+        assert (forecast / lock.LOCK_FILE).read_bytes() == lockfile
+        assert "named by 1 lockfile(s)" in CliRunner().invoke(main, ["store", "gc", "--dry-run", "--keep-days", "0"]).output

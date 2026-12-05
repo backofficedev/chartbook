@@ -3815,6 +3815,16 @@ def _add_dependency(project_dir, pipeline, key=None, commit=None):
                 lock_file.write_bytes(lock_before)
         with open(manifest_file, "w", encoding="utf-8", newline="") as f:
             f.write(text)
+        if relocked and lock_before is not None:
+            # The pin wrote the store's note of the lockfile it put back, for `store gc`: the note goes back to
+            # what the lockfile pins, so a pin it dropped is kept again. Best done: a note left as the pin wrote it
+            # keeps less, and `chartbook pin` writes it again
+            try:
+                from chartbook.multi_store import with_dependencies
+
+                _lock.write_note(lock_file, _lock.read_lock(lock_file), with_dependencies(lock_file.parent))
+            except Exception:
+                pass
         click.echo(f"{pipeline} was not added: {manifest_file} is as it was.", err=True)
         if relocked:
             click.echo(f"{lock_file} is put back as it was too.", err=True)
