@@ -1236,6 +1236,9 @@ def _site_setting_problem(said: str) -> Problem:
     found = re.match(r"(.*?): \[site\] has no key '([^']*)'; (.*)", said, re.S)
     if found:
         return Problem(Path(found.group(1)), "site", found.group(2), f"is not a key of [site]; {found.group(3)}{end}")
+    found = re.match(r"(.*?): \[site\] (must be a table.*)", said, re.S)
+    if found:
+        return Problem(Path(found.group(1)), "site", "", f"{found.group(2)}{end}")
     found = re.match(r"(.*?): \[site\] (\w+) (must be .*)", said, re.S)
     if found:
         return Problem(Path(found.group(1)), "site", found.group(2), f"{found.group(3)}{end}")

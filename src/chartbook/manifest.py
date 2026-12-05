@@ -1591,7 +1591,7 @@ def _site_keys_said(raw_manifest: dict, base_dir: Path) -> Optional[str]:
     from chartbook.config import _site_value_fault
 
     def _line(key, value):
-        fault = _site_value_fault(key, value) if isinstance(value, str) else "must be a string."
+        fault = _site_value_fault(key, value.strip()) if isinstance(value, str) else "must be a string."
         return f"    {key} = {_toml_text(value)}" + (f"  # {fault.rstrip('.')}: change it" if fault else "")
 
     text = "\n".join(_line(key, value) for key, value in lines.items())

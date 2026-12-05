@@ -422,3 +422,12 @@ def test_a_snapshots_line_is_beside_a_react_sidebar_and_in_no_yellow(tmp_path, r
     assert "This is the newest snapshot of <code>acme/rates</code>" in page
     assert "#fff8e1" not in page
     assert ("margin-left:260px" in page) is react
+
+
+def test_check_names_a_site_that_is_not_a_table_once(pipeline_project, no_environment):
+    from chartbook.check import check_site_look
+
+    config.get_global_settings_path().parent.mkdir(parents=True, exist_ok=True)
+    config.get_global_settings_path().write_text('site = "react"\n', encoding="utf-8", newline="\n")
+    (problem,) = check_site_look(load_manifest(pipeline_project), pipeline_project)
+    assert problem.message.startswith("must be a table") and str(config.get_global_settings_path()) not in problem.message
