@@ -1842,14 +1842,17 @@ def _newest_stored(manifest):
 
     try:
         store = manifest.get("stores") or default_store()
-        found, _ = snapshot.readable_snapshots(store)
+        found, unreadable = snapshot.readable_snapshots(store)
     except StoreNotAvailableError:
         raise
     except (StoreError, OSError, ValueError):
         return None, {pipeline_id: None for pipeline_id in pipeline_ids}
+    from chartbook.hubs import read_whole
+
+    whole = read_whole(store, unreadable)
     newest = {}
     for pipeline_id in pipeline_ids:
-        selected = selected_snapshots(found, pipeline_id, **said_which(manifest.get("pipeline_notes", {}).get(pipeline_id)))
+        selected = selected_snapshots(found, pipeline_id, **said_which(manifest.get("pipeline_notes", {}).get(pipeline_id)), complete=whole)
         newest[pipeline_id] = max(selected, key=lambda t: t.made_at, default=None)
     return store, newest
 

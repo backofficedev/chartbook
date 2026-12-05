@@ -110,9 +110,12 @@ def find_declared_dataframes(manifest):
         from chartbook.refs import AssetRef
         from chartbook.resolve import _held_in
         stores = manifest["stores"]
-        found, _ = snapshot.readable_snapshots(stores)
+        found, unreadable = snapshot.readable_snapshots(stores)
+        from chartbook.hubs import read_whole
+
+        whole = read_whole(stores, unreadable)
         for pipeline_id in manifest.get("store_pipelines", []):
-            candidates = selected_snapshots(found, pipeline_id, **said_which(manifest.get("pipeline_notes", {}).get(pipeline_id)))
+            candidates = selected_snapshots(found, pipeline_id, **said_which(manifest.get("pipeline_notes", {}).get(pipeline_id)), complete=whole)
             if not candidates:
                 continue
             newest = max(candidates, key=lambda t: t.made_at)

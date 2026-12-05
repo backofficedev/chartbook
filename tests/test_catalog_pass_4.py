@@ -39,6 +39,26 @@ def test_a_note_naming_the_repository_keeps_its_snapshots():
     assert selected_snapshots(FOUND, "acme/rem", repository="https://github.com/acme/rem") == FOUND
 
 
+def test_a_note_is_not_said_to_be_wrong_while_a_store_is_away():
+    """The review found: the repository the note names may have its snapshots in the store that is away."""
+    assert selected_snapshots(FOUND, "acme/rem", repository="https://github.com/acme/rem-old", complete=False) == []
+
+
+def test_the_first_line_says_the_whole_of_it():
+    """`catalog open` shows the first line alone: it says what is wrong, and does not end in a colon."""
+    with pytest.raises(ValueError) as raised:
+        selected_snapshots(FOUND, "acme/rem", repository="https://github.com/acme/rem-old")
+    assert str(raised.value).splitlines()[0].endswith("is of that repository.")
+
+
+def test_read_whole_knows_a_store_that_is_away():
+    from chartbook.hubs import read_whole
+
+    assert read_whole(SimpleNamespace(not_reached=lambda: []))
+    assert not read_whole(SimpleNamespace(not_reached=lambda: ["a"]))
+    assert not read_whole(SimpleNamespace(not_reached=lambda: []), unreadable=[("x", "y")])
+
+
 def test_a_note_for_a_pipeline_with_no_snapshot_is_no_error():
     assert selected_snapshots([], "acme/rem", repository="https://github.com/acme/rem-old") == []
 
