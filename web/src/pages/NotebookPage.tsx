@@ -7,6 +7,7 @@ import { loadWidgets } from "../widgetsLoader";
 import { token, useTheme } from "../theme";
 import type { MystNode } from "../myst";
 import { useMyst } from "../mystLoader";
+import type { Glued } from "../sitePages";
 import { LinksContext, Markdown, MystTree } from "../components/Myst";
 import { Plot } from "../components/Plot";
 import { Card, CodeBlock, cx, Empty, PageHeader } from "../components/ui";
@@ -22,7 +23,7 @@ type Out =
   | { t: "widget"; id: string; g: number; v: string };
 type Cell = { t: "md"; src: string } | { t: "code"; src: string; n: number | null; out: Out[]; hide?: string[] };
 /** A notebook's data (chartbook.writers.react.notebook_page): its cells, and each widget group's saved state, once. */
-type NotebookData = { cells: Cell[]; widgets?: Record<string, unknown>[] };
+type NotebookData = { cells: Cell[]; widgets?: Record<string, unknown>[]; glue?: Record<string, Glued> };
 
 // ---- ANSI colour, as Jupyter writes tracebacks and coloured logs ----------------
 
@@ -280,12 +281,14 @@ export function NotebookPage({ pipe, name }: { pipe: string; name: string }) {
   const r = useRecord(pipe, name, "Notebook");
   const [cells, setCells] = useState<Cell[] | null>(null);
   const [widgets, setWidgets] = useState<Record<string, unknown>[]>([]);
+  const [glue, setGlue] = useState<Record<string, Glued> | undefined>(undefined);
   const myst = useMyst();
   useEffect(() => {
     if (r)
       loadData<NotebookData | Cell[]>("notebook", r.key).then((d) => {
         setCells(Array.isArray(d) ? d : d.cells);
         setWidgets(Array.isArray(d) ? [] : (d.widgets ?? []));
+        setGlue(Array.isArray(d) ? undefined : d.glue);
       });
   }, [r?.key]);
   // every markdown cell in one MyST document: equation numbers run on, references cross cells
@@ -304,7 +307,7 @@ export function NotebookPage({ pipe, name }: { pipe: string; name: string }) {
       {!blocks && <div className="h-64 animate-pulse rounded-xl bg-surface-2" />}
       <Widgets.Provider value={widgets}>
         {/* the pictures its markdown names by a relative path (../assets/a.png), copied into the site */}
-        <LinksContext.Provider value={{ links: r.docs_links, pipe: pipelineOf(r)?.key }}>
+        <LinksContext.Provider value={{ links: r.docs_links, pipe: pipelineOf(r)?.key, glue }}>
           <div className="mx-auto max-w-[860px] space-y-6">
             {blocks && cells?.map((c, i) => (c.t === "md" ? <MystTree key={i} node={blocks[i]} className="text-[15.5px]" /> : <CodeCell key={i} c={c} />))}
           </div>
