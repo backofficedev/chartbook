@@ -61,8 +61,13 @@ COMPUTED_WORDS = {
 ENVELOPE_FIELDS = ("root", "schema")
 
 
+def _items(value) -> list:
+    """A field that is a list of records, as an index of this version writes it; anything else (another schema's, or a file edited by hand) as none."""
+    return value if isinstance(value, list) else []
+
+
 def _names(versions) -> list[str]:
-    return [v["version"] for v in (versions or []) if isinstance(v, dict) and isinstance(v.get("version"), str)]
+    return [v["version"] for v in _items(versions) if isinstance(v, dict) and isinstance(v.get("version"), str)]
 
 
 @dataclass
@@ -90,7 +95,7 @@ class Change:
             said.append("rendered differently" if self.kind in RENDERED_KINDS else "data changed")
         if "dependencies" in self.fields:
             before, after = self.fields["dependencies"]
-            pins = lambda entries: {e.get("id"): e.get("pinned_hash") for e in (entries or []) if isinstance(e, dict)}
+            pins = lambda entries: {str(e.get("id")): e.get("pinned_hash") for e in _items(entries) if isinstance(e, dict)}
             said.append("pins moved" if pins(before) != pins(after) else "dependencies changed")
         if "versions" in self.fields:
             before, after = set(_names(self.fields["versions"][0])), set(_names(self.fields["versions"][1]))
@@ -102,7 +107,7 @@ class Change:
             if not new and not gone:
                 said.append("versions changed")
         if "snapshots" in self.fields:
-            before, after = ({(s.get("commit"), s.get("made_at")) for s in (v or []) if isinstance(s, dict)} for v in self.fields["snapshots"])
+            before, after = ({(str(s.get("commit")), str(s.get("made_at"))) for s in _items(v) if isinstance(s, dict)} for v in self.fields["snapshots"])
             if after - before:
                 said.append(f"{len(after - before)} new snapshot(s)")
             if before - after:
@@ -120,7 +125,10 @@ class Change:
             said.append("scores changed")
         if "date_range" in self.fields:
             before, after = self.fields["date_range"]
-            last_before, last_after = (before or {}).get("last"), (after or {}).get("last")
+            last_before, last_after = (
+                range_.get("last") if isinstance(range_, dict) and isinstance(range_.get("last"), str) else None
+                for range_ in (before, after)
+            )
             if last_before and last_after and last_after > last_before:
                 said.append("data reaches further")
             elif last_before and last_after and last_after < last_before:
@@ -270,7 +278,7 @@ def _short(value) -> str:
 
 
 def _column_names(columns) -> list[str]:
-    return [c["name"] for c in (columns or []) if isinstance(c, dict) and isinstance(c.get("name"), str)]
+    return [c["name"] for c in _items(columns) if isinstance(c, dict) and isinstance(c.get("name"), str)]
 
 
 def format_diff(found: IndexDiff) -> str:

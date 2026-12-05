@@ -238,3 +238,18 @@ def test_a_glimpse_recorded_of_the_same_bytes_is_no_change():
     table = {"kind": "Dataframe", "id": "p:t", "definition_hash": "sha256:9", "glimpse": "Rows: 2"}
     said = indexdiff.format_diff(indexdiff.diff({"records": [table]}, {"records": [{**table, "glimpse": "Rows: 3"}]}))
     assert "data changed" in said  # a table has no content hash: what it shows is what says it moved
+
+
+def test_a_field_of_another_shape_is_a_change_not_a_traceback(tmp_path):
+    """An index of another schema, or edited by hand, may hold a field that is not the list or table this version writes."""
+    before = {"records": [{"kind": "Dataframe", "id": "a", "versions": 3, "columns": 5, "dependencies": {"x": 1},
+                           "snapshots": 4, "date_range": "2020"}]}
+    after = {"records": [{"kind": "Dataframe", "id": "a", "versions": [{"version": "v1"}], "columns": [{"name": "c"}],
+                          "dependencies": [{"id": "x"}], "snapshots": [{"commit": "c"}], "date_range": {"last": 5}}]}
+    (tmp_path / "before.json").write_text(json.dumps(before), encoding="utf-8")
+    (tmp_path / "after.json").write_text(json.dumps(after), encoding="utf-8")
+    for args in ([], ["--json"]):
+        result = CliRunner().invoke(main, ["index", "diff", str(tmp_path / "before.json"), str(tmp_path / "after.json"), *args])
+        assert result.exit_code == 0 and result.exception is None, result.output
+    words = indexdiff.diff(before, after).changed[0].words
+    assert "1 new version(s)" in words and "date range moved" in words and "pins moved" in words

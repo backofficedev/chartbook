@@ -67,6 +67,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A chart whose `dataframe` names no dataframe of the pipeline stops with the file, the chart and the pipeline's dataframes: `chartbook.toml: [charts.curve]: dataframe = 'yeild' names no dataframe of the pipeline; its dataframes are: yields.` It said `Dataframe yeild not found in dataframes section`.
 - `chartbook run --check` no longer prints `[site] :` for a fault of a whole table, such as `site = "react"` in the settings where `[site]` belongs.
 - The docs said `chartbook catalog init` records the catalog's folder as trusted; it does not, since a catalog needs no trust. Their example of `[catalog] path` named a `chartbook.toml`, which `chartbook config` refuses: a catalog is a `catalog.toml`.
+- A terminal whose locale is not UTF-8 (Latin-1, say) no longer ends `chartbook lineage` and other commands that print `├──`, `→` or `…` in `UnicodeEncodeError`: a character the terminal has no room for shows as `?`.
+- `NO_COLOR` set to anything (https://no-color.org) now takes the colour out of every command's output at a terminal, errors and usage errors included.
+- `chartbook restore acme/alpha:prices` typed in `acme/alpha` itself said it named another pipeline's asset. It now says the reference names this pipeline, and the name to give (`prices`), as `chartbook path` does.
+- `chartbook index diff` of an index whose `versions`, `columns`, `dependencies`, `snapshots` or `date_range` is not what this version writes (another schema's, or a file edited by hand) says what changed. It ended in a traceback (`TypeError: 'int' object is not iterable`).
 
 ### Changed — how a site looks is a setting, never a project's (breaking)
 

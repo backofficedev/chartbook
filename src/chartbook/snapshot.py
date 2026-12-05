@@ -4998,6 +4998,12 @@ class Restored:
     arriving: list[Path] = field(default_factory=list)
 
 
+def _is_this_pipeline(written: str, pipeline: str) -> bool:
+    """Whether *written* names *pipeline*: its ID in any letter case, or its last part alone (`costly` for `org/costly`)."""
+    written, pipeline = written.casefold(), pipeline.casefold()
+    return written == pipeline or ("/" not in written and pipeline.rpartition("/")[2] == written)
+
+
 def restore(
     project_dir: Union[str, Path] = ".", names: Optional[list] = None, store: Optional[Store] = None
 ) -> Restored:
@@ -5048,6 +5054,11 @@ def restore(
         wanted = []
         for name in names:
             ref = parse_declared_ref(name)
+            if not ref.is_local and _is_this_pipeline(ref.pipeline_id, pipeline):
+                raise ValueError(
+                    f"{name} names this pipeline, {pipeline}. Name its own assets by their own names "
+                    f"({ref.local_name!r}), as `chartbook path` does."
+                )
             if not ref.is_local:
                 raise ValueError(
                     f"{name} names another pipeline's asset. `chartbook restore` puts this pipeline's own "
