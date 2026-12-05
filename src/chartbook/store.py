@@ -2550,7 +2550,11 @@ class FolderStore(Store):
         one still beside a record put back goes: the snapshot is as it was
         before the run. A file at its place already with the same bytes (a
         pipeline's ``README.txt`` written again by a later snapshot) is
-        taken for the one put back. Then the run's folder goes, and a
+        taken for the one put back. A note of a lockfile that a pin has
+        written again since is what that lockfile pins now, and stays; a
+        note of the folders a pipeline's snapshots at a commit were made
+        from, written again by a snapshot since, gets the run's lines that
+        it lacks. Then the run's folder goes, and a
         second call puts back the run before it.
 
         :param dry_run: Say what would be put back, and move nothing.
@@ -2598,6 +2602,8 @@ class FolderStore(Store):
         done = PutBack(run, before=len(runs))
         to_move = []
         taken = []
+        #: Notes of the folders snapshots were made from that a snapshot since wrote again: their lines go into that one
+        merged: list[tuple[Path, Path]] = []
         #: What of the run is not put back, as already there or the run's own: it goes with the run's folder
         passed_over: set[Path] = set()
         for source, target in moves:
@@ -2616,6 +2622,19 @@ class FolderStore(Store):
                 ):
                     passed_over.add(source)
                     continue  # the same bytes at the same place: what was there is there
+                if os.path.isfile(on_disk) and not os.path.islink(on_disk) and os.path.isfile(_any_length(source)):
+                    note_of = "/".join(target.relative_to(self.root).parts[:-1])
+                    if note_of == V3_LAYOUT.roots:
+                        # A note of the same lockfile, written by a pin since: what that lockfile pins now. The one
+                        # gc forgot is older, and is not put back over it
+                        passed_over.add(source)
+                        continue
+                    if note_of.rsplit("/", 1)[0] == V3_LAYOUT.origins:
+                        # The folders a pipeline's snapshots at a commit were made from, noted again by a snapshot
+                        # since (from another clone, say): one list of folders, each line once
+                        merged.append((source, target))
+                        passed_over.add(source)
+                        continue
                 taken.append(target)
                 continue
             parent = target.parent
@@ -2664,6 +2683,17 @@ class FolderStore(Store):
                     cleared = target.parent / CLEARED_FILE
                     if os.path.isfile(_any_length(cleared)):
                         _remove_file(Path(_any_length(cleared)))
+        for source, target in merged:
+            with open(_any_length(source), encoding="utf-8") as f:
+                theirs = [line for line in f.read().splitlines() if line]
+            with open(_any_length(target), encoding="utf-8") as f:
+                known = set(f.read().splitlines())
+            more = [line for line in dict.fromkeys(theirs) if line not in known]
+            if more:
+                with open(_any_length(target), "rb") as f:
+                    ends = f.read().endswith(b"\n") or os.path.getsize(_any_length(target)) == 0
+                with open(_any_length(target), "a", encoding="utf-8", newline="\n") as f:
+                    f.write(("" if ends else "\n") + "".join(line + "\n" for line in more))
         _found_whole.difference_update({seen for seen in _found_whole if seen[0] == str(self.root)})
         self._forget()
         # Only what this undo saw goes: a thing moved in since (a gc still running elsewhere) stays in the run
@@ -3035,6 +3065,8 @@ class FolderStore(Store):
         try:
             self._discard(on_disk)  # read-only, as the store keeps its files: Windows removes no such file as it is
         except OSError as error:
+            if self._gone_meanwhile(on_disk):
+                return False  # gone meanwhile: another `store gc`, in another terminal or on another machine, took it
             raise StoreError(
                 f"Cannot remove the snapshot record {self._shown(path)}: {error.strerror or error}. "
                 f"{self._not_this_users_remedy()}"
@@ -3832,8 +3864,27 @@ class FolderStore(Store):
         note = self._root_file(lockfile, this_machine(create=False) if machine is None else machine)
         if not note.is_file():
             return old
-        self._discard(note)
+        try:
+            self._discard(note)
+        except OSError:
+            if self._gone_meanwhile(note):
+                return old  # gone meanwhile: another `store gc` forgot it
+            raise
         return True
+
+    def _gone_meanwhile(self, path) -> bool:
+        """Whether *path* went because another `store gc` took it: it is gone and the store itself is still here.
+
+        A share or a synced folder that went away (unmounted) takes the store
+        with it; that is a failure to say, not something already removed.
+        """
+        if os.path.lexists(path):
+            return False
+        try:
+            # the snapshots' folder, which a gc never removes (its run folder makes `_chartbook` again)
+            return os.path.isdir(_any_length(self.root / self._places().pipelines))
+        except (OSError, StoreError):
+            return False
 
     def _root_file(self, lockfile: Union[str, Path], machine: Optional[str] = None) -> Path:
         """Where the store notes one lockfile of a machine; this machine's by default."""
@@ -4051,6 +4102,8 @@ class FolderStore(Store):
         try:
             self._discard(path, tree=True)
         except OSError as error:
+            if self._gone_meanwhile(path):
+                return False  # gone meanwhile: another `store gc` took it
             raise StoreError(
                 f"Cannot remove the object {content_hash} at {self._shown(path)}: {error.strerror or error}. "
                 f"{self._not_this_users_remedy()}"

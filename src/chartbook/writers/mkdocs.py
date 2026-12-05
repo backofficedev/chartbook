@@ -24,6 +24,7 @@ the Sphinx pages use holds.
 
 from __future__ import annotations
 
+import re
 import functools
 import importlib.resources
 from datetime import datetime, timezone
@@ -164,10 +165,7 @@ class MkDocsWriter(SphinxWriter):
             }
             for r in sorted((r for r in own if r["kind"] == "Notebook"), key=_local_name)
         ]
-        notes = [
-            {"title": r.get("name") or _local_name(r), "link": f"cb/{_local_name(r)}.md"}
-            for r in sorted((r for r in own if r["kind"] == "Note"), key=_local_name)
-        ]
+        notes = self._notes(pipeline, own)
         return environment.get_template("index.md").render(
             pipeline_manifest=self._pipeline_manifest(pipeline),
             pipeline_id=pipeline_id,
@@ -187,6 +185,24 @@ class MkDocsWriter(SphinxWriter):
             version=_laid_out_version(pipeline),
             dependencies=self._dependencies(pipeline, self.pipeline_page_path(pipeline)),
         )
+
+    def _notes(self, pipeline: dict, own: list) -> list:
+        """A pipeline's notes as titles and links: a note's title is its first heading, as Sphinx titles its page, else its name."""
+        from chartbook.config import untrusted_source
+        from chartbook.hashing import escapes
+
+        untrusted = untrusted_source()
+        root = (pipeline.get("location") or {}).get("value")
+        entries = []
+        for r in sorted((r for r in own if r["kind"] == "Note"), key=_local_name):
+            title = None
+            written = (r.get("location") or {}).get("path")
+            if root and isinstance(written, str) and written:
+                source = Path(root) / written
+                if source.is_file() and (not untrusted or escapes(source, Path(root)) is None):
+                    title = _first_heading(source)
+            entries.append({"title": title or r.get("name") or _local_name(r), "link": f"cb/{_local_name(r)}.md"})
+        return entries
 
     def _site_pages(self, pipeline: dict) -> list:
         """A pipeline's own site pages as titles and links: in the order of its `index_toc.md`, else by path.
@@ -223,10 +239,7 @@ class MkDocsWriter(SphinxWriter):
             title = Path(page).stem.replace("_", " ").replace("-", " ").title()
             page_path = site_root / page if site_root else None
             if page_path is not None and page_path.is_file() and (not untrusted or escapes(page_path, site_root) is None):
-                for line in page_path.read_text(encoding="utf-8", errors="replace").splitlines():
-                    if line.startswith("# "):
-                        title = line[2:].strip()
-                        break
+                title = _first_heading(page_path) or title
             entries.append({"title": title, "link": page})
         return entries
 
@@ -261,14 +274,7 @@ class MkDocsWriter(SphinxWriter):
                     for r in sorted((r for r in own if r["kind"] == "Notebook"), key=_local_name)
                 ],
             )
-            _append(
-                nav,
-                "Notes",
-                [
-                    {"title": r.get("name") or _local_name(r), "link": f"cb/{_local_name(r)}.md"}
-                    for r in sorted((r for r in own if r["kind"] == "Note"), key=_local_name)
-                ],
-            )
+            _append(nav, "Notes", self._notes(pipeline, own))
             _append(nav, "Site Pages", self._site_pages(pipeline))
         else:
             # Two pipelines may each have a chart of one name: the entry says whose
@@ -325,6 +331,36 @@ class MkDocsWriter(SphinxWriter):
         if copyright:
             configuration["copyright"] = copyright
         return configuration
+
+
+def _first_heading(path: Path) -> Optional[str]:
+    """A Markdown page's first heading of the first level, as its title; None if it has none.
+
+    A line in front matter or in a fence of code is not one: ``# a comment`` in
+    a block of Python at the top of a page is not its title.
+    """
+    try:
+        lines = path.read_text(encoding="utf-8", errors="replace").removeprefix("\ufeff").splitlines()
+    except OSError:
+        return None
+    fence = ""
+    if lines and lines[0].strip() == "---":
+        closing = next((i for i, line in enumerate(lines[1:], 1) if line.strip() in ("---", "...")), None)
+        if closing is not None:
+            lines = lines[closing + 1:]
+    for line in lines:
+        stripped = line.strip()
+        if fence:
+            if stripped.startswith(fence) and not stripped.lstrip(fence[0]).strip():
+                fence = ""  # closed by a fence as long or longer
+            continue
+        if stripped.startswith(("```", "~~~")):
+            fence = stripped[:len(stripped) - len(stripped.lstrip(stripped[0]))]
+            continue
+        heading = re.match(r"^ {0,3}#[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$", line)
+        if heading and heading.group(1).strip():
+            return heading.group(1).strip()
+    return None
 
 
 def _append(nav: list, title: str, pages: list) -> None:

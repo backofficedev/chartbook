@@ -454,6 +454,23 @@ class TestTheStore:
         assert hrefs["abc1234-20260101T000000Z"] == site_path("acme/p", "abc1234-20260101T000000Z") + "/index.html"
         assert hrefs["def5678-20260102T000000Z"] is None  # not rendered: no site, no link
 
+    def test_a_snapshot_with_no_index_says_why_to_the_shell(self, tmp_path, shell):
+        """Found by a catalog hunt, 2026-12-05: the tab said such a snapshot was the first, for want of the reason."""
+        from chartbook.snapshot import INDEX_NOT_RECORDED
+
+        index = self._index()
+        pipeline = next(r for r in index["records"] if r["kind"] == "Pipeline")
+        pipeline["snapshots"][0]["no_index"] = INDEX_NOT_RECORDED
+        chart = next(r for r in index["records"] if r["kind"] == "Chart")
+        chart["snapshots"] = [{**chart["snapshots"][0], "no_index": INDEX_NOT_RECORDED},
+                              {**chart["snapshots"][0], "name": "def5678-20251201T000000Z", "present": False, "no_index": 5}]
+        ReactWriter(index, theme="catalog").write(tmp_path / "html", shell=shell)
+        records = {r["kind"]: r for r in _site(tmp_path / "html")["records"]}
+        assert records["Pipeline"]["snapshots"][0]["no_index"] == INDEX_NOT_RECORDED
+        first, second = records["Chart"]["snapshots"]
+        assert first["no_index"] == INDEX_NOT_RECORDED and first["present"] is True
+        assert second["present"] is False and "no_index" not in second  # not text: left out
+
     def test_a_site_built_from_a_store_says_so_to_the_shell(self, tmp_path, shell, monkeypatch):
         from chartbook.config import UNTRUSTED_ENV_VAR
 

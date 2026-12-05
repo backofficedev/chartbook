@@ -2,6 +2,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { ArrowUpRight, GitCommitHorizontal } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ago, assetsOf, byId, fmtDate, fmtDateTime, fmtInt, linkOf, pipelineColor, pipelineOf, records, site, type Rec, type Snapshot } from "../data";
+import { changeWords } from "../snapshotWords";
 import { ChartPreview } from "./Thumb";
 import { Badge, cx, RecLink } from "./ui";
 
@@ -39,13 +40,6 @@ export function ChartCard({ r, showPipeline = true }: { r: Rec; showPipeline?: b
 
 // ---- snapshots ------------------------------------------------------------------
 
-function changeWords(s: Snapshot) {
-  if (s.words) return s.words;
-  if (typeof s.changes === "string") return s.changes.split("\n")[0];
-  if (typeof s.changes === "number") return s.changes ? `${s.changes} changed` : "Nothing changed.";
-  return "First snapshot in this store";
-}
-
 export function Snapshots({ snaps }: { snaps?: Snapshot[] }) {
   if (!snaps?.length) return <p className="text-[13.5px] text-ink-3">No snapshot of this yet.</p>;
   return (
@@ -70,7 +64,7 @@ export function Snapshots({ snaps }: { snaps?: Snapshot[] }) {
                 </a>
               )}
             </div>
-            <div className="mt-0.5 text-[13px] text-ink-2">{changeWords(s)}</div>
+            <div className="mt-0.5 text-[13px] text-ink-2">{changeWords(s, i === snaps.length - 1)}</div>
             {(s.row_count != null || s.last) && (
               <div className="tnum mt-0.5 text-[12px] text-ink-3">
                 {s.row_count != null && <>{fmtInt(s.row_count)} rows</>}

@@ -1,7 +1,7 @@
-| Name                           | {{files_name}}                                                                       |
+| Name                           | {{files_name | cell}}                                                                     |
 |--------------------------------|--------------------------------------------------------------------------------------|
 | Files ID                       | [{{pipeline_id}}:file/{{files_id}}]({{link_to_files_docs}})                          |
-| Description                    | {{files_manifest.description}}                                                       |
+| Description                    | {{files_manifest.description | cell}}                                                     |
 {% if files_manifest.sources %}| Sources                        | {{files_manifest.sources | join(', ') | cell}}                                              |
 {% endif %}{% if files_manifest.providers %}| Providers                      | {{files_manifest.providers | join(', ') | cell}}                                            |
 {% endif %}{% if files_manifest.provider_links %}| Provider Links                 | {{files_manifest.provider_links | join(', ') | cell}}                                       |
