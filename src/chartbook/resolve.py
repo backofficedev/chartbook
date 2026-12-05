@@ -1336,7 +1336,7 @@ def _held(
         from chartbook.store import StoreError, plain_parts
 
         tail = Path(declared_path).relative_to(hashing.glob_root(declared_path))
-        parts = plain_parts(tail.as_posix())
+        parts = plain_parts(tail.as_posix(), pattern=True)
         if parts is None:
             raise StoreError(
                 f"{record.get('id')!r}: its record's path, {declared_path!r}, is not plain after its "

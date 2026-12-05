@@ -387,12 +387,11 @@ class TestCheckSiblings:
         assert sorted(path.name for path in (pipeline_project / "_data").glob("transcripts_[0-9][0-9][0-9][0-9].parquet")) == list(names)
 
     def test_the_path_it_suggests_is_written_with_forward_slashes(self, pipeline_project):
-        """A Windows path's `\\t` in the TOML string the warning gives would be a tab."""
-        if os.sep != "\\":
-            pytest.skip("a backslash is a folder's separator on Windows only")
+        """A Windows path's `\\t` in the TOML string the warning gives would be a tab; a path with backslashes is
+        now refused on every system, with the path in forward slashes (the overnight pass, 2026-12-05)."""
         self._files(pipeline_project / "_data", *(f"transcripts_{year}.parquet" for year in range(2024, 2027)))
-        (said,) = self._said(pipeline_project, "_data\\transcripts_2026.parquet")
-        assert said.endswith('write path = "_data/transcripts_*.parquet".')
+        with pytest.raises(ValueError, match=r"'_data/transcripts_2026\.parquet'"):
+            self._said(pipeline_project, "_data\\transcripts_2026.parquet")
 
     def test_a_name_with_digits_python_reads_otherwise(self, pipeline_project):
         """Found by a reviewer: `²` is a digit to str.isdigit and not to int(), and check crashed."""

@@ -117,3 +117,11 @@ class TestWhatTheReviewFound:
 
         with pytest.raises(scaffold.ScaffoldError, match="Nothing was created"):
             scaffold._refuse_names_the_site_does_not_take({"project_slug": "aux", "project_name": "Aux"})
+
+
+def test_a_glob_records_wildcards_are_the_patterns_on_windows(monkeypatch):
+    """Found by CI on Windows: a record's `dataframe_0_hive/**/*.parquet` was not plain there."""
+    monkeypatch.setattr(os, "name", "nt")
+    assert store.plain_parts("**/*.parquet", pattern=True) == ["**", "*.parquet"]
+    assert store.plain_parts("x[0-9]?.csv", pattern=True) == ["x[0-9]?.csv"]
+    assert store.plain_parts("con/*.csv", pattern=True) is None
