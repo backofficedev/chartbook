@@ -831,6 +831,44 @@ def copy_site_pages(index: dict, docs_build_dir: Path) -> None:
             shutil.copyfile(source, destination)
 
 
+def refuse_pages_that_would_collide(index: dict, check_charts: bool = True) -> None:
+    """Stop a site two pipelines, or two charts, would share a page of.
+
+    A page's path writes a pipeline's ID with ``--`` for ``/``, and a chart's page is
+    ``<pipeline>.<chart>``: so pipelines ``a/b`` and ``a--b`` have one set of pages, and
+    pipeline ``x``'s chart ``y.z`` and pipeline ``x.y``'s chart ``z`` one chart page. The
+    second would overwrite the first without a word.
+
+    :param check_charts: Whether chart pages are checked too: not for the React site, whose chart
+        routes are separate path segments and never meet.
+    :raises ValueError: Naming both, and what to change.
+    """
+    pipelines: dict = {}
+    charts: dict = {}
+    for record in index.get("records", []):
+        if record.get("kind") == "Pipeline":
+            pipelines.setdefault(record["id"].replace("/", "--"), []).append(record["id"])
+        elif check_charts and record.get("kind") == "Chart" and record.get("pipeline") and (record.get("ref") or {}).get("name"):
+            page = f"{record['pipeline'].replace('/', '--')}.{record['ref']['name']}"
+            charts.setdefault(page, []).append(f"{record['pipeline']}:chart/{record['ref']['name']}")
+    for page, ids in sorted(pipelines.items()):
+        if len(set(ids)) > 1:
+            first, second = sorted(set(ids))[:2]
+            raise ValueError(
+                f"Pipelines {first!r} and {second!r} would share one set of pages ({page}): the site writes a "
+                f"'/' in an ID as '--'. Give one of them another ID with [project] id, or leave one out of the "
+                f"catalog (`chartbook catalog disable`)."
+            )
+    for page, ids in sorted(charts.items()):
+        if len(set(ids)) > 1:
+            first, second = sorted(set(ids))[:2]
+            raise ValueError(
+                f"{first} and {second} would share one chart page (cb/charts/{page}): a chart's page is its "
+                f"pipeline's ID, a dot, and its key. Rename one of the charts (a key without a dot), or give one "
+                f"pipeline another ID."
+            )
+
+
 def write_site(
     docs_build_dir: Path,
     base_dir: Path,
@@ -882,6 +920,7 @@ def write_site(
             size_threshold=size_threshold,
         )
         cache.save()
+    refuse_pages_that_would_collide(built_index)
     enable_data_download = bool(manifest["project"].get("enable_data_download", False))
 
     from chartbook.config import site_look_of
