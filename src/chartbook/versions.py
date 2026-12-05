@@ -480,9 +480,14 @@ def forget(taken) -> bool:
         folder = _kept(taken)
     except ValueError:
         return False
-    old = _forget_04s(taken)
-    if not folder.is_dir():
-        return old
+    try:
+        old = _forget_04s(taken)
+        if not folder.is_dir():
+            return old
+    except OSError:
+        # A cache that cannot be read (its folder not open to this user): only a copy of a site, not the store's
+        # removal, which is done; gc said "Nothing was removed." of a snapshot it had moved
+        return False
     shutil.rmtree(folder, ignore_errors=True)
     return True
 

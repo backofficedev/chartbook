@@ -260,6 +260,31 @@ def _size_on_disk(path: Union[str, Path]) -> tuple[int, int]:
     return 1, seen.st_size if stat.S_ISREG(seen.st_mode) else 0
 
 
+def _write_cleared(path: Path, text: str) -> None:
+    """Write a snapshot's ``CLEARED.txt``, its folder made writable for it where it is not and given its permissions back after.
+
+    Without it, a read-only snapshot folder whose record ``store gc`` had
+    moved kept its files with no record and no note, which every later
+    gc took for a snapshot being made, and left.
+    """
+    try:
+        path.write_text(text, encoding="utf-8", newline="\n")
+        return
+    except PermissionError:
+        if sys.platform == "win32":
+            raise
+    folder = path.parent
+    mode = stat.S_IMODE(os.stat(folder).st_mode)
+    os.chmod(folder, mode | stat.S_IRWXU)
+    try:
+        path.write_text(text, encoding="utf-8", newline="\n")
+    finally:
+        try:
+            os.chmod(folder, mode)
+        except OSError:
+            pass
+
+
 def _rename_into_trash(source: str, target: str) -> None:
     """Rename one file or folder of the store into the trash, as :func:`_remove_file` removes one: the folder that holds it is made writable for the rename where it is not, and given its permissions back after."""
     try:
@@ -2600,6 +2625,18 @@ class FolderStore(Store):
                     self._clear_run(candidate, set())
         if run is None:
             return None
+        # An increment put back without the snapshot it builds on lacks its files: where another run holds that
+        # snapshot (another machine's gc, newer by the clock than this machine's run), that run goes back first
+        key = lambda found: (bool(mine) and found.record.get("machine") == mine, found.ran_at, found.name)  # noqa: E731
+        for _ in range(len(runs)):
+            holder = self._run_holding_a_base(moves, runs)
+            if holder is None:
+                break
+            self._check_not_busy(holder)
+            runs.remove(holder)
+            runs.append(run)
+            runs.sort(key=key)
+            run, moves = holder, list(self._moves_of(holder))
         # A later-named run of another machine that was cut short before it moved anything goes too, as it would have
         # had it been taken in order (and a dry run counts the earlier runs as the real one leaves them)
         for later in [found for found in runs if found.ran_at > run.ran_at]:
@@ -2785,6 +2822,28 @@ class FolderStore(Store):
         for folder, _, _ in sorted(os.walk(_long_form(run.folder)), key=lambda walked: len(walked[0]), reverse=True):
             with contextlib.suppress(OSError):
                 os.rmdir(folder)  # only where it is empty
+
+    def _run_holding_a_base(self, moves: list, runs: list) -> Optional["TrashRunFound"]:
+        """Of *runs*, one that holds the record of a complete snapshot an increment in *moves* builds on, which neither the store nor *moves* has; None if none does."""
+        targets = {target for _, target in moves}
+        for source, target in moves:
+            if target.name != RECORD_FILE or target.parent.name != OWN_DIR:
+                continue
+            try:
+                document = json.loads(Path(_any_length(source)).read_text(encoding="utf-8"))
+            except (OSError, ValueError):
+                continue
+            found = _increment_of(target.parent.parent, document) if isinstance(document, dict) else None
+            if not found or not found[0]:
+                continue
+            base = found[1] / found[0] / OWN_DIR / RECORD_FILE
+            if base in targets or os.path.lexists(_any_length(base)):
+                continue
+            for other in runs:
+                with contextlib.suppress(StoreError, OSError):
+                    if any(held == base for _, held in self._moves_of(other)):
+                        return other
+        return None
 
     def _moves_of(self, run: TrashRunFound) -> Iterator[tuple[Path, Path]]:
         """Each file in a trash run's folder, and an empty folder, with where it was in the store: the folder is a picture of what moved."""
@@ -3117,13 +3176,12 @@ class FolderStore(Store):
             seen for seen in _found_whole
             if seen[0] == str(self.root) and (not kept.readable or seen[1] in kept.named)
         })
+        cleared = (
+            f"Cleared by `chartbook store gc` on {time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime())} UTC.\n"
+            f"{places.cleared}"
+        )
         try:
-            (on_disk.parent / CLEARED_FILE).write_text(
-                f"Cleared by `chartbook store gc` on {time.strftime('%Y-%m-%d %H:%M:%S', time.gmtime())} UTC.\n"
-                f"{places.cleared}",
-                encoding="utf-8",
-                newline="\n",
-            )
+            _write_cleared(on_disk.parent / CLEARED_FILE, cleared)
         except OSError:
             pass
         if kept.readable and kept.made_by == "snapshot":
