@@ -474,6 +474,8 @@ def _lock_from_document(document: dict, where: str) -> Lock:
         this version reads (a path, or ``git show``).
     """
     try:
+        if not isinstance(document, dict):
+            raise TypeError(document)
         if document.get("schema") not in READS:
             raise ValueError(
                 f"its schema is {document.get('schema')!r}, and this version of "
@@ -524,8 +526,16 @@ def _lock_from_document(document: dict, where: str) -> Lock:
                 if overall is not None:
                     entry["pinned_hash"] = overall
                 lock.dependencies[position] = entry
-    except (ValueError, KeyError, TypeError, AttributeError, IndexError) as error:
+    except ValueError as error:
         raise LockError(f"Cannot read {where}: {error}") from None
+    except (KeyError, TypeError, AttributeError, IndexError) as error:
+        # JSON of another shape: a list, a string, a record that is not an object, a field left out. Said as what it
+        # is, and not in Python's words (`'list' object has no attribute 'get'`, found by writing `[]` there)
+        missing = f" (it has no {error.args[0]!r})" if isinstance(error, KeyError) and error.args else ""
+        raise LockError(
+            f"Cannot read {where}: it is JSON, and not a lockfile as ChartBook writes it{missing}. Restore it from "
+            f"git, or remove it and run `chartbook pin`"
+        ) from None
     return lock
 
 
@@ -2331,12 +2341,18 @@ def your_build(entry: dict, assets: dict, store: Store, snapshots: Callable[[], 
     return found if found.snapshot is not None else None
 
 
-def build_it_said(entry: Optional[dict]) -> str:
+def build_it_said(entry: Optional[dict], folder: Optional[Union[str, Path]] = None) -> str:
     """How to build a dependency yourself, at the commit its pin names, where the store does not have what was pinned.
 
     Empty for one pinned from its repository, whose bytes are its
     commit's and are put back by ``chartbook pin``, and for a pin that
     names no commit.
+
+    :param folder: The dependency's folder, where it is named by its path.
+        One whose manifest has no ``build`` script commits what it
+        declares, and is given ``chartbook snapshot``, as the list of what
+        to build gives it: ``chartbook run --snapshot`` there stops for the
+        script it lacks (found by pasting it).
     """
     import re
 
@@ -2369,10 +2385,23 @@ def build_it_said(entry: Optional[dict]) -> str:
         where = f"in a clone of {repository}{of}"
     else:
         where = f"in a clone of its repository{of}"
+    make = "chartbook snapshot" if location.get("kind") == "path" and not _has_a_build(folder) else "chartbook run --snapshot"
     return (
-        f"{where}, `git checkout {commit[:7]}` and `chartbook run --snapshot`: a build of yours meets a pin by "
+        f"{where}, `git checkout {commit[:7]}` and `{make}`: a build of yours meets a pin by "
         f"the same file or, for a dataframe, by the same rows up to the pin's last date"
     )
+
+
+def _has_a_build(folder: Optional[Union[str, Path]]) -> bool:
+    """Whether the pipeline in a folder has a ``build`` script; True where that cannot be told, as its own run then says."""
+    from chartbook.manifest import BUILD_SCRIPT, _read_manifest_file, read_scripts
+
+    if folder is None:
+        return True
+    try:
+        return BUILD_SCRIPT in read_scripts(_read_manifest_file(Path(folder)))
+    except Exception:  # no manifest there, or one that cannot be read
+        return True
 
 
 def one_to_move_to(entry: dict, folder: Optional[Union[str, Path]], store: Store, snapshots: Callable[[], list]) -> bool:
@@ -2400,7 +2429,7 @@ def one_to_move_to(entry: dict, folder: Optional[Union[str, Path]], store: Store
 
 def not_in_store_said(
     key: str, entry: dict, absent: list, pinned: int, store: Store, movable: bool = True, named_here: bool = False,
-    in_part: Iterable[str] = (),
+    in_part: Iterable[str] = (), folder: Optional[Union[str, Path]] = None,
 ) -> list:
     """What ``pin --check`` says of a dependency whose pinned bytes the store does not have, with no build of yours to stand in: once for the dependency, and each way on in a line.
 
@@ -2434,7 +2463,7 @@ def not_in_store_said(
         lines = [f"{counted}, and no build is read in {'its' if one else 'their'} place while {waiting} is in the store in part: {names}"]
     else:
         lines = [f"{counted}, and no build of yours at {commit[:7]} stands in: {names}"]
-    build = build_it_said(entry)
+    build = build_it_said(entry, folder)
     if build:
         lines.append(f"  To build it yourself: {build}.")
         # This check fetches nothing, so it names what this pipeline lacks and no more
@@ -2924,12 +2953,14 @@ def verify(project_dir: Union[str, Path] = ".", store: Optional[Store] = None, n
             if read_from(entry, snapshots_in_store(), dependencies[key].get("_resolved_path")):
                 report.by_entry += 1
             else:
+                folder = dependencies[key].get("_resolved_path")
+                make = "chartbook snapshot" if entry["location"].get("kind") == "path" and not _has_a_build(folder) else "chartbook run --snapshot"
                 report.problems.append(
                     FrozenProblem(
                         key, None,
                         f"is pinned to its snapshot at {commit[:7]}, with none of its assets in the lockfile, "
                         f"and the store at {store} has no snapshot of it at that commit to read them from. "
-                        f"{NOT_SYNCED_YET}. Otherwise build that commit yourself (`chartbook run --snapshot` "
+                        f"{NOT_SYNCED_YET}. Otherwise build that commit yourself (`{make}` "
                         f"there), or `chartbook pin --update {key}` moves to a snapshot the store has.",
                     )
                 )
@@ -2998,7 +3029,7 @@ def verify(project_dir: Union[str, Path] = ".", store: Optional[Store] = None, n
                 elif entry.get("location", {}).get("commit"):
                     # A build of yours stands in only where the store does not have the snapshot pinned
                     named_here = has_named(entry, snapshots_in_store(), dependencies[key].get("_resolved_path"))
-                    build = "" if named_here else build_it_said(entry)
+                    build = "" if named_here else build_it_said(entry, dependencies[key].get("_resolved_path"))
                     away = "" if named_here else _while_a_store_is_away(store)
                     remedy = f"`chartbook pin --update {key}` moves to a snapshot the store has" + (f" ({away})" if away else "") + (
                         ", or `chartbook snapshot` in its folder at that commit makes it again" if named_here
@@ -3033,7 +3064,7 @@ def verify(project_dir: Union[str, Path] = ".", store: Optional[Store] = None, n
             folder = dependencies[key].get("_resolved_path")
             named_here = has_named(entry, snapshots_in_store(), folder)
             movable = one_to_move_to(entry, folder, store, snapshots_in_store)
-            report.not_in_store[key] = not_in_store_said(key, entry, absent, pinned, store, movable, named_here, in_part)
+            report.not_in_store[key] = not_in_store_said(key, entry, absent, pinned, store, movable, named_here, in_part, folder)
     for key in sorted(set(entries) - set(dependencies)):
         report.problems.append(
             FrozenProblem(key, None, "is in the lockfile and no longer in [dependencies]. Run `chartbook pin`.")
@@ -3772,8 +3803,8 @@ def _sync_from_snapshots(
             if has_named(was, every(), directory):
                 ways.append("`chartbook snapshot` in its folder at that commit makes it again")
             said = f" Otherwise a snapshot puts it there: {', or '.join(ways)}" if ways else ""
-            if not has_named(was, every(), directory) and build_it_said(was):
-                said += f"{'; or' if ways else ' Otherwise'} build it yourself, {build_it_said(was)}"
+            if not has_named(was, every(), directory) and build_it_said(was, directory):
+                said += f"{'; or' if ways else ' Otherwise'} build it yourself, {build_it_said(was, directory)}"
             return said
 
         for record in had.values():
