@@ -1,6 +1,6 @@
 ## Chart Specs
 
-| Chart Name             | {{name}}                                                   |
+| Chart Name             | {{name | cell}}                                          |
 |------------------------|------------------------------------------------------------|
 | Chart ID               | {{chart_id}}                                               |
 {% if tags %}| Tags                   | {{tags | join(', ') | cell}}                                      |
