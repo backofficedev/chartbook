@@ -490,10 +490,14 @@ def extract_notebook_title(notebook_path):
     with open(notebook_path, "r", encoding="utf-8") as f:
         nb = json.load(f)
 
-    for cell in nb.get("cells", []):
-        if cell.get("cell_type") != "markdown":
+    if not isinstance(nb, dict):
+        return None  # JSON, and no notebook (a list, a number): no title, and what reads it next says so
+    cells = nb.get("cells")
+    for cell in cells if isinstance(cells, list) else []:
+        if not isinstance(cell, dict) or cell.get("cell_type") != "markdown":
             continue
-        source = "".join(cell.get("source", []))
+        source = cell.get("source", [])
+        source = source if isinstance(source, str) else "".join(part for part in source if isinstance(part, str)) if isinstance(source, list) else ""
         for line in source.split("\n"):
             stripped = line.strip()
             if stripped.startswith("# ") and not stripped.startswith("##"):
