@@ -90,6 +90,7 @@ def test_restore_of_lost_bytes_exits_1_without_names(costly, monkeypatch):  # no
     store = default_store()
     for content_hash in taken.hashes():
         for found in store.files(content_hash).files:
+            found.location.chmod(stat.S_IRUSR | stat.S_IWUSR)  # the store's files are read-only, which Windows holds to
             found.location.unlink()
     monkeypatch.chdir(costly)
     result = CliRunner().invoke(main, ["restore"])
