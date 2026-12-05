@@ -69,6 +69,7 @@ import hashlib
 import errno
 import json
 import os
+import subprocess
 import uuid
 import warnings
 from dataclasses import dataclass, field
@@ -3118,7 +3119,9 @@ def verify(project_dir: Union[str, Path] = ".", store: Optional[Store] = None, n
                 report.problems.append(
                     FrozenProblem(
                         key, asset_id,
-                        "was declared and not built when it was pinned. `chartbook run` here builds it in a clean copy and pins it."
+                        "was declared and not built when it was pinned. Where its repository has a build script, "
+                        "`chartbook run` here builds it in a clean copy and pins it; otherwise it has only what its "
+                        "repository commits, and its owner commits it."
                         if in_git else
                         "was declared and not built when it was pinned. Build it there, declare it ready, and `chartbook pin --update`.",
                         "not_built",
@@ -3224,7 +3227,8 @@ def _declared_elsewhere(was: dict, now: dict) -> bool:
         if isinstance(location.get("path"), str):
             location["path"] = _one_spelling(location["path"])
         if isinstance(location.get("url"), str):
-            location["url"] = repository_key(location["url"]) or _without_git_suffix(_one_spelling(location["url"]))
+            # A host's address as its key; a local one only as one spelling: /srv/r.git and /srv/r are two folders
+            location["url"] = repository_key(location["url"]) or _one_spelling(location["url"])
         location.pop("at", None)
         return location
 
@@ -3238,14 +3242,17 @@ def _one_spelling(path: str) -> str:
     import posixpath
 
     head, rest = ("file://", path[len("file://"):]) if path.startswith("file://") else ("", path)
-    return head + (posixpath.normpath(rest) if rest else rest)
+    # Empty parts and "." go; ".." stays, as it reads the disk (a link above it)
+    parts = rest.split("/")
+    kept = [part for i, part in enumerate(parts) if part not in ("", ".") or (i == 0 and part == "")]
+    return head + ("/".join(kept) if kept != [""] else "/") if kept else head + "."
 
 
 def _one_commit(was: Optional[str], now: Optional[str]) -> bool:
     """Whether two commits a manifest gives are one: the same, or one the other's start, as git takes a short hash."""
     if was == now:
         return True
-    if not isinstance(was, str) or not isinstance(now, str) or min(len(was), len(now)) < 4:
+    if not isinstance(was, str) or not isinstance(now, str) or min(len(was), len(now)) < 7:
         return False
     was, now = was.lower(), now.lower()
     return was.startswith(now) or now.startswith(was)
@@ -3799,6 +3806,25 @@ def _while_a_store_is_away(store: Store) -> str:
     )
 
 
+def _behind(directory, newest: "snapshot.Snapshot", locked_commit: Optional[str]) -> bool:
+    """Whether a path dependency's newest snapshot is of a commit before the pinned one, by git's history in its folder.
+
+    By the commits, not by when the snapshots were made: a snapshot made
+    later of an older commit is behind, and a clock that is off is no
+    matter. The pinned commit itself is not behind it.
+    """
+    if not locked_commit or not getattr(newest, "commit", None) or newest.commit == locked_commit:
+        return False
+    try:
+        found = subprocess.run(
+            ["git", "-C", str(directory), "merge-base", "--is-ancestor", newest.commit, locked_commit],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+        )
+    except OSError:
+        return False
+    return found.returncode == 0
+
+
 def _behind_said(newest: "snapshot.Snapshot", locked_commit: str, what: str) -> str:
     """What a pin or an update says of a path dependency whose folder is on a commit behind the pin."""
     if what == "stays":
@@ -3939,7 +3965,7 @@ def _sync_from_snapshots(
             )
             listed = {**listed, "via": was.get("via", listed.get("via")), "location": dict(was["location"])}
         newer = newest is not None and not newest.same_moment(locked_commit, locked_made)
-        if newer and directory is not None and locked_commit and locked_made and _made_before(newest, locked_made):
+        if newer and directory is not None and _behind(directory, newest, locked_commit):
             # The folder is on a commit behind the pin: its newest snapshot is an older one, and
             # nothing changed upstream since the pin
             newer = False
@@ -4093,13 +4119,6 @@ def _sync_from_snapshots(
         report.events.append(PinEvent("store_away", key, detail=_left_for_a_store_away(key, away, store, newest, locked_commit, locked_made, report.lockfile)))
         return {**had, **had_labels}, as_it_was()
 
-    if (
-        directory is not None and is_pinned and locked_commit and locked_made
-        and not newest.same_moment(locked_commit, locked_made) and _made_before(newest, locked_made)
-    ):
-        # Moved as the folder is, and said: an update is expected to move forward
-        report.events.append(PinEvent("behind", key, detail=_behind_said(newest, locked_commit, "moved back")))
-
     # A snapshot is taken whole or not at all. If the store has lost an
     # object the snapshot names, nothing moves: the lockfile would otherwise
     # name this snapshot beside bytes from another.
@@ -4155,6 +4174,10 @@ def _sync_from_snapshots(
                 )
             )
         return dict(had), as_it_was()
+
+    if directory is not None and is_pinned and _behind(directory, newest, locked_commit):
+        # Moved as the folder is, and said: an update is expected to move forward
+        report.events.append(PinEvent("behind", key, detail=_behind_said(newest, locked_commit, "moved back")))
 
     records: dict[str, dict] = {}
     unlocked: set = set()

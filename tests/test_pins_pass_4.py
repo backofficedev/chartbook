@@ -103,3 +103,35 @@ def test_a_lockfile_that_lost_an_asset_record_fails_the_check(work, store, monke
     result = CliRunner().invoke(main, ["pin", "--check"])
     assert result.exit_code == 1, result.output
     assert "has no record of a:out" in result.output
+
+
+def test_local_addresses_and_dot_dots_keep_what_reads_the_disk():
+    assert lock._one_spelling("../a/../b") == "../a/../b"  # `a` may be a link
+    assert not lock._declared_elsewhere(
+        {"location": {"kind": "git", "url": "/srv/rates/"}}, {"location": {"kind": "git", "url": "/srv/rates"}}
+    )
+    assert lock._declared_elsewhere(
+        {"location": {"kind": "git", "url": "/srv/rates.git"}}, {"location": {"kind": "git", "url": "/srv/rates"}}
+    )
+    assert not lock._one_commit("abcd", "abcd123")  # too short to be one commit
+
+
+def test_behind_is_by_history_and_not_by_when_a_snapshot_was_made(work, store, monkeypatch):  # noqa: F811
+    directory = _consumer(work, store, {"path": "../rates"}, monkeypatch)
+    upstream = work / "rates"
+    older = _git(upstream, "rev-parse", "HEAD").strip()
+    (upstream / "note.txt").write_text("x", encoding="utf-8")
+    _git(upstream, "add", "-A")
+    _git(upstream, "commit", "--quiet", "-m", "Newer")
+    _snapshot(upstream, store, "3,4")
+    assert CliRunner().invoke(main, ["pin", "--update"]).exit_code == 0
+    # A snapshot made later, of the older commit: behind, though newer by its time
+    _git(upstream, "checkout", "--quiet", older)
+    _snapshot(upstream, store, "9,9")
+    assert "Moved back" in CliRunner().invoke(main, ["pin", "--update"]).output
+    # Back on the newer commit, whose snapshot was made before: ahead, and not said to be behind
+    _git(upstream, "checkout", "--quiet", "main")
+    result = CliRunner().invoke(main, ["pin"])
+    assert "older than the one pinned" not in result.output, result.output
+    result = CliRunner().invoke(main, ["pin", "--update"])
+    assert "Moved back" not in result.output, result.output
