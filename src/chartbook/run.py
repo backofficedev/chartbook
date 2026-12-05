@@ -1187,10 +1187,14 @@ def _execute(script: str, directory: Path, environment: dict) -> int:
             ).returncode
         finally:
             os.unlink(name)
-    shell = shutil.which("bash") or "/bin/sh"
-    return subprocess.run(
-        [shell, "-e", "-c", script], cwd=directory, env=environment
-    ).returncode
+    bash = shutil.which("bash")
+    # A pipe fails where any command in it does (`make | tee build.log`): its last one alone would hide a build that
+    # failed, and the outputs of the build before it would be taken for this one's. An sh with no pipefail runs as before
+    if bash:
+        command = [bash, "-e", "-o", "pipefail", "-c", script]
+    else:
+        command = ["/bin/sh", "-e", "-c", "(set -o pipefail) 2>/dev/null && set -o pipefail\n" + script]
+    return subprocess.run(command, cwd=directory, env=environment).returncode
 
 
 def _as_cmd_takes_it(directory: Union[str, Path]) -> Union[str, Path]:

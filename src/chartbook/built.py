@@ -264,11 +264,29 @@ def source_files(directory: Union[str, Path], built: Optional[dict] = None) -> O
         if (
             name in built
             or (name.casefold() in built_by_case and _same_file(path, built_by_case[name.casefold()]))
-            or not path.is_file()
+            or not (path.is_file() or _is_submodule(path))
         ):
             continue  # built, or not there: a file that was removed and not committed, a folder of another repository
         found[name] = path
     return found
+
+
+def _is_submodule(path: Path) -> bool:
+    """Whether a path git lists is a submodule's folder: a source of the build, which its commit stands for."""
+    return path.is_dir() and (path / ".git").exists()
+
+
+def _submodule_commit(path: Path) -> str:
+    """The commit a submodule's folder has checked out. :raises OSError: Where git cannot say."""
+    import subprocess
+
+    try:
+        done = subprocess.run(["git", "-C", str(path), "rev-parse", "HEAD"], capture_output=True, text=True, check=False)
+    except FileNotFoundError as error:
+        raise OSError(str(error)) from None
+    if done.returncode != 0 or not done.stdout.strip():
+        raise OSError(f"git cannot say which commit {path} has checked out")
+    return done.stdout.strip()
 
 
 def _tracked(directory: Path) -> set:
@@ -283,13 +301,22 @@ def _as_it_is(path: Path, before: Optional[dict] = None, since: Optional[int] = 
     (*since*, in whole seconds) is hashed again, since a change made in
     that second keeps its time, and may keep its size.
     """
+    if _is_submodule(path):
+        # A submodule is the commit it has checked out; what it has not committed, `chartbook snapshot` refuses as uncommitted
+        return {"hash": f"commit:{_submodule_commit(path)}", "size": 0, "time": 0}
     stat = path.stat()
+    # Its inode and its time of last change of status too, as git's index has them: a copy that keeps
+    # the time of last change and the size (cp -p, rsync -a, unzip, a sync) writes a new status time
     same = (
         before is not None and before.get("size") == stat.st_size and before.get("time") == stat.st_mtime_ns
+        and before.get("ctime") == stat.st_ctime_ns and before.get("inode") == stat.st_ino
         and isinstance(before.get("hash"), str)
         and since is not None and stat.st_mtime_ns // 1_000_000_000 < since
     )
-    return {"hash": before["hash"] if same else _hash(path), "size": stat.st_size, "time": stat.st_mtime_ns}
+    return {
+        "hash": before["hash"] if same else _hash(path), "size": stat.st_size, "time": stat.st_mtime_ns,
+        "ctime": stat.st_ctime_ns, "inode": stat.st_ino,
+    }
 
 
 def _read(path: Path) -> Optional[dict]:
@@ -580,7 +607,7 @@ def _differences(directory: Path, note: dict) -> tuple[list, list]:
             of_source.append(f"{name} (gone)")
     for name in sorted(was):
         # Only what is gone from disk: one that is ignored now, or declared as built now, is not source now
-        if name not in source and not (directory / name).is_file():
+        if name not in source and not ((directory / name).is_file() or _is_submodule(directory / name)):
             of_source.append(f"{name} (gone)")
     left = note.get("outputs") if isinstance(note.get("outputs"), dict) else {}
     of_outputs = []

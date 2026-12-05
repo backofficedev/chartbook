@@ -387,10 +387,12 @@ class TestWhatDiffers:
         built.note_path(demo).write_text(json.dumps(note), encoding="utf-8")
         _committed(demo)
         assert "these differ from what it was built from: params.py." in _snapshot().output
-        # Changed well before it was hashed, its size and time are taken, as git takes them for its index
+        # Changed well before it was hashed, with its size and time kept: its status time is new (a write, cp -p,
+        # rsync -a, unzip), and git's index takes that too, so it is hashed again (the overnight pass, 2026-12-05)
         note["hashed_at"] = int(before.st_mtime) + 5
         built.note_path(demo).write_text(json.dumps(note), encoding="utf-8")
-        assert _snapshot().exit_code == 0
+        assert "these differ from what it was built from: params.py." in _snapshot().output
+        assert _run().exit_code == 0 and _snapshot().exit_code == 0
         # Its size alone is enough to hash it again, whatever its time says
         _change(demo / "params.py", "RATE = 20\n")
         os.utime(demo / "params.py", ns=(before.st_atime_ns, before.st_mtime_ns))
