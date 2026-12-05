@@ -1199,6 +1199,8 @@ def _echo_sphinx_warnings(stderr: str, _docs_dir: Path) -> None:
     import click
 
     roots = sorted({str(Path(_docs_dir).resolve()), str(Path(_docs_dir))}, key=len, reverse=True)
+    # Sphinx colours its lines on Windows (with colorama) even when they are captured
+    stderr = re.sub(r"\x1b\[[0-9;]*m", "", stderr)
     for line in stderr.splitlines():
         match = re.match(r"^(?:(?P<where>.*?): )?(?:WARNING|ERROR|CRITICAL): (?P<what>.*)$", line)
         if match is None or match.group("what").startswith(_PLOTLY_FIGURE_SKIPPED):

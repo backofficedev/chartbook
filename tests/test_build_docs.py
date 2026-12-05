@@ -1069,12 +1069,14 @@ class TestSphinxWarningsAreHeard:
             f"{docs_dir}{os.sep}n.ipynb:40002: WARNING: skipping unknown output mime type: "
             "application/vnd.plotly.v1+json [mystnb.unknown_mime_type]\n"
             "reading sources... [ 50%] cb/note\n"
+            f"\x1b[91m{docs_dir}{os.sep}cb{os.sep}red.md:1: WARNING: coloured as on Windows\x1b[39;49;00m\n"
         )
         _echo_sphinx_warnings(stderr, docs_dir)
         assert capsys.readouterr().err.splitlines() == [
             "warning: cb/note.md:3: image file not readable: _output/a.png [image.not_readable]",
             "warning: html_static_path entry 'x' does not exist",
             "warning: index.md:12: Unknown directive type: 'nope'",
+            "warning: cb/red.md:1: coloured as on Windows",
         ]
 
     def test_a_note_naming_a_missing_picture_is_warned_of(self, pipeline_project, monkeypatch):
