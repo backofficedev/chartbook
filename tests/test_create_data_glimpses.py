@@ -120,7 +120,7 @@ class TestDatasetReport:
     def test_unreadable_file_reports_an_error(self, tmp_path):
         bad = tmp_path / "bad.parquet"
         bad.write_text("not parquet", encoding="utf-8", newline="\n")
-        assert get_dataset_report(bad)["error"].startswith("ERROR: Could not read file")
+        assert get_dataset_report(bad)["error"].startswith("Could not read file")
 
     def test_stats_can_be_skipped(self, tmp_path):
         parquet = create_sample_parquet(tmp_path / "data.parquet")
@@ -176,7 +176,7 @@ class TestReports:
         declared = find_declared_dataframes(load_manifest(pipeline_project))
         declared[0].path.write_text("not parquet", encoding="utf-8", newline="\n")
         report = create_txt_report(declared)
-        assert "**ERROR:** ERROR: Could not read file" in report
+        assert "**ERROR:** Could not read file" in report
 
     def test_all_null_numeric_column_does_not_break_the_report(self, tmp_path):
         """A numeric column with no values has no mean; the report must still write."""

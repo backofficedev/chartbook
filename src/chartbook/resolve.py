@@ -1684,12 +1684,28 @@ def _resolve_local(asset: AssetRef, manifest_dir: Path) -> Location:
     if asset.rev is not None:
         # A version: what a snapshot kept, not what is in the folder now
         return _resolve_version(asset, manifest_dir, raw[table][name])
+    _refuse_a_backslash(declared_path, f"[{table}.{name}] path", manifest_dir)
     # Joined lexically, not resolved: the declared path is the asset's real
     # location even when something has since linked another file into it.
     from chartbook.formats import declared
 
     reading = declared(entry) if table == "dataframes" else {}
     return FileLocation(Path(os.path.normpath(manifest_dir / declared_path)), **reading)
+
+
+def _refuse_a_backslash(declared_path: str, where: str, manifest_dir: Path) -> None:
+    """Refuse a path written with backslashes in a pipeline's folder, as the manifest's check does (:func:`chartbook.manifest._refuse_backslashes`).
+
+    A read of the raw manifest said "no file is there yet. If it is this
+    pipeline's own, its build makes it." of ``.\\_data\\a.csv``, where
+    ``chartbook run --check`` says what is wrong.
+    """
+    from pathlib import PureWindowsPath
+
+    from chartbook.manifest import _a_working_folder, _backslash_said
+
+    if "\\" in declared_path and not PureWindowsPath(declared_path).is_absolute() and _a_working_folder(manifest_dir):
+        raise ValueError(_backslash_said(manifest_dir / MANIFEST_NAME, where, declared_path))
 
 
 def _resolve_in_source(entry: dict, name: str, raw: dict, manifest_dir: Path) -> Location:

@@ -482,6 +482,63 @@ class ParquetBackend:
         return formats.scan_location(location)
 
 
+#: The kinds of statement a query that reads may be, by the name DuckDB's parser gives each: a
+#: ``PIVOT`` is ``MULTI``, as DuckDB runs it as more than one. Not ``EXPLAIN``: ``explain
+#: analyze`` runs the statement it explains.
+_READING_STATEMENTS = ("SELECT", "MULTI")
+
+
+def _one_select(connection, query: str) -> None:
+    """Refuse a query of more than one statement, or one that is not a read, before anything runs it.
+
+    DuckDB runs every statement but the last at once, and returns the last:
+    ``select * from {a}; select 42`` gave 42 alone, and ``copy … to '…'`` or
+    ``create table …`` ran inside ``data.sql()``, before anything collected
+    it. DuckDB's own parser says what each statement is; ChartBook parses
+    no SQL.
+
+    :raises chartbook.backends.BackendError: Saying which, and what to do.
+    """
+    import duckdb
+
+    # A trailing semicolon ends the one statement; DuckDB 1.5 parses a PIVOT's as another
+    query = query.rstrip().rstrip(";")
+    statements = connection.extract_statements(query)
+    pivot = False
+    if len(statements) > 1 and all(not statement.query.strip() for statement in statements):
+        # DuckDB 1.5 parses a PIVOT as statements of its own making, with no text of the
+        # user's: a CREATE of the columns' type and the SELECT (DuckDB 2.0's MULTI)
+        statements, pivot = statements[-1:], True
+    if len(statements) > 1:
+        raise BackendError(
+            f"The query is {len(statements)} statements, and data.sql() runs one, a query that reads: "
+            f"DuckDB would run all but the last at once and return the last alone. Run one query; for "
+            f"SQL that changes something, use data.connect(source)."
+        )
+    for statement in statements:
+        kind = str(statement.type).rsplit(".", 1)[-1]
+        if kind not in _READING_STATEMENTS:
+            raise BackendError(
+                f"The query is a {kind} statement, and data.sql() runs a query that reads (select, "
+                f"with … select, from …, pivot): DuckDB would run it at once, before anything collects it. For "
+                f"SQL that writes, use data.connect(source)."
+            )
+        if kind == "MULTI":
+            pivot = True
+    if pivot:
+        # DuckDB 2.0 says MULTI of any statement with a PIVOT in it, `copy (pivot …) to` too, and
+        # 1.5 splits a write around one in a transaction: a query that reads is one that parses
+        # as a subquery, which no write does
+        try:
+            connection.extract_statements(f"select * from (\n{query}\n)")
+        except duckdb.Error:
+            raise BackendError(
+                "The query has a PIVOT in a statement that does not read, and data.sql() runs a query "
+                "that reads: DuckDB would run it at once, before anything collects it. For SQL that "
+                "writes, use data.connect(source)."
+            ) from None
+
+
 class DuckDBBackend(Backend):
     """A DuckDB file, opened read-only for each use, or an in-memory engine.
 
@@ -562,7 +619,7 @@ class DuckDBBackend(Backend):
     def _owns_connection(self) -> bool:
         return self._connection is None and duckdb_path(self.url, Path.cwd()) != ":memory:"
 
-    def sql(self, query: str, arrow: Optional[dict] = None):
+    def sql(self, query: str, arrow: Optional[dict] = None, one_read: bool = False):
         """Run SQL in this engine and return a Polars LazyFrame.
 
         The engine binds the query here, so a name it does not know or SQL
@@ -575,6 +632,9 @@ class DuckDBBackend(Backend):
             an Arrow IPC file, which DuckDB has no reader of its own for
             (:func:`chartbook.formats.arrow_dataset`). It is registered with
             the connection the query runs in, for as long as that lives.
+        :param one_read: Refuse a query that is not one statement that reads
+            (:func:`_one_select`): for ``data.sql()``, which runs nothing
+            until it is collected.
         :raises chartbook.backends.BackendError: If DuckDB refuses the query. The message is
             DuckDB's own; the SQL is the user's.
         """
@@ -584,6 +644,13 @@ class DuckDBBackend(Backend):
         owned = self._owns_connection()
         try:
             connection = self.connect()
+            try:
+                if one_read:
+                    _one_select(connection, query)
+            except BackendError:
+                if owned:
+                    connection.close()
+                raise
             for name, table in (arrow or {}).items():
                 connection.register(name, table)
             return connection.sql(query).pl(lazy=True)
