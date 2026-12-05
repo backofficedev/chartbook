@@ -67,7 +67,7 @@ def test_a_console_that_is_not_utf8_shows_what_it_cannot_as_a_question_mark():
             return True
 
     raw = io.BytesIO()
-    console = Console(raw, encoding="latin-1")
+    console = Console(raw, encoding="latin-1", newline="\n")
     _utf8_output([console])
     console.write("├── café\n")
     console.flush()
