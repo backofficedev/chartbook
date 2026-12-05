@@ -1219,6 +1219,58 @@ def check_site_text(manifest: dict, base_dir: Path) -> list[Problem]:
     return problems
 
 
+def check_site_look(manifest: dict, base_dir: Path) -> list[Problem]:
+    """Report what `chartbook docs build` stops on about the site's look, before a build does.
+
+    A manifest's ``[project] writer``, ``theme`` or ``accent_color``, or a ``[site]`` table in it,
+    belongs in the settings (:func:`chartbook.manifest._site_keys_said`); and a value of the
+    environment or the user's settings that ChartBook cannot use stops every build
+    (:func:`chartbook.config.get_site_look`). The check said OK of both, and the build then stopped.
+    """
+    from chartbook.config import SITE_ENV_VARS, get_global_settings_path, get_site_look
+    from chartbook.manifest import SITE_KEYS, _is_look_table, _read_manifest_file
+
+    problems = []
+    file = Path(base_dir) / ("catalog.toml" if (Path(base_dir) / "catalog.toml").is_file() else "chartbook.toml")
+    if manifest.get("_site_keys_said"):
+        try:
+            raw = _read_manifest_file(base_dir)
+        except (OSError, ValueError):
+            raw = {}
+        project_raw = raw.get("project") if isinstance(raw.get("project"), dict) else {}
+        keys = [("project", key) for key in SITE_KEYS if key in project_raw]
+        if not keys and _is_look_table(raw.get("site")):
+            keys = [("site", key) for key in raw["site"]] or [("site", "")]
+        for table, key in keys:
+            problems.append(
+                Problem(
+                    file,
+                    table,
+                    key,
+                    f"how a site looks is a setting, the same for every project: move it to [site] in "
+                    f"{get_global_settings_path()} (or the organization's settings file); `chartbook docs build` "
+                    f"stops on it here.",
+                )
+            )
+    try:
+        get_site_look()
+    except ValueError as error:
+        said = str(error)
+        variable = next((name for name in SITE_ENV_VARS.values() if said.startswith(f"{name}=")), None)
+        key = next(
+            (key for key, name in SITE_ENV_VARS.items() if name == variable or f"[site] {key} =" in said), ""
+        )
+        problems.append(
+            Problem(
+                Path(variable) if variable else get_global_settings_path(),
+                "site",
+                key,
+                f"{said} Every `chartbook docs build` stops on it.",
+            )
+        )
+    return problems
+
+
 def check_ids(manifest: dict, base_dir: Path) -> list[Problem]:
     """Warn where a pipeline is named by an ID its folder no longer gives itself, or will be named by another repository's.
 
@@ -1753,6 +1805,7 @@ def run_checks(
         *check_ids(manifest, base_dir),
         *check_build_tool(manifest, base_dir),
         *check_site_text(manifest, base_dir),
+        *check_site_look(manifest, base_dir),
         *check_model_metrics(manifest, base_dir),
         *check_model_lineage(manifest, base_dir),
         *check_model_labels(manifest, base_dir),

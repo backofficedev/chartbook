@@ -38,7 +38,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   writer = "react"
   ```
 
-  Remove the line from `[project]` and add it to `~/.chartbook/settings.toml` once. A snapshot's site, which a catalog builds from the store, passes such lines over and takes the look of whoever builds the catalog. A theme of another writer, or a writer ChartBook does not have, stops the build and names the setting it came from. A change of look rebuilds every page and a catalog's snapshot sites. A React catalog now takes any React look; a Sphinx or MkDocs catalog keeps its one.
+  Remove the line from `[project]` and add it to `~/.chartbook/settings.toml` once. A snapshot's site, which a catalog builds from the store, passes such lines over and takes the look of whoever builds the catalog. A theme of another writer, or a writer ChartBook does not have, stops the build and names the setting it came from; in the organization's file it is warned about and passed over instead, as every fault of that file is. `chartbook run --check` reports what a build would stop on, and a `[site]` table pasted into a project's file is said to belong in the settings (it is not taken for the v1 format). A change of look rebuilds every page and a catalog's snapshot sites. A React catalog now takes any React look; a Sphinx or MkDocs catalog keeps its one.
 
 ### Changed
 

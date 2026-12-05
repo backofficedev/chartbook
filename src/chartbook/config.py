@@ -63,6 +63,11 @@ CACHE_ENV_VAR = "CHARTBOOK_CACHE"
 #: Set by a catalog build for the build of a version laid out from the store, whose files
 #: anyone who can write the store may have written: see :func:`untrusted_source`.
 UNTRUSTED_ENV_VAR = "CHARTBOOK_UNTRUSTED_SOURCE"
+#: Set by a catalog build, beside :data:`UNTRUSTED_ENV_VAR`, for the build of a version laid out from
+#: the store, and only there: a version is history no one can edit, so its manifest's old lines of a
+#: look are passed over (:func:`chartbook.manifest._site_keys_said`). A folder the user has not
+#: trusted is untrusted too, but it is theirs to edit, and is not passed over.
+STORED_VERSION_ENV_VAR = "CHARTBOOK_STORED_VERSION"
 
 
 def untrusted_source() -> bool:
@@ -73,6 +78,11 @@ def untrusted_source() -> bool:
     from outside the site (``docs_src/design/versioned-catalog.md``).
     """
     return os.environ.get(UNTRUSTED_ENV_VAR, "").strip() == "1"
+
+
+def stored_version_build() -> bool:
+    """Whether this build is of a version laid out from the store by a catalog build (:data:`STORED_VERSION_ENV_VAR`)."""
+    return untrusted_source() and os.environ.get(STORED_VERSION_ENV_VAR, "").strip() == "1"
 
 
 def get_global_config_dir() -> Path:
@@ -1141,6 +1151,17 @@ def _site_table(settings: dict, origin: Path) -> dict:
 _SITE_EXAMPLES = {"writer": "react", "theme": "navy", "accent_color": "#1f6feb"}
 
 
+def _site_value_fault(key: str, value: str) -> str:
+    """What is wrong with one ``[site]`` value on its own, or "" if nothing is: a writer or a theme ChartBook does not have, or an accent that is not a colour."""
+    if key == "writer" and value not in WRITERS:
+        return f"names a site tool ChartBook does not write for; the writers are: {', '.join(WRITERS)}."
+    if key == "theme" and not any(value in looks for looks in WRITER_THEMES.values()):
+        return "is not a look ChartBook has."
+    if key == "accent_color" and not ACCENT_COLOR.fullmatch(value):
+        return 'is not a colour ChartBook reads. Write a CSS hex colour, #rgb or #rrggbb, e.g. "#1f6feb".'
+    return ""
+
+
 def get_site_look() -> dict:
     """How every site this user builds looks: ``{"writer", "theme", "accent_color"}``.
 
@@ -1154,8 +1175,12 @@ def get_site_look() -> dict:
     3. ``[site]`` in the organization's settings file (:func:`get_system_settings_path`);
     4. the writer ``"sphinx"``, the writer's first theme (:data:`WRITER_THEMES`), no accent colour.
 
-    :raises ValueError: If a layer names a writer ChartBook does not have, a theme the writer
-        does not have, or an accent colour that is not one; the message names the layer.
+    A value of the organization's file that ChartBook cannot use is warned about and passed
+    over, as every fault of that file is (:func:`read_system_settings`).
+
+    :raises ValueError: If the environment or the user's file names a writer ChartBook does not
+        have, a theme the writer does not have, or an accent colour that is not one; the message
+        names the layer.
     """
     user = _site_table(read_global_settings(), get_global_settings_path())
     try:
@@ -1163,6 +1188,13 @@ def get_site_look() -> dict:
     except ValueError as error:
         warnings.warn(f"{error} It is ignored.", stacklevel=2)
         system = {}
+    # A fault in the organization's file must not stop every build on the machine
+    # (read_system_settings): a value it gives that ChartBook cannot use is warned about and passed over
+    for key, (value, said) in list(system.items()):
+        fault = _site_value_fault(key, value)
+        if fault:
+            warnings.warn(f"{said} {fault} It is ignored.", stacklevel=2)
+            del system[key]
     chosen = {}
     layer = {}  # which layer said each key: 0 the environment, 1 the user, 2 the organization, 3 none
     for key, variable in SITE_ENV_VARS.items():
@@ -1188,6 +1220,15 @@ def get_site_look() -> dict:
     if theme not in themes and layer["theme"] > layer["writer"] and any(theme in looks for looks in WRITER_THEMES.values()):
         # A theme said below the writer is of the look the writer below chose: the organization's
         # "react" and "navy", say, under CHARTBOOK_SITE_WRITER=sphinx for one build. It gives way
+        theme = themes[0]
+    elif theme not in themes and layer["theme"] == 2:
+        # The organization's theme does not go with the writer in force (its own, or the default):
+        # warned about and passed over, as any fault of its file is
+        warnings.warn(
+            f"{theme_from} is not a look of the {writer} site ({writer_from}); its themes are: "
+            f"{', '.join(themes)}. It is ignored.",
+            stacklevel=2,
+        )
         theme = themes[0]
     if theme not in themes:
         owner = next((w for w, looks in WRITER_THEMES.items() if theme in looks), None)

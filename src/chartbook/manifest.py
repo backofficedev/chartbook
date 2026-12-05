@@ -109,7 +109,20 @@ def detect_v1_format(raw_manifest: dict) -> bool:
     :param raw_manifest: The dict parsed from chartbook.toml.
     :rtype: bool
     """
-    return any(section in raw_manifest for section in V1_MARKER_SECTIONS)
+    return any(
+        section in raw_manifest and not (section == "site" and _is_look_table(raw_manifest["site"]))
+        for section in V1_MARKER_SECTIONS
+    )
+
+
+def _is_look_table(table) -> bool:
+    """Whether a manifest's ``[site]`` holds only the keys of a look: the settings' ``[site]``, put in the wrong file.
+
+    v1's ``[site]`` held a title, an author and pictures; one with nothing but ``writer``, ``theme``
+    or ``accent_color`` is the lines a build said to put in the settings, put here instead, and is
+    told so when a build asks (:func:`_site_keys_said`), not taken for v1.
+    """
+    return isinstance(table, dict) and set(table) <= set(SITE_KEYS)
 
 
 class RequiresChartbookError(ValueError):
@@ -1547,14 +1560,24 @@ def _site_keys_said(raw_manifest: dict, base_dir: Path) -> Optional[str]:
     """
     project_raw = raw_manifest.get("project") or {}
     found = [key for key in SITE_KEYS if key in project_raw]
-    if not found:
+    site_raw = raw_manifest.get("site")
+    in_site = [key for key in SITE_KEYS if _is_look_table(site_raw) and key in site_raw]
+    if not found and not (_is_look_table(site_raw) and site_raw is not None):
         return None
-    from chartbook.config import get_global_settings_path, untrusted_source
+    from chartbook.config import get_global_settings_path, stored_version_build
 
-    if untrusted_source():
+    if stored_version_build():
         return None
     base_path = Path(base_dir)
     source = base_path / ("catalog.toml" if (base_path / "catalog.toml").is_file() else "chartbook.toml")
+    if not found:
+        # [site] itself, as the settings have it, in a project's file
+        lines = "\n".join(f"    {key} = {_toml_text(site_raw[key])}" for key in in_site)
+        return (
+            f"{source}: [site] belongs in the settings, not in a project: how a site looks is the same for "
+            f"every project you build. Move the table from this file to {get_global_settings_path()} (or the "
+            f"organization's settings file):\n\n    [site]\n{lines}\n"
+        )
     lines = "\n".join(f"    {key} = {_toml_text(project_raw[key])}" for key in found)
     one = len(found) == 1
     return (
