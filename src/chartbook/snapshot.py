@@ -5033,7 +5033,8 @@ class Restored:
     left: list[tuple[str, str]] = field(default_factory=list)
     arriving: list[Path] = field(default_factory=list)
     #: Of *left*, the names a snapshot holds and that could not be put back from it (the store lacks its bytes,
-    #: or they are not what the record says): a failure even where nothing was named, unlike one no snapshot holds yet
+    #: they are not what the record says, a sync is still bringing them, or the file could not be written where
+    #: it goes): a failure even where nothing was named, unlike one no snapshot holds yet
     lost: list[str] = field(default_factory=list)
 
 

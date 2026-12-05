@@ -43,11 +43,33 @@ def test_undo_of_a_read_only_run_moves_nothing(rates, store):
             folder.chmod(stat.S_IRWXU)
     assert refused.exit_code == 1, refused.output
     assert "is read-only, and its files cannot be moved out of it. Nothing was put back." in refused.output
-    assert "chmod -R u+w" in refused.output
+    assert "chmod -R u+w" in refused.output and "What was put back before" not in refused.output
     assert _tree(run) == before and not first.path.exists()
     undone = _gc("--undo")
     assert undone.exit_code == 0, undone.output
     assert first.path.is_file()
+
+
+@posix_only
+def test_undo_into_a_read_only_store_folder_moves_nothing(rates, store):
+    first, _ = _two(rates, store)
+    assert _gc("--yes").exit_code == 0
+    (run,) = _runs(store)
+    before = _tree(run)
+    origins = store.root / "_chartbook" / "origins"
+    assert origins.is_dir()
+    origins.chmod(stat.S_IRUSR | stat.S_IXUSR)
+    try:
+        refused = _gc("--undo")
+        dry = _gc("--undo", "--dry-run")
+    finally:
+        origins.chmod(stat.S_IRWXU)
+    assert refused.exit_code == 1, refused.output
+    assert "in the store is read-only" in refused.output and "Nothing was put back." in refused.output
+    assert "What was put back before" not in refused.output and "Errno" not in refused.output
+    assert dry.exit_code == 1 and "What was put back before" not in dry.output
+    assert _tree(run) == before and not first.path.exists()
+    assert _gc("--undo").exit_code == 0 and first.path.is_file()
 
 
 def test_a_trash_that_is_a_file_is_said_and_nothing_is_removed(rates, store):
