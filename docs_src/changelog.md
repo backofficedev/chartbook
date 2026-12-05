@@ -24,6 +24,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- A `git` dependency whose repository's HEAD names a branch it does not have (a bare repository made with `git init --bare`, whose HEAD is `master`, and pushed only `main`) is fetched: git refused the whole fetch with "couldn't find remote ref HEAD", even for a dependency at a tag or a branch. One with no `rev` there says the repository has no default branch, and to give it a `rev`.
+- `chartbook pin --check`, `chartbook pin` and a read (`data.load`, `chartbook path`) tell you to build a dependency named by its path with `chartbook snapshot` where it has no `build` script, as the list of what to build already did. They said `chartbook run --snapshot`, which stops there for the script it lacks.
+- A `chartbook.lock` that is JSON of another shape (`[]`, a record that is not an object, no `root`) is said as that, with what to do, and no longer in Python's words (`'list' object has no attribute 'get'`).
 - `chartbook docs build` refuses a `--docs-build-dir` or `--temp-docs-src-dir` that is the site's folder, holds it or is inside it, before anything changes. A build empties the one and replaces the other, and took a site's `.git` and `CNAME` with it.
 
 - A pipe in a chart's, dataframe's, model's or files asset's name, or in a model's or files asset's description (`name = "Rates | daily"`), no longer breaks the table on its page into a paragraph of pipes, on the Sphinx and the MkDocs site alike.
