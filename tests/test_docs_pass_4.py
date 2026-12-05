@@ -17,7 +17,7 @@ from chartbook.errors import VersionNotFoundError
 from tests.test_model_versions import _version, forecast  # noqa: F401 - fixture
 
 
-@pytest.mark.parametrize("label, digits", [("beef", 40), ("short", 8)])
+@pytest.mark.parametrize("label, digits", [("short", 8), ("UPPER", 12)])
 def test_a_label_a_snapshot_leaves_out_is_not_read(forecast, label, digits):  # noqa: F811
     name = _version(forecast)
     full = models.path(f"m@{name}", project_dir=forecast)  # the version, by its name
@@ -27,7 +27,7 @@ def test_a_label_a_snapshot_leaves_out_is_not_read(forecast, label, digits):  # 
     hashes = [h for h, _ in snapshot.versions_of(forecast, "model/m")]
     text = (forecast / "chartbook.toml").read_text(encoding="utf-8")
     (forecast / "chartbook.toml").write_text(
-        text + f'\n[models.m.aliases]\n{label} = "{hashes[0].split(":", 1)[-1][:digits]}"\n', encoding="utf-8", newline="\n"
+        text + f'\n[models.m.aliases]\n{label} = "{(lambda v: v.upper() if label == "UPPER" else v)(hashes[0].split(":", 1)[-1][:digits])}"\n', encoding="utf-8", newline="\n"
     )
     with pytest.raises(VersionNotFoundError) as e:
         models.path(f"m@{label}", project_dir=forecast)
@@ -48,3 +48,16 @@ def test_no_write_up_is_refused_naming_the_file_and_table(tmp_path, monkeypatch,
     assert result.exit_code == 1
     name = "out" if table == "dataframes" else "c"
     assert f"chartbook.toml: [{table}.{name}]: " in result.output and 'write docs = "What it is."' in result.output
+
+
+def test_a_name_that_reads_as_a_hash_is_read_as_one(forecast):  # noqa: F811
+    """As a dependant reading the snapshot reads it: `@beef` is the start of a hash, whatever a label says."""
+    from chartbook import snapshot
+
+    _version(forecast)
+    digits = snapshot.versions_of(forecast, "model/m")[0][0].split(":", 1)[-1]
+    text = (forecast / "chartbook.toml").read_text(encoding="utf-8")
+    (forecast / "chartbook.toml").write_text(
+        text + f'\n[models.m.aliases]\n{digits[:6]} = "000000000000"\n', encoding="utf-8", newline="\n"
+    )
+    assert models.path(f"m@{digits[:6]}", project_dir=forecast).read_bytes() == b"weights-1"

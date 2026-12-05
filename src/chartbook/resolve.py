@@ -1429,14 +1429,16 @@ def _resolve_version(asset: AssetRef, manifest_dir: Path, entry: dict) -> Locati
     # that names fewer than twelve digits) is not taken here either, so that a read and a snapshot agree
     recorded = snapshot.labels_of({"models": {asset.name: entry}}).get(f"model/{asset.name}", {})
     labels = {name: value for name, value in aliases.items() if name in recorded and isinstance(value, str)}
-    if isinstance(aliases.get(asset.rev), str) and asset.rev not in labels:
+    # One that reads as the start of a hash is taken as one, as a dependant reading the snapshot takes it
+    reads_as_hash = bool(re.fullmatch(r"[0-9a-f]{4,64}", asset.rev or ""))
+    if isinstance(aliases.get(asset.rev), str) and asset.rev not in labels and not reads_as_hash:
         raise VersionNotFoundError(
             local,
             asset.rev,
             "no_such_version",
             f"{str(asset)!r}: the label {asset.rev!r} in [models.{asset.name}.aliases] is not one a snapshot "
             f"records. A label is letters, digits, '.', '_' and '-', does not read as a hash, and names a version "
-            f"by twelve or more of its digits; `chartbook run --check` says the same.",
+            f"by twelve or more of its lowercase sha256 digits; `chartbook run --check` says the same.",
         )
     label = asset.rev if asset.rev in labels else None
     wanted = labels[label] if label else asset.rev
