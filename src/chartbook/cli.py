@@ -6876,7 +6876,11 @@ def trust(path, render_only, repository, list_, forget):
                 removed = config.forget_trust(url=remote)
                 named = remote
             else:
-                removed = config.forget_trust(path=folder) or config.forget_trust(path=_as_named(path))
+                removed = config.forget_trust(path=folder)
+                named_path = _as_named(path)
+                if not removed and os.path.realpath(named_path) == str(folder):
+                    # an entry whose folder has since become a link, forgotten by the path it lists
+                    removed = config.forget_trust(path=named_path)
                 named = str(folder)
         except (ValueError, OSError) as error:
             fail(error)

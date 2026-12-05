@@ -117,3 +117,29 @@ def test_a_nul_in_a_recorded_path_is_passed_over_naming_the_file(work):
         warnings.simplefilter("always")
         assert config.trust_of(work) == "run"
     assert any(str(path) in str(w.message) and "passed over" in str(w.message) for w in caught)
+
+
+@pytest.mark.skipif(os.name == "nt", reason="a symlink needs privileges on Windows")
+def test_forget_through_a_link_and_dotdot_never_takes_the_parent_entry(work, monkeypatch):
+    """`lnk/..` is, on disk, the folder above lnk's target, not `work` as its text says."""
+    (work / "real" / "sub").mkdir(parents=True)
+    (work / "lnk").symlink_to(work / "real" / "sub", target_is_directory=True)
+    config.record_trust(work, "run")
+    monkeypatch.chdir(work)
+    result = _trust("--forget", "lnk/..")
+    assert result.exit_code == 0, result.output
+    assert "Nothing was recorded" in result.output
+    assert len(config.read_trust()) == 1
+
+
+def test_a_nul_in_a_parent_part_of_a_recorded_path_does_not_stop_trust_or_forget(work, monkeypatch):
+    config.record_trust(work / "other", "run")
+    path = config.get_trust_path()
+    path.write_text(path.read_text(encoding="utf-8") + '\n[[pipeline]]\npath = "/tmp/a\\u0000b/c"\nlevel = "run"\n', encoding="utf-8")
+    (work / "real").mkdir()
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        assert _trust(str(work / "real")).exit_code == 0
+        result = _trust("--forget", str(work / "real"))
+    assert result.exit_code == 0, result.output
+    assert "1 entry removed" in result.output

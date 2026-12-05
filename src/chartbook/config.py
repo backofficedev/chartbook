@@ -1054,7 +1054,11 @@ def forget_trust(path=None, url: Optional[str] = None) -> int:
     if path is not None:
         # The folder resolved, and as named: an entry whose folder has since become a link
         # (which then trusts nothing) is still forgotten by the path it lists
-        named = {str(Path(path).resolve()), _trusted_path(Path(path).expanduser().absolute())}
+        resolved = str(Path(path).resolve())
+        named = {resolved}
+        as_named = _trusted_path(Path(path).expanduser().absolute())
+        if os.path.realpath(as_named) == resolved:  # never a `..` that, by its text, names another folder
+            named.add(as_named)
         before = _raw_entries(raw, "pipeline")
         raw["pipeline"] = [entry for entry in before if not any(_records_folder(entry, one) for one in named)]
         removed += len(before) - len(raw["pipeline"])
@@ -1108,7 +1112,7 @@ def _records_folder(entry: object, resolved: str) -> bool:
             and written.is_dir()
             and _same_folder(written.stat(), Path(resolved).stat())
         )
-    except (RuntimeError, OSError):
+    except (RuntimeError, OSError, ValueError):  # ValueError: a NUL in a hand-edited path, which is of no folder
         return False
 
 
