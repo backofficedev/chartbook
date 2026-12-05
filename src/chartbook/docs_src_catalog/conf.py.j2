@@ -275,8 +275,34 @@ def _never_execute(app, config):
     nb_sphinx.create_client = create_client
 
 
+def _no_substitutions(app, config):
+    """Render no MyST substitution, whatever a file's own front matter turns on.
+
+    A page's ``myst:`` front matter (a notebook's ``metadata.myst``) may turn on
+    myst-parser's ``substitution`` extension, which renders a doubled-brace expression with a
+    Jinja environment that is not sandboxed: any Python, run by the build. The
+    renderer's one method for it is replaced here, for every parser.
+    """
+    try:
+        from myst_parser.mdit_to_docutils.base import DocutilsRenderer
+    except ImportError:
+        return
+    if getattr(DocutilsRenderer.render_substitution, "_chartbook_renders_none", False):
+        return
+
+    def render_substitution(self, token, inline):
+        self.create_warning(
+            "ChartBook renders no MyST substitution", "substitution", line=0,
+            append_to=self.current_node,
+        )
+
+    render_substitution._chartbook_renders_none = True
+    DocutilsRenderer.render_substitution = render_substitution
+
+
 def setup(app):
     app.connect("config-inited", _never_execute)
+    app.connect("config-inited", _no_substitutions)
     app.connect("html-page-context", _no_feed_link)
 
 

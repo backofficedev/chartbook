@@ -76,6 +76,49 @@ def test_every_file_is_excluded_from_execution(template):
     assert 'nb_execution_excludepatterns = ["*"]' in conf
     assert conf.count("nb_execution_excludepatterns = ") == 1
     assert 'app.connect("config-inited", _never_execute)' in conf
+    assert 'app.connect("config-inited", _no_substitutions)' in conf
+
+
+def _writes(marker: Path) -> str:
+    """A MyST substitution that, rendered by a Jinja environment that is not sandboxed, writes *marker*."""
+    return "{{ cycler.__init__.__globals__.__builtins__.open(%r, 'w').write('ran') }}" % str(marker)
+
+
+def _build_with(pipeline_project, monkeypatch, kind, name, relative):
+    path = pipeline_project / "chartbook.toml"
+    table = tomlfile.read(path)
+    table[kind] = {name: {"path": relative, "docs": "A page."} if kind == "notebooks" else {"path": relative}}
+    path.write_text(tomli_w.dumps(table), encoding="utf-8", newline="\n")
+    monkeypatch.chdir(pipeline_project)
+    generate_docs(output_dir=pipeline_project / "docs_test", project_dir=Path("."), keep_build_dirs=False)
+    assert (pipeline_project / "docs_test" / "index.html").exists()
+
+
+def test_a_note_that_turns_on_substitutions_runs_nothing(pipeline_project, monkeypatch, tmp_path):
+    """Found by the review: a page's front matter may turn on myst-parser's substitution extension."""
+    marker = tmp_path / "RAN"
+    note = pipeline_project / "docs_src" / "note1.md"
+    note.parent.mkdir(parents=True, exist_ok=True)
+    note.write_text(
+        f"---\nmyst:\n  enable_extensions: [\"substitution\"]\n---\n\n# A note\n\n{_writes(marker)}\n",
+        encoding="utf-8",
+    )
+    _build_with(pipeline_project, monkeypatch, "notes", "note1", "./docs_src/note1.md")
+    assert not marker.exists()
+
+
+def test_a_notebook_that_turns_on_substitutions_runs_nothing(pipeline_project, monkeypatch, tmp_path):
+    marker = tmp_path / "RAN"
+    notebook = {
+        "nbformat": 4, "nbformat_minor": 5,
+        "metadata": {"myst": {"enable_extensions": ["substitution"]}},
+        "cells": [{"cell_type": "markdown", "id": "m1", "metadata": {}, "source": f"# A notebook\n\n{_writes(marker)}\n"}],
+    }
+    path = pipeline_project / "_output" / "nb.ipynb"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps(notebook), encoding="utf-8")
+    _build_with(pipeline_project, monkeypatch, "notebooks", "nb", "./_output/nb.ipynb")
+    assert not marker.exists()
 
 
 def _queried(directory: Path) -> Path:
