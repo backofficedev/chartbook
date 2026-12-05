@@ -258,7 +258,7 @@ def _normalized(settings: dict, origin: Path) -> dict:
         path = catalog["path"]
         if not isinstance(path, str):
             raise ValueError(
-                f"{origin}: [catalog] path must be a string, e.g. path = \"~/catalogs/rates/chartbook.toml\"."
+                f"{origin}: [catalog] path must be a string, e.g. path = \"~/catalogs/rates/catalog.toml\"."
             )
         if path.strip():
             # As the store, the git cache and the cache are: relative to the
@@ -920,8 +920,26 @@ def recorded_trust(folder) -> Optional[str]:
 
 
 def _covers(root: Path, folder: Path) -> bool:
-    """Whether a trusted folder covers *folder*: it is that folder, or a folder inside it."""
-    return folder == root or root in folder.parents
+    """Whether a trusted folder covers *folder*: it is that folder, or a folder inside it.
+
+    By the path, or, where both are on disk, by the folder itself: on a disk
+    that does not tell case apart (macOS's, Windows'), ``~/repos/Rates``
+    typed to `chartbook trust` is the folder ``~/repos/rates``, which a
+    build resolves under the case it has on disk.
+    """
+    if folder == root or root in folder.parents:
+        return True
+    try:
+        trusted = root.stat()
+    except OSError:  # a folder trusted and since moved or removed: its path alone says
+        return False
+    for candidate in (folder, *folder.parents):
+        try:
+            if os.path.samestat(candidate.stat(), trusted):
+                return True
+        except OSError:
+            continue
+    return False
 
 
 def _ci_checkout() -> Path:
@@ -1043,12 +1061,17 @@ def _raw_entries(raw: dict, kind: str) -> list:
 
 
 def _records_folder(entry: object, resolved: str) -> bool:
-    """Whether a raw ``[[pipeline]]`` entry is of the folder *resolved* names; a relative path is of none."""
+    """Whether a raw ``[[pipeline]]`` entry is of the folder *resolved* names (by its path, or as the same folder on disk); a relative path is of none."""
     if not isinstance(entry, dict) or not isinstance(entry.get("path"), str):
         return False
     try:
         written = Path(entry["path"].strip()).expanduser()
-        return written.is_absolute() and str(written.resolve()) == resolved
+        if not written.is_absolute():
+            return False
+        if str(written.resolve()) == resolved:
+            return True
+        # The same folder in another case, on a disk that does not tell case apart
+        return written.is_dir() and os.path.samefile(written, resolved)
     except (RuntimeError, OSError):
         return False
 

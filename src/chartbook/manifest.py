@@ -2245,16 +2245,19 @@ def _load_pipeline_manifest(raw_manifest):
                         f"Chart '{chart_id}' has no 'dataframe' key linking it "
                         f"to a dataframe in the [dataframes] section."
                     )
+                where = f"{Path(base_dir) / 'chartbook.toml'}: [charts.{chart_id}]"
+                declared = ", ".join(dataframe_to_charts) or "(none)"
                 if not isinstance(dataframe_id, str):
                     raise ValueError(
-                        f"Chart '{chart_id}' has a 'dataframe' key that must be a string, "
-                        f"got {type(dataframe_id).__name__}."
+                        f"{where}: dataframe = {dataframe_id!r} is {_toml_word(dataframe_id)}, and dataframe is "
+                        f"the name of one of the pipeline's dataframes, as a string. Its dataframes are: {declared}."
                     )
                 if dataframe_id in dataframe_to_charts:
                     dataframe_to_charts[dataframe_id].append(chart_id)
                 else:
                     raise ValueError(
-                        f"Dataframe {dataframe_id} not found in dataframes section"
+                        f"{where}: dataframe = {dataframe_id!r} names no dataframe of the pipeline; its dataframes "
+                        f"are: {declared}."
                     )
 
             for dataframe_id, chart_ids in dataframe_to_charts.items():

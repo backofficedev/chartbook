@@ -54,24 +54,61 @@ _COMMIT = re.compile(r"^[0-9a-f]{40}([0-9a-f]{24})?$")
 def settings() -> dict:
     """``[catalog] recent``, ``recent_days`` and ``recent_count`` from this machine's settings, checked.
 
-    :returns: ``{"source", "days", "count"}``.
-    :raises ValueError: If one is set to what it cannot be.
-    """
-    from chartbook.config import read_settings
+    Each key is the user's (``~/.chartbook/settings.toml``), else the
+    organization's (:func:`chartbook.config.get_system_settings_path`), else
+    the default. A value of the organization's file that cannot be used is
+    warned about and passed over, as every fault of that file is: it must
+    not stop every catalog build on the machine.
 
-    catalog = read_settings().get("catalog") or {}
-    source = catalog.get("recent", DEFAULT_SOURCE)
-    if source not in SOURCES:
-        raise ValueError(
-            f"[catalog] recent must be one of {', '.join(repr(s) for s in SOURCES)}, not {source!r}."
-        )
-    numbers = {}
-    for key, default, most in (("recent_days", DEFAULT_DAYS, LOOKBACK_DAYS), ("recent_count", DEFAULT_COUNT, 100)):
-        value = catalog.get(key, default)
-        if isinstance(value, bool) or not isinstance(value, int) or not 1 <= value <= most:
-            raise ValueError(f"[catalog] {key} must be a whole number from 1 to {most}, not {value!r}.")
-        numbers[key] = value
-    return {"source": source, "days": numbers["recent_days"], "count": numbers["recent_count"]}
+    :returns: ``{"source", "days", "count"}``.
+    :raises ValueError: If the user's file sets one to what it cannot be;
+        the message names the file.
+    """
+    import warnings
+
+    from chartbook.config import (
+        get_global_settings_path,
+        get_system_settings_path,
+        read_global_settings,
+        read_settings,
+        read_system_settings,
+    )
+
+    read_settings()  # a fault of the user's file stops here, naming it; one of the organization's is said there
+    user = read_global_settings().get("catalog")
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")  # said once already, by read_settings
+        system = read_system_settings().get("catalog")
+    user = user if isinstance(user, dict) else {}
+    system = system if isinstance(system, dict) else {}
+
+    rules = (
+        ("recent", DEFAULT_SOURCE, lambda v: isinstance(v, str) and v in SOURCES,
+         f"must be one of {', '.join(repr(s) for s in SOURCES)}"),
+        ("recent_days", DEFAULT_DAYS, lambda v: _whole(v, LOOKBACK_DAYS),
+         f"must be a whole number from 1 to {LOOKBACK_DAYS}"),
+        ("recent_count", DEFAULT_COUNT, lambda v: _whole(v, 100), "must be a whole number from 1 to 100"),
+    )
+    chosen = {}
+    for key, default, fits, rule in rules:
+        if key in user:
+            if not fits(user[key]):
+                raise ValueError(f"{get_global_settings_path()}: [catalog] {key} {rule}, not {user[key]!r}.")
+            chosen[key] = user[key]
+        elif key in system and not fits(system[key]):
+            warnings.warn(
+                f"{get_system_settings_path()}: [catalog] {key} {rule}, not {system[key]!r}. It is ignored.",
+                stacklevel=2,
+            )
+            chosen[key] = default
+        else:
+            chosen[key] = system.get(key, default)
+    return {"source": chosen["recent"], "days": chosen["recent_days"], "count": chosen["recent_count"]}
+
+
+def _whole(value: object, most: int) -> bool:
+    """Whether a setting is a whole number from 1 to *most* (``true`` is not one)."""
+    return not isinstance(value, bool) and isinstance(value, int) and 1 <= value <= most
 
 
 def _utc(text: object) -> Optional[str]:

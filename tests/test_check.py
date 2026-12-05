@@ -588,6 +588,11 @@ class TestProblemFormat:
         problem = Problem(tmp_path / "chartbook.toml", "charts.gdp", "units", "bad")
         assert problem.format() == f"{tmp_path / 'chartbook.toml'}: [charts.gdp] units: bad"
 
+    def test_a_fault_of_a_whole_table_names_no_field(self, tmp_path):
+        # It read "[site] : must be a table", a key of no name
+        problem = Problem(tmp_path / "settings.toml", "site", "", "must be a table")
+        assert problem.format() == f"{tmp_path / 'settings.toml'}: [site] must be a table"
+
     def test_relative_when_beneath_cwd(self, tmp_path):
         problem = Problem(tmp_path / "a" / "chartbook.toml", "project", "name", "bad")
         assert problem.format(relative_to=tmp_path).startswith(os.path.join("a", "chartbook.toml") + ": ")
@@ -746,6 +751,23 @@ class TestCheckCommand:
         assert "Error: " in result.output
         assert "v1 format" in result.output
         assert result.exception is None or isinstance(result.exception, SystemExit)
+
+    @pytest.mark.parametrize(
+        "value, said",
+        [
+            ("nope", "dataframe = 'nope' names no dataframe of the pipeline; its dataframes are: dataframe_0."),
+            (["dataframe_0"], "dataframe = ['dataframe_0'] is an array, and dataframe is the name of one of"),
+        ],
+    )
+    def test_a_chart_of_a_dataframe_not_declared_names_the_file_and_the_chart(self, pipeline_project, value, said):
+        # It said "Dataframe nope not found in dataframes section": no file, no chart, no list
+        def edit(config):
+            config["charts"]["chart_0_0"]["dataframe"] = value
+
+        _edit_toml(pipeline_project, edit)
+        result = _invoke("--project-dir", pipeline_project)
+        assert result.exit_code == 1
+        assert f"{pipeline_project / 'chartbook.toml'}: [charts.chart_0_0]: {said}" in result.output
 
     def test_missing_manifest_is_a_clean_error(self, invalid_project_missing_file):
         result = _invoke("--project-dir", invalid_project_missing_file)

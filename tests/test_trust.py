@@ -115,6 +115,22 @@ class TestTrustOf:
         assert config.trust_of(work / "a" / "b") == "render"
         assert config.trust_of(work.parent) is None
 
+    def test_a_folder_typed_in_another_case_is_the_folder_on_a_disk_that_ignores_case(self, work):
+        folder = work / "rates"
+        (folder / "inner").mkdir(parents=True)
+        if not (work / "RATES").is_dir():
+            pytest.skip("this disk tells letter case apart")
+        # `chartbook trust ~/repos/RATES` typed for ~/repos/rates: a build resolves the case on disk
+        config.record_trust(work / "RATES", "run")
+        assert config.trust_of(folder) == "run"
+        assert config.trust_of(folder / "inner") == "run"
+        assert config.trust_of(work / "other") is None
+        # One folder is one entry, and forgetting it in either case takes it
+        config.record_trust(folder, "render")
+        assert len(config.read_trust()) == 1
+        assert config.forget_trust(path=work / "Rates") == 1
+        assert config.trust_of(folder) is None
+
     def test_a_repository_by_the_folders_origin_remote(self, work):
         first = _repository(work / "first", "git@github.com:Acme/Rates.git")
         second = _repository(work / "elsewhere" / "second", "https://github.com/acme/rates/")
