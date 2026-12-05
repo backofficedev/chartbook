@@ -318,6 +318,7 @@ def copy_publishable_pipeline_files(manifest, base_dir, publish_dir, verbose=Fal
         manifest, publish_dir=publish_dir
     )
     copy_according_to_plan(pipeline_publishing_plan, mkdir=True, verbose=verbose)
+    staged = len(pipeline_publishing_plan)
 
     # A dodo.py stands in for the project's own, where it has one, and names
     # it as the project does: whoever is given the folder has no use for the
@@ -331,6 +332,30 @@ def copy_publishable_pipeline_files(manifest, base_dir, publish_dir, verbose=Fal
         )
         if verbose:
             print(f"Wrote {publish_dir}/dodo.py, which stands in for the project's own")
+    return staged
+
+
+def unbuilt_outputs(manifest) -> list:
+    """The dataframes and charts a pipeline declares by a path that names no file yet, as ``[dataframes.name]``.
+
+    A publish of them staged a folder whose ``chartbook.toml`` names files
+    it does not hold, and said nothing.
+    """
+    from chartbook import hashing
+
+    missing = []
+    for pipeline_id in _working_pipeline_ids(manifest):
+        pipeline_manifest = get_pipeline_manifest(manifest, pipeline_id)
+        base_dir = Path(pipeline_manifest["pipeline_base_dir"])
+        for table in ("dataframes", "charts"):
+            for name, entry in (pipeline_manifest.get(table) or {}).items():
+                declared = entry.get("path")
+                if not declared:
+                    continue  # a table or query in a source: nothing to stage
+                found = hashing.find_files(base_dir / declared)
+                if found is None or not found.files:
+                    missing.append(f"[{table}.{name}]")
+    return missing
 
 
 def revise_published_chartbook_toml(publish_dir: Path, base_dir: Path):
@@ -392,6 +417,13 @@ def publish_pipeline(publish_dir: Path, base_dir: Path, verbose=False):
     manifest = load_manifest(base_dir=base_dir)
     if manifest["project"]["type"] != "pipeline":
         raise ValueError("`chartbook publish` stages a pipeline, not a catalog.")
+    missing = unbuilt_outputs(manifest)
+    if missing:
+        shown = ", ".join(missing[:6]) + (f" and {len(missing) - 6} more" if len(missing) > 6 else "")
+        raise ValueError(
+            f"{base_dir} has not built what its chartbook.toml declares: {shown} names no file yet, so the "
+            f"staged folder would name files it does not hold. Run `chartbook run` first, then publish."
+        )
     staged_before = refuse_a_publish_dir_in_the_way(publish_dir, base_dir)
     publish_dir = Path(publish_dir)
     # A folder an earlier publish staged into is emptied, so nothing that is
@@ -416,8 +448,9 @@ def publish_pipeline(publish_dir: Path, base_dir: Path, verbose=False):
     if fresh:
         publish_dir.mkdir(parents=True, exist_ok=True)
         (publish_dir / PUBLISH_MARK).write_text(PUBLISH_MARK_TEXT, encoding="utf-8", newline="\n")
-    copy_publishable_pipeline_files(manifest, base_dir, publish_dir, verbose=verbose)
+    staged = copy_publishable_pipeline_files(manifest, base_dir, publish_dir, verbose=verbose)
     revise_published_chartbook_toml(publish_dir, base_dir=base_dir)
+    return staged
 
 
 if __name__ == "__main__":

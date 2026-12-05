@@ -162,8 +162,8 @@ class SiteConfig:
                 hint=(
                     "Letters of any script (é, ñ, ü, ř, Ł, 金), digits, spaces, the punctuation -_.,!?&:' "
                     "and the copyright sign © are allowed: the value is written into the site's configuration. "
-                    f"The first character that is not is {unsafe!r}. "
-                    "Remove quotes, semicolons, parentheses, or other special characters."
+                    f"The first character that is not is {unsafe!r}: take it out, or write it another way "
+                    "(a hyphen for brackets or parentheses, say)."
                 ),
             )
 
