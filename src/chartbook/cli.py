@@ -2459,6 +2459,11 @@ def _set_pipeline_disabled(pipeline_id, catalog_path, disabled):
     from chartbook.manifest import RESERVED_PIPELINES_KEYS
 
     catalog_toml = _resolve_catalog_toml_path(catalog_path)
+    if not catalog_toml.is_file():
+        raise click.ClickException(
+            f"There is no catalog at {catalog_toml}. `chartbook catalog init` makes this machine's own; "
+            f"`--catalog` names another."
+        )
     try:
         _load_raw_catalog(catalog_toml)
     except (ValueError, OSError) as error:
@@ -2470,7 +2475,7 @@ def _set_pipeline_disabled(pipeline_id, catalog_path, disabled):
             validate_pipeline_id(pipeline_id)
             from chartbook import tomlfile
 
-            document = tomlkit.parse(tomlfile.read_text(catalog_toml))
+            document = tomlfile.parse_for_edit(catalog_toml)
             if disabled:
                 notes = document.setdefault("pipelines", tomlkit.table())
                 if not isinstance(notes, dict):
@@ -6995,7 +7000,7 @@ def config():
         "Path to catalog.toml (or its parent directory)",
         type=str,
     )
-    catalog_path = Path(raw_path).expanduser()
+    catalog_path = Path(raw_path.strip()).expanduser()
 
     try:
         set_default_catalog_path(catalog_path)
@@ -7435,6 +7440,8 @@ def store_add(name, url, pipelines, read_only, catalog_path):
             url = os.path.abspath(typed)
         candidate = store_for_url(_absolute_if_folder(url, catalog_file))
         from chartbook.store import FolderStore
+        if isinstance(candidate, FolderStore) and candidate.root.exists() and not candidate.root.is_dir():
+            raise ValueError(f"{candidate.root} is a file, not a folder: a store is a folder")
         if isinstance(candidate, FolderStore) and not candidate.root.is_dir():
             raise ValueError(f"Store folder does not exist: {candidate}")
         if isinstance(candidate, FolderStore) and not (candidate.root / "store.json").is_file() and any(candidate.root.iterdir()):
@@ -7450,10 +7457,13 @@ def store_add(name, url, pipelines, read_only, catalog_path):
             spec["pipelines"] = list(pipelines)
         if read_only:
             spec["read_only"] = True
-        path = edit_store(name, spec, catalog_path)
+        said: list = []
+        path = edit_store(name, spec, catalog_path, said=said)
     except (ValueError, StoreError, OSError) as error:
         raise click.ClickException(str(error)) from None
     click.echo(f"Added {name} to {path}")
+    for line in said:
+        click.echo(line)
     for pipeline in sorted({t.pipeline for t in found}):
         click.echo(pipeline)
 
