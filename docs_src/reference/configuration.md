@@ -797,7 +797,9 @@ Each key is read in layers, each only where the one above it is silent, as the s
 `CHARTBOOK_SITE_WRITER`, `CHARTBOOK_SITE_THEME` and `CHARTBOOK_SITE_ACCENT_COLOR` (for one shell or
 one CI job, such as one that publishes a site; one that is set decides, and set to nothing it says
 the default); the user's `~/.chartbook/settings.toml`; the
-organization's settings file; then the defaults. A value that is not one stops the build and names
+organization's settings file (`/etc/chartbook/settings.toml` on Unix and macOS, `%ProgramData%\chartbook\settings.toml` on
+Windows, or the file `CHARTBOOK_SYSTEM_SETTINGS` names); then the defaults. Every build says, in one line, the look it
+uses and where each part of it was set. A value that is not one stops the build and names
 the layer it came from, except in the organization's file, whose faults never stop a machine's builds:
 one there is warned about and passed over. `chartbook run --check` says the same before a build does. A
 `[site]` table put in a project's own file, rather than the settings, is said to belong in the settings. A theme said in a lower layer than the writer, and of another writer, gives

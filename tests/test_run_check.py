@@ -175,7 +175,7 @@ class TestWhatItCounts:
         problem = next(index for index, line in enumerate(said) if "[project] readme: file not found" in line)
         output = next(index for index, line in enumerate(said) if "[charts.chart_0_0] path: not built yet: " in line)
         assert problem < output  # what to mend first, and what a build writes after
-        assert "1 problem(s) found in 1 manifest(s). 1 output is not built yet, which is no problem." in said
+        assert "1 problem(s) found in 1 file(s). 1 output is not built yet, which is no problem." in said
         # What is on stdout is a problem to mend: an output that is not built is said beside the warnings
         assert "not built yet" not in result.stdout and "[project] readme: file not found" in result.stdout
         assert "[charts.chart_0_0] path: not built yet: " in result.stderr and "1 problem(s) found" in result.stderr
@@ -200,7 +200,7 @@ class TestWhatItCounts:
         _edit(project, lambda table: table.pop("scripts"))
         result = _check("--policy", policy)
         assert result.exit_code == 1
-        assert result.stderr.splitlines()[-1] == "1 problem(s) found in 1 manifest(s). 2 outputs are not built yet, which is no problem."
+        assert result.stderr.splitlines()[-1] == "1 problem(s) found in 1 file(s). 2 outputs are not built yet, which is no problem."
         assert "`chartbook run` builds" not in result.output
 
     def test_with_everything_built_it_says_nothing_of_outputs(self, project, policy):

@@ -190,6 +190,7 @@ def main(ctx):
     # A warning from the settings or a manifest is one line for a person,
     # not Python's file, line and source line
     warnings.showwarning = _show_warning
+    _warnings_shown.clear()
     # A question about trust is asked once per command, never carried to the next one in this process
     _trust_answers.clear()
     from chartbook.multi_store import settings_warnings
@@ -374,8 +375,26 @@ def _say_if_the_skill_is_stale():
         pass
 
 
+#: The warnings said in this command: the settings are read more than once in one, and a fault of
+#: theirs is said once
+_warnings_shown: set = set()
+
+
 def _show_warning(message, category, filename, lineno, file=None, line=None):
-    click.echo(f"Warning: {message}", err=True)
+    text = str(message)
+    if text in _warnings_shown:
+        return
+    _warnings_shown.add(text)
+    click.echo(f"Warning: {text}", err=True)
+
+
+def _say_site_look() -> None:
+    """Say which look a build uses and where it was set: the layers decide it, and nothing else shows which did."""
+    from chartbook.config import describe_site_look
+
+    line = describe_site_look()
+    if line:
+        click.echo(line)
 
 
 def _default_catalog_path():
@@ -623,6 +642,7 @@ def _render_site(
     # Before anything of the project is read: a folder the user has not
     # trusted is rendered as a build of files from a store is
     untrusted = False if (project_dir / "catalog.toml").is_file() else _require_trust_to_render(project_dir)
+    _say_site_look()
 
     # Convert output_dir and build dirs to Path (relative paths resolve against project_dir, matching `docs open`)
     output_dir = (project_dir / Path(output_dir)).resolve()
@@ -1443,7 +1463,7 @@ def _check_pipeline(project_dir, within_days, policy_path):
     if problems:
         files = len({p.file for p in problems})
         click.echo(
-            f"\n{len(problems)} problem(s) found in {files} manifest(s)."
+            f"\n{len(problems)} problem(s) found in {files} file(s)."
             + (f" {outputs}, which is no problem." if outputs else ""),
             err=True,
         )
@@ -2568,6 +2588,7 @@ def catalog_generate(ctx, force_write, strict, clean, watch, watch_interval, run
 
     click.echo(f"Generating the catalog's site from: {catalog_path}")
     click.echo(f"Output directory: {output_dir}")
+    _say_site_look()
 
     # As `chartbook docs build` in the catalog's folder: every folder it
     # reads must be trusted. Before --clean, so that a refused build leaves

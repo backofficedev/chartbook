@@ -1219,6 +1219,32 @@ def check_site_text(manifest: dict, base_dir: Path) -> list[Problem]:
     return problems
 
 
+def _site_setting_problem(said: str) -> Problem:
+    """A fault of the look's settings (:func:`chartbook.config.get_site_look`) as one line of the check: the file or variable, the key, and what is wrong, each once."""
+    import re
+
+    from chartbook.config import SITE_ENV_VARS, get_global_settings_path
+
+    end = " Every `chartbook docs build` stops on it."
+    for key, variable in SITE_ENV_VARS.items():
+        found = re.match(rf"{variable}=(\S*) (.*)", said, re.S)
+        if found:
+            return Problem(Path(f"${variable}"), "site", key, f'"{found.group(1)}" {found.group(2)}{end}')
+    found = re.match(r'(.*?): \[site\] (\w+) = "([^"]*)" (.*)', said, re.S)
+    if found:
+        return Problem(Path(found.group(1)), "site", found.group(2), f'"{found.group(3)}" {found.group(4)}{end}')
+    found = re.match(r"(.*?): \[site\] has no key '([^']*)'; (.*)", said, re.S)
+    if found:
+        return Problem(Path(found.group(1)), "site", found.group(2), f"is not a key of [site]; {found.group(3)}{end}")
+    found = re.match(r"(.*?): \[site\] (must be a table.*)", said, re.S)
+    if found:
+        return Problem(Path(found.group(1)), "site", "", f"{found.group(2)}{end}")
+    found = re.match(r"(.*?): \[site\] (\w+) (must be .*)", said, re.S)
+    if found:
+        return Problem(Path(found.group(1)), "site", found.group(2), f"{found.group(3)}{end}")
+    return Problem(get_global_settings_path(), "site", "", f"{said}{end}")
+
+
 def check_site_look(manifest: dict, base_dir: Path) -> list[Problem]:
     """Report what `chartbook docs build` stops on about the site's look, before a build does.
 
@@ -1227,7 +1253,7 @@ def check_site_look(manifest: dict, base_dir: Path) -> list[Problem]:
     environment or the user's settings that ChartBook cannot use stops every build
     (:func:`chartbook.config.get_site_look`). The check said OK of both, and the build then stopped.
     """
-    from chartbook.config import SITE_ENV_VARS, get_global_settings_path, get_site_look
+    from chartbook.config import get_global_settings_path, get_site_look
     from chartbook.manifest import SITE_KEYS, _is_look_table, _read_manifest_file
 
     problems = []
@@ -1247,7 +1273,8 @@ def check_site_look(manifest: dict, base_dir: Path) -> list[Problem]:
                     file,
                     table,
                     key,
-                    f"how a site looks is a setting, the same for every project: move it to [site] in "
+                    f"how a site looks is a setting, the same for every project: "
+                    f"{'move the line to' if table == 'project' else 'move this table to'} "
                     f"{get_global_settings_path()} (or the organization's settings file); `chartbook docs build` "
                     f"stops on it here.",
                 )
@@ -1255,19 +1282,7 @@ def check_site_look(manifest: dict, base_dir: Path) -> list[Problem]:
     try:
         get_site_look()
     except ValueError as error:
-        said = str(error)
-        variable = next((name for name in SITE_ENV_VARS.values() if said.startswith(f"{name}=")), None)
-        key = next(
-            (key for key, name in SITE_ENV_VARS.items() if name == variable or f"[site] {key} =" in said), ""
-        )
-        problems.append(
-            Problem(
-                Path(variable) if variable else get_global_settings_path(),
-                "site",
-                key,
-                f"{said} Every `chartbook docs build` stops on it.",
-            )
-        )
+        problems.append(_site_setting_problem(str(error)))
     return problems
 
 

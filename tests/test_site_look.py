@@ -141,7 +141,81 @@ def test_check_says_what_a_build_would_stop_on(pipeline_project, no_environment)
     problems = check_site_look(load_manifest(pipeline_project), pipeline_project)
     assert [(p.table, p.field) for p in problems] == [("project", "writer"), ("site", "theme")]
     assert problems[1].file == config.get_global_settings_path()
-    assert "move it to [site]" in problems[0].message
+    assert "move the line to" in problems[0].message
+    assert problems[1].format() == f'{config.get_global_settings_path()}: [site] theme: "fancy" is not a look ChartBook has. The sphinx site\'s themes are: classic, report. Every `chartbook docs build` stops on it.'
+
+
+@pytest.mark.parametrize(
+    "site, field, starts",
+    [
+        ({"colour": "red"}, "colour", "is not a key of [site]; its keys are"),
+        ({"writer": 3}, "writer", "must be a string"),
+        ({"writer": "hugo"}, "writer", '"hugo" names a site tool'),
+    ],
+)
+def test_check_names_each_settings_fault_once(pipeline_project, no_environment, site, field, starts):
+    from chartbook.check import check_site_look
+
+    _settings(config.get_global_settings_path(), site)
+    (problem,) = check_site_look(load_manifest(pipeline_project), pipeline_project)
+    assert (problem.file, problem.table, problem.field) == (config.get_global_settings_path(), "site", field)
+    assert problem.message.startswith(starts) and str(config.get_global_settings_path()) not in problem.message
+
+
+def test_check_names_a_variable_once(pipeline_project, no_environment, monkeypatch):
+    from chartbook.check import check_site_look
+
+    monkeypatch.setenv("CHARTBOOK_SITE_THEME", "fancy")
+    (problem,) = check_site_look(load_manifest(pipeline_project), pipeline_project)
+    assert problem.format().startswith('$CHARTBOOK_SITE_THEME: [site] theme: "fancy" is not a look')
+
+
+def test_a_build_says_which_look_and_where(no_environment, monkeypatch):
+    from chartbook.config import describe_site_look
+
+    _settings(config.get_global_settings_path(), {"writer": "react", "theme": "navy"})
+    monkeypatch.setenv("CHARTBOOK_SITE_ACCENT_COLOR", "#1f6feb")
+    user = config.get_global_settings_path()
+    assert describe_site_look() == (
+        f"Site look: writer react ({user}), theme navy ({user}), accent colour #1f6feb (CHARTBOOK_SITE_ACCENT_COLOR)"
+    )
+
+
+def test_a_theme_that_gave_way_is_said_in_the_look_line(no_environment, monkeypatch):
+    from chartbook.config import describe_site_look
+
+    _settings(config.get_global_settings_path(), {"theme": "navy"})
+    monkeypatch.setenv("CHARTBOOK_SITE_WRITER", "sphinx")
+    line = describe_site_look()
+    assert "theme classic (the writer's first (" in line and 'theme = "navy" is a look of another writer' in line
+
+
+def test_the_build_prints_the_look_line(pipeline_project, no_environment, monkeypatch):
+    monkeypatch.chdir(pipeline_project)
+    result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f"])
+    assert "Site look: writer sphinx (the default), theme classic (the default)" in result.output
+
+
+def test_a_warning_is_said_once_per_command(capsys):
+    """The settings are read more than once in one command; a fault of theirs is said once (pytest takes warnings itself, so the CLI's printer is called here)."""
+    from chartbook import cli
+
+    cli._warnings_shown.clear()
+    for _ in range(3):
+        cli._show_warning(UserWarning('org.toml: [site] writer = "hugo" names a site tool'), UserWarning, "x", 1)
+    cli._show_warning(UserWarning("another"), UserWarning, "x", 1)
+    err = capsys.readouterr().err
+    assert err.count("hugo") == 1 and err.count("another") == 1
+
+
+def test_two_tables_that_disagree_are_said_and_a_bad_value_is_marked(pipeline_project):
+    path = _add_to_project(pipeline_project, 'writer = "mkdocs"\ntheme = "fancy"')
+    path.write_text(path.read_text(encoding="utf-8") + '\n[site]\nwriter = "react"\ntheme = "warm"\n', encoding="utf-8", newline="\n")
+    with pytest.raises(ValueError) as said:
+        site_look_of(load_manifest(pipeline_project))
+    text = str(said.value)
+    assert "The two disagree about writer, theme" in text
+    assert 'theme = "fancy"  # is not a look ChartBook has: change it' in text
 
 
 def test_check_is_quiet_about_a_good_look(pipeline_project, no_environment):
@@ -329,3 +403,31 @@ def test_the_shell_has_each_look_the_writer_names():
         assert f':root[data-look="{name}"][data-theme="dark"] {{' in css
     # the accent colour comes after every look, so that it replaces any look's
     assert css.index("--brand") > max(css.index(f'[data-look="{name}"]') for name in blocks)
+
+
+# --- a snapshot's site inside a catalog --------------------------------------
+
+
+@pytest.mark.parametrize("react", [True, False])
+def test_a_snapshots_line_is_beside_a_react_sidebar_and_in_no_yellow(tmp_path, react):
+    """Found on his catalog: the line sat under the React shell's fixed sidebar, its start hidden, on pale yellow."""
+    from types import SimpleNamespace
+
+    site = tmp_path / "versions" / "acme--rates" / "v1"
+    site.mkdir(parents=True)
+    (site / "index.html").write_text("<html><head></head><body><div id=root></div></body></html>", encoding="utf-8")
+    taken = SimpleNamespace(made_at="2026-11-03T15:03:00Z", commit="b66b547abc")
+    versions._lead_back(site, tmp_path, "acme/rates", taken, newest=True, react=react)
+    page = (site / "index.html").read_text(encoding="utf-8")
+    assert "This is the newest snapshot of <code>acme/rates</code>" in page
+    assert "#fff8e1" not in page
+    assert ("margin-left:260px" in page) is react
+
+
+def test_check_names_a_site_that_is_not_a_table_once(pipeline_project, no_environment):
+    from chartbook.check import check_site_look
+
+    config.get_global_settings_path().parent.mkdir(parents=True, exist_ok=True)
+    config.get_global_settings_path().write_text('site = "react"\n', encoding="utf-8", newline="\n")
+    (problem,) = check_site_look(load_manifest(pipeline_project), pipeline_project)
+    assert problem.message.startswith("must be a table") and str(config.get_global_settings_path()) not in problem.message

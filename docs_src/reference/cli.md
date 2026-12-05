@@ -1309,7 +1309,7 @@ chartbook.toml: [charts.repo_rates] units: required by the policy in ../catalog,
 chartbook.toml: [dataframes.crsp_bonds] license_expiration: license expires on 2026-11-02 (in 22 days, inside the 30-day window)
 chartbook.toml: [dataframes.repo_public] path: not built yet: /work/repo/_data/repo_public.parquet
 
-2 problem(s) found in 1 manifest(s). 1 output is not built yet, which is no problem.
+2 problem(s) found in 1 file(s). 1 output is not built yet, which is no problem.
 ```
 
 | Option | Default | Effect |
