@@ -446,9 +446,25 @@ def read_lock(path: Union[str, Path]) -> Optional[Lock]:
             document = json.loads(tomlfile.text_of(f.read(), path))
     except tomlfile.NotUtf8Error as error:
         raise LockError(str(error)) from None  # it names the file, and says how to save it
-    except (OSError, ValueError) as error:
+    except ValueError as error:
+        raise LockError(f"Cannot read {path}: {error}. {_not_json_remedy(path)}") from None
+    except OSError as error:
         raise LockError(f"Cannot read {path}: {error}") from None
     return _lock_from_document(document, str(path))
+
+
+def _not_json_remedy(path: Path) -> str:
+    """What to do about a lockfile that is not JSON: one a git merge left its conflict marks in, or one cut short or edited by hand."""
+    try:
+        text = path.read_text(encoding="utf-8", errors="replace")
+    except OSError:
+        text = ""
+    if any(line.startswith(("<<<<<<< ", "=======", ">>>>>>> ")) for line in text.splitlines()):
+        return (
+            "It holds the marks a git merge leaves where it could not join two changes: take one side "
+            "(`git checkout --ours chartbook.lock` or `git checkout --theirs chartbook.lock`), then run `chartbook pin`"
+        )
+    return "The file is not JSON, as ChartBook writes it: restore it from git, or remove it and run `chartbook pin`"
 
 
 def _lock_from_document(document: dict, where: str) -> Lock:
@@ -486,6 +502,12 @@ def _lock_from_document(document: dict, where: str) -> Lock:
         }
         for record in document["records"]:
             if record.get("kind") != "Pipeline" and "id" in record:
+                for field_name in ("ref", "location"):
+                    if field_name in record and not isinstance(record[field_name], dict):
+                        raise ValueError(
+                            f"its record of {record['id']!r} has a {field_name} that is not an object. The file is not "
+                            f"one ChartBook wrote: restore it from git, or remove it and run `chartbook pin`"
+                        )
                 ref = record.get("ref")
                 kind = ref.get("kind") if isinstance(ref, dict) else None
                 if earlier and kind in KIND_TABLES and not in_lockfile(record) and record.get("pipeline") in from_snapshots:
