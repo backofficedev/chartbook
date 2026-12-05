@@ -34,7 +34,7 @@ from typing import Optional
 import jinja2
 
 from chartbook.writers import PIPELINE_SITE_PAGES
-from chartbook.writers.sphinx import SphinxWriter, _laid_out_version, _literal, _local_name, _sandboxed, _slug
+from chartbook.writers.sphinx import _readme_body, SphinxWriter, _laid_out_version, _literal, _local_name, _sandboxed, _slug
 
 #: The install extra that brings MkDocs, the Material theme and the notebook plugin.
 EXTRA = "chartbook[mkdocs]"
@@ -46,6 +46,9 @@ _SPHINX_THEMES = {"pipeline": "docs_src_pipeline", "catalog": "docs_src_catalog"
 
 class MkDocsWriter(SphinxWriter):
     """Pages for MkDocs, from one index. The parameters are :class:`SphinxWriter`'s."""
+
+    #: MkDocs writes no page of its own at a site page's name: Sphinx's search, genindex and py-modindex are no concern here
+    RESERVED_PAGES: frozenset = frozenset()
 
     #: MkDocs would render the templates as pages: they stay out of the site tree.
     THEME_TEMPLATES_IN_SITE = False
@@ -71,6 +74,7 @@ class MkDocsWriter(SphinxWriter):
         environment = _sandboxed(paths, own=None if untrusted_source() else base_dir)
         # Python-Markdown reads a pipe in code as text, in a table cell too
         environment.filters["literal"] = functools.partial(_literal, escape_pipes=False)
+        environment.filters["link_text"] = _link_text
         return environment
 
     # --- the pages this writer renders besides the records' -------------------
@@ -104,7 +108,7 @@ class MkDocsWriter(SphinxWriter):
                     "title": record.get("name") or _local_name(record),
                     "link": path if from_root else path.removeprefix("cb/"),
                     "pipeline": record.get("pipeline", ""),
-                    "description": (record.get("description") or "").strip(),
+                    "description": _one_line_text(record.get("description")),
                 }
             )
         return entries
@@ -172,7 +176,7 @@ class MkDocsWriter(SphinxWriter):
             pipeline_page_link="./index.md",
             dot_or_dotdot="cb",
             show_code_updated=True,
-            readme_text="".join(readme[2:]),
+            readme_text=_readme_body(readme),
             today=_built_at(),
             site_pages=self._site_pages(pipeline),
             notebooks=notebooks,
@@ -348,7 +352,7 @@ def _first_heading(path: Path) -> Optional[str]:
         closing = next((i for i, line in enumerate(lines[1:], 1) if line.strip() in ("---", "...")), None)
         if closing is not None:
             lines = lines[closing + 1:]
-    for line in lines:
+    for number, line in enumerate(lines):
         stripped = line.strip()
         if fence:
             if stripped.startswith(fence) and not stripped.lstrip(fence[0]).strip():
@@ -360,7 +364,23 @@ def _first_heading(path: Path) -> Optional[str]:
         heading = re.match(r"^ {0,3}#[ \t]+(.*?)(?:[ \t]+#+)?[ \t]*$", line)
         if heading and heading.group(1).strip():
             return heading.group(1).strip()
+        # A setext heading: a line of text with a line of = under it
+        following = lines[number + 1] if number + 1 < len(lines) else ""
+        if stripped and re.match(r"^ {0,3}=+[ \t]*$", following) and not re.match(r"^ {0,3}([-*+>]|\d+[.)])[ \t]", line):
+            return stripped
     return None
+
+
+def _link_text(value: object) -> str:
+    """A title set between a link's brackets: a bracket or a backslash in it is escaped, so the whole title is the link's text."""
+    return re.sub(r"([\\\[\]])", r"\\\1", str(value))
+
+
+def _one_line_text(value: object) -> str:
+    """A description as one line, for a list item: a heading or a list in it would break the list it is set in."""
+    from chartbook.identity import plain_line
+
+    return plain_line(value or "")
 
 
 def _append(nav: list, title: str, pages: list) -> None:

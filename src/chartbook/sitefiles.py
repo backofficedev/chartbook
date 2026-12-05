@@ -77,8 +77,20 @@ def copy_plan(
     root = Path(docs_build_dir)
     skipped, kept = set(skip), set(reused)
     plan: list[tuple[Path, Path]] = []
+    notebooks: dict = {}
     for record in index.get("records", []):
         kind = record.get("kind")
+        if kind == "Notebook" and record.get("pipeline") not in skipped:
+            # Copied and linked by its file name: two of one pipeline named alike would be one page, the second over the first
+            written = (record.get("location") or {}).get("path") or ""
+            key = (record.get("pipeline"), Path(written).stem.casefold())
+            other = notebooks.setdefault(key, record["ref"]["name"])
+            if written and other != record["ref"]["name"]:
+                raise ValueError(
+                    f"Notebooks {other!r} and {record['ref']['name']!r} of {record.get('pipeline')} have one file name, "
+                    f"{Path(written).stem!r}, and the site gives each a page by its file name: one would replace the other. "
+                    f"Rename one of the files."
+                )
         if kind not in ("Chart", "Notebook", "Note", "Dataframe", "File") or record.get("pipeline") in skipped:
             continue
         if kind == "Note" and not with_notes:
@@ -776,7 +788,7 @@ def _a_site_page(relative: Path) -> bool:
 SPHINX_OWN_PAGES = frozenset({"search", "genindex", "py-modindex"})
 
 
-def copy_site_pages(index: dict, docs_build_dir: Path) -> None:
+def copy_site_pages(index: dict, docs_build_dir: Path, reserved: frozenset = SPHINX_OWN_PAGES) -> None:
     """Copy a pipeline's own site pages (its `site_dir`) to the root of the Sphinx tree.
 
     Every file under the folder, but ``index_toc.md`` at its root, which the
@@ -819,7 +831,7 @@ def copy_site_pages(index: dict, docs_build_dir: Path) -> None:
                     stacklevel=2,
                 )
                 continue
-            if relative.parent == Path(".") and relative.stem.lower() in SPHINX_OWN_PAGES:
+            if relative.parent == Path(".") and relative.stem.lower() in reserved:
                 warnings.warn(
                     f"Ignoring '{source}': {relative.stem}.html is Sphinx's own page, which would replace "
                     f"it without a word. Give the page another name.",
@@ -930,7 +942,7 @@ def write_site(
     own_pages = writer.own_page_paths()
     copy_theme_files(docs_src_dir, docs_build_dir, charts="cb/charts.md" not in own_pages, templates=writer.THEME_TEMPLATES_IN_SITE)
     if pipeline_theme == "pipeline":
-        copy_site_pages(built_index, docs_build_dir)
+        copy_site_pages(built_index, docs_build_dir, getattr(writer, "RESERVED_PAGES", SPHINX_OWN_PAGES))
     # The site's own pages last: the theme's static copy of a page the writer renders would overwrite it
     for page_path in own_pages:
         page = docs_build_dir / page_path
