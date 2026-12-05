@@ -446,7 +446,7 @@ chartbook ls [--catalog PATH] charts [--json]
 
 ```console
 $ chartbook ls
-Catalog: /data/my-catalog/chartbook.toml
+Catalog: /data/my-catalog/catalog.toml
 
 [pipeline] acme/yield_curve: Yield Curve Analysis
   [dataframe] acme/yield_curve:repo_public: Repo Public Data

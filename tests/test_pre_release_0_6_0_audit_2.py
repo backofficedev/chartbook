@@ -356,7 +356,7 @@ def test_manifest_edge_cases(tmp_path):
         pid="acme/bad",
         extra_toml='\n[charts.c1]\ndocs = "hi"\ndataframe = ["df1"]\n',
     )
-    with pytest.raises(ValueError, match="must be a string"):
+    with pytest.raises(ValueError, match="as a string"):
         manifest.load_manifest(p2)
 
     # Non-string series.docs_path raises ValueError
