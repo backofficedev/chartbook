@@ -460,10 +460,11 @@ class TestWhatTheReviewFound:
     def test_no_documents_does_not_make_a_snapshot_every_run(self, pipeline):
         _git(pipeline, "rm", "--quiet", "--cached", "-r", ".")
         (pipeline / ".gitignore").write_text("*\n", encoding="utf-8", newline="\n")
-        _git(pipeline, "add", "-f", ".gitignore")
-        _git(pipeline, "commit", "--quiet", "-m", "Nothing tracked but the ignore file")
+        _git(pipeline, "add", "-f", ".gitignore", "chartbook.toml")  # a snapshot needs its manifest committed
+        _git(pipeline, "commit", "--quiet", "-m", "Nothing tracked but the ignore file and the manifest")
         first = snapshot.make(pipeline)
-        assert first.made and first.snapshot.documents is None
+        # The manifest is the one document left: a snapshot of a pipeline whose manifest is not committed is refused
+        assert first.made and first.snapshot.documents["files"] == ["chartbook.toml"]
         assert snapshot.make(pipeline).made is False
 
     def test_made_again_for_documents_keeps_the_run_note(self, pipeline):
