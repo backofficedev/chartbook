@@ -241,6 +241,14 @@ def _remove_staging(folder: Path) -> None:
         shutil.rmtree(folder, onerror=writable_then_again)
 
 
+def _not_a_device(name: str) -> str:
+    """A name with ``_`` before it where Windows reads it as a device's (``con``, or ``aux.js``: with any extension); else as it is."""
+    from chartbook.store import _RESERVED_ON_WINDOWS
+
+    stem = name.lower().partition(".")[0]
+    return f"_{name}" if stem in _RESERVED_ON_WINDOWS else name
+
+
 def repository_slug(url: str) -> Path:
     """A relative path for a repository, made from its URL: ``host/owner/name``.
 
@@ -253,7 +261,9 @@ def repository_slug(url: str) -> Path:
     cache. A port stays, as
     ``host_8443``, and a component with a character that is not kept gets
     a short hash of itself, so that two different repositories never share
-    a clone.
+    a clone. So does one that Windows would not take as a folder's name
+    (``con``, ``aux.js``, one ending in ``.``), as :func:`chartbook.store.pipeline_folder`
+    names a pipeline's folder.
     """
     text = strip_url_credentials(url.strip())
     scp_like = _SCP_LIKE.match(text)
@@ -279,15 +289,15 @@ def repository_slug(url: str) -> Path:
             whole = whole.lower() if _paths_ignore_case() else whole[0].lower() + whole[1:]
         name = next((part for part in reversed(whole.split("/")) if part and set(part) != {"."}), "repository")
         digest = hashlib.sha256(whole.encode("utf-8")).hexdigest()[:8]
-        return Path("local", re.sub(r"[^A-Za-z0-9._-]", "_", name) + "~" + digest)
+        return Path("local", _not_a_device(re.sub(r"[^A-Za-z0-9._-]", "_", name)) + "~" + digest)
     components = [host, *re.split(r"[/\\]+", path)]
     safe = []
     for part in components:
         if not part or set(part) == {"."}:
             continue
         cleaned = re.sub(r"[^A-Za-z0-9._-]", "_", part)
-        if cleaned != part:
-            cleaned += "~" + hashlib.sha256(part.encode("utf-8")).hexdigest()[:8]
+        if cleaned != part or _not_a_device(cleaned) != cleaned or cleaned.endswith("."):
+            cleaned = _not_a_device(cleaned) + "~" + hashlib.sha256(part.encode("utf-8")).hexdigest()[:8]
         safe.append(cleaned)
     return Path(*safe) if safe else Path("local", "repository")
 
