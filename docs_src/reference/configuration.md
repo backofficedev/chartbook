@@ -817,7 +817,8 @@ accent_color = "#1f6feb"  # the React site's accent; "" (the default) for the lo
 Each key is read in layers, each only where the one above it is silent, as the store is:
 `CHARTBOOK_SITE_WRITER`, `CHARTBOOK_SITE_THEME` and `CHARTBOOK_SITE_ACCENT_COLOR` (for one shell or
 one CI job, such as one that publishes a site; one that is set decides, and set to nothing it says
-the default); the user's `~/.chartbook/settings.toml`; the
+the default); the user's `~/.chartbook/settings.toml`, where a key set to `""` says the default too
+(`accent_color = ""` is the look's own, over the organization's accent); the
 organization's settings file (`/etc/chartbook/settings.toml` on Unix and macOS, `%ProgramData%\chartbook\settings.toml` on
 Windows, or the file `CHARTBOOK_SYSTEM_SETTINGS` names); then the defaults. Every build says, in one line, the look it
 uses and where each part of it was set. A value that is not one stops the build and names

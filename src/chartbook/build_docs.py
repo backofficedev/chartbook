@@ -640,6 +640,7 @@ def generate_docs(
 
     remove_own(temp_docs_src_dir, keep=KEPT_IN_A_TREE, ignore_errors=False)
     mark_own(temp_docs_src_dir)
+    _start_from_nothing(_docs_dir)
 
     try:
         # The index first, once: the pages' provenance panels read it, and
@@ -686,6 +687,22 @@ def generate_docs(
             remove_own(temp_docs_src_dir, keep=KEPT_IN_A_TREE)
         else:
             print(f"Keeping temporary build directory: {_docs_dir.resolve()}")
+
+
+def _start_from_nothing(_docs_dir: Path) -> None:
+    """Empty the build directory before a whole build, as the build is said to start: from nothing.
+
+    A tree that ``--incremental`` or ``--keep-build-dirs`` left there held the
+    pages of the last build, and a page of an asset since taken out of the
+    manifest stayed in the site the next whole build made. The cache of file
+    hashes stays: it only saves reading files again
+    (:class:`chartbook.hashing.HashCache`). The folder is ChartBook's own by now
+    (:func:`chartbook.incremental.refuse_files_not_chartbooks`).
+    """
+    from chartbook.incremental import KEPT_IN_A_TREE, remove_own
+
+    # as the end of a build has it: a file held open (Windows) stays, and the build goes on
+    remove_own(_docs_dir, keep=KEPT_IN_A_TREE + (hashing.CACHE_FILE,), ignore_errors=True)
 
 
 def _render_versions(manifest: dict, built: dict, into: tuple = ()) -> Optional[dict]:
@@ -824,6 +841,7 @@ def _generate_docs_mkdocs(
 
     remove_own(temp_docs_src_dir, keep=KEPT_IN_A_TREE, ignore_errors=False)
     mark_own(temp_docs_src_dir)
+    _start_from_nothing(_docs_dir)
     try:
         code_times = apply_code_change_times(manifest)
         mark_own(_docs_dir)
