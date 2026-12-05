@@ -143,6 +143,29 @@ class TestTrustOf:
         assert config.trust_of(work / "elsewhere" / "x") is None
         assert config.trust_of(work / "elsewhere") is None
 
+    @pytest.mark.skipif(os.name == "nt", reason="making a symlink needs a privilege on Windows")
+    def test_an_entry_written_through_a_linked_parent_still_covers_its_folder(self, work):
+        # a hand-written /tmp/… entry on macOS, or ~ behind a link: the folders above it are resolved
+        (work / "real" / "pipe").mkdir(parents=True)
+        (work / "link").symlink_to(work / "real")
+        config.get_trust_path().parent.mkdir(parents=True, exist_ok=True)
+        config.get_trust_path().write_text(
+            f'[[pipeline]]\npath = "{(work / "link" / "pipe").as_posix()}"\nlevel = "run"\n', encoding="utf-8"
+        )
+        assert config.trust_of(work / "real" / "pipe") == "run"
+        assert config.trust_of(work / "link" / "pipe") == "run"
+
+    @pytest.mark.skipif(os.name == "nt", reason="making a symlink needs a privilege on Windows")
+    def test_trusting_a_folder_keeps_an_entry_that_became_a_link_to_it(self, work):
+        sub, evil = work / "pipe" / "sub", work / "pipe" / "evil"
+        sub.mkdir(parents=True)
+        evil.mkdir()
+        config.record_trust(sub, "run")
+        sub.rmdir()
+        sub.symlink_to(evil)
+        config.record_trust(evil, "render")
+        assert len(config.read_trust()) == 2
+
     def test_a_folder_typed_in_another_case_is_the_folder_on_a_disk_that_ignores_case(self, work):
         folder = work / "rates"
         (folder / "inner").mkdir(parents=True)

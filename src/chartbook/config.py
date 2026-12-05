@@ -798,10 +798,7 @@ def read_trust() -> list:
                         stacklevel=2,
                     )
                     continue
-                # As written (ChartBook writes it resolved), not resolved again: a trusted
-                # folder that has since become a symlink (a pull can make one) must not
-                # carry the trust to wherever it now points, such as "/"
-                resolved = os.path.normpath(str(expanded))
+                resolved = _trusted_path(expanded)
                 entries.append(
                     {
                         "kind": "pipeline",
@@ -920,6 +917,14 @@ def recorded_trust(folder) -> Optional[str]:
     if not levels:
         return None
     return max(levels, key=TRUST_LEVELS.index)
+
+
+def _trusted_path(written: Path) -> str:
+    """A trust entry's folder: the folders above it resolved (``/tmp`` is ``/private/tmp``, ``~`` a link),
+    the folder itself as written. A trusted folder that has since become a symlink (a pull can
+    make one) does not carry the trust to wherever it now points, such as ``/``."""
+    plain = Path(os.path.normpath(str(written)))
+    return str(plain.parent.resolve() / plain.name) if plain.name else str(plain.resolve())
 
 
 def _covers(root: Path, folder: Path) -> bool:
@@ -1085,7 +1090,7 @@ def _records_folder(entry: object, resolved: str) -> bool:
         written = Path(entry["path"].strip()).expanduser()
         if not written.is_absolute():
             return False
-        if str(written.resolve()) == resolved:
+        if _trusted_path(written) == resolved:
             return True
         # The same folder in another case, on a disk that does not tell case apart
         return (
