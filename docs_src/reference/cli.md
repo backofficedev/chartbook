@@ -60,7 +60,7 @@ Scaffold a new pipeline from the [cookiecutter template](https://github.com/back
 The template is the `template/` folder of ChartBook's own repository, so the commands it uses and the commands themselves change together, and a test builds a freshly made project on every change. The new project names its build in `chartbook.toml` (`[scripts] build = "doit"`), so `chartbook run` builds it and renders its site, and before that `chartbook docs build` renders its site with the example notebook shown as not built. `doit` there runs every task in `dodo.py` but the tests, which are `doit run_pytest`. When the project is made, the command prints the next steps: `chartbook docs build`, the commands that install its dependencies, then `chartbook run`, `chartbook docs open` and `chartbook run --check`. The new project is recorded as trusted to run, since you made it, and the command says so among the next steps (`Trusted: this folder`); a folder you cloned is not, until {ref}`chartbook trust <chartbook-trust>` says it is. When the record cannot be written (no home folder), the command says so and goes on.
 
 ```console
-chartbook init [--git] [--github [OPTIONS] [--public | --private]]
+chartbook init [--git] [--github [--public | --private]]
 ```
 
 | Option | Effect |
@@ -166,7 +166,7 @@ Two things an incremental build does not promise, both fixed by one plain `chart
 ### docs open
 
 ```console
-chartbook docs open [OUTPUT_DIR] [OPTIONS] [--project-dir PATH]
+chartbook docs open [OUTPUT_DIR] [--project-dir PATH]
 ```
 
 Open the rendered site, `OUTPUT_DIR/index.html` (default `./docs/index.html`), in your default browser. There is no server: the file is opened as it is, and after a rebuild you refresh the page. If there is no site yet, it says to run `chartbook docs build` first, with the same `OUTPUT_DIR` and `--project-dir`.
@@ -175,7 +175,7 @@ Open the rendered site, `OUTPUT_DIR/index.html` (default `./docs/index.html`), i
 ## chartbook trust
 
 ```console
-chartbook trust [PATH] [--render] [--repository] [--list] [OPTIONS] [--forget]
+chartbook trust [PATH] [--render] [--repository] [--list] [--forget]
 ```
 
 Say that a pipeline's folder is yours to build. Usually you need not: the first build of a folder asks you, at a terminal (below). A build of a folder you have not trusted, where no one is asked (a script, CI), runs as a build of files from a store does: `chartbook docs build` renders its site with no query run (the dataframe's glimpse says why) and no template or file from outside the folder, every template in Jinja's sandbox, with a warning that says how to trust it; `chartbook run` refuses to run its build script, which is code, naming the folder and this command. A project `chartbook init` made is trusted as it is made. One you cloned is trusted when you say so, here. `chartbook run --check` is not gated, and its last line says the level when it is not `run`.
@@ -240,7 +240,7 @@ No prompt: a command that needs trust refuses and prints this command, so a scri
 ## chartbook path
 
 ```console
-chartbook path REF [--kind KIND] [--project-dir PATH] [OPTIONS] [--files]
+chartbook path REF [--kind KIND] [--project-dir PATH] [--files]
 ```
 
 Print the path that the enclosing `chartbook.toml` declares for an asset — a dataframe, chart, notebook, note, model or files asset — and nothing else, so the output can be captured. The manifest is found by walking up from the current directory (or from `--project-dir`), as git finds a repository.
@@ -332,7 +332,7 @@ Two more parts of the {design}`reference grammar <references>` do not give a pat
 Copy the pipeline's publishable *source* files — README, `chartbook.toml`, the files of its dataframes, models and files assets with a model's scores, chart HTML, notes, write-ups, the site's logo and favicon, and notebooks marked `publishable = true` — into a staging directory. This is for sharing the pipeline itself; `build` is what renders the website. The staged folder holds every file its `chartbook.toml` names, so `chartbook run --check` and `chartbook docs build` work there as in the project.
 
 ```console
-chartbook publish [--publish-dir PATH] [--project-dir PATH] [OPTIONS] [-v]
+chartbook publish [--publish-dir PATH] [--project-dir PATH] [-v]
 ```
 
 Without `--publish-dir` it stages into `_output/to_be_published` in the project. `--publish-dir FOLDER` stages into `FOLDER/<pipeline id>`, and a relative `FOLDER` is taken from the project's folder. Beside the copied files it writes a revised `chartbook.toml` and, where the project has a `dodo.py`, a `dodo.py` that stands in for it and names it as `dodo.py`, so the folder it stages into is never the project's own folder or one that holds it (`--publish-dir ..` in a pipeline whose ID is its folder's name would be the project itself), and inside the project it is a folder that is not there yet, an empty one, or one an earlier publish staged into. Anything else is refused before a file is written, and the message names the folder. A publish marks a folder it makes, or finds empty, with a `.chartbook-publish` file, and the next publish into that folder empties it first, so nothing is left in it that is no longer publishable; a folder outside the project that held files of its own is never marked, and the files are staged beside what it holds. The staged `chartbook.toml` is the project's as the loader reads it, less the notebooks that are not publishable, and without the `site_url` the loader fills in where the manifest gives none, which is a file on your machine's disk; a `site_url` you wrote yourself is staged as written, a `file://` address too.
@@ -364,7 +364,7 @@ Made /Users/x/.chartbook/catalog.toml.
 Make the machine's catalog ahead of time, or with a title. Asks nothing: the title is "My Catalog" unless `--title` says otherwise. The title is the site's name, so it is checked as a build checks a `[project] name` ({doc}`configuration`): one with a parenthesis or a quotation mark in it is refused here, and no catalog is made. Other stores join it with `chartbook store add`.
 
 ```console
-chartbook catalog init [OPTIONS] [--title TITLE]
+chartbook catalog init [--title TITLE]
 ```
 
 ### catalog migrate
@@ -380,8 +380,8 @@ Rename a folder catalog to `catalog.toml`, preserving `[project]`, `[policy]`, a
 Switch a pipeline off or on without deleting its registration. Explicit entries get `disabled = true`; member-discovered pipelines are tracked on the `pipelines.disabled` ID list. In a catalog with only explicit entries, an unknown ID errors and lists the available pipelines; in a member-based catalog the ID is simply added to (or removed from) the list, and if it matches no pipeline the next build warns with a did-you-mean suggestion.
 
 ```console
-chartbook catalog disable ftsfr/sovereign_bonds [OPTIONS] [--catalog PATH]
-chartbook catalog enable ftsfr/sovereign_bonds [OPTIONS] [--catalog PATH]
+chartbook catalog disable ftsfr/sovereign_bonds [--catalog PATH]
+chartbook catalog enable ftsfr/sovereign_bonds [--catalog PATH]
 ```
 
 ### catalog build
@@ -389,7 +389,7 @@ chartbook catalog enable ftsfr/sovereign_bonds [OPTIONS] [--catalog PATH]
 Render the catalog's site into `~/.chartbook/docs/` (or the configured catalog's location). Unlike `chartbook docs build`, the default here is `--no-strict`: one member pipeline with missing files is skipped with a warning instead of sinking the whole site.
 
 ```console
-chartbook catalog build [-f] [--strict/--no-strict] [--clean] [--watch [OPTIONS] [--watch-interval SECONDS]] [--gc] [--no-gc-reminder] [--all-versions]
+chartbook catalog build [-f] [--strict/--no-strict] [--clean] [--watch [--watch-interval SECONDS]] [--gc] [--no-gc-reminder] [--all-versions]
 ```
 
 The site in `docs/` beside the catalog's `catalog.toml` is replaced without a question, with or without `-f`: the folder is the catalog's own, and so are `_docs/` and `_docs_src/` beside it. Where one of the three holds files that ChartBook did not write (a `catalog.toml` kept in a repository that has a hand-written `docs/`), the build stops before it changes anything, names the folder and what it found there, and says to keep the catalog's `catalog.toml` in a folder of its own: this command has no option that names another folder. `-f` is for a catalog built with MkDocs, whose site it replaces whole where the build otherwise writes over the one there.
@@ -528,7 +528,7 @@ All three take `--catalog PATH` to override the configured catalog. {ref}`chartb
 Read `chartbook.toml`, take every dataframe it declares, and write `data_glimpses.md`: file metadata, column types, null percentages, sample rows, and numeric summary stats.
 
 ```console
-chartbook create-data-glimpses [--no-samples] [--no-stats] [-o DIR] [--size-threshold MB] [OPTIONS] [--project-dir PATH]
+chartbook create-data-glimpses [--no-samples] [--no-stats] [-o DIR] [--size-threshold MB] [--project-dir PATH]
 ```
 
 The manifest is the only source of the list. Nothing about how the project is built is consulted, so a pipeline built with doit, Snakemake, Make or plain scripts gets the same report, and a data file the manifest does not declare is not included. Partitioned dataframes (a glob `path`) are summarized as one dataset. Declared dataframes whose files do not exist yet are skipped with a note. Run in a catalog, the report covers every member pipeline.
@@ -541,7 +541,7 @@ The report reads the files the manifest names, so in a folder you have not trust
 ## chartbook snapshot
 
 ```console
-chartbook snapshot [OPTIONS] [--project-dir PATH] [--deep] [--store NAME] [--complete] [--as-is] [--no-gc-reminder]
+chartbook snapshot [--project-dir PATH] [--deep] [--store NAME] [--complete] [--as-is] [--no-gc-reminder]
 ```
 
 Declare this pipeline's build ready for the pipelines that depend on it. Every asset the pipeline declares and has built is copied into the store, labelled with the commit the pipeline is at; a dataframe that is a table or a query in a DuckDB file is written out as a parquet file there, so that it can be pinned and read like any other. That is a **snapshot**.
@@ -756,7 +756,7 @@ Things to know:
 ## chartbook restore
 
 ```console
-chartbook restore [NAMES...] [OPTIONS] [--project-dir PATH]
+chartbook restore [NAMES...] [--project-dir PATH]
 ```
 
 Put this pipeline's own assets back on disk, from its snapshots in the store. The mirror of {ref}`chartbook snapshot <chartbook-snapshot>`, which copies the folder into the store; the guide is {doc}`../guide/keeping-costly-outputs`.
@@ -778,7 +778,7 @@ Whether the build tool then skips the step that makes the asset is its own rule:
 ## chartbook add
 
 ```console
-chartbook add PIPELINE [--as NAME] [--commit COMMIT] [OPTIONS] [--project-dir PATH]
+chartbook add PIPELINE [--as NAME] [--commit COMMIT] [--project-dir PATH]
 ```
 
 **You seldom type this.** A build that reads a pipeline your manifest does not declare is offered it by {ref}`chartbook run <run-asks-to-add>`, at a terminal. The command is for declaring one before any code reads it, under another name (`--as`), or at a commit (`--commit`).
@@ -1046,7 +1046,7 @@ Keeping it would leave the lockfile naming one commit beside data built from ano
 ## chartbook lineage
 
 ```console
-chartbook lineage [--project-dir PATH] [--check] [--rehash] [OPTIONS] [--json]
+chartbook lineage [--project-dir PATH] [--check] [--rehash] [--json]
 ```
 
 Show where this pipeline's data comes from, and check it, all the way up. It starts from the lockfile: each snapshot the pipeline is pinned to, then the snapshots those were pinned to, as each recorded them when it was made, and so on. Every step of the way is a hash, and each is checked:
@@ -1403,7 +1403,7 @@ The check reads metadata and looks at whether files exist. Of a data file it ope
 ## chartbook index
 
 ```console
-chartbook index diff BEFORE AFTER [--json] [OPTIONS] [--exit-code]
+chartbook index diff BEFORE AFTER [--json] [--exit-code]
 ```
 
 Say what changed between two builds, from the `index.json` each wrote beside its site. `BEFORE` and `AFTER` are two `index.json` files, or the folders that hold them. Records are matched by kind and ID; the two are compared as published, so a build directory's full index and the site's compare as equals, and `generated_at` is ignored.
@@ -1735,7 +1735,7 @@ Imported 2 snapshot(s), 2.1 GB copied.
 ### store migrate
 
 ```console
-chartbook store migrate [--dry-run] [OPTIONS] [--yes]
+chartbook store migrate [--store NAME] [--dry-run] [--yes]
 ```
 
 Move a store to this version's layout, once, on one machine.
