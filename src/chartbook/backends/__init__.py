@@ -539,6 +539,19 @@ def _one_select(connection, query: str) -> None:
             ) from None
 
 
+def duckdb_connection(path: str, read_only: bool = False):
+    """A DuckDB connection whose time zone is UTC, whatever the machine's.
+
+    DuckDB hands a time-zone column (``TIMESTAMPTZ``) to Polars and pandas in
+    its session's zone, which is the machine's own unless set: the same
+    snapshot and the same query gave other hours, and other dates, on a
+    machine elsewhere. ``hour(t)`` and ``cast(t as date)`` are UTC's.
+    """
+    import duckdb
+
+    return duckdb.connect(path, read_only=read_only, config={"TimeZone": "UTC"})
+
+
 class DuckDBBackend(Backend):
     """A DuckDB file, opened read-only for each use, or an in-memory engine.
 
@@ -575,7 +588,7 @@ class DuckDBBackend(Backend):
         """
         import duckdb
 
-        return cls(MEMORY_URL, connection=duckdb.connect(":memory:"))
+        return cls(MEMORY_URL, connection=duckdb_connection(":memory:"))
 
     def connect(self):
         """The raw ``duckdb`` connection.
@@ -596,7 +609,7 @@ class DuckDBBackend(Backend):
             # Each source's own: two sources that both say :memory: hold what is put in each
             key = (self.url, self.source)
             if key not in self._memory:
-                self._memory[key] = duckdb.connect(":memory:")
+                self._memory[key] = duckdb_connection(":memory:")
             return self._memory[key]
         if not Path(path).is_file():
             raise BackendError(
@@ -604,7 +617,7 @@ class DuckDBBackend(Backend):
                 f"run its build first."
             )
         try:
-            return duckdb.connect(path, read_only=True)
+            return duckdb_connection(path, read_only=True)
         except duckdb.Error as error:
             raise BackendError(f"Cannot open {path}: {error}") from None
 
