@@ -1455,6 +1455,13 @@ def _check_pipeline(project_dir, within_days, policy_path):
                     policy_label = "the default policy"
             else:
                 policy_label = "the default policy"
+    except FileNotFoundError as e:
+        from chartbook.errors import no_manifest_said
+
+        # No chartbook.toml where it was looked for: where one is, as `chartbook run` says it
+        said = no_manifest_said(named_dir) if not (Path(named_dir) / "chartbook.toml").is_file() else _said(e)
+        click.echo(click.style("Error: ", fg="red", bold=True) + said, err=True)
+        raise SystemExit(1)
     except (ValueError, OSError, TypeError, KeyError, StoreError) as e:
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
         raise SystemExit(1)
@@ -4581,7 +4588,7 @@ def _run_script(
             complete=complete,
         )
     except (runner.RunError, lock.LockError, StoreError, ValueError, OSError) as e:
-        click.echo(click.style("Error: ", fg="red", bold=True) + _explain_os_error(e), err=True)
+        click.echo(click.style("Error: ", fg="red", bold=True) + _explain_os_error(e, snapshot=snapshot), err=True)
         raise SystemExit(1)
 
     if report.failed is not None:
@@ -4627,8 +4634,10 @@ def _run_script(
         click.echo(f"{step.id}: built.")
         if step.id in report.not_noted:
             # A snapshot of it would be refused, for git's trust and then for the note this build could
-            # not leave: what to do first is said, and the run after it names the command that makes one
-            click.echo(f"  No note of this build was kept: {report.not_noted[step.id]}.")
+            # not leave: what to do first is said (the note's, as the run went), and the run after it names
+            # the command that makes one
+            if report.not_noted[step.id]:
+                click.echo(f"  No note of this build was kept: {report.not_noted[step.id]}.")
             continue
         if step.id in report.linked:
             # A snapshot of it would be refused (chartbook.built): the command that makes one is not named

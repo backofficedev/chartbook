@@ -251,7 +251,7 @@ class TestPlan:
             plan(work)  # the top of a repository of pipelines
         assert str(e.value) == f"No chartbook.toml in {work.resolve()}. The folders in it that hold a pipeline: a, b. Run the command in one of them."
         # And the same from the command line, for a snapshot and a pin too
-        for command in (["run"], ["snapshot"], ["pin"]):
+        for command in (["run"], ["run", "--check"], ["snapshot"], ["pin"]):
             result = CliRunner().invoke(main, [*command, "--project-dir", str(directory / "src")])
             assert result.exit_code == 1
             assert f"It is inside the pipeline whose chartbook.toml is in {directory.resolve()}" in result.output

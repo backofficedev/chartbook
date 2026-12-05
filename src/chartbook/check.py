@@ -416,38 +416,6 @@ def check_glob_names(manifest: dict, base_dir: Path) -> list[Problem]:
     return problems
 
 
-def check_within_folder(manifest: dict, base_dir: Path) -> list[Problem]:
-    """Report an asset's path that reaches outside the pipeline's folder: by ``..``, an absolute path, or a symlink.
-
-    ``chartbook snapshot`` refuses such a pipeline (:func:`chartbook.snapshot.check_within`),
-    since a snapshot holds only what is under the folder, while ``chartbook run`` builds it
-    and the check passed it: found out here, before a snapshot is asked for.
-    """
-    from chartbook.hashing import escapes
-    from chartbook.refs import KIND_TABLES
-    from chartbook.resolve import declared_files
-
-    problems = []
-    for pipeline_id, pipeline_dir in get_pipeline_dirs(manifest).items():
-        try:
-            declared = declared_files(pipeline_dir)
-        except (OSError, ValueError):
-            continue  # a manifest that cannot be read is said by the other checks
-        for ref, path, absolute in declared:
-            try:
-                reached = escapes(absolute, pipeline_dir)
-            except (OSError, ValueError):
-                continue
-            if reached is not None:
-                problems.append(Problem(
-                    Path(pipeline_dir) / "chartbook.toml", f"{KIND_TABLES[ref.kind]}.{ref.name}", "path",
-                    f"{path!r} reaches {reached}, outside the pipeline's folder, so `chartbook snapshot` "
-                    f"refuses it: a snapshot holds only what is under {Path(pipeline_dir).resolve()}. "
-                    f"Have the build write it inside the folder",
-                ))
-    return problems
-
-
 def check_index_columns(manifest: dict, base_dir: Path, skip_outputs: bool = False) -> list[Problem]:
     """Warn of a dataframe whose parquet file has the column pandas makes of an index, or a level of one, with no name.
 
@@ -1847,7 +1815,6 @@ def run_checks(
         ),
         *check_paths(manifest, base_dir, skip_outputs=skip_outputs, not_built=not_built),
         *check_glob_names(manifest, base_dir),
-        *check_within_folder(manifest, base_dir),
         *check_index_columns(manifest, base_dir, skip_outputs=skip_outputs and not_built is None),
         *check_siblings(manifest, base_dir),
         *check_dependencies(manifest, base_dir),

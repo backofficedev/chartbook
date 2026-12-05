@@ -1935,9 +1935,10 @@ def run(
                 if _declares_what_a_snapshot_holds(step.directory):
                     report.to_snapshot.append(step)
                     if not_kept is not None:
-                        # Another run of it began since, or the note could not be written: the last lines
-                        # say so in place of the command, which was just said to refuse this build
-                        report.not_noted[step.id] = not_kept
+                        # Another run of it began since, or the note could not be written: said below, as it
+                        # happens (under --frozen too, and where a later step fails); the last lines then name
+                        # no command, which was just said to refuse this build
+                        report.not_noted[step.id] = ""
                     refusal = built.linked(left) if left is not None else None
                     if refusal is not None:
                         report.linked[step.id] = refusal
@@ -1953,8 +1954,7 @@ def run(
                             report.not_noted[step.id] = str(error)
                         except snapshots.SnapshotError:
                             pass
-            if not_kept is not None and step.id not in report.not_noted:
-                # Said now where the run's last lines will not say it: a run that makes a snapshot, an upstream
+            if not_kept is not None:
                 echo(f"{step.id}: the note of this build could not be kept, so {not_kept}.")
 
             if (snapshot and step.source == "asked") or step.snapshot_first:
