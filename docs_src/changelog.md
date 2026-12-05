@@ -38,6 +38,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - A notebook's ``{glue:text}`name:.1%` ``, `{glue}` and the glue directives show the values its cells glued, formatted as myst-nb formats them. They showed as code. A name the notebook glued nothing for shows the name, muted.
   - A formula whose rows carry `\tag{1}`, `\tag{2}` (an `align` block) is drawn. It showed as red TeX, "Multiple \tag".
   - A `{ref}` to a label the page does not have shows the label, and a `{doc}` link with no text shows the page's title. Both showed nothing.
+- `chartbook run --snapshot` stopped for a kept asset that is not on disk named `chartbook run --remake`, which builds and makes no snapshot. Its line is now the command as it was typed, with `--remake` (`chartbook run --snapshot --remake`; `--force`, `--frozen` and `--complete` too).
+- `chartbook snapshot` refused for a kept asset that is gone (`emb.csv (gone)`, or nothing built in a fresh clone) said only `chartbook run`, which then stopped for that same asset. It now says so, and to run `chartbook restore` first, or `chartbook run --remake`.
+- A `chartbook.lock` whose record of an asset has a `ref` or a `location` that is not an object (a hand edit) no longer ends `pin`, `pin --check`, `path` and `store gc` in a traceback: each says the file is not one ChartBook wrote, and to restore it from git or remove it and run `chartbook pin`.
+- A `chartbook.lock` that is not JSON now says what to do, as the reference says `store gc` does: where a git merge left its conflict marks in it, to take one side (`git checkout --ours` or `--theirs`) and run `chartbook pin`; otherwise, to restore it from git or remove it and pin again. It said only `Expecting value: line 1 column 1 (char 0)`.
+- `chartbook store gc --keep-days nan` is refused. It passed the check for a negative number and kept nothing for its age, as `--keep-days 0` does.
 
 ### Changed — how a site looks is a setting, never a project's (breaking)
 
