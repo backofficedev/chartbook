@@ -6,7 +6,7 @@
 {% endif %}{% if dataframe_manifest.provider_links %}| Provider Links                 | {{dataframe_manifest.provider_links | join(', ') | cell}}                                   |
 {% endif %}{% if dataframe_manifest.tags %}| Tags                           | {{dataframe_manifest.tags | join(', ') | cell}}                                             |
 {% endif %}{% if dataframe_manifest.access_types %}| Access Types                   | {{dataframe_manifest.access_types | join(',') | cell}}                                      |
-{% endif %}{% if dataframe_manifest.pull_method %}| How is data pulled?            | {{dataframe_manifest.pull_method}}                                                   |
+{% endif %}{% if dataframe_manifest.pull_method %}| How is data pulled?            | {{dataframe_manifest.pull_method | cell}}                                                   |
 {% endif %}{% if most_recent_data_min and most_recent_data_min != "N/A" %}| Data available up to (min)     | {{most_recent_data_min}}                                                             |
 {% endif %}{% if most_recent_data_max and most_recent_data_max != "N/A" %}| Data available up to (max)     | {{most_recent_data_max}}                                                             |
 {% endif %}{% if dataframe_manifest.table %}| Table                          | {{dataframe_manifest.table | literal}} in source {{dataframe_manifest.source | literal}}             |

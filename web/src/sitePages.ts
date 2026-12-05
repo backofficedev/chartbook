@@ -1,11 +1,13 @@
 // A pipeline's own site pages (its site_dir): their titles, how a toctree's entry names one, and
 // the navigation the writer reads from index_toc.md (chartbook.writers.react.site_navigation).
 // Nothing here draws: components/Myst.tsx and pages/PipelinePage.tsx do.
+import { withoutMarkers } from "./text.ts";
 
 /** A site page's title: its first heading, or its file's name. */
 export function pageTitle(path: string, text: string | undefined) {
   const heading = /^#\s+(.+)$/m.exec(text ?? "")?.[1];
-  return (heading ?? path.split("/").pop()!.replace(/\.md$/, "").replace(/[-_]/g, " ")).replace(/[*_`]/g, "").trim();
+  const titled = heading !== undefined ? withoutMarkers(heading).trim() : "";
+  return titled || path.split("/").pop()!.replace(/\.md$/, "").replace(/[-_]/g, " ").trim();
 }
 
 /** A path with its `.` and `..` parts resolved; null when it climbs out of the site folder. */

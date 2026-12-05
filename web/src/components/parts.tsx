@@ -1,3 +1,4 @@
+import { yearOf } from "../text";
 import { useNavigate } from "@tanstack/react-router";
 import { ArrowUpRight, GitCommitHorizontal } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -85,8 +86,8 @@ export function Coverage({ cov }: { cov: { from: string; to: string; columns: { 
   const [all, setAll] = useState(false);
   const LIMIT = 14;
   const shown = all ? cov.columns : cov.columns.slice(0, LIMIT);
-  const y0 = new Date(cov.from).getFullYear();
-  const y1 = new Date(cov.to).getFullYear();
+  const y0 = yearOf(cov.from);
+  const y1 = yearOf(cov.to);
   const ticks = useMemo(() => {
     const span = y1 - y0;
     const step = span > 40 ? 10 : span > 15 ? 5 : span > 6 ? 2 : 1;

@@ -647,6 +647,7 @@ class TestWhatANewUserFound:
 
         manifest = tomli.loads((first_pipeline / "chartbook.toml").read_text(encoding="utf-8"))
         manifest["project"]["enable_data_download"] = True
+        manifest["project"]["site_url"] = "https://acme.github.io/rates"  # with none, the builder's own folder is no web page
         (first_pipeline / "chartbook.toml").write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
         _built(first_pipeline, monkeypatch)
         page = (first_pipeline / "_docs" / "cb" / "dataframes" / "first_pipeline" / "rates.md").read_text(encoding="utf-8")

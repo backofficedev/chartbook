@@ -903,7 +903,7 @@ class SphinxWriter:
             repo_url, site_url = pipeline.get("repo_url", ""), pipeline.get("site_url", "")
             page = f"# `{pipeline_id}` {pipeline.get('name', '')} \n\n " + (
                 f'Pipeline GitHub Repo <a href="{repo_url}">{repo_url}.</a>\n\n\n'
-                + f'Pipeline Web Page <a href="{site_url}">{site_url}.</a>\n\n\n'
+                + (f'Pipeline Web Page <a href="{site_url}">{site_url}.</a>\n\n\n' if site_url and not site_url.startswith("file:") else "")
                 + "".join(readme[2:])
             )
             if dependencies:

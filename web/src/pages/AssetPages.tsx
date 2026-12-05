@@ -1,3 +1,4 @@
+import { yearOf } from "../text";
 import { AlertTriangle, ArrowRight, BookOpen, CheckCircle2, Database, Download, ExternalLink } from "lucide-react";
 import { useState } from "react";
 import { ago, assetsOf, byId, fmtBytes, fmtDate, fmtDateTime, fmtInt, pipelineColor, pipelineOf, recordAt, shortHash, usedBy, type Kind, type Rec } from "../data";
@@ -255,7 +256,7 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
         <Stat label="Size" value={fmtBytes(r.size_bytes) || "—"} sub={loc.kind === "query" ? `${loc.backend} query` : "parquet"} />
         <Stat
           label="Covers"
-          value={r.date_range ? `${new Date(r.date_range.first).getFullYear()}–${new Date(r.date_range.last).getFullYear()}` : "—"}
+          value={r.date_range ? `${yearOf(r.date_range.first)}–${yearOf(r.date_range.last)}` : "—"}
           sub={r.date_range && `through ${fmtDate(r.date_range.last)}`}
         />
       </Card>
