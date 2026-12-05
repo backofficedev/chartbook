@@ -318,7 +318,7 @@ def get_dataset_report(
 
     # A panic in polars is a BaseException: one dataframe's error, not the report's end
     except (Exception, pl.exceptions.PanicException) as e:
-        report["error"] = f"ERROR: Could not read file - {e!s}"
+        report["error"] = f"Could not read file - {e!s}"
     return report
 
 

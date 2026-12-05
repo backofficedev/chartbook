@@ -482,6 +482,39 @@ class ParquetBackend:
         return formats.scan_location(location)
 
 
+#: The kinds of statement a query that reads may be, by the name DuckDB's parser gives each: a
+#: ``PIVOT`` is ``MULTI``, as DuckDB runs it as more than one.
+_READING_STATEMENTS = ("SELECT", "EXPLAIN", "MULTI")
+
+
+def _one_select(connection, query: str) -> None:
+    """Refuse a query of more than one statement, or one that is not a read, before anything runs it.
+
+    DuckDB runs every statement but the last at once, and returns the last:
+    ``select * from {a}; select 42`` gave 42 alone, and ``copy … to '…'`` or
+    ``create table …`` ran inside ``data.sql()``, before anything collected
+    it. DuckDB's own parser says what each statement is; ChartBook parses
+    no SQL.
+
+    :raises chartbook.backends.BackendError: Saying which, and what to do.
+    """
+    statements = connection.extract_statements(query)
+    if len(statements) > 1:
+        raise BackendError(
+            f"The query is {len(statements)} statements, and data.sql() runs one, a query that reads: "
+            f"DuckDB would run all but the last at once and return the last alone. Run one query; for "
+            f"SQL that changes something, use data.connect(source)."
+        )
+    for statement in statements:
+        kind = str(statement.type).rsplit(".", 1)[-1]
+        if kind not in _READING_STATEMENTS:
+            raise BackendError(
+                f"The query is a {kind} statement, and data.sql() runs a query that reads (select, "
+                f"with … select, from …): DuckDB would run it at once, before anything collects it. For "
+                f"SQL that writes, use data.connect(source)."
+            )
+
+
 class DuckDBBackend(Backend):
     """A DuckDB file, opened read-only for each use, or an in-memory engine.
 
@@ -584,6 +617,12 @@ class DuckDBBackend(Backend):
         owned = self._owns_connection()
         try:
             connection = self.connect()
+            try:
+                _one_select(connection, query)
+            except BackendError:
+                if owned:
+                    connection.close()
+                raise
             for name, table in (arrow or {}).items():
                 connection.register(name, table)
             return connection.sql(query).pl(lazy=True)

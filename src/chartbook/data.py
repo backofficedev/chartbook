@@ -582,7 +582,7 @@ def load(
         kept = _cut_pandas(frame, *cut)
         if kept is None:
             # The date column is nowhere pandas put it: the rows as polars tells them, never the whole frame
-            kept = formats._pandas_of(_pinned(formats.scan_location(location, where), cut))
+            kept = formats._pandas_of(_pinned(formats.scan_location(location, where), cut), where)
         return kept
     if format == "polars_eager":
         return _pinned(formats.scan_location(location, where), cut).collect()
@@ -778,7 +778,11 @@ def ref(
     IPC file has none, since DuckDB reads one with no function of its own,
     and nor has a JSON lines file with ``schema_overrides``, which polars
     applies: :func:`sql` hands DuckDB what :func:`load` reads of each
-    (:func:`chartbook.formats.handed`).
+    (:func:`chartbook.formats.handed`). It does so too of a JSON lines glob
+    or folder, a CSV file with ``null_values`` and one with a Datetime
+    override, whose text here is DuckDB's reader, which reads a field of
+    text in one file and a number in another, a quoted null value and a
+    time's offset otherwise than :func:`load` does.
 
     :param reference: The dataframe: a name of this pipeline's, or
         ``pipeline:name`` for a pinned one of another's.
@@ -895,6 +899,10 @@ def sql(
                 f"the source {engine.source!r}, a {engine.name} engine, which reads its own tables only. "
                 f"Load them apart with data.load() and join the frames in Polars."
             )
+    for text, location in locations.items():
+        if location.kind == "file":
+            # Said by name, as data.load() says it, and not as DuckDB's "No files found" naming no dataframe
+            formats.scan_location(location, f"Dataframe {text.strip()!r}")
     arrow = {}
     replacements = {}
     for text, location in locations.items():
