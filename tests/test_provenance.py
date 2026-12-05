@@ -26,7 +26,7 @@ RECORDS = {
         "content_hash": H, "size_bytes": 5084406, "row_count": 16580,
         "columns": [{"name": "d"}, {"name": "r"}],
     },
-    "acme/rates:treasury#r": {"kind": "Series", "id": "acme/rates:treasury#r", "dataframe": "acme/rates:treasury"},
+    "acme/rates:treasury#r": {"kind": "Series", "id": "acme/rates:treasury#r", "dataframe": "acme/rates:treasury", "declared": True},
     "acme/rates:chart/curve": {
         "kind": "Chart", "id": "acme/rates:chart/curve", "pipeline": "acme/rates",
         "location": {"kind": "file", "path": "./_output/curve.html"}, "content_hash": H2,

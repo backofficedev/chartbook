@@ -192,8 +192,8 @@ def enrich(records, stores, notes=None):
                 hub["shown_from"] = {"commit": history[0][0].commit, "made_at": history[0][0].made_at}
             hub["series"] = sum(
                 1 for r in history[0][2]
-                if isinstance(r, dict) and r.get("kind") == "Series" and r.get("dataframe") == asset_id
-            )
+                if isinstance(r, dict) and r.get("kind") == "Series" and r.get("dataframe") == asset_id and r.get("declared") is True
+            )  # documented ones: every column that can be addressed has a Series record
             if latest["kind"] == "Dataframe":
                 present = set(hub["metadata_present"])
                 current_records = indexes[0][1]

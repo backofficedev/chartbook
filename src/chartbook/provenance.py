@@ -79,14 +79,15 @@ def _dependency_for(pipeline: Optional[dict], input_id: str) -> Optional[dict]:
 
 def reverse(records: dict) -> dict:
     """What the index says about each asset from the other side: who uses it,
-    and how many of its columns are documented. Built once for a whole index,
+    and how many of its columns are documented (by a series table: every
+    column has a Series record). Built once for a whole index,
     so that every panel of a build is linear in the number of records."""
     used_by: dict = {}
     series: dict = {}
     for other_id, other in records.items():
         for input_id in other.get("inputs") or []:
             used_by.setdefault(input_id, []).append(other_id)
-        if other.get("kind") == "Series" and other.get("dataframe"):
+        if other.get("kind") == "Series" and other.get("dataframe") and other.get("declared") is True:
             series[other["dataframe"]] = series.get(other["dataframe"], 0) + 1
     return {"used_by": {k: sorted(v) for k, v in used_by.items()}, "series": series}
 

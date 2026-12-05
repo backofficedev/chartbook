@@ -680,7 +680,8 @@ def copy_write_up_pictures(record: dict, page: Path, folder: Path, size_threshol
     ``cb/charts/<id>.md`` say, away from the folder its links were written
     from; one written inline (``docs``) is read from the pipeline's folder.
     As for a note (:func:`copy_note_pictures`), each picture goes to
-    ``_files/<its path in the pipeline's folder>`` beside the page.
+    ``_files/<its path in the pipeline's folder>`` beside the page. A
+    pipeline's record is its README (``docs.path``), read into its page.
     """
     from chartbook.snapshot import safe_relative
 
@@ -703,7 +704,11 @@ def copy_write_up_pictures(record: dict, page: Path, folder: Path, size_threshol
         return
     text = page.read_text(encoding="utf-8")
     # The chart pages of every pipeline share a folder: each pipeline's pictures have one of their own
-    under = f"{NOTEBOOK_FILES_DIR}/{_slug(record['pipeline'])}" if record.get("kind") == "Chart" else NOTEBOOK_FILES_DIR
+    # A pipeline's page is its README (the site's front page, or one of a catalog's pipeline pages, which share a folder)
+    if record.get("kind") == "Pipeline":
+        under = f"{NOTEBOOK_FILES_DIR}/{_slug(record['id'])}"
+    else:
+        under = f"{NOTEBOOK_FILES_DIR}/{_slug(record['pipeline'])}" if record.get("kind") == "Chart" else NOTEBOOK_FILES_DIR
     again = _rewritten(text, _copy_pictures(pictures, page, folder, size_threshold, under))
     if again != text:
         page.write_text(again, encoding="utf-8", newline="\n")
@@ -878,6 +883,35 @@ def copy_site_pages(index: dict, docs_build_dir: Path, reserved: frozenset = SPH
             destination = root / relative
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, destination)
+            if source.suffix.lower() == ".md" and (record.get("location") or {}).get("value"):
+                _plain_site_pictures(source, destination, folder, Path(record["location"]["value"]))
+
+
+def _plain_site_pictures(source: Path, copied: Path, site_folder: Path, pipeline_folder: Path) -> None:
+    """Point a copied site page's pictures that Sphinx would not find at plain-named copies beside it.
+
+    A picture whose name has a space, ``%`` or a letter past ASCII is read by
+    Sphinx percent-encoded, and found by no name (:func:`_plain_path`); one
+    outside the site folder, in the pipeline's folder, is not copied with
+    the pages. Each goes to ``_files/<its path in the pipeline's folder>``
+    beside the copy, as a note's pictures do; the rest are left as written.
+    """
+    import os
+
+    try:
+        text = copied.read_text(encoding="utf-8")
+        site = Path(os.path.relpath(site_folder, pipeline_folder)).as_posix()
+    except (OSError, UnicodeDecodeError, ValueError):
+        return
+    pictures = {
+        written: relative
+        for written, relative in markdown_pictures([text], source, pipeline_folder, untrusted=untrusted_source()).items()
+        if _plain_path(relative) != relative or not (site == "." or relative.startswith(site.rstrip("/") + "/"))
+    }
+    if pictures:
+        again = _rewritten(text, _copy_pictures(pictures, copied, pipeline_folder, float("inf")))
+        if again != text:
+            copied.write_text(again, encoding="utf-8", newline="\n")
 
 
 def refuse_pages_that_would_collide(index: dict, check_charts: bool = True) -> None:
@@ -996,8 +1030,8 @@ def write_site(
         page.write_text(writer.page(record), encoding="utf-8", newline="\n")
         if kind == "Chart" and (record.get("location") or {}).get("kind") != "store":
             check_front_matter(page, owner, record["ref"]["name"])
-        if kind != "Pipeline" and owner in folders:
-            copy_write_up_pictures(record, page, folders[owner], size_threshold)
+        if owner in folders:
+            copy_write_up_pictures(record, page, folders[owner], size_threshold)  # a pipeline's: its README's
 
     copy_files(
         copy_plan(

@@ -4295,6 +4295,7 @@ def document_paths(
                 wanted.add(entry["docs_path"].strip())
 
     wanted.update(_notebook_pictures(directory, raw))
+    wanted.update(_markdown_pictures(directory, raw))
 
     explicit = {project.get(key, "").strip() for key in ("readme", "site_dir", "logo", "favicon") if isinstance(project.get(key), str)}
     for table in ASSET_TABLES:
@@ -4356,6 +4357,49 @@ def _notebook_pictures(directory: Path, raw: dict) -> set:
         notebook = read_notebook(directory / plain)
         if notebook is not None:
             found.update(notebook_pictures(notebook, directory / plain, directory, untrusted=True).values())
+    return found
+
+
+def _markdown_pictures(directory: Path, raw: dict) -> set:
+    """The pictures the write-ups, notes and README a manifest names show from the pipeline's folder, by their paths in it.
+
+    A version's site is built from what its snapshot keeps (``versions.render``):
+    a picture a write-up shows that was not kept is a broken one there. Each
+    text is read as it is now, from a plain path not through a link; only
+    git's tracked files are kept of them (:func:`document_paths`).
+    """
+    from chartbook.resolve import ASSET_TABLES
+    from chartbook.sitefiles import _NOTEBOOK_READ_LIMIT, markdown_pictures
+
+    texts: list[tuple[str, Path]] = []
+
+    def read(path) -> None:
+        plain = safe_relative(path) if isinstance(path, str) and path.strip() else None
+        if plain is None or _through_a_link(directory, plain):
+            return
+        try:
+            if (directory / plain).is_file() and (directory / plain).stat().st_size <= _NOTEBOOK_READ_LIMIT:
+                texts.append(((directory / plain).read_text(encoding="utf-8", errors="replace"), directory / plain))
+        except OSError:
+            pass
+
+    project = raw.get("project") or {}
+    read(project.get("readme") if isinstance(project.get("readme"), str) and project["readme"].strip() else "README.md")
+    for table in (*ASSET_TABLES, "notes"):
+        for entry in (raw.get(table) or {}).values():
+            if not isinstance(entry, dict):
+                continue
+            if isinstance(entry.get("docs"), str) and entry["docs"].strip():
+                texts.append((entry["docs"], directory / MANIFEST_NAME))
+            read(entry.get("docs_path"))
+            if table == "notes":
+                read(entry.get("path"))
+    found: set = set()
+    for text, written_in in texts:
+        try:
+            found.update(markdown_pictures([text], written_in, directory, untrusted=True).values())
+        except (OSError, ValueError):
+            continue
     return found
 
 

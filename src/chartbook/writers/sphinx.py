@@ -1976,7 +1976,9 @@ class SphinxWriter:
         environment = self._catalog_environment()
         name = _local_name(record)
         word = {"Dataframe": "dataframe", "Chart": "chart", "Model": "model", "File": "files asset"}.get(kind, "asset")
-        pipeline_link = self.pipeline_page_link(record).removesuffix(".md") + ".html"
+        # A link MyST resolves for each page it is shown on: ABlog copies this paragraph, as the post's
+        # excerpt, into listing pages at other depths, where a written-out relative address names nothing
+        pipeline_link = self.pipeline_page_link(record)
         lines = [f"# {_as_text(record.get('name')) or _as_text(name)}", ""]
         if _as_text(record.get("description")):
             lines += [_as_text(record.get("description")), ""]
@@ -1989,7 +1991,7 @@ class SphinxWriter:
         if facts:
             lines += [environment.get_template("freshness.md").render(freshness=facts), ""]
         lines += [
-            f'`{record["id"]}` · a {word} of <a href="{pipeline_link}">{pipeline.get("name") or _as_text(pipeline["id"])}</a>',
+            f'`{record["id"]}` · a {word} of [{_as_text(pipeline.get("name")) or _as_text(pipeline["id"])}](<{pipeline_link}>)',
             "",
             *self._as_of(record, prefix, word),
         ]
