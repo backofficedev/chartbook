@@ -834,7 +834,7 @@ class TestAHeldObjectIsReadInsideItself:
         assert location.listed == ("part-1.csv", "schema.json")
         said = resolve_module.nothing_to_read(location)
         assert "holds the 2 file(s) its record lists (part-1.csv, schema.json), and none is a parquet table" in said
-        assert "data.path() gives the folder" in said
+        assert "data.files() lists them" in said
         with pytest.raises(ValueError, match="none is a parquet table"):
             ParquetBackend.ref(location)
         with pytest.raises(ValueError, match="none is a parquet table"):
