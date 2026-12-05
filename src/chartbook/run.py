@@ -1479,6 +1479,12 @@ def run(
             f"--frozen is about what `{BUILD_SCRIPT}` pins before it runs, and "
             f"`chartbook run {script}` pins nothing, so `--frozen` has nothing to check."
         )
+    if snapshot and building and not _declares_what_a_snapshot_holds(here):
+        # Before anything is built: the snapshot after the build could only refuse
+        raise RunError(
+            "This pipeline declares nothing with a path, so `--snapshot` has nothing to take a snapshot of. Declare what "
+            "its build writes in chartbook.toml, or run without --snapshot. Nothing was built."
+        )
     if upstream and frozen:
         raise RunError("--frozen writes nothing, and --upstream builds and snapshots upstream pipelines. One or the other.")
     if upstream and not building:
@@ -1956,6 +1962,18 @@ def run(
                             pass
             if not_kept is not None:
                 echo(f"{step.id}: the note of this build could not be kept, so {not_kept}.")
+            elif noted is not None and left is not None and step.source == "asked" and not snapshot:
+                # A build that writes to its own source (a stamp file, a log git does not ignore): the snapshot after it
+                # would find the source changed since the build began, whatever is committed, each time
+                changed = built.changed_by_the_build(noted)
+                if changed:
+                    shown = ", ".join(changed[:5]) + (f" and {len(changed) - 5} more" if len(changed) > 5 else "")
+                    echo(
+                        f"{step.id}: its build changed source files: {shown}. `chartbook snapshot` takes no build "
+                        f"whose source changed under it, so it will refuse this one each time: have the build write "
+                        f"them elsewhere, or take them out of git's view (`git rm --cached` one git tracks, then add "
+                        f"them to .gitignore), or declare them in chartbook.toml if they are what it makes."
+                    )
 
             if (snapshot and step.source == "asked") or step.snapshot_first:
                 # A build that changes a committed file, or that commits, leaves
@@ -1967,9 +1985,13 @@ def run(
                         echo(f"{step.id}: its build left files that are not committed:")
                         for line in changed[:10]:
                             echo(f"  {line}")
+                        rewritten = any(not line.startswith("??") for line in changed)
                         raise snapshots.SnapshotError(
-                            "its build left changes that are not committed, so no "
-                            "snapshot was made"
+                            "its build left changes that are not committed, so no snapshot was made. Have the build "
+                            "leave them alone, or, where it writes them each time (a log, a cache), take them out of "
+                            "git's view: "
+                            + ("`git rm --cached` the tracked ones, and " if rewritten else "")
+                            + "add them to .gitignore; then `chartbook run --snapshot` again"
                         )
                     now = snapshots.code_of(step.directory).commit
                     if now != commits_before.get(step.directory, now):
