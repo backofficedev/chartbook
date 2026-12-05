@@ -769,13 +769,42 @@ class TestTheNotesThemselves:
         monkeypatch.setattr(built, "_write", refuse)
         result = _run()
         assert result.exit_code == 0 and _ran(demo) == 1
-        assert (
-            "acme/demo: the note of this build could not be kept, so `chartbook snapshot` will ask for it to be built again, "
-            "or for `--as-is`."
-        ) in result.output.splitlines()
+        # Said in the last lines, in place of the command, which would refuse this build (found by a bug hunt:
+        # the run said so, and then named `chartbook snapshot` all the same)
+        # Said as the run went, and the last lines name no command, which would refuse this build (found by a bug
+        # hunt: the run said so, and then named `chartbook snapshot` all the same)
+        assert result.output.count("the note of this build could not be kept") == 1
+        assert result.output.splitlines()[-1] == "acme/demo: built."
         # And the run that makes its own snapshot holds it against what it has in hand
         strict = _run("--snapshot", "--no-gc-reminder")
         assert strict.exit_code == 0, strict.output
+
+    def test_a_build_another_run_overtook_names_no_snapshot(self, demo, store, monkeypatch):
+        """Found by a bug hunt, two runs of one folder at once: the slower said its note could not be kept, then `commit, then chartbook snapshot`."""
+        finished = built.finished
+
+        def another_run_began(building):
+            built.began(building.directory, "acme/demo")  # as a second `chartbook run` started meanwhile does
+            return finished(building)
+
+        monkeypatch.setattr(built, "finished", another_run_began)
+        result = _run()
+        assert result.exit_code == 0 and _ran(demo) == 1
+        assert result.output.count("the note of this build could not be kept") == 1
+        assert result.output.splitlines()[-1] == "acme/demo: built."
+        assert "then `chartbook snapshot`" not in result.output
+
+    def test_under_frozen_a_note_not_kept_is_still_said(self, demo, store, monkeypatch):
+        """--frozen prints no closing lines: the note that could not be kept is said as the run goes all the same."""
+        finished = built.finished
+
+        def another_run_began(building):
+            built.began(building.directory, "acme/demo")
+            return finished(building)
+
+        monkeypatch.setattr(built, "finished", another_run_began)
+        result = _run("--frozen", "--force")
+        assert result.output.count("the note of this build could not be kept") == 1, result.output
 
     def test_a_run_that_makes_its_own_snapshot_holds_it_against_its_own_build(self, demo, store, monkeypatch):
         """A file that changes between the end of the build and the snapshot is not the build's."""

@@ -662,7 +662,9 @@ def _render_site(
     # there is nothing to render, as `chartbook docs build` says it
     project_dir = resolve_project_dir(project_dir)
     if not (project_dir / "chartbook.toml").is_file() and not (project_dir / "catalog.toml").is_file():
-        click.echo(click.style("Error: ", fg="red", bold=True) + f"No chartbook.toml in {project_dir}.", err=True)
+        from chartbook.errors import no_manifest_said
+
+        click.echo(click.style("Error: ", fg="red", bold=True) + no_manifest_said(project_dir), err=True)
         raise SystemExit(1)
     # Before anything of the project is read: a folder the user has not
     # trusted is rendered as a build of files from a store is
@@ -1453,6 +1455,13 @@ def _check_pipeline(project_dir, within_days, policy_path):
                     policy_label = "the default policy"
             else:
                 policy_label = "the default policy"
+    except FileNotFoundError as e:
+        from chartbook.errors import no_manifest_said
+
+        # No chartbook.toml where it was looked for: where one is, as `chartbook run` says it
+        said = no_manifest_said(named_dir) if not (Path(named_dir) / "chartbook.toml").is_file() else _said(e)
+        click.echo(click.style("Error: ", fg="red", bold=True) + said, err=True)
+        raise SystemExit(1)
     except (ValueError, OSError, TypeError, KeyError, StoreError) as e:
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
         raise SystemExit(1)
@@ -3490,16 +3499,24 @@ def _said(error) -> str:
     return without_credentials(str(error))
 
 
-def _explain_os_error(error):
-    """An OSError as a sentence: what a read-only store means, else the error."""
+def _explain_os_error(error, snapshot: bool = False):
+    """An OSError as a sentence: what a read-only store means, else the error.
+
+    :param snapshot: Whether the command was to make a snapshot, which has to write the store: then
+        `run --frozen`, which builds and writes nothing, is no way on, and is not named.
+    """
     from chartbook import lock
     from chartbook.store import ReadOnlyStoreError, default_store
 
+    way_on = (
+        "A snapshot is made only in a store that can be written." if snapshot else
+        "Do it where the store can be written; or, if the store already has what the lockfile names, "
+        "use `run --frozen` (or `pin --check` to only check)."
+    )
     if isinstance(error, ReadOnlyStoreError):
         return _said(
             f"{str(error).rstrip('.')}. This had to write it: a git dependency's first pin and a "
-            f"snapshot both put files into the store. Do it where the store can be written; or, "
-            f"if the store already has what the lockfile names, use `run --frozen` (or `pin --check` to only check)."
+            f"snapshot both put files into the store. {way_on}"
         )
     if isinstance(error, OSError) and lock.is_read_only(error):
         try:
@@ -3511,9 +3528,7 @@ def _explain_os_error(error):
             return _said(
                 f"The store at {the_store} is read-only for you, and this had to write "
                 f"it: a git dependency's first pin and a snapshot "
-                f"both put files into the store. Do it where the store can be "
-                f"written; or, if the store already has what the lockfile names, "
-                f"use `run --frozen` (or `pin --check` to only check). ({error})"
+                f"both put files into the store. {way_on} ({error})"
             )
     return _said(error)
 
@@ -3843,7 +3858,7 @@ def snapshot(project_dir, deep, store_names, complete, as_is, no_gc_reminder):
             built_by_run=ran_by_chartbook,
         )
     except (snapshots.SnapshotError, StoreError, ValueError, OSError) as e:
-        said = _explain_os_error(e)
+        said = _explain_os_error(e, snapshot=True)
         if isinstance(e, snapshots.NothingToSnapshot) and here:
             # The command it names builds this pipeline from wherever the snapshot was typed
             said = said.replace("Build it first: `chartbook run`.", f"Build it first: `chartbook run{here}`.")
@@ -4573,7 +4588,7 @@ def _run_script(
             complete=complete,
         )
     except (runner.RunError, lock.LockError, StoreError, ValueError, OSError) as e:
-        click.echo(click.style("Error: ", fg="red", bold=True) + _explain_os_error(e), err=True)
+        click.echo(click.style("Error: ", fg="red", bold=True) + _explain_os_error(e, snapshot=snapshot), err=True)
         raise SystemExit(1)
 
     if report.failed is not None:
@@ -4619,8 +4634,10 @@ def _run_script(
         click.echo(f"{step.id}: built.")
         if step.id in report.not_noted:
             # A snapshot of it would be refused, for git's trust and then for the note this build could
-            # not leave: what to do first is said, and the run after it names the command that makes one
-            click.echo(f"  No note of this build was kept: {report.not_noted[step.id]}.")
+            # not leave: what to do first is said (the note's, as the run went), and the run after it names
+            # the command that makes one
+            if report.not_noted[step.id]:
+                click.echo(f"  No note of this build was kept: {report.not_noted[step.id]}.")
             continue
         if step.id in report.linked:
             # A snapshot of it would be refused (chartbook.built): the command that makes one is not named
