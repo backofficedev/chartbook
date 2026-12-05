@@ -69,7 +69,6 @@ tutorial/treasury_curve: build
 tutorial/treasury_curve at e686c8f: 3 asset(s) in the store
 Snapshot made: 9 files, 412.6 KB.
 A pipeline that depends on this one gets it with `chartbook pin --update`.
-Stores: default
 Ran build in 1 pipeline(s).
 No catalog yet, to show it in.
 Create one over your store at /Users/you/.chartbook/store? [Y/n]:
@@ -135,16 +134,16 @@ chartbook pin --update
 ```
 
 ```text
-tutorial/macro_basics: 3 already pinned
+tutorial/macro_basics: 1 already pinned. Its 2 charts are not pinned: each build draws them anew
   From its snapshot at 7ff8718, made 2026-11-04 14:40 UTC, which says it was made in https://github.com/backofficedev/macro_basics, in store default.
-tutorial/treasury_curve: 3 already pinned
+tutorial/treasury_curve: 1 already pinned. Its 2 charts are not pinned: each build draws them anew
   From its snapshot at e686c8f, made 2026-11-04 14:39 UTC, which says it was made in https://github.com/backofficedev/treasury_curve, in store default.
 Wrote chartbook.lock.
 ```
 
 Each pin now names your snapshot. `git diff chartbook.lock` shows exactly what moved: here only
-the time each snapshot was made, since the same code pulled the same data the same day, so every
-asset is "already pinned" at the same hash. Build this on a later day, when the Board has
+the time each snapshot was made, since the same code pulled the same data the same day, so each
+dataframe is "already pinned" at the same hash. Build this on a later day, when the Board has
 published more days of the curve, and the dataframe's hash moves too, and the diff says so. That
 diff is what a reviewer reads to know which bytes a result was computed from.
 
@@ -162,7 +161,6 @@ tutorial/rate_outlook at a11b7b7: 3 asset(s) in the store
   model/spread_ar1: new version 741ac0897fa6
 Snapshot made: 8 files, 187.4 KB.
 A pipeline that depends on this one gets it with `chartbook pin --update`.
-Stores: default
 Ran build in 1 pipeline(s).
 ```
 
@@ -295,7 +293,7 @@ chartbook add tutorial/treasury_curve
 
 ```text
 Added to [dependencies] in /Users/you/my-pipeline/chartbook.toml: "tutorial/treasury_curve" = {}
-tutorial/treasury_curve: 3 pinned
+tutorial/treasury_curve: 1 pinned. Its 2 charts are not pinned: each build draws them anew
   From its snapshot at e686c8f, made 2026-11-04 14:39 UTC, which says it was made in https://github.com/backofficedev/treasury_curve, in store default.
 Wrote chartbook.lock.
 ```
@@ -357,7 +355,7 @@ What an agent runs, and how it decides what to trust.
 :::{grid-item-card} Share a catalog with your team
 :link: ../guide/catalogs-and-data
 :link-type: doc
-A store on a shared drive or in S3, and one catalog over all of it.
+A store on a shared or synced drive, and one catalog over all of it.
 :::
 
 :::{grid-item-card} Start a real project

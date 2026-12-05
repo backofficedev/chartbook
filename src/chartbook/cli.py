@@ -6890,7 +6890,7 @@ def trust(path, render_only, repository, list_, forget):
 def config():
     """Configure the default catalog path for data loading.
 
-    Sets the path to a catalog's ``chartbook.toml`` in
+    Sets the path to a catalog's ``catalog.toml`` in
     ``~/.chartbook/settings.toml`` so that ``data.load()`` can find
     pipelines without an explicit ``catalog_path`` argument.
     """

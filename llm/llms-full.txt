@@ -435,7 +435,6 @@ readme = "./README.md"             # Default
 copyright = "2026"                 # Default: current year
 logo = "./assets/logo.png"         # Default: bundled asset
 favicon = "./assets/icon.png"      # Default: bundled asset
-accent_color = "#1f6feb"           # The React site's accent, a CSS hex colour (#rgb or #rrggbb); default: the site's own
 os_compatibility = ["Windows", "Linux", "macOS"]
 requires_chartbook = ">=0.6.0"     # The ChartBook it needs, as a version specifier; one that does not meet it stops and says what to install
 build = """
@@ -444,8 +443,9 @@ doit
 """
 site_dir = "./docs_src/site/"      # Default when that directory exists
 enable_data_download = false       # Default
-writer = "sphinx"                  # Default; "mkdocs" builds the site with MkDocs (pip install chartbook[mkdocs])
 ```
+
+How a site looks is not in `[project]`: `writer` (`"sphinx"` by default, `"react"`, or `"mkdocs"` after `pip install chartbook[mkdocs]`), `theme` and `accent_color` are `[site]` in `~/.chartbook/settings.toml` or the organization's settings, the same for every project. A manifest that still sets one of them stops a build of its site, with the lines to put in the settings.
 
 `build` is a single string with shell-script semantics — a multi-line value is one script, so state (e.g. `conda activate`) carries across lines. It is the same thing as `build` in `[scripts]`, which is where it and any other named command belong; `chartbook run` executes it, so it must be the command that builds the pipeline, not a note.
 

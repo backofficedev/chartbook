@@ -148,6 +148,46 @@ class TestWhatTheReviewFound:
         assert len(block) == 3 and block[2] == "  - 1 older version: [the versions page](cb/versions.html)"
         assert _all_resolve(site, text) == []
 
+    def test_a_react_catalog_sends_older_versions_to_the_pipelines_snapshots_tab(self, catalog, monkeypatch, tmp_path):
+        """The React shell has no cb/versions.html: the link led nowhere."""
+        from chartbook.writers.sphinx import SphinxWriter
+        from tests.fixtures import use_site
+        from tests.test_writer_react import stand_in_shell
+
+        root, first, second = catalog
+        stand_in_shell(tmp_path, monkeypatch)  # a checkout (CI's) has no built shell
+        use_site(writer="react")
+        monkeypatch.setattr(SphinxWriter, "ASSISTANT_VERSIONS", 1)
+        _build(root, monkeypatch)
+        site = root / "docs"
+        assert not (site / "cb" / "versions.html").exists()
+        block = _block((site / "llms.txt").read_text(encoding="utf-8"), "pipeline_a")
+        assert block[2] == "  - 1 older version: [its Snapshots tab](index.html#/p/pipeline_a?tab=snapshots)"
+
+    def test_the_summary_says_only_some_snapshots_have_a_site(self, catalog, monkeypatch):
+        """A snapshot neither newest, pinned nor tagged has no site; the file's first lines said every one had."""
+        import polars as pl
+        from chartbook import snapshot
+
+        root, first, second = catalog
+        a = root / "pipelines" / "pipeline_a"
+        pl.DataFrame({"date": ["2025-02-01"], "value": [1.5]}).write_parquet(next((a / "_data").rglob("*.parquet")))
+        versioned._commit(a, "Newer data")
+        snapshot.make(a)  # now the second is neither newest nor pinned
+        _build(root, monkeypatch)
+        site = root / "docs"
+        text = (site / "llms.txt").read_text(encoding="utf-8")
+        assert "every snapshot of each" not in text
+        assert "each pipeline's newest snapshot, and any that is pinned, tagged or a model was trained from" in text
+        assert not [link for link in _links(text) if link.startswith(f"versions/pipeline_a/{second.commit[:7]}")]
+        assert _all_resolve(site, text) == []
+
+    def test_the_summary_says_every_snapshot_when_each_has_a_site(self, catalog, monkeypatch):
+        root, first, second = catalog
+        _build(root, monkeypatch)
+        text = (root / "docs" / "llms.txt").read_text(encoding="utf-8")
+        assert "with every snapshot of each in its stores as a site of its own under versions/." in text
+
 
 class TestAPipelinesFile:
     def _site(self, tmp_path, monkeypatch, *arguments) -> Path:
