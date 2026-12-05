@@ -495,7 +495,9 @@ def _shape_problem(document: dict) -> Optional[str]:
         if not isinstance(entry, dict):
             continue  # said by the reader, as a dependency without an id
         name = entry.get("id")
-        if text(name) and name in seen:
+        if not text(name):
+            continue  # said by the reader, as a dependency without an id
+        if name in seen:
             return f"it lists the dependency {name!r} twice"
         seen.add(name)
         for field_name in ("via", "snapshot", "pinned_from", "pinned_hash", "commit", "first_commit", "repository"):
