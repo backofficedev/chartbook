@@ -22,9 +22,9 @@ import numpy as np
 from PIL import Image
 
 STATIC = Path("docs_src/_static")
-HEADLINE = "Composable data pipelines for humans and agents."
-SUB = ("Give your coding agents a living catalog of every dataset, chart, and model. "
-       "Snapshot pipelines like packages, compose them safely, and verify every number they touch.")
+HEADLINE = "Package management for data science projects."
+SUB = ("Declare what each project makes and what it depends on. ChartBook locks the versions, "
+       "traces the lineage and catalogs it all, for you and your coding agents.")
 
 
 def transparent(rgb: np.ndarray) -> np.ndarray:

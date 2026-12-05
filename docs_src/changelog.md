@@ -44,6 +44,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A catalog's build reads its stores once, not twice: the check of the catalog's policy now uses the index the build made. On stores in a synced folder this saves several seconds a build.
 - `main` is a development version between releases (now `0.6.1.dev0`), so an install from `main` never reads as a release, and `pip install -U chartbook` replaces it with the release. A new project's `chartbook>=` floor stays at the last release.
+- ChartBook describes itself as package management for data science projects. The README, the documentation's home page, the package's description on PyPI, `llms.txt` and the Claude skill's description say the same thing: a project declares what it makes and what it depends on, and from that come the lockfile, the lineage, the catalog and the skill for agents. Nothing a command does has changed.
 
 ## [0.6.0] - 2026-11-30
 

@@ -1,6 +1,6 @@
 ---
 name: chartbook
-description: Help users work with ChartBook - a data science documentation platform for organizing pipelines, charts, and dataframes
+description: Help users work with ChartBook - package management for data science projects, with pipelines that declare their dataframes, charts and models, a lockfile, lineage and a catalog
 metadata:
   chartbook-version: "0.6.1.dev0"
 ---
@@ -11,9 +11,10 @@ Use this skill when helping users with ChartBook projects for data science docum
 
 ## What is ChartBook?
 
-ChartBook is a developer platform for data science teams to discover, document, and share analytics work. It provides:
-- Centralized catalog for pipelines, charts, and dataframes
-- Automatic documentation website generation
+ChartBook is package management for data science projects. A pipeline declares what it makes (dataframes, charts, models) and what it depends on. It provides:
+- Snapshots and a lockfile (`chartbook.lock`), so one pipeline reads another's data pinned to an exact version
+- Lineage: every dataframe, chart and model records its commit, its inputs and their hashes
+- One catalog of every pipeline, asset and version, for people (a website) and for agents (`chartbook ls --json`, `llms.txt`)
 - Data governance and licensing tracking
 - Programmatic data loading via Python API
 
