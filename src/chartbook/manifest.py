@@ -507,7 +507,7 @@ def resolve_project_type(raw_manifest: dict, source: str = "chartbook.toml") -> 
         raise ValueError(
             f"{source}: project.type is 'pipeline' but a [pipelines] registry "
             f"table is present. A pipeline cannot contain a catalog registry; "
-            f"remove [pipelines] or set type = 'catalog'."
+            f"remove [pipelines]; a catalog lives in catalog.toml (run `chartbook catalog migrate` to move an old one there)."
         )
 
     if explicit == "catalog" and entity_sections:
