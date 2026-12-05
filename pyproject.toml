@@ -89,7 +89,7 @@ s3 = [
 databricks = [
     "databricks-sql-connector[pyarrow]>=4.0",
 ]
-# A site built with MkDocs instead of Sphinx: [project] writer = "mkdocs"
+# A site built with MkDocs instead of Sphinx: [site] writer = "mkdocs" in the settings
 mkdocs = [
     "mkdocs>=1.6",
     "mkdocs-material>=9.5",
