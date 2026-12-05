@@ -148,12 +148,14 @@ class TestWhatTheReviewFound:
         assert len(block) == 3 and block[2] == "  - 1 older version: [the versions page](cb/versions.html)"
         assert _all_resolve(site, text) == []
 
-    def test_a_react_catalog_sends_older_versions_to_the_pipelines_snapshots_tab(self, catalog, monkeypatch):
+    def test_a_react_catalog_sends_older_versions_to_the_pipelines_snapshots_tab(self, catalog, monkeypatch, tmp_path):
         """The React shell has no cb/versions.html: the link led nowhere."""
         from chartbook.writers.sphinx import SphinxWriter
         from tests.fixtures import use_site
+        from tests.test_writer_react import stand_in_shell
 
         root, first, second = catalog
+        stand_in_shell(tmp_path, monkeypatch)  # a checkout (CI's) has no built shell
         use_site(writer="react")
         monkeypatch.setattr(SphinxWriter, "ASSISTANT_VERSIONS", 1)
         _build(root, monkeypatch)
