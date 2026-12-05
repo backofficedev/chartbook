@@ -129,6 +129,19 @@ class TestNotebooks:
         assert out[4] == {"t": "stream", "name": "stderr", "v": "a warning"}
         assert out[5]["v"] == "\x1b[31mE\x1b[0m\nline"  # the colours are the page's to draw
 
+    def test_plotlys_notebook_loader_is_no_output(self):
+        """The first ``fig.show()`` of a notebook saves a loader that draws nothing: it was an empty white box."""
+        loader = (
+            "        <script>\n        window.PlotlyConfig = {MathJaxConfig: 'local'};\n        </script>\n"
+            '        <script type="module">import "https://cdn.plot.ly/plotly-4.1.1.min"</script>\n        '
+        )
+        def shown(html):
+            return react._output({"output_type": "display_data", "data": {"text/html": html, "text/plain": "<IPython.core.display.HTML object>"}})
+        assert shown(loader) is None
+        # what draws something, or is not Plotly's, stays
+        assert shown(loader + "<div id='fig'></div>")["t"] == "html"
+        assert shown("<script>draw()</script>")["t"] == "html"
+
 
 def _model(module, name, state, version="2.0.0"):
     return {"model_module": module, "model_module_version": version, "model_name": name, "state": state}
@@ -621,6 +634,19 @@ class TestWhatTheSphinxSitesHad:
         writer._notebook({"location": {"resolved_path": str(path)}}, view, tmp_path / "html", {})
         assert "term premium" in view["search_text"] and "AAAA" not in view["search_text"]
         assert "secret_code" not in view["search_text"]
+
+    def test_a_notebook_not_built_or_not_readable_has_no_data_file_and_says_which(self, tmp_path, shell):
+        """The page asks for a data file only when ``cells`` is set; else it says why (it once waited forever on a 404)."""
+        writer = ReactWriter({"records": []}, theme="pipeline")
+        missing = {"key": "p--notebook--missing"}
+        writer._notebook({"location": {"resolved_path": str(tmp_path / "none.ipynb")}}, missing, tmp_path / "html", {})
+        assert "cells" not in missing and "unreadable" not in missing
+        broken = tmp_path / "broken.ipynb"
+        broken.write_text("not json", encoding="utf-8", newline="\n")
+        unreadable = {"key": "p--notebook--broken"}
+        writer._notebook({"location": {"resolved_path": str(broken)}}, unreadable, tmp_path / "html", {})
+        assert unreadable.get("unreadable") is True and "cells" not in unreadable
+        assert not (tmp_path / "html" / "data" / "notebooks").exists()
 
     def test_a_catalog_lists_what_its_policy_requires_and_each_record_lacks(self, catalog_project, shell, monkeypatch):
         catalog = catalog_project.resolve()
