@@ -563,6 +563,8 @@ class SphinxWriter:
     enable_data_download: bool = False
     records: dict = field(init=False)
     _reversed: dict = field(init=False)
+    #: The pictures each pipeline's README shows, by its ID: where its page links each, beside the page, to its path in the pipeline's folder
+    readme_pictures: dict = field(init=False, default_factory=dict)
 
     def __post_init__(self):
         self.records = {
@@ -947,7 +949,7 @@ class SphinxWriter:
         if (pipeline.get("location") or {}).get("kind") == "store":
             return self._from_the_store_page(pipeline)
         base_dir = Path(pipeline["location"]["value"])
-        readme = self._readme_lines(pipeline, base_dir)
+        readme = self._readme_with_pictures(pipeline, base_dir, self._readme_lines(pipeline, base_dir))
         environment = self._environment(base_dir)
         dependencies = self._dependencies(pipeline, self.pipeline_page_path(pipeline))
         if self.theme == "catalog":
@@ -1611,6 +1613,37 @@ class SphinxWriter:
             "Page Link": link,
             "Page Link (HTML)": link,
         }
+
+    def _readme_with_pictures(self, pipeline: dict, base_dir: Path, lines: list) -> list:
+        """The README's lines with each picture it shows from the pipeline's folder linked where the site has it.
+
+        Its page (the site's front page, or a catalog's pipeline page) is away
+        from the folder the README's links were written from: each picture is
+        linked at ``_files/<pipeline>/<its path there, plain>`` beside the page,
+        and listed in :attr:`readme_pictures` for the build to copy there
+        (:func:`chartbook.sitefiles.copy_readme_pictures`). Only the README's
+        own text is rewritten, never what the page sets around it.
+        """
+        import io
+
+        from chartbook.config import untrusted_source
+        from chartbook.sitefiles import NOTEBOOK_FILES_DIR, _plain_path, _rewritten, markdown_pictures
+
+        docs = pipeline.get("docs") or {}
+        if not lines or not isinstance(docs.get("path"), str):
+            return lines
+        text = "".join(lines)
+        try:
+            pictures = markdown_pictures([text], base_dir / docs["path"], base_dir, untrusted=untrusted_source())
+        except (OSError, ValueError):
+            return lines
+        if not pictures:
+            return lines
+        under = f"{NOTEBOOK_FILES_DIR}/{_slug(pipeline['id'])}"
+        moved = {written: f"{under}/{_plain_path(relative)}" for written, relative in pictures.items()}
+        self.readme_pictures[pipeline["id"]] = {moved[written]: relative for written, relative in pictures.items()}
+        # readlines() again, not splitlines(): a form feed inside a line is not a line break to the page
+        return io.StringIO(_rewritten(text, moved), newline="\n").readlines()
 
     def _readme_lines(self, pipeline: dict, base_dir: Path) -> list:
         """The pipeline's README, line by line, from the file its record names."""

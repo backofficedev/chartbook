@@ -88,7 +88,7 @@ def test_a_site_pages_picture_with_a_space_or_a_letter_past_ascii_is_found(tmp_p
     links = re.findall(r"\]\(<?([^)>]+)>?\)", page)
     assert "plain.png" in links  # a plain name in the site folder is left as written
     for link in links:
-        assert re.fullmatch(r"[A-Za-z0-9._/-]+", link), link
+        assert re.fullmatch(r"[A-Za-z0-9._/+-]+", link), link
         assert (out / unquote(link)).is_file(), link
 
 
@@ -129,3 +129,48 @@ def test_a_catalog_version_site_shows_its_pictures_and_its_chart_listing_links_i
     assert not broken, broken
     for listing in (site / "cb" / "charts.html", *(site / "cb" / "charts" / "index").glob("2*.html")):
         assert "pipelines/p7.html" in listing.read_text(encoding="utf-8"), listing
+
+
+def test_the_front_pages_readme_and_index_toc_and_site_pictures_each_show_their_own(tmp_path, monkeypatch):
+    """Review of the fix: the README's rewrite reached the index_toc's links on the same page, and a site page's
+    picture in a folder named as the pipeline met the README's under `_files/<pipeline>/`."""
+    work = tmp_path.resolve() / "p"
+    site = work / "docs_src" / "site"
+    site.mkdir(parents=True)
+    (work / "p").mkdir()
+    (work / "logo.png").write_bytes(PNG + b"ROOT")
+    (site / "logo.png").write_bytes(PNG + b"SITE")
+    (work / "x.png").write_bytes(PNG + b"README-X")
+    (work / "p" / "x.png").write_bytes(PNG + b"SITE-X")
+    (work / "README.md").write_text("# P\n\n![r](logo.png) ![rx](x.png)\n", encoding="utf-8", newline="\n")
+    (site / "index_toc.md").write_text("![t](logo.png)\n", encoding="utf-8", newline="\n")
+    (site / "page.md").write_text("# Page\n\n![s](../../p/x.png)\n", encoding="utf-8", newline="\n")
+    (work / "chartbook.toml").write_text(tomli_w.dumps({"project": {"id": "p", "name": "P"}}), encoding="utf-8", newline="\n")
+    monkeypatch.chdir(work)
+    result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f"])
+    assert result.exit_code == 0, result.output
+
+    def shown(page: str) -> dict:
+        html = (work / "docs" / page).read_text(encoding="utf-8")
+        found = {}
+        for tag in re.findall(r"<img[^>]*>", html):
+            alt, src = re.search(r'alt="([^"]*)"', tag), re.search(r'src="([^"]+)"', tag)
+            if alt and src:
+                found[alt.group(1)] = (work / "docs" / Path(page).parent / unquote(src.group(1))).read_bytes()[len(PNG):]
+        return found
+
+    front = shown("index.html")
+    assert front.get("r") == b"ROOT" and front.get("rx") == b"README-X" and front.get("t") == b"SITE", front
+    assert shown("page.html").get("s") == b"SITE-X"
+
+
+def test_a_snapshot_keeps_a_picture_a_site_page_shows_from_outside_the_site_folder(tmp_path):
+    work = _pipeline(tmp_path.resolve() / "p7")
+    (work / "docs_src" / "site").mkdir()
+    (work / "docs_src" / "site" / "page.md").write_text("![o](../fig/a.png) ![x](../../readme_pic.png)\n", encoding="utf-8", newline="\n")
+    (work / "docs_src" / "d.md").write_text("No pictures.\n", encoding="utf-8", newline="\n")
+    (work / "README.md").write_text("# P\n", encoding="utf-8", newline="\n")
+    _git(work, "add", "-A")
+    _git(work, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "--quiet", "-m", "site")
+    kept, _ = snapshot.document_paths(work)
+    assert {"docs_src/fig/a.png", "readme_pic.png"} <= set(kept)

@@ -4385,6 +4385,11 @@ def _markdown_pictures(directory: Path, raw: dict) -> set:
 
     project = raw.get("project") or {}
     read(project.get("readme") if isinstance(project.get("readme"), str) and project["readme"].strip() else "README.md")
+    # The site's own pages, whose pictures outside the site folder are not kept with it
+    site = safe_relative(project["site_dir"]) if isinstance(project.get("site_dir"), str) and project["site_dir"].strip() else "docs_src/site"
+    if site is not None and not _through_a_link(directory, site) and (directory / site).is_dir():
+        for page in sorted((directory / site).rglob("*.md"))[:1000]:
+            read(page.relative_to(directory).as_posix())
     for table in (*ASSET_TABLES, "notes"):
         for entry in (raw.get(table) or {}).values():
             if not isinstance(entry, dict):
