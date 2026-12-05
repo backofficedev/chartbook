@@ -1449,15 +1449,26 @@ def write_global_settings(settings: dict) -> None:
 
     config_dir = get_global_config_dir()
     config_dir.mkdir(parents=True, exist_ok=True)
-    path = get_global_settings_path()
+    import shutil
+
+    from chartbook.replacing import replace_when_let
+
+    # Through a link (a dotfiles repository's copy), to the file itself
+    path = Path(os.path.realpath(get_global_settings_path()))
     if path.exists() and not path.is_file():
         raise ValueError(f"{path} is not a file; ChartBook's settings file is a TOML file there.")
     # Edited in place, so the comments and the order a person wrote are kept
     document = tomlfile.parse_for_edit(path) if path.is_file() else tomlkit.document()
     _keep_in_step(document, settings)
     staged = path.with_name(f".{path.name}.{os.getpid()}.tmp")
-    staged.write_text(tomlkit.dumps(document), encoding="utf-8", newline="\n")
-    os.replace(staged, path)
+    try:
+        staged.write_text(tomlkit.dumps(document), encoding="utf-8", newline="\n")
+        if path.is_file():
+            shutil.copymode(path, staged)  # a file kept private stays so
+        replace_when_let(staged, path)
+    except BaseException:
+        staged.unlink(missing_ok=True)
+        raise
 
 
 def _keep_in_step(document, settings: dict) -> None:

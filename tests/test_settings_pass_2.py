@@ -37,7 +37,8 @@ class TestTheFirstStoreAdded:
         result = CliRunner().invoke(main, ["store", "add", "team", str(team)])
         assert result.exit_code == 0, result.output
         stores = tomlfile.read(catalog)["stores"]
-        assert list(stores) == ["default", "team"]
+        assert list(stores) == ["team", "default"]  # the one added is where new snapshots go
+        assert "Also listed default" in result.output
         found, _ = snapshot.readable_snapshots(Stores.configured(catalog))
         assert {taken.pipeline for taken in found} == {"acme/upstream"}
 
@@ -50,11 +51,34 @@ class TestTheFirstStoreAdded:
 
     def test_the_environment_store_is_not_written_in(self, home, tmp_path, monkeypatch):
         catalog = _catalog(home)
+        snapshot.make(pipeline(tmp_path), FolderStore(home / "store"), made_at="2026-01-01T00:00:00Z")
         monkeypatch.setenv("CHARTBOOK_STORE", str(tmp_path / "for-this-shell"))
         team = tmp_path / "team"
         team.mkdir()
         assert CliRunner().invoke(main, ["store", "add", "team", str(team)]).exit_code == 0
         assert tomlfile.read(catalog)["stores"]["default"]["url"] == str(home / "store")
+
+
+    def test_an_empty_fallback_store_is_not_listed(self, home, tmp_path):
+        catalog = _catalog(home)
+        team = tmp_path / "team"
+        team.mkdir()
+        result = CliRunner().invoke(main, ["store", "add", "team", str(team)])
+        assert result.exit_code == 0, result.output
+        assert list(tomlfile.read(catalog)["stores"]) == ["team"]
+
+    def test_a_shared_catalog_gets_no_path_of_this_machine(self, home, tmp_path):
+        """A shared catalog with no stores means each machine's own; one machine's path would be wrong on the next."""
+        _catalog(home)
+        snapshot.make(pipeline(tmp_path), FolderStore(home / "store"), made_at="2026-01-01T00:00:00Z")
+        shared = tmp_path / "shared"
+        shared.mkdir()
+        team_catalog = _catalog(shared)
+        team = tmp_path / "team"
+        team.mkdir()
+        result = CliRunner().invoke(main, ["store", "add", "team", str(team), "--catalog", str(team_catalog)])
+        assert result.exit_code == 0, result.output
+        assert list(tomlfile.read(team_catalog)["stores"]) == ["team"]
 
 
 class TestNoCatalogIsMadeWhereNoneIs:
@@ -130,3 +154,23 @@ class TestTheSettingsFileIsEditedInPlace:
         text = settings.read_text(encoding="utf-8")
         assert "# my comment" in text and "# keep" in text
         assert tomlfile.read(settings)["catalog"]["path"] == str((home / "catalog.toml").resolve())
+
+    @pytest.mark.skipif(__import__("os").name == "nt", reason="a symlink needs privileges on Windows")
+    def test_a_linked_settings_file_is_written_through_and_stays_private(self, home, tmp_path, monkeypatch):
+        import os
+        import stat
+
+        _catalog(home)
+        dotfiles = tmp_path / "dotfiles"
+        dotfiles.mkdir()
+        real = dotfiles / "settings.toml"
+        real.write_text("# mine\n", encoding="utf-8")
+        os.chmod(real, 0o600)
+        link = home / "settings.toml"
+        link.symlink_to(real)
+        monkeypatch.setattr(config, "get_global_settings_path", lambda: link)
+        config.set_default_catalog_path(home / "catalog.toml")
+        assert link.is_symlink()
+        assert "# mine" in real.read_text(encoding="utf-8") and "catalog" in tomlfile.read(real)
+        assert stat.S_IMODE(real.stat().st_mode) == 0o600
+        assert [p.name for p in dotfiles.iterdir()] == ["settings.toml"]

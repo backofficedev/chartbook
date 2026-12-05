@@ -99,6 +99,30 @@ def migrate(path=None):
     return target, missing
 
 
+def _fallback_to_keep(name: str, spec: dict, catalog: Path):
+    """The store a catalog that lists none was reading, where the first store added to it would hide its snapshots; else None.
+
+    Only for this machine's own catalog (a shared one with no stores means each machine's own,
+    which no one path can say), and only when that store holds something.
+    """
+    from chartbook.config import (
+        get_default_catalog_path,
+        get_global_catalog_path,
+        get_store_setting,
+        store_kind,
+    )
+
+    own = {str(Path(p).resolve()) for p in (get_default_catalog_path(), get_global_catalog_path()) if p}
+    if str(catalog.resolve()) not in own or name == "default":
+        return None
+    fallback, _ = get_store_setting(ignore_env=True)
+    if _same_store(fallback, spec["url"], catalog):
+        return None
+    if store_kind(fallback) == "folder" and not (Path(fallback) / "store.json").is_file():
+        return None  # nothing there to hide
+    return fallback
+
+
 def _same_store(one: str, other: str, catalog: Path) -> bool:
     """Whether two store URLs, as a catalog at *catalog* reads them, are one store."""
     from chartbook.config import _absolute_if_folder, store_kind
@@ -111,7 +135,7 @@ def _same_store(one: str, other: str, catalog: Path) -> bool:
     return plain(one) == plain(other)
 
 
-def edit_store(name, spec=None, catalog=None):
+def edit_store(name, spec=None, catalog=None, said=None):
     """Edit one store table, preserving all other TOML and comments."""
     import tomlkit
     from chartbook.config import get_default_catalog_path, get_global_catalog_path
@@ -131,15 +155,9 @@ def edit_store(name, spec=None, catalog=None):
     doc = tomlfile.parse_for_edit(path)
     from collections.abc import MutableMapping
     listed = doc.get("stores")
+    kept_fallback = None
     if spec is not None and (listed is None or (isinstance(listed, MutableMapping) and not listed)):
-        # A catalog that lists no store reads the one the settings name; the first store added would end
-        # that, hiding every snapshot there, so that store is written in first, as `default`
-        from chartbook.config import get_store_setting, store_kind
-
-        fallback, _ = get_store_setting(ignore_env=True)
-        if name != "default" and not _same_store(fallback, spec["url"], path):
-            doc["stores"] = tomlkit.table()
-            doc["stores"]["default"] = {"url": fallback}
+        kept_fallback = _fallback_to_keep(name, spec, path)
     tables = doc.setdefault("stores", tomlkit.table())
     if not isinstance(tables, MutableMapping):
         raise ValueError(f"{path}: [stores] must be a table")
@@ -151,6 +169,15 @@ def edit_store(name, spec=None, catalog=None):
         if name in tables:
             raise ValueError(f"Store {name!r} already exists")
         tables[name] = spec
+        if kept_fallback is not None:
+            # After the one added, which is now where new snapshots go; listed so that the snapshots
+            # this catalog was reading stay in sight
+            tables["default"] = {"url": kept_fallback}
+            if said is not None:
+                said.append(
+                    f"Also listed default ({kept_fallback}), the store this catalog was reading, so its snapshots stay "
+                    f"in sight; new snapshots go to {name}. `chartbook store remove default` takes it out."
+                )
     # Validate before replacement, including canonical duplicates and URLs.
     import tempfile
     from chartbook.store import StoreNotAvailableError

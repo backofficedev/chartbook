@@ -326,8 +326,10 @@ class Stores:
                     entry.store.catalog_name = entry.name
         if entries:
             from chartbook.config import get_store_setting
-            _, origin = get_store_setting()
-            if origin in ("user", "system") and str(path) not in settings_warnings:
+            setting, origin = get_store_setting()
+            plain = str(Path(setting).resolve()) if store_kind(setting) == "folder" else setting.rstrip("/")
+            listed = any(entry.url.rstrip("/") == plain for entry in entries)
+            if origin in ("user", "system") and not listed and str(path) not in settings_warnings:
                 settings_warnings.add(str(path))
                 warnings.warn("[store] url in settings is ignored because the catalog defines [stores].", stacklevel=2)
             if isinstance(entries[0].store, FolderStore):

@@ -7404,10 +7404,13 @@ def store_add(name, url, pipelines, read_only, catalog_path):
             spec["pipelines"] = list(pipelines)
         if read_only:
             spec["read_only"] = True
-        path = edit_store(name, spec, catalog_path)
+        said: list = []
+        path = edit_store(name, spec, catalog_path, said=said)
     except (ValueError, StoreError, OSError) as error:
         raise click.ClickException(str(error)) from None
     click.echo(f"Added {name} to {path}")
+    for line in said:
+        click.echo(line)
     for pipeline in sorted({t.pipeline for t in found}):
         click.echo(pipeline)
 
