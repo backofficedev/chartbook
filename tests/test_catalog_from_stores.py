@@ -160,8 +160,21 @@ def test_repository_note_selects_the_catalog_read_as_well_as_the_hub(tmp_path, m
 def test_catalog_notes_cannot_register_working_folders(tmp_path, note):
     import tomli_w
     (tmp_path / "catalog.toml").write_text(tomli_w.dumps({"pipelines": {"acme/upstream": note}}))
-    with pytest.raises(ValueError, match="accepts only|boolean"):
+    with pytest.raises(ValueError, match="takes only|boolean") as raised:
         load_manifest(tmp_path)
+    # It is a catalog.toml already, which `chartbook catalog migrate` refuses: the message names the file, not that
+    assert "catalog migrate" not in str(raised.value)
+    assert str(tmp_path / "catalog.toml") in str(raised.value) or "boolean" in str(raised.value)
+
+
+def test_a_catalog_toml_note_with_an_unknown_key_names_it(tmp_path):
+    (tmp_path / "catalog.toml").write_text('[pipelines."acme/upstream"]\ndisable = true\n')
+    with pytest.raises(ValueError) as raised:
+        load_manifest(tmp_path)
+    assert str(raised.value) == (
+        f'{tmp_path / "catalog.toml"}: [pipelines."acme/upstream"] takes only disabled, repository and first_commit, '
+        "not disable."
+    )
 
 
 def test_legacy_catalog_requires_explicit_migration(tmp_path):

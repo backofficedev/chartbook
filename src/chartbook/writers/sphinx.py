@@ -964,6 +964,10 @@ class SphinxWriter:
     #: the versions page lists them all
     ASSISTANT_VERSIONS = 10
 
+    def versions_page(self, record: dict) -> tuple:
+        """Where every version of a pipeline is listed, relative to the site's root, and what the link says."""
+        return "cb/versions.html", "the versions page"
+
     def assistant_file(self) -> str:
         """The site as an assistant reads it: one line per pipeline, dataframe, chart, model and files asset, with where its page is.
 
@@ -989,9 +993,18 @@ class SphinxWriter:
             own = raw.get(catalog["id"], {}) if catalog else {}
             title = _one_line(own.get("name") or "") or "ChartBook catalog"
             count = len(shown["Pipeline"])
-            summary = f"A ChartBook catalog of {count} pipeline{'s' if count != 1 else ''}" + (
-                ", with every snapshot of each in the store as a site of its own under versions/." if self._has_versions() else "."
-            )
+            every = [s for r in shown["Pipeline"] for s in r.get("snapshots") or []]
+            if not self._has_versions():
+                sites = "."
+            elif all(s.get("site") is not False for s in every):
+                sites = ", with every snapshot of each in its stores as a site of its own under versions/."
+            else:
+                # Only some have a site (cli.md, "Which snapshots have a site of their own"); the rest are listed with no link
+                sites = (
+                    ", with each pipeline's newest snapshot, and any that is pinned, tagged or a model was trained "
+                    "from, as a site of its own under versions/."
+                )
+            summary = f"A ChartBook catalog of {count} pipeline{'s' if count != 1 else ''}" + sites
             description = _one_line(own.get("description") or "", 500)
             if description:
                 about += [f"What the catalog says of itself: “{_link_text(description)}”", ""]
@@ -1074,7 +1087,8 @@ class SphinxWriter:
         older = len(every) - min(len(listed), self.ASSISTANT_VERSIONS)
         if older > 0:
             word = "older" if len(listed) == len(every) else "more"
-            lines.append(f"  - {older} {word} version{'s' if older != 1 else ''}: [the versions page](cb/versions.html)")
+            where, said = self.versions_page(record)
+            lines.append(f"  - {older} {word} version{'s' if older != 1 else ''}: [{said}]({where})")
         return lines
 
     # --- the catalog's own pages ---------------------------------------------
