@@ -617,3 +617,36 @@ class NoSinglePathError(ValueError):
                 f"in a temporary folder for a loader that needs one."
             )
         super().__init__(f"{ref!r} is {what} of {count} file{'s' if count != 1 else ''}, {where}. {how}")
+
+
+def no_manifest_said(directory) -> str:
+    """Why a folder a command was pointed at holds no pipeline, and where one is, as far as can be told.
+
+    ``No chartbook.toml in …``, then: that no such folder is there; that the
+    path given is the manifest itself, whose folder is meant; or the folder
+    above it whose ``chartbook.toml`` it is inside of (a command typed in
+    ``src/``).
+    """
+    directory = Path(directory)
+    said = f"No chartbook.toml in {directory}."
+    try:
+        if directory.is_file():
+            if directory.name in ("chartbook.toml", "catalog.toml"):
+                return f"{said} That is the manifest itself: give its folder, {directory.parent}."
+            return f"{said} That is a file: give the pipeline's folder."
+        if not directory.exists():
+            return f"{said} There is no such folder."
+        for above in directory.resolve().parents:
+            if (above / "chartbook.toml").is_file():
+                return f"{said} It is inside the pipeline whose chartbook.toml is in {above}: run the command there."
+        # A repository of several pipelines, typed in at its top: the folders right below it that hold one
+        below = sorted(
+            child.name for child in directory.iterdir()
+            if not child.name.startswith(".") and (child / "chartbook.toml").is_file()
+        )
+        if below:
+            shown = ", ".join(below[:10]) + (f", and {len(below) - 10} more" if len(below) > 10 else "")
+            return f"{said} The folders in it that hold a pipeline: {shown}. Run the command in one of them."
+    except OSError:
+        pass
+    return said
