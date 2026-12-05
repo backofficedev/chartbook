@@ -359,9 +359,6 @@ def _since(before: Mapping, after: Mapping, taken, store, read: bool, at_hand=No
         # Neither is dated: one hash each, of all the rows, and the two records say it
         if was == now:
             return "the same rows, in other bytes"
-        given = after.get("date_col") if isinstance(after, dict) else None
-        if given:
-            return f"its rows changed{counted}; its date_col, {given!r}, is not a column of it, so new rows cannot be told"
         return f"its rows changed{counted}; it has no date column to tell new rows by"
     if rowhash.ALL in was:
         # It is dated now and was not then: all its rows are compared, and none can be told to be new

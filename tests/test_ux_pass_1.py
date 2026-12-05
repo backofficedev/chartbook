@@ -77,3 +77,14 @@ def test_no_help_shows_restructured_text_markup():
                     walk(sub, [*path, name])
 
     walk(main, ["chartbook"])
+
+
+def test_a_sibling_package_is_not_taken_for_chartbook(tmp_path):
+    from chartbook import links
+
+    helper = Path(links.__file__).resolve().parent.parent / "chartbook_tools" / "helper.py"
+    code = compile("def call(f):\n    return f()\n", str(helper), "exec")
+    namespace = {}
+    exec(code, namespace)
+    # The helper's own frame is outside ChartBook: the level is the helper's
+    assert namespace["call"](links._outside_chartbook) == 1

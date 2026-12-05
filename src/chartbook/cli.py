@@ -6716,9 +6716,9 @@ def init(use_git, use_github, public):
     except CookiecutterException as e:
         from cookiecutter.exceptions import FailedHookException
 
-        if not isinstance(e, FailedHookException):
-            # A hook that refused has said why above: cookiecutter's "Hook script failed (exit
-            # status: 1)" says nothing more
+        if not (isinstance(e, FailedHookException) and "exit status" in str(e)):
+            # A hook that ran and refused has said why above: cookiecutter's "Hook script failed
+            # (exit status: 1)" says nothing more. One that could not run said nothing: its error is said
             click.echo(click.style("Error: ", fg="red", bold=True) + str(e), err=True)
         # The template's own message is above; its advice is said again
         # last, where it is seen. The name made from the project's name may

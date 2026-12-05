@@ -224,7 +224,7 @@ def _outside_chartbook() -> int:
     """
     import sys
 
-    package = str(Path(__file__).resolve().parent)
+    package = str(Path(__file__).resolve().parent) + os.sep  # chartbook/, and not chartbook_tools/
     frame, level = sys._getframe(1), 1
     while frame is not None and str(Path(frame.f_code.co_filename).resolve()).startswith(package):
         frame, level = frame.f_back, level + 1
