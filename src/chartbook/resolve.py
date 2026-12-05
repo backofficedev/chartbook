@@ -1425,7 +1425,19 @@ def _resolve_version(asset: AssetRef, manifest_dir: Path, entry: dict) -> Locati
 
     local = str(dataclasses.replace(asset, rev=None))
     aliases = entry.get("aliases") if isinstance(entry.get("aliases"), dict) else {}
-    labels = {name: value for name, value in aliases.items() if isinstance(value, str)}
+    # The labels a snapshot records, and no other: one it would leave out (`beef`, which reads as a hash; one
+    # that names fewer than twelve digits) is not taken here either, so that a read and a snapshot agree
+    recorded = snapshot.labels_of({"models": {asset.name: entry}}).get(f"model/{asset.name}", {})
+    labels = {name: value for name, value in aliases.items() if name in recorded and isinstance(value, str)}
+    if isinstance(aliases.get(asset.rev), str) and asset.rev not in labels:
+        raise VersionNotFoundError(
+            local,
+            asset.rev,
+            "no_such_version",
+            f"{str(asset)!r}: the label {asset.rev!r} in [models.{asset.name}.aliases] is not one a snapshot "
+            f"records. A label is letters, digits, '.', '_' and '-', does not read as a hash, and names a version "
+            f"by twelve or more of its digits; `chartbook run --check` says the same.",
+        )
     label = asset.rev if asset.rev in labels else None
     wanted = labels[label] if label else asset.rev
     algorithm, _, digits = wanted.rpartition(":")

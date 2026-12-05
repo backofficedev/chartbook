@@ -1,0 +1,50 @@
+"""What the fourth docs-against-code pass (2026-12-05) found in the code.
+
+- ``chartbook path`` and ``models.path`` read a label that a snapshot leaves
+  out (``beef``, which reads as a hash; one naming fewer than twelve digits),
+  so a read and a snapshot disagreed on it.
+- A dataframe or chart with no write-up stopped ``chartbook run --check`` with
+  a line that named neither the file nor the table.
+"""
+
+import pytest
+import tomli_w
+from click.testing import CliRunner
+
+from chartbook import models
+from chartbook.cli import main
+from chartbook.errors import VersionNotFoundError
+from tests.test_model_versions import _version, forecast  # noqa: F401 - fixture
+
+
+@pytest.mark.parametrize("label, digits", [("beef", 40), ("short", 8)])
+def test_a_label_a_snapshot_leaves_out_is_not_read(forecast, label, digits):  # noqa: F811
+    name = _version(forecast)
+    full = models.path(f"m@{name}", project_dir=forecast)  # the version, by its name
+    assert full.read_bytes() == b"weights-1"
+    from chartbook import snapshot
+
+    hashes = [h for h, _ in snapshot.versions_of(forecast, "model/m")]
+    text = (forecast / "chartbook.toml").read_text(encoding="utf-8")
+    (forecast / "chartbook.toml").write_text(
+        text + f'\n[models.m.aliases]\n{label} = "{hashes[0].split(":", 1)[-1][:digits]}"\n', encoding="utf-8", newline="\n"
+    )
+    with pytest.raises(VersionNotFoundError) as e:
+        models.path(f"m@{label}", project_dir=forecast)
+    assert f"the label {label!r} in [models.m.aliases] is not one a snapshot records" in str(e.value)
+
+
+@pytest.mark.parametrize("table", ["dataframes", "charts"])
+def test_no_write_up_is_refused_naming_the_file_and_table(tmp_path, monkeypatch, table):
+    (tmp_path / "README.md").write_text("# p\n", encoding="utf-8")
+    manifest = {"project": {"id": "acme/p"}, "dataframes": {"out": {"path": "./out.csv", "docs": "d"}}}
+    if table == "dataframes":
+        del manifest["dataframes"]["out"]["docs"]
+    else:
+        manifest["charts"] = {"c": {"path": "./c.html", "dataframe": "out"}}
+    (tmp_path / "chartbook.toml").write_text(tomli_w.dumps(manifest), encoding="utf-8")
+    monkeypatch.chdir(tmp_path)
+    result = CliRunner().invoke(main, ["run", "--check"])
+    assert result.exit_code == 1
+    name = "out" if table == "dataframes" else "c"
+    assert f"chartbook.toml: [{table}.{name}]: " in result.output and 'write docs = "What it is."' in result.output
