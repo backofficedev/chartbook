@@ -1039,6 +1039,10 @@ def snapshot_inputs(manifest: dict, project_dir: Path) -> dict[str, Optional[tup
     stores = manifest.get("stores")
     if stores is not None:
         files.update(stores.all_snapshot_files())
+    # The look is the settings' ([site]): a change to either file is a change of every page
+    from chartbook.config import get_global_settings_path, get_system_settings_path
+
+    files.update((get_global_settings_path(), get_system_settings_path()))
     for key in ("logo", "favicon"):
         declared = manifest.get("project", {}).get(key)
         if declared:

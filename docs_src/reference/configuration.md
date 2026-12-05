@@ -798,10 +798,12 @@ Each key is read in layers, each only where the one above it is silent, as the s
 one CI job, such as one that publishes a site; one that is set decides, and set to nothing it says
 the default); the user's `~/.chartbook/settings.toml`; the
 organization's settings file; then the defaults. A value that is not one stops the build and names
-the layer it came from. A theme said in a lower layer than the writer, and of another writer, gives
+the layer it came from, except in the organization's file, whose faults never stop a machine's builds:
+one there is warned about and passed over. `chartbook run --check` says the same before a build does. A
+`[site]` table put in a project's own file, rather than the settings, is said to belong in the settings. A theme said in a lower layer than the writer, and of another writer, gives
 way to that writer's first: with the organization's `writer = "react"` and `theme = "navy"`,
 `CHARTBOOK_SITE_WRITER=sphinx` builds one site in the classic look. A change of look rebuilds every page, and a catalog's sites of its
-snapshots, on the next build.
+snapshots, on the next build; `chartbook docs build --watch` rebuilds when a settings file changes.
 
 A `chartbook.toml` or `catalog.toml` whose `[project]` still sets `writer`, `theme` or
 `accent_color` stops every build of its site (`chartbook docs build`, a catalog's build), with the

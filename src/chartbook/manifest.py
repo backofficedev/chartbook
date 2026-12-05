@@ -109,7 +109,20 @@ def detect_v1_format(raw_manifest: dict) -> bool:
     :param raw_manifest: The dict parsed from chartbook.toml.
     :rtype: bool
     """
-    return any(section in raw_manifest for section in V1_MARKER_SECTIONS)
+    return any(
+        section in raw_manifest and not (section == "site" and _is_look_table(raw_manifest["site"]))
+        for section in V1_MARKER_SECTIONS
+    )
+
+
+def _is_look_table(table) -> bool:
+    """Whether a manifest's ``[site]`` holds only the keys of a look: the settings' ``[site]``, put in the wrong file.
+
+    v1's ``[site]`` held a title, an author and pictures; one with nothing but ``writer``, ``theme``
+    or ``accent_color`` is the lines a build said to put in the settings, put here instead, and is
+    told so when a build asks (:func:`_site_keys_said`), not taken for v1.
+    """
+    return isinstance(table, dict) and bool(table) and set(table) <= set(SITE_KEYS)
 
 
 class RequiresChartbookError(ValueError):
@@ -1547,21 +1560,33 @@ def _site_keys_said(raw_manifest: dict, base_dir: Path) -> Optional[str]:
     """
     project_raw = raw_manifest.get("project") or {}
     found = [key for key in SITE_KEYS if key in project_raw]
-    if not found:
+    site_raw = raw_manifest.get("site")
+    in_site = [key for key in SITE_KEYS if key in site_raw] if _is_look_table(site_raw) else []
+    if not found and not in_site:
         return None
-    from chartbook.config import get_global_settings_path, untrusted_source
+    from chartbook.config import get_global_settings_path, stored_version_build
 
-    if untrusted_source():
+    if stored_version_build():
         return None
     base_path = Path(base_dir)
     source = base_path / ("catalog.toml" if (base_path / "catalog.toml").is_file() else "chartbook.toml")
-    lines = "\n".join(f"    {key} = {_toml_text(project_raw[key])}" for key in found)
-    one = len(found) == 1
+    said = []
+    if found:
+        one = len(found) == 1
+        said.append(
+            f"[project] {', '.join(found)} {'is' if one else 'are'} no longer set in a project; remove "
+            f"{'the line' if one else 'the lines'} from [project]"
+        )
+    if in_site:
+        # [site] itself, as the settings have it, put in a project's file
+        said.append("[site] belongs in the settings, not in a project; remove the table from this file")
+    # Each key once, [project]'s first, as the settings would have it
+    lines = {key: project_raw[key] for key in found}
+    lines.update({key: site_raw[key] for key in in_site if key not in lines})
+    text = "\n".join(f"    {key} = {_toml_text(value)}" for key, value in lines.items())
     return (
-        f"{source}: [project] {', '.join(found)} {'is' if one else 'are'} no longer set in a project: how a "
-        f"site looks is the same for every project you build. Remove {'the line' if one else 'the lines'} "
-        f"from [project], and set {'it' if one else 'them'} once in {get_global_settings_path()} (or the "
-        f"organization's settings file):\n\n    [site]\n{lines}\n"
+        f"{source}: {'. '.join(said)}. How a site looks is the same for every project you build: set it once "
+        f"in {get_global_settings_path()} (or the organization's settings file):\n\n    [site]\n{text}\n"
     )
 
 

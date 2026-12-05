@@ -109,6 +109,56 @@ def test_a_fault_of_the_users_file_is_named_after_it(no_environment, site, said)
         get_site_look()
 
 
+@pytest.mark.parametrize(
+    "site, said, kept",
+    [
+        ({"writer": "hugo"}, r'writer = "hugo" names a site tool', {"writer": "sphinx"}),
+        ({"theme": "fancy"}, r'theme = "fancy" is not a look ChartBook has', {"theme": "classic"}),
+        ({"accent_color": "blue"}, r"accent_color = \"blue\" is not a colour", {"accent_color": ""}),
+        ({"theme": "navy"}, r'theme = "navy" is not a look of the sphinx site', {"writer": "sphinx", "theme": "classic"}),
+        ({"writer": "sphinx", "theme": "navy"}, r'theme = "navy" is not a look of the sphinx site', {"theme": "classic"}),
+    ],
+)
+def test_a_value_of_the_organizations_file_it_cannot_use_is_said_and_ignored(no_environment, site, said, kept):
+    """A fault of the organization's file must not stop every build on the machine (read_system_settings)."""
+    _settings(Path(config.get_system_settings_path()), site)
+    with pytest.warns(UserWarning, match=said + r".*It is ignored"):
+        look = get_site_look()
+    assert {key: look[key] for key in kept} == kept
+
+
+def test_the_organizations_good_values_stay_beside_a_bad_one(no_environment):
+    _settings(Path(config.get_system_settings_path()), {"writer": "react", "theme": "navy", "accent_color": "blue"})
+    with pytest.warns(UserWarning, match="is not a colour"):
+        assert get_site_look() == {"writer": "react", "theme": "navy", "accent_color": ""}
+
+
+def test_check_says_what_a_build_would_stop_on(pipeline_project, no_environment):
+    from chartbook.check import check_site_look
+
+    _add_to_project(pipeline_project, 'writer = "react"')
+    _settings(config.get_global_settings_path(), {"theme": "fancy"})
+    problems = check_site_look(load_manifest(pipeline_project), pipeline_project)
+    assert [(p.table, p.field) for p in problems] == [("project", "writer"), ("site", "theme")]
+    assert problems[1].file == config.get_global_settings_path()
+    assert "move it to [site]" in problems[0].message
+
+
+def test_check_is_quiet_about_a_good_look(pipeline_project, no_environment):
+    from chartbook.check import check_site_look
+
+    _settings(config.get_global_settings_path(), {"writer": "react", "theme": "slate"})
+    assert check_site_look(load_manifest(pipeline_project), pipeline_project) == []
+
+
+def test_watch_sees_the_settings_files(pipeline_project):
+    from chartbook.incremental import snapshot_inputs
+
+    inputs = snapshot_inputs(load_manifest(pipeline_project), pipeline_project)
+    assert str(config.get_global_settings_path()) in inputs
+    assert str(config.get_system_settings_path()) in inputs
+
+
 def test_a_site_that_is_not_a_table_in_the_organizations_file_is_said_and_ignored(no_environment):
     path = Path(config.get_system_settings_path())
     path.write_text('site = "react"\n', encoding="utf-8", newline="\n")
@@ -167,10 +217,66 @@ def test_a_version_from_the_store_passes_the_lines_over(pipeline_project, monkey
     """A snapshot is history: no one can edit its manifest, and its site takes the builder's look."""
     _add_to_project(pipeline_project, 'writer = "mkdocs"\ntheme = "material"')
     monkeypatch.setenv(config.UNTRUSTED_ENV_VAR, "1")
+    monkeypatch.setenv(config.STORED_VERSION_ENV_VAR, "1")
     with warnings.catch_warnings():
         warnings.simplefilter("error")  # passed over, and not said as an unknown key either
         manifest = load_manifest(pipeline_project)
     assert site_look_of(manifest)["writer"] == "sphinx"  # the builder's
+
+
+def test_a_folder_the_user_has_not_trusted_still_stops(pipeline_project, monkeypatch):
+    """Untrusted, it is rendered as files from a store are, but it is the user's to edit: the lines are said."""
+    _add_to_project(pipeline_project, 'writer = "react"')
+    monkeypatch.setenv(config.UNTRUSTED_ENV_VAR, "1")
+    monkeypatch.delenv(config.STORED_VERSION_ENV_VAR, raising=False)
+    with pytest.raises(ValueError, match=r"\[project\] writer is no longer set in a project"):
+        site_look_of(load_manifest(pipeline_project))
+
+
+def test_a_catalog_build_marks_each_version_as_one_from_the_store():
+    source = (ROOT / "src" / "chartbook" / "versions.py").read_text(encoding="utf-8")
+    assert 'UNTRUSTED_ENV_VAR: "1", STORED_VERSION_ENV_VAR: "1"' in source
+
+
+def test_a_site_table_put_in_a_project_is_said_to_belong_in_the_settings(pipeline_project):
+    """The lines a refusal gives, pasted into chartbook.toml: not taken for v1, and every read goes on."""
+    path = pipeline_project / "chartbook.toml"
+    path.write_text(path.read_text(encoding="utf-8") + '\n[site]\nwriter = "react"\ntheme = "navy"\n', encoding="utf-8", newline="\n")
+    manifest = load_manifest(pipeline_project)  # no V1FormatError: data reads go on
+    with pytest.raises(ValueError) as said:
+        site_look_of(manifest)
+    text = str(said.value)
+    assert text.startswith(f"{path}: [site] belongs in the settings, not in a project")
+    assert '[site]\n    writer = "react"\n    theme = "navy"\n' in text
+
+
+def test_both_tables_are_said_at_once(pipeline_project):
+    path = _add_to_project(pipeline_project, 'writer = "react"')
+    path.write_text(path.read_text(encoding="utf-8") + '\n[site]\ntheme = "navy"\n', encoding="utf-8", newline="\n")
+    with pytest.raises(ValueError) as said:
+        site_look_of(load_manifest(pipeline_project))
+    text = str(said.value)
+    assert "[project] writer is no longer set in a project" in text and "[site] belongs in the settings" in text
+    assert '[site]\n    writer = "react"\n    theme = "navy"\n' in text
+
+
+def test_an_empty_site_table_is_not_a_look(pipeline_project):
+    """A bare [site] header has nothing to move: it is not taken for the settings' table (it is v1's, as before)."""
+    from chartbook.manifest import V1FormatError
+
+    path = pipeline_project / "chartbook.toml"
+    path.write_text(path.read_text(encoding="utf-8") + "\n[site]\n", encoding="utf-8", newline="\n")
+    with pytest.raises(V1FormatError):
+        load_manifest(pipeline_project)
+
+
+def test_a_v1_site_table_is_still_v1(pipeline_project):
+    from chartbook.manifest import V1FormatError
+
+    path = pipeline_project / "chartbook.toml"
+    path.write_text(path.read_text(encoding="utf-8") + '\n[site]\ntitle = "Old"\n', encoding="utf-8", newline="\n")
+    with pytest.raises(V1FormatError):
+        load_manifest(pipeline_project)
 
 
 def test_a_version_is_built_in_the_builders_look(monkeypatch):

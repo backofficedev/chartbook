@@ -616,7 +616,8 @@ class TestCheckCommand:
         monkeypatch.chdir(pipeline_project)
         result = _invoke("--policy", lenient_policy)
         assert result.exit_code == 0, result.output
-        assert result.output.startswith("chartbook.toml: OK")
+        # the guard names an organization's settings file it does not make, which reading the look warns of
+        assert any(line.startswith("chartbook.toml: OK") for line in result.output.splitlines()), result.output
 
     def test_with_no_policy_recommended_fields_are_warnings(self, pipeline_project):
         """A pipeline made as the docs show, with no [policy] anywhere, passes."""
