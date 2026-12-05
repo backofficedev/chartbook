@@ -212,6 +212,24 @@ class TestANotesPictures:
         assert note.read_text(encoding="utf-8") == before  # the pipeline's note is never changed
 
 
+    @pytest.mark.parametrize("name, link", [("a b.png", "<../assets/a b.png>"), ("a b.png", "../assets/a%20b.png"), ("ü.png", "../assets/ü.png")])
+    def test_a_picture_named_with_a_space_or_a_letter_past_ascii_shows_in_sphinx(self, pipeline_project, monkeypatch, name, link):
+        import re
+
+        project = pipeline_project.resolve()
+        note = self._add_note(project)
+        (project / "assets" / name).write_bytes(PNG)
+        note.write_text(f"# Method\n\n![Figure]({link})\n", encoding="utf-8", newline="\n")
+        monkeypatch.chdir(project)
+        result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f"])
+        assert result.exit_code == 0, result.output
+        assert "not readable" not in result.output, result.output
+        page = project / "docs" / "cb" / "method.html"
+        shown = [src for src in re.findall(r'<img[^>]*src="([^"]+)"', page.read_text(encoding="utf-8")) if "logo" not in src]
+        assert len(shown) == 1, shown
+        assert (page.parent / shown[0]).resolve().read_bytes() == PNG
+
+
 class TestAWriteUpsPictures:
     """A chart's or dataframe's write-up is read into its page, under ``cb/``: the pictures it names come with it."""
 

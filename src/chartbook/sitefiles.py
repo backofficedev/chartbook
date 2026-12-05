@@ -559,13 +559,30 @@ def _rewritten(text: str, moved: dict) -> str:
 NOTEBOOK_FILES_DIR = "_files"
 
 
-def _copy_pictures(pictures: dict, copied: Path, root: Path, size_threshold: float, under: str = NOTEBOOK_FILES_DIR) -> dict:
-    """Copy each picture to ``_files/<its path in root>`` beside *copied* (*under* names the folder); the links as written, to what they are now."""
-    from urllib.parse import quote
+def _plain_path(relative: str) -> str:
+    """*relative* with each part a plain name: a space, ``%`` or a letter past ASCII made ``_``, and a
+    short hash of the part as written so two names never meet. Sphinx reads a link's ``%20`` or ``ü``
+    percent-encoded and finds no file by that name; a plain name it finds."""
+    import hashlib
+    import re
 
+    parts = []
+    for part in relative.split("/"):
+        plain = re.sub(r"[^A-Za-z0-9._-]", "_", part)
+        if plain != part:
+            stem, dot, suffix = plain.rpartition(".") if "." in plain.lstrip(".") else (plain, "", "")
+            digest = hashlib.sha1(part.encode("utf-8")).hexdigest()[:8]
+            plain = f"{stem}-{digest}{dot}{suffix}" if dot else f"{plain}-{digest}"
+        parts.append(plain)
+    return "/".join(parts)
+
+
+def _copy_pictures(pictures: dict, copied: Path, root: Path, size_threshold: float, under: str = NOTEBOOK_FILES_DIR) -> dict:
+    """Copy each picture to ``_files/<its path in root>`` beside *copied* (*under* names the folder), each part a plain name; the links as written, to what they are now."""
     moved = {}
     for written, relative in pictures.items():
-        target = copied.parent / under / relative
+        plain = _plain_path(relative)
+        target = copied.parent / under / plain
         try:
             if (Path(root) / relative).stat().st_size > size_threshold * 1024 * 1024:
                 continue
@@ -573,7 +590,7 @@ def _copy_pictures(pictures: dict, copied: Path, root: Path, size_threshold: flo
             shutil.copyfile(Path(root) / relative, target)
         except OSError:
             continue
-        moved[written] = f"{under}/{quote(relative, safe='/') if '%' in written else relative}"
+        moved[written] = f"{under}/{plain}"
     return moved
 
 
