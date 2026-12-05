@@ -126,6 +126,8 @@ class Problem:
             directory when it lies beneath it (shorter CI logs).
         """
         shown = display_path(self.file, relative_to)
+        if not self.field:  # a fault of the whole table: no key to name
+            return f"{shown}: [{self.table}] {self.message}"
         return f"{shown}: [{self.table}] {self.field}: {self.message}"
 
 
