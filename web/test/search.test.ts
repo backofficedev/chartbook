@@ -60,3 +60,9 @@ test("the highlight is on the match after a letter whose lowercase is longer", (
   const r = rec({ docs_text: "İİİ the target here." });
   assert.equal(snippet(r, "target")?.match, "target");
 });
+
+test("a query with İ has its snippet", () => {
+  const r = rec({ docs_text: "Trips to İstanbul city." });
+  const s = search([r], "İstanbul")[0]._snippet;
+  assert.equal(s?.match, "İstanbul");
+});

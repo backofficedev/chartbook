@@ -20,3 +20,14 @@ test("markers go, the words and their inner underscores stay", () => {
   assert.equal(withoutMarkers("Other *page* and **bold** and _it_"), "Other page and bold and it");
   assert.equal(withoutMarkers("2*3"), "2*3");
 });
+
+test("a code span is kept as written; a heading of markers only is no title", () => {
+  assert.equal(withoutMarkers("The `__init__` file and `**kwargs`"), "The __init__ file and **kwargs");
+});
+
+test("a midnight with a zone, a bare year and a year-month are that day", () => {
+  const d = localDate("2024-01-01T00:00:00+00:00");
+  assert.deepEqual([d.getFullYear(), d.getMonth(), d.getDate()], [2024, 0, 1]);
+  assert.equal(yearOf("2020"), 2020);
+  assert.equal(localDate("2020-03").getMonth(), 2);
+});
