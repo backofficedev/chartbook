@@ -305,6 +305,14 @@ class Stores:
                 from chartbook.config import _absolute_if_folder
                 url = str(Path(_absolute_if_folder(url, path)).resolve())
             identity = url.rstrip("/")
+            if store_kind(url) == "folder":
+                # By the folder itself, where it is there: a disk that ignores letter case (macOS, Windows) takes
+                # `…/Store` and `…/store` for one folder, which as text are two
+                try:
+                    found = os.stat(url)
+                    identity = ("folder", found.st_dev, found.st_ino) if found.st_ino else identity
+                except OSError:
+                    pass
             if identity in seen:
                 raise ValueError(f"{where}: store {name!r} names a store already listed, as {seen[identity]!r}; list a store once")
             seen[identity] = name

@@ -3380,6 +3380,14 @@ def make(
             "build again with `chartbook run`, then snapshot."
         )
     pipeline = pipeline_in(directory)
+    from chartbook.identity import portable_pipeline_id
+
+    try:
+        # A snapshot names folders after its pipeline's ID on every machine that reads it: one Windows cannot hold,
+        # or too long for a folder's name, is refused here as `chartbook run --check` refuses it, not stored
+        portable_pipeline_id(pipeline)
+    except ValueError as error:
+        raise SnapshotError(f"{error} Declare another in [project] id.") from None
     from chartbook.manifest import names_only_case_tells_apart, section_that_is_no_table
 
     no_table = section_that_is_no_table(_read_manifest_file(directory), MANIFEST_NAME)
