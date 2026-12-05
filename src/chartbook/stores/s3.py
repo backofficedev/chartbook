@@ -274,7 +274,9 @@ def _inside(folder: Path, relative: str) -> Path:
 
     :raises StoreError: If the path is not plain, or leads out of the folder.
     """
-    parts = _plain_parts(relative)
+    from chartbook.store import file_parts
+
+    parts = file_parts(relative)
     target = folder.joinpath(*parts) if parts is not None else None
     if target is None or not target.resolve().is_relative_to(folder.resolve()):
         raise StoreError(f"The bucket has a key that is not a plain path inside {folder}: {relative!r}.")

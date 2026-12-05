@@ -36,6 +36,7 @@ from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
 from typing import Optional
+from urllib.parse import quote, unquote
 
 from chartbook.writers import react_nav
 from chartbook.writers.sphinx import REACT_SEGMENT, SphinxWriter, _local_name, _slug, react_route
@@ -1053,7 +1054,9 @@ class ReactWriter(SphinxWriter):
                 self._copy(source, copy)
             except OSError:
                 continue
-            links[written] = links[target] = copy.relative_to(html_dir).as_posix() + (f"#{fragment}" if fragment else "")
+            # percent-encoded, as a link is read: fig#1.png's '#' or a?b.png's '?' would end its path
+            href = quote(copy.relative_to(html_dir).as_posix(), safe="/!$&'()*+,;=:@~")
+            links[written] = links[target] = href + (f"#{fragment}" if fragment else "")
         return links
 
     def _site_pages(self, pipeline: dict) -> dict:
@@ -1216,7 +1219,11 @@ class ReactWriter(SphinxWriter):
 
         sizes: dict = {}
         views = []
-        series = [r for r in self.index.get("records", []) if r.get("kind") == "Series"]
+        # each dataframe's documented columns, grouped once: a scan of every Series per dataframe grew with the square
+        series = {}
+        for r in self.index.get("records", []):
+            if r.get("kind") == "Series" and r.get("description"):
+                series.setdefault(r.get("dataframe"), {})[r.get("column")] = r.get("description")
         for record in self.records.values():
             kind = record.get("kind")
             if kind not in ("Pipeline", "Dataframe", "Chart", "Model", "Notebook", "File"):
@@ -1380,10 +1387,12 @@ class ReactWriter(SphinxWriter):
                 files.add(view["file"])
             if isinstance(view.get("download"), dict):
                 files.add(view["download"]["href"])
-            for links in [view.get("docs_links") or {}, *(view.get("page_links") or {}).values()]:
+            # the front text's links (index_toc.md's) are copies too, and swept if left out here
+            linked = [view.get("docs_links") or {}, view.get("front_links") or {}, *(view.get("page_links") or {}).values()]
+            for links in linked:
                 for target in links.values():
                     if not target.startswith("page:"):
-                        files.add(target.split("#", 1)[0])
+                        files.add(unquote(target.split("#", 1)[0]))
         return files
 
     def _look(self) -> dict:
@@ -1493,12 +1502,9 @@ class ReactWriter(SphinxWriter):
             rows.append(shown)
         return {"required": self._required_fields(catalog), "rows": rows}
 
-    def _dataframe(self, record: dict, view: dict, series: list, html_dir: Path) -> None:
-        documented = {
-            s.get("column"): s.get("description")
-            for s in series
-            if s.get("dataframe") == record["id"] and s.get("description")
-        }
+    def _dataframe(self, record: dict, view: dict, series: dict, html_dir: Path) -> None:
+        """*series*: each dataframe's documented columns, by its ID, as :meth:`write` groups them."""
+        documented = dict(series.get(record["id"]) or {})
         if documented:
             view["series_docs"] = documented
         if self.enable_data_download:
