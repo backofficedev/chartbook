@@ -1,6 +1,7 @@
 import { ChevronRight, Shield } from "lucide-react";
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { loadData, pipelineOf, site } from "../data";
+import { notebookAbsent } from "../notebookAbsent";
 import { sanitizeHtml } from "../safe";
 import { newNonce, themeCss, widgetFrameDoc } from "../widgetFrame";
 import { loadWidgets } from "../widgetsLoader";
@@ -283,13 +284,18 @@ export function NotebookPage({ pipe, name }: { pipe: string; name: string }) {
   const [widgets, setWidgets] = useState<Record<string, unknown>[]>([]);
   const [glue, setGlue] = useState<Record<string, Glued> | undefined>(undefined);
   const myst = useMyst();
+  const [err, setErr] = useState<string | null>(null);
   useEffect(() => {
-    if (r)
-      loadData<NotebookData | Cell[]>("notebook", r.key).then((d) => {
-        setCells(Array.isArray(d) ? d : d.cells);
-        setWidgets(Array.isArray(d) ? [] : (d.widgets ?? []));
-        setGlue(Array.isArray(d) ? undefined : d.glue);
-      });
+    // the writer wrote a data file only for a notebook it read (r.cells): else there is none to ask for
+    if (r?.cells)
+      loadData<NotebookData | Cell[]>("notebook", r.key).then(
+        (d) => {
+          setCells(Array.isArray(d) ? d : d.cells);
+          setWidgets(Array.isArray(d) ? [] : (d.widgets ?? []));
+          setGlue(Array.isArray(d) ? undefined : d.glue);
+        },
+        (e) => setErr(String(e)),
+      );
   }, [r?.key]);
   // every markdown cell in one MyST document: equation numbers run on, references cross cells
   const blocks = useMemo<MystNode[] | null>(() => {
@@ -304,7 +310,11 @@ export function NotebookPage({ pipe, name }: { pipe: string; name: string }) {
     <>
       <AssetCrumbs r={r} />
       <PageHeader eyebrow={<Eyebrow r={r} />} title={r.name} description={r.description} aside={<Freshness r={r} />} />
-      {!blocks && <div className="h-64 animate-pulse rounded-xl bg-surface-2" />}
+      {notebookAbsent(r, err) ? (
+        <Empty>{notebookAbsent(r, err)}</Empty>
+      ) : (
+        !blocks && <div className="h-64 animate-pulse rounded-xl bg-surface-2" />
+      )}
       <Widgets.Provider value={widgets}>
         {/* the pictures its markdown names by a relative path (../assets/a.png), copied into the site */}
         <LinksContext.Provider value={{ links: r.docs_links, pipe: pipelineOf(r)?.key, glue }}>
