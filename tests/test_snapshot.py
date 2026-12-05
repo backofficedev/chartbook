@@ -662,7 +662,7 @@ class TestPinning:
         report = lock.pin(user)
         assert _statuses(report) == {"rates": "stale", "chart/curve": "kept"}
         (stale,) = [e for e in report.events if e.status == "stale"]
-        assert stale.detail == "the newer snapshot no longer declares it"
+        assert stale.detail == "the newest snapshot here no longer declares it"
 
     def test_a_rebuild_with_no_snapshot_is_not_seen_by_pin_or_update(self, user, maker):
         snapshot.make(maker)

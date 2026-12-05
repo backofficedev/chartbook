@@ -41,7 +41,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - A `chartbook.lock` that is not JSON now says what to do, as the reference says `store gc` does: where a git merge left its conflict marks in it, to take one side (`git checkout --ours` or `--theirs`) and run `chartbook pin`; otherwise, to restore it from git or remove it and pin again. It said only `Expecting value: line 1 column 1 (char 0)`.
 - `chartbook store gc --keep-days nan` is refused. It passed the check for a negative number and kept nothing for its age, as `--keep-days 0` does.
 - A read of a folder dependency with no snapshot (`data.load`) says what to do once: "up:rates has no snapshot at or before 4f2a91c, … In ../up: commit, then run `chartbook snapshot`, or explicitly link it …". It said "has no snapshot: it has no snapshot", and named `chartbook snapshot` a second time.
-- `chartbook pin` says when the newer snapshot of a dependency no longer declares an asset it pinned, or did not build it: `changed upstream: up:rates (the newer snapshot no longer declares it)`. It said `already pinned`, and `pin --update` then dropped the pin without warning.
+- `chartbook pin` says when the newest snapshot of a dependency no longer declares an asset it pinned, or did not build it: `changed upstream: up:rates (the newest snapshot here no longer declares it)`. It said `already pinned`, and `pin --update` then dropped the pin without warning.
 - A `git` dependency whose `rev` its repository does not have says `could not fetch URL: it has no revision 'v9'`. It named the address twice and ended in `.;`.
 - A pin refused for a cycle in a pipeline with no lockfile yet says `No lockfile was written.`, not `The lockfile was left as it was.`
 

@@ -3813,7 +3813,7 @@ def _sync_from_snapshots(
                 # newer snapshot no longer has, or has not built, has changed too: an update would let it go
                 status = "stale" if newer and now != old and in_lockfile(record) else "kept"
                 gone = "" if now is not None or status != "stale" else (
-                    "the newer snapshot did not build it" if name in theirs else "the newer snapshot no longer declares it"
+                    "the newest snapshot here did not build it" if name in theirs else "the newest snapshot here no longer declares it"
                 )
                 report.events.append(PinEvent(status, key, record["id"], old=old, new=old, detail=gone))
         for asset_id, record in sorted(had_labels.items()):
