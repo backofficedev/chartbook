@@ -833,6 +833,14 @@ def copy_site_pages(index: dict, docs_build_dir: Path, reserved: frozenset = SPH
         if not folder:
             continue
         folder = Path(folder)
+        if root.resolve() == folder.resolve() or root.resolve().is_relative_to(folder.resolve()):
+            # Every file in it is copied into the build, which is in it: a copy into itself until the path was too
+            # long, .git and _data on the way. The React site reads only its pages, and is not stopped
+            raise ValueError(
+                f"[project] site_dir of {record.get('id')} is {folder}, which holds the site's build folder ({root}): "
+                f"every file in a site folder is copied into the site, the build folder with them. Put the site's "
+                f'pages in a folder of their own, e.g. site_dir = "./docs_src/site/".'
+            )
         for source in folder.rglob("*"):
             if not source.is_file():
                 continue

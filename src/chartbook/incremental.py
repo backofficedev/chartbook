@@ -211,7 +211,7 @@ def _pictures_shown(pipeline_manifest: dict, base_dir: Path) -> set:
     A picture is copied beside the page that shows it, not hashed as a declared file: an
     incremental build that left them out kept the old picture after the file was made again.
     """
-    from chartbook.sitefiles import markdown_pictures, notebook_pictures, read_notebook
+    from chartbook.sitefiles import markdown_pictures
 
     found: set = set()
 
@@ -231,26 +231,47 @@ def _pictures_shown(pipeline_manifest: dict, base_dir: Path) -> set:
             text_paths = [entry.get("docs_path")] + ([entry.get("path")] if section == "notes" else [])
             for declared in text_paths:
                 if isinstance(declared, str) and declared.strip() and not is_glob_pattern(declared):
-                    path = base_dir / declared
-                    try:
-                        text = path.read_text(encoding="utf-8") if path.is_file() else None
-                    except (OSError, UnicodeDecodeError):
-                        text = None
-                    if text is not None:
-                        shown([text], path)
+                    found.update(_shown_by(base_dir / declared, base_dir, notebook=False))
             if section == "notebooks":
                 declared = entry.get("path")
                 if isinstance(declared, str) and declared.strip() and not is_glob_pattern(declared):
-                    notebook = read_notebook(base_dir / declared)
-                    if notebook is not None:
-                        try:
-                            found.update(
-                                base_dir / relative
-                                for relative in notebook_pictures(notebook, base_dir / declared, base_dir).values()
-                            )
-                        except (OSError, ValueError):
-                            pass
+                    found.update(_shown_by(base_dir / declared, base_dir, notebook=True))
     return found
+
+
+#: The pictures each write-up, note or notebook was read to show, by its path, with its size and time then:
+#: `docs build --watch` asks every second, and a notebook of plots is many megabytes of JSON
+_shown_cache: dict = {}
+
+
+def _shown_by(path: Path, base_dir: Path, notebook: bool) -> set:
+    """The pictures one file shows from *base_dir* (:func:`_pictures_shown`), read again only once it has changed."""
+    from chartbook.sitefiles import markdown_pictures, notebook_pictures, read_notebook
+
+    try:
+        stat = path.stat()
+    except OSError:
+        return set()
+    if not path.is_file():
+        return set()
+    key = (str(path), str(base_dir), notebook)
+    stamp = (stat.st_size, stat.st_mtime_ns)
+    kept = _shown_cache.get(key)
+    if kept is not None and kept[0] == stamp:
+        return kept[1]
+    shown: set = set()
+    try:
+        if notebook:
+            read = read_notebook(path)
+            if read is not None:
+                shown = {base_dir / relative for relative in notebook_pictures(read, path, base_dir).values()}
+        else:
+            text = path.read_text(encoding="utf-8")
+            shown = {base_dir / relative for relative in markdown_pictures([text], path, base_dir).values()}
+    except (OSError, UnicodeDecodeError, ValueError):
+        shown = set()
+    _shown_cache[key] = (stamp, shown)
+    return shown
 
 
 def pipeline_fingerprint(pipeline_id: str, pipeline_manifest: dict, salt: str = "") -> str:

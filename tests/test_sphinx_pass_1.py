@@ -67,10 +67,47 @@ def test_a_notebook_that_is_no_notebook_is_named(pipeline_project, monkeypatch, 
     assert said in built.output
 
 
-def test_the_pipelines_own_folder_as_its_site_folder_is_refused(pipeline_project):
+def test_the_pipelines_own_folder_as_its_site_folder_is_refused_by_the_build(pipeline_project, monkeypatch):
     _edit(pipeline_project, lambda t: t["project"].update(site_dir="."))
-    with pytest.raises(ValueError, match=r"site_dir = '\.' is the pipeline's own folder"):
-        load_manifest(pipeline_project)
+    load_manifest(pipeline_project)  # found by the review: the React site reads only its pages, and every other command goes on
+    built = _build(pipeline_project, monkeypatch)
+    assert built.exit_code != 0 and "which holds the site's build folder" in built.output, built.output
+    assert "too long" not in built.output
+
+
+def test_the_report_charts_name_and_sources_stay_in_their_block(pipeline_project, monkeypatch):
+    """Found by the review: the report theme's chart page writes the name and the sources into raw HTML too."""
+    monkeypatch.setenv("CHARTBOOK_SITE_THEME", "report")
+    injected = "Chart\n```\n\n# Injected from name\n"
+
+    def change(table):
+        table["charts"][next(iter(table["charts"]))]["name"] = injected
+    _edit(pipeline_project, change)
+    built = _build(pipeline_project, monkeypatch)
+    assert built.exit_code == 0, built.output
+    pages = [p.read_text(encoding="utf-8") for p in (pipeline_project / "docs" / "cb" / "charts").glob("*.html")]
+    page = next(text for text in pages if "rp-figure-title" in text)
+    assert "Injected from name" in page and "<h1>Injected" not in page and 'rubric' not in page
+
+
+def test_the_pictures_a_file_shows_are_read_once_while_it_is_unchanged(pipeline_project, monkeypatch):
+    """Found by the review: `docs build --watch` asks every second, and each ask read every notebook again."""
+    from chartbook import incremental, sitefiles
+
+    notebook = {"nbformat": 4, "nbformat_minor": 5, "metadata": {},
+                "cells": [{"cell_type": "markdown", "id": "m", "metadata": {}, "source": "# N\n"}]}
+    (pipeline_project / "_output").mkdir(exist_ok=True)
+    (pipeline_project / "_output" / "nb.ipynb").write_text(json.dumps(notebook), encoding="utf-8")
+    _edit(pipeline_project, lambda t: t.update(notebooks={"nb": {"path": "./_output/nb.ipynb", "docs": "d"}}))
+    manifest = load_manifest(pipeline_project)
+    pipeline = manifest["pipelines"][next(iter(manifest["pipelines"]))] if "pipelines" in manifest else manifest
+    reads = []
+    real = sitefiles.read_notebook
+    monkeypatch.setattr(sitefiles, "read_notebook", lambda path: reads.append(path) or real(path))
+    incremental._shown_cache.clear()
+    pipeline_input_files(pipeline)
+    pipeline_input_files(pipeline)
+    assert len(reads) == 1
 
 
 def test_a_picture_a_write_up_or_notebook_shows_is_an_input_of_the_pages(pipeline_project):

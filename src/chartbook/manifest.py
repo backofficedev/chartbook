@@ -1772,16 +1772,6 @@ def _resolve_site_dir(project: dict, base_dir: Path) -> None:
             project["_resolved_site_dir"] = None
             return
 
-    resolved, project_root = site_dir_path.resolve(), Path(base_dir).resolve()
-    if resolved == project_root or resolved in project_root.parents:
-        # Its every file is copied into the build, the build folder (_docs/) with them, and again: a copy
-        # into itself until the path was too long, .git and _data on the way
-        raise ValueError(
-            f"{project_root / 'chartbook.toml'}: [project] site_dir = {site_dir_raw!r} is the pipeline's own folder"
-            f"{'' if resolved == project_root else ' or one above it'}, and every file in a site folder is copied into "
-            f"the site, the build folder too. Put the site's pages in a folder of their own, e.g. site_dir = "
-            f'"./docs_src/site/".'
-        )
     if (site_dir_path / "cb").exists():
         raise ValueError(
             "site_dir contains a 'cb/' subdirectory which conflicts with "
