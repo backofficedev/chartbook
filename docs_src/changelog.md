@@ -53,6 +53,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `data.load` of a file that is not there yet says so, naming the dataframe (`Dataframe 'rates': …/rates.parquet: no file is there yet.`), as it does for a glob that matches nothing, rather than with the reader's `No such file or directory (os error 2)`.
 - A read of a pipeline that `[dependencies]` does not declare no longer asks "Did you mean" another, declared one when the store or the catalog has the pipeline by the very name you typed.
 - The reference page said a catalog read (`data.load(pipeline=…, dataframe=…)`) of a pipeline with no snapshot reads the catalog's folder with a warning. It raises an error: a catalog reads no working folder.
+- A read of a folder dependency with no snapshot (`data.load`) says what to do once: "up:rates has no snapshot at or before 4f2a91c, … In ../up: commit, then run `chartbook snapshot`, or explicitly link it …". It said "has no snapshot: it has no snapshot", and named `chartbook snapshot` a second time.
+- `chartbook pin` says when the newest snapshot of a dependency no longer declares an asset it pinned, or did not build it: `changed upstream: up:rates (the newest snapshot here no longer declares it)`. It said `already pinned`, and `pin --update` then dropped the pin without warning.
+- A `git` dependency whose `rev` its repository does not have says `could not fetch URL: it has no revision 'v9'`. It named the address twice and ended in `.;`.
+- A pin refused for a cycle in a pipeline with no lockfile yet says `No lockfile was written.`, not `The lockfile was left as it was.`
 
 ### Changed — how a site looks is a setting, never a project's (breaking)
 

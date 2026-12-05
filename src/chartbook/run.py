@@ -630,7 +630,7 @@ def _working_copy(
             git_cache.fetch_commit(url, commit)
         return git_cache.work_copy(url, commit), ""
     except (GitError, ValueError, OSError) as error:
-        return None, f"could not fetch {strip_url_credentials(entry['git'])}: {error}"
+        return None, f"could not fetch {strip_url_credentials(entry['git'])}: {lock._said_of(strip_url_credentials(url), error)}"
 
 
 def plan(

@@ -595,6 +595,12 @@ class TestPinning:
         assert _statuses(report)["committed"] == "kept"
         assert lock.read_lock(downstream).dependencies[0]["location"]["commit"] == first
 
+    def test_a_rev_it_does_not_have_names_the_repository_once(self, downstream, upstream, cache):
+        """Found by a hunt: `could not fetch URL: URL has no revision 'nope'.; 2 already pinned`."""
+        _depend(downstream, {"git": str(upstream), "rev": "nope"})
+        (problem,) = lock.pin(downstream, git_cache=cache).problems
+        assert problem.detail == f"could not fetch {upstream}: it has no revision 'nope'"
+
     def test_a_changed_rev_is_followed_by_update_not_by_pin(self, downstream, upstream, cache):
         _depend(downstream, {"git": "../upstream", "rev": "v1"})
         lock.pin(downstream, git_cache=cache)
