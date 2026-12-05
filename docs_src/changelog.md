@@ -24,11 +24,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Docs that said what the code no longer does: the Claude skill, `llm/llms.txt` and `llm/llms-full.txt` put `writer` (and `accent_color`) under `[project]`, which stops a site's build, rather than `[site]` in the settings; they said `chartbook build` stops for a missing `keep = true` asset, a command that is gone; the tutorial's sample output showed a `Stores: default` line printed only with several stores, and "3 pinned" where a pipeline of one dataframe and two charts pins 1 and says its charts are not pinned; and its last card offered a store in S3, which 0.6.0 does not have.
 - A notebook whose Markdown outputs start or end with a horizontal rule (`display(Markdown("---\n...\n---"))`, several in a row) no longer stops the Sphinx build with `KeyError: 'mime_type'`: such a rule is drawn as HTML in the copy the build renders. In a catalog this left the snapshot without a site, and its pipeline's page without its "Full site" link.
 - The React site's search finds a store's write-up by any of its words: a write-up from a store keeps its punctuation as character references (`150&#44;000`), which the page shows as `150,000` and the search now reads the same way.
 - The rebuild after a fresh one (a new ChartBook, or `--clean`) no longer copies every file of the site again: a file the fresh build found unchanged is now marked as current.
 - A picture a notebook's markdown shows from the pipeline's own folder by a relative path (`![Figure 4](../assets/figure_4.png)`, `<img src="../assets/a.png">`) now shows on the notebook's page, in a Sphinx site and a React one: it is copied beside the notebook and the link points there. A snapshot keeps such a picture, when git tracks it, so that a version's site in a catalog shows it too (#160).
 - In a React catalog, the line atop each page of a snapshot's site leads back to its pipeline's page in the catalog. It led to the catalog's front page, and called that "this page in the catalog".
+- In a React catalog, the `llms.txt` line for a pipeline's older versions links its page's Snapshots tab. It linked `cb/versions.html`, a page only a Sphinx or MkDocs site has.
+- A catalog's `llms.txt` no longer says that every snapshot is a site of its own when only some are: it says which (the newest, and any that is pinned, tagged or a model was trained from), unless `--all-versions` gave every one a site.
+- A note in `catalog.toml`'s `[pipelines]` with a key it does not take (`disable = true`, `path = …`) is said with the file and the key. It said to run `chartbook catalog migrate`, which refuses a catalog that already has a `catalog.toml`.
 - **The React site draws what Sphinx's MyST pages say, where it drew nothing.** Found by building every one of the maintainer's pipelines with `writer = "react"`:
   - A `{toctree}` inside a page is a list of links to the pages it names, under its `:caption:` (a `:hidden:` one shows nothing). It drew nothing.
   - A bare `@word` in the text ("recession @3y.") shows as written. The parser took it for a citation and the word disappeared. A `{cite}` role shows its key.
