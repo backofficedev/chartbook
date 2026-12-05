@@ -24,6 +24,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Fixed
 
+- Docs that said what the code no longer does: the Claude skill, `llm/llms.txt` and `llm/llms-full.txt` put `writer` (and `accent_color`) under `[project]`, which stops a site's build, rather than `[site]` in the settings; they said `chartbook build` stops for a missing `keep = true` asset, a command that is gone; the tutorial's sample output showed a `Stores: default` line printed only with several stores, and "3 pinned" where a pipeline of one dataframe and two charts pins 1 and says its charts are not pinned; and its last card offered a store in S3, which 0.6.0 does not have.
 - A notebook whose Markdown outputs start or end with a horizontal rule (`display(Markdown("---\n...\n---"))`, several in a row) no longer stops the Sphinx build with `KeyError: 'mime_type'`: such a rule is drawn as HTML in the copy the build renders. In a catalog this left the snapshot without a site, and its pipeline's page without its "Full site" link.
 - The React site's search finds a store's write-up by any of its words: a write-up from a store keeps its punctuation as character references (`150&#44;000`), which the page shows as `150,000` and the search now reads the same way.
 - The rebuild after a fresh one (a new ChartBook, or `--clean`) no longer copies every file of the site again: a file the fresh build found unchanged is now marked as current.
