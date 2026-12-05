@@ -70,12 +70,12 @@ class TestStoreNamesOnWindows:
     @pytest.mark.parametrize("name", ["q?.csv", "trail.", "sp ", "con", "nul.txt", "x<y", "p|q", '"q"', "a*", "dir/aux/f", "a\tb"])
     def test_a_name_windows_cannot_hold_is_not_plain(self, name, monkeypatch):
         monkeypatch.setattr(os, "name", "nt")
-        assert store.plain_parts(name) is None
+        assert store.file_parts(name) is None
 
     @pytest.mark.parametrize("name", ["q.csv", "a/b.parquet", "console.txt", "com10", "part=1/x.parquet"])
     def test_plain_names_still_are(self, name, monkeypatch):
         monkeypatch.setattr(os, "name", "nt")
-        assert store.plain_parts(name) == name.split("/")
+        assert store.file_parts(name) == name.split("/")
 
     def test_elsewhere_they_are_ordinary_names(self):
         if os.name == "nt":
@@ -119,9 +119,15 @@ class TestWhatTheReviewFound:
             scaffold._refuse_names_the_site_does_not_take({"project_slug": "aux", "project_name": "Aux"})
 
 
-def test_a_glob_records_wildcards_are_the_patterns_on_windows(monkeypatch):
-    """Found by CI on Windows: a record's `dataframe_0_hive/**/*.parquet` was not plain there."""
+
+def test_a_glob_records_wildcards_are_its_patterns_on_windows(monkeypatch):
+    """Found by CI on Windows: a record's `dataframe_0_hive/**/*.parquet` is a pattern, and goes by plain_parts alone."""
     monkeypatch.setattr(os, "name", "nt")
-    assert store.plain_parts("**/*.parquet", pattern=True) == ["**", "*.parquet"]
-    assert store.plain_parts("x[0-9]?.csv", pattern=True) == ["x[0-9]?.csv"]
-    assert store.plain_parts("con/*.csv", pattern=True) is None
+    assert store.plain_parts("**/*.parquet") == ["**", "*.parquet"]
+    assert store.file_parts("**/*.parquet") is None
+
+
+def test_an_absolute_windows_dependency_path_is_taken(tmp_path):
+    """Found by CI on Windows: `C:\\Users\\...` names one machine's folder whatever its slashes, as it did before."""
+    entries = validate_dependencies({"acme/up": {"path": "C:\\Users\\me\\up"}}, tmp_path)
+    assert entries["acme/up"]["path"] == "C:\\Users\\me\\up"

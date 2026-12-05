@@ -22,7 +22,7 @@ import re
 import subprocess
 import warnings
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Optional, Union
 
 import tomli
@@ -1260,7 +1260,12 @@ def validate_dependencies(dependencies, base_dir: Union[str, Path]) -> dict:
 
         entry = dict(entry)
         if "path" in entry:
-            if isinstance(entry["path"], str) and "\\" in entry["path"] and _a_working_folder(base_dir):
+            if (
+                isinstance(entry["path"], str) and "\\" in entry["path"]
+                # An absolute Windows path (C:\\..., \\\\server\\...) names a folder of one machine whatever its slashes
+                and not PureWindowsPath(entry["path"]).is_absolute()
+                and _a_working_folder(base_dir)
+            ):
                 raise ValueError(_backslash_said(Path(base_dir) / "chartbook.toml", f"{where} path", entry["path"]))
             entry["_resolved_path"] = (Path(base_dir) / entry["path"]).resolve()
         if by_id:

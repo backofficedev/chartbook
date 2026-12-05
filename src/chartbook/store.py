@@ -1513,26 +1513,33 @@ def declared_name(declared: str) -> Optional[str]:
     return parts[-1] if parts else None
 
 
-def plain_parts(relative: str, pattern: bool = False) -> Optional[list[str]]:
+def plain_parts(relative: str) -> Optional[list[str]]:
     """The parts of a path inside an object, if it is a plain relative path; else None.
 
     Plain: parts joined by single ``/``, none empty, ``.`` or ``..``, and no
-    NUL; on Windows, also none Windows cannot name (:func:`windows_can_name`):
-    a backslash or colon, which it reads as a separator or a drive, ``x.``,
-    which it opens as ``x``, and ``con``. Elsewhere they are ordinary names,
-    and an object may have a file named with them, ``part-2024-01-01T00:00``.
-    With *pattern*, the path is a glob's part after its wildcard, whose
-    ``*``, ``?`` and ``[]`` are the pattern's and not a name's.
+    NUL; on Windows, also no backslash or colon, which it reads as a
+    separator or a drive (elsewhere they are ordinary characters of a name,
+    and an object may have a file named with them, ``part-2024-01-01T00:00``).
+    A file of an object that is opened goes by :func:`file_parts`.
     A record or a key may come from anyone who can write to a store, and a
     reader makes a path of each.
     """
     if not isinstance(relative, str) or not relative or "\0" in relative:
         return None
+    if os.name == "nt" and any(c in relative for c in "\\:"):
+        return None
     parts = relative.split("/")
     if any(part in ("", ".", "..") for part in parts):
         return None
-    named = [re.sub(r"[*?\[\]]", "_", part) for part in parts] if pattern else parts
-    if os.name == "nt" and any(not windows_can_name(part) for part in named):
+    return parts
+
+
+def file_parts(relative: str) -> Optional[list[str]]:
+    """The parts of the path of a file of an object that is opened, as :func:`plain_parts`; on Windows, also none
+    Windows cannot name (:func:`windows_can_name`): ``q?.csv``, ``x.``, which it opens as ``x``, or ``con``, a
+    device. Elsewhere they are names like any other."""
+    parts = plain_parts(relative)
+    if parts is not None and os.name == "nt" and not all(windows_can_name(part) for part in parts):
         return None
     return parts
 

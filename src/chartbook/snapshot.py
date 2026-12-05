@@ -5417,8 +5417,10 @@ def _copy_kept(kept, target: Path) -> Optional[bool]:
     if not kept.files:
         return False
     wanted = []
+    from chartbook.store import file_parts
+
     for file in kept.files:
-        parts = plain_parts(file.relative)
+        parts = file_parts(file.relative)
         if parts is None:
             return False
         if not os.path.lexists(target.joinpath(*parts)):
