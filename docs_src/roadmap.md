@@ -96,6 +96,15 @@ The steps, in order:
    `toctree`, cross-references), ablog posts, notebooks with outputs only Sphinx renders. Each is
    made to work in React or named in the release notes: a project that needs Sphinx is not the
    point of ChartBook, which indexes assets, and is pointed at a site tool of its own.
+
+   **Done 2026-12-04.** Every pipeline with a current (v2) manifest built with React: 44 of 44 in
+   the research repositories and 29 of 31 in the course ones (`hw2` and `hw3` fail with Sphinx
+   too: notebooks missing). Nothing a manifest declares went missing. What React drew less than
+   Sphinx was fixed in one change: a `{toctree}` in a page, `index_toc.md` (its page list and
+   captions, which had become one tab per page), a bare `@word`, `{glue:text}`, an `align` with
+   several `\tag`, an unknown `{ref}` or a bare `{doc}`, and a warning that names, by page and
+   line, the Sphinx syntax it still does not draw. About 58 folders still have a v1 manifest and
+   build with neither writer; that is unrelated to React.
 3. **The extra and the new default, in one release (0.7.0).** Move the Sphinx packages to a
    `sphinx` extra, make `"react"` the default of `[site] writer`, and have a build with
    `[site] writer = "sphinx"` and no Sphinx stop with the command to install it. Settings that set a

@@ -54,6 +54,56 @@ test("a tag that becomes no element moves nothing into what is before it", () =>
   assert.ok(all[0].children.every((c: MystNode) => c.type === "listItem"), "nothing lands in the list itself");
 });
 
+test("a toctree keeps its entries and options on its toc node", () => {
+  const [toc] = blocks("```{toctree}\n:caption: Notes\n:maxdepth: 1\n:hidden:\n\ngoals.md\nMy data <data_sources>\n```");
+  assert.equal(toc.type, "toc");
+  assert.deepEqual(toc.toctree, {
+    entries: [{ target: "goals.md" }, { title: "My data", target: "data_sources" }],
+    caption: "Notes",
+    hidden: true,
+    glob: false,
+    maxdepth: 1,
+  });
+  const [plain] = blocks(":::{toctree}\n:glob:\n\nnotes/*\n:::");
+  assert.equal(plain.toctree.hidden, false);
+  assert.equal(plain.toctree.glob, true);
+  assert.deepEqual(plain.toctree.entries, [{ target: "notes/*" }]);
+});
+
+test("a bare @word is a citation with no role, drawn as written; a {cite} role's are marked", () => {
+  const [p] = blocks("171 BVX/261 recession @3y. and {cite}`smith2020`");
+  const cites: MystNode[] = [];
+  const all = (n: MystNode) => (n.type === "cite" && cites.push(n), (n.children ?? []).forEach(all));
+  all(p);
+  assert.equal(cites.length, 2);
+  assert.equal(cites[0].label, "3y");
+  assert.equal(cites[0].role, undefined);
+  assert.equal(cites[1].role, "cite");
+});
+
+test("a formula that tags its own rows keeps its align and takes no page number", () => {
+  const math = (src: string) => strip(parseMyst(src)).children[0].children.filter((n: MystNode) => n.type === "math");
+  const [tagged, plain] = math("\\begin{align}\na &= b \\tag{1}\\\\\nc &= d \\tag{2}\n\\end{align}\n\n$$\n\\begin{align}\nx &= 1\\\\\ny &= 2\n\\end{align}\n$$");
+  assert.ok(!tagged.error, tagged.message);
+  assert.ok(tagged.value.includes("\\begin{align}"));
+  assert.equal(tagged.enumerator, undefined);
+  assert.ok(plain.value.includes("\\begin{aligned}"), "one without \\tag is one numbered equation, as before");
+  assert.equal(plain.enumerator, "1");
+});
+
+test("glue roles and directives reach the page as theirs; an unknown {ref} has no text of its own", () => {
+  const [p] = blocks("from {glue:text}`stock_list` to {glue}`x` and {ref}`nowhere`");
+  const role = find(p, "mystRole")!;
+  assert.equal(role.name, "glue:text");
+  assert.equal(role.value, "stock_list");
+  const ref = find(p, "crossReference")!;
+  assert.equal(ref.label, "nowhere");
+  assert.ok(!ref.children?.length, "Myst.tsx draws its label");
+  const [fig] = blocks("```{glue:figure} chart\nThe caption\n```");
+  assert.equal(fig.type, "mystDirective");
+  assert.equal(fig.args, "chart");
+});
+
 test("what an html node opens and closes", () => {
   assert.equal(opensOnly("<sup>"), "sup");
   assert.equal(opensOnly("<details><summary>More</summary>"), "details");
