@@ -574,6 +574,7 @@ def docs_open(output_dir, project_dir):
     if path_args:
         validate_cli_paths(path_args, shell_env, auto_confirm=True)
 
+    project_given = project_dir
     project_dir = resolve_project_dir(project_dir)
     index_path = (project_dir / Path(output_dir) / "index.html").resolve()
 
@@ -581,7 +582,15 @@ def docs_open(output_dir, project_dir):
         click.echo("Error: Documentation not found.", err=True)
         click.echo(f"  Expected: {index_path}", err=True)
         click.echo("", err=True)
-        click.echo("Run 'chartbook docs build' first.", err=True)
+        from chartbook.missing import _quoted
+
+        # The build puts the site where this looked, and only when told the same folders
+        command = ["chartbook", "docs", "build"]
+        if Path(output_dir) != Path("./docs"):
+            command.append(_quoted(output_dir))
+        if project_given:
+            command += ["--project-dir", _quoted(project_given)]
+        click.echo(f"Run `{' '.join(command)}` first.", err=True)
         raise SystemExit(1)
 
     import webbrowser
