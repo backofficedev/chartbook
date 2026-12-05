@@ -6068,9 +6068,10 @@ class _Days(click.FloatRange):
 
     def convert(self, value, param, ctx):
         days = super().convert(value, param, ctx)
-        if math.isnan(days):
+        if math.isnan(days) or math.isinf(days):
+            # inf (or 1e400) was said as "the last inf days", and kept in the trash's record so
             self.fail(f"{value!r} is not a number of days.", param, ctx)
-        return days
+        return days + 0.0  # -0 is 0, said as 0
 
 
 @store.command("gc")
@@ -6333,10 +6334,19 @@ def store_gc(dry_run, yes, forget_missing, forget_note=None, keep_days=None, kee
             raise SystemExit(1)
         except (StoreError, lock.LockError, ValueError, OSError) as e:
             click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
-            click.echo(
-                "The note was forgotten. Nothing else was removed." if forgotten else "Nothing was removed.",
-                err=True,
-            )
+            if trash_run is not None and trash_run.moved:
+                # Stopped part way: what moved is in the trash, and "Nothing was removed" would deny it
+                click.echo(
+                    f"gc stopped part way: {len(trash_run.moved)} thing(s), {_format_bytes(trash_run.size_bytes)}, were "
+                    f"already moved to the store's trash. `chartbook store gc --undo` puts them back; `chartbook store gc` "
+                    f"again goes on.",
+                    err=True,
+                )
+            else:
+                click.echo(
+                    "The note was forgotten. Nothing else was removed." if forgotten else "Nothing was removed.",
+                    err=True,
+                )
             raise SystemExit(1)
         try:
             drop_note()

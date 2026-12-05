@@ -3,7 +3,7 @@
 ::::::{container} rp-titlepage
 {% if pipeline_manifest.project.description %}
 ```{raw} html
-<p class="rp-abstract"><span class="rp-abstract-label">Abstract</span>{{ pipeline_manifest.project.description | e }}</p>
+<p class="rp-abstract"><span class="rp-abstract-label">Abstract</span>{{ pipeline_manifest.project.description | e | replace('`', '&#96;') | replace('\r', '') | replace('\n', ' ') }}</p>
 ```
 {% endif %}
 

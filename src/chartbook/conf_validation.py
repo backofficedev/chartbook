@@ -270,6 +270,33 @@ def _output_is_there(path, *, allow_empty_dir: bool = False) -> bool:
     return found is not None and bool(found.files)
 
 
+class FolderNotFileError(ValueError):
+    """A chart's, notebook's or note's path that names a folder, with the file, table and what it should be, for `run --check` to list."""
+
+    def __init__(self, file, table: str, said: str):
+        self.file = file
+        self.table = table
+        self.said = said
+        super().__init__(f"{file}: [{table}] {said}")
+
+
+def _refuse_a_folder(full_path, table: str, key: str, declared: str, pipeline_base_dir) -> None:
+    """Refuse a chart's, notebook's or note's path that names a folder: each is one file, its page.
+
+    ``_output_is_there`` takes a folder that holds a file as there, as it is for a dataframe or a
+    model; `run --check` said OK of such a chart, and the site build ended in ``Is a directory``.
+    """
+    from pathlib import Path
+
+    if Path(full_path).is_dir():
+        one = {"charts": "a chart is one HTML file", "notebooks": "a notebook is one .ipynb file", "notes": "a note is one Markdown file"}[table]
+        raise FolderNotFileError(
+            Path(pipeline_base_dir) / "chartbook.toml",
+            f"{table}.{key}",
+            f"path = {declared!r} names a folder, and {one}. Name the file; a folder of files is a [files] asset.",
+        )
+
+
 def validate_source_files(manifest: dict, base_dir, *, allow_empty_dirs: bool = False) -> list:
     """Validate that all source files referenced in the manifest exist.
 
@@ -368,6 +395,7 @@ def validate_source_files(manifest: dict, base_dir, *, allow_empty_dirs: bool = 
             chart_path = chart_config.get("path")
             if chart_path and chart_path.strip():
                 full_path = (pipeline_base_dir / chart_path).resolve()
+                _refuse_a_folder(full_path, "charts", chart_id, chart_path, pipeline_base_dir)
                 if not _output_is_there(full_path):
                     missing_files.append(
                         MissingFile(
@@ -399,6 +427,7 @@ def validate_source_files(manifest: dict, base_dir, *, allow_empty_dirs: bool = 
             notebook_path = notebook_config.get("path")
             if notebook_path and notebook_path.strip():
                 full_path = (pipeline_base_dir / notebook_path).resolve()
+                _refuse_a_folder(full_path, "notebooks", notebook_id, notebook_path, pipeline_base_dir)
                 if not _output_is_there(full_path):
                     missing_files.append(
                         MissingFile(
@@ -414,6 +443,7 @@ def validate_source_files(manifest: dict, base_dir, *, allow_empty_dirs: bool = 
             md_path = note_config.get("path")
             if md_path and md_path.strip():
                 full_path = (pipeline_base_dir / md_path).resolve()
+                _refuse_a_folder(full_path, "notes", note_id, md_path, pipeline_base_dir)
                 if not full_path.exists():
                     missing_files.append(
                         MissingFile(
