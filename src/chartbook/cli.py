@@ -2591,7 +2591,7 @@ def catalog_enable(pipeline_id, catalog_path):
     metavar="SECONDS",
     help="How often --watch checks for changes (default: 1)",
 )
-@click.option("--gc", "run_gc", is_flag=True, help="After the build, run `chartbook store gc` (without asking)")
+@click.option("--gc", "run_gc", is_flag=True, help="Run `chartbook store gc` (without asking) before the build, so the site shows what it leaves")
 @click.option("--no-gc-reminder", is_flag=True, help="Do not say what `chartbook store gc` would clear")
 @click.option(
     "--all-versions",
@@ -2628,7 +2628,8 @@ def catalog_generate(ctx, force_write, strict, clean, watch, watch_interval, run
     rebuilding as files change.
 
     After the build, one line says what `chartbook store gc` would clear,
-    if anything; --gc runs it then, as `chartbook store gc --yes` would.
+    if anything; --gc runs it first instead, as `chartbook store gc --yes`
+    would, and the site shows what it leaves.
     Nothing is removed from the store unless you ask.
     """
     _check_sphinx_installed()
@@ -2703,6 +2704,19 @@ def catalog_generate(ctx, force_write, strict, clean, watch, watch_interval, run
             err=True,
         )
         raise SystemExit(1)
+    gc_failed = None
+    if run_gc and not watch and not to_open:
+        # Before the build, so that the site shows the stores as gc leaves them: built first, it listed
+        # the snapshots gc then moved to the trash, and `catalog open` called it behind at once
+        try:
+            ctx.invoke(
+                store_gc, dry_run=False, yes=True, forget_missing=False, forget_note=None,
+                keep_days=None, keep_lineage=False, aggressive=False,
+            )
+        except SystemExit as stopped:
+            if stopped.code not in (None, 0):
+                gc_failed = stopped.code  # said by gc; the site is built all the same, and the exit is gc's
+        click.echo("")
     with _untrusted_mode(untrusted):
         _run_docs_build(
             project_dir,
@@ -2725,12 +2739,9 @@ def catalog_generate(ctx, force_write, strict, clean, watch, watch_interval, run
     if to_open:
         return  # built by `chartbook catalog open`, which opens it now
     click.echo("Run 'chartbook catalog open' to open it in your browser.")
-    if run_gc:
-        ctx.invoke(
-            store_gc, dry_run=False, yes=True, forget_missing=False, forget_note=None,
-            keep_days=None, keep_lineage=False, aggressive=False,
-        )
-    else:
+    if gc_failed is not None:
+        raise SystemExit(gc_failed)
+    if not run_gc:
         _remind_of_gc(no_gc_reminder)
 
 
