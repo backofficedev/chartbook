@@ -18,7 +18,8 @@ import pytest
 
 from chartbook import manifest as manifest_mod
 from chartbook import publish, snapshot
-from chartbook.identity import _sanitize_component
+from chartbook.identity import _sanitize_component, previous_derived_pipeline_id
+from chartbook.store import FolderStore
 
 NFC = unicodedata.normalize("NFC", "café")
 NFD = unicodedata.normalize("NFD", "café")
@@ -127,3 +128,90 @@ def test_publish_places_a_file_declared_through_a_link_to_the_folder(tmp_path):
     plan = publish.get_pipeline_publishing_plan(manifest_mod.load_manifest(real), out)
     staged = {dest.relative_to(out).as_posix() for dest in plan.values()}
     assert any(path.endswith("_data/r.csv") and "_external" not in path for path in staged), staged
+
+
+def test_previous_derived_pipeline_id_only_when_accented_name_changed(tmp_path):
+    cafe = tmp_path / "café"
+    cafe.mkdir()
+    assert previous_derived_pipeline_id({}, cafe) == "caf"
+    assert previous_derived_pipeline_id({"id": "caf"}, cafe) is None
+
+    strasse = tmp_path / "straße"
+    strasse.mkdir()
+    assert previous_derived_pipeline_id({}, strasse) == "stra_e"
+
+    plain = tmp_path / "plain_name"
+    plain.mkdir()
+    assert previous_derived_pipeline_id({}, plain) is None
+
+
+def _init_pipeline_repo(folder, *, explicit_id="", value="1"):
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / "README.md").write_text("# Pipe\n", encoding="utf-8")
+    (folder / "_data").mkdir(exist_ok=True)
+    (folder / "_data" / "r.csv").write_text(f"a\n{value}\n", encoding="utf-8")
+    id_line = f'id = "{explicit_id}"\n' if explicit_id else ""
+    (folder / "chartbook.toml").write_text(
+        f'[project]\n{id_line}title = "Cafe"\n'
+        '[dataframes.r]\npath = "./_data/r.csv"\ndocs = "R"\n',
+        encoding="utf-8",
+    )
+    subprocess.run(["git", "init", "-q", str(folder)], check=True)
+    subprocess.run(["git", "-C", str(folder), "add", "-A"], check=True)
+    subprocess.run(
+        ["git", "-C", str(folder), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "init"],
+        check=True,
+    )
+
+
+def test_snapshot_warns_when_derived_id_changed_and_store_has_old_id(tmp_path):
+    store = FolderStore(tmp_path / "store")
+    cafe = tmp_path / "café"
+    # First snapshot made under the pre-0.7.0 derived ID ("caf")
+    _init_pipeline_repo(cafe, explicit_id="caf", value="1")
+    snapshot.make(cafe, store=store)
+
+    # Remove explicit id so 0.7.0 derives "cafe" instead of "caf"
+    (cafe / "chartbook.toml").write_text(
+        '[project]\ntitle = "Cafe"\n[dataframes.r]\npath = "./_data/r.csv"\ndocs = "R"\n',
+        encoding="utf-8",
+    )
+    (cafe / "_data" / "r.csv").write_text("a\n2\n", encoding="utf-8")
+    subprocess.run(["git", "-C", str(cafe), "add", "-A"], check=True)
+    subprocess.run(
+        ["git", "-C", str(cafe), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "drop id"],
+        check=True,
+    )
+
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        report = snapshot.make(cafe, store=store)
+    assert report.snapshot.pipeline == "cafe"
+    messages = [str(w.message) for w in caught]
+    assert any('id = "caf"' in m and "caf" in m and "cafe" in m for m in messages), messages
+
+    # Once a snapshot exists under the new ID, a later snapshot does not warn again
+    (cafe / "_data" / "r.csv").write_text("a\n3\n", encoding="utf-8")
+    subprocess.run(["git", "-C", str(cafe), "add", "-A"], check=True)
+    subprocess.run(
+        ["git", "-C", str(cafe), "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "next"],
+        check=True,
+    )
+    with warnings.catch_warnings(record=True) as caught_again:
+        warnings.simplefilter("always")
+        snapshot.make(cafe, store=store)
+    assert not any("derived ID changed" in str(w.message) for w in caught_again)
+
+
+def test_snapshot_does_not_warn_for_unrelated_repo_with_old_id(tmp_path):
+    store = FolderStore(tmp_path / "store")
+    other = tmp_path / "caf"
+    _init_pipeline_repo(other, value="1")
+    snapshot.make(other, store=store)
+
+    cafe = tmp_path / "café"
+    _init_pipeline_repo(cafe, value="2")
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        snapshot.make(cafe, store=store)
+    assert not any("derived ID changed" in str(w.message) for w in caught)

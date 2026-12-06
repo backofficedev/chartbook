@@ -608,6 +608,14 @@ def _sanitize_component(component: str, fallback: str = "pipeline") -> str:
     return sanitized if sanitized.strip(".") else fallback
 
 
+def _sanitize_component_pre_07(component: str, fallback: str = "pipeline") -> str:
+    """What :func:`_sanitize_component` returned before 0.7.0, before accented letters were kept."""
+    sanitized = unicodedata.normalize("NFC", component).strip().lower().replace("-", "_").replace(" ", "_")
+    sanitized = re.sub(r"[^a-z0-9_.]", "_", sanitized)
+    sanitized = re.sub(r"_+", "_", sanitized).strip("_")
+    return sanitized if sanitized.strip(".") else fallback
+
+
 def id_from_address(address: str) -> Optional[str]:
     """The ID a pipeline at the top of the repository at an address derives: ``scope/name``, or a bare ``name``.
 
@@ -751,6 +759,52 @@ def derive_pipeline_id(project: dict, base_dir: Path | str) -> str:
             return validate_pipeline_id(f"{scope}/{name_part}")
 
     return validate_pipeline_id(name_part)
+
+
+def previous_derived_pipeline_id(project: dict, base_dir: Path | str) -> Optional[str]:
+    """The ID :func:`derive_pipeline_id` gave before 0.7.0, when accented letters changed it; else None.
+
+    Returns None when ``[project] id`` is declared explicitly, when a
+    laid-out version file names the pipeline, or when the derived ID is
+    unchanged.
+    """
+    if project.get("id", ""):
+        return None
+    if read_version_file(base_dir).get("pipeline"):
+        return None
+
+    resolved = Path(base_dir).resolve()
+    old_name = _sanitize_component_pre_07(resolved.name)
+
+    written = project.get("repo_url", "")
+    address = written if isinstance(written, str) and written and _address_parts(written) is not None else None
+    if address is None:
+        remote = get_git_remote_url(resolved)
+        address = remote if remote and _address_parts(remote) is not None else None
+
+    scope = ""
+    if address is not None:
+        web = remote_to_web_url(address)
+        if web:
+            try:
+                normalized = normalize_ref_to_id(web)
+            except ValueError:
+                normalized = ""
+            if normalized:
+                scope_part, _, raw_repo = normalized.rpartition("/")
+                scope = scope_part.lower()
+                if is_repository_top(resolved):
+                    old_repo = _sanitize_component_pre_07(raw_repo, fallback="")
+                    if old_repo:
+                        old_name = old_repo
+
+    candidate = f"{scope}/{old_name}" if scope else old_name
+    try:
+        old_id = validate_pipeline_id(candidate)
+    except ValueError:
+        return None
+    current_id = derive_pipeline_id(project, resolved)
+    return old_id if old_id != current_id else None
 
 
 #: A reference in git's short form for a remote, ``[user@]host:path``: a host

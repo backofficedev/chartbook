@@ -105,6 +105,7 @@ from chartbook.identity import (
     _git_environment,
     derive_pipeline_id,
     get_git_remote_url,
+    previous_derived_pipeline_id,
     remote_to_web_url,
     repository_key,
     validate_pipeline_id,
@@ -3454,6 +3455,7 @@ def make(
         # The lineage is checked in every store, where the pins were read
         # from: a snapshot pinned from a read-only store is written to another
         stood_in = _check_lineage(directory, pipeline, stores, deep)
+        _warn_if_derived_id_changed(directory, pipeline, code, stores)
         report = _make_in(
             directory, pipeline, code, targets[0], made_at, built_by_run, deep, stood_in, also=tuple(targets[1:]), complete=complete,
         )
@@ -3483,7 +3485,52 @@ def make(
 
     store = store if store is not None else default_store()
     stood_in = _check_lineage(directory, pipeline, store, deep)
+    _warn_if_derived_id_changed(directory, pipeline, code, store)
     return _make_in(directory, pipeline, code, store, made_at, built_by_run, deep, stood_in, complete=complete)
+
+
+def _warn_if_derived_id_changed(directory: Path, pipeline: str, code: Code, store: Store) -> None:
+    """Warn when a folder's derived ID changed in 0.7.0 and the store holds snapshots under the old one.
+
+    An accented folder name such as ``café`` derived ``caf`` before 0.7.0 and
+    now derives ``cafe``: without this warning, the next snapshot would start
+    a new history under ``cafe`` without a word. Once the store already holds
+    snapshots under the new ID, or when ``[project] id`` is set explicitly,
+    nothing is said.
+    """
+    raw = _read_manifest_file(directory)
+    project = raw.get("project") if isinstance(raw.get("project"), dict) else {}
+    old_id = previous_derived_pipeline_id(project, directory)
+    if old_id is None:
+        return
+    found, _ = readable_snapshots(store)
+    if not found:
+        return
+    our_sub = unicodedata.normalize("NFC", code.subdirectory)
+    our_first = _first_commit(code.top)
+    our_repo = repository_key(
+        project.get("repo_url", "") if isinstance(project.get("repo_url"), str) else ""
+    ) or repository_key(get_git_remote_url(directory) or "")
+
+    def _same_pipeline_location(taken: Snapshot) -> bool:
+        if unicodedata.normalize("NFC", taken.subdirectory) != our_sub:
+            return False
+        if taken.first_commit and our_first:
+            return taken.first_commit == our_first
+        taken_repo = repository_key(taken.repository)
+        if taken_repo and our_repo:
+            return taken_repo == our_repo
+        return not taken.first_commit and not taken_repo
+
+    if any(taken.pipeline == pipeline and _same_pipeline_location(taken) for taken in found):
+        return
+    if any(taken.pipeline == old_id and _same_pipeline_location(taken) for taken in found):
+        warnings.warn(
+            f"{pipeline}: this pipeline's derived ID changed from {old_id!r} (accented names now keep their "
+            f"letters), and the store has snapshots under {old_id!r}. To keep the old ID, set "
+            f'`id = "{old_id}"` under [project] in {MANIFEST_NAME}.',
+            stacklevel=3,
+        )
 
 
 def _check_lineage(directory: Path, pipeline: str, store: Store, deep: bool) -> dict:
