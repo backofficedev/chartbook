@@ -322,6 +322,8 @@ def _folder_text(url: str) -> str:
     text = unquote(text[len("file://"):])
     if os.name == "nt" and re.match(r"^/[A-Za-z]:", text):
         text = text[1:]  # file:///C:/x names the drive, not a root folder
+    if re.match(r"^/{3,}[^/]", text):
+        text = "//" + text.lstrip("/")  # file://///server/share, as Explorer writes a network folder: //server/share
     # On Windows a drive may follow at once (file://C:/x). Anything else is
     # a host: user:password@host would otherwise be read as drive U:
     on_a_drive = os.name == "nt" and re.match(r"^[A-Za-z]:([\\/]|$)", text)
@@ -461,7 +463,13 @@ def shown_store_url(url: str) -> str:
         text = unquote(text)
         match = re.match(_ADDRESS, text)
         if match:
-            return match.group(0).strip() + text[match.end():].rpartition("@")[2]
+            rest = text[match.end():]
+            if not re.match(r"^\s*[A-Za-z]", match.group(0)) and ":" not in rest.rpartition("@")[0]:
+                # A path to another host (no scheme): `\\nas\share\me@corp.com\store` and WebDAV's
+                # `\\host@SSL\DavWWWRoot` are folders, not a user name. Only a password, after a `:`,
+                # which no folder's name on Windows has, is taken out
+                return text
+            return match.group(0).strip() + rest.rpartition("@")[2]
         return text.rpartition("@")[2]
 
     main, *rest = re.split(r"\?(?=[A-Za-z_][A-Za-z0-9_]*=)", url, maxsplit=1)
@@ -480,9 +488,11 @@ def without_credentials(text: str) -> str:
     it was given: an ``OSError`` names its file, and a store at
     ``//user:pass@host/share`` is one, as is the path Windows makes of it,
     which begins with two backslashes (four, in a message that quotes it). All up to the last ``@`` of a line that has an address
-    goes, since a password may hold a space or a quote.
+    goes, since a password may hold a space or a quote. A path with no scheme
+    loses it only where a ``:`` comes before the ``@``: ``\\\\nas\\share\\me@corp.com``
+    is a folder.
     """
-    return re.sub(_ADDRESS_IN_TEXT, r"\1", text)
+    return re.sub(_ADDRESS_IN_TEXT, lambda m: m.group(1) or m.group(2), text)
 
 
 #: Where a URL, or a path to another host, begins: ``scheme://``, ``//``, or Windows' two backslashes.
@@ -492,7 +502,11 @@ _ADDRESS = r"^\s*(?:(?:[A-Za-z][A-Za-z0-9+.-]*:)?//|\\\\)"
 #: it, so that a message quoting an address and then an ``'@'`` keeps its
 #: words. Two backslashes (four, quoted) only where a path begins: those after
 #: ``C:`` begin none
-_ADDRESS_IN_TEXT = r"((?:[A-Za-z][A-Za-z0-9+.-]*:)?//|(?<![^\s'\"(=])\\\\(?:\\\\)?)[^\s'\"<>]*@"
+_ADDRESS_IN_TEXT = (
+    r"([A-Za-z][A-Za-z0-9+.-]*://)[^\s'\"<>]*@"
+    # A path to another host with no scheme: only a user name and password, which a `:` tells, before its `@`
+    r"|((?<![:/])//|(?<![^\s'\"(=])\\\\(?:\\\\)?)[^\s'\"<>]*:[^\s'\"<>]*@"
+)
 
 
 def store_kind(url: str) -> str:
