@@ -74,3 +74,19 @@ def test_copy_site_pages_says_it_leaves_a_built_site_out(tmp_path):
     with pytest.warns(UserWarning, match="it is a site ChartBook built"):
         sitefiles.copy_site_pages(index, tmp_path / "build")
     assert sorted(p.name for p in (tmp_path / "build").iterdir()) == ["guide.md"]
+
+
+def test_a_sphinx_site_built_in_the_site_folder_is_not_listed_as_pages(tmp_path, monkeypatch):
+    """Review: the index still listed a built Sphinx site's `_sources/*.md` as site pages, linked from the front page."""
+    work = _project(tmp_path, site_dir="./docs_src/site/")
+    (work / "docs_src" / "site").mkdir(parents=True)
+    (work / "docs_src" / "site" / "guide.md").write_text("# Guide\n", encoding="utf-8", newline="\n")
+    monkeypatch.setenv("CHARTBOOK_SITE_WRITER", "sphinx")
+    monkeypatch.setenv("CHARTBOOK_SITE_THEME", "classic")
+    monkeypatch.chdir(work)
+    result = CliRunner().invoke(main, ["docs", "build", "./docs_src/site/out", "-f"])
+    assert result.exit_code == 0, result.output
+    assert list((work / "docs_src" / "site" / "out").rglob("*.md"))  # a Sphinx site keeps its sources
+    _build(work, monkeypatch)
+    front = (work / "docs" / "index.html").read_text(encoding="utf-8")
+    assert "out/" not in front and "guide" in front
