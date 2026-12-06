@@ -106,6 +106,10 @@ joined = data.sql("""
 """)
 ```
 
+DuckDB's session is in UTC on every machine: a column with a time zone comes back in UTC, and
+`hour(t)` or `cast(t as date)` are UTC's hours and dates. Convert it in the query (`timezone('America/New_York', t)`)
+or in polars after it for another zone's.
+
 `data.ref("repo_public")` gives the text that stands for a dataset in SQL you run yourself, and
 `data.connect(source)` the raw connection to one of the pipeline's `[sources]`
 ({doc}`reading-a-warehouse`).

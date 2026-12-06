@@ -166,15 +166,47 @@ NOT_INSTALLED = (
 # --- small readers ---------------------------------------------------------------
 
 
+#: The largest whole number a browser's JSON reader holds exactly (2**53 - 1): one past it is read as another number
+_EXACT_IN_A_BROWSER = 2**53 - 1
+
+
 def _jsonable(value):
-    """A value as JSON can hold it: no NaN, dates as ISO text."""
-    if value is None or isinstance(value, (str, bool, int)):
+    """A value as JSON can hold it, and a browser reads back as it is: no NaN, dates as ISO text.
+
+    A whole number beyond what a browser reads exactly (an ID of 2**63) is
+    text, which it shows as it is. A float keeps six decimals, and six
+    significant digits where it is smaller than that (``1.234e-09`` was
+    ``0``).
+    """
+    if value is None or isinstance(value, (str, bool)):
         return value
+    if isinstance(value, int):
+        return value if abs(value) <= _EXACT_IN_A_BROWSER else str(value)
     if isinstance(value, float):
-        return None if math.isnan(value) or math.isinf(value) else round(value, 6)
+        if math.isnan(value) or math.isinf(value):
+            return None
+        return float(f"{value:.6g}") if value and abs(value) < 1e-3 else round(value, 6)
     if isinstance(value, (datetime, date)):
         return value.isoformat()
     return str(value)
+
+
+#: What a site laid out from a store may show from where: pictures and media of its own folder, and inline ones.
+#: Whoever writes to a store writes its notebooks and write-ups; a picture at a web address in them, however
+#: it is spelled (`http:host/x`, `<table background>`, an SVG `fill="url(…)"`, a frame's HTML), would tell them
+#: who opened the page, and when. The page's own frames take it from the page.
+UNTRUSTED_POLICY = "img-src 'self' data: blob: file:; media-src 'self' data: blob: file:"
+
+
+def _fetch_nothing_from_elsewhere(index: Path) -> None:
+    """Put :data:`UNTRUSTED_POLICY` in a store-built site's page, first in its head, as the browser reads it."""
+    text = index.read_text(encoding="utf-8")
+    if "Content-Security-Policy" in text:
+        return
+    meta = f'<meta http-equiv="Content-Security-Policy" content="{UNTRUSTED_POLICY}">'
+    head = re.search(r"<head[^>]*>", text, re.IGNORECASE)
+    at = head.end() if head is not None else 0  # a page with no head of its own: the browser makes one round it
+    _put_text(index, text[:at] + meta + text[at:])
 
 
 def _put_text(path: Path, text: str) -> None:
@@ -1216,6 +1248,10 @@ class ReactWriter(SphinxWriter):
                 relative = source.relative_to(shell)
                 self._copy(source, html_dir / relative, keep_time=True)
                 produced.add(relative.as_posix())
+        from chartbook.config import untrusted_source
+
+        if untrusted_source():
+            _fetch_nothing_from_elsewhere(html_dir / "index.html")
 
         sizes: dict = {}
         views = []

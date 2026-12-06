@@ -829,7 +829,7 @@ def materialize_in_source(
     import duckdb
     import polars as pl
 
-    from chartbook.backends import MEMORY_URL, DuckDBBackend, duckdb_path, subselect
+    from chartbook.backends import MEMORY_URL, DuckDBBackend, duckdb_connection, duckdb_path, subselect
     from chartbook.manifest import validate_sources
     from chartbook.resolve import QueryLocation, TableLocation
 
@@ -882,7 +882,7 @@ def materialize_in_source(
                 # The file is read on one thread: a parallel aggregate of
                 # floats is not bit-stable from run to run, and a hash that is
                 # to say "unchanged" must be
-                connection = duckdb.connect(duckdb_path(url, directory), read_only=True)
+                connection = duckdb_connection(duckdb_path(url, directory), read_only=True)
                 connection.sql("set threads = 1")
                 backend = DuckDBBackend(url, connection=connection)
                 if entry.get("table"):
