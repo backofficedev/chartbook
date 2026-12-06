@@ -94,6 +94,7 @@ import platform
 import re
 import subprocess
 import unicodedata
+import warnings
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
@@ -3423,6 +3424,10 @@ def make(
         # Two assets that would be one file in the store, on a disk that tells no letter case apart: said
         # before anything is put there, and on every system, since a snapshot is read on other machines
         raise SnapshotError(f"{pipeline} cannot have a snapshot: {alike} Then commit, and make the snapshot again.")
+    no_readme = readme_missing(directory)
+    if no_readme:
+        # Said, not refused: a snapshot is still the pipeline's data, which other pipelines read
+        warnings.warn(f"{pipeline}: {no_readme} `get-docs` will have no page of this snapshot either.", stacklevel=2)
     code = require_committed(directory, pipeline, ignoring)
     from chartbook.multi_store import Stores
     if store is None or isinstance(store, Stores):
@@ -4363,6 +4368,25 @@ def _notebook_pictures(directory: Path, raw: dict) -> set:
         if notebook is not None:
             found.update(notebook_pictures(notebook, directory / plain, directory, untrusted=True).values())
     return found
+
+
+def readme_missing(directory: Path, raw: Optional[dict] = None) -> Optional[str]:
+    """What is wrong when the pipeline has no README, in a sentence; None when it has one.
+
+    The README is a site's front page (``run --check`` and ``docs build`` stop
+    without it): a snapshot made without one was kept, and its version then had
+    no site in any catalog, and ``get-docs`` no page, with no word until then.
+    """
+    raw = raw if raw is not None else _read_manifest_file(directory)
+    project = raw.get("project") if isinstance(raw.get("project"), dict) else {}
+    named = project.get("readme") if isinstance(project.get("readme"), str) and project["readme"].strip() else "README.md"
+    plain = safe_relative(named.strip())
+    if plain is not None and (Path(directory) / plain).is_file():
+        return None
+    return (
+        f"it has no {named.strip()}, which is its site's front page: this version will have no site in a "
+        f"catalog. Write one (a title and a line on what the pipeline makes will do), commit, and snapshot again."
+    )
 
 
 def _markdown_pictures(directory: Path, raw: dict) -> set:

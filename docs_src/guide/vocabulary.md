@@ -100,7 +100,7 @@ record listing its snapshots, with the comparisons only a site can make
 | **scope** | The organization or owner half of a pipeline's ID. Taken from the git remote's owner |
 | **catalog** | A `chartbook.toml` that lists pipelines and builds one site over all of them. It declares no assets of its own |
 | **asset** | Something a pipeline declares: a dataframe, chart, notebook, note, model or files asset |
-| **kind** | Which of those five an asset is. Written singular: `chart` |
+| **kind** | Which of those six an asset is. Written singular: `chart` |
 | **dataframe** | A table of data: a file (parquet, CSV, JSON lines or Arrow IPC), a folder or a glob of files, or a table or query in a source |
 | **series** | One column of a dataframe, given its own address and documentation |
 | **part** | Something inside an asset, addressed with `#`. A series is a dataframe's part; a file is a model's part |
