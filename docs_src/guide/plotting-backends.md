@@ -149,7 +149,7 @@ These are plain dataclasses. A field left at its default was not set by the call
 |---|---|---|
 | `x` | `str` | Column for the shared x-axis |
 | `left_y`, `right_y` | `list[str]` | Columns for each axis |
-| `left_type`, `right_type` | `"line"`, `"bar"`, `"scatter"`, `"area"` | How each axis's series are drawn |
+| `left_type`, `right_type` | `"line"`, `"bar"`, `"scatter"`, `"area"` | How each axis's series are drawn (required, with `x`, `left_y` and `right_y`) |
 | `left_y_title`, `right_y_title`, `x_title` | `str` or `None` | Axis titles |
 | `left_y_range`, `right_y_range` | `(min, max)` or `None` | Axis limits |
 | `left_y_tickformat`, `right_y_tickformat` | `str` or `None` | Tick formats |
