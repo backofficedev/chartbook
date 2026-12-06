@@ -2704,8 +2704,10 @@ def catalog_generate(ctx, force_write, strict, clean, watch, watch_interval, run
             err=True,
         )
         raise SystemExit(1)
+    if run_gc and watch:
+        raise click.UsageError("--gc runs once, and --watch keeps building: run `chartbook store gc` first, then watch.")
     gc_failed = None
-    if run_gc and not watch and not to_open:
+    if run_gc and not to_open:
         # Before the build, so that the site shows the stores as gc leaves them: built first, it listed
         # the snapshots gc then moved to the trash, and `catalog open` called it behind at once
         try:

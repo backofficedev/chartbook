@@ -2289,6 +2289,12 @@ def _load_pipeline_manifest(raw_manifest):
     too_long = chart_page_too_long(manifest, str(Path(base_dir) / "chartbook.toml"))
     if too_long and not stored_version:
         raise ValueError(too_long)
+    while too_long:
+        # A snapshot nobody can change: the chart is left out of its version's site, said, not the site lost
+        key = too_long.split("[charts.", 1)[1].split("]", 1)[0]
+        warnings.warn(f"{OF_A_STORED_VERSION}: the chart [charts.{key}] is left out of the site. {too_long.split(': ', 2)[-1]}", stacklevel=2)
+        manifest["charts"] = {k: v for k, v in manifest["charts"].items() if k != key}
+        too_long = chart_page_too_long(manifest, MANIFEST_OF_A_VERSION)
 
     # Infer notebook name from the notebook's H1 heading when not explicitly set
     for notebook_id in manifest.get("notebooks", {}):
