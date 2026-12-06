@@ -2068,6 +2068,32 @@ def names_only_case_tells_apart(manifest: dict, source: str) -> Optional[str]:
     return None
 
 
+#: The most bytes a file's name may have on every system, less the longest ending a site gives a page (`.doctree`)
+_PAGE_NAME_LIMIT = 255 - len(".doctree")
+
+
+def chart_page_too_long(manifest: dict, source: str) -> Optional[str]:
+    """What is wrong with the first chart whose page's name would be too long for a file, in a sentence; None if none's is.
+
+    A chart's page is named ``<pipeline ID, '/' as '--'>.<key>`` (one name, not a
+    folder and a name), and a file's name is at most 255 bytes everywhere: a long
+    ID and a long key that each fit stopped a catalog's whole build there.
+    """
+    pipeline_id = (manifest.get("project") or {}).get("id")
+    charts = manifest.get("charts")
+    if not isinstance(pipeline_id, str) or not isinstance(charts, dict):
+        return None
+    for key in charts:
+        page = f"{pipeline_id.replace('/', '--')}.{key}"
+        if len(page.encode("utf-8")) > _PAGE_NAME_LIMIT:
+            return (
+                f"{source}: [charts.{key}]: its page in a site is named {page[:40]}…, "
+                f"{len(page.encode('utf-8'))} bytes of the pipeline's ID and the chart's key, and a file's name "
+                f"is at most 255 bytes, {_PAGE_NAME_LIMIT} before the ending a site adds. Give the chart a shorter key, or the pipeline a shorter ID."
+            )
+    return None
+
+
 #: How a build begins what it says of a version laid out from a snapshot in a store, where the
 #: manifest that snapshot holds has what a manifest is now refused for: such a version is built
 #: as it was before, and a catalog's build repeats the line (:func:`chartbook.versions.render`).
@@ -2260,6 +2286,15 @@ def _load_pipeline_manifest(raw_manifest):
     alike = names_only_case_tells_apart(manifest, str(Path(base_dir) / "chartbook.toml"))
     if alike and not stored_version:
         raise ValueError(alike)
+    too_long = chart_page_too_long(manifest, str(Path(base_dir) / "chartbook.toml"))
+    if too_long and not stored_version:
+        raise ValueError(too_long)
+    while too_long:
+        # A snapshot nobody can change: the chart is left out of its version's site, said, not the site lost
+        key = too_long.split("[charts.", 1)[1].split("]", 1)[0]
+        warnings.warn(f"{OF_A_STORED_VERSION}: the chart [charts.{key}] is left out of the site. {too_long.split(': ', 2)[-1]}", stacklevel=2)
+        manifest["charts"] = {k: v for k, v in manifest["charts"].items() if k != key}
+        too_long = chart_page_too_long(manifest, MANIFEST_OF_A_VERSION)
 
     # Infer notebook name from the notebook's H1 heading when not explicitly set
     for notebook_id in manifest.get("notebooks", {}):
