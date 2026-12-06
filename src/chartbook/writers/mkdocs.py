@@ -158,7 +158,7 @@ class MkDocsWriter(SphinxWriter):
             return super().pipeline_page(pipeline_id)
         pipeline = self.records[pipeline_id]
         base_dir = Path(pipeline["location"]["value"])
-        readme = self._readme_lines(pipeline, base_dir)
+        readme = self._readme_with_pictures(pipeline, base_dir, self._readme_lines(pipeline, base_dir))
         environment = self._environment(base_dir)
         own = [self.records[i] for i in pipeline.get("assets", []) if i in self.records]
         slug = _slug(pipeline_id)

@@ -835,6 +835,18 @@ def _a_site_page(relative: Path) -> bool:
 SPHINX_OWN_PAGES = frozenset({"search", "genindex", "py-modindex"})
 
 
+def built_sites(folder: Path) -> list:
+    """The sites ChartBook built inside a pipeline's site folder (`docs build ./docs_src/site/out`), each by its folder.
+
+    Their files are not the pipeline's pages: listed (a Sphinx site's ``_sources/*.md``) or
+    copied as pages, MkDocs, which publishes every file of its pages' folder, nested the
+    site in each build again.
+    """
+    from chartbook.incremental import OWN_FILE
+
+    return sorted({marker.parent for marker in Path(folder).rglob(OWN_FILE)})
+
+
 def copy_site_pages(index: dict, docs_build_dir: Path, reserved: frozenset = SPHINX_OWN_PAGES) -> None:
     """Copy a pipeline's own site pages (its `site_dir`) to the root of the Sphinx tree.
 
@@ -859,8 +871,15 @@ def copy_site_pages(index: dict, docs_build_dir: Path, reserved: frozenset = SPH
                 f"every file in a site folder is copied into the site, the build folder with them. Put the site's "
                 f'pages in a folder of their own, e.g. site_dir = "./docs_src/site/".'
             )
+        built = built_sites(folder)
+        for site in built:
+            warnings.warn(
+                f"Leaving out '{site}': it is a site ChartBook built, inside the site folder {folder}. "
+                f"Build the site elsewhere, e.g. `chartbook docs build ./docs`.",
+                stacklevel=2,
+            )
         for source in folder.rglob("*"):
-            if not source.is_file():
+            if not source.is_file() or any(source.is_relative_to(site) for site in built):
                 continue
             if untrusted_source():
                 from chartbook.hashing import escapes
