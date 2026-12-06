@@ -48,3 +48,28 @@ def test_explorers_file_url_of_a_network_folder_is_the_share(monkeypatch):
     assert config._folder_text("file://///server/share/store") == "//server/share/store"
     assert config._folder_text("file:////server/share/store") == "//server/share/store"
     assert config._folder_text("file:///C:/x") == "C:/x"
+
+
+@pytest.mark.parametrize(
+    "said, shown",
+    [
+        # Review: a percent-encoded `:`, a `://` with no scheme before it, and a user name with no password
+        ("//user%3Apw@host/s", "//host/s"),
+        ("//user%3apw@host/s", "//host/s"),
+        ("://user:pw@host", "://host"),
+        ("1://u:pw@h", "1://h"),
+        ("//tok@host/share", "//host/share"),
+        (r"\\tok@host\s", r"\\host\s"),
+        ("//tok@host:445/share", "//host:445/share"),
+        (r"\\fs@SSL@443\DavWWWRoot", r"\\fs@SSL@443\DavWWWRoot"),
+    ],
+)
+def test_what_the_review_found_is_hidden(said, shown):
+    assert without_credentials(said) == shown
+    if not said.startswith(":") and not said[0].isdigit():
+        assert shown_store_url(said) == shown
+
+
+def test_file_urls_of_many_slashes_are_left_to_the_system_off_windows(monkeypatch):
+    monkeypatch.setattr(os, "name", "posix")
+    assert config._folder_text("file://///srv/store") == "///srv/store"

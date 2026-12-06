@@ -322,7 +322,7 @@ def _folder_text(url: str) -> str:
     text = unquote(text[len("file://"):])
     if os.name == "nt" and re.match(r"^/[A-Za-z]:", text):
         text = text[1:]  # file:///C:/x names the drive, not a root folder
-    if re.match(r"^/{3,}[^/]", text):
+    if os.name == "nt" and re.match(r"^/{3,}[^/]", text):
         text = "//" + text.lstrip("/")  # file://///server/share, as Explorer writes a network folder: //server/share
     # On Windows a drive may follow at once (file://C:/x). Anything else is
     # a host: user:password@host would otherwise be read as drive U:
@@ -464,7 +464,7 @@ def shown_store_url(url: str) -> str:
         match = re.match(_ADDRESS, text)
         if match:
             rest = text[match.end():]
-            if not re.match(r"^\s*[A-Za-z]", match.group(0)) and ":" not in rest.rpartition("@")[0]:
+            if not re.match(r"^\s*[A-Za-z]", match.group(0)) and not _USER_OF_A_HOST_PATH.match(rest):
                 # A path to another host (no scheme): `\\nas\share\me@corp.com\store` and WebDAV's
                 # `\\host@SSL\DavWWWRoot` are folders, not a user name. Only a password, after a `:`,
                 # which no folder's name on Windows has, is taken out
@@ -505,7 +505,15 @@ _ADDRESS = r"^\s*(?:(?:[A-Za-z][A-Za-z0-9+.-]*:)?//|\\\\)"
 _ADDRESS_IN_TEXT = (
     r"([A-Za-z][A-Za-z0-9+.-]*://)[^\s'\"<>]*@"
     # A path to another host with no scheme: only a user name and password, which a `:` tells, before its `@`
-    r"|((?<![:/])//|(?<![^\s'\"(=])\\\\(?:\\\\)?)[^\s'\"<>]*:[^\s'\"<>]*@"
+    r"|((?<!/)//|(?<![^\s'\"(=])\\\\(?:\\\\)?)"
+    r"(?:[^\s'\"<>]*(?::|%3[Aa])[^\s'\"<>]*@|[^\s'\"<>/\\]*@(?!(?:SSL(?:@\d+)?|\d+)(?=[\\/\s'\"]|$)))"
+)
+
+#: What follows ``//`` or ``\\\\`` in a path to another host that is a user name: one with a password (a
+#: ``:``, which no folder's name on Windows has), or an ``@`` in the host's own part that is not WebDAV's
+#: ``host@SSL`` or ``host@port``. ``\\\\nas\\share\\me@corp.com`` is a folder
+_USER_OF_A_HOST_PATH = re.compile(
+    r"^(?:[^@]*(?::|%3[Aa])[^@]*@|[^/\\@]*@(?!(?:SSL(?:@\d+)?|\d+)(?:[\\/]|$)))"
 )
 
 
