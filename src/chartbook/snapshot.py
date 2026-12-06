@@ -3424,11 +3424,11 @@ def make(
         # Two assets that would be one file in the store, on a disk that tells no letter case apart: said
         # before anything is put there, and on every system, since a snapshot is read on other machines
         raise SnapshotError(f"{pipeline} cannot have a snapshot: {alike} Then commit, and make the snapshot again.")
+    code = require_committed(directory, pipeline, ignoring)
     no_readme = readme_missing(directory)
     if no_readme:
         # Said, not refused: a snapshot is still the pipeline's data, which other pipelines read
         warnings.warn(f"{pipeline}: {no_readme} `get-docs` will have no page of this snapshot either.", stacklevel=2)
-    code = require_committed(directory, pipeline, ignoring)
     from chartbook.multi_store import Stores
     if store is None or isinstance(store, Stores):
         stores = Stores.configured() if store is None else store
@@ -4382,7 +4382,12 @@ def readme_missing(directory: Path, raw: Optional[dict] = None) -> Optional[str]
     named = project.get("readme") if isinstance(project.get("readme"), str) and project["readme"].strip() else "README.md"
     plain = safe_relative(named.strip())
     if plain is not None and (Path(directory) / plain).is_file():
-        return None
+        # As the snapshot keeps it: git tracks it and it is no link (document_paths); one git ignores is not kept
+        try:
+            if plain in document_paths(directory, raw)[0]:
+                return None
+        except Exception:  # noqa: BLE001 - no git to ask: the file is there, which is what can be said
+            return None
     return (
         f"it has no {named.strip()}, which is its site's front page: this version will have no site in a "
         f"catalog. Write one (a title and a line on what the pipeline makes will do), commit, and snapshot again."
