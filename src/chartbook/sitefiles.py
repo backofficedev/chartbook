@@ -835,6 +835,18 @@ def _a_site_page(relative: Path) -> bool:
 SPHINX_OWN_PAGES = frozenset({"search", "genindex", "py-modindex"})
 
 
+def built_sites(folder: Path) -> list:
+    """The sites ChartBook built inside a pipeline's site folder (`docs build ./docs_src/site/out`), each by its folder.
+
+    Their files are not the pipeline's pages: listed (a Sphinx site's ``_sources/*.md``) or
+    copied as pages, MkDocs, which publishes every file of its pages' folder, nested the
+    site in each build again.
+    """
+    from chartbook.incremental import OWN_FILE
+
+    return sorted({marker.parent for marker in Path(folder).rglob(OWN_FILE)})
+
+
 def copy_site_pages(index: dict, docs_build_dir: Path, reserved: frozenset = SPHINX_OWN_PAGES) -> None:
     """Copy a pipeline's own site pages (its `site_dir`) to the root of the Sphinx tree.
 
@@ -859,8 +871,15 @@ def copy_site_pages(index: dict, docs_build_dir: Path, reserved: frozenset = SPH
                 f"every file in a site folder is copied into the site, the build folder with them. Put the site's "
                 f'pages in a folder of their own, e.g. site_dir = "./docs_src/site/".'
             )
+        built = built_sites(folder)
+        for site in built:
+            warnings.warn(
+                f"Leaving out '{site}': it is a site ChartBook built, inside the site folder {folder}. "
+                f"Build the site elsewhere, e.g. `chartbook docs build ./docs`.",
+                stacklevel=2,
+            )
         for source in folder.rglob("*"):
-            if not source.is_file():
+            if not source.is_file() or any(source.is_relative_to(site) for site in built):
                 continue
             if untrusted_source():
                 from chartbook.hashing import escapes
@@ -934,7 +953,8 @@ def refuse_pages_that_would_collide(index: dict, check_charts: bool = True) -> N
     A page's path writes a pipeline's ID with ``--`` for ``/``, and a chart's page is
     ``<pipeline>.<chart>``: so pipelines ``a/b`` and ``a--b`` have one set of pages, and
     pipeline ``x``'s chart ``y.z`` and pipeline ``x.y``'s chart ``z`` one chart page. The
-    second would overwrite the first without a word.
+    second would overwrite the first without a word. Names are compared without letter case:
+    ``Acme/Upper`` and ``acme/upper`` are one file on macOS and Windows.
 
     :param check_charts: Whether chart pages are checked too: not for the React site, whose chart
         routes are separate path segments and never meet.
@@ -944,24 +964,29 @@ def refuse_pages_that_would_collide(index: dict, check_charts: bool = True) -> N
     charts: dict = {}
     for record in index.get("records", []):
         if record.get("kind") == "Pipeline":
-            pipelines.setdefault(record["id"].replace("/", "--"), []).append(record["id"])
+            # Without case: a page named `Acme--Upper` is `acme--upper`'s too on macOS and Windows, and a link
+            # to the one 404s on a host that tells them apart
+            pipelines.setdefault(record["id"].replace("/", "--").casefold(), []).append(record["id"])
         elif check_charts and record.get("kind") == "Chart" and record.get("pipeline") and (record.get("ref") or {}).get("name"):
             page = f"{record['pipeline'].replace('/', '--')}.{record['ref']['name']}"
-            charts.setdefault(page, []).append(f"{record['pipeline']}:chart/{record['ref']['name']}")
+            charts.setdefault(page.casefold(), []).append((record["pipeline"], f"{record['pipeline']}:chart/{record['ref']['name']}"))
     for page, ids in sorted(pipelines.items()):
         if len(set(ids)) > 1:
             first, second = sorted(set(ids))[:2]
             raise ValueError(
                 f"Pipelines {first!r} and {second!r} would share one set of pages ({page}): the site writes a "
-                f"'/' in an ID as '--'. Give one of them another ID with [project] id, or leave one out of the "
+                f"'/' in an ID as '--', and a page's name is the same file in other letter case on macOS and Windows. Give one of them another ID with [project] id, or leave one out of the "
                 f"catalog (`chartbook catalog disable`)."
             )
-    for page, ids in sorted(charts.items()):
-        if len(set(ids)) > 1:
+    for page, found in sorted(charts.items()):
+        ids = [chart for _, chart in found]
+        # Two of one pipeline that letter case alone tells apart: refused as its manifest is read, and built
+        # with a warning from a snapshot nobody can change (manifest._as_a_stored_version_has_it)
+        if len(set(ids)) > 1 and len({pipeline for pipeline, _ in found}) > 1:
             first, second = sorted(set(ids))[:2]
             raise ValueError(
                 f"{first} and {second} would share one chart page (cb/charts/{page}): a chart's page is its "
-                f"pipeline's ID, a dot, and its key. Rename one of the charts (a key without a dot), or give one "
+                f"pipeline's ID, a dot, and its key, the same file in other letter case on macOS and Windows. Rename one of the charts (a key without a dot), or give one "
                 f"pipeline another ID."
             )
 
@@ -1017,10 +1042,12 @@ def write_site(
             size_threshold=size_threshold,
         )
         cache.save()
-    refuse_pages_that_would_collide(built_index)
+    from chartbook.config import site_look_of
+
+    # The React site's chart routes are path segments of their own, which never meet
+    refuse_pages_that_would_collide(built_index, check_charts=site_look_of(manifest)["writer"] != "react")
     enable_data_download = bool(manifest["project"].get("enable_data_download", False))
 
-    from chartbook.config import site_look_of
 
     writer = writer_class(site_look_of(manifest)["writer"])(
         built_index,
