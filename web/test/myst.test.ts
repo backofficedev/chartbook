@@ -114,3 +114,10 @@ test("what an html node opens and closes", () => {
   assert.equal(closesOnly("</details>\n"), "details");
   assert.equal(closesOnly("</b></i>"), "");
 });
+
+test("a link to a name an object has of its own (constructor, __proto__) is a link, and stops nothing", () => {
+  for (const name of ["constructor", "__proto__", "hasOwnProperty", "toString", "valueOf"]) {
+    const tree = parseMyst(`see [x](${name}) and <a href="${name}">y</a>`);
+    assert.ok(text(tree).includes("see"), name);
+  }
+});

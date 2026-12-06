@@ -207,6 +207,9 @@ function transform(text: string, numbered: boolean): MystNode {
   } as any) as MystNode;
   // numbering is read from the page's frontmatter, as mystmd reads a page's own
   const state = new ReferenceState("page", { frontmatter: { numbering: { equation: { enabled: numbered } } } as any, vfile: file });
+  // Its targets by name in a table with no prototype: a link to `constructor` or `__proto__` found
+  // Object.prototype's, and the whole page stopped on it
+  (state as any).targets = Object.create(null);
   unified()
     .use(keepTocEntriesPlugin as any)
     .use(basicTransformationsPlugin as any, { parser: mystParse })

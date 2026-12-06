@@ -6,13 +6,44 @@ import DOMPurify from "dompurify";
  * drawn in a sandboxed frame instead (NotebookPage's ScriptedHtml).
  */
 export function sanitizeHtml(html: string, untrusted = false): string {
-  return DOMPurify.sanitize(html, {
+  const clean = DOMPurify.sanitize(html, {
     USE_PROFILES: { html: true, svg: true },
     FORBID_TAGS: ["style", "form", "input", "button"],
     // a site laid out from a store: no attribute that places or styles what it inserts (a link drawn over
     // the whole page, made of this page's own classes), nor one that takes this page's element ids
-    ...(untrusted ? { FORBID_ATTR: ["style", "class", "id"] } : {}),
+    ...(untrusted ? { FORBID_ATTR: ["style", "class", "id", "srcset"] } : {}),
   });
+  return untrusted ? withoutRemotePictures(clean) : clean;
+}
+
+/** Whether a picture's address is fetched from elsewhere: a web address, or one with no scheme that names a host. */
+export function isRemote(url?: string | null): boolean {
+  if (!url) return false;
+  // As the browser reads it: `http:host/x`, `/\\host/x` and a tab in the scheme are web addresses too
+  try {
+    const at = new URL(url, location.href);
+    return /^https?:$/.test(at.protocol) && at.origin !== location.origin;
+  } catch {
+    return /^\s*(https?:|[\\/]{2})/i.test(url);
+  }
+}
+
+/**
+ * A site laid out from a store fetches nothing from elsewhere when a page is opened: a picture at a web
+ * address in what anyone who writes to the store wrote would tell them who reads the page, when, and from
+ * where. It is said by its words, as a stored write-up's picture is (`(picture: …)`).
+ */
+function withoutRemotePictures(html: string): string {
+  if (!/<(img|image|video|audio|source|picture)\b/i.test(html)) return html;
+  const doc = new DOMParser().parseFromString(`<body>${html}</body>`, "text/html");
+  for (const el of Array.from(doc.body.querySelectorAll("img, image, video, audio, source"))) {
+    const urls = ["src", "href", "xlink:href", "poster"].map((a) => el.getAttribute(a));
+    if (!urls.some(isRemote)) continue;
+    const said = doc.createElement("em");
+    said.textContent = `(picture: ${el.getAttribute("alt") || el.getAttribute("title") || "not shown"})`;
+    el.replaceWith(said);
+  }
+  return doc.body.innerHTML;
 }
 
 /** A link a page may follow: web, mail, this site's own paths and anchors, and pictures written inline. */
