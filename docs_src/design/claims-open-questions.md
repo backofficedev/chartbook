@@ -1,7 +1,7 @@
 # Claims & `cb:` Cross-Linking: Open Questions & Agent Handoff
 
-> **Status:** Unresolved design questions & handoff brief (2026-12-06, branch `design/claims`).  
-> **Read first:** [`claims-idea.md`](claims-idea.md) holds the full vision, motivation, architecture, and worked economics examples. This document summarizes what is provisionally settled, gives context for the next agent, and lists the concrete questions left to resolve before drafting the formal specification and implementation plan.
+> **Status:** Unresolved design questions & handoff brief (updated 2026-12-07, branch `design/claims`, targeting **ChartBook 0.7.0**).  
+> **Read first:** [`claims-idea.md`](claims-idea.md) holds the full vision, motivation, architecture, and worked economics examples. This document summarizes what is locked in, gives context for any reviewing agent, and tracks the remaining concrete questions to settle before drafting the formal specification bundle.
 
 ---
 
@@ -26,20 +26,31 @@ If you are picking up this thread fresh, read these files in order:
 
 ---
 
-## 2. Provisionally Settled Directions (Don't Re-Litigate Unless You Spot a Flaw)
+## 2. Locked-In Directions (Decided Through 2026-12-07)
 
-These choices converged during the initial brainstorm:
+These choices have been settled with the maintainer:
 
-1. **One word for everything: `claim`** (not `fact`). Empirical claims live under uncertainty; "fact" is a user/catalog policy threshold (e.g., IV&V + legal cleared, or posterior confidence `> 0.99`).
-2. **Minimal claim needs no numbers:** just an ID and a `body` (`name` optional/defaulted; `description` optional). Everything about a claim—declaration and any attached data—is **plain text committed to git**.
-3. **Human-authored manifest vs. code-generated data file:** `chartbook.toml` (or split human-authored claim manifests) is edited by humans; computed full-precision numbers live in a separate git-committed **TOML** file (`data_path`). Non-Python stacks (R, Stata, shell) write valid TOML via a small `chartbook claims write` CLI helper rather than maintaining separate R/Stata packages up front.
-4. **One prose format everywhere:** A claim's `body` uses the **exact same Markdown + `$...$`/`$$...$$` LaTeX math rules** already supported by `docs`, `[notes]`, `docs_src/site/*.md`, and notebooks (TOML literal strings `'...'`/`'''...'''` avoid backslash escaping).
-5. **Hybrid readable & verified inline numbers:** Markdown link syntax `[3.0%](#cpi_yoy_pct)` inside a claim's `body` keeps numbers human-readable in git while checking them against full-precision values in `data_path` (default tolerance inferred from written decimal places), while full-precision TOML also feeds LaTeX macros and Jinja templates where auto-refresh is desired.
-6. **Universal `cb:<ref>` cross-linking:** Generalize Markdown links (`[label](cb:<ref>)`) across claim bodies, `[notes]`, `docs_src/site/*.md`, `docs` write-ups, and notebook Markdown cells so pipeline sites and multi-pipeline catalogs resolve internal/cross-pipeline links, check them in `chartbook run --check`, and generate automatic backlinks ("Cited by").
-7. **Minimal 4-relation epistemic basis:** `requires`, `equivalent`, `contradicts`, `supports` (plus `derived_from` for strictly acyclic data/asset provenance). Deductive mathematics embeds injectively as the zero-uncertainty boundary case; epistemic claim graphs allow symmetric/cyclic relations (Factor Graph), and causal identification (Pearl, Rubin, simultaneous economic equilibrium) is expressed through explicit identifying-assumption claims rather than hardcoding Pearl DAGs.
-8. **Hash-bound reviews separated from claim bytes:** Reviews/attestations live outside the hashed claim payload (avoiding hash cycles) and distinguish **definition/code approval** (survives data refreshes) from **value/edition approval** (invalidated when numbers shift).
-9. **Core vs. first-class bundled plugin:** Core ChartBook owns `[claims.*]`, TOML data, inline/link checking, `chartbook.lock` hashing, `mode = "claims"` dependencies, templating/LaTeX export, review logs, site pages, and Layer 1 deterministic pedigree auditing. The epistemic/uncertainty engine (Tracks 2–4, Factor Graph / Subjective Logic / belief propagation, Value-of-Information triage, "whose priors?" lenses) ships as a **bundled, default-in, opt-out `pluggy` plugin** reading `index.json`.
-10. **Package name stays `ChartBook`:** After evaluating alternative names against PyPI, GitHub, and Google, the package keeps the name **`chartbook`** (preserving `chartbook.toml`, `chartbook.lock`, `cb:` links, and existing pipelines/courseware) while broadening its tagline to *"Package management for empirical research."*
+1. **Release target (`0.7.0`):** Everything since `0.6.0` (React site default + Sphinx extra, Claims, dimensional Units/Types, `cb:` cross-links, and the bundled epistemic plugin) targets **`0.7.0`**.
+2. **Package name stays `ChartBook`:** Keeps `chartbook` (`chartbook.toml`, `chartbook.lock`, `cb:` links, existing pipelines and courseware) with the broadened positioning *"Package management for empirical research."*
+3. **One word for everything: `claim`** (not `fact`). Empirical claims live under uncertainty; "fact" is a user/catalog policy threshold.
+4. **Defining rule separating `[dataframes.*]` and `[claims.*]`:** Claims **must be committed raw in git as plain text** specifically so anyone can read, diff, cite, and audit them without executing upstream code or pulling binary stores. Minimal claim needs no numbers—just an ID and a `body`.
+5. **Two plain-text data formats (TOML + small keyed CSV):**
+   - **TOML (`data_path`):** scalars, untyped lists, positional vectors, labeled map vectors, and compact specs.
+   - **Small keyed CSV (`table_path` + `key_col`):** 2D paper tables (e.g., Fama–French 1993 Table 6) and multi-column curves (IRFs with confidence bands), sharing identical `#key/subkey` (`#row/col`) addressing.
+   - Non-Python stacks (R, Stata, shell) write CSV natively and emit valid TOML via `chartbook claims write`.
+6. **Co-located types & unified `{ value / values, unit }` grammar:**
+   - Untyped scalars/lists stay bare (`n_obs = 14200`, `months = ["2024-07", "2024-08"]`).
+   - Typed scalars/estimates co-locate types right next to the number via standard TOML inline tables: `alpha = { value = -0.00341, unit = "decimal", se = 0.00142 }`.
+   - Typed 1D vectors use the exact mirror `{ values = [...], unit = "..." }` (positional list) or `{ unit = "...", values = { "2y" = 4.55, "10y" = 4.94 } }` / multiline `[yield_curve.values]` (labeled map).
+   - Plain CSV files stay plain CSV with per-column `units = { ... }` declared on `[claims.x]`.
+7. **Gradual dimensional unit & type system ("TypeScript for technical prose"):** Shared across `[dataframes.x.series.*]` and `[claims.*]` (ratios `decimal`/`pct`/`bps`, counts & scaled currencies `USD:M`/`USD:B`/`USD:T`, per-period denominators checked without silent compounding, energy/SI prefixes, optional domain bounds `probability`/`correlation`/`nonnegative`/`range`). Auto-converts when stored and displayed dimensions match (`[−0.34%](#alpha)` on `decimal` → `×100`; `[4.94%](#dgs10)` on `pct` → `×1`); hard type error on dimension mismatch; `?as=<unit>` requires a declared unit; untyped values use scale `1` or explicit `?scale=`.
+8. **One prose format everywhere + always hand-written, checked inline numbers:** A claim's `body` uses the exact same Markdown + `$...$`/`$$...$$` LaTeX math rules as `docs`, `[notes]`, `docs_src/site/*.md`, and notebooks (TOML literal strings `'...'`/`'''...'''`). **No `{{ var }}` placeholders in `body`, and ChartBook never auto-edits `chartbook.toml`:** failing `chartbook run --check` when a number drifts past written decimal precision forces a human to re-verify the surrounding prose. Explicit `?tol=` handles intentional approximations; dates match at written granularity; pure prose labels (`[the peak yield](cb:claim/x#peak)`) check existence; mixed digits + words error loudly. Auto-generation is reserved for mechanical displays (e.g., LaTeX `booktabs` tables, site tables), with `\cbcheck{val}{ref}` available for LaTeX prose.
+9. **Universal `cb:<ref>` cross-linking:** Generalize Markdown links (`[label](cb:<ref>)`) across claim bodies, `[notes]`, `docs_src/site/*.md`, `docs` write-ups, and notebook Markdown cells for writer-agnostic resolution, `chartbook run --check` validation, and automatic backlinks ("Cited by") on pipeline and catalog sites.
+10. **Objective `derived_from` lineage (Core) separated from revisable weighted `[[link]]` assessments (Epistemic Plugin):**
+    - `[claims.*]` in `chartbook.toml` holds **only objective construction lineage (`derived_from`)** covering both assets and upstream claims (strict DAG; zero `supports`/`contradicts`/`equivalent` keywords on `[claims.*]`).
+    - Signed, weighted evidential links (`weight` $\in [-1, +1]$ / Weight of Evidence, directional `from` → `to` or `symmetric = true`) live in a **separate, freely revisable assessment file** so changing your mind never breaks claim hashes or `chartbook.lock`. Deductive math embeds injectively at zero uncertainty ($u = 0, w \in \{-1, +1\}$); Pearl, Rubin, and simultaneous economic equilibrium models all work cleanly; Empirical PaperLib replications (`published`, `replicated`, `extended`) are modeled as ordinary linked claims with no special core schema.
+11. **Hash-bound reviews separated from claim bytes:** Reviews/attestations live outside the hashed claim payload (avoiding hash cycles) and distinguish **definition/code approval** (survives data refreshes) from **value/edition approval** (invalidated when numbers shift).
+12. **Core vs. first-class bundled plugin:** Core ChartBook owns `[claims.*]`, TOML/CSV data, dimensional type/unit checks, inline/`cb:` link checking, `chartbook.lock` hashing, `mode = "claims"` dependencies, LaTeX export, review logs, site pages, and Layer 1 deterministic pedigree auditing. The epistemic/uncertainty engine (Factor Graph / Subjective Logic / weighted `[[link]]` belief propagation, Value-of-Information triage, "whose priors?" lenses) ships as a **bundled, default-in, opt-out `pluggy` plugin** reading `index.json`.
 
 ---
 
@@ -86,13 +97,9 @@ We want one Markdown link syntax across claim bodies, `[notes]`, `docs_src/site/
      - *Candidate rule:* If the link points to a claim `#key` **and** the link text parses as a number/date/boolean (optionally with unit suffix like `%`, `pp`, `bp`, `bps`, `$`, `B`, `M`), verify it against the TOML value! If the link text is purely prose words (`[the peak yield](cb:claim/x#peak_pct)`), verify the key exists and link to it without failing numeric comparison. (Wait: what about mixed text like `[up 0.83 pp](...)`? Needs a crisp, predictable rule—no magic guessing!)
   3. Should `cb:` links in **Jupyter notebooks** be resolved only in Markdown cells during `chartbook docs build`, and checked by `chartbook run --check`?
 
-#### Q6. Exact rounding tolerance, unit scaling, and explicit overrides
-Suppose `_claims/inflation.toml` stores `cpi_yoy = 0.0301847` (a decimal fraction) or `cpi_yoy_pct = 3.01847` (percentage points):
-1. **Unit scaling:** Should `[3.0%](#cpi_yoy)` automatically recognize `%` as `× 100` (and `bps` as `× 10000`), OR require the TOML file to store the value in the exact unit quoted (`cpi_yoy_pct = 3.01847`)?
-   - *Risk of auto-scaling:* What if the TOML already stores `cpi_yoy_pct = 3.01847` (percent, not decimal) and the prose says `[3.0%](#cpi_yoy_pct)`? Auto-multiplying by 100 would expect `301.8%`! Storing explicit units or keeping exact numeric equality (stripping display suffix `%`/`pp`/`bps` without rescaling) is much less error-prone—unless units are declared explicitly in the TOML.
-2. **Rounding rule:** Standard half-to-even vs. half-up vs. `abs(displayed - actual) <= 0.5 * 10^(-decimals)`? (Allowing half-up or half-to-even boundary within `0.5 * 10^(-d) + eps` avoids silly `2.45` rounding wars between Python and Excel/LaTeX.)
-3. **Approximate prose ("roughly 3%" / "~3%"):** What syntax expresses an intentional looser tolerance (e.g., `[~3%](#cpi_yoy_pct)` or query params like `[~3%](#cpi_yoy_pct?tol=0.25)`)?
-4. **Dates & strings:** How should formatted dates be checked (e.g., `[October 19, 2023](#peak_date)` or `[Oct 2023](#peak_date)` matching TOML `2023-10-19`)?
+#### Q6. ~~Exact rounding tolerance, unit scaling, and explicit overrides~~ *(RESOLVED — see Section 2, items #6–#8)*
+Settled: gradual dimensional unit system (`decimal`/`pct`/`bps`, scaled currencies `USD:M`/`USD:B`/`USD:T`, per-period denominators without silent compounding, optional bounds), co-located `{ value / values, unit }` syntax in TOML + per-column `units` for keyed CSVs, exact decimal-place rounding (accepting half-up & half-to-even), explicit `?tol=` overrides, date granularity matching, pure prose labels vs. loud error on mixed digits+words, `?as=` strictly requiring a declared unit, and `?scale=` for untyped values.
+- *Tiny remaining edge case to confirm:* optional Python `claims.Schema` / `Annotated[float, Unit(...)]` helper API surface (whether it ships in Phase 1 or right after core TOML/CSV).
 
 #### Q7. LaTeX export & templating ergonomics
 For reports like `finm_midterm_report`:
@@ -141,16 +148,14 @@ In `claims-idea.md` Section 4 we sketched 5 tracks (0: Plain, 1: Grounded Quanti
 - For **Track 2 (Statistical Estimate)**, what minimal standard key names in `_claims/*.toml` should the uncertainty-propagation plugin recognize (e.g., `estimate`, `se`, `ci_low`, `ci_high`, `ci_level`, `n`, `p_value`, `sample_start`, `sample_end`), while still keeping the TOML file completely free-form?
 - For **Track 3 (Formal / Deductive)**, how should a claim link to a verifier (e.g., `proof = { tool = "lean", file = "...", theorem = "..." }` or `test = "tests/test_corporate_credit_spreads.py::test_..."`) so `chartbook run --check` knows whether the proof/test passed at this commit?
 
-#### Q11. Epistemic plugin math: Factor Graph + Subjective Logic + "Whose Priors?"
-Let's settle the exact mathematical contract for the default-in epistemic plugin before building anything:
+#### Q11. Epistemic plugin math: Factor Graph + Subjective Logic + Revisable `[[link]]` Assessments
+With `[[link]]` entries separated out of `[claims.*]` (Section 2, item #10), settle the exact mathematical contract for the default-in epistemic plugin:
 1. **Default belief representation:** Subjective Logic opinions `(b, d, u)` where $b + d + u = 1$ (with unreviewed claims starting at `(0, 0, 1)` = total uncertainty), mapping cleanly to a scalar projected probability $p = b + a \cdot u$ when someone wants a single number or threshold (`p > 0.99`). Does this feel right as the default?
-2. **How the 4 relations act as factors:**
-   - `requires`: AND-like / conjunctive propagation (if any required premise drops, downstream belief drops; at $u=0$, exact Boolean implication).
-   - `equivalent`: bidirectional equality constraint ($A \iff B$, symmetric message passing).
-   - `contradicts`: mutual exclusion / downward tension (at strength $1.0$, hard $\neg(A \land B)$; optional softer strength for empirical counter-evidence).
-   - `supports`: corroborating evidence (independent supporting lines combine via Subjective Logic cumulative fusion / noisy-OR, discounted when `index.json` shows two supporting claims share an upstream dataset or pipeline!).
-3. **Where personal priors ("belief lenses") live:**
-   - Never inside the shared `chartbook.toml` claim definitions! Instead, an optional `beliefs.toml` (personal, gitignored or named per reviewer/team) overlays prior opinions on premise claims so two economists can evaluate the exact same Claim Graph under different priors.
+2. **How `derived_from` and signed `[[link]]` entries act as factors:**
+   - `derived_from` (objective upstream claim in Core): defaults to a necessary-premise factor (if a required upstream premise drops, downstream belief drops; at $u=0$, exact Boolean implication).
+   - `[[link]]` with `weight` $\in [-1, +1]$ (or log Bayes factor): `weight > 0` strengthens belief (discounted when `index.json` shows two supporting claims share an upstream dataset or pipeline!); `weight < 0` lowers belief; `symmetric = true` couples both directions (`+1.0` = `iff` / equilibrium equivalence, `-1.0` = mutual exclusion).
+3. **Where default author assessments vs. personal priors ("belief lenses") live:**
+   - Authors can commit a repo-default `epistemics.toml` (their argument's weights); readers/reviewers layer an optional personal `beliefs.toml` (gitignored or named per reviewer/team) overriding weights and premise priors without touching any claim hash.
 4. **How reviews feed into the epistemic layer (optional vs. separate):** Should human/agent reviews stay strictly in Layer 1 (objective audit facts), or can a belief lens optionally map *"IV&V cleared + 2 human reviews"* to reduced uncertainty $u$?
 
 ---
