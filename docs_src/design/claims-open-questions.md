@@ -39,6 +39,7 @@ These choices converged during the initial brainstorm:
 7. **Minimal 4-relation epistemic basis:** `requires`, `equivalent`, `contradicts`, `supports` (plus `derived_from` for strictly acyclic data/asset provenance). Deductive mathematics embeds injectively as the zero-uncertainty boundary case; epistemic claim graphs allow symmetric/cyclic relations (Factor Graph), and causal identification (Pearl, Rubin, simultaneous economic equilibrium) is expressed through explicit identifying-assumption claims rather than hardcoding Pearl DAGs.
 8. **Hash-bound reviews separated from claim bytes:** Reviews/attestations live outside the hashed claim payload (avoiding hash cycles) and distinguish **definition/code approval** (survives data refreshes) from **value/edition approval** (invalidated when numbers shift).
 9. **Core vs. first-class bundled plugin:** Core ChartBook owns `[claims.*]`, TOML data, inline/link checking, `chartbook.lock` hashing, `mode = "claims"` dependencies, templating/LaTeX export, review logs, site pages, and Layer 1 deterministic pedigree auditing. The epistemic/uncertainty engine (Tracks 2–4, Factor Graph / Subjective Logic / belief propagation, Value-of-Information triage, "whose priors?" lenses) ships as a **bundled, default-in, opt-out `pluggy` plugin** reading `index.json`.
+10. **Package name stays `ChartBook`:** After evaluating alternative names against PyPI, GitHub, and Google, the package keeps the name **`chartbook`** (preserving `chartbook.toml`, `chartbook.lock`, `cb:` links, and existing pipelines/courseware) while broadening its tagline to *"Package management for empirical research."*
 
 ---
 
@@ -159,6 +160,7 @@ Let's settle the exact mathematical contract for the default-in epistemic plugin
 #### Q12. Pipeline Site, Catalog Site, and Coding Agent (`llms.txt` / CLI) UX
 - **React & Sphinx sites:** How prominent should the Claims hub and interactive local graph be? Should `cb:` backlinks appear on every asset page (Dataframes, Charts, Models, Claims, Notes)?
 - **Catalog Versions diff:** Showing plain-text claim diffs between two snapshots of a pipeline looks huge—should snapshots store claims directly in `snapshot.json` / `index.json` so catalogs render claim pages and diffs without touching data files (keeping 0.5's "catalog reads no data" rule)?
+- **Public docs vocabulary:** Decide where public-facing docs should say *"claim graph"* / *"verifiable, citable catalog"* rather than *"knowledge graph"* (keeping documentation plain and avoiding semantic-web jargon).
 - **Coding agents:** What new CLI commands should `chartbook install agents` teach? Candidate minimal set:
   - `chartbook ls claims [--json]`
   - `chartbook claims show <ref> [--json]`
