@@ -247,6 +247,7 @@ class TestAssetRef:
             "notes",
             "models",
             "files",
+            "claims",
         ]
         assert set(KIND_TABLES) == set(KINDS)
 

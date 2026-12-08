@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, BookOpen, Cpu, Database, ExternalLink, GitBranch, Terminal } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpen, Cpu, Database, ExternalLink, GitBranch, Quote, Terminal } from "lucide-react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { ago, assetsOf, byId, byKey, fmtDate, fmtDateTime, fmtInt, pipelineColor, site, type Rec } from "../data";
@@ -97,6 +97,7 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
   const fullSite = p.snapshots?.[0]?.href as string | undefined; // only the newest: an older one would be a different version
   const charts = of("Chart");
   const data = of("Dataframe");
+  const claims = of("Claim");
   const models = of("Model");
   const nbs = of("Notebook");
   const readers = site.records.filter((r) => r.kind === "Pipeline" && (r.dependencies ?? []).some((d: any) => d.id === p.id));
@@ -169,6 +170,21 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
                     {data.map((d) => (
                       <AssetRow key={d.id} r={d} icon={Database} meta={d.row_count != null ? `${fmtInt(d.row_count)} rows × ${d.column_count ?? d.columns?.length}` : d.location?.kind} />
                     ))}
+                  </Card>
+                </section>
+              )}
+              {claims.length > 0 && (
+                <section>
+                  <SectionTitle aside={`${claims.length}`}>Claims</SectionTitle>
+                  <Card className="divide-y divide-line overflow-hidden">
+                    {claims.map((c) => {
+                      const meta = c.table
+                        ? `${fmtInt(c.table.row_count ?? c.table.rows.length)} rows`
+                        : c.values && Object.keys(c.values).length
+                          ? `${Object.keys(c.values).length} values`
+                          : "prose";
+                      return <AssetRow key={c.id} r={c} icon={Quote} meta={meta} />;
+                    })}
                   </Card>
                 </section>
               )}

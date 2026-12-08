@@ -634,6 +634,7 @@ class SphinxWriter:
             "Chart": self.chart_page_path,
             "Model": self.model_page_path,
             "File": self.files_page_path,
+            "Claim": self.claim_page_path,
             "Note": self.note_page_path,
             "Notebook": self.notebook_page_path,
             "Series": self.series_page_path,
@@ -663,6 +664,10 @@ class SphinxWriter:
     def files_page_path(self, record: dict) -> str:
         """Where a files asset's page is, under the pages folder."""
         return f"cb/files/{_slug(record['pipeline'])}/{_local_name(record)}.md"
+
+    def claim_page_path(self, record: dict) -> str:
+        """Where a claim's page is, under the pages folder."""
+        return f"cb/claims/{_slug(record['pipeline'])}/{_local_name(record)}.md"
 
     def note_page_path(self, record: dict) -> str:
         """Where a note's page is, under the pages folder."""
@@ -1070,6 +1075,111 @@ class SphinxWriter:
         shown["path"] = (record.get("location") or {}).get("path", "")
         return shown
 
+    def claim_page(self, record_id: str) -> str:
+        """The Markdown page of one claim: rendered body, values/table, derived_from, cited_by, and hashes."""
+        record = self.records[record_id]
+        if (record.get("location") or {}).get("kind") == "store":
+            return self._asset_hub(record)
+        pipeline = self.records[record["pipeline"]]
+        base_dir = Path(pipeline["location"]["value"])
+        environment = self._environment(base_dir)
+        from_page = self.page_path(record)
+        name = _local_name(record)
+        title = _as_text(record.get("name") or name)
+        lines = [f"# Claim: `{record['id']}` — {title}", ""]
+        if record.get("description"):
+            lines += [_as_text(record["description"]), ""]
+        if record.get("tags"):
+            lines += ["**Tags:** " + ", ".join(f"`{_as_text(t)}`" for t in record["tags"]), ""]
+        body_raw = record.get("body") or ""
+        if body_raw:
+            body_rewritten = self.rewrite_cb(body_raw, from_page, record["pipeline"], owner_claim=name)
+            lines += [body_rewritten, ""]
+
+        # Structured values (TOML / inline)
+        values = record.get("values")
+        if isinstance(values, dict) and values:
+            lines += ["## Values", "", "| Key | Value | Unit | Details |", "|---|---|---|---|"]
+            for k in sorted(values):
+                v = values[k]
+                if isinstance(v, dict) and "value" in v:
+                    details = []
+                    for extra in ("se", "ci", "p_value", "n", "bounds", "note"):
+                        if extra in v and v[extra] is not None:
+                            details.append(f"{extra}={v[extra]}")
+                    lines.append(
+                        f"| `{k}` | `{_as_text(v['value'])}` | `{_as_text(v.get('unit', ''))}` | {_as_text(', '.join(details))} |"
+                    )
+                elif isinstance(v, dict) and "values" in v:
+                    lines.append(
+                        f"| `{k}` | `{_as_text(v['values'])}` | `{_as_text(v.get('unit', ''))}` | vector |"
+                    )
+                else:
+                    lines.append(f"| `{k}` | `{_as_text(v)}` | | |")
+            lines += [""]
+
+        # Keyed CSV table
+        table = record.get("table")
+        if isinstance(table, dict) and table.get("columns"):
+            cols = table["columns"]
+            units_map = table.get("units") or {}
+            lines += [f"## Table (`key_col = {table.get('key_col', '')}`)", ""]
+            hdr = [f"{c} ({units_map[c]})" if c in units_map else str(c) for c in cols]
+            lines.append("| " + " | ".join(hdr) + " |")
+            lines.append("|" + "|".join("---" for _ in cols) + "|")
+            for row in (table.get("rows") or [])[:200]:
+                lines.append("| " + " | ".join(_as_text(row.get(c, "")) for c in cols) + " |")
+            lines += [""]
+
+        # Extended write-up
+        write_up = self._write_up(record, base_dir, environment)
+        if write_up:
+            lines += ["## Notes", "", write_up, ""]
+
+        # Derived From
+        inputs = record.get("inputs") or []
+        if inputs:
+            from_dir = posixpath.dirname(from_page) or "."
+            lines += ["## Derived From", ""]
+            for inp in inputs:
+                target = self.records.get(inp)
+                if target is not None:
+                    try:
+                        rel = posixpath.relpath(self.page_path(target), from_dir)
+                        lines.append(f"- [{_as_text(target.get('name') or inp)}]({rel}) (`{inp}`)")
+                    except KeyError:
+                        lines.append(f"- `{inp}`")
+                else:
+                    lines.append(f"- `{inp}`")
+            lines += [""]
+
+        # Verifiers
+        verifiers = record.get("verified_by") or []
+        if verifiers:
+            lines += ["## Verifiers", ""]
+            for v in verifiers:
+                if isinstance(v, dict):
+                    lines.append(f"- `{_as_text(v.get('tool', ''))}`: `{_as_text(v.get('target', ''))}`")
+            lines += [""]
+
+        # Hashes & provenance
+        lines += ["## Fingerprint", "", "| Field | Value |", "|---|---|"]
+        loc = record.get("location") or {}
+        if loc.get("data_format"):
+            lines.append(f"| Format | `{loc['data_format']}` |")
+        if loc.get("path"):
+            lines.append(f"| File | `{loc['path']}` |")
+        if record.get("spec_hash"):
+            lines.append(f"| Spec hash | `{record['spec_hash']}` |")
+        if record.get("content_hash"):
+            lines.append(f"| Content hash | `{record['content_hash']}` |")
+        lines += [""]
+
+        cited = self.cited_by_section(record, from_page)
+        if cited:
+            lines += [cited.strip("\n"), ""]
+        return "\n".join(lines) + "\n"
+
     def pipeline_page(self, pipeline_id: str) -> str:
         """The Markdown page of one pipeline, from its record, its assets' records and the files they name.
 
@@ -1151,7 +1261,8 @@ class SphinxWriter:
 
     #: The kinds the assistant file lists, under these headings, in this order
     ASSISTANT_SECTIONS = (
-        ("Pipeline", "Pipelines"), ("Dataframe", "Dataframes"), ("Chart", "Charts"), ("Model", "Models"), ("File", "Files")
+        ("Pipeline", "Pipelines"), ("Dataframe", "Dataframes"), ("Chart", "Charts"),
+        ("Model", "Models"), ("File", "Files"), ("Claim", "Claims"),
     )
 
     #: How many versions of a pipeline the assistant file lists, newest first;
@@ -2157,7 +2268,7 @@ class SphinxWriter:
         prefix = "../" * from_path.count("/")
         environment = self._catalog_environment()
         name = _local_name(record)
-        word = {"Dataframe": "dataframe", "Chart": "chart", "Model": "model", "File": "files asset"}.get(kind, "asset")
+        word = {"Dataframe": "dataframe", "Chart": "chart", "Model": "model", "File": "files asset", "Claim": "claim"}.get(kind, "asset")
         # A link MyST resolves for each page it is shown on: ABlog copies this paragraph, as the post's
         # excerpt, into listing pages at other depths, where a written-out relative address names nothing
         pipeline_link = self.pipeline_page_link(record)
@@ -2270,6 +2381,31 @@ class SphinxWriter:
                 ),
                 "",
             ]
+        elif kind == "Claim":
+            body_text = inert_markdown(stored.get("body"), resolve_cb=_resolve_stored_cb)
+            if body_text:
+                lines += [body_text, ""]
+            vals = stored.get("values") if isinstance(stored.get("values"), dict) else {}
+            if vals:
+                lines += ["## Values", "", "| Key | Value | Unit |", "|---|---|---|"]
+                for k in sorted(vals):
+                    v = vals[k]
+                    if isinstance(v, dict) and "value" in v:
+                        lines.append(f"| `{_as_text(k)}` | `{_as_text(v['value'])}` | `{_as_text(v.get('unit', ''))}` |")
+                    elif isinstance(v, dict) and "values" in v:
+                        lines.append(f"| `{_as_text(k)}` | `{_as_text(v['values'])}` | `{_as_text(v.get('unit', ''))}` |")
+                    else:
+                        lines.append(f"| `{_as_text(k)}` | `{_as_text(v)}` | |")
+                lines += [""]
+            tbl = stored.get("table") if isinstance(stored.get("table"), dict) else {}
+            if isinstance(tbl.get("columns"), list) and tbl["columns"]:
+                cols = [str(c) for c in tbl["columns"]]
+                lines += ["## Table", "", "| " + " | ".join(_as_text(c) for c in cols) + " |", "|" + "|".join("---" for _ in cols) + "|"]
+                for row in (tbl.get("rows") or [])[:200]:
+                    if isinstance(row, dict):
+                        lines.append("| " + " | ".join(_as_text(row.get(c, "")) for c in cols) + " |")
+                lines += [""]
+            lines += [*panel_lines, ""]
         lines += ["## Pipeline Manifest", ""]
         lines += [environment.get_template("pipeline_manifest.md").render(dot_or_dotdot=".." if kind == "Chart" else "../..", **common), ""]
         cited = self.cited_by_section(record, from_path)
@@ -2716,6 +2852,7 @@ class SphinxWriter:
             "Chart": self.chart_page,
             "Model": self.model_page,
             "File": self.files_page,
+            "Claim": self.claim_page,
             "Pipeline": self.pipeline_page,
         }[record["kind"]](record["id"])
 
@@ -2789,9 +2926,9 @@ def _local_name(record: dict) -> str:
 
 
 #: A record's kind as a route of a site the React writer built names it
-REACT_SEGMENT = {"Dataframe": "data", "Chart": "chart", "Model": "model", "Notebook": "notebook", "Note": "note", "File": "file"}
+REACT_SEGMENT = {"Dataframe": "data", "Chart": "chart", "Model": "model", "Notebook": "notebook", "Note": "note", "File": "file", "Claim": "claim"}
 #: An input's kind, as its ID says it, as such a route names it
-_REACT_SEGMENT = {"": "data", "dataframe": "data", "chart": "chart", "model": "model", "notebook": "notebook", "note": "note", "file": "file"}
+_REACT_SEGMENT = {"": "data", "dataframe": "data", "chart": "chart", "model": "model", "notebook": "notebook", "note": "note", "file": "file", "claim": "claim"}
 
 
 def react_route(record: dict) -> str:

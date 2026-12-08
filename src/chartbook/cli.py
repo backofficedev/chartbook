@@ -1399,7 +1399,7 @@ def _as_named(path=None) -> Path:
     return here
 
 
-def _check_pipeline(project_dir, within_days, policy_path):
+def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False):
     """What `chartbook run --check` does: check a pipeline's manifest and folder, and exit nonzero on any problem.
 
     Nothing is run, pinned or built, and no data file is opened but to read
@@ -1506,6 +1506,7 @@ def _check_pipeline(project_dir, within_days, policy_path):
             policy_label=policy_label,
             policy_given=policy_given,
             not_built=not_built,
+            allow_untracked=allow_untracked,
         )
 
     for warning in [*caught, *unchecked]:
@@ -1539,7 +1540,7 @@ def _check_pipeline(project_dir, within_days, policy_path):
     # Models, files and dependencies are counted only where there are some,
     # so that the line for a project without them reads as it always has
     sections = ["dataframes", "charts", "notebooks"]
-    for optional in ("models", "files", "dependencies"):
+    for optional in ("models", "files", "claims", "dependencies"):
         if any(p.get(optional) for p in pipelines):
             sections.append(optional)
     counts = ", ".join(
@@ -1588,7 +1589,7 @@ def _say_trust_level(manifest, project_dir):
 @click.argument("ref")
 @click.option(
     "--kind",
-    type=click.Choice(["dataframe", "chart", "notebook", "note", "model", "file"]),
+    type=click.Choice(["dataframe", "chart", "notebook", "note", "model", "file", "claim"]),
     help="The kind of asset REF names, when REF does not say "
     "(default: dataframe). The same as writing KIND/REF.",
 )
@@ -4317,7 +4318,13 @@ def lineage_command(project_dir, check, rehash, as_json):
     default=None,
     help="With --check: check required fields against the [policy] of this catalog (its catalog.toml, or its folder) instead of the pipeline's own",
 )
-def run_command(script, project_dir, force, make_snapshot, frozen, remake, upstream, complete, no_gc_reminder, check_only, within_days, policy_path):
+@click.option(
+    "--allow-untracked",
+    is_flag=True,
+    default=False,
+    help="With --check: allow claim files that are not yet tracked by git (for local drafting before `git add`)",
+)
+def run_command(script, project_dir, force, make_snapshot, frozen, remake, upstream, complete, no_gc_reminder, check_only, within_days, policy_path, allow_untracked):
     """Build this pipeline: pin what it reads, run its build, look for what it made.
 
     \b
@@ -4422,9 +4429,9 @@ def run_command(script, project_dir, force, make_snapshot, frozen, remake, upstr
             raise click.UsageError(
                 f"--check runs nothing, so it does not go with {', '.join(with_it)}. It takes --within, --policy and --project-dir."
             )
-        return _check_pipeline(project_dir, 30 if within_days is None else within_days, policy_path)
-    if within_days is not None or policy_path is not None:
-        raise click.UsageError("--within and --policy go with --check: `chartbook run --check --within 90`.")
+        return _check_pipeline(project_dir, 30 if within_days is None else within_days, policy_path, allow_untracked=allow_untracked)
+    if within_days is not None or policy_path is not None or allow_untracked:
+        raise click.UsageError("--within, --policy and --allow-untracked go with --check: `chartbook run --check --within 90`.")
     if complete and not make_snapshot:
         # A run makes no snapshot unless it is asked for one, so there is none to keep complete
         raise click.UsageError("--complete goes with --snapshot: `chartbook run --snapshot --complete`.")
@@ -7559,6 +7566,262 @@ def ls_versions(ctx, as_json):
             click.echo(f"{taken.pipeline} {taken.commit[:12]} {taken.made_at} {stores.name_of(taken.path)}")
     for path, why in unreadable:
         click.echo(f"warning: {path}: {why}", err=True)
+
+
+@ls.command("claims")
+@_json_option
+@click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline (default: current directory)")
+@click.pass_context
+def ls_claims(ctx, as_json, project_dir):
+    """List declared claims in this pipeline with ID, name, format, and hashes."""
+    from chartbook import hashing
+    from chartbook.manifest import load_manifest
+
+    base = resolve_project_dir(project_dir)
+    try:
+        manifest = load_manifest(base_dir=base)
+    except (FileNotFoundError, ValueError, OSError) as error:
+        raise click.ClickException(_said(error)) from None
+
+    pipe_id = manifest["project"]["id"]
+    claims_table = manifest.get("claims") or {}
+    rows = []
+    for cid in sorted(claims_table):
+        entry = claims_table[cid]
+        fmt = hashing.claim_data_format(entry)
+        try:
+            spec_hash, content = hashing.hash_claim(entry, base)
+            chash = content.content_hash
+        except OSError:
+            spec_hash, chash = None, None
+        rows.append(
+            {
+                "id": f"{pipe_id}:claim/{cid}",
+                "name": entry.get("name") or cid,
+                "data_format": fmt,
+                "spec_hash": spec_hash,
+                "content_hash": chash,
+                "tags": entry.get("tags") or [],
+            }
+        )
+    if as_json or ctx.obj.get("json"):
+        _echo_json(rows)
+        return
+    if not rows:
+        click.echo("No claims declared.")
+        return
+    for row in rows:
+        short = (row["content_hash"] or "not built")[:19]
+        click.echo(f"{row['id']}  [{row['data_format']}]  {row['name']}  ({short})")
+
+
+@main.group("claims")
+def claims_group():
+    """Inspect, read, write, and verify declared claims."""
+
+
+@claims_group.command("show")
+@click.argument("ref")
+@click.option("--json", "as_json", is_flag=True, help="Output structured JSON")
+@click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline")
+def claims_show(ref, as_json, project_dir):
+    """Display a claim's body, metadata, values/table, derived_from, and hashes."""
+    from chartbook import claims as claims_mod
+
+    base = resolve_project_dir(project_dir)
+    try:
+        data = claims_mod.load(ref, project_dir=base)
+    except Exception as error:  # noqa: BLE001
+        raise click.ClickException(_said(error)) from None
+
+    payload = {
+        **data.meta,
+        "values": data.values_for_index(),
+        "table": data.table.to_index_dict() if data.table is not None else None,
+    }
+    if as_json:
+        _echo_json(payload)
+        return
+    click.echo(f"{data.ref} — {data.name}")
+    if data.meta.get("description"):
+        click.echo(f"Description: {data.meta['description']}")
+    click.echo(f"Format:      {data.data_format}")
+    if data.spec_hash:
+        click.echo(f"Spec hash:   {data.spec_hash}")
+    if data.content_hash:
+        click.echo(f"Content hash:{' '}{data.content_hash}")
+    if data.meta.get("derived_from"):
+        click.echo(f"Derived from:{' '}{', '.join(data.meta['derived_from'])}")
+    click.echo("")
+    click.echo(data.body)
+    if data.items:
+        click.echo("")
+        click.echo("Values:")
+        for k in sorted(data.items):
+            item = data.items[k]
+            if isinstance(item, claims_mod.ClaimValue):
+                u = f" {item.unit}" if item.unit else ""
+                extras = []
+                if item.se is not None:
+                    extras.append(f"se={item.se}")
+                if item.p_value is not None:
+                    extras.append(f"p={item.p_value}")
+                if item.n is not None:
+                    extras.append(f"n={item.n}")
+                suffix = f" ({', '.join(extras)})" if extras else ""
+                click.echo(f"  {k} = {item.value}{u}{suffix}")
+            else:
+                u = f" [{item.unit}]" if item.unit else ""
+                click.echo(f"  {k}{u} = {item.values}")
+    elif data.table is not None:
+        click.echo("")
+        click.echo(f"Table ({len(data.table)} rows, key_col={data.table.key_col}):")
+        click.echo("  " + " | ".join(data.table.columns))
+        for rkey in data.table.keys()[:25]:
+            row = data.table.rows_by_key[rkey]
+            click.echo("  " + " | ".join(str(row.get(c, "")) for c in data.table.columns))
+        if len(data.table) > 25:
+            click.echo(f"  ... ({len(data.table) - 25} more rows)")
+
+
+@claims_group.command("get")
+@click.argument("ref")
+@click.option("--as", "as_unit", default=None, help="Convert value to this unit (e.g. bps, pct, USD_B)")
+@click.option("--json", "as_json", is_flag=True, help="Output structured JSON")
+@click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline")
+def claims_get(ref, as_unit, as_json, project_dir):
+    """Print a single #part value from a claim (script-friendly for shell/R/Stata)."""
+    from chartbook import claims as claims_mod
+
+    base = resolve_project_dir(project_dir)
+    try:
+        cv = claims_mod.get(ref, project_dir=base)
+        assert isinstance(cv, claims_mod.ClaimValue)
+        if as_unit is not None:
+            converted = cv.as_unit(as_unit)
+            if as_json:
+                _echo_json({"ref": ref, "value": converted, "unit": as_unit, "source_value": cv.value, "source_unit": cv.unit})
+            else:
+                click.echo(str(converted))
+            return
+    except Exception as error:  # noqa: BLE001
+        raise click.ClickException(_said(error)) from None
+
+    if as_json:
+        _echo_json({"ref": ref, **cv.to_dict()})
+    else:
+        click.echo(str(cv.value))
+
+
+def _parse_cli_set_value(raw: str):
+    """Parse a CLI ``--set k=v`` value as JSON/number/bool or fallback to plain string."""
+    import json as _json
+
+    text = raw.strip()
+    try:
+        return _json.loads(text)
+    except ValueError:
+        return text
+
+
+@claims_group.command("write")
+@click.argument("name")
+@click.option("--set", "sets", multiple=True, metavar="KEY=VALUE", help="Set a key=value entry (repeatable; VALUE may be JSON or plain text)")
+@click.option("--from-json", "from_json", type=click.Path(exists=True, dir_okay=False), default=None, help="Read payload from a JSON file (dict for TOML claims, list of row dicts for CSV claims)")
+@click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline")
+def claims_write(name, sets, from_json, project_dir):
+    """Atomically write canonical TOML or CSV data to a claim's declared data_path/table_path."""
+    import json as _json
+
+    from chartbook import claims as claims_mod
+
+    if not sets and from_json is None:
+        raise click.UsageError("Provide --from-json PATH or at least one --set KEY=VALUE.")
+    if sets and from_json is not None:
+        raise click.UsageError("Use either --from-json or --set, not both.")
+
+    base = resolve_project_dir(project_dir)
+    try:
+        if from_json is not None:
+            payload = _json.loads(Path(from_json).read_text(encoding="utf-8"))
+        else:
+            payload = {}
+            for item in sets:
+                if "=" not in item:
+                    raise ValueError(f"--set expects KEY=VALUE, got {item!r}.")
+                k, v = item.split("=", 1)
+                payload[k.strip()] = _parse_cli_set_value(v)
+        written_path = claims_mod.write(name, payload, project_dir=base)
+    except Exception as error:  # noqa: BLE001
+        raise click.ClickException(_said(error)) from None
+    click.echo(f"Wrote {written_path}")
+
+
+@claims_group.command("check-tex")
+@click.argument("paths", nargs=-1, type=click.Path(exists=True, dir_okay=False))
+@click.option("--appendix", type=click.Path(dir_okay=False), default=None, help="Write an auto-numbered fact-checker appendix to this file")
+@click.option("--no-follow-inputs", is_flag=True, default=False, help="Do not recursively follow \\input / \\include files")
+@click.option("--json", "as_json", is_flag=True, help="Output structured JSON results")
+@click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline")
+def claims_check_tex(paths, appendix, no_follow_inputs, as_json, project_dir):
+    """Check \\cbcheck{val}{ref} citations in LaTeX files against declared claims."""
+    from chartbook import claims as claims_mod
+    from chartbook.manifest import expand_project_globs, load_manifest
+
+    base = resolve_project_dir(project_dir)
+    tex_files: list[Path] = [Path(p).resolve() for p in paths]
+    if not tex_files:
+        try:
+            manifest = load_manifest(base_dir=base)
+            patterns = (manifest.get("project") or {}).get("tex_files") or []
+            if not patterns:
+                raise click.UsageError("Provide one or more .tex paths, or declare [project] tex_files in chartbook.toml.")
+            tex_files = expand_project_globs(patterns, base, field="tex_files", source=str(base / "chartbook.toml"))
+        except click.ClickException:
+            raise
+        except click.UsageError:
+            raise
+        except Exception as error:  # noqa: BLE001
+            raise click.ClickException(_said(error)) from None
+
+    results = claims_mod.check_tex_files(tex_files, base, follow_inputs=not no_follow_inputs)
+    if appendix is not None:
+        out = Path(appendix)
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(claims_mod.render_tex_appendix(results, base_dir=base), encoding="utf-8", newline="\n")
+
+    failures = [r for r in results if not r.ok]
+    if as_json:
+        _echo_json(
+            [
+                {
+                    "index": r.index,
+                    "file": str(r.hit.file),
+                    "line": r.hit.line,
+                    "written": r.hit.written,
+                    "ref": r.resolved_ref or r.hit.raw_ref,
+                    "ok": r.ok,
+                    "message": r.message,
+                    "stored_value": r.stored_value,
+                    "stored_unit": r.stored_unit,
+                    "content_hash": r.content_hash,
+                }
+                for r in results
+            ]
+        )
+    else:
+        for r in failures:
+            try:
+                rel = r.hit.file.relative_to(base).as_posix()
+            except ValueError:
+                rel = str(r.hit.file)
+            click.echo(f"FAIL [{r.index}] {rel}:{r.hit.line}: \\cbcheck{{{r.hit.written}}}{{{r.hit.raw_ref}}}: {r.message}")
+        if not failures:
+            click.echo(f"OK: {len(results)} \\cbcheck citation(s) verified.")
+        else:
+            click.echo(f"\n{len(failures)} of {len(results)} \\cbcheck citation(s) failed.", err=True)
+    if failures:
+        raise SystemExit(1)
 
 
 @main.command("link")

@@ -1084,7 +1084,7 @@ def write_site(
     folders = _pipeline_folders(built_index)
     for record in built_index["records"]:
         kind = record.get("kind")
-        if kind not in ("Dataframe", "Chart", "Model", "File", "Pipeline"):
+        if kind not in ("Dataframe", "Chart", "Model", "File", "Claim", "Pipeline"):
             continue
         owner = record["id"] if kind == "Pipeline" else record.get("pipeline")
         # A pipeline site's front page is the site's, written whatever is reused

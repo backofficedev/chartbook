@@ -167,9 +167,9 @@ def pipeline_input_files(pipeline_manifest: dict) -> list[Path]:
     # A Markdown file in the project root can override a page template
     files.update(p for p in base_dir.glob("*.md") if p.is_file())
 
-    for section in ("dataframes", "charts", "notebooks", "notes", "models", "files"):
+    for section in ("dataframes", "charts", "notebooks", "notes", "models", "files", "claims"):
         for entry in (pipeline_manifest.get(section) or {}).values():
-            for key in ("path", "docs_path", "excel_path", "metrics_path"):
+            for key in ("path", "docs_path", "excel_path", "metrics_path", "body_path", "data_path", "table_path", "provenance_path"):
                 declared = entry.get(key)
                 if not isinstance(declared, str) or not declared.strip():
                     continue
@@ -185,6 +185,9 @@ def pipeline_input_files(pipeline_manifest: dict) -> list[Path]:
                     files.update(_walk_files(declared_path))
                 else:
                     files.add(declared_path)
+
+    for extra_claim_file in pipeline_manifest.get("_claim_files") or ():
+        files.add(Path(extra_claim_file))
 
     files.update(_pictures_shown(pipeline_manifest, base_dir))
 
@@ -221,14 +224,16 @@ def _pictures_shown(pipeline_manifest: dict, base_dir: Path) -> set:
         except (OSError, ValueError):
             pass
 
-    for section in ("dataframes", "charts", "notebooks", "notes", "models", "files"):
+    for section in ("dataframes", "charts", "notebooks", "notes", "models", "files", "claims"):
         for entry in (pipeline_manifest.get(section) or {}).values():
             if not isinstance(entry, dict):
                 continue
             inline = entry.get("docs")
             if isinstance(inline, str) and inline.strip():
                 shown([inline], base_dir / "chartbook.toml")
-            text_paths = [entry.get("docs_path")] + ([entry.get("path")] if section == "notes" else [])
+            if section == "claims" and isinstance(entry.get("body"), str) and entry["body"].strip():
+                shown([entry["body"]], base_dir / "chartbook.toml")
+            text_paths = [entry.get("docs_path")] + ([entry.get("path")] if section == "notes" else []) + ([entry.get("body_path")] if section == "claims" else [])
             for declared in text_paths:
                 if isinstance(declared, str) and declared.strip() and not is_glob_pattern(declared):
                     found.update(_shown_by(base_dir / declared, base_dir, notebook=False))
@@ -352,6 +357,7 @@ def pipeline_owned_paths(pipeline_id: str, pipeline_manifest: dict) -> list[Path
         Path("cb") / "dataframes" / slug,
         Path("cb") / "models" / slug,
         Path("cb") / "files" / slug,
+        Path("cb") / "claims" / slug,
         Path("cb") / "notebooks" / slug,
         Path("cb") / "download_chart" / slug,
         Path("cb") / "download_dataframe" / slug,

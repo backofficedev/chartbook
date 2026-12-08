@@ -25,7 +25,7 @@ For CLI (install via pipx):
 
 import importlib
 
-from . import assets, data, env, files, models
+from . import assets, claims, data, env, files, models
 from .__about__ import __version__
 
 # Lazy import for plotting to avoid requiring plotting dependencies
@@ -45,6 +45,7 @@ def __getattr__(name: str):
 __all__ = [
     "__version__",
     "assets",
+    "claims",
     "data",
     "models",
     "files",

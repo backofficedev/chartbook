@@ -4,7 +4,7 @@
 // things the writer read from the files they name.
 import { localDate } from "./text";
 
-export type Kind = "Catalog" | "Pipeline" | "Dataframe" | "Chart" | "Model" | "Notebook" | "Note" | "File";
+export type Kind = "Catalog" | "Pipeline" | "Dataframe" | "Chart" | "Model" | "Notebook" | "Note" | "File" | "Claim";
 
 export interface CbLink {
   to: string;
@@ -42,8 +42,22 @@ export interface Rec {
   description?: string;
   pipeline?: string;
   tags?: string[];
-  location?: { kind: string; path?: string; modified_at?: string; sql?: string; backend?: string; source?: string };
+  location?: { kind: string; data_format?: string; path?: string; body_path?: string; provenance_path?: string; modified_at?: string; sql?: string; backend?: string; source?: string };
   snapshots?: Snapshot[];
+  body?: string;
+  body_cb_links?: Record<string, CbLink>;
+  spec_hash?: string;
+  values?: Record<string, any>;
+  table?: {
+    key_col: string;
+    columns: string[];
+    units?: Record<string, string>;
+    bounds?: Record<string, string>;
+    rows: Record<string, any>[];
+    row_count?: number;
+  };
+  verified_by?: { tool: string; target?: string; note?: string; timeout?: number }[];
+  provenance?: Record<string, any>;
   docs_text?: string | null;
   /** What the write-up's relative links and pictures became in this site, by the link as written */
   docs_links?: Record<string, string>;
@@ -133,6 +147,7 @@ export const models = ofKind("Model");
 export const notebooks = ofKind("Notebook");
 export const notes = ofKind("Note");
 export const fileAssets = ofKind("File");
+export const claims = ofKind("Claim");
 
 export const siteName = site.name || (site.mode === "catalog" ? site.catalog?.name : pipelines[0]?.name) || "ChartBook";
 
@@ -148,7 +163,7 @@ export const shortName = (id: string) => id.split(":").pop()!.split("/").pop()!;
 /** A pipeline's name in a route: its ID with "/" as "--", as the writer and the versions folder name it. */
 export const pipeKey = (id: string) => id.split(":")[0].split("/").join("--");
 
-const SEGMENT: Record<string, string> = { Chart: "chart", Dataframe: "data", Model: "model", Notebook: "notebook", Note: "note", File: "file" };
+const SEGMENT: Record<string, string> = { Chart: "chart", Dataframe: "data", Model: "model", Notebook: "notebook", Note: "note", File: "file", Claim: "claim" };
 
 /** The route of a record's page. */
 export function linkOf(r: Rec): { to: string; params: Record<string, string> } {

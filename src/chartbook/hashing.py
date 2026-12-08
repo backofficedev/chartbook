@@ -585,3 +585,217 @@ def hash_path(
     if found.single:
         return hash_file(found.files[0], cache)
     return hash_files(found.files, found.root, cache)
+
+
+def _normalize_text(text: str) -> str:
+    """Normalize line endings to LF so hashes match across macOS, Linux, and Windows."""
+    return text.replace("\r\n", "\n").replace("\r", "\n")
+
+
+def _json_canonical(value: object) -> object:
+    """Convert TOML/Python scalar types (dates, datetimes, Paths) into canonical JSON values."""
+    from datetime import date, datetime, time
+
+    if isinstance(value, dict):
+        return {str(k): _json_canonical(value[k]) for k in sorted(value)}
+    if isinstance(value, (list, tuple)):
+        return [_json_canonical(item) for item in value]
+    if isinstance(value, (date, datetime, time)):
+        return value.isoformat()
+    if isinstance(value, Path):
+        return value.as_posix()
+    return value
+
+
+def claim_data_format(entry: dict) -> str:
+    """Return the canonical payload format for a claim manifest entry: ``toml``, ``csv``, ``inline``, or ``prose``."""
+    if entry.get("data_path"):
+        return "toml"
+    if entry.get("table_path"):
+        return "csv"
+    if "values" in entry and entry["values"] is not None:
+        return "inline"
+    return "prose"
+
+
+def claim_definition_dict(
+    entry: dict,
+    base_dir: Optional[Union[str, Path]] = None,
+    *,
+    body_text: Optional[str] = None,
+    docs_text: Optional[str] = None,
+) -> dict:
+    """Build the canonical ``definition.json`` payload for a claim specification.
+
+    Excludes data payload bytes and machine-local paths so routine data refreshes
+    do not invalidate ``scope = "definition"`` reviews.
+    """
+    base = Path(base_dir) if base_dir is not None else None
+    if body_text is not None:
+        resolved_body = _normalize_text(body_text)
+    elif isinstance(entry.get("body"), str):
+        resolved_body = _normalize_text(entry["body"])
+    elif isinstance(entry.get("body_path"), str) and base is not None:
+        resolved_body = _normalize_text((base / entry["body_path"]).read_text(encoding="utf-8"))
+    else:
+        resolved_body = ""
+
+    resolved_docs: Optional[str] = None
+    if docs_text is not None:
+        resolved_docs = _normalize_text(docs_text)
+    elif isinstance(entry.get("docs"), str) and entry["docs"]:
+        resolved_docs = _normalize_text(entry["docs"])
+    elif isinstance(entry.get("docs_path"), str) and entry["docs_path"].strip() and base is not None:
+        dp = base / entry["docs_path"]
+        if dp.is_file():
+            resolved_docs = _normalize_text(dp.read_text(encoding="utf-8"))
+
+    derived = sorted(str(item) for item in (entry.get("derived_from") or []))
+    defn: dict = {
+        "body": resolved_body,
+        "data_format": claim_data_format(entry),
+        "derived_from": derived,
+    }
+    if entry.get("key_col"):
+        defn["key_col"] = str(entry["key_col"])
+    if entry.get("units"):
+        defn["units"] = _json_canonical(entry["units"])
+    if entry.get("bounds"):
+        defn["bounds"] = _json_canonical(entry["bounds"])
+    if entry.get("verified_by"):
+        defn["verified_by"] = _json_canonical(entry["verified_by"])
+    if resolved_docs is not None:
+        defn["docs"] = resolved_docs
+    return defn
+
+
+def claim_definition_bytes(
+    entry: dict,
+    base_dir: Optional[Union[str, Path]] = None,
+    *,
+    body_text: Optional[str] = None,
+    docs_text: Optional[str] = None,
+) -> bytes:
+    """Canonical UTF-8 bytes of a claim's ``definition.json``."""
+    defn = claim_definition_dict(entry, base_dir, body_text=body_text, docs_text=docs_text)
+    return (json.dumps(defn, sort_keys=True, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8")
+
+
+def claim_bundle_files(
+    entry: dict,
+    base_dir: Optional[Union[str, Path]] = None,
+    *,
+    body_text: Optional[str] = None,
+    docs_text: Optional[str] = None,
+    payload_bytes: Optional[bytes] = None,
+    provenance_bytes: Optional[bytes] = None,
+) -> list[tuple[str, bytes]]:
+    """Return sorted ``(relative_name, bytes)`` pairs for a claim's canonical staged bundle.
+
+    Reviews are NEVER included in a claim bundle so appending reviews never
+    mutates ``content_hash``.
+    """
+    base = Path(base_dir) if base_dir is not None else None
+    files: dict[str, bytes] = {
+        "definition.json": claim_definition_bytes(
+            entry, base, body_text=body_text, docs_text=docs_text
+        ),
+    }
+    fmt = claim_data_format(entry)
+    if fmt == "toml":
+        if payload_bytes is not None:
+            files["data.toml"] = payload_bytes
+        elif base is not None and entry.get("data_path"):
+            p = base / entry["data_path"]
+            if p.is_file():
+                files["data.toml"] = p.read_bytes()
+    elif fmt == "csv":
+        if payload_bytes is not None:
+            files["table.csv"] = payload_bytes
+        elif base is not None and entry.get("table_path"):
+            p = base / entry["table_path"]
+            if p.is_file():
+                files["table.csv"] = p.read_bytes()
+    elif fmt == "inline":
+        if payload_bytes is not None:
+            files["values.json"] = payload_bytes
+        else:
+            raw_vals = _json_canonical(entry.get("values") or {})
+            files["values.json"] = (
+                json.dumps(raw_vals, sort_keys=True, ensure_ascii=False, separators=(",", ":")) + "\n"
+            ).encode("utf-8")
+
+    if provenance_bytes is not None:
+        files["provenance.toml"] = provenance_bytes
+    elif base is not None and entry.get("provenance_path"):
+        pp = base / entry["provenance_path"]
+        if pp.is_file():
+            files["provenance.toml"] = pp.read_bytes()
+
+    return sorted(files.items(), key=lambda pair: pair[0])
+
+
+def hash_claim(
+    entry: dict,
+    base_dir: Optional[Union[str, Path]] = None,
+    *,
+    body_text: Optional[str] = None,
+    docs_text: Optional[str] = None,
+    payload_bytes: Optional[bytes] = None,
+    provenance_bytes: Optional[bytes] = None,
+) -> tuple[str, ContentHash]:
+    """Compute ``(spec_hash, content_hash)`` for a claim.
+
+    ``spec_hash`` is SHA-256 of ``definition.json``.
+    ``content_hash`` is the exact directory listing hash (:func:`hash_listing`)
+    of the canonical staged bundle, matching ``hash_directory(staged_dir)``.
+    """
+    bundle = claim_bundle_files(
+        entry,
+        base_dir,
+        body_text=body_text,
+        docs_text=docs_text,
+        payload_bytes=payload_bytes,
+        provenance_bytes=provenance_bytes,
+    )
+    entries: list[FileEntry] = []
+    spec_hash = ""
+    for rel_name, raw_bytes in bundle:
+        digest = format_hash(hashlib.sha256(raw_bytes).hexdigest())
+        if rel_name == "definition.json":
+            spec_hash = digest
+        entries.append(FileEntry(path=rel_name, size_bytes=len(raw_bytes), content_hash=digest))
+    return spec_hash, hash_listing(entries)
+
+
+def stage_claim_bundle(
+    entry: dict,
+    base_dir: Optional[Union[str, Path]],
+    dest_dir: Union[str, Path],
+    *,
+    body_text: Optional[str] = None,
+    docs_text: Optional[str] = None,
+    payload_bytes: Optional[bytes] = None,
+    provenance_bytes: Optional[bytes] = None,
+) -> tuple[str, ContentHash]:
+    """Write a claim's canonical staged bundle files into *dest_dir* and return ``(spec_hash, content_hash)``."""
+    dest = Path(dest_dir)
+    dest.mkdir(parents=True, exist_ok=True)
+    bundle = claim_bundle_files(
+        entry,
+        base_dir,
+        body_text=body_text,
+        docs_text=docs_text,
+        payload_bytes=payload_bytes,
+        provenance_bytes=provenance_bytes,
+    )
+    entries: list[FileEntry] = []
+    spec_hash = ""
+    for rel_name, raw_bytes in bundle:
+        target = dest / rel_name
+        target.write_bytes(raw_bytes)
+        digest = format_hash(hashlib.sha256(raw_bytes).hexdigest())
+        if rel_name == "definition.json":
+            spec_hash = digest
+        entries.append(FileEntry(path=rel_name, size_bytes=len(raw_bytes), content_hash=digest))
+    return spec_hash, hash_listing(entries)

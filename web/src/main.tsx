@@ -4,10 +4,10 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { Shell } from "./components/Shell";
 import { site, siteName } from "./data";
-import { ChartPage, DataPage, FilePage, ModelPage, NotePage } from "./pages/AssetPages";
+import { ChartPage, ClaimPage, DataPage, FilePage, ModelPage, NotePage } from "./pages/AssetPages";
 import { NotebookPage } from "./pages/NotebookPage";
 import { Home } from "./pages/Home";
-import { ChartsPage, DataListPage, DiagnosticsPage, FilesPage, LineagePage, ModelsPage, NotebooksPage, PipelinesPage } from "./pages/Lists";
+import { ChartsPage, ClaimsPage, DataListPage, DiagnosticsPage, FilesPage, LineagePage, ModelsPage, NotebooksPage, PipelinesPage } from "./pages/Lists";
 import { PipelinePage } from "./pages/PipelinePage";
 
 document.title = siteName;
@@ -57,6 +57,7 @@ const tree = root.addChildren([
   r("/", Home),
   r("/charts", ChartsPage),
   r("/data", DataListPage),
+  r("/claims", ClaimsPage),
   r("/models", ModelsPage),
   r("/notebooks", NotebooksPage),
   r("/files", FilesPage),
@@ -70,6 +71,7 @@ const tree = root.addChildren([
   asset("notebook", NotebookPage),
   asset("note", NotePage),
   asset("file", FilePage),
+  asset("claim", ClaimPage),
 ]);
 
 // Hash history: every page works from a folder of files, opened with file://, with no server.

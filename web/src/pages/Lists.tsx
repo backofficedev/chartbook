@@ -1,6 +1,6 @@
-import { BookOpen, CheckCircle2, Cpu, FolderOpen, Search } from "lucide-react";
+import { BookOpen, CheckCircle2, Cpu, FolderOpen, Quote, Search } from "lucide-react";
 import { useMemo, useState } from "react";
-import { byId, byKey, charts, dataframes, fileAssets, fmtBytes, fmtDate, fmtInt, models, notebooks, pipelineColor, pipelineOf, pipelines, site, titleCase, type DiagnosticRow } from "../data";
+import { byId, byKey, charts, claims, dataframes, fileAssets, fmtBytes, fmtDate, fmtInt, models, notebooks, pipelineColor, pipelineOf, pipelines, site, titleCase, type DiagnosticRow } from "../data";
 import { ChartCard, Lineage } from "../components/parts";
 import { Badge, Card, cx, Empty, PageHeader, RecLink, SectionTitle, Stat } from "../components/ui";
 import { PipelineGrid } from "./Home";
@@ -224,6 +224,100 @@ export function FilesPage() {
   );
 }
 
+export function ClaimsPage() {
+  const [pipe, setPipe] = useState<string | null>(null);
+  const [tag, setTag] = useState<string | null>(null);
+  const [q, setQ] = useState("");
+  const tags = useMemo(() => {
+    const n = new Map<string, number>();
+    for (const c of claims) for (const t of c.tags ?? []) n.set(t, (n.get(t) ?? 0) + 1);
+    return [...n.entries()].sort((a, b) => b[1] - a[1]).map(([t]) => t);
+  }, []);
+  const shown = claims.filter(
+    (c) =>
+      (!pipe || c.pipeline === pipe) &&
+      (!tag || (c.tags ?? []).includes(tag)) &&
+      (!q || `${c.name} ${c.description ?? ""} ${c.body ?? ""} ${c.id}`.toLowerCase().includes(q.toLowerCase())),
+  );
+  return (
+    <>
+      <PageHeader
+        title="Claims"
+        description={`${claims.length} verified claim${claims.length === 1 ? "" : "s"}${site.mode === "catalog" ? ` across ${pipelines.length} pipelines` : ""}, with typed values, provenance, and cross-links.`}
+      />
+      <div className="mb-8 flex flex-col gap-4">
+        <div className="flex flex-wrap items-center gap-2">
+          <label className="mr-2 flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-[13px] text-ink-3 focus-within:border-line-strong">
+            <Search className="size-3.5" />
+            <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter" className="w-36 bg-transparent text-ink outline-none placeholder:text-ink-3" />
+          </label>
+          {site.mode === "catalog" && (
+            <>
+              <Chip on={!pipe} onClick={() => setPipe(null)}>
+                All pipelines
+              </Chip>
+              {pipelines.map((p) => (
+                <Chip key={p.id} on={pipe === p.id} onClick={() => setPipe(pipe === p.id ? null : p.id)} dot={pipelineColor(p.id)}>
+                  {p.name}
+                </Chip>
+              ))}
+            </>
+          )}
+        </div>
+        {tags.length > 0 && (
+          <div className="flex flex-wrap gap-1.5">
+            {tags.map((t) => (
+              <button
+                key={t}
+                onClick={() => setTag(tag === t ? null : t)}
+                className={cx("rounded-md px-2 py-0.5 text-[12px] transition", tag === t ? "bg-accent-soft font-medium text-accent-ink" : "text-ink-3 hover:bg-surface-2 hover:text-ink-2")}
+              >
+                #{t.toLowerCase().replace(/\s+/g, "-")}
+              </button>
+            ))}
+          </div>
+        )}
+      </div>
+      {shown.length ? (
+        <Card className="divide-y divide-line overflow-hidden">
+          {shown.map((c) => {
+            const fmt = c.location?.data_format ?? (c.table ? "csv" : c.values ? "toml" : "prose");
+            const meta =
+              fmt === "csv" && c.table
+                ? `${fmtInt(c.table.row_count ?? c.table.rows.length)} rows`
+                : c.values && Object.keys(c.values).length
+                  ? `${Object.keys(c.values).length} values`
+                  : "prose";
+            const preview = (c.description || c.body || "").replace(/\[([^\]]+)\]\([^)]+\)/g, "$1");
+            return (
+              <RecLink key={c.id} r={c} className="group flex items-start gap-4 px-5 py-4 hover:bg-surface-2">
+                <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-lg bg-surface-2">
+                  <Quote className="size-4 text-ink-2" />
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="flex flex-wrap items-center gap-2">
+                    <span className="truncate text-[14.5px] font-medium text-ink group-hover:underline">{c.name}</span>
+                    <Badge tone="neutral">{meta}</Badge>
+                  </span>
+                  {preview && <span className="mt-1 line-clamp-2 block text-[13px] text-ink-3">{preview}</span>}
+                </span>
+                {site.mode === "catalog" && (
+                  <span className="hidden shrink-0 items-center gap-1.5 pt-1 text-[12.5px] text-ink-3 sm:flex">
+                    <span className="size-1.5 rounded-full" style={{ background: pipelineColor(c.pipeline) }} />
+                    {pipelineOf(c)?.name}
+                  </span>
+                )}
+              </RecLink>
+            );
+          })}
+        </Card>
+      ) : (
+        <Empty>No claim matches these filters.</Empty>
+      )}
+    </>
+  );
+}
+
 export function PipelinesPage() {
   return (
     <>
@@ -233,7 +327,7 @@ export function PipelinesPage() {
   );
 }
 
-const POLICY_KIND: Record<string, string> = { project: "Pipelines", dataframes: "Dataframes", charts: "Charts", models: "Models", files: "Files", notebooks: "Notebooks" };
+const POLICY_KIND: Record<string, string> = { project: "Pipelines", dataframes: "Dataframes", charts: "Charts", claims: "Claims", models: "Models", files: "Files", notebooks: "Notebooks" };
 
 function DiagnosticLine({ row }: { row: DiagnosticRow }) {
   const r = row.key ? byKey.get(row.key) : undefined;

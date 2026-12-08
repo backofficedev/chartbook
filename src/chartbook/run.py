@@ -510,9 +510,13 @@ def _declares_what_a_snapshot_holds(directory: Path) -> bool:
     from chartbook.resolve import declared_files, declared_in_source
 
     try:
-        if section_that_is_no_table(_read_manifest(directory), MANIFEST_NAME):
+        raw = _read_manifest(directory)
+        if section_that_is_no_table(raw, MANIFEST_NAME):
             return True  # it means to declare something: the snapshot says what is wrong with how
-        return bool(declared_files(directory)) or bool(declared_in_source(directory))
+        from chartbook.manifest import merged_claims_raw
+
+        merged_claims, _ = merged_claims_raw(raw, directory, source=str(directory / MANIFEST_NAME))
+        return bool(declared_files(directory)) or bool(declared_in_source(directory)) or bool(merged_claims)
     except (OSError, ValueError):
         return True  # a manifest that cannot be read is said by what reads it next
 
@@ -549,6 +553,24 @@ def what_a_build_writes(directory: Union[str, Path]) -> list[tuple[str, str, lis
         if isinstance(scores, str) and scores.strip():
             path = Path(os.path.normpath(directory / scores))
             written.append((f"model/{name}'s scores", scores, [path] if path.is_file() else []))
+    # Claim data_path, table_path, and provenance_path are git-tracked AND written by claims.write()
+    # during a build: classifying them here ensures built.py never triggers a false source-change refusal.
+    try:
+        from chartbook.manifest import merged_claims_raw
+
+        raw_m = _read_manifest(directory)
+        claims_map, _ = merged_claims_raw(raw_m, directory, source=str(directory / MANIFEST_NAME))
+    except (OSError, ValueError):
+        claims_map = {}
+    for name in sorted(claims_map) if isinstance(claims_map, dict) else ():
+        centry = claims_map[name]
+        if not isinstance(centry, dict):
+            continue
+        for field_key in ("data_path", "table_path", "provenance_path"):
+            declared_p = centry.get(field_key)
+            if isinstance(declared_p, str) and declared_p.strip():
+                path = Path(os.path.normpath(directory / declared_p))
+                written.append((f"claim/{name}", declared_p, [path] if path.is_file() else []))
     # The file of a DuckDB source: what its tables and queries are read from, and what a snapshot writes them out of
     from chartbook.backends import MEMORY_URL, duckdb_path
     from chartbook.manifest import validate_sources
@@ -2009,6 +2031,7 @@ def run(
                     _post_problems = [
                         *_check.check_series_bounds(_step_manifest, step.directory),
                         *_check.check_crosslinks(_step_manifest, step.directory),
+                        *_check.check_claims(_step_manifest, step.directory, allow_untracked=True),
                     ]
                 except Exception:  # noqa: BLE001 - manifest errors already checked elsewhere
                     _post_problems = []

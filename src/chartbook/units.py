@@ -560,8 +560,16 @@ def _normalize_latex_value(raw: str) -> str:
     # Unwrap single inline math $...$
     if len(s) >= 2 and s[0] == "$" and s[-1] == "$" and not s.startswith("$$"):
         s = s[1:-1].strip()
-    # Unwrap simple \text{...} / \mathrm{...} around unit words
-    s = re.sub(r"\\(?:text|mathrm|textrm)\{([^{}]+)\}", r" \1 ", s)
+    # Unwrap formatting / unit wrappers like \mathbf{...}, \textbf{...}, \text{...}, \num{...}
+    for _ in range(3):
+        updated = re.sub(
+            r"\\(?:text|mathrm|textrm|mathbf|textbf|mathit|textit|emph|num)\{([^{}]+)\}",
+            r" \1 ",
+            s,
+        )
+        if updated == s:
+            break
+        s = updated
     s = s.replace(r"\%", "%").replace(r"\$", "$").replace(r"\,", " ").replace("~", " ")
     s = re.sub(r"\\(?:approx|sim)\b", "~", s)
     s = s.replace("--", "-")

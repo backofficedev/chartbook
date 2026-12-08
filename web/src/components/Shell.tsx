@@ -1,14 +1,14 @@
 import { safeDecode } from "../text";
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
-import { BookOpen, Boxes, ChartLine, ClipboardCheck, Cpu, Database, FolderOpen, Menu, Moon, Network, Search, Sun, Workflow, X } from "lucide-react";
+import { BookOpen, Boxes, ChartLine, ClipboardCheck, Cpu, Database, FolderOpen, Menu, Moon, Network, Quote, Search, Sun, Workflow, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { ago, charts, dataframes, fileAssets, linkOf, models, newestSnapshot, notebooks, pipelineColor, pipelineOf, pipelines, records, site, siteName, type Rec } from "../data";
+import { ago, charts, claims, dataframes, fileAssets, linkOf, models, newestSnapshot, notebooks, pipelineColor, pipelineOf, pipelines, records, site, siteName, type Rec } from "../data";
 import { search } from "../search";
 import { setTheme, useTheme } from "../theme";
 import { navOf, SiteNav } from "./SiteNav";
 import { cx } from "./ui";
 
-const KIND_ICON: Record<string, any> = { Chart: ChartLine, Dataframe: Database, Model: Cpu, Notebook: BookOpen, Pipeline: Boxes, File: FolderOpen };
+const KIND_ICON: Record<string, any> = { Chart: ChartLine, Dataframe: Database, Model: Cpu, Notebook: BookOpen, Note: BookOpen, Pipeline: Boxes, File: FolderOpen, Claim: Quote };
 
 function NavItem({ to, icon: Icon, label, count, exact }: { to: string; icon: any; label: string; count?: number; exact?: boolean }) {
   return (
@@ -86,6 +86,7 @@ function Sidebar({ onSearch }: { onSearch: () => void }) {
         <NavItem to="/" icon={catalog ? Boxes : BookOpen} label={catalog ? "Overview" : only?.name ?? "Overview"} exact />
         <NavItem to="/charts" icon={ChartLine} label="Charts" count={charts.length} />
         <NavItem to="/data" icon={Database} label="Data" count={dataframes.length} />
+        {claims.length > 0 && <NavItem to="/claims" icon={Quote} label="Claims" count={claims.length} />}
         {models.length > 0 && <NavItem to="/models" icon={Cpu} label="Models" count={models.length} />}
         {notebooks.length > 0 && <NavItem to="/notebooks" icon={BookOpen} label="Notebooks" count={notebooks.length} />}
         {fileAssets.length > 0 && <NavItem to="/files" icon={FolderOpen} label="Files" count={fileAssets.length} />}

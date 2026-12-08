@@ -45,7 +45,7 @@ from chartbook.identity import (
 
 #: Every kind of asset, in the singular, as it is written in a reference.
 #: The first is the default.
-KINDS = ("dataframe", "chart", "notebook", "note", "model", "file")
+KINDS = ("dataframe", "chart", "notebook", "note", "model", "file", "claim")
 
 #: The kind a reference names when it does not say.
 DEFAULT_KIND = "dataframe"
@@ -58,6 +58,7 @@ KIND_TABLES = {
     "note": "notes",
     "model": "models",
     "file": "files",
+    "claim": "claims",
 }
 
 # A part may be a path inside the asset, so it may contain "/"

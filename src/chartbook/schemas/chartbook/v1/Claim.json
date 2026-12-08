@@ -1,0 +1,240 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://backofficedev.github.io/chartbook/schemas/chartbook/v1/Claim.json",
+  "title": "Claim record",
+  "description": "A finished empirical assertion, summary number, vector, or small keyed table committed as plain text in git.",
+  "type": "object",
+  "required": [
+    "kind",
+    "version",
+    "id",
+    "ref",
+    "pipeline",
+    "body"
+  ],
+  "properties": {
+    "kind": {
+      "const": "Claim"
+    },
+    "version": {
+      "const": "chartbook/v1"
+    },
+    "id": {
+      "type": "string",
+      "description": "The claim's fully qualified address."
+    },
+    "ref": {
+      "type": "object",
+      "description": "The record's address as named fields.",
+      "required": [
+        "kind",
+        "name"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "registry": {
+          "type": "string"
+        },
+        "scope": {
+          "type": "string"
+        },
+        "pipeline": {
+          "type": "string"
+        },
+        "kind": {
+          "const": "claim"
+        },
+        "name": {
+          "type": "string"
+        },
+        "part": {
+          "type": "string"
+        }
+      }
+    },
+    "pipeline": {
+      "type": "string",
+      "description": "The ID of the pipeline that declares the claim."
+    },
+    "name": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    },
+    "body": {
+      "type": "string",
+      "description": "The claim's Markdown + LaTeX prose text."
+    },
+    "location": {
+      "type": "object",
+      "description": "Where the claim's plain-text payload lives.",
+      "required": [
+        "kind",
+        "data_format"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "const": "claim"
+        },
+        "data_format": {
+          "type": "string",
+          "enum": [
+            "prose",
+            "inline",
+            "toml",
+            "csv"
+          ]
+        },
+        "path": {
+          "type": "string"
+        },
+        "resolved_path": {
+          "type": "string"
+        },
+        "body_path": {
+          "type": "string"
+        },
+        "provenance_path": {
+          "type": "string"
+        },
+        "modified_at": {
+          "type": "string"
+        }
+      }
+    },
+    "spec_hash": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+:[0-9a-f]+$",
+      "description": "SHA-256 of the canonical definition.json specification."
+    },
+    "content_hash": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+:[0-9a-f]+$",
+      "description": "SHA-256 directory hash of the canonical staged claim bundle."
+    },
+    "size_bytes": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "inputs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "Assets this claim is derived from (objective construction lineage)."
+    },
+    "pinned_inputs": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "values": {
+      "type": "object",
+      "description": "Structured scalar/estimate/vector payload for TOML or inline claims."
+    },
+    "table": {
+      "type": "object",
+      "description": "Structured keyed-CSV payload for table_path claims.",
+      "properties": {
+        "key_col": {
+          "type": "string"
+        },
+        "columns": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "units": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "bounds": {
+          "type": "object"
+        },
+        "row_count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "truncated": {
+          "type": "boolean"
+        }
+      }
+    },
+    "key_col": {
+      "type": "string"
+    },
+    "units": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "bounds": {
+      "type": "object"
+    },
+    "verified_by": {
+      "type": "array",
+      "items": {
+        "type": "object"
+      }
+    },
+    "provenance": {
+      "type": "object"
+    },
+    "links_out": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "cited_by": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "keep": {
+      "type": "boolean",
+      "const": true
+    },
+    "lock": {
+      "type": "boolean",
+      "const": true
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "docs": {
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "content_hash": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+:[0-9a-f]+$"
+        }
+      }
+    }
+  }
+}

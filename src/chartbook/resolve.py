@@ -75,7 +75,7 @@ from chartbook.refs import DEFAULT_KIND, KIND_TABLES, AssetRef, parse_asset_ref
 MANIFEST_NAME = "chartbook.toml"
 
 #: The kinds of asset a manifest can declare, and so the kinds that resolve.
-RESOLVABLE_KINDS = ("dataframe", "chart", "notebook", "note", "model", "file")
+RESOLVABLE_KINDS = ("dataframe", "chart", "notebook", "note", "model", "file", "claim")
 
 #: The manifest tables those kinds are declared in. Each table is its own
 #: namespace: ``[dataframes.gdp]`` and ``[charts.gdp]`` are two assets,
@@ -90,6 +90,7 @@ _EXAMPLE_PATHS = {
     "notes": "./docs_src/{name}.md",
     "models": "./_models/{name}.joblib",
     "files": "./_data/{name}/",
+    "claims": "./claims/data/{name}.toml",
 }
 
 
@@ -230,6 +231,38 @@ class QueryLocation(Location):
     backend: str
     url: str
     sql: str
+
+
+@dataclass(frozen=True)
+class ClaimLocation(Location):
+    """Where a declared claim lives: locally in a pipeline folder, or as a pinned store bundle.
+
+    Attributes:
+        data_format: ``"toml"``, ``"csv"``, ``"inline"``, or ``"prose"``.
+        path: Path to the payload file (``data_path``/``table_path`` locally, or
+            ``data.toml``/``table.csv``/``values.json`` inside the store bundle).
+            None for prose-only claims or local inline-``values`` claims.
+        definition_path: Path to ``definition.json`` inside a pinned store bundle;
+            None for local claims.
+        provenance_path: Path to optional ``provenance.toml`` if present.
+        entry: Raw manifest entry (for local claims) or metadata dict.
+        base_dir: Pipeline root directory (for local claims); None for store bundles.
+        content_hash: Canonical bundle content hash when pinned from the store.
+        spec_hash: Canonical ``definition.json`` hash when known.
+        inside: Mapping of bundle relative paths to concrete files when pinned.
+    """
+
+    kind: ClassVar[str] = "claim"
+
+    data_format: str
+    path: Optional[Path] = None
+    definition_path: Optional[Path] = None
+    provenance_path: Optional[Path] = None
+    entry: Mapping = dataclasses.field(default_factory=dict, compare=False)
+    base_dir: Optional[Path] = dataclasses.field(default=None, compare=False)
+    content_hash: Optional[str] = dataclasses.field(default=None, compare=False)
+    spec_hash: Optional[str] = dataclasses.field(default=None, compare=False)
+    inside: Mapping = dataclasses.field(default_factory=dict, compare=False)
 
 
 @dataclass(frozen=True)
@@ -507,21 +540,48 @@ def find_manifest_dir(*starts: Union[str, Path]) -> Path:
     raise ManifestNotFoundError(start_dirs)
 
 
-# Parsed manifests keyed by path, with the (mtime, size) they were read at. A
-# dodo.py typically calls path() once per target, so one file is otherwise
-# parsed dozens of times in a single evaluation.
-_raw_manifest_cache: dict[Path, tuple[tuple[int, int], dict]] = {}
+# Parsed manifests keyed by path, with the (mtime, size) of chartbook.toml and
+# any matched [project] claims files they were read at. A dodo.py typically
+# calls path() once per target, so one file is otherwise parsed dozens of times
+# in a single evaluation.
+_raw_manifest_cache: dict[Path, tuple[tuple, dict]] = {}
+
+
+def _file_stamp(path: Path) -> tuple[str, int, int]:
+    st = path.stat()
+    return (str(path), st.st_mtime_ns, st.st_size)
 
 
 def _read_raw_manifest(manifest_path: Path) -> dict:
-    """Parse a chartbook.toml, reusing the last parse while the file is unchanged."""
+    """Parse a chartbook.toml (merging ``[project] claims``), reusing the last parse while unchanged."""
+    from chartbook.manifest import expand_project_globs, merged_claims_raw
+
     stat = manifest_path.stat()
-    stamp = (stat.st_mtime_ns, stat.st_size)
+    base_stamp = (stat.st_mtime_ns, stat.st_size)
     cached = _raw_manifest_cache.get(manifest_path)
-    if cached is not None and cached[0] == stamp:
-        return cached[1]
+    if cached is not None:
+        cached_stamp, cached_raw = cached
+        if cached_stamp[0] == base_stamp:
+            patterns = (cached_raw.get("project") or {}).get("claims") if isinstance(cached_raw.get("project"), dict) else None
+            if not patterns:
+                return cached_raw
+            try:
+                now_files = expand_project_globs(
+                    patterns, manifest_path.parent, field="claims", source=str(manifest_path)
+                )
+                now_stamps = tuple(_file_stamp(p) for p in now_files)
+                if now_stamps == cached_stamp[1]:
+                    return cached_raw
+            except (OSError, ValueError):
+                pass
     raw = tomlfile.read(manifest_path)
-    _raw_manifest_cache[manifest_path] = (stamp, raw)
+    extra_stamps: tuple = ()
+    project = raw.get("project")
+    if isinstance(project, dict) and project.get("claims"):
+        merged, matched_files = merged_claims_raw(raw, manifest_path.parent, source=str(manifest_path))
+        raw = {**raw, "claims": merged}
+        extra_stamps = tuple(_file_stamp(p) for p in matched_files)
+    _raw_manifest_cache[manifest_path] = ((base_stamp, extra_stamps), raw)
     return raw
 
 
@@ -687,6 +747,12 @@ def parse_declared_ref(
                 f"Reference {str(asset)!r} names one file of a files asset. Use "
                 f"chartbook.assets.files({str(without)!r}) for its files, or "
                 f"assets.path({str(without)!r}) and join {asset.part!r} to it."
+            )
+        if asset.kind == "claim":
+            raise UnsupportedReferenceError(
+                f"Reference {str(asset)!r} addresses a data part of a claim. Use "
+                f"chartbook.claims.get({str(asset)!r}) or "
+                f"chartbook.claims.load({str(without)!r})[{asset.part.split('/', 1)[0]!r}]."
             )
         raise UnsupportedReferenceError(
             f"Reference {str(asset)!r} addresses a part of a {asset.kind} with "
@@ -1285,6 +1351,24 @@ def read_name(record: dict) -> Optional[str]:
     from chartbook.store import declared_name as _declared_name
     from chartbook.utils import is_glob_pattern as _is_glob
 
+    if record["location"].get("kind") == "claim":
+        inside = {file.relative: file.location for file in kept.files}
+        defn_path = inside.get("definition.json")
+        prov_path = inside.get("provenance.toml")
+        data_format = record["location"].get("data_format") or "prose"
+        payload_name = {"toml": "data.toml", "csv": "table.csv", "inline": "values.json"}.get(data_format)
+        payload_path = inside.get(payload_name) if payload_name else None
+        return ClaimLocation(
+            data_format=data_format,
+            path=payload_path,
+            definition_path=defn_path,
+            provenance_path=prov_path,
+            entry=record,
+            base_dir=None,
+            content_hash=content_hash,
+            spec_hash=record.get("spec_hash"),
+            inside=inside,
+        )
     if record["location"].get("kind") in ("table", "query"):
         return materialized_name(record)
     if isinstance(record.get("files"), list) or _is_glob(record["location"].get("path", "")):
@@ -1323,6 +1407,24 @@ def _held(
     content_hash = record["content_hash"]
     # How its owner said to read it: the format and options its entry gave, or its declared path's ending
     said = kept_reading(record["location"])
+    if record["location"].get("kind") == "claim":
+        inside = {file.relative: file.location for file in kept.files}
+        defn_path = inside.get("definition.json")
+        prov_path = inside.get("provenance.toml")
+        data_format = record["location"].get("data_format") or "prose"
+        payload_name = {"toml": "data.toml", "csv": "table.csv", "inline": "values.json"}.get(data_format)
+        payload_path = inside.get(payload_name) if payload_name else None
+        return ClaimLocation(
+            data_format=data_format,
+            path=payload_path,
+            definition_path=defn_path,
+            provenance_path=prov_path,
+            entry=record,
+            base_dir=None,
+            content_hash=content_hash,
+            spec_hash=record.get("spec_hash"),
+            inside=inside,
+        )
     if record["location"].get("kind") in ("table", "query"):
         # Written out as parquet when the snapshot was made
         return FileLocation(kept.one.location, content_hash=content_hash, inside={kept.one.relative: kept.one.location})
@@ -1688,6 +1790,28 @@ def _resolve_local(asset: AssetRef, manifest_dir: Path) -> Location:
         )
     if table == "dataframes" and ("table" in entry or "query" in entry):
         return _resolve_in_source(entry, name, raw, manifest_dir)
+    if table == "claims":
+        from chartbook import hashing as _hashing
+
+        data_format = _hashing.claim_data_format(entry)
+        payload_path: Optional[Path] = None
+        if data_format == "toml" and isinstance(entry.get("data_path"), str):
+            _refuse_a_backslash(entry["data_path"], f"[claims.{name}] data_path", manifest_dir)
+            payload_path = Path(os.path.normpath(manifest_dir / entry["data_path"]))
+        elif data_format == "csv" and isinstance(entry.get("table_path"), str):
+            _refuse_a_backslash(entry["table_path"], f"[claims.{name}] table_path", manifest_dir)
+            payload_path = Path(os.path.normpath(manifest_dir / entry["table_path"]))
+        prov_path: Optional[Path] = None
+        if isinstance(entry.get("provenance_path"), str) and entry["provenance_path"].strip():
+            _refuse_a_backslash(entry["provenance_path"], f"[claims.{name}] provenance_path", manifest_dir)
+            prov_path = Path(os.path.normpath(manifest_dir / entry["provenance_path"]))
+        return ClaimLocation(
+            data_format=data_format,
+            path=payload_path,
+            provenance_path=prov_path,
+            entry=entry,
+            base_dir=manifest_dir,
+        )
     declared_path = entry.get("path")
     if not isinstance(declared_path, str) or not declared_path.strip():
         example = _EXAMPLE_PATHS[table].format(name=name)
@@ -2898,6 +3022,13 @@ def require_file(location: Location, what: str) -> Path:
     """
     if isinstance(location, FileLocation):
         return location.path
+    if isinstance(location, ClaimLocation):
+        if location.data_format in ("toml", "csv") and location.path is not None:
+            return location.path
+        raise TypeError(
+            f"{what} is a {location.data_format}-backed claim and has no standalone data file. "
+            f"Use chartbook.claims.load() to read it."
+        )
     raise TypeError(
         f"{what} is {location.kind}-backed, so it has no file path. "
         f"Use data.load() to read it, data.sql() to query it, or data.ref() "

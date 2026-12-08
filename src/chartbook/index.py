@@ -67,7 +67,7 @@ SCHEMAS_DIR = Path(__file__).parent / "schemas" / "chartbook"
 
 #: The kinds of asset this module writes records for, in the order a
 #: pipeline's assets are listed.
-ASSET_KINDS = ("dataframe", "chart", "notebook", "note", "model", "file")
+ASSET_KINDS = ("dataframe", "chart", "notebook", "note", "model", "file", "claim")
 
 #: The most files a record of a files asset, or of a dataframe of many
 #: parts, lists; ``file_count`` says how many there are in all.
@@ -747,7 +747,9 @@ DEFAULT_SIZE_THRESHOLD_MB = 50.0
 #: from the store has no file of: taken as it is, so no data is read.
 RECORDED_FACTS = (
     "content_hash", "size_bytes", "files", "file_count", "extensions", "columns", "row_count",
-    "date_range", "glimpse", "last_dates", "preview", "definition_hash", "links_out", "cited_by",
+    "date_range", "glimpse", "last_dates", "preview", "definition_hash", "spec_hash",
+    "links_out", "cited_by", "body", "values", "table", "key_col", "units", "bounds",
+    "verified_by", "provenance",
 )
 
 
@@ -801,8 +803,18 @@ def _well_formed(key: str, value: object) -> bool:
     def count(v):
         return isinstance(v, int) and not isinstance(v, bool) and v >= 0
 
-    if key in ("content_hash", "definition_hash"):
+    if key in ("content_hash", "definition_hash", "spec_hash"):
         return text(value, 200)
+    if key == "body":
+        return text(value, 200_000)
+    if key == "key_col":
+        return text(value, 200)
+    if key in ("links_out", "cited_by"):
+        return isinstance(value, list) and all(text(v, 512) for v in value)
+    if key in ("values", "table", "units", "bounds", "provenance"):
+        return isinstance(value, dict)
+    if key == "verified_by":
+        return isinstance(value, list) and all(isinstance(v, dict) for v in value)
     if key in ("size_bytes", "row_count", "file_count"):
         return count(value)
     if key == "columns":
@@ -1045,6 +1057,116 @@ def _asset_records(
             record["trained_with"] = stale.trained_with
             record["inputs_now"] = stale.now
             record["stale_inputs"] = stale.stale
+    elif kind == "claim":
+        from chartbook import claims as claims_mod
+
+        skip = ("body", "body_path", "data_path", "table_path", "provenance_path", "derived_from", "values")
+        data_format = hashing.claim_data_format(entry)
+        body_text = ""
+        if isinstance(entry.get("body"), str):
+            body_text = entry["body"]
+        elif isinstance(entry.get("body_path"), str):
+            bp = base_dir / entry["body_path"]
+            if bp.is_file():
+                try:
+                    body_text = bp.read_text(encoding="utf-8")
+                except OSError:
+                    body_text = ""
+        elif was is not None and isinstance(was.get("body"), str):
+            body_text = was["body"]
+        record["body"] = body_text
+
+        loc: dict[str, Any] = {"kind": "claim", "data_format": data_format}
+        payload_rel: Optional[str] = None
+        if data_format == "toml" and isinstance(entry.get("data_path"), str):
+            payload_rel = entry["data_path"]
+        elif data_format == "csv" and isinstance(entry.get("table_path"), str):
+            payload_rel = entry["table_path"]
+        if payload_rel is not None:
+            loc["path"] = payload_rel
+            resolved_p = os.path.normpath(base_dir / payload_rel)
+            loc["resolved_path"] = resolved_p
+            mod = _modified_at(resolved_p)
+            if mod:
+                loc["modified_at"] = mod
+        if isinstance(entry.get("body_path"), str):
+            loc["body_path"] = entry["body_path"]
+            if "modified_at" not in loc:
+                mod = _modified_at(os.path.normpath(base_dir / entry["body_path"]))
+                if mod:
+                    loc["modified_at"] = mod
+        if isinstance(entry.get("provenance_path"), str):
+            loc["provenance_path"] = entry["provenance_path"]
+        record["location"] = loc
+
+        # Compute spec_hash and canonical bundle content_hash
+        try:
+            spec_hash, bundle_hash = hashing.hash_claim(entry, base_dir, body_text=body_text)
+            record["spec_hash"] = spec_hash
+            record["content_hash"] = bundle_hash.content_hash
+            record["size_bytes"] = bundle_hash.size_bytes
+        except OSError:
+            pass
+
+        # Objective construction lineage (derived_from -> inputs)
+        derived_refs = entry.get("_derived_from") or []
+        if derived_refs:
+            record["inputs"] = [
+                _input_id(reference, pipeline_id, dependencies, known_pipelines)
+                for reference in derived_refs
+            ]
+            pinned = _pinned_inputs(derived_refs, dependencies, known_pipelines, locked)
+            if pinned:
+                record["pinned_inputs"] = pinned
+
+        # Embed small plain-text payload into index.json for zero-data-read catalogs & diffs
+        try:
+            if data_format == "toml" and payload_rel is not None:
+                p = base_dir / payload_rel
+                if p.is_file():
+                    from chartbook import tomlfile as _tomlfile
+
+                    items = claims_mod.parse_toml_payload(_tomlfile.read(p), where=str(p))
+                    cdata = claims_mod.ClaimData(
+                        ref=str(ref), name=record.get("name", name), body=body_text,
+                        data_format=data_format, items=items,
+                    )
+                    vals_idx = cdata.values_for_index()
+                    if vals_idx is not None:
+                        record["values"] = vals_idx
+            elif data_format == "inline":
+                items = claims_mod.parse_toml_payload(entry.get("values") or {}, where=f"[claims.{name}.values]")
+                cdata = claims_mod.ClaimData(
+                    ref=str(ref), name=record.get("name", name), body=body_text,
+                    data_format=data_format, items=items,
+                )
+                vals_idx = cdata.values_for_index()
+                if vals_idx is not None:
+                    record["values"] = vals_idx
+            elif data_format == "csv" and payload_rel is not None and entry.get("key_col"):
+                p = base_dir / payload_rel
+                if p.is_file():
+                    tbl = claims_mod.parse_csv_payload(
+                        p,
+                        entry["key_col"],
+                        units_map=entry.get("units"),
+                        bounds_map=entry.get("bounds"),
+                        where=str(p),
+                        warn_size=False,
+                    )
+                    record["table"] = tbl.to_index_dict()
+        except (OSError, ValueError):
+            pass
+
+        if isinstance(entry.get("provenance_path"), str):
+            pp = base_dir / entry["provenance_path"]
+            if pp.is_file():
+                try:
+                    from chartbook import tomlfile as _tomlfile
+
+                    record["provenance"] = _jsonable(_tomlfile.read(pp))
+                except (OSError, ValueError):
+                    pass
 
     return [_finish(record, entry, skip=skip, base_dir=base_dir, cache=cache), *series]
 

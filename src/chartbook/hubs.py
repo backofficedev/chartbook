@@ -110,7 +110,7 @@ def enrich(records, stores, notes=None):
         from chartbook import indexdiff
         for taken, listed in indexes:
             for record in listed:
-                if not isinstance(record, dict) or record.get("kind") not in ("Dataframe", "Chart", "Model", "File"):
+                if not isinstance(record, dict) or record.get("kind") not in ("Dataframe", "Chart", "Model", "File", "Claim"):
                     continue
                 try:
                     ref = parse_asset_ref(record.get("id", ""))
@@ -118,7 +118,7 @@ def enrich(records, stores, notes=None):
                     continue
                 if ref.pipeline_id != pipeline["id"] or ref.rev or ref.part or ref.registry:
                     continue
-                expected = {"Dataframe": "dataframe", "Chart": "chart", "Model": "model", "File": "file"}[record["kind"]]
+                expected = {"Dataframe": "dataframe", "Chart": "chart", "Model": "model", "File": "file", "Claim": "claim"}[record["kind"]]
                 if ref.kind != expected:
                     continue
                 assets.setdefault(record["id"], []).append((taken, record, listed))
@@ -142,7 +142,7 @@ def enrich(records, stores, notes=None):
             # In the newest snapshot by that snapshot's own record, which it has with or without an index
             current = asset_id in newest_records or asset_id in held[0]
             latest = newest_records.get(asset_id) or history[0][1]
-            if latest.get("kind") not in ("Dataframe", "Chart", "Model", "File"):
+            if latest.get("kind") not in ("Dataframe", "Chart", "Model", "File", "Claim"):
                 continue
             ref = parse_asset_ref(asset_id)
             hub = {"kind": latest["kind"], "version": "chartbook/v1", "id": asset_id, "pipeline": pipeline["id"],
@@ -207,11 +207,12 @@ def enrich(records, stores, notes=None):
             modified = stored_modified_at(latest)
             if modified:
                 hub["location"]["modified_at"] = modified
-            for key in ("license", "source", "sources", "tags", "columns", "row_count", "content_hash", "size_bytes",
+            for key in ("license", "source", "sources", "tags", "columns", "row_count", "content_hash", "spec_hash", "size_bytes",
                         "inputs", "pinned_inputs", "trained_with", "trained_from", "inputs_now", "stale_inputs", "metrics", "date_range",
-                        "frequency", "units", "category", "provider", "license_expiration", "maintainer", "links_out", "cited_by"):
+                        "frequency", "units", "category", "provider", "license_expiration", "maintainer", "links_out", "cited_by",
+                        "body", "values", "table", "key_col", "bounds", "verified_by", "provenance"):
                 if key in latest:
-                    hub[key] = latest[key]
+                    hub[key] = kept_for_a_page(latest[key]) if key in ("body", "values", "table", "bounds", "verified_by", "provenance") else latest[key]
             # A page and a listing print these as numbers and as a hash: anything else a record says there is no fact
             for field in ("row_count", "size_bytes"):
                 if field in hub and (not isinstance(hub[field], int) or isinstance(hub[field], bool) or not 0 <= hub[field] < BIGGEST):
