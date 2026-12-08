@@ -17,18 +17,29 @@ def _check_sphinx_installed():
 
     :raises SystemExit: If Sphinx dependencies are not installed.
     """
-    try:
-        import jinja2  # noqa: F401
-        import sphinx  # noqa: F401
-    except ImportError:
-        click.echo("Error: Sphinx dependencies not installed.", err=True)
+    from chartbook.writers import sphinx as sphinx_writer
+
+    if not sphinx_writer.is_installed():
+        click.echo("Error: Sphinx dependencies are not installed.", err=True)
         click.echo("", err=True)
         click.echo(
-            "These ship with chartbook, so this usually means a broken or"
-            " partial installation. Reinstall with:", err=True
+            'The Sphinx site writer ([site] writer = "sphinx") is an optional extra. Install it with:',
+            err=True,
         )
-        click.echo("    pip install --force-reinstall chartbook", err=True)
+        click.echo(f"    pip install {sphinx_writer.EXTRA}", err=True)
         raise SystemExit(1)
+
+
+def _check_sphinx_if_needed() -> None:
+    """Check for Sphinx dependencies only when the effective site writer is ``sphinx``."""
+    from chartbook.config import get_site_look
+
+    try:
+        writer = get_site_look()["writer"]
+    except ValueError:
+        return  # generate_docs reports the faulty [site] setting cleanly
+    if writer == "sphinx":
+        _check_sphinx_installed()
 
 
 class _Group(click.Group):
@@ -674,8 +685,8 @@ def _render_site(
     if path_args:
         validate_cli_paths(path_args, shell_env, auto_confirm=True)
 
-    # Check for Sphinx dependencies
-    _check_sphinx_installed()
+    # Check for Sphinx dependencies only when [site] writer = "sphinx"
+    _check_sphinx_if_needed()
 
     # The project, before anything is asked or written: with no manifest
     # there is nothing to render, as `chartbook docs build` says it
@@ -1301,10 +1312,7 @@ def publish(publish_dir: Path | str | None, project_dir: Path | str, verbose: bo
     if path_args:
         validate_cli_paths(path_args, shell_env, auto_confirm=True)
 
-    # Check for Sphinx dependencies
-    _check_sphinx_installed()
-
-    # Import here to avoid loading Sphinx deps at module level
+    # Import here to keep CLI startup fast
     from chartbook.manifest import load_manifest
     from chartbook.publish import publish_pipeline
 
@@ -2632,7 +2640,7 @@ def catalog_generate(ctx, force_write, strict, clean, watch, watch_interval, run
     would, and the site shows what it leaves.
     Nothing is removed from the store unless you ask.
     """
-    _check_sphinx_installed()
+    _check_sphinx_if_needed()
 
 
     catalog_path = _catalog_or_make_one()

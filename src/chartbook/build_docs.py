@@ -667,6 +667,19 @@ def generate_docs(
             skip_pipelines=skip_pipelines,
         )
 
+    from chartbook.writers import sphinx as sphinx_writer
+
+    if not sphinx_writer.is_installed():
+        import click
+
+        click.echo(
+            click.style("Error: ", fg="red", bold=True)
+            + 'this site is built with Sphinx ([site] writer = "sphinx"), which is not installed: '
+            f"pip install {sphinx_writer.EXTRA}",
+            err=True,
+        )
+        raise SystemExit(1)
+
     if incremental:
         return _generate_docs_incremental(
             manifest=manifest,

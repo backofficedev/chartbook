@@ -20,10 +20,9 @@ classifiers = [
     "Programming Language :: Python :: Implementation :: CPython",
     "Programming Language :: Python :: Implementation :: PyPy",
 ]
-# One install, everything included: CLI, data loading, plotting, and the
-# Sphinx documentation toolchain. (A future release may split these into
-# chartbook-data / chartbook-plot distributions that chartbook depends on;
-# `pip install chartbook` will still mean "you get it all".)
+# One install covers CLI, data loading, plotting, and the prebuilt React site
+# shell (`[site] writer = "react"` by default). The Sphinx documentation stack
+# lives behind the optional `[sphinx]` extra: `pip install "chartbook[sphinx]"`.
 dependencies = [
     # CLI framework + TOML support for config/manifest
     "click>=8.1.7",
@@ -41,30 +40,17 @@ dependencies = [
     # 1.4's lazy frames (.pl(lazy=True)) close their connection under polars 1.33 and later
     "duckdb>=1.5",
     "python-decouple>=3.8",
-    # Plotting
+    # Plotting & data formatting
     "matplotlib>=3.7.0",
+    "pandas>=2.1.4",
     "plotly>=5.24.0",
     "kaleido>=0.2.1",
     "pluggy>=1.3.0",
     "fredapi>=0.5.0",
     "pandas-datareader>=0.10.0",
-    # Sphinx ecosystem for documentation generation (build/publish commands)
-    "ablog>=0.11.11",
+    # Templates & Markdown AST parsing (used by writers, stored sanitization, and crosslinks)
     "Jinja2>=3.1.4",
-    "linkify-it-py>=2.0.3",
     "markdown-it-py>=3.0.0",
-    "myst-nb>=1.1.2",
-    "myst-parser>=2.0.0",
-    "pandas>=2.1.4",
-    "pydata-sphinx-theme>=0.15.4",
-    # Cap tracks the newest Sphinx major verified by the hatch-test sphinx
-    # matrix below; raise it only after a green matrix run on the new major.
-    "Sphinx>=7.2.6,<10",
-    "sphinx-autodoc2>=0.5.0",
-    "sphinx-book-theme>=1.1.3",
-    "sphinx-copybutton>=0.5.2",
-    "sphinx_design>=0.6.1",
-    "sphinx_external_toc>=1.0.1",
     # Project scaffolding: chartbook init renders with cookiecutter (2.2
     # reads the template's __prompts__), and a project follows the template
     # with cruft
@@ -74,12 +60,8 @@ dependencies = [
 
 [project.optional-dependencies]
 # `pip install chartbook` installs everything a pipeline on one machine needs,
-# Sphinx included. The user-facing extras are a kind of store that needs a cloud
-# library the base install does not bring, a warehouse's driver
-# (docs_src/design/stores-and-backends.md) and a second site tool
-# (docs_src/design/writer.md). The old
-# [all], [data], [plotting] and [sphinx] aliases were removed after their one
-# release of notice; see docs_src/reference/stability.md.
+# including the React documentation site shell. Optional extras add cloud stores,
+# warehouse drivers, and alternative site generators (Sphinx and MkDocs).
 #
 # The store in an S3 bucket: [store] url = "s3://bucket/prefix"
 s3 = [
@@ -89,7 +71,23 @@ s3 = [
 databricks = [
     "databricks-sql-connector[pyarrow]>=4.0",
 ]
-# A site built with MkDocs instead of Sphinx: [site] writer = "mkdocs" in the settings
+# A site built with Sphinx instead of the default React shell: [site] writer = "sphinx"
+sphinx = [
+    "ablog>=0.11.11",
+    "linkify-it-py>=2.0.3",
+    "myst-nb>=1.1.2",
+    "myst-parser>=2.0.0",
+    "pydata-sphinx-theme>=0.15.4",
+    # Cap tracks the newest Sphinx major verified by the hatch-test sphinx
+    # matrix below; raise it only after a green matrix run on the new major.
+    "Sphinx>=7.2.6,<10",
+    "sphinx-autodoc2>=0.5.0",
+    "sphinx-book-theme>=1.1.3",
+    "sphinx-copybutton>=0.5.2",
+    "sphinx_design>=0.6.1",
+    "sphinx_external_toc>=1.0.1",
+]
+# A site built with MkDocs instead of the default React shell: [site] writer = "mkdocs"
 mkdocs = [
     "mkdocs>=1.6",
     "mkdocs-material>=9.5",
@@ -126,6 +124,18 @@ dev = [
     "mkdocs>=1.6",
     "mkdocs-material>=9.5",
     "mkdocs-jupyter>=0.25",
+    # The Sphinx site writer's stack (lives in the [sphinx] extra)
+    "ablog>=0.11.11",
+    "linkify-it-py>=2.0.3",
+    "myst-nb>=1.1.2",
+    "myst-parser>=2.0.0",
+    "pydata-sphinx-theme>=0.15.4",
+    "Sphinx>=7.2.6,<10",
+    "sphinx-autodoc2>=0.5.0",
+    "sphinx-book-theme>=1.1.3",
+    "sphinx-copybutton>=0.5.2",
+    "sphinx_design>=0.6.1",
+    "sphinx_external_toc>=1.0.1",
     "sphinx-clarity-theme>=2.1.0 ; python_full_version >= '3.11'",
 ]
 
@@ -187,9 +197,10 @@ include = ["/src/chartbook"]
 [tool.hatch.build.hooks.custom]
 
 [tool.hatch.envs.hatch-test]
-# Use dev-mode to install local chartbook from src/ (base deps now include
-# the full data/plotting/sphinx stack)
+# Use dev-mode to install local chartbook from src/ with the [sphinx] extra
+# so the full test suite exercises React, Sphinx, and MkDocs writers.
 dev-mode = true
+features = ["sphinx"]
 extra-dependencies = [
     # Dependencies for running example project integration tests
     "colorama",

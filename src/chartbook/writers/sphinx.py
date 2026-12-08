@@ -23,12 +23,42 @@ from typing import Optional
 
 import jinja2
 import polars as pl
-import yaml
 
 from chartbook.errors import ChartBookError
 from chartbook.provenance import panel, reverse
 from chartbook.utils import get_dataframe_glimpse, is_glob_pattern
 from chartbook.writers import ASSISTANT_FILE
+
+#: The install extra that brings Sphinx, its themes and extensions.
+EXTRA = '"chartbook[sphinx]"'
+
+#: Python modules imported by the Sphinx writer's generated ``conf.py``.
+REQUIRED_MODULES = (
+    "sphinx",
+    "myst_nb",
+    "ablog",
+    "sphinx_book_theme",
+    "pydata_sphinx_theme",
+    "sphinx_design",
+    "sphinx_copybutton",
+    "sphinx_external_toc",
+)
+
+
+def is_installed() -> bool:
+    """Whether Sphinx and the themes and extensions the writer's configuration names are installed."""
+    import importlib.util
+    import sys
+
+    for name in REQUIRED_MODULES:
+        if name in sys.modules and sys.modules[name] is None:
+            return False
+        try:
+            if importlib.util.find_spec(name) is None:
+                return False
+        except (ValueError, ModuleNotFoundError):
+            return False
+    return True
 
 #: What a version's dataframe page shows where the first rows would be, when its snapshot's index recorded none.
 NO_GLIMPSE_RECORDED = (
@@ -2698,6 +2728,8 @@ def check_front_matter(page: Path, pipeline_id: str, chart_id: str) -> None:
 
     :raises SystemExit: Through :class:`ChartBookError`, with the field to look at.
     """
+    import yaml
+
     content = Path(page).read_text(encoding="utf-8")
     match = re.match(r"^---\r?\n(.*?)\r?\n---(?:\r?\n|$)", content, re.DOTALL)
     if match is None:

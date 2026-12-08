@@ -1214,7 +1214,7 @@ SITE_ENV_VARS = {
 WRITERS = ("sphinx", "mkdocs", "react")
 
 #: The writer a site is built with when no layer names one.
-DEFAULT_WRITER = "sphinx"
+DEFAULT_WRITER = "react"
 
 #: Each writer's looks, its default first. A Sphinx look other than "classic" is a folder of
 #: ``docs_src_pipeline/themes`` laid over the classic one; a React look is a block of colours in
@@ -1281,7 +1281,7 @@ def get_site_look(where: Optional[dict] = None) -> dict:
        is set decides, even when empty, which says the default (a file's key set to ``""`` too);
     2. ``[site]`` in the user's ``~/.chartbook/settings.toml``;
     3. ``[site]`` in the organization's settings file (:func:`get_system_settings_path`);
-    4. the writer ``"sphinx"``, the writer's first theme (:data:`WRITER_THEMES`), no accent colour.
+    4. the writer ``"react"``, the writer's first theme (:data:`WRITER_THEMES`), no accent colour.
 
     A value of the organization's file that ChartBook cannot use is warned about and passed
     over, as every fault of that file is (:func:`read_system_settings`).
@@ -1354,7 +1354,12 @@ def get_site_look(where: Optional[dict] = None) -> dict:
             if owner
             else "is not a look ChartBook has"
         )
-        raise ValueError(f"{theme_from} {said}. The {writer} site's themes are: {', '.join(themes)}.")
+        hint = ""
+        if owner == "sphinx":
+            hint = ' Set writer = "sphinx" (and install with `pip install "chartbook[sphinx]"` if needed) to use it.'
+        elif owner:
+            hint = f' Set writer = "{owner}" to use it.'
+        raise ValueError(f"{theme_from} {said}. The {writer} site's themes are: {', '.join(themes)}.{hint}")
     accent, accent_from = chosen.get("accent_color", ("", ""))
     if accent and not ACCENT_COLOR.fullmatch(accent):
         raise ValueError(
