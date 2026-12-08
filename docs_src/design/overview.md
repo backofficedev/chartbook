@@ -41,6 +41,7 @@ organization (scope)        ftsfr
     notebook                …:notebook/analysis
     note                    …:note/methodology             a page of prose
     model                   …:model/rate_forecaster        a trained model
+    claim                   …:claim/peak_10y_yield         a git-committed claim & values (planned 0.7.0)
 
 catalog                     many pipelines, browsed and searched as one site
 ```
@@ -104,6 +105,15 @@ Decided by the maintainer, 2026-10-12.
   folders, so the `views/` cache goes; the catalog reads no data; `data.path` gives one path or
   says what to call instead; snapshots are standalone or shared, in words a person reads; a `gc`
   reminder. *Decided 2026-10-31: ships as 0.5.0. Built and released 2026-11-01.*
+- **0.6.0** ({doc}`pins-and-rebuilds`, {doc}`one-command`, {doc}`snapshots-and-increments`): pins a
+  rebuild can meet (by-kind lockfile and row-period hashing) and a smaller command surface.
+  *Released 2026-11-30.*
+- **0.7.0** ({doc}`plan-0.7.0`, decided 2026-12-07): React site by default with Sphinx as an extra,
+  gradual dimensional units ({doc}`units-and-types`), universal `cb:` cross-linking and backlinks
+  ({doc}`cross-links`), first-class `[claims.*]` with `mode = "claims"` git dependencies
+  ({doc}`claims`), and append-only free-form `[[review]]` logs with Layer 1 pedigree auditing and
+  the `chartbook.auditors` plugin seam ({doc}`reviews-and-audit`). *Design settled; ready for
+  multi-agent review.*
 - **1.0 is a long way off**, on purpose: there is room for many more changes before any promise
   of stability. Nothing here should be planned as "the last thing before 1.0".
 
@@ -128,6 +138,11 @@ Decided by the maintainer, 2026-10-12.
 | 15 | {doc}`one-command` | A smaller surface: `chartbook run` builds and checks what it built, and `chartbook snapshot`, typed, makes the snapshot other pipelines read; `pin` is the word for the lockfile; what is not in your store is listed in the order to build it | Decided 2026-11-18 to 20; built for 0.6.0 but for the Quickstart's walk-through |
 | 16 | {doc}`snapshots-and-increments` | A store a person can read: `snapshots/` holds only complete snapshots and `increments/` those kept as what differs from one of them; `chartbook snapshot` chooses which to make, and `--complete` asks for a complete one; a store of 0.5 is moved once. Nothing but `store gc` removes a snapshot: three forms of a run that clears were broken by review before anything was built, a plain run no longer makes a snapshot, and `store gc` is given better evidence, the store's notes of what each project pins on every branch and tag | Decided 2026-11-19 and 20; to be built for 0.6.0 |
 | 17 | {doc}`gc-one-cycle-and-extends` | After 0.6: `keep_days` as a user setting; with it at 0, gc keeps the latest complete snapshot and its increments (plus pins and `keep = true`); the word `extends` for a snapshot whose dated dataframes hold another's rows unchanged and may add later ones | Decided 2026-11-20; proposed, not for 0.6.0 unless he says |
+| 18 | {doc}`units-and-types` | Gradual dimensional unit & type system shared across dataframe series and claims; exact base-10 conversions, domain bounds, rounding & date-granularity rules | Decided 2026-12-07 for 0.7.0 (Slice 1) |
+| 19 | {doc}`cross-links` | Universal `cb:<ref>` Markdown links across prose and notebooks, inline value checking, writer-agnostic URL resolution, and automatic "Cited by" backlinks | Decided 2026-12-07 for 0.7.0 (Slices 1–2) |
+| 20 | {doc}`claims` | First-class `[claims.*]` committed in git as TOML + small keyed CSV, `{ value / values, unit }`, `chartbook.claims`, LaTeX `\cbcheck`, `chartbook.lock` & `mode = "claims"`, catalog diffs | Decided 2026-12-07 for 0.7.0 (Slices 2–3) |
+| 21 | {doc}`reviews-and-audit` | Append-only free-form `[[review]]` logs (`definition` vs. `value` scope) across all assets, `verified_by`, Layer 1 deterministic pedigree audit, `[policy.reviews]`, and `chartbook.auditors` seam | Decided 2026-12-07 for 0.7.0 (Slice 4) |
+| 22 | {doc}`plan-0.7.0` | Master 0.7.0 release & phased PR plan (Slices 0–4: React default + Sphinx extra, units & `cb:`, claims, `mode = "claims"`, reviews & Layer 1 audit) | Settled 2026-12-07; ready for review |
 
 For how the existing build works, read {doc}`../guide/how-the-build-works`. For every command
 and field, {doc}`../reference/cli` and {doc}`../reference/configuration`.

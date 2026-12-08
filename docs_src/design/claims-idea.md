@@ -1,8 +1,15 @@
 # Idea: Claims as First-Class Assets
 
-> **Status:** Working design draft (revised 2026-12-07, branch `design/claims`, targeting **ChartBook 0.7.0**).  
-> Captures the motivation, worked economics & Empirical PaperLib examples, core architecture, gradual dimensional unit/type system, `{ value / values, unit }` scalar/vector/table grammar, universal `cb:` cross-linking, objective `derived_from` lineage vs. revisable weighted `[[link]]` assessments, and the bundled epistemic plugin model. Parts of Sections 1–2 are written with an eye toward reuse in the README and website documentation.  
-> **Companion document:** See [`claims-open-questions.md`](claims-open-questions.md) for the agent handoff brief, summary of locked-in decisions, and the remaining open questions.
+> **Status:** Motivation narrative & worked-examples companion to the formal **ChartBook 0.7.0** specification bundle (finalized 2026-12-07 on branch `design/claims`).  
+> **Formal specifications (start here for implementation & review):**
+> - [`plan-0.7.0.md`](plan-0.7.0.md) — master `0.7.0` release & phased PR plan (Slices 0–4)
+> - [`units-and-types.md`](units-and-types.md) — gradual dimensional unit & type system
+> - [`cross-links.md`](cross-links.md) — universal `cb:<ref>` cross-linking & backlinks
+> - [`claims.md`](claims.md) — first-class `[claims.*]`, TOML + keyed CSV, `chartbook.claims`, `\cbcheck`, `mode = "claims"`
+> - [`reviews-and-audit.md`](reviews-and-audit.md) — append-only free-form `[[review]]` logs, `verified_by`, Layer 1 pedigree audit, and `chartbook.auditors` seam
+> - **Post-0.7.0 epistemic plugin (Layers 2–3 / Factor Graph / Subjective Logic):** deliberately deferred out of `0.7.0` and archived in `docs_src/design/epistemic-plugin.md` on branch `design/epistemic-plugin`.
+>
+> Sections 1–2 and 8 below preserve the motivation narrative and real-world FINM 32800 / Empirical PaperLib examples for eventual reuse in the README and documentation website. See [`claims-open-questions.md`](claims-open-questions.md) for the complete log of settled design decisions.
 
 ---
 
@@ -373,17 +380,17 @@ Lean 4 is the cleanest mental model in computing for composable, machine-checked
 
 ---
 
-## 7. Packaging: Core vs. First-Class Bundled Epistemic Plugin
+## 7. Packaging: Deterministic Core (0.7.0) vs. Opt-In Auditor Plugins (Post-0.7.0)
 
-Keeping the boundary clean protects ChartBook's simplicity while giving users the full vision out of the box:
+*Updated 2026-12-07:* ChartBook `0.7.0` ships **only the strictly deterministic Core**—no built-in
+probabilistic/epistemic scoring engine—paired with a clean `chartbook.auditors` entry-point seam
+([`reviews-and-audit.md`](reviews-and-audit.md)):
 
-- **ChartBook Core:**
-  - `[claims.*]` in `chartbook.toml`, plain-text git-committed claim data files, `claim/...` references, `chartbook.lock` hashing, claim-only dependencies, Markdown/LaTeX templating, separate hash-bound review/attestation logs, catalog pages, and Layer 1 deterministic pedigree checks (`#print axioms` / `sorry` tracking).
-  - Writes claims, typed relations, and review records into `index.json`.
-- **First-Class Epistemic Plugin (bundled by default, opt-out via settings/policy):**
-  - Connects through ChartBook's existing `pluggy` seam, reading `index.json` + optional user/team belief-profile files ("lenses").
-  - Provides Track validation helpers, uncertainty propagation (Layer 2), factor-graph / Subjective Logic / Bayesian inference (Layer 3), Value-of-Information review triage, and belief-revision impact reports.
-  - Because it lives behind a clean seam, users who only want rock-solid fact-checking and templating can disable it with one line, while researchers can experiment with alternative reasoning engines without touching the manifest format.
+- **ChartBook Core (`0.7.0`):**
+  - `[claims.*]` in `chartbook.toml` (and multi-file `[project] claims` globs), plain-text git-committed TOML & keyed CSV claim payloads, dimensional units & bounds, `cb:` cross-linking & backlinks, `chartbook.claims` Python/CLI front door, `\cbcheck` LaTeX checking, `chartbook.lock` claim pinning, `mode = "claims"` git dependencies, append-only free-form `[[review]]` logs generalized across all asset kinds, `verified_by` verifier hooks, catalog version diffs, and Layer 1 deterministic pedigree auditing (`chartbook claims audit`).
+  - Exposes the read-only `chartbook.auditors` plugin seam over `index.json`.
+- **Optional Epistemic / Uncertainty Plugins (post-`0.7.0`, archived on branch `design/epistemic-plugin`):**
+  - Any future Factor Graph / Subjective Logic / Bayesian meta-analysis / LLM argument-critique engine installs cleanly behind `chartbook.auditors` as an **opt-in** extension reading `index.json` + optional repo/personal belief lenses—never mutating manifests, claims, or lockfile hashes, and freely swappable over time.
 
 ---
 
@@ -548,13 +555,9 @@ External teams in separate repositories can publish independent replications lin
 
 ---
 
-## 9. Open Questions to Settle Before Writing the Plan
+## 9. Resolution Status
 
-For the full, option-by-option breakdown of unresolved design decisions—plus the handoff brief for the next agent—see [`claims-open-questions.md`](claims-open-questions.md). High-level summary:
-
-1. **Exact `cb:` vs. bare Markdown link rules** across claim bodies, `[notes]`, `docs_src/site/*.md`, and Jupyter notebooks.
-2. **Sub-object addressing (`#part`) vs. claim metadata** (`body`, `name`, `description`) without key collisions.
-3. **Splitting claims across files** (`claims/*.toml` includes/discovery vs. inline in `chartbook.toml`) for 70+ exhibit reports.
-4. **Where review logs & belief profiles live** (repo-committed attestations separating code/definition approval from value approval vs. user-local belief lenses).
-5. **Exact inline tolerance & unit-scaling rules** (e.g., decimal-rounding default, explicit `~` overrides, `0.03018` vs. `3.0%`).
-6. **Epistemic plugin semantics & phased implementation slicing** (Factor Graph / Subjective Logic defaults, `index.json` schema, and splitting `cb:` cross-linking vs. Core Claims vs. Epistemic Plugin into clean PRs).
+All open design questions from the initial brainstorm (Q1–Q13) were settled with the maintainer on
+2026-12-07. See [`claims-open-questions.md`](claims-open-questions.md) for the complete decision
+log and [`plan-0.7.0.md`](plan-0.7.0.md) for the formal phased implementation plan and multi-agent
+review checklist.

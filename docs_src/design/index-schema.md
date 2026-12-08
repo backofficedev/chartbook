@@ -149,6 +149,9 @@ reference is lowercase (`chart`). For the six asset kinds one is the other, capi
 `dataframe`/`Dataframe`, `chart`/`Chart`, `notebook`/`Notebook`, `note`/`Note`, `model`/`Model`,
 `file`/`File`.
 `Catalog`, `Pipeline`, `Series` and `Build` are records that are not assets.
+*(Planned for 0.7.0: `claim`/`Claim` asset records in {doc}`claims`, `Review` records in
+{doc}`reviews-and-audit`, `links_out`/`cited_by` backlinks in {doc}`cross-links`, and normalized
+`Series` unit metadata in {doc}`units-and-types`.)*
 
 **Hashes** are `"<algorithm>:<hex>"`, e.g. `"sha256:7f3a9c…"`. Never a bare hex string, so the
 algorithm can change without ambiguity.
