@@ -801,7 +801,7 @@ _TEXT = ("name", "description", "frequency", "units", "observation_period", "rel
          "pull_method", "maintainer", "glimpse", "date_col", "code_changed_at", "repo_url", "site_url")
 #: The fields a page shows as a list of texts; what is not text in them is left out.
 _TEXTS = ("tags", "sources", "providers", "provider_links", "contributors", "os_compatibility", "inputs",
-          "stale_inputs", "extensions")
+          "stale_inputs", "extensions", "links_out", "cited_by")
 #: The fields a page shows as a count.
 _COUNTS = ("row_count", "column_count", "size_bytes", "file_count", "series")
 #: The fields a page shows as a map of text to text.
@@ -904,7 +904,7 @@ _SHOWN_FIELDS = (
     "frequency", "units", "observation_period", "release_lag", "release_timing", "sources", "providers",
     "provider_links", "pull_method", "metrics", "stale_inputs", "trained_with", "trained_from", "inputs_now",
     "pinned_inputs", "maintainer", "contributors", "os_compatibility", "repo_url", "site_url", "code_changed_at",
-    "scripts", "dependencies", "file_count", "extensions", "files", "series",
+    "scripts", "dependencies", "file_count", "extensions", "files", "series", "links_out", "cited_by",
 )
 
 #: A store pipeline's words that sphinx._from_the_store writes as Markdown text, and the shell shows as plain text.
@@ -996,6 +996,59 @@ class ReactWriter(SphinxWriter):
                     view[k] = [html.unescape(v) for v in view[k]]
         return view
 
+    def _resolve_cb_route(self, link, pipeline_id: str) -> Optional[dict]:
+        """Resolve a ``ProseLink`` against the trusted index into a React route payload for ``site.js``."""
+        from chartbook import crosslinks
+        from chartbook.refs import AssetRef
+
+        if link.error or link.ref is None:
+            return None
+        pipeline_ids = {r["id"] for r in self.records.values() if r.get("kind") == "Pipeline"}
+        pipe_rec = self.records.get(pipeline_id) or {}
+        deps = {d["id"]: d for d in (pipe_rec.get("dependencies") or []) if isinstance(d, dict) and d.get("id")}
+        qref, err = crosslinks.qualify_ref(link.ref, pipeline_id, deps, pipeline_ids)
+        if err or qref is None:
+            return None
+        target_rec = self.records.get(str(qref))
+        part = qref.part
+        if target_rec is None and part is not None:
+            parent_ref = AssetRef(
+                registry=qref.registry,
+                scope=qref.scope,
+                pipeline=qref.pipeline,
+                kind=qref.kind,
+                name=qref.name,
+            )
+            target_rec = self.records.get(str(parent_ref))
+        if target_rec is None:
+            return None
+        kind = target_rec.get("kind")
+        if kind == "Series":
+            parent = self.records.get(target_rec.get("dataframe", ""))
+            if parent is None:
+                return None
+            return {
+                "to": "/p/$pipe/data/$name",
+                "params": {"pipe": self.pipeline_key(parent["pipeline"]), "name": _local_name(parent)},
+                "search": {"tab": "columns", "part": target_rec["ref"]["part"]},
+                "part": target_rec["ref"]["part"],
+                "tooltip": target_rec.get("unit") or target_rec.get("units") or target_rec.get("name") or target_rec["id"],
+            }
+        seg = _SEGMENT.get(kind)
+        if not seg:
+            return None
+        payload: dict = {
+            "to": f"/p/$pipe/{seg}/$name",
+            "params": {"pipe": self.pipeline_key(target_rec["pipeline"]), "name": _local_name(target_rec)},
+        }
+        if part is not None:
+            payload["part"] = part
+            if kind == "Dataframe":
+                payload["search"] = {"tab": "columns", "part": part}
+            else:
+                payload["search"] = {"part": part}
+        return payload
+
     def _write_up_text(self, record: dict) -> Optional[str]:
         """The write-up as MyST: read from the pipeline's folder, or, for a record from the store, made inert."""
         from chartbook.writers.stored import inert_markdown
@@ -1008,6 +1061,11 @@ class ReactWriter(SphinxWriter):
         try:
             if record["kind"] == "Pipeline":
                 return "".join(self._readme_lines(record, base)) or None
+            if record["kind"] == "Note":
+                loc = record.get("location") or {}
+                rp = loc.get("resolved_path")
+                if isinstance(rp, str) and Path(rp).is_file():
+                    return Path(rp).read_text(encoding="utf-8") or None
             return self._write_up(record, base, None) or None
         except (OSError, UnicodeDecodeError):
             return None
@@ -1257,14 +1315,22 @@ class ReactWriter(SphinxWriter):
         views = []
         # each dataframe's documented columns, grouped once: a scan of every Series per dataframe grew with the square
         series = {}
+        series_meta = {}
         for r in self.index.get("records", []):
-            if r.get("kind") == "Series" and r.get("description"):
-                series.setdefault(r.get("dataframe"), {})[r.get("column")] = r.get("description")
+            if r.get("kind") == "Series":
+                if r.get("description"):
+                    series.setdefault(r.get("dataframe"), {})[r.get("column")] = r.get("description")
+                meta = {k: r[k] for k in ("description", "unit", "units", "bounds", "range") if k in r}
+                if meta:
+                    series_meta.setdefault(r.get("dataframe"), {})[r.get("column")] = meta
+        from chartbook import crosslinks
+
         for record in self.records.values():
             kind = record.get("kind")
-            if kind not in ("Pipeline", "Dataframe", "Chart", "Model", "Notebook", "File"):
+            if kind not in ("Pipeline", "Dataframe", "Chart", "Model", "Notebook", "Note", "File"):
                 continue
             view = self._view(record)
+            pipe_id = record["id"] if kind == "Pipeline" else record.get("pipeline", "")
             if kind == "Pipeline":
                 self._snapshot_sites(record, view, html_dir)
             text = self._write_up_text(record)
@@ -1274,6 +1340,11 @@ class ReactWriter(SphinxWriter):
                 links = self._linked_files(text, folder, record, html_dir) if folder is not None else {}
                 if links:
                     view["docs_links"] = links
+                cb_map = crosslinks.build_react_cb_links(
+                    text, lambda lnk, pid=pipe_id: self._resolve_cb_route(lnk, pid)
+                )
+                if cb_map:
+                    view["cb_links"] = cb_map
             if kind == "Pipeline" and not view["from_store"]:
                 pages = self._site_pages(record)
                 index_toc = self._index_toc(record)
@@ -1289,8 +1360,19 @@ class ReactWriter(SphinxWriter):
                     }
                     if page_links:
                         view["page_links"] = page_links
+                    page_cb = {
+                        page: cmap
+                        for page, page_text in pages.items()
+                        if (cmap := crosslinks.build_react_cb_links(
+                            page_text, lambda lnk, pid=pipe_id: self._resolve_cb_route(lnk, pid)
+                        ))
+                    }
+                    if page_cb:
+                        view["page_cb_links"] = page_cb
             elif kind == "Dataframe":
                 self._dataframe(record, view, series, html_dir)
+                if record["id"] in series_meta:
+                    view["series_meta"] = series_meta[record["id"]]
             elif kind == "Chart":
                 self._chart(record, view, html_dir, sizes)
             elif kind == "Notebook":

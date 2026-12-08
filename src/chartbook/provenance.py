@@ -232,6 +232,11 @@ def digest(pipeline_id: str, records: dict) -> str:
             for record_id in said
             if records[record_id].get("kind") == "Model"
         },
+        "cited_by": {
+            record_id: record.get("cited_by")
+            for record_id, record in sorted(records.items())
+            if record.get("pipeline") == pipeline_id and record.get("cited_by")
+        },
     }
     text = json.dumps({"said": said, "linked": linked}, sort_keys=True, default=str)
     return hashlib.sha256(text.encode()).hexdigest()

@@ -548,6 +548,17 @@ def _series_records(
                 if field in table:
                     made[field] = _jsonable(table[field])
             _finish(made, table, skip=("column",))
+            unit_raw = table.get("unit") if "unit" in table else table.get("units")
+            if isinstance(unit_raw, str) and unit_raw.strip():
+                from chartbook.units import UnitError, parse_unit
+
+                try:
+                    spec = parse_unit(unit_raw)
+                except UnitError:
+                    spec = None
+                if spec is not None:
+                    made["unit"] = spec.canonical
+                    made["unit_spec"] = spec.to_dict()
         return made
 
     seen = set()
@@ -736,7 +747,7 @@ DEFAULT_SIZE_THRESHOLD_MB = 50.0
 #: from the store has no file of: taken as it is, so no data is read.
 RECORDED_FACTS = (
     "content_hash", "size_bytes", "files", "file_count", "extensions", "columns", "row_count",
-    "date_range", "glimpse", "last_dates", "preview", "definition_hash",
+    "date_range", "glimpse", "last_dates", "preview", "definition_hash", "links_out", "cited_by",
 )
 
 
@@ -1521,6 +1532,9 @@ def build_index(
         for record in records:
             if record.get("kind") == "Catalog":
                 record["stores"] = stores_info
+    from chartbook import crosslinks
+
+    crosslinks.populate_backlinks(records)
     moment = generated_at or datetime.now(timezone.utc)
     return {
         "schema": SCHEMA,

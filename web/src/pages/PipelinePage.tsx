@@ -63,7 +63,7 @@ function SitePage({ p, page }: { p: Rec; page: string }) {
         )}
         {at < 0 && <span className="ml-1 rounded bg-surface-2 px-1.5 py-0.5 text-[11.5px]" title="index_toc.md does not list this page: it is reached by a link">not in the page list</span>}
       </div>
-      <Markdown key={page} text={p.pages[page]} links={p.page_links?.[page]} pipe={p.key} page={page} pages={p.pages} tocChildren={p.toc_children} notebooks={p.site_notebooks} />
+      <Markdown key={page} text={p.pages[page]} links={p.page_links?.[page]} cbLinks={p.page_cb_links?.[page]} pipe={p.key} page={page} pages={p.pages} tocChildren={p.toc_children} notebooks={p.site_notebooks} />
       {(before || after) && (
         <nav className="mt-12 flex gap-3 border-t border-line pt-6" aria-label="Pages">
           {before ? step(before, "prev") : <span className="flex-1" />}
@@ -200,7 +200,7 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
               </section>
             </div>
           )}
-          {tab === "readme" && (p.docs_text ? <Markdown text={p.docs_text} links={p.docs_links} pipe={p.key} /> : <Empty>This pipeline has no README.</Empty>)}
+          {tab === "readme" && (p.docs_text ? <Markdown text={p.docs_text} links={p.docs_links} cbLinks={p.cb_links} pipe={p.key} /> : <Empty>This pipeline has no README.</Empty>)}
           {tab === "pages" && (
             <Card className="p-5">
               <SiteNav p={p} />

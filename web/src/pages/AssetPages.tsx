@@ -1,7 +1,8 @@
 import { yearOf } from "../text";
+import { Link } from "@tanstack/react-router";
 import { AlertTriangle, ArrowRight, BookOpen, CheckCircle2, Database, Download, ExternalLink } from "lucide-react";
 import { useState } from "react";
-import { ago, assetsOf, byId, fmtBytes, fmtDate, fmtDateTime, fmtInt, pipelineColor, pipelineOf, recordAt, shortHash, usedBy, type Kind, type Rec } from "../data";
+import { ago, assetsOf, byId, fmtBytes, fmtDate, fmtDateTime, fmtInt, linkOf, pipeKey, pipelineColor, pipelineOf, recordAt, shortHash, usedBy, type Kind, type Rec } from "../data";
 import { Markdown } from "../components/Myst";
 import { ChartCard, Coverage, Lineage, Snapshots } from "../components/parts";
 import { Plot } from "../components/Plot";
@@ -13,6 +14,7 @@ const KIND_LIST: Record<string, [string, string]> = {
   Dataframe: ["Data", "/data"],
   Model: ["Models", "/models"],
   Notebook: ["Notebooks", "/notebooks"],
+  Note: ["Notes", "/"],
   File: ["Files", "/files"],
 };
 
@@ -149,7 +151,7 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
           {r.docs_text ? (
             <>
               <SectionTitle>About this chart</SectionTitle>
-              <Markdown text={r.docs_text} links={r.docs_links} pipe={pipelineOf(r)?.key} />
+              <Markdown text={r.docs_text} links={r.docs_links} cbLinks={r.cb_links} pipe={pipelineOf(r)?.key} />
             </>
           ) : (
             <Empty>No write-up for this chart yet.</Empty>
@@ -196,6 +198,7 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
             <SectionTitle>File</SectionTitle>
             <Fingerprint r={r} />
           </div>
+          <CitedBy r={r} />
           <div>
             <SectionTitle>Snapshots</SectionTitle>
             <Snapshots snaps={r.snapshots} />
@@ -300,7 +303,7 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
             {r.docs_text && (
               <section>
                 <SectionTitle>About this data</SectionTitle>
-                <Markdown text={r.docs_text} links={r.docs_links} pipe={pipelineOf(r)?.key} />
+                <Markdown text={r.docs_text} links={r.docs_links} cbLinks={r.cb_links} pipe={pipelineOf(r)?.key} />
               </section>
             )}
             {feeds.length > 0 && (
@@ -364,6 +367,7 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
               {loc.kind === "query" && loc.sql && <CodeBlock code={loc.sql.replace(/ (from|order by|where|group by) /gi, "\n$1 ").replace(/, /g, ",\n       ")} lang="sql" className="mb-3" />}
               <Fingerprint r={r} />
             </div>
+            <CitedBy r={r} />
           </aside>
         </div>
       )}
@@ -376,6 +380,7 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
                 <tr className="border-b border-line text-left text-[12px] font-medium text-ink-3">
                   <th className="px-5 py-3 font-medium">Column</th>
                   <th className="px-3 py-3 font-medium">Type</th>
+                  <th className="px-3 py-3 font-medium">Unit</th>
                   <th className="px-3 py-3 font-medium">Shape</th>
                   <th className="px-3 py-3 font-medium">Filled</th>
                   <th className="px-3 py-3 font-medium">Last value</th>
@@ -393,6 +398,12 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
                       </td>
                       <td className="px-3 py-2.5">
                         <DtypeBadge t={c.dtype.replace("datetime[us]", "datetime").replace("float64", "f64")} />
+                      </td>
+                      <td className="whitespace-nowrap px-3 py-2.5 text-[12px] text-ink-2">
+                        {r.series_meta?.[c.name]?.unit ?? r.series_meta?.[c.name]?.units ?? ""}
+                        {r.series_meta?.[c.name]?.bounds && (
+                          <span className="ml-1.5"><Badge tone="neutral">{r.series_meta[c.name].bounds}</Badge></span>
+                        )}
                       </td>
                       <td className="px-3 py-2.5">{r.sparks?.[c.name] && <Spark values={r.sparks[c.name]} />}</td>
                       <td className="tnum px-3 py-2.5 text-ink-2">
@@ -521,7 +532,7 @@ export function ModelPage({ pipe, name }: { pipe: string; name: string }) {
           {r.docs_text && (
             <section>
               <SectionTitle>About this model</SectionTitle>
-              <Markdown text={r.docs_text} links={r.docs_links} pipe={pipelineOf(r)?.key} />
+              <Markdown text={r.docs_text} links={r.docs_links} cbLinks={r.cb_links} pipe={pipelineOf(r)?.key} />
             </section>
           )}
           {r.model_file && (
@@ -560,6 +571,7 @@ export function ModelPage({ pipe, name }: { pipe: string; name: string }) {
             <SectionTitle>File</SectionTitle>
             <Fingerprint r={r} />
           </div>
+          <CitedBy r={r} />
           <div>
             <SectionTitle>Versions</SectionTitle>
             <Snapshots snaps={r.snapshots} />
@@ -602,7 +614,7 @@ export function FilePage({ pipe, name }: { pipe: string; name: string }) {
           {r.docs_text && (
             <section>
               <SectionTitle>About these files</SectionTitle>
-              <Markdown text={r.docs_text} links={r.docs_links} pipe={pipelineOf(r)?.key} />
+              <Markdown text={r.docs_text} links={r.docs_links} cbLinks={r.cb_links} pipe={pipelineOf(r)?.key} />
             </section>
           )}
           {files.length > 0 && (
@@ -639,9 +651,83 @@ export function FilePage({ pipe, name }: { pipe: string; name: string }) {
             <SectionTitle>Where</SectionTitle>
             <Fingerprint r={r} />
           </div>
+          <CitedBy r={r} />
           <div>
             <SectionTitle>Snapshots</SectionTitle>
             <Snapshots snaps={r.snapshots} />
+          </div>
+        </aside>
+      </div>
+    </>
+  );
+}
+
+function CitedBy({ r }: { r: Rec }) {
+  const cites = r.cited_by ?? [];
+  if (!cites.length) return null;
+  return (
+    <div>
+      <SectionTitle>Cited by</SectionTitle>
+      <ul className="space-y-1.5 text-[13px]">
+        {cites.map((id) => {
+          const target = byId.get(id);
+          if (target) {
+            const loc = linkOf(target);
+            return (
+              <li key={id}>
+                <Link to={loc.to as any} params={loc.params as any} className="text-accent hover:underline">
+                  {target.name || id}
+                </Link>
+              </li>
+            );
+          }
+          if (id.includes(":site/")) {
+            const [pipeId, page] = id.split(":site/");
+            return (
+              <li key={id}>
+                <Link
+                  to="/p/$pipe"
+                  params={{ pipe: pipeKey(pipeId) }}
+                  search={{ tab: `page:${page}` } as any}
+                  className="text-accent hover:underline"
+                >
+                  {page}
+                </Link>
+              </li>
+            );
+          }
+          return (
+            <li key={id} className="font-mono text-[12px] text-ink-2">
+              {id}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+export function NotePage({ pipe, name }: { pipe: string; name: string }) {
+  const r = recordAt(pipe, name, "Note");
+  if (!r) return <Empty>No note is called “{name}”.</Empty>;
+  return (
+    <>
+      <AssetCrumbs r={r} />
+      <PageHeader eyebrow={<Eyebrow r={r} />} title={r.name} description={r.description} aside={<Freshness r={r} />}>
+        {(r.tags ?? []).map((t) => (
+          <Tag key={t}>{t}</Tag>
+        ))}
+      </PageHeader>
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-12 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="min-w-0 space-y-10">
+          {r.docs_text && <Markdown text={r.docs_text} links={r.docs_links} cbLinks={r.cb_links} pipe={pipelineOf(r)?.key} />}
+        </div>
+        <aside className="space-y-10">
+          <PipelineSide r={r} />
+          <CitedBy r={r} />
+          <div>
+            <SectionTitle>Where</SectionTitle>
+            <Fingerprint r={r} />
           </div>
         </aside>
       </div>

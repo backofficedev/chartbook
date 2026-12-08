@@ -1786,6 +1786,339 @@ def check_model_labels(manifest: dict, base_dir: Path) -> list[Problem]:
     return problems
 
 
+def check_series_bounds(
+    manifest: dict,
+    base_dir: Path,
+    skip_outputs: bool = False,
+    size_threshold_mb: float = 50.0,
+) -> list[Problem]:
+    """Check declared ``bounds`` and ``range`` on built dataframe series columns.
+
+    Polars ``null`` values (missing observations) are skipped so staggered time
+    series do not fail spuriously; IEEE ``NaN`` and ``±Inf`` always fail a
+    declared bound check. Files above *size_threshold_mb* are skipped with a
+    warning, matching data glimpses.
+    """
+    import polars as pl
+
+    from chartbook import formats
+    from chartbook.units import check_bounds, parse_unit
+
+    if skip_outputs:
+        return []
+
+    problems: list[Problem] = []
+    threshold_bytes = int(size_threshold_mb * 1024 * 1024)
+    for pipeline_id, pipeline_dir in get_pipeline_dirs(manifest).items():
+        pipeline_manifest = get_pipeline_manifest(manifest, pipeline_id)
+        toml_file = pipeline_dir / "chartbook.toml"
+        for df_name, entry in (pipeline_manifest.get("dataframes") or {}).items():
+            if not isinstance(entry, dict):
+                continue
+            series_map = entry.get("series") or {}
+            bounded = {
+                key: s
+                for key, s in series_map.items()
+                if isinstance(s, dict) and ("bounds" in s or "range" in s)
+            }
+            if not bounded:
+                continue
+            path = entry.get("path")
+            if not isinstance(path, str) or not path.strip():
+                continue
+            resolved = Path(os.path.normpath(os.path.join(pipeline_dir, path)))
+            if resolved.is_file():
+                try:
+                    if resolved.stat().st_size > threshold_bytes:
+                        warnings.warn(
+                            f"{display_path(toml_file, base_dir)}: [dataframes.{df_name}] "
+                            f"skipping series bounds check (file exceeds {size_threshold_mb:.0f} MB).",
+                            UserWarning,
+                            stacklevel=2,
+                        )
+                        continue
+                except OSError:
+                    continue
+            elif not resolved.exists():
+                continue
+
+            try:
+                reading = formats.declared(entry)
+                lf = formats.scan(
+                    str(resolved),
+                    format=reading.get("format"),
+                    read_options=reading.get("read_options"),
+                )
+                schema = lf.collect_schema()
+            except Exception:  # noqa: BLE001 - unreadable/unbuilt reported by other checks
+                continue
+
+            for key, s in bounded.items():
+                col = s.get("column", key)
+                if col not in schema.names():
+                    continue
+                dtype = schema[col]
+                if not dtype.is_numeric():
+                    problems.append(
+                        Problem(
+                            toml_file,
+                            f"dataframes.{df_name}.series.{key}",
+                            "bounds" if "bounds" in s else "range",
+                            f"column {col!r} has non-numeric dtype {dtype} and cannot be checked against bounds/range.",
+                        )
+                    )
+                    continue
+                unit_raw = s.get("unit") if "unit" in s else s.get("units")
+                unit_spec = parse_unit(unit_raw) if isinstance(unit_raw, str) else None
+                exprs = [
+                    pl.col(col).drop_nulls().min().alias("_min"),
+                    pl.col(col).drop_nulls().max().alias("_max"),
+                ]
+                if dtype.is_float():
+                    exprs.append(pl.col(col).is_nan().any().alias("_has_nan"))
+                    exprs.append(pl.col(col).is_infinite().any().alias("_has_inf"))
+                try:
+                    stats = lf.select(exprs).collect().row(0, named=True)
+                except Exception:  # noqa: BLE001
+                    continue
+                table_name = f"dataframes.{df_name}.series.{key}"
+                field_name = "bounds" if "bounds" in s else "range"
+                if stats.get("_has_nan"):
+                    problems.append(
+                        Problem(
+                            toml_file,
+                            table_name,
+                            field_name,
+                            f"column {col!r} contains NaN, which fails declared bound check.",
+                        )
+                    )
+                    continue
+                if stats.get("_has_inf"):
+                    problems.append(
+                        Problem(
+                            toml_file,
+                            table_name,
+                            field_name,
+                            f"column {col!r} contains ±Inf, which fails declared bound check.",
+                        )
+                    )
+                    continue
+                lo, hi = stats.get("_min"), stats.get("_max")
+                if lo is None and hi is None:
+                    continue  # all-null column
+                for extreme in (lo, hi):
+                    if extreme is None:
+                        continue
+                    err = check_bounds(
+                        extreme,
+                        unit_spec,
+                        bounds=s.get("bounds"),
+                        range_spec=s.get("range"),
+                    )
+                    if err:
+                        problems.append(Problem(toml_file, table_name, field_name, f"column {col!r}: {err}"))
+                        break
+    return problems
+
+
+def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
+    """Validate every ``cb:<ref>`` link across prose surfaces and notebooks.
+
+    Scans ``[notes.*]``, ``docs_src/site/*.md``, asset ``docs`` / ``docs_path``
+    (including project README), and ``[notebooks.*]`` Markdown cells. Checks
+    link syntax, query keys, cross-pipeline ``[dependencies]`` declarations,
+    and target asset/series existence.
+    """
+    from chartbook import crosslinks
+    from chartbook.refs import KIND_TABLES
+
+    problems: list[Problem] = []
+    pipeline_dirs = get_pipeline_dirs(manifest)
+    known_pipeline_ids = set(pipeline_dirs.keys())
+
+    # Pre-index local declared assets and series per pipeline for fast lookup
+    declared_assets_by_pipe: dict[str, dict[str, set[str]]] = {}
+    declared_series_by_pipe: dict[str, dict[str, set[str]]] = {}
+    deps_by_pipe: dict[str, dict] = {}
+    for pid, pdir in pipeline_dirs.items():
+        pm = get_pipeline_manifest(manifest, pid)
+        deps_by_pipe[pid] = pm.get("dependencies") or {}
+        by_kind: dict[str, set[str]] = {}
+        for kind, table in KIND_TABLES.items():
+            by_kind[kind] = set((pm.get(table) or {}).keys())
+        declared_assets_by_pipe[pid] = by_kind
+        ser_map: dict[str, set[str]] = {}
+        for df_name, df_entry in (pm.get("dataframes") or {}).items():
+            if isinstance(df_entry, dict):
+                ser_map[df_name] = set((df_entry.get("series") or {}).keys())
+        declared_series_by_pipe[pid] = ser_map
+
+    def _check_text(
+        source_file: Path,
+        table: str,
+        field: str,
+        text: str,
+        pipeline_id: str,
+        *,
+        owner_claim: Optional[str] = None,
+    ) -> None:
+        for link in crosslinks.extract_links(text, owner_claim=owner_claim):
+            if link.error or link.ref is None:
+                problems.append(
+                    Problem(
+                        source_file,
+                        table,
+                        field,
+                        f"line {link.line}: {link.error}",
+                    )
+                )
+                continue
+            ref = link.ref
+            qref, qerr = crosslinks.qualify_ref(
+                ref, pipeline_id, deps_by_pipe.get(pipeline_id), known_pipeline_ids
+            )
+            if qerr or qref is None:
+                problems.append(
+                    Problem(
+                        source_file,
+                        table,
+                        field,
+                        f"line {link.line}: {qerr}",
+                    )
+                )
+                continue
+            target_pipe = qref.pipeline_id
+            assert target_pipe is not None
+            # Verify target exists when target pipeline is in this build
+            if target_pipe in declared_assets_by_pipe:
+                kind_names = declared_assets_by_pipe[target_pipe].get(qref.kind, set())
+                if qref.name not in kind_names:
+                    problems.append(
+                        Problem(
+                            source_file,
+                            table,
+                            field,
+                            f"line {link.line}: broken cross-link '{link.raw_href}' — "
+                            f"{qref.kind} '{qref.name}' is not declared in pipeline '{target_pipe}'.",
+                        )
+                    )
+                    continue
+                if qref.kind == "dataframe" and qref.part is not None:
+                    declared_cols = declared_series_by_pipe[target_pipe].get(qref.name, set())
+                    # Also allow any physical column if the parquet file exists on disk
+                    pm_target = get_pipeline_manifest(manifest, target_pipe)
+                    df_entry = (pm_target.get("dataframes") or {}).get(qref.name) or {}
+                    known_cols = set(declared_cols)
+                    df_path = df_entry.get("path")
+                    if isinstance(df_path, str) and df_path.strip():
+                        full_df = Path(os.path.normpath(os.path.join(pipeline_dirs[target_pipe], df_path)))
+                        if full_df.exists():
+                            try:
+                                from chartbook import formats
+
+                                reading = formats.declared(df_entry)
+                                lf = formats.scan(
+                                    str(full_df),
+                                    format=reading.get("format"),
+                                    read_options=reading.get("read_options"),
+                                )
+                                known_cols |= set(lf.collect_schema().names())
+                            except Exception:  # noqa: BLE001
+                                pass
+                    if qref.part not in known_cols and (declared_cols or known_cols):
+                        problems.append(
+                            Problem(
+                                source_file,
+                                table,
+                                field,
+                                f"line {link.line}: broken cross-link '{link.raw_href}' — "
+                                f"series '{qref.part}' not found on dataframe '{qref.name}'.",
+                            )
+                        )
+            elif not ref.is_local:
+                # Cross-pipeline dependency declared in [dependencies] — check local path/git checkout if available
+                dep_entry = (deps_by_pipe.get(pipeline_id) or {}).get(target_pipe)
+                if dep_entry is None:
+                    # Match by unqualified alias key
+                    for dk, dv in (deps_by_pipe.get(pipeline_id) or {}).items():
+                        if dk.endswith(f"/{target_pipe}") or dk == target_pipe:
+                            dep_entry = dv
+                            break
+                if isinstance(dep_entry, dict):
+                    dep_dir = _dependency_dir(pipeline_dirs[pipeline_id], target_pipe, dep_entry)
+                    if dep_dir is not None and (dep_dir / "chartbook.toml").is_file():
+                        try:
+                            from chartbook.resolve import declared_assets as _dep_assets
+
+                            upstream_declared = _dep_assets(dep_dir)
+                            if qref.name not in upstream_declared.get(qref.kind, set()):
+                                problems.append(
+                                    Problem(
+                                        source_file,
+                                        table,
+                                        field,
+                                        f"line {link.line}: broken cross-link '{link.raw_href}' — "
+                                        f"{qref.kind} '{qref.name}' is not declared in dependency '{target_pipe}'.",
+                                    )
+                                )
+                        except Exception:  # noqa: BLE001
+                            pass
+
+    for pipeline_id, pipeline_dir in pipeline_dirs.items():
+        pm = get_pipeline_manifest(manifest, pipeline_id)
+        toml_file = pipeline_dir / "chartbook.toml"
+
+        # 1. Project README
+        readme = (pm.get("project") or {}).get("readme")
+        if isinstance(readme, str) and readme.strip():
+            rp = (pipeline_dir / readme).resolve()
+            if rp.is_file():
+                try:
+                    _check_text(rp, "project", "readme", rp.read_text(encoding="utf-8"), pipeline_id)
+                except OSError:
+                    pass
+
+        # 2. Pipeline site_dir pages (`docs_src/site/*.md`)
+        site_dir_rel = (pm.get("project") or {}).get("site_dir")
+        site_root = (pipeline_dir / site_dir_rel) if isinstance(site_dir_rel, str) and site_dir_rel.strip() else (pipeline_dir / "docs_src" / "site")
+        if site_root.is_dir():
+            for md_file in sorted(site_root.rglob("*.md")):
+                if md_file.is_file():
+                    try:
+                        _check_text(md_file, "site", md_file.relative_to(site_root).as_posix(), md_file.read_text(encoding="utf-8"), pipeline_id)
+                    except OSError:
+                        pass
+
+        # 3. Asset docs / docs_path + Notes + Notebooks
+        for section in ("dataframes", "charts", "models", "files", "notes", "notebooks"):
+            for name, entry in (pm.get(section) or {}).items():
+                if not isinstance(entry, dict):
+                    continue
+                if isinstance(entry.get("docs"), str) and entry["docs"]:
+                    _check_text(toml_file, f"{section}.{name}", "docs", entry["docs"], pipeline_id)
+                elif isinstance(entry.get("docs_path"), str) and entry["docs_path"].strip():
+                    dp = (pipeline_dir / entry["docs_path"]).resolve()
+                    if dp.is_file():
+                        try:
+                            _check_text(dp, f"{section}.{name}", "docs_path", dp.read_text(encoding="utf-8"), pipeline_id)
+                        except OSError:
+                            pass
+                if section == "notes" and isinstance(entry.get("path"), str) and entry["path"].strip():
+                    np_file = (pipeline_dir / entry["path"]).resolve()
+                    if np_file.is_file():
+                        try:
+                            _check_text(np_file, f"notes.{name}", "path", np_file.read_text(encoding="utf-8"), pipeline_id)
+                        except OSError:
+                            pass
+                elif section == "notebooks" and isinstance(entry.get("path"), str) and entry["path"].strip():
+                    nb_file = (pipeline_dir / entry["path"]).resolve()
+                    if nb_file.is_file():
+                        for cell_idx, cell_text in crosslinks.extract_notebook_markdown(nb_file):
+                            _check_text(nb_file, f"notebooks.{name}", f"cell[{cell_idx}]", cell_text, pipeline_id)
+
+    return problems
+
+
 def run_checks(
     manifest: dict,
     base_dir: Union[str, Path],
@@ -1827,6 +2160,8 @@ def run_checks(
         *check_paths(manifest, base_dir, skip_outputs=skip_outputs, not_built=not_built),
         *check_glob_names(manifest, base_dir),
         *check_index_columns(manifest, base_dir, skip_outputs=skip_outputs and not_built is None),
+        *check_series_bounds(manifest, base_dir, skip_outputs=skip_outputs and not_built is None),
+        *check_crosslinks(manifest, base_dir),
         *check_siblings(manifest, base_dir),
         *check_dependencies(manifest, base_dir),
         *check_dependency_cycles(manifest, base_dir),

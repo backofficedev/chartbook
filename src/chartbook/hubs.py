@@ -209,7 +209,7 @@ def enrich(records, stores, notes=None):
                 hub["location"]["modified_at"] = modified
             for key in ("license", "source", "sources", "tags", "columns", "row_count", "content_hash", "size_bytes",
                         "inputs", "pinned_inputs", "trained_with", "trained_from", "inputs_now", "stale_inputs", "metrics", "date_range",
-                        "frequency", "units", "category", "provider", "license_expiration", "maintainer"):
+                        "frequency", "units", "category", "provider", "license_expiration", "maintainer", "links_out", "cited_by"):
                 if key in latest:
                     hub[key] = latest[key]
             # A page and a listing print these as numbers and as a hash: anything else a record says there is no fact
@@ -218,7 +218,7 @@ def enrich(records, stores, notes=None):
                     del hub[field]
             if "content_hash" in hub and not isinstance(hub["content_hash"], str):
                 del hub["content_hash"]
-            for field in ("inputs", "stale_inputs"):
+            for field in ("inputs", "stale_inputs", "links_out", "cited_by"):
                 value = hub.get(field)
                 if value is not None:
                     hub[field] = [v for v in value if isinstance(v, str)] if isinstance(value, list) else []

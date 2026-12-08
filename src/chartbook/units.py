@@ -1,0 +1,1053 @@
+"""Gradual dimensional unit and type system shared across dataframe series and claims.
+
+One singular module owns unit parsing, exact rational conversion, domain-bound
+validation, prose number/date parsing, and precision-aware comparison
+(``docs_src/design/units-and-types.md``).
+
+Design rules:
+
+- **Optional.** Untyped values still work everywhere at scale ``1``.
+- **Exact arithmetic.** Conversions use :class:`fractions.Fraction` (converting
+  Python floats via ``Decimal(str(x))``, never ``Decimal(x)``) so base-10 and
+  sexagesimal/calendar factors suffer zero floating-point drift.
+- **Refuse, do not guess.** Mismatched dimensions, mismatched currencies,
+  mismatched per-period denominators (``pct/mo`` vs ``pct/yr``), bare ``Mbbl``,
+  accounting parentheses ``($1.2B)``, bare ``¥``, ambiguous slash dates
+  ``04/05/2026``, and ``?as=`` on untyped values all raise loudly.
+"""
+
+from __future__ import annotations
+
+import calendar
+import math
+import re
+from dataclasses import dataclass
+from datetime import date, datetime
+from decimal import Decimal, InvalidOperation, ROUND_HALF_EVEN, ROUND_HALF_UP
+from fractions import Fraction
+from typing import Any, Literal, Optional, Union
+
+#: Valid built-in per-period denominators.
+PERIODS = ("sec", "min", "hr", "day", "wk", "mo", "qtr", "yr")
+
+_PERIOD_ALIASES: dict[str, str] = {
+    "s": "sec",
+    "sec": "sec",
+    "second": "sec",
+    "seconds": "sec",
+    "min": "min",
+    "minute": "min",
+    "minutes": "min",
+    "h": "hr",
+    "hr": "hr",
+    "hour": "hr",
+    "hours": "hr",
+    "d": "day",
+    "day": "day",
+    "days": "day",
+    "w": "wk",
+    "wk": "wk",
+    "week": "wk",
+    "weeks": "wk",
+    "mo": "mo",
+    "mth": "mo",
+    "month": "mo",
+    "months": "mo",
+    "q": "qtr",
+    "qtr": "qtr",
+    "quarter": "qtr",
+    "quarters": "qtr",
+    "y": "yr",
+    "yr": "yr",
+    "year": "yr",
+    "years": "yr",
+}
+
+#: Colon scale multipliers (strictly SI / base-10: ``M`` is always 10^6).
+_SCALE_SUFFIXES: dict[str, int] = {
+    "k": 10**3,
+    "M": 10**6,
+    "B": 10**9,
+    "T": 10**12,
+}
+
+#: Standard ISO 4217 currency codes recognized directly (any 3 uppercase ASCII letters
+#: are accepted as a currency code unless they match a non-currency built-in unit).
+_NON_CURRENCY_3LETTER = frozenset({"PCT", "BPS", "BBL", "KWH", "MWH", "GWH", "TWH", "SEC", "MIN", "DAY", "QTR", "YRS"})
+
+#: Allowed symbolic domain bounds.
+VALID_BOUNDS = frozenset({"probability", "correlation", "nonnegative"})
+
+#: Built-in numerator specifications: lowered key -> (canonical, dimension, num, den, display).
+_BUILTIN_NUMERATORS: dict[str, tuple[str, str, int, int, str]] = {
+    # Ratio / rate
+    "decimal": ("decimal", "ratio", 1, 1, "decimal"),
+    "ratio": ("decimal", "ratio", 1, 1, "decimal"),
+    "pct": ("pct", "ratio", 1, 100, "%"),
+    "%": ("pct", "ratio", 1, 100, "%"),
+    "percent": ("pct", "ratio", 1, 100, "%"),
+    "percentage": ("pct", "ratio", 1, 100, "%"),
+    "pp": ("pp", "ratio", 1, 100, "pp"),
+    "percentage point": ("pp", "ratio", 1, 100, "pp"),
+    "percentage points": ("pp", "ratio", 1, 100, "pp"),
+    "bps": ("bps", "ratio", 1, 10_000, "bps"),
+    "bp": ("bps", "ratio", 1, 10_000, "bps"),
+    "basis point": ("bps", "ratio", 1, 10_000, "bps"),
+    "basis points": ("bps", "ratio", 1, 10_000, "bps"),
+    # Count
+    "count": ("count", "count", 1, 1, "count"),
+    "1": ("count", "count", 1, 1, "count"),
+    # Energy
+    "wh": ("Wh", "energy", 1, 1, "Wh"),
+    "kwh": ("kWh", "energy", 10**3, 1, "kWh"),
+    "mwh": ("MWh", "energy", 10**6, 1, "MWh"),
+    "gwh": ("GWh", "energy", 10**9, 1, "GWh"),
+    "twh": ("TWh", "energy", 10**12, 1, "TWh"),
+    # Oil / gas volume
+    "bbl": ("bbl", "oil_volume", 1, 1, "bbl"),
+    "kbbl": ("bbl:k", "oil_volume", 10**3, 1, "bbl:k"),
+    "mmbbl": ("bbl:M", "oil_volume", 10**6, 1, "bbl:M"),
+    # Exact duration
+    "sec": ("sec", "duration", 1, 1, "sec"),
+    "s": ("sec", "duration", 1, 1, "sec"),
+    "second": ("sec", "duration", 1, 1, "sec"),
+    "seconds": ("sec", "duration", 1, 1, "sec"),
+    "min": ("min", "duration", 60, 1, "min"),
+    "minute": ("min", "duration", 60, 1, "min"),
+    "minutes": ("min", "duration", 60, 1, "min"),
+    "hr": ("hr", "duration", 3600, 1, "hr"),
+    "h": ("hr", "duration", 3600, 1, "hr"),
+    "hour": ("hr", "duration", 3600, 1, "hr"),
+    "hours": ("hr", "duration", 3600, 1, "hr"),
+    "day": ("day", "duration", 86_400, 1, "day"),
+    "d": ("day", "duration", 86_400, 1, "day"),
+    "days": ("day", "duration", 86_400, 1, "day"),
+    "wk": ("wk", "duration", 604_800, 1, "wk"),
+    "week": ("wk", "duration", 604_800, 1, "wk"),
+    "weeks": ("wk", "duration", 604_800, 1, "wk"),
+    # Calendar duration (distinct dimension — never silently converts to days)
+    "mo": ("mo", "duration_calendar", 1, 1, "mo"),
+    "month": ("mo", "duration_calendar", 1, 1, "mo"),
+    "months": ("mo", "duration_calendar", 1, 1, "mo"),
+    "qtr": ("qtr", "duration_calendar", 3, 1, "qtr"),
+    "quarter": ("qtr", "duration_calendar", 3, 1, "qtr"),
+    "quarters": ("qtr", "duration_calendar", 3, 1, "qtr"),
+    "yr": ("yr", "duration_calendar", 12, 1, "yr"),
+    "year": ("yr", "duration_calendar", 12, 1, "yr"),
+    "years": ("yr", "duration_calendar", 12, 1, "yr"),
+    # Statistics
+    "stat": ("stat", "stat", 1, 1, "stat"),
+    "t_stat": ("stat", "stat", 1, 1, "stat"),
+    "z_stat": ("stat", "stat", 1, 1, "stat"),
+    "f_stat": ("stat", "stat", 1, 1, "stat"),
+}
+
+_CURRENCY_SYMBOL_MAP: dict[str, str] = {
+    "$": "USD",
+    "€": "EUR",
+    "£": "GBP",
+}
+
+_PROSE_SCALE_MAP: dict[str, str] = {
+    "k": "k",
+    "K": "k",
+    "M": "M",
+    "B": "B",
+    "T": "T",
+}
+
+_MONTH_NAMES: dict[str, int] = {
+    "jan": 1, "january": 1,
+    "feb": 2, "february": 2,
+    "mar": 3, "march": 3,
+    "apr": 4, "april": 4,
+    "may": 5,
+    "jun": 6, "june": 6,
+    "jul": 7, "july": 7,
+    "aug": 8, "august": 8,
+    "sep": 9, "sept": 9, "september": 9,
+    "oct": 10, "october": 10,
+    "nov": 11, "november": 11,
+    "dec": 12, "december": 12,
+}
+
+
+class UnitError(ValueError):
+    """Raised when a unit declaration, conversion, or bound check fails."""
+
+
+@dataclass(frozen=True)
+class UnitSpec:
+    """Canonical parsed representation of a dimensional unit."""
+
+    canonical: str
+    dimension: str
+    scale_num: int = 1
+    scale_den: int = 1
+    currency: Optional[str] = None
+    period: Optional[str] = None
+    display: str = ""
+    custom: bool = False
+
+    @property
+    def scale(self) -> Fraction:
+        return Fraction(self.scale_num, self.scale_den)
+
+    def to_dict(self) -> dict[str, Any]:
+        """Serialize to strict JSON-safe dict for ``index.json``."""
+        return {
+            "canonical": self.canonical,
+            "dimension": self.dimension,
+            "scale_num": self.scale_num,
+            "scale_den": self.scale_den,
+            "currency": self.currency,
+            "period": self.period,
+            "display": self.display,
+            "custom": self.custom,
+        }
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> "UnitSpec":
+        return cls(
+            canonical=str(data["canonical"]),
+            dimension=str(data["dimension"]),
+            scale_num=int(data.get("scale_num", 1)),
+            scale_den=int(data.get("scale_den", 1)),
+            currency=data.get("currency"),
+            period=data.get("period"),
+            display=str(data.get("display", data["canonical"])),
+            custom=bool(data.get("custom", False)),
+        )
+
+
+def _parse_numerator(raw: str) -> Optional[tuple[str, str, int, int, Optional[str], str]]:
+    """Parse the numerator portion of a unit string into canonical parts, or None for custom."""
+    stripped = raw.strip()
+    if not stripped:
+        raise UnitError("Unit string cannot be empty.")
+
+    # Refuse bare Mbbl explicitly (Roman M = 10^3 in oil vs SI M = 10^6)
+    if stripped.lower() == "mbbl":
+        raise UnitError(
+            "Unit 'Mbbl' is ambiguous (1,000 barrels in oil/gas convention vs. 1,000,000 in SI). "
+            "Use 'bbl:k' for thousands of barrels or 'bbl:M' (or 'MMbbl') for millions."
+        )
+
+    lowered = re.sub(r"\s+", " ", stripped).lower()
+    if lowered in _BUILTIN_NUMERATORS:
+        canon, dim, num, den, display = _BUILTIN_NUMERATORS[lowered]
+        return canon, dim, num, den, None, display
+
+    # Scaled forms: count:k, count:M, count:B; bbl:k, bbl:M, bbl:B; <ISO>:k|M|B|T
+    if ":" in stripped:
+        base, suffix = stripped.split(":", 1)
+        base = base.strip()
+        suffix = suffix.strip()
+        if suffix not in _SCALE_SUFFIXES:
+            return None
+        mult = _SCALE_SUFFIXES[suffix]
+        if base.lower() == "count" and suffix in ("k", "M", "B"):
+            return f"count:{suffix}", "count", mult, 1, None, f"count:{suffix}"
+        if base.lower() == "bbl" and suffix in ("k", "M", "B"):
+            return f"bbl:{suffix}", "oil_volume", mult, 1, None, f"bbl:{suffix}"
+        if len(base) == 3 and base.isalpha() and base.isupper() and base not in _NON_CURRENCY_3LETTER:
+            return f"{base}:{suffix}", f"currency:{base}", mult, 1, base, f"{base}:{suffix}"
+        return None
+
+    # Unscaled 3-letter uppercase ISO currency code (USD, EUR, GBP, JPY, CAD, ...)
+    if len(stripped) == 3 and stripped.isalpha() and stripped.isupper() and stripped not in _NON_CURRENCY_3LETTER:
+        return stripped, f"currency:{stripped}", 1, 1, stripped, stripped
+
+    return None
+
+
+def parse_unit(text: str) -> UnitSpec:
+    """Parse a unit string into a canonical :class:`UnitSpec`.
+
+    Built-in dimensional families parse into exact rational :class:`UnitSpec`
+    objects. Free-text strings that do not match a built-in family become
+    custom display-only units (``custom=True``).
+
+    :raises UnitError: On empty input, ambiguous ``Mbbl``, or malformed
+        per-period denominator on a built-in numerator.
+    """
+    if not isinstance(text, str):
+        raise UnitError(f"Unit must be a string, not {type(text).__name__}.")
+    raw = text.strip()
+    if not raw:
+        raise UnitError("Unit string cannot be empty.")
+
+    # Split optional single /period denominator only when there is one slash
+    # and the left side is a built-in numerator (so custom labels like
+    # "Billions of Dollars / Percent" degrade cleanly to custom display-only).
+    if "/" in raw:
+        parts = raw.split("/")
+        if len(parts) == 2:
+            left, right = parts[0].strip(), parts[1].strip()
+            num_parsed = _parse_numerator(left)
+            if num_parsed is not None:
+                period_key = right.lower()
+                if period_key not in _PERIOD_ALIASES:
+                    raise UnitError(
+                        f"Unknown time period {right!r} in unit {raw!r}. "
+                        f"Allowed periods: {', '.join(PERIODS)}."
+                    )
+                period = _PERIOD_ALIASES[period_key]
+                canon, dim, num, den, currency, display = num_parsed
+                return UnitSpec(
+                    canonical=f"{canon}/{period}",
+                    dimension=dim,
+                    scale_num=num,
+                    scale_den=den,
+                    currency=currency,
+                    period=period,
+                    display=f"{display}/{period}",
+                    custom=False,
+                )
+        # Multi-slash or custom numerator -> custom display-only unit
+        return UnitSpec(
+            canonical=raw,
+            dimension=f"custom:{raw.lower()}",
+            scale_num=1,
+            scale_den=1,
+            currency=None,
+            period=None,
+            display=raw,
+            custom=True,
+        )
+
+    num_parsed = _parse_numerator(raw)
+    if num_parsed is not None:
+        canon, dim, num, den, currency, display = num_parsed
+        return UnitSpec(
+            canonical=canon,
+            dimension=dim,
+            scale_num=num,
+            scale_den=den,
+            currency=currency,
+            period=None,
+            display=display,
+            custom=False,
+        )
+
+    return UnitSpec(
+        canonical=raw,
+        dimension=f"custom:{raw.lower()}",
+        scale_num=1,
+        scale_den=1,
+        currency=None,
+        period=None,
+        display=raw,
+        custom=True,
+    )
+
+
+def _to_fraction(value: Union[int, float, Decimal, Fraction, str]) -> Fraction:
+    """Convert any finite numeric value to an exact :class:`Fraction`.
+
+    Floats always convert via ``Decimal(str(x))`` so binary representation noise
+    like ``0.14500000000000002`` never corrupts rounding ties.
+    """
+    if isinstance(value, bool):
+        raise UnitError("Boolean values are not numeric.")
+    if isinstance(value, Fraction):
+        return value
+    if isinstance(value, int):
+        return Fraction(value, 1)
+    if isinstance(value, Decimal):
+        if not value.is_finite():
+            raise UnitError(f"Non-finite numeric value: {value}")
+        return Fraction(value)
+    if isinstance(value, float):
+        if not math.isfinite(value):
+            raise UnitError(f"Non-finite numeric value: {value}")
+        return Fraction(Decimal(str(value)))
+    if isinstance(value, str):
+        try:
+            dec = Decimal(value.strip())
+        except InvalidOperation as error:
+            raise UnitError(f"Cannot parse numeric value {value!r}.") from error
+        if not dec.is_finite():
+            raise UnitError(f"Non-finite numeric value: {value!r}")
+        return Fraction(dec)
+    raise UnitError(f"Expected numeric value, got {type(value).__name__}.")
+
+
+def convert(
+    value: Union[int, float, Decimal, Fraction],
+    from_unit: Union[str, UnitSpec],
+    to_unit: Union[str, UnitSpec],
+    *,
+    allow_strip_period: bool = False,
+) -> Fraction:
+    """Convert *value* from *from_unit* to *to_unit* using exact rational arithmetic.
+
+    :param allow_strip_period: When True (used ONLY for bare numerator display in
+        prose brackets, e.g. ``[-0.34%](#alpha)`` against stored ``pct/mo``), a
+        target unit with ``period=None`` is permitted to match the numerator
+        dimension of a per-period stored unit. Explicit ``?as=`` and Python
+        ``.as_unit()`` always keep ``allow_strip_period=False``.
+    :raises UnitError: On incompatible dimensions, currencies, periods, or custom units.
+    """
+    src = parse_unit(from_unit) if isinstance(from_unit, str) else from_unit
+    dst = parse_unit(to_unit) if isinstance(to_unit, str) else to_unit
+
+    if src.custom or dst.custom:
+        if src.custom and dst.custom and src.canonical.lower() == dst.canonical.lower():
+            return _to_fraction(value)
+        raise UnitError(
+            f"Cannot convert custom display-only unit {src.canonical!r} to {dst.canonical!r}."
+        )
+
+    if src.dimension != dst.dimension:
+        raise UnitError(
+            f"Dimension mismatch: cannot convert {src.canonical!r} ({src.dimension}) "
+            f"to {dst.canonical!r} ({dst.dimension})."
+        )
+
+    if src.period != dst.period:
+        if allow_strip_period and src.period is not None and dst.period is None:
+            pass
+        else:
+            raise UnitError(
+                f"Period mismatch: cannot convert {src.canonical!r} to {dst.canonical!r}. "
+                f"ChartBook refuses silent time-period compounding; compute the target-period "
+                f"series explicitly in your script."
+            )
+
+    return _to_fraction(value) * src.scale / dst.scale
+
+
+def validate_bounds_spec(
+    unit: Optional[Union[str, UnitSpec]],
+    bounds: Optional[str] = None,
+    range_spec: Optional[dict[str, Any]] = None,
+    *,
+    where: str = "",
+) -> None:
+    """Validate manifest-time ``bounds`` and ``range`` declarations and unit compatibility."""
+    prefix = f"{where}: " if where else ""
+    spec = parse_unit(unit) if isinstance(unit, str) else unit
+
+    if bounds is not None:
+        if not isinstance(bounds, str) or bounds not in VALID_BOUNDS:
+            raise UnitError(
+                f"{prefix}unknown bounds {bounds!r}; expected one of: {', '.join(sorted(VALID_BOUNDS))}."
+            )
+        if bounds in ("probability", "correlation") and spec is not None and spec.dimension != "ratio":
+            raise UnitError(
+                f"{prefix}bounds = {bounds!r} requires a dimensionless ratio unit (decimal/pct/bps) "
+                f"or untyped value, not {spec.canonical!r} ({spec.dimension})."
+            )
+
+    if range_spec is not None:
+        if not isinstance(range_spec, dict):
+            raise UnitError(
+                f"{prefix}range must be an inline table with 'min' and/or 'max', "
+                f"e.g. range = {{ min = 0, max = 100 }}."
+            )
+        unknown = set(range_spec) - {"min", "max"}
+        if unknown:
+            raise UnitError(
+                f"{prefix}range has unknown key(s) {', '.join(sorted(unknown))}; "
+                f"allowed keys are 'min' and 'max'."
+            )
+        if not range_spec:
+            raise UnitError(f"{prefix}range must specify at least one of 'min' or 'max'.")
+        parsed: dict[str, Fraction] = {}
+        for k in ("min", "max"):
+            if k in range_spec:
+                v = range_spec[k]
+                if isinstance(v, bool) or not isinstance(v, (int, float, Decimal)):
+                    raise UnitError(f"{prefix}range.{k} must be a finite number, not {v!r}.")
+                if isinstance(v, float) and not math.isfinite(v):
+                    raise UnitError(
+                        f"{prefix}range.{k} must be a finite number (omit the key for an open-ended bound)."
+                    )
+                if isinstance(v, Decimal) and not v.is_finite():
+                    raise UnitError(
+                        f"{prefix}range.{k} must be a finite number (omit the key for an open-ended bound)."
+                    )
+                parsed[k] = _to_fraction(v)
+        if "min" in parsed and "max" in parsed and parsed["min"] > parsed["max"]:
+            raise UnitError(
+                f"{prefix}range.min ({range_spec['min']}) cannot exceed range.max ({range_spec['max']})."
+            )
+
+
+def check_bounds(
+    value: Union[int, float, Decimal, Fraction],
+    unit: Optional[Union[str, UnitSpec]] = None,
+    *,
+    bounds: Optional[str] = None,
+    range_spec: Optional[dict[str, Any]] = None,
+) -> Optional[str]:
+    """Check a single numeric value against optional ``bounds`` and ``range_spec``.
+
+    Returns an error description string on failure, or ``None`` if valid.
+    """
+    if isinstance(value, float) and not math.isfinite(value):
+        return f"value {value} is not finite (NaN/Inf fails bound check)"
+    if isinstance(value, Decimal) and not value.is_finite():
+        return f"value {value} is not finite (NaN/Inf fails bound check)"
+
+    frac = _to_fraction(value)
+    spec = parse_unit(unit) if isinstance(unit, str) else unit
+
+    if bounds is not None:
+        if bounds == "nonnegative":
+            if frac < 0:
+                return f"value {value} violates bounds = 'nonnegative' (< 0)"
+        elif bounds in ("probability", "correlation"):
+            # Convert to base decimal ratio if a ratio unit is declared (e.g. pct -> [0, 100])
+            base_val = frac * spec.scale if (spec is not None and spec.dimension == "ratio") else frac
+            lo = Fraction(0) if bounds == "probability" else Fraction(-1)
+            hi = Fraction(1)
+            if base_val < lo or base_val > hi:
+                unit_note = f" (stored as {value} {spec.canonical})" if spec is not None else ""
+                return f"value {value}{unit_note} violates bounds = {bounds!r} (expected in [{lo}, {hi}])"
+
+    if range_spec is not None:
+        if "min" in range_spec and frac < _to_fraction(range_spec["min"]):
+            return f"value {value} is below range.min ({range_spec['min']})"
+        if "max" in range_spec and frac > _to_fraction(range_spec["max"]):
+            return f"value {value} exceeds range.max ({range_spec['max']})"
+
+    return None
+
+
+# ---------------------------------------------------------------------------
+# Prose number & date parsing + precision-aware comparison
+# ---------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class ParsedDate:
+    """A date parsed from prose with its explicit granularity."""
+
+    granularity: Literal["day", "month", "quarter", "year"]
+    year: int
+    month: Optional[int] = None
+    day: Optional[int] = None
+    quarter: Optional[int] = None
+
+
+@dataclass(frozen=True)
+class ParsedLabel:
+    """Classification of a link label pointing at a claim ``#part``."""
+
+    kind: Literal["prose", "numeric", "date", "mixed"]
+    raw: str
+    value: Optional[Decimal] = None
+    decimals: Optional[int] = None
+    unit: Optional[UnitSpec] = None
+    approximate: bool = False
+    parsed_date: Optional[ParsedDate] = None
+    error: Optional[str] = None
+
+
+@dataclass(frozen=True)
+class MatchResult:
+    """Result of comparing a prose label against a stored claim value."""
+
+    ok: bool
+    message: str = ""
+    expected_display: Optional[str] = None
+
+
+def _normalize_latex_value(raw: str) -> str:
+    """Normalize common LaTeX numeric/unit escapes inside ``\\cbcheck{val}{ref}``."""
+    s = raw.strip()
+    # Unwrap single inline math $...$
+    if len(s) >= 2 and s[0] == "$" and s[-1] == "$" and not s.startswith("$$"):
+        s = s[1:-1].strip()
+    # Unwrap simple \text{...} / \mathrm{...} around unit words
+    s = re.sub(r"\\(?:text|mathrm|textrm)\{([^{}]+)\}", r" \1 ", s)
+    s = s.replace(r"\%", "%").replace(r"\$", "$").replace(r"\,", " ").replace("~", " ")
+    s = re.sub(r"\\(?:approx|sim)\b", "~", s)
+    s = s.replace("--", "-")
+    return re.sub(r"\s+", " ", s).strip()
+
+
+# Patterns for date recognition
+_ISO_DAY_RE = re.compile(r"^(\d{4})-(\d{2})-(\d{2})$")
+_ISO_MONTH_RE = re.compile(r"^(\d{4})-(\d{2})$")
+_YEAR_RE = re.compile(r"^((?:19|20)\d{2})$")
+_QUARTER_A_RE = re.compile(r"^(\d{4})\s*[- ]?Q([1-4])$", re.IGNORECASE)
+_QUARTER_B_RE = re.compile(r"^Q([1-4])\s+(\d{4})$", re.IGNORECASE)
+_NAMED_MDY_RE = re.compile(r"^([A-Za-z]+)\.?\s+(\d{1,2}),\s*(\d{4})$")
+_NAMED_DMY_RE = re.compile(r"^(\d{1,2})\s+([A-Za-z]+)\.?,?\s+(\d{4})$")
+_NAMED_MY_RE = re.compile(r"^([A-Za-z]+)\.?\s+(\d{4})$")
+_SLASH_DATE_RE = re.compile(r"^\d{1,2}/\d{1,2}/\d{2,4}$")
+
+
+def _try_parse_date(s: str) -> tuple[Optional[ParsedDate], Optional[str]]:
+    """Attempt to parse a date label; returns ``(ParsedDate, error_msg)``."""
+    if _SLASH_DATE_RE.match(s):
+        return None, (
+            f"Ambiguous slash date {s!r} is refused (month/day vs. day/month). "
+            f"Use ISO format (e.g. '2026-04-05') or a named month ('April 5, 2026')."
+        )
+
+    m = _ISO_DAY_RE.match(s)
+    if m:
+        y, mo, d = int(m.group(1)), int(m.group(2)), int(m.group(3))
+        try:
+            date(y, mo, d)
+        except ValueError:
+            return None, f"Invalid calendar date {s!r}."
+        return ParsedDate("day", y, mo, d), None
+
+    m = _ISO_MONTH_RE.match(s)
+    if m:
+        y, mo = int(m.group(1)), int(m.group(2))
+        if 1 <= mo <= 12:
+            return ParsedDate("month", y, mo), None
+        return None, f"Invalid month in date {s!r}."
+
+    m = _QUARTER_A_RE.match(s)
+    if m:
+        return ParsedDate("quarter", int(m.group(1)), quarter=int(m.group(2))), None
+
+    m = _QUARTER_B_RE.match(s)
+    if m:
+        return ParsedDate("quarter", int(m.group(2)), quarter=int(m.group(1))), None
+
+    m = _NAMED_MDY_RE.match(s)
+    if m and m.group(1).lower() in _MONTH_NAMES:
+        mo = _MONTH_NAMES[m.group(1).lower()]
+        d, y = int(m.group(2)), int(m.group(3))
+        try:
+            date(y, mo, d)
+        except ValueError:
+            return None, f"Invalid calendar date {s!r}."
+        return ParsedDate("day", y, mo, d), None
+
+    m = _NAMED_DMY_RE.match(s)
+    if m and m.group(2).lower() in _MONTH_NAMES:
+        mo = _MONTH_NAMES[m.group(2).lower()]
+        d, y = int(m.group(1)), int(m.group(3))
+        try:
+            date(y, mo, d)
+        except ValueError:
+            return None, f"Invalid calendar date {s!r}."
+        return ParsedDate("day", y, mo, d), None
+
+    m = _NAMED_MY_RE.match(s)
+    if m and m.group(1).lower() in _MONTH_NAMES:
+        mo = _MONTH_NAMES[m.group(1).lower()]
+        return ParsedDate("month", int(m.group(2)), mo), None
+
+    return None, None
+
+
+# Numeric literal pattern with optional approximate marker, sign, currency, number, scale/unit
+_ACCOUNTING_PARENS_RE = re.compile(r"^\(\s*[+\-−$€£¥]?\s*\d[\d,]*(?:\.\d+)?\s*[^)]*\)$")
+_NUMERIC_LABEL_RE = re.compile(
+    r"^(?P<approx>[~≈]\s*)?"
+    r"(?:(?P<sign1>[+\-−])\s*)?"
+    r"(?P<curr>[$€£¥])?"
+    r"(?:(?P<sign2>[+\-−])\s*)?"
+    r"(?P<num>(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)"
+    r"(?P<tail>.*)$"
+)
+
+
+def parse_prose_value(label: str, *, latex: bool = False) -> ParsedLabel:
+    """Classify and parse a prose link label targeting a claim ``#part``.
+
+    Returns one of four kinds:
+    - ``"prose"``: pure words with no digits (existence-only link)
+    - ``"date"``: date literal with granularity
+    - ``"numeric"``: numeric literal with written decimal precision and optional unit
+    - ``"mixed"``: digits mixed with prose words, accounting parentheses, ambiguous
+      currency/dates, etc. — always treated as a validation error.
+    """
+    text = _normalize_latex_value(label) if latex else label.strip()
+    if not text:
+        return ParsedLabel(kind="mixed", raw=label, error="Empty link label.")
+
+    # Pure prose (zero ASCII digits)
+    if not any(ch.isdigit() for ch in text):
+        return ParsedLabel(kind="prose", raw=label)
+
+    # Refuse accounting parentheses explicitly so [(0.14%)](#alpha/se) is never silently negated
+    if _ACCOUNTING_PARENS_RE.match(text):
+        return ParsedLabel(
+            kind="mixed",
+            raw=label,
+            error=(
+                f"Accounting parentheses in {label!r} are refused (parentheses are ambiguous "
+                f"between negative values and standard errors). Use a minus sign like '-$1.2B' "
+                f"or place parentheses outside the link brackets: '([0.14%](#alpha/se))'."
+            ),
+        )
+
+    # Check date formats (before numeric so 2026-10-30, October 2026, Q4 2026 parse as dates)
+    parsed_date, date_err = _try_parse_date(text)
+    if date_err:
+        return ParsedLabel(kind="mixed", raw=label, error=date_err)
+    if parsed_date is not None:
+        return ParsedLabel(kind="date", raw=label, parsed_date=parsed_date)
+
+    # Numeric literal
+    m = _NUMERIC_LABEL_RE.match(text)
+    if not m:
+        return ParsedLabel(
+            kind="mixed",
+            raw=label,
+            error=(
+                f"Mixed digits and prose in link label {label!r}. Put only the number inside "
+                f"brackets (e.g. 'rose [0.83 pp](...)') or use pure prose with no digits."
+            ),
+        )
+
+    approx = bool(m.group("approx"))
+    sign1, sign2 = m.group("sign1"), m.group("sign2")
+    if sign1 and sign2:
+        return ParsedLabel(kind="mixed", raw=label, error=f"Duplicate sign in {label!r}.")
+    sign = sign1 or sign2 or ""
+    if sign == "−":
+        sign = "-"
+
+    curr_sym = m.group("curr")
+    if curr_sym == "¥":
+        return ParsedLabel(
+            kind="mixed",
+            raw=label,
+            error="Currency symbol '¥' is ambiguous between JPY and CNY. Write 'JPY' or 'CNY' explicitly.",
+        )
+
+    num_str = m.group("num").replace(",", "")
+    dec_part = num_str.split(".", 1)[1] if "." in num_str else ""
+    decimals = len(dec_part)
+    val = Decimal(f"{sign}{num_str}")
+
+    tail = m.group("tail").strip()
+    unit_spec: Optional[UnitSpec] = None
+
+    if curr_sym:
+        iso = _CURRENCY_SYMBOL_MAP[curr_sym]
+        if not tail:
+            unit_spec = parse_unit(iso)
+        else:
+            # Allow scale suffix ($14.25B) and optional /period ($14.25B/yr)
+            scale_part, slash, period_part = tail.partition("/")
+            scale_part = scale_part.strip()
+            period_part = period_part.strip()
+            if scale_part in _PROSE_SCALE_MAP:
+                unit_str = f"{iso}:{_PROSE_SCALE_MAP[scale_part]}"
+                if slash:
+                    unit_str = f"{unit_str}/{period_part}"
+                try:
+                    unit_spec = parse_unit(unit_str)
+                except UnitError as err:
+                    return ParsedLabel(kind="mixed", raw=label, error=str(err))
+            elif not scale_part and slash:
+                try:
+                    unit_spec = parse_unit(f"{iso}/{period_part}")
+                except UnitError as err:
+                    return ParsedLabel(kind="mixed", raw=label, error=str(err))
+            else:
+                return ParsedLabel(
+                    kind="mixed",
+                    raw=label,
+                    error=(
+                        f"Mixed digits and trailing text {tail!r} in link label {label!r}. "
+                        f"Put extra words outside the link brackets."
+                    ),
+                )
+    elif tail:
+        # Must parse as a known built-in unit (not arbitrary prose words!)
+        try:
+            candidate = parse_unit(tail)
+        except UnitError as err:
+            return ParsedLabel(kind="mixed", raw=label, error=str(err))
+        if candidate.custom:
+            return ParsedLabel(
+                kind="mixed",
+                raw=label,
+                error=(
+                    f"Unrecognized unit or extra prose {tail!r} inside numeric link {label!r}. "
+                    f"Keep extra words outside link brackets (e.g. '[0.83](#key) points' or "
+                    f"'[0.83 pp](#key)')."
+                ),
+            )
+        unit_spec = candidate
+
+    return ParsedLabel(
+        kind="numeric",
+        raw=label,
+        value=val,
+        decimals=decimals,
+        unit=unit_spec,
+        approximate=approx,
+    )
+
+
+def _coerce_stored_date(stored: Any) -> Optional[date]:
+    """Coerce a stored TOML date, datetime, or ISO date string into a :class:`datetime.date`."""
+    if isinstance(stored, datetime):
+        return stored.date()
+    if isinstance(stored, date):
+        return stored
+    if isinstance(stored, str):
+        s = stored.strip()
+        m = _ISO_DAY_RE.match(s)
+        if m:
+            try:
+                return date(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+            except ValueError:
+                return None
+        try:
+            return datetime.fromisoformat(s.replace("Z", "+00:00")).date()
+        except ValueError:
+            return None
+    return None
+
+
+def _coerce_stored_year_month(stored: Any) -> Optional[tuple[int, int]]:
+    """Support stored YYYY-MM strings like ``'2024-07'``."""
+    if isinstance(stored, str):
+        m = _ISO_MONTH_RE.match(stored.strip())
+        if m:
+            y, mo = int(m.group(1)), int(m.group(2))
+            if 1 <= mo <= 12:
+                return (y, mo)
+    return None
+
+
+def _fraction_to_decimal_quantized(value: Fraction, decimals: int, rounding: str) -> Decimal:
+    """Round an exact :class:`Fraction` to *decimals* places using *rounding* (exact, no float drift)."""
+    scale = 10**decimals
+    scaled = value * scale
+    # Exact integer division + remainder against scaled = q + r/d (0 <= r < d)
+    num, den = scaled.numerator, scaled.denominator
+    neg = num < 0
+    anum = -num if neg else num
+    q, r = divmod(anum, den)
+    twice_r = 2 * r
+    if twice_r > den:
+        q += 1
+    elif twice_r == den:
+        if rounding == ROUND_HALF_UP:
+            q += 1
+        elif rounding == ROUND_HALF_EVEN:
+            if q % 2 == 1:
+                q += 1
+    signed_q = -q if neg else q
+    return Decimal(signed_q).scaleb(-decimals)
+
+
+def check_prose_match(
+    stored_value: Any,
+    label: str,
+    *,
+    stored_unit: Optional[Union[str, UnitSpec]] = None,
+    query: Optional[dict[str, str]] = None,
+    latex: bool = False,
+) -> MatchResult:
+    """Verify a prose link label against a stored claim value, unit, and optional query params.
+
+    Supported *query* keys: ``as``, ``tol``, ``scale``.
+    """
+    q = dict(query or {})
+    unknown_q = set(q) - {"as", "tol", "scale"}
+    if unknown_q:
+        return MatchResult(
+            ok=False,
+            message=f"Unknown link query parameter(s): {', '.join(sorted(unknown_q))}. Allowed: as, tol, scale.",
+        )
+
+    parsed = parse_prose_value(label, latex=latex)
+    if parsed.kind == "prose":
+        if q:
+            return MatchResult(
+                ok=False,
+                message=f"Query parameter(s) {sorted(q)} cannot be used on a pure-prose link label {label!r}.",
+            )
+        return MatchResult(ok=True)
+    if parsed.kind == "mixed":
+        return MatchResult(ok=False, message=parsed.error or f"Invalid link label {label!r}.")
+
+    # Special case: bare 4-digit year like [2026](#peak_date) parses as numeric; if stored value is a date, treat as year date!
+    stored_dt = _coerce_stored_date(stored_value)
+    stored_ym = None if stored_dt is not None else _coerce_stored_year_month(stored_value)
+    if parsed.kind == "numeric" and parsed.unit is None and parsed.decimals == 0 and (stored_dt is not None or stored_ym is not None):
+        if parsed.value is not None and _YEAR_RE.match(str(parsed.value)):
+            parsed = ParsedLabel(
+                kind="date",
+                raw=label,
+                parsed_date=ParsedDate("year", int(parsed.value)),
+            )
+
+    # --- Date matching ---
+    if parsed.kind == "date":
+        if q:
+            return MatchResult(ok=False, message=f"Numeric query parameter(s) {sorted(q)} cannot be used on date label {label!r}.")
+        pd = parsed.parsed_date
+        assert pd is not None
+        if stored_dt is not None:
+            if pd.granularity == "day":
+                ok = (stored_dt.year, stored_dt.month, stored_dt.day) == (pd.year, pd.month, pd.day)
+            elif pd.granularity == "month":
+                ok = (stored_dt.year, stored_dt.month) == (pd.year, pd.month)
+            elif pd.granularity == "quarter":
+                ok = (stored_dt.year, (stored_dt.month - 1) // 3 + 1) == (pd.year, pd.quarter)
+            else:
+                ok = stored_dt.year == pd.year
+            if ok:
+                return MatchResult(ok=True, expected_display=stored_dt.isoformat())
+            return MatchResult(
+                ok=False,
+                message=f"Date mismatch: prose wrote {label!r}, stored value is {stored_dt.isoformat()!r}.",
+                expected_display=stored_dt.isoformat(),
+            )
+        if stored_ym is not None:
+            sy, sm = stored_ym
+            if pd.granularity == "day":
+                return MatchResult(
+                    ok=False,
+                    message=f"Date precision mismatch: prose wrote day {label!r}, stored value {stored_value!r} has month granularity only.",
+                )
+            elif pd.granularity == "month":
+                ok = (sy, sm) == (pd.year, pd.month)
+            elif pd.granularity == "quarter":
+                ok = (sy, (sm - 1) // 3 + 1) == (pd.year, pd.quarter)
+            else:
+                ok = sy == pd.year
+            if ok:
+                return MatchResult(ok=True, expected_display=str(stored_value))
+            return MatchResult(
+                ok=False,
+                message=f"Date mismatch: prose wrote {label!r}, stored value is {stored_value!r}.",
+                expected_display=str(stored_value),
+            )
+        return MatchResult(
+            ok=False,
+            message=f"Type mismatch: prose wrote date {label!r}, but stored value {stored_value!r} is not a date.",
+        )
+
+    # --- Numeric matching ---
+    if isinstance(stored_value, bool) or not isinstance(stored_value, (int, float, Decimal, Fraction)):
+        return MatchResult(
+            ok=False,
+            message=f"Type mismatch: prose wrote numeric {label!r}, but stored value is {stored_value!r}.",
+        )
+
+    if parsed.approximate and "tol" not in q:
+        return MatchResult(
+            ok=False,
+            message=(
+                f"Approximate label {label!r} requires an explicit tolerance query parameter, "
+                f"e.g. '?tol=0.25'."
+            ),
+        )
+
+    src_spec = parse_unit(stored_unit) if isinstance(stored_unit, str) else stored_unit
+    as_unit: Optional[UnitSpec] = None
+    if "as" in q:
+        try:
+            as_unit = parse_unit(q["as"])
+        except UnitError as err:
+            return MatchResult(ok=False, message=str(err))
+        if src_spec is None:
+            return MatchResult(
+                ok=False,
+                message=(
+                    f"Cannot convert with '?as={q['as']}' because this value has no declared unit. "
+                    f"Declare 'unit = ...' on the value, or use '?scale=<number>' for untyped scaling."
+                ),
+            )
+
+    if "scale" in q:
+        if src_spec is not None and not src_spec.custom:
+            return MatchResult(
+                ok=False,
+                message=(
+                    f"Cannot use '?scale=' on a value with canonical unit {src_spec.canonical!r}. "
+                    f"Use '?as=<unit>' for dimensional conversion instead."
+                ),
+            )
+        if "as" in q:
+            return MatchResult(ok=False, message="Cannot specify both '?as=' and '?scale='.")
+
+    # Resolve target unit & expected exact Fraction
+    try:
+        if src_spec is not None:
+            if as_unit is not None and parsed.unit is not None:
+                # Both ?as= and inline unit symbol must agree
+                if (
+                    as_unit.dimension != parsed.unit.dimension
+                    or as_unit.scale != parsed.unit.scale
+                    or (parsed.unit.period is not None and as_unit.period != parsed.unit.period)
+                ):
+                    return MatchResult(
+                        ok=False,
+                        message=(
+                            f"Conflicting display units: label {label!r} has unit {parsed.unit.canonical!r} "
+                            f"but '?as={q['as']}' asks for {as_unit.canonical!r}."
+                        ),
+                    )
+            if as_unit is not None:
+                expected = convert(stored_value, src_spec, as_unit, allow_strip_period=False)
+                disp_unit = as_unit.canonical
+            elif parsed.unit is not None:
+                expected = convert(stored_value, src_spec, parsed.unit, allow_strip_period=True)
+                disp_unit = parsed.unit.canonical
+            else:
+                # Bare number in brackets against a typed stored value: compare at scale 1 in stored unit
+                expected = _to_fraction(stored_value)
+                disp_unit = src_spec.canonical
+        else:
+            # Untyped stored value: scale 1, or explicit ?scale=<k>
+            expected = _to_fraction(stored_value)
+            if "scale" in q:
+                expected = expected * _to_fraction(q["scale"])
+            disp_unit = parsed.unit.canonical if parsed.unit is not None else ""
+    except UnitError as err:
+        return MatchResult(ok=False, message=str(err))
+
+    assert parsed.value is not None and parsed.decimals is not None
+    written = Fraction(parsed.value)
+
+    if "tol" in q:
+        try:
+            tol = _to_fraction(q["tol"])
+        except UnitError as err:
+            return MatchResult(ok=False, message=f"Invalid '?tol={q['tol']}': {err}")
+        if tol < 0:
+            return MatchResult(ok=False, message=f"Tolerance '?tol={q['tol']}' must be non-negative.")
+        diff = abs(written - expected)
+        if diff <= tol:
+            return MatchResult(ok=True, expected_display=f"{float(expected):.6g} {disp_unit}".strip())
+        return MatchResult(
+            ok=False,
+            message=(
+                f"Value mismatch: prose wrote {label!r}, expected {float(expected):.6g}"
+                f"{(' ' + disp_unit) if disp_unit else ''} (diff {float(diff):.6g} > tol {q['tol']})."
+            ),
+            expected_display=f"{float(expected):.6g} {disp_unit}".strip(),
+        )
+
+    # Default rounding tolerance from written decimal places (accepting half-up AND half-to-even ties)
+    half_ulp = Fraction(1, 2 * (10**parsed.decimals))
+    diff = abs(written - expected)
+    if diff < half_ulp:
+        return MatchResult(ok=True, expected_display=f"{float(expected):.6g} {disp_unit}".strip())
+    if diff == half_ulp:
+        r_up = _fraction_to_decimal_quantized(expected, parsed.decimals, ROUND_HALF_UP)
+        r_even = _fraction_to_decimal_quantized(expected, parsed.decimals, ROUND_HALF_EVEN)
+        if parsed.value in (r_up, r_even):
+            return MatchResult(ok=True, expected_display=f"{float(expected):.6g} {disp_unit}".strip())
+
+    rounded = _fraction_to_decimal_quantized(expected, parsed.decimals, ROUND_HALF_UP)
+    unit_hint = f" {disp_unit}" if disp_unit else ""
+    stored_hint = f"{stored_value} {src_spec.canonical}" if src_spec is not None else f"{stored_value}"
+    return MatchResult(
+        ok=False,
+        message=(
+            f"Value mismatch: prose wrote {label!r}, expected {rounded}{unit_hint} "
+            f"(exact {float(expected):.6g}{unit_hint}, stored {stored_hint})."
+        ),
+        expected_display=f"{rounded}{unit_hint}",
+    )

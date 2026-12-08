@@ -865,6 +865,37 @@ def validate_series(dataframe_manifest: dict, dataframe_id: str) -> dict:
             raise ValueError(
                 f"{where}: {key!r} has a 'docs_path' that is not a string."
             )
+        # Gradual dimensional units & bounds (Slice 1, docs_src/design/units-and-types.md)
+        has_unit = "unit" in entry
+        has_units = "units" in entry
+        if has_unit and has_units:
+            raise ValueError(
+                f"{where}: {key!r} declares both 'unit' and 'units'. Use 'unit' (singular)."
+            )
+        unit_raw = entry.get("unit") if has_unit else entry.get("units")
+        parsed_unit = None
+        if unit_raw is not None:
+            from chartbook.units import UnitError, parse_unit
+
+            if not isinstance(unit_raw, str):
+                field_name = "unit" if has_unit else "units"
+                raise ValueError(f"{where}: {key!r} has a '{field_name}' that is not a string.")
+            try:
+                parsed_unit = parse_unit(unit_raw)
+            except UnitError as err:
+                raise ValueError(f"{where}: {key!r}: {err}") from err
+        if "bounds" in entry or "range" in entry:
+            from chartbook.units import UnitError, validate_bounds_spec
+
+            try:
+                validate_bounds_spec(
+                    parsed_unit,
+                    bounds=entry.get("bounds"),
+                    range_spec=entry.get("range"),
+                    where=f"{where}.{key}",
+                )
+            except UnitError as err:
+                raise ValueError(str(err)) from err
     return series
 
 

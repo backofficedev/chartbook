@@ -4,7 +4,7 @@ import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { Shell } from "./components/Shell";
 import { site, siteName } from "./data";
-import { ChartPage, DataPage, FilePage, ModelPage } from "./pages/AssetPages";
+import { ChartPage, DataPage, FilePage, ModelPage, NotePage } from "./pages/AssetPages";
 import { NotebookPage } from "./pages/NotebookPage";
 import { Home } from "./pages/Home";
 import { ChartsPage, DataListPage, DiagnosticsPage, FilesPage, LineagePage, ModelsPage, NotebooksPage, PipelinesPage } from "./pages/Lists";
@@ -68,6 +68,7 @@ const tree = root.addChildren([
   asset("data", DataPage),
   asset("model", ModelPage),
   asset("notebook", NotebookPage),
+  asset("note", NotePage),
   asset("file", FilePage),
 ]);
 

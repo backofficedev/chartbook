@@ -4,7 +4,15 @@
 // things the writer read from the files they name.
 import { localDate } from "./text";
 
-export type Kind = "Catalog" | "Pipeline" | "Dataframe" | "Chart" | "Model" | "Notebook" | "File";
+export type Kind = "Catalog" | "Pipeline" | "Dataframe" | "Chart" | "Model" | "Notebook" | "Note" | "File";
+
+export interface CbLink {
+  to: string;
+  params: Record<string, string>;
+  search?: Record<string, string>;
+  part?: string;
+  tooltip?: string;
+}
 
 export interface Snapshot {
   commit: string;
@@ -39,6 +47,15 @@ export interface Rec {
   docs_text?: string | null;
   /** What the write-up's relative links and pictures became in this site, by the link as written */
   docs_links?: Record<string, string>;
+  /** Resolved internal cb: cross-links for this write-up */
+  cb_links?: Record<string, CbLink>;
+  /** Resolved internal cb: cross-links per pipeline site page */
+  page_cb_links?: Record<string, Record<string, CbLink>>;
+  /** Assets or site pages linking to this record via cb: links */
+  cited_by?: string[];
+  links_out?: string[];
+  /** Per-column series metadata (description, unit, bounds, range) */
+  series_meta?: Record<string, { description?: string; unit?: string; units?: string; bounds?: string; range?: { min?: number; max?: number } }>;
   /** A dataframe's file, copied into the site (enable_data_download) */
   download?: { href: string; format: string; size_bytes: number };
   /** A notebook's markdown, for the search */
@@ -114,6 +131,7 @@ export const charts = ofKind("Chart");
 export const dataframes = ofKind("Dataframe");
 export const models = ofKind("Model");
 export const notebooks = ofKind("Notebook");
+export const notes = ofKind("Note");
 export const fileAssets = ofKind("File");
 
 export const siteName = site.name || (site.mode === "catalog" ? site.catalog?.name : pipelines[0]?.name) || "ChartBook";
@@ -130,7 +148,7 @@ export const shortName = (id: string) => id.split(":").pop()!.split("/").pop()!;
 /** A pipeline's name in a route: its ID with "/" as "--", as the writer and the versions folder name it. */
 export const pipeKey = (id: string) => id.split(":")[0].split("/").join("--");
 
-const SEGMENT: Record<string, string> = { Chart: "chart", Dataframe: "data", Model: "model", Notebook: "notebook", File: "file" };
+const SEGMENT: Record<string, string> = { Chart: "chart", Dataframe: "data", Model: "model", Notebook: "notebook", Note: "note", File: "file" };
 
 /** The route of a record's page. */
 export function linkOf(r: Rec): { to: string; params: Record<string, string> } {
