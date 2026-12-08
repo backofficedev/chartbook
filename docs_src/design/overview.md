@@ -142,7 +142,7 @@ Decided by the maintainer, 2026-10-12.
 | 19 | {doc}`cross-links` | Universal `cb:<ref>` Markdown links across prose and notebooks, inline value checking, writer-agnostic URL resolution, and automatic "Cited by" backlinks | Decided 2026-12-07 for 0.7.0 (Slices 1–2) |
 | 20 | {doc}`claims` | First-class `[claims.*]` committed in git as TOML + small keyed CSV, `{ value / values, unit }`, `chartbook.claims`, LaTeX `\cbcheck`, `chartbook.lock` & `mode = "claims"`, catalog diffs | Decided 2026-12-07 for 0.7.0 (Slices 2–3) |
 | 21 | {doc}`reviews-and-audit` | Append-only free-form `[[review]]` logs (`definition` vs. `value` scope) across all assets, `verified_by`, Layer 1 deterministic pedigree audit, `[policy.reviews]`, and `chartbook.auditors` seam | Decided 2026-12-07 for 0.7.0 (Slice 4) |
-| 22 | {doc}`plan-0.7.0` | Master 0.7.0 release & phased PR plan (Slices 0–4: React default + Sphinx extra, units & `cb:`, claims, `mode = "claims"`, reviews & Layer 1 audit) | Settled 2026-12-07; ready for review |
+| 22 | {doc}`plan-0.7.0` | Master 0.7.0 release & phased PR plan (Slices 0–4: React default + Sphinx extra, units & `cb:`, claims, `mode = "claims"`, reviews & Layer 1 audit) | Reviewed 2026-12-07; implementing |
 
 For how the existing build works, read {doc}`../guide/how-the-build-works`. For every command
 and field, {doc}`../reference/cli` and {doc}`../reference/configuration`.

@@ -143,31 +143,53 @@ Links targeting a **whole asset** (no `#part`, e.g. `[Exhibit 24](cb:chart/reces
 3. **Unsupported forms:** `@rev` or registry prefixes in `cb:` links follow `chartbook/resolve.py`
    — refused loudly until unlocked.
 
-### 5.2 `chartbook check` and `chartbook run`
-- `chartbook check` (and `chartbook run`'s post-build check) validates every `cb:` link and local
-  claim `#key` link across all five prose surfaces.
-- Under `chartbook check --skip-outputs`:
-  - Existence checks against manifest declarations **still run** (catching typos in CI without data).
-  - Value checks against **git-committed** claim payloads **still run** (because claims are committed
-    in git!). Only checks against non-committed build outputs are skipped.
-- Errors report file path, line number (or claim ID), raw link, and actionable fix.
+### 5.2 `chartbook run --check` and post-build validation
+- `chartbook run --check` (via `chartbook/check.py:check_crosslinks()` — distinct from the existing
+  `check_links()` that validates `chartbook.links.toml`) validates every `cb:` link and local claim
+  `#key` link across all five prose surfaces, and `chartbook run` invokes it after the build
+  succeeds.
+- Missing build outputs follow `chartbook run --check`'s existing `not_built` semantics:
+  - Existence checks against manifest declarations **always run**.
+  - Value checks against **git-committed** claim payloads **always run** (because claims are
+    committed in git). Only checks against unbuilt local outputs are skipped.
+- Errors report file path, exact 1-based line number (or claim ID), raw link, and actionable fix.
 
 ### 5.3 Writer rendering (React, Sphinx, MkDocs) & untrusted-store safety
 
 - **React writer (0.7.0 default):**
-  - Resolves every `cb:` link at build time (or via route table in `site.js`) to the shell's hash
-    route (`#/p/<pipeline>/<kind>/<name>[#<part>]`).
-  - Inline checked claim links render with subtle verified styling and a hover popover showing:
-    exact full-precision stored value, canonical unit, source claim ID, and short content hash.
+  - **Never rewrite `cb:` links into raw `#/p/...` in Markdown** (`web/src/components/Myst.tsx`
+    intercepts any `#`-prefixed URL as an in-page DOM anchor scroll, and double `#` collides with
+    `createHashHistory()`).
+  - Instead, `ReactWriter` emits a build-time resolved `cb_links` lookup map in `site.js`
+    (mirroring `docs_links` / `page_links`), mapping each validated `cb:` href (and local `#key`
+    within a claim body) to `{ to, params, search?, part?, tooltip? }` using React's real route
+    segments (`REACT_SEGMENT`: `Dataframe` $\to$ `data`, `Chart` $\to$ `chart`, `Model` $\to$
+    `model`, `File` $\to$ `file`, `Note` $\to$ `note`, `Claim` $\to$ `claim`; `Series` $\to$
+    `/p/$pipe/data/$name?tab=columns&part=$col`; `site/<page>` $\to$
+    `/p/$pipe?tab=page:<path>`).
+  - `Myst.tsx` handles `cb:` links explicitly via TanStack `<Link>` + `search` (with
+    scroll-to-element for `part`), and renders checked claim links with verified styling and a
+    hover popover showing exact full-precision stored value, canonical unit (including `/period`),
+    source claim ID, and short `content_hash`.
+  - Slice 1 also adds first-class **`Note` pages** (`/p/$pipe/note/$name`) to `ReactWriter` and
+    `web/` so `cb:note/<name>` resolves natively on the default React site.
 - **Sphinx writer (`chartbook[sphinx]` extra):**
-  - Rewrites `cb:` links during Markdown generation (`sitefiles.py` / `writers/sphinx.py`) to exact
-    relative `.html` URLs (including `#<part>` anchors), so Sphinx emits zero broken-reference
-    warnings.
+  - Because `myst_url_schemes = ["mailto", "http", "https"]` causes MyST-Parser to warn
+    (`myst.xref_missing`) on relative `.html` Markdown links, `SphinxWriter` rewrites `cb:` links
+    in Markdown to **relative source paths** (`.md` / `.ipynb` — extending `SphinxWriter.page_path`
+    to cover `Note`, `Notebook`, `Series`, and `Claim`), using raw `<a href="relative.html#part">`
+    only when targeting an HTML-only `#part` anchor.
+  - All five prose paths in `sitefiles.py` / `writers/sphinx.py` are rewritten: asset write-ups &
+    README, `[notes.*]`, `[notebooks.*]` Markdown cells, `site_dir/*.md`, and `index_toc.md`.
 - **Untrusted store safety ({doc}`react-writer`, "Someone else's text"):**
-  - When a catalog renders prose coming from another pipeline's snapshot in a shared store,
-    `cb:` links are resolved **only** to safe internal site routes for assets present in the index—
-    never arbitrary URLs, raw HTML, or directives (`stored.inert_markdown` and `identity.web_link`
-    continue to govern all external links).
+  - `stored.inert_markdown(text, *, resolve_cb=...)` accepts an optional build-time callback
+    resolving `cb:` hrefs strictly against the catalog's own trusted index (resolving local refs
+    against the snapshot's owning `pipeline_id` and dropping unknown/unsafe targets to plain text).
+    External links remain governed by `identity.web_link`.
+  - When a catalog renders `cb:` links to store-only pipelines, `hubs.py` routes `Dataframe`/
+    `Chart`/`Model`/`File`/`Claim` to their catalog hubs (`Series` to parent `Dataframe` hub),
+    and `Note`/`Notebook` to the newest rendered snapshot site under `versions/` (or degrades to
+    plain styled text with a warning if absent).
 
 ---
 
@@ -189,10 +211,21 @@ Every build records resolved outgoing links and computes inverted backlinks insi
 
 ## 7. Implementation seam & Not doing
 
-- **Singular module:** `chartbook/crosslinks.py` owns Markdown link extraction (using
-  `markdown-it-py`, already a core dependency, so fenced code blocks and inline code are handled
-  faithfully without regex hacks), `cb:` + query parsing, label classification, value checking (via
-  `chartbook/units.py`), URL rewriting hooks for writers, and backlink inversion.
+- **Singular module:** `chartbook/crosslinks.py` owns Markdown link extraction, `cb:` + query
+  parsing, label classification, value checking (via `chartbook/units.py`), writer URL/table
+  resolution, and backlink inversion.
+  - **MyST-accurate extraction:** uses `markdown-it-py` (kept in core dependencies) paired with:
+    1. pre-masking `$...$`, `$$...$$`, and ```` ```{math} ```` blocks so math expressions like
+       `$a[0](cb:foo)$` never produce false-positive links;
+    2. recursively scanning backtick MyST directive fences (e.g. ```` ```{note} ````,
+       `{admonition}`, `{tip}`, `{dropdown}`) whose directive is not a code block (reusing the
+       `_CODE_DIRECTIVES` rule from `writers/react_nav.py`) so links inside MyST blocks are never
+       silently skipped;
+    3. span-level extraction/rewriting (extending `writers/react.py:link_spans()` to support
+       inline links, reference-style links `[FRED][f]`, and autolinks `<cb:fred>`) for exact
+       1-based line numbers and lossless source rewriting.
+  - **Incremental invalidation:** `cited_by` is included in `provenance.digest` / incremental build
+    salts so changing a `cb:` link in Pipeline B invalidates Pipeline A's "Cited by" page.
 - **Not doing:**
   - No `[[wikilink]]` syntax — standard Markdown `[label](cb:...)` works in every editor and tool.
   - No auto-editing of Markdown files when a number changes (prose stays human-edited; checks fail

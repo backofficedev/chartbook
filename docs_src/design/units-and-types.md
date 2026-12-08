@@ -41,28 +41,32 @@ ChartBook's answer is **gradual dimensional typing ("TypeScript for technical pr
 
 ## 2. Canonical unit grammar
 
-*Decided 2026-12-07.* Every unit string parses in one singular module (`chartbook.units`) into a
-frozen `UnitSpec(dimension, scale_exp10, currency, period, display, custom)` object.
+*Decided 2026-12-07; tightened after multi-agent design review.* Every unit string parses in one
+singular module (`chartbook.units`) into a frozen
+`UnitSpec(canonical, dimension, scale_num, scale_den, currency, period, display, custom)` object,
+where `scale = Fraction(scale_num, scale_den)` gives exact rational scaling (exact for both powers
+of 10 and sexagesimal/calendar factors like `60` or `12`).
 
-### 2.1 Built-in unit families (exact base-10 scaling)
+### 2.1 Built-in unit families (exact rational scaling)
 
-| Family (dimension) | Canonical spelling | Accepted aliases | Base-10 factor relative to base | Notes |
+| Family (dimension) | Canonical spelling | Accepted aliases (case-insensitive) | Exact scale relative to base | Notes |
 |---|---|---|---|---|
-| **Ratio / rate** (`ratio`) | `decimal` | `ratio` | $10^0$ (`1`) | Base unit for dimensionless ratios & returns |
-| | `pct` | `%`, `percent`, `pp` | $10^{-2}$ (`0.01`) | `pp` (percentage points) shares scale $10^{-2}$ and dimension `ratio` |
-| | `bps` | `bp` | $10^{-4}$ (`0.0001`) | Basis points ($100\text{ bps} = 1\text{ pct} = 0.01\text{ decimal}$) |
-| **Count** (`count`) | `count` | `1` | $10^0$ | Counts, observations, firms, months (unitless discrete quantity) |
-| | `count:k`, `count:M`, `count:B` | — | $10^3, 10^6, 10^9$ | Scaled counts |
-| **Currency** (`currency:<ISO>`) | `USD`, `EUR`, `GBP`, `JPY`, … | Any 3-letter ISO 4217 uppercase code | $10^0$ | Distinct dimension per currency code: `USD` and `EUR` **never** convert to each other |
-| | `<ISO>:k`, `<ISO>:M`, `<ISO>:B`, `<ISO>:T` | — | $10^3, 10^6, 10^9, 10^{12}$ | Exact base-10 scaling within the same currency (`USD:M` $\leftrightarrow$ `USD:B`) |
-| **Energy** (`energy`) | `Wh`, `kWh`, `MWh`, `GWh`, `TWh` | — | $10^0, 10^3, 10^6, 10^9, 10^{12}$ | Common in macro/climate/commodity work |
-| **Volume (oil/gas)** (`oil_volume`) | `bbl`, `kbbl`, `Mbbl`, `MMbbl` | — | $10^0, 10^3, 10^6, 10^6$ | `Mbbl` ($10^3$ in oil convention is ambiguous—*proposed:* use SI `bbl:k`, `bbl:M`, `bbl:B` canonically to avoid Roman `M` ambiguity!) |
-| **Time duration** (`duration`) | `sec`, `min`, `hr`, `day`, `wk`, `mo`, `qtr`, `yr` | `s`, `h`, `d`, `days`, `months`, `years` | Exact within `{sec, min, hr, day, wk}`; calendar units `mo`, `qtr`, `yr` do **not** convert to `day` (avoiding 30/360 vs. 365.25 guessing); `yr = 4 qtr = 12 mo` | |
-| **Statistics** (`stat`) | `stat` | `t_stat`, `z_stat`, `f_stat` | $10^0$ | Test statistics; does **not** convert to `pct` or `bps` |
+| **Ratio / rate** (`ratio`) | `decimal` | `ratio` | `1` | Base unit for dimensionless ratios & returns |
+| | `pct` | `%`, `percent`, `percentage` | `1/100` | Display defaults to `%` |
+| | `pp` | `percentage point`, `percentage points` | `1/100` | Same `ratio` dimension and `1/100` scale as `pct`, preserving `display = "pp"` in tooltips/UI |
+| | `bps` | `bp`, `basis point`, `basis points` | `1/10000` | Basis points ($100\text{ bps} = 1\text{ pct} = 0.01\text{ decimal}$) |
+| **Count** (`count`) | `count` | `1` | `1` | Counts, observations, firms |
+| | `count:k`, `count:M`, `count:B` | — | `10^3`, `10^6`, `10^9` | Scaled counts |
+| **Currency** (`currency:<ISO>`) | `USD`, `EUR`, `GBP`, `JPY`, … | Any 3-letter ISO 4217 uppercase code | `1` | Distinct dimension per currency code: `USD` and `EUR` **never** convert to each other |
+| | `<ISO>:k`, `<ISO>:M`, `<ISO>:B`, `<ISO>:T` | — | `10^3`, `10^6`, `10^9`, `10^12` | Exact base-10 scaling within the same currency (`USD:M` $\leftrightarrow$ `USD:B`) |
+| **Energy** (`energy`) | `Wh`, `kWh`, `MWh`, `GWh`, `TWh` | — | `1`, `10^3`, `10^6`, `10^9`, `10^12` | Common in macro/climate/commodity work |
+| **Volume (oil/gas)** (`oil_volume`) | `bbl`, `bbl:k`, `bbl:M`, `bbl:B` | `kbbl` $\to$ `bbl:k`, `MMbbl` $\to$ `bbl:M` | `1`, `10^3`, `10^6`, `10^9` | Bare `Mbbl` is **refused** with `UnitError` pointing to `bbl:k` or `bbl:M` (Roman `M` = $10^3$ in oil data vs. SI `M` = $10^6$ — refuse, do not guess) |
+| **Time duration (exact)** (`duration`) | `sec`, `min`, `hr`, `day`, `wk` | `s`, `h`, `d`, `days` | `1`, `60`, `3600`, `86400`, `604800` | Exact conversions within `{sec, min, hr, day, wk}` |
+| **Time duration (calendar)** (`duration_calendar`) | `mo`, `qtr`, `yr` | `month`, `months`, `quarter`, `quarters`, `year`, `years` | `1`, `3`, `12` | Separate dimension from `duration`: `mo`/`qtr`/`yr` **never** convert silently to `day` (no 30/360 vs. 365.25 guessing) |
+| **Statistics** (`stat`) | `stat` | `t_stat`, `z_stat`, `f_stat` | `1` | Test statistics; does **not** convert to `pct` or `bps` |
 
-*Proposed clarification on `bbl`:* Prefer colon scale suffixes (`<base>:k`, `<base>:M`, `<base>:B`,
-`<base>:T`) everywhere (`USD:M`, `bbl:M`, `count:k`) so `M` unambiguously means $10^6$ (mega /
-million) rather than Roman thousand.
+Colon scale suffixes (`<base>:k`, `<base>:M`, `<base>:B`, `<base>:T`) are canonical everywhere
+(`USD:M`, `bbl:M`, `count:k`) so `M` unambiguously means $10^6$.
 
 ### 2.2 Per-period denominators (`/period`)
 
@@ -82,12 +86,13 @@ Examples: `pct/mo`, `bps/mo`, `decimal/yr`, `USD:B/yr`, `USD:M/qtr`, `count/day`
    with an error explaining why (simple `×12` vs. geometric $(1 + r)^{12} - 1$ vs. trading-day
    annualization is a domain modeling choice, never a pure unit conversion). Write the annualized
    value explicitly in your analysis script.
-3. **Display shorthand in prose:** When a stored value has unit `pct/mo` and prose writes
-   `[−0.34%](#S1B1/alpha)` (no `/mo` inside the link brackets because the surrounding sentence says
-   *"monthly alpha of [−0.34%](#S1B1/alpha)"*), matching the **numerator dimension** (`ratio`)
-   succeeds while stripping the display period—**provided** the link does not explicitly specify a
-   *conflicting* period (`[−0.34%/yr](#S1B1/alpha)` is a hard error!). *Proposed — confirm during
-   Slice 1 review.*
+3. **Display shorthand in prose vs. explicit `?as=`:** When a stored value has unit `pct/mo` and
+   prose writes `[−0.34%](#S1B1/alpha)` (no `/mo` inside the link brackets because the surrounding
+   sentence says *"monthly alpha of [−0.34%](#S1B1/alpha)"*), matching the **numerator dimension**
+   (`ratio`) succeeds—**provided** the link does not specify a *conflicting* period
+   (`[−0.34%/yr](#S1B1/alpha)` is a hard error). However, `?as=` on a per-period value **always
+   requires the explicit matching period** (`?as=bps/mo`; `?as=bps` without `/mo` is refused), and
+   tooltips / fact-checker appendices always show the full stored period.
 
 ### 2.3 Custom / display-only units
 
@@ -108,17 +113,19 @@ string that does not match a built-in canonical family is accepted as a **custom
 ## 3. Optional domain bounds & statistical estimate metadata
 
 *Decided 2026-12-07.* Beyond dimensional units, a series or claim value may optionally declare
-domain bounds validated by `chartbook check` / `chartbook run`:
+domain bounds validated by `chartbook run --check` (and post-build validation in `chartbook run`):
 
 | Bound | Meaning | Valid values |
 |---|---|---|
-| `bounds = "probability"` | Value must lie in $[0, 1]$ (in base `decimal` dimension; i.e. $[0, 100]$ if `unit = "pct"`) | Checked on every scalar or vector element |
-| `bounds = "correlation"` | Value must lie in $[-1, 1]$ (dimensionless `decimal` or untyped) | Checked on every scalar or vector element |
+| `bounds = "probability"` | Value must lie in $[0, 1]$ (in base `decimal` dimension; i.e. $[0, 100]$ if `unit = "pct"`) | Requires `ratio` dimension or untyped (refused on `USD`, `stat`, etc. at manifest load) |
+| `bounds = "correlation"` | Value must lie in $[-1, 1]$ | Requires `ratio` dimension or untyped (refused on `USD`, `stat`, etc. at manifest load) |
 | `bounds = "nonnegative"` | Value must satisfy $x \ge 0$ | Works with any numeric unit |
-| `range = [lo, hi]` | Value must satisfy $\text{lo} \le x \le \text{hi}$ in the value's declared unit | Either bound may be `null` (open-ended) |
+| `range = { min = lo, max = hi }` | Value must satisfy $\text{lo} \le x \le \text{hi}$ in the value's declared unit | TOML inline table: either `min` or `max` (or both) with finite numeric values; open-ended bounds omit the unused key (never invalid TOML `null` or JSON-breaking `±inf`) |
 
-Bounds are checked on **finite numbers**; `NaN` or `±Inf` always fails a bound check (and warns even
-when unbounded unless explicitly marked).
+**Nulls, `NaN`, and `±Inf`:**
+- In dataframe columns, Polars/Arrow **`null` (missing) observations are skipped** during bounds
+  checking (so staggered FRED time series do not fail spuriously).
+- IEEE `NaN` and `±Inf` **always fail** a declared bound check (and warn on claim payloads).
 
 ### Statistical estimate subfields (on claim values)
 
@@ -151,9 +158,12 @@ frequency = "Daily"
 
 *Compatibility note:* `[dataframes.x.series.y]` already permits `units` in `0.6.0` manifests.
 `0.7.0` accepts both `unit` (preferred, singular, matching claim values) and `units` (legacy alias;
-declaring both on the same series is a manifest validation error). On `chartbook check`, dataframe
-column bounds are checked only when outputs exist (skipped under `--skip-outputs`) and respect the
-same `size_threshold` guard as data glimpses so multi-gigabyte tables are never scanned unexpectedly.
+declaring both on the same series is a manifest validation error). ChartBook does **not** enforce
+dimensional unit parsing on `[charts.*] units` (dual-axis charts legitimately hold free-text labels
+like `"Billions of Dollars / Percent"`). During `chartbook run --check`, dataframe column bounds
+are checked only when the dataframe output is built (skipped for `not_built` outputs) and respect
+the same `size_threshold` guard as data glimpses so multi-gigabyte tables are never scanned
+unexpectedly.
 
 ### 4.2 On claims (`[claims.x]`)
 
@@ -194,8 +204,18 @@ token (plus optional link query `?as=<unit>`, `?scale=<number>`, `?tol=<number>`
    - If `?as=` AND a unit symbol in the label are both present, they must agree (otherwise error).
    - Check that `stored_unit` and `display_unit` share the same dimension (and compatible period).
      If not $\implies$ **hard `UnitError`**.
-   - Compute exact converted value using `decimal.Decimal` powers of 10 (never binary float drift!):
-     $$v_{\text{expected}} = v_{\text{stored}} \times 10^{\text{exp}(\text{stored}) - \text{exp}(\text{display})}$$
+   - Compute exact converted value using Python `fractions.Fraction` (converting stored floats via
+     `Fraction(Decimal(str(v_stored)))`, **never** raw `Decimal(float)`!) so both base-10 and
+     non-decimal (`1/60`, `1/12`) conversions suffer zero floating-point drift before rounding:
+     $$v_{\text{expected}} = v_{\text{stored}} \times \frac{\text{scale}(\text{stored})}{\text{scale}(\text{display})}$$
+   - **Prose currency & sign rules:**
+     - Currency prefixes: `$` $\to$ `USD`, `€` $\to$ `EUR`, `£` $\to$ `GBP` (bare `¥` is **refused**
+       as ambiguous between `JPY` and `CNY` — write `JPY`/`CNY`). Scale suffixes accept `k`/`K`,
+       `M`, `B`, `T` (e.g. `$14.25B`, `€500M`).
+     - Both `-$1.2B` / `−$1.2B` and `$-1.2B` / `$−1.2B` are accepted.
+     - **Accounting parentheses `($1.2B)` are refused** with a clear message (*"use `-$1.2B` instead
+       of accounting parentheses"*) so standard errors written `[(0.14%)](#alpha/se)` are never
+       silently negated!
    - Examples:
      - `dgs10 = { value = 4.9412, unit = "pct" }` vs. `[4.94%](#dgs10)` $\to$ $4.9412 \times 10^{0} = 4.9412$ $\to$ **PASS**.
      - `alpha = { value = -0.00341, unit = "decimal" }` vs. `[−0.34%](#alpha)` $\to$ $-0.00341 \times 10^{2} = -0.341$ $\to$ **PASS**.
@@ -270,9 +290,10 @@ comparison:
 ### 6.2 `index.json` representation
 
 - **`Series` record:** gains optional normalized `unit` (`"pct"`) and `unit_spec` (structured object
-  `{ "canonical": "pct", "dimension": "ratio", "scale_exp10": -2, "custom": false }`) plus optional
-  `bounds` / `range`. Existing `units` field remains for backward compatibility with `0.6.0`
-  consumers.
+  `{ "canonical": "pct", "dimension": "ratio", "scale_num": 1, "scale_den": 100, "currency": null, "period": null, "display": "%", "custom": false }`)
+  plus optional `bounds` / `range` (`{"min": ..., "max": ...}`, serialized with strict
+  `allow_nan=False` JSON numbers). Existing `units` field remains for backward compatibility with
+  `0.6.0` consumers.
 - **`Claim` record:** each typed entry in `values` carries its canonical `unit` string (and optional
   `bounds`/`range`), while `units` maps column names for CSV-backed claims ({doc}`claims`).
 

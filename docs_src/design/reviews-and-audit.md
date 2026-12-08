@@ -118,26 +118,39 @@ ChartBook Core validates **only three fields** on each `[[review]]` entry:
 - Organizations and catalogs define their own review schema and clearance rules via `[policy]`
   (Section 5).
 
-### 2.3 How `scope = "definition"` vs. `scope = "value"` checks freshness
+### 2.3 How `scope = "definition"` vs. `scope = "value"` checks freshness (`spec_hash` vs. `content_hash`)
 
-For every `[[review]]`, Core compares `target_hash` against the asset's current hash:
+For every `[[review]]`, Core normalizes `asset` (resolving any local dependency alias to its
+canonical `<pipeline_id>:<kind>/<name>` ID so catalog and cross-pipeline reviews stay stable) and
+compares `target_hash` against the asset's current hash:
 
 - **`scope = "value"` (default):** matches iff `target_hash == asset.content_hash`. Any change to
-  the asset's data bytes or definition marks this review as **superseded (historical)**, never
-  deleted.
-- **`scope = "definition"`:** matches iff `target_hash == asset.definition_hash`.
-  - For a **Claim**, `definition_hash` covers `body` + `derived_from` + `key_col` + `units` +
-    `bounds` + `verified_by` ({doc}`claims`, Section 7.1). Routine data refreshes that leave the
-    prose valid do **not** invalidate a `definition` review!
-  - For a **Dataframe, Chart, Model, Notebook, Note, or File**, `definition_hash` covers the
-    manifest declaration (`inputs`, `docs`, declared metadata, and—if declared—its producing script
-    / `code_path` bytes; *proposed* exact field list finalized in Slice 4).
+  the asset's data bytes or specification marks this review as **superseded (historical)**, never
+  deleted. If the target asset is unbuilt (`content_hash` absent), `current` is `false` (reported as
+  `"unbuilt"`, never passing silently).
+- **`scope = "definition"`:** matches iff `target_hash == asset.spec_hash` (falling back to legacy
+  `definition_hash` on 0.6 table/query `Dataframe` records that predate `spec_hash`).
+  - **Why `spec_hash` (not `definition_hash`):** ChartBook v1 already uses `definition_hash` on
+    source-backed table/query Dataframes (`index.py`), and multiple build/site modules check
+    `"definition_hash" in record` to mean *"built/described without a local file"*. Introducing a
+    dedicated **`spec_hash`** across all 7 asset kinds avoids colliding with stored `0.6.0`
+    snapshots and keeps existing build guards intact!
+  - **Exact `spec_hash` canonicalization:** SHA-256 of canonical sorted-key UTF-8 JSON (`\r\n`
+    $\to$ `\n` normalized, excluding machine-local `resolved_path` / `modified_at`):
+    - For a **Claim:** `body` text (from `body` or `body_path`), sorted `derived_from`,
+      `data_format`, `key_col`, `units`, `bounds`, `verified_by`, and `docs` text — identical to the
+      SHA-256 of `definition.json` in the claim's store bundle ({doc}`claims`, Section 7.1). Routine
+      data refreshes that leave prose valid never invalidate a `definition` review!
+    - For a **Dataframe, Chart, Model, Notebook, Note, or File:** canonicalized manifest declaration
+      (`inputs`/`trained_on`, declared `series` units/bounds, declared metadata, `docs`/`docs_path`
+      text, excluding runtime `content_hash`, `rows`, `glimpse`, `last_dates`, and machine paths).
+      *(Whitespace or key-order changes in `chartbook.toml` never change `spec_hash`.)*
 
 A single asset may hold **arbitrarily many** `[[review]]` entries—both current (matching today's
 hash) and historical (matching earlier hashes). Both remain visible in audit logs and on site pages
 so reviewers can inspect the full audit trail over time.
 
-### 2.4 Flexible file discovery (zero merge conflicts)
+### 2.4 Flexible file discovery & snapshot transport (zero merge conflicts)
 
 Recommended convention: `./claims/reviews/*.toml` (for example, split by team `ivv.toml`,
 `legal.toml`, `ai_audits.toml`, or by release date `2026-11.toml` so concurrent reviewers never hit
@@ -146,7 +159,13 @@ git merge conflicts).
 - Default discovery: if `[project] reviews` is omitted, ChartBook automatically discovers
   `./claims/reviews/*.toml` if that directory exists.
 - Custom locations: `[project] reviews = ["./reviews/**/*.toml", "./audit/*.toml"]` overrides the
-  globs cleanly (preferred convention, never enforced).
+  globs cleanly (preferred convention, never enforced; paths validated against `safe_relative` and
+  escaping/symlink checks in `manifest.py`).
+- **Snapshot & catalog transport:** `snapshot.document_paths()` expands `[project] reviews` globs
+  into concrete git-tracked relative paths so review files travel inside `snapshot.documents` (and
+  `Review` records travel inside snapshot `index.json` + `hubs.py`) without ever entering any
+  asset's `content_hash`. `snapshot.says_as_much()` also checks `documents["content_hash"]` so
+  adding reviews produces a fresh snapshot cleanly.
 
 ### 2.5 CLI helper (`chartbook review add`)
 
@@ -161,9 +180,11 @@ $ chartbook review add claim/credit_spreads \
     --set notes="Verified OAS alignment."
 ```
 
-Computes the current `definition_hash` or `content_hash` automatically, fills `reviewed_at` (UTC
-RFC 3339) unless supplied, and appends one `[[review]]` table via `tomlkit` without reformatting
-existing entries or comments.
+Computes the current `spec_hash` (`scope = "definition"`) or `content_hash` (`scope = "value"`)
+automatically, normalizes `asset` to canonical ID form, fills `reviewed_at` as UTC RFC 3339 with
+`Z` suffix unless supplied, refuses reserved keys (`asset`, `target_hash`, `scope`) in `--set`
+(parsing `--set k=v` as plain strings unless `--set-toml k=v` is used), and appends one `[[review]]`
+table via `tomlkit` without reformatting existing entries or comments.
 
 ---
 
@@ -182,18 +203,24 @@ verified_by = [
 ]
 ```
 
-Supported verifier shapes in `0.7.0`:
-- `{ tool = "pytest", target = "<nodeid>" }` — runs `pytest -q <target>`
-- `{ tool = "lean", file = "<path>", theorem = "<name>" }` — verifies `file` compiles cleanly with
-  `lake env lean` (and confirms `<name>` exists with no `sorryAx` via `#print axioms`)
+Supported verifier shapes in `0.7.0` (with configurable timeout, default `120s`, capturing
+stdout/stderr for `--json`):
+- `{ tool = "pytest", target = "<nodeid>" }` — runs `[sys.executable, "-m", "pytest", "-q", target]`
+  with `cwd = project_dir` (static check in `chartbook run --check` splits `target` on `::` once and
+  verifies the file is `safe_relative`, inside the repo, and exists).
+- `{ tool = "lean", file = "<path>", theorem = "<name>" }` — validates `theorem` against strict
+  identifier regex `^[A-Za-z_][A-Za-z0-9_'.]*$`, compiles `<path>` with `lake env lean <file>`, then
+  checks axioms **without mutating the `.lean` file** via `lake env lean --stdin` importing the
+  module and running `#print axioms <theorem>` (failing if missing or containing `sorryAx`).
 - `{ tool = "command", run = "<cmd>" }` — generic verifier for R (`testthat`), Stata, Julia, or
-  custom assertion scripts (exit code `0` = pass)
+  custom assertion scripts using `chartbook.run.execute()` shell semantics (exit code `0` = pass).
 
-**Security & trust invariant:** `chartbook check` validates that referenced files/targets exist on
-disk without executing arbitrary code. Actually executing verifiers (`chartbook claims audit
---run-verifiers`) obeys ChartBook's existing trust gate ({doc}`trust`, `chartbook trust`): it never
-executes commands in an untrusted repository, and never executes verifiers for remote `mode =
-"claims"` dependencies.
+**Security & trust invariant:** `chartbook run --check` validates only that referenced files exist
+on disk without executing any code. Actually executing verifiers (`chartbook claims audit
+--run-verifiers`) requires **`trust_of(project_dir) == "run"`** (never `"render"`), **always
+refuses** when `untrusted_source()` is True, prompts interactively with the sanitized command list
+when `_can_ask()` is True (matching `chartbook run`), and **never** executes verifiers declared in
+remote `git`/`store`/`mode = "claims"` dependencies ({doc}`trust`).
 
 ---
 
@@ -217,14 +244,20 @@ reports six objective diagnostics:
    - **unreviewed upstream claims ("open holes")** — analogous to Lean's `#print axioms` surfacing
      every `sorry` or external axiom a theorem rests on!
 4. **Shared-source provenance detection:** detects when two or more sibling claims in the cone trace
-   back to the **exact same upstream dataframe or external source** (e.g., both
-   `yc_10y_2y_positive` and `yc_10y_3m_positive` read `fred:dgs10`), surfacing objective provenance
-   overlap to humans and AI agents without inventing heuristic discount weights.
+   back to the **exact same upstream asset ID** (shared `Dataframe`, `Series`, or upstream `Claim`
+   ID, reporting minimal shared ancestors / LCAs in diamond DAGs so transitive ancestors are not
+   double-counted), surfacing objective provenance overlap to humans and AI agents without inventing
+   heuristic discount weights. Flags upstream `mode = "claims"` claims lacking `provenance_path` as
+   `unprovenanced`.
 5. **Downstream blast-radius impact (`--impact <asset-ref>`):** given any dataframe, model, chart,
-   or upstream claim, prints the exact transitive set of downstream claims and documents that depend
-   on it (directly or via `cb:` links).
+   or upstream claim, traverses reverse `derived_from`, chart/model `inputs`, `cb:` prose links, and
+   `\cbcheck` references to print the exact set of downstream claims and documents that depend on it
+   (using a `visited` set and depth cap `DEEPEST = 64`, since `cb:` links between notes/claims can
+   form cycles). In a single pipeline, covers that pipeline and its `tex_files`; in a catalog,
+   covers the cross-pipeline reverse graph.
 6. **Verifier & license checks:** exit status of `verified_by` checks (when `--run-verifiers` is
-   passed) and any expired upstream data licenses (`license_expiration`).
+   passed) and any expired upstream data licenses (reusing `check.parse_expiration()` over local
+   manifests, stored snapshot indexes, and `provenance_path` stamps).
 
 Example terminal output:
 
@@ -253,7 +286,7 @@ pipeline or catalog opts into whatever rules fit its organization:
 
 ```toml
 [policy]
-mode = "error"   # or "warn"
+mode = "strict"   # "warn" or "strict" (matching manifest.py & Catalog.json)
 
 [policy.required]
 claims = ["name", "body", "derived_from"]
@@ -274,8 +307,16 @@ match = { reviewer_type = "human", role = "legal", verdict = "approved" }
 label = "Human legal clearance on current value"
 ```
 
+- `kinds` filters by asset kind (`"claim"`, `"dataframe"`, `"chart"`, `"model"`, `"notebook"`,
+  `"note"`, `"file"` — matching `(kind, name)`, never naive ID-string globbing since Dataframes
+  omit the `dataframe/` prefix).
+- `scope` matches strictly (`"definition"` requires a current `definition` review; `"value"`
+  requires a current `value` review); all matching rules must pass.
 - `match` checks exact key/value equality (or list membership, e.g., `role = ["ivv", "lead"]`) over
   the free-form fields of **current** (hash-matching) reviews.
+- Policy precedence reuses `cli.py`'s existing chain (`--policy` > pipeline `[policy]` > default
+  catalog `[policy]`), and `manifest._resolve_policy()` + `Catalog.json` + `hubs.py` preserve
+  `reviews` and `units` rules across both pipeline checks and store-only catalog builds.
 - Because `reviewer_type = "human"` is just a policy filter, teams can encourage AI agents to log
   fast `reviewer_type = "ai"` preliminary audits while strictly preventing AI-only sign-off from
   satisfying publication clearance!
@@ -289,7 +330,7 @@ label = "Human legal clearance on current value"
 {
   "kind": "Review",
   "version": "chartbook/v1",
-  "id": "ftsfr/midterm_report:review/sha256:0a91…",
+  "id": "ftsfr/midterm_report:review/0a91f4c28e11b704",
   "pipeline": "ftsfr/midterm_report",
   "asset": "ftsfr/midterm_report:claim/credit_spreads",
   "target_hash": "sha256:c41b…",
@@ -306,16 +347,27 @@ label = "Human legal clearance on current value"
 }
 ```
 
-`current` is computed at index-build time by comparing `target_hash` against the target asset's
-`content_hash` (for `scope = "value"`) or `definition_hash` (for `scope = "definition"`).
+- **Single-colon deterministic `Review.id`:** `<pipeline_id>:review/<16-hex>` (compatible with
+  `refs.py`'s `rsplit(":", 1)` and `provenance._owner()` — no second colon!). The 16-hex digest is
+  the prefix of `SHA-256` over canonical sorted JSON of `{"source_path": <posix-rel>, "asset":
+  <canonical-asset-id>, "target_hash": <str>, "scope": <str>, "fields": <canonical-fields-UTC-Z>,
+  "seq": <0-based-duplicate-index-within-file>}`. Appending new reviews or reordering unrelated
+  entries never shifts existing `Review.id`s (zero `index.json` churn), and identical reviews within
+  the same second never collide.
+- `current` is computed at index-build time by comparing `target_hash` against the target asset's
+  `content_hash` (for `scope = "value"`) or `spec_hash` (for `scope = "definition"`).
+- All UTC datetimes in `fields` normalize to RFC 3339 `Z` format, and every rendered value in
+  React/Sphinx passes through `hubs.kept_for_a_page()` / `stored.inert` to prevent injection from
+  untrusted stores.
 
 ---
 
 ## 7. Extension seam: `chartbook.auditors` plugin group
 
 *Decided 2026-12-07.* Following the exact same entry-point pattern as `chartbook.stores` and
-`chartbook.backends` ({doc}`stores-and-backends`), ChartBook exposes an optional auditor plugin
-group:
+`chartbook.backends` ({doc}`stores-and-backends` — `@functools.lru_cache`, `entry_points(group=...)`,
+zero-arg class instantiation, clean `ValueError` listing installed auditors on miss), ChartBook
+exposes an optional auditor plugin group:
 
 ```toml
 # Third-party or experimental package pyproject.toml
@@ -324,6 +376,22 @@ my_auditor = "my_pkg:MyClaimAuditor"
 ```
 
 ```python
+@dataclass(frozen=True)
+class AuditorFinding:
+    code: str
+    severity: Literal["error", "warning", "info"]
+    asset: Optional[str]
+    message: str
+    details: dict[str, Any] = field(default_factory=dict)
+
+@dataclass(frozen=True)
+class AuditorResult:
+    auditor: str
+    ok: bool
+    summary: str
+    findings: list[AuditorFinding] = field(default_factory=list)
+    data: dict[str, Any] = field(default_factory=dict)
+
 class ClaimAuditor(Protocol):
     name: str
     description: str
@@ -335,15 +403,18 @@ class ClaimAuditor(Protocol):
         *,
         target: Optional[str] = None,
         options: dict[str, str] | None = None,
+        trusted: bool = False,
     ) -> AuditorResult: ...
 ```
 
 - **Zero default-in opinionated scoring:** ChartBook `0.7.0` ships **no** built-in subjective
   probability engine; Layer 1 deterministic auditing is the default and only built-in auditor.
-- **Opt-in execution:** Users invoke an installed plugin explicitly with `chartbook claims audit
-  --auditor <name> [--auditor-opt key=val]` (or configure enabled auditors in `settings.toml`).
-- **Read-only guarantee:** Auditors read `index.json` and project files; they never mutate
-  manifests, claim data, lockfiles, or asset hashes.
+- **Opt-in execution & trust safety:** Auditors may **never** be declared in `chartbook.toml` (only
+  via explicit CLI `--auditor <name> [--auditor-opt k=v]` or machine `settings.toml` `[auditors]`,
+  validated in `config.py:_normalized`). Auto-enabled auditors from `settings.toml` are skipped with
+  a warning on untrusted folders (`trust_of(project_dir) is None` or `untrusted_source()`), and
+  `audit()` always receives a deep copy of the index plus `trusted: bool`.
+- **Read-only guarantee:** Auditors never mutate manifests, claim data, lockfiles, or asset hashes.
 - **Future pluggability:** Any future epistemic scoring plugin (such as the Factor Graph /
   Subjective Logic design archived on branch `design/epistemic-plugin`), Bayesian meta-analysis
   runner, or LLM argument-critique agent drops straight into this seam—and can be replaced or

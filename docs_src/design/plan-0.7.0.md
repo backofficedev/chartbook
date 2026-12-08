@@ -7,7 +7,7 @@ extra, gradual dimensional units, universal `cb:` cross-linking, first-class `[c
 `mode = "claims"` git dependencies, append-only free-form `[[review]]` logs, Layer 1 deterministic
 pedigree auditing, and the `chartbook.auditors` plugin seam—ships together as **`0.7.0`**.
 
-Status: **design settled 2026-12-07; ready for multi-agent review before Slice 0/1 PRs.**
+Status: **design settled & multi-agent reviewed 2026-12-07; ready for Slice 0–4 implementation.**
 Read the four component specifications alongside this plan:
 
 1. {doc}`units-and-types` — gradual dimensional unit & type system across series and claims.
@@ -59,16 +59,31 @@ Before landing any PR, hold these invariants across all five slices:
 - **`chartbook/lock/v2` compatibility:** Adding `Claim` records to `chartbook/lock/v2` preserves
   full compatibility with existing `0.6.0` lockfiles (a dependency without claims produces the exact
   same lockfile as `0.6.0`).
-- **Keep `markdown-it-py` in core `dependencies`:** When moving the Sphinx stack to the `[sphinx]`
-  extra in Slice 0, **`markdown-it-py` MUST remain in core `pyproject.toml` dependencies** because
-  `chartbook/crosslinks.py` uses it for AST-accurate Markdown link extraction (skipping fenced code
-  blocks and inline code).
-- **Zero-data-read catalogs (`0.5.0` invariant):** Claims store their plain-text `body` and
-  structured `values` inside the snapshot's `index.json`, so catalog sites render claim pages and
-  version diffs without touching external data files.
+- **Keep `markdown-it-py`, `Jinja2`, and `pandas` in core `dependencies`:** When moving the Sphinx
+  stack to `[sphinx]` in Slice 0, watch out that `Jinja2`, `markdown-it-py`, and `pandas` are
+  currently interleaved inside the `# Sphinx ecosystem` block of `pyproject.toml:51-67` — all three
+  **must** stay in core `dependencies` (`pandas` is used by `formats.py`/`plotting/`;
+  `markdown-it-py` by `writers/stored.py` and `crosslinks.py`; `Jinja2` by `build_docs.py`). Also
+  move `import yaml` inside `writers/sphinx.py:check_front_matter()` so `ReactWriter` never pulls
+  undeclared `PyYAML`.
+- **Zero-data-read catalogs (`0.5.0` invariant) & store `whole` invariant:** Claims store their
+  canonical staged bundle (`_chartbook/claims/<name>/` with `definition.json` + optional payload +
+  optional `provenance.toml`) so `content_hash == hashing.hash_directory(...)` satisfies `store.py`
+  and `store gc` natively, while storing `body`/`values` inside snapshot `index.json` (and
+  whitelisting `Claim` + `Review` in `hubs.py` and `snapshot.stored_assets`) so catalogs render
+  claim pages and version diffs without touching external data files.
+- **Zero collision with v1 `definition_hash`:** Existing table/query Dataframes use
+  `definition_hash` across 9 build/site guards (`sitefiles.py`, `build_docs.py`, etc.). The new
+  declaration hash across all 7 asset kinds is named **`spec_hash`** (`Review.scope = "definition"`
+  checks `spec_hash`).
 - **Untrusted-store & trust-gate safety:** Claim text from remote snapshots passes through
-  `stored.inert_markdown` + DOMPurify + safe `cb:` route-only rewriting. `mode = "claims"` never
-  executes upstream code; `--run-verifiers` honors `chartbook trust` ({doc}`trust`).
+  `stored.inert_markdown(..., resolve_cb=...)` + DOMPurify. `gitcache.py` hardens all git commands
+  against hooks/submodules/symlinks/filters, and `mode = "claims"` reads git blobs directly from
+  the bare clone (`git ls-tree` + `git cat-file`) with zero worktree checkout. `--run-verifiers`
+  requires `trust_of(project_dir) == "run"` ({doc}`trust`).
+- **Command surface consistency (`0.6.0`):** `chartbook check` and `--skip-outputs` were removed in
+  `0.6.0` (`cli.py:147`); all unit, cross-link, claim, and policy validations run via
+  `chartbook run --check` (using `not_built` semantics) and post-build validation in `chartbook run`.
 - **Singular implementations:** Unit parsing (`chartbook/units.py`), link parsing
   (`chartbook/crosslinks.py`), reference parsing (`chartbook/refs.py`), and hashing
   (`chartbook/hashing.py`) each have exactly one implementation.
@@ -98,13 +113,22 @@ Follows the steps already verified in {doc}`../roadmap` (Section "0.7.0 (planned
   - `pyproject.toml`: move `Sphinx`, `pydata-sphinx-theme`, `sphinx-book-theme`, `myst-nb`,
     `myst-parser`, `ablog`, `sphinx-autodoc2`, `sphinx-copybutton`, `sphinx_design`,
     `sphinx_external_toc`, `linkify-it-py` into `[project.optional-dependencies] sphinx = [...]`.
-    Keep `markdown-it-py` and `Jinja2` in core `dependencies`.
-  - `src/chartbook/config.py`: change default `[site] writer` from `"sphinx"` to `"react"`.
-  - `src/chartbook/cli.py`, `src/chartbook/build_docs.py`: run `_check_sphinx_installed()` only
-    when `writer == "sphinx"`, with a clear install hint (`pip install "chartbook[sphinx]"`). Refuse
-    a Sphinx-only `[site] theme` without `writer = "sphinx"` and explain the fix.
-  - `src/chartbook/template/`, `examples/`: verify `chartbook init` template and all examples build
-    cleanly with React and no Sphinx installed.
+    Keep `markdown-it-py`, `Jinja2`, and `pandas` in core `dependencies`. Add `features = ["sphinx"]`
+    to `[tool.hatch.envs.hatch-test]` and keep the Sphinx stack in `[dependency-groups] dev` so
+    `uv run pytest` and `hatch test` stay green.
+  - `src/chartbook/writers/sphinx.py`: move top-level `import yaml` into `check_front_matter()` so
+    `ReactWriter` never touches `PyYAML`.
+  - `src/chartbook/config.py`: change `DEFAULT_WRITER` from `"sphinx"` to `"react"`, and update the
+    theme-without-writer error hint (`config.py:1357`) to recommend setting `writer = "sphinx"` and
+    installing `chartbook[sphinx]`.
+  - `src/chartbook/cli.py`, `src/chartbook/build_docs.py`: run `_check_sphinx_installed()` (checking
+    full Sphinx extension imports) only when `writer == "sphinx"`, remove the unused Sphinx check
+    from `chartbook publish` (`cli.py:1305`), and add `sphinx_writer.is_installed()` inside
+    `build_docs.py` on the `writer == "sphinx"` path.
+  - `hatch_build.py`, `src/chartbook/template/`, `examples/`, `tests/test_packaging.py`,
+    `tests/test_site_look.py`, `tests/test_site_themes.py`, `tests/test_writer_mkdocs.py`: update
+    stale default-writer assertions and verify `chartbook init` template + examples build cleanly
+    with React and no Sphinx installed.
 - **Acceptance tests:**
   - Test building a React pipeline and catalog site with `sphinx` blocked from import (`sys.modules`
     guard).
@@ -118,21 +142,36 @@ Implements {doc}`units-and-types` and the asset-level core of {doc}`cross-links`
 
 - **New modules:**
   - `src/chartbook/units.py` — `UnitSpec`, `parse_unit()`, `convert()`, `check_bounds()`,
-    `parse_prose_value()`, `check_prose_match()`, `UnitError`. Pure `decimal.Decimal` arithmetic.
-  - `src/chartbook/crosslinks.py` — `markdown-it-py` link extractor (ignoring code blocks/spans),
-    `cb:<ref>[?<query>]` parser, target resolver, backlink inverter, writer URL rewriter.
+    `parse_prose_value()`, `check_prose_match()`, `UnitError`. Exact `Fraction` + `Decimal(str(x))`
+    arithmetic; split `duration` vs `duration_calendar`; refuses `Mbbl`, `($1.2B)`, `¥`; inline
+    `range = { min, max }`.
+  - `src/chartbook/crosslinks.py` — MyST-aware `markdown-it-py` link extractor (pre-masking math,
+    recursing into non-code directive fences, span-level rewriting for inline/reference/autolinks),
+    `cb:<ref>[?<query>]` parser, target resolver, backlink inverter, writer route/URL rewriter.
 - **Touched modules & schemas:**
   - `src/chartbook/manifest.py`: accept `unit` (canonical) and `units` (legacy alias, mutually
-    exclusive with `unit`), `bounds`, and `range` on `[dataframes.x.series.*]`.
-  - `src/chartbook/index.py`, `src/chartbook/schemas/chartbook/v1/Series.json` (plus other asset
-    schemas): emit normalized `unit`, `unit_spec`, `bounds`, `range` on `Series`; emit `links_out`
-    and `cited_by` on asset/pipeline records.
-  - `src/chartbook/check.py`: validate series units/bounds (respecting `--skip-outputs` and
-    `size_threshold`) and validate all `cb:` links across `[notes]`, `docs_src/site/*.md`, asset
-    `docs`/`docs_path`, and notebook Markdown cells.
-  - `src/chartbook/writers/react.py`, `src/chartbook/writers/sphinx.py`, `src/chartbook/sitefiles.py`,
-    `web/src/`: rewrite `cb:` links to site routes / relative `.html` URLs (safely for untrusted
-    store records) and render **"Cited by"** backlinks on every asset page.
+    exclusive with `unit`), `bounds`, and `range = { min, max }` on `[dataframes.x.series.*]`
+    (validating bound–unit compatibility at load time; leaving `[charts.*] units` free-text).
+  - `src/chartbook/index.py`, `src/chartbook/hubs.py`, `src/chartbook/schemas/chartbook/v1/Series.json`:
+    emit normalized `unit`, `unit_spec`, `bounds`, `range` on `Series`; emit `links_out` and
+    `cited_by` on asset/pipeline records; propagate `links_out`/`cited_by` in `hubs.py`.
+  - `src/chartbook/check.py`, `src/chartbook/run.py`: validate series units/bounds (skipping Polars
+    `null`s, failing on `NaN`/`±Inf`, respecting `not_built` and `size_threshold`) and add
+    `check_crosslinks()` (distinct from `check_links()` for `chartbook.links.toml`) across
+    `[notes]`, `docs_src/site/*.md`, asset `docs`/`docs_path`, and notebook Markdown cells; wire
+    into `chartbook run --check` and post-build validation in `chartbook run`.
+  - `src/chartbook/writers/react.py`, `src/chartbook/writers/sphinx.py`,
+    `src/chartbook/writers/stored.py`, `src/chartbook/sitefiles.py`, `src/chartbook/incremental.py`,
+    `web/src/`:
+    - React: emit resolved `cb_links` map in `site.js`, handle `cb:` links natively via TanStack
+      `<Link>` in `Myst.tsx` (never raw `#/p/...`), add first-class `Note` pages (`/p/$pipe/note/$name`),
+      expose series `unit`/`bounds`/`range` on Dataframe Columns tab, and render **"Cited by"**
+      backlinks.
+    - Sphinx: rewrite `cb:` links across all 5 prose paths (`sitefiles.py` + `index_toc.md`) to
+      relative `.md`/`.ipynb` source paths (or `<a href="...html#part">` for HTML anchors), extend
+      `SphinxWriter.page_path()` to cover `Note`/`Notebook`/`Series`, and include `cited_by` in
+      incremental build salts.
+    - Untrusted stores: pass trusted `resolve_cb` callback to `stored.inert_markdown()`.
 - **Acceptance tests:**
   - `tests/test_units.py`: every unit family, FRED `pct` vs. CRSP `decimal` conversion, dimension
     mismatch errors, per-period non-compounding refusal, half-up & half-to-even rounding ties,
@@ -156,20 +195,25 @@ Implements Sections 1–6 and 8 of {doc}`claims`:
   - `src/chartbook/schemas/chartbook/v1/Claim.json` — JSON Schema for `Claim` index records.
 - **Touched modules:**
   - `src/chartbook/refs.py`: add `"claim"` to `KINDS` and `"claim": "claims"` to `KIND_TABLES`.
-  - `src/chartbook/manifest.py`: parse `[claims.*]` in `chartbook.toml` plus multi-file globs via
-    `[project] claims = [...]`; validate mutual exclusivity of `body`/`body_path` and
-    `data_path`/`table_path`/`values`; validate `key_col`, `units`, `bounds`, `derived_from`
-    (strict DAG cycle detection; reject undeclared cross-pipeline deps); gentle non-blocking tip
-    for long inline `[claims.x.values]`; `[project] tex_files` support.
-  - `src/chartbook/resolve.py`, `src/chartbook/assets.py`: add `"claim"` to `RESOLVABLE_KINDS`;
-    enforce `#part` data-only addressing on claims (`claims.get("claim/x#part")` and `cb:` links).
-  - `src/chartbook/hashing.py`: compute canonical `definition_hash` and `content_hash` for claims.
+  - `src/chartbook/manifest.py`, `src/chartbook/incremental.py`, `src/chartbook/built.py`,
+    `src/chartbook/run.py`: parse `[claims.*]` + multi-file `[project] claims` globs via one
+    singular `manifest.merged_claims_raw()` helper (validating paths in `_named_paths()`, rejecting
+    duplicates/cycles/undeclared cross-pipeline deps); include matched claim files in
+    `incremental.py` and `SOURCE_PATHS`; classify `data_path`/`table_path`/`provenance_path` as
+    build-writable in `run.what_a_build_writes()` so `claims.write()` during `chartbook run` does
+    not trigger false `built.py` source-change failures.
+  - `src/chartbook/resolve.py`, `src/chartbook/assets.py`: add `"claim"` to `RESOLVABLE_KINDS` and
+    `_EXAMPLE_PATHS`; add `ClaimLocation`; invalidate `_raw_manifest_cache` on claim file edits;
+    enforce `#part` data-only addressing on claims (`assets.path("claim/x#part")` keeps raising
+    `UnsupportedReferenceError` directing to `claims.get()`).
+  - `src/chartbook/hashing.py`: build canonical staged claim bundle (`definition.json` $\to$
+    `spec_hash`, `hashing.hash_directory(bundle)` $\to$ `content_hash`).
   - `src/chartbook/check.py`: enforce git-tracked invariant for claim files (with
-    `--allow-untracked` escape hatch for local drafting); validate TOML/CSV payloads, bounds,
-    inline `#key` and `cb:claim/...#key` value/unit/rounding checks (including mixed-digits+words
-    loud errors), and configured `tex_files` `\cbcheck` macros.
-  - `src/chartbook/index.py`: emit `Claim` records (including inline `body` and structured `values`
-    for zero-data-read catalogs).
+    `--allow-untracked` for local drafting); validate TOML/CSV payloads, bounds, inline `#key` and
+    `cb:claim/...#key` value/unit/rounding checks (including mixed-digits+words loud errors), and
+    configured `tex_files` balanced-brace `\cbcheck` macros (defaulting `kind="claim"`).
+  - `src/chartbook/index.py`, `src/chartbook/hubs.py`: emit `Claim` records (whitelisted in
+    `RECORDED_FACTS` and `hubs.py` for zero-data-read catalogs).
   - `src/chartbook/cli.py`: add `chartbook ls claims`, `chartbook claims show/get/write/check-tex`.
   - `src/chartbook/writers/react.py`, `src/chartbook/writers/sphinx.py`, `web/src/`: Claims hub
     (shown only when claims exist), Claim detail pages with KaTeX/MyST math, hoverable exact
@@ -192,24 +236,30 @@ Implements Sections 1–6 and 8 of {doc}`claims`:
 Implements Sections 7–8 of {doc}`claims`:
 
 - **Touched modules & schemas:**
-  - `src/chartbook/manifest.py`: accept optional `mode = "claims"` on `[dependencies]` entries
-    (for both `git` and `path` deps; refuse unknown `mode` values).
+  - `src/chartbook/manifest.py`, `src/chartbook/run.py`: add `"mode"` to `DEPENDENCY_KEYS`
+    (accepting `mode = "claims"` on `git` and `path` deps); skip `mode == "claims"` in `run.plan()`.
   - `src/chartbook/gitcache.py`, `src/chartbook/lock.py`, `src/chartbook/snapshot.py`,
-    `src/chartbook/schemas/chartbook/lock/v2.json`:
-    - Pin `Claim` records by default alongside `Dataframe` and `Model` records (checked by
-      `content_hash`).
-    - For `mode = "claims"` dependencies: fetch git commit into cache, extract and store only
-      git-tracked claim files (and review / provenance files), pin `Claim` records, never run
-      upstream build scripts and never require `chartbook trust` or a shared Parquet store.
-    - Store `Claim` records inside `snapshot.json` / snapshot `index.json`.
+    `src/chartbook/schemas/chartbook/lock/v2.json`, `src/chartbook/schemas/chartbook/snapshot/v2.json`:
+    - Harden `gitcache.py` globally against hooks/submodules/symlinks/filters, and read git
+      `mode = "claims"` blobs directly from the bare clone via `git ls-tree -r` + `git cat-file
+      --batch` (zero worktree checkout; reject `120000` symlinks and `160000` submodules).
+    - Pin `Claim` records by default (`LOCKED_KINDS`) via their canonical staged bundle
+      (`_chartbook/claims/<name>/`, `single=False`) so `store.py`, `lineage.py`, `standins.py`, and
+      `store gc` verify `_makes(...) == content_hash` natively.
+    - Compare `(mode, location)` in `lock._declared_elsewhere()` so toggling `mode = "claims"`
+      triggers re-pinning cleanly.
+    - Update `snapshot._make()` (allow claims-only snapshots), `snapshot.document_paths()` (expand
+      `[project] claims` globs safely to concrete paths), `snapshot.materialize()`, and
+      `snapshot.stored_assets()` (add `"Claim"`).
   - `src/chartbook/resolve.py`: resolve cross-pipeline `claim/...` references through
-    `chartbook.lock` + store; fail loudly with an actionable message if someone tries to load a
-    dataframe/model/chart from a `mode = "claims"` dependency.
-  - `src/chartbook/indexdiff.py`, `src/chartbook/versions.py`, `web/src/`: diff `Claim` records
-    across catalog snapshots (`body` changes, key-level numeric value deltas, `definition_hash` vs.
-    `content_hash` changes) with zero data-store reads.
-  - `src/chartbook/lineage.py`: include `claim` dependencies and optional `provenance_path` upstream
-    data stamps in lineage output.
+    `chartbook.lock` + canonical store bundle (`ClaimLocation`); fail early with an actionable
+    message if a caller requests any non-claim asset from a `mode = "claims"` dependency.
+  - `src/chartbook/indexdiff.py`, `src/chartbook/versions.py`, `web/src/`: distinguish `spec_hash`
+    ("claim definition changed") vs. `content_hash` ("claim values changed") and emit key-by-key
+    numeric/cell deltas in `format_diff()` with zero data-store reads.
+  - `src/chartbook/lineage.py`: treat `mode = "claims"` deps as commit-pinned leaves, filter
+    `_pinned_hash()` to `Claim` records when `mode == "claims"`, and surface optional
+    `provenance_path` (`chartbook/provenance/v1`) stamps.
 - **Acceptance tests:**
   - `tests/test_claims_lock.py`: end-to-end FINM-style multi-repo fixture — upstream repo with a
     gitignored Parquet file and committed claims, downstream repo declaring `mode = "claims"` git
@@ -236,20 +286,22 @@ Implements {doc}`reviews-and-audit`:
     entry-point loader.
   - `src/chartbook/schemas/chartbook/v1/Review.json` — JSON Schema for `Review` index records.
 - **Touched modules:**
-  - `src/chartbook/hashing.py`: extend `definition_hash` to non-claim assets (`dataframe`, `chart`,
-    `model`, `notebook`, `note`, `file`) so `scope = "definition"` reviews work uniformly across
-    every asset kind.
-  - `src/chartbook/manifest.py`, `src/chartbook/conf_validation.py`, `src/chartbook/diagnostics.py`:
-    parse `[project] reviews`, `verified_by` on claims, `[policy.required] claims`,
-    `[[policy.reviews]]`, and `[policy.units]`.
-  - `src/chartbook/index.py`: emit `Review` records with computed `current` boolean.
-  - `src/chartbook/cli.py`: add `chartbook review add <asset> ...` and
-    `chartbook claims audit [<ref>] [--json] [--check] [--impact <ref>] [--run-verifiers]
-    [--auditor <name>] [--auditor-opt k=v]`.
-  - `src/chartbook/writers/react.py`, `src/chartbook/writers/sphinx.py`, `web/src/`: render
-    append-only review history timeline (distinguishing current vs. historical, `definition` vs.
-    `value`, human vs. AI) and verifier status on every asset page; filter Claims hub by review
-    coverage / open holes.
+  - `src/chartbook/hashing.py`: compute canonical `spec_hash` across all 7 asset kinds (zero
+    collision with v1's table/query `definition_hash`).
+  - `src/chartbook/manifest.py`, `src/chartbook/conf_validation.py`, `src/chartbook/diagnostics.py`,
+    `src/chartbook/schemas/chartbook/v1/Catalog.json`: parse `[project] reviews`, `verified_by` on
+    claims, `[policy.required] claims`, `[[policy.reviews]]`, and `[policy.units]` in
+    `_resolve_policy()` (keeping `[policy] mode` as `"warn" | "strict"`).
+  - `src/chartbook/snapshot.py`, `src/chartbook/hubs.py`, `src/chartbook/index.py`: expand
+    `[project] reviews` globs into `snapshot.documents` (check `documents["content_hash"]` in
+    `says_as_much()`), emit single-colon deterministic `Review` records (`<pipeline>:review/<16-hex>`),
+    and propagate `Review` records in `hubs.py` with `kept_for_a_page()` sanitization.
+  - `src/chartbook/config.py`, `src/chartbook/cli.py`: validate `[auditors]` in `settings.toml`
+    (forbidding it in `chartbook.toml`), share policy-precedence helper between `run --check` and
+    `claims audit --check`, add `chartbook review add` and `chartbook claims audit`.
+  - `src/chartbook/writers/react.py`, `src/chartbook/writers/sphinx.py`, `web/src/`: exclude
+    `spec_hash` from all four Sphinx manifest-table skip sets; sanitize all free-form
+    `Review.fields`; render append-only review timeline and verifier status on every asset page.
   - `src/chartbook/agents_section.md`, `src/chartbook/skills/`: document `claims audit` and
     `review add` for coding agents.
 - **Acceptance tests:**
@@ -281,30 +333,31 @@ with React default *and* verified with `[sphinx]` extra):
 
 ---
 
-## 5. Multi-agent review checklist (before starting Slice 0/1 code)
+## 5. Multi-agent review checklist (completed 2026-12-07)
 
-Reviewing agents auditing this `0.7.0` spec bundle should check these specific edge cases:
+A 3-way parallel review against the real codebase (`Units & Writers`, `Claims & Lockfile`, and
+`Reviews & Security`) resolved all five checklist items and caught additional architectural
+invariants now folded directly into Slices 0–4 above:
 
-1. **Unit edge cases ({doc}`units-and-types`):**
-   - Confirm per-period display shorthand (`[−0.34%](#S1B1/alpha)` on `pct/mo`) cannot silently mask
-     an annualization error, or decide whether `/mo` must appear inside `?as=` / brackets.
-   - Confirm `bbl:k`/`bbl:M` vs. `Mbbl`/`MMbbl` oil-volume spelling.
-   - Confirm exact behavior for negative numbers with currency symbols (`-$1.2B` vs. `$-1.2B` vs.
-     `($1.2B)` accounting parentheses).
-2. **Link & `#part` edge cases ({doc}`cross-links`, {doc}`claims`):**
-   - Confirm `markdown-it-py` AST extraction handles MyST math blocks (`$$...$$`) and links inside
-     Markdown tables without false positives.
-   - Confirm `#part` character set (`[A-Za-z0-9._/-]+`) suffices for CSV row keys (what about keys
-     with spaces or `+`? Currently refused with clear guidance matching `Series` column rules).
-3. **Lockfile & `mode = "claims"` edge cases ({doc}`claims`):**
-   - Confirm `chartbook store gc` keeps claim objects referenced by `mode = "claims"` entries in
-     `chartbook.lock`.
-   - Confirm behavior when an upstream repo switches between `mode = "claims"` and a full
-     dependency in `chartbook.toml`.
-4. **Definition hash stability ({doc}`reviews-and-audit`):**
-   - Confirm exact field set hashed into `definition_hash` for non-claim assets (`chart`,
-     `dataframe`, `model`) so whitespace/reordering in `chartbook.toml` never causes spurious
-     `definition` review invalidation.
-5. **Untrusted-store & trust-gate audit:**
-   - Confirm `mode = "claims"` never runs `git` hooks or upstream build/verifier scripts, and that
-     all claim strings rendered in catalog sites pass through `stored.inert_markdown` / DOMPurify.
+1. **Unit edge cases ({doc}`units-and-types`) — resolved:** exact `Fraction` scaling + split
+   `duration`/`duration_calendar`; `range = { min, max }` (valid TOML 1.0 & strict JSON); bare
+   `Mbbl` and accounting parentheses `($1.2B)` and ambiguous `¥` refused loudly; explicit period
+   required on `?as=bps/mo`; Polars `null`s skipped in dataframe bounds.
+2. **Link, writer & `#part` edge cases ({doc}`cross-links`, {doc}`claims`) — resolved:** React uses
+   a build-time `cb_links` lookup map + `Myst.tsx` `<Link>` (never raw `#/p/...`), adds first-class
+   `Note` pages; Sphinx rewrites to relative `.md`/`.ipynb` source paths (zero `myst.xref_missing`
+   warnings); `crosslinks.py` pre-masks math and scans non-code MyST directive fences; `\cbcheck`
+   defaults `kind="claim"` with a balanced-brace scanner + LaTeX normalization.
+3. **Lockfile, store & `built.py` invariants ({doc}`claims`) — resolved:** claims stored as
+   canonical `_chartbook/claims/<name>/` directories so `_makes(...) == content_hash` passes
+   `store.py` & `store gc` natively; `data_path`/`table_path`/`provenance_path` marked
+   build-writable in `run.what_a_build_writes()`; `lock._declared_elsewhere()` compares `mode`;
+   `run.plan()` skips `mode = "claims"`.
+4. **Declaration hash & review ID stability ({doc}`reviews-and-audit`) — resolved:** renamed to
+   `spec_hash` (zero collision with v1's table/query `definition_hash` across 9 code sites);
+   single-colon deterministic `Review.id` (`<pipeline>:review/<16-hex>`); `[policy] mode = "strict"`;
+   `Review` + `Claim` whitelisted in `hubs.py` & `snapshot.documents`.
+5. **Security & trust-gate audit — resolved:** `gitcache.py` hardened globally + zero-worktree
+   `git ls-tree`/`git cat-file` blob reads for `mode = "claims"`; `--run-verifiers` requires
+   `trust_of(project_dir) == "run"` + `--stdin` Lean `#print axioms`; `chartbook.auditors` forbidden
+   in `chartbook.toml` with explicit `AuditorFinding` / `AuditorResult` contracts.

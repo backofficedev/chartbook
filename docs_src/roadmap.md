@@ -109,7 +109,7 @@ The steps, in order:
    line, the Sphinx syntax it still does not draw. About 58 folders still have a v1 manifest and
    build with neither writer; that is unrelated to React.
 3. **The extra and the new default, in one release (0.7.0).** Move the Sphinx packages to a
-   `sphinx` extra (keeping `markdown-it-py` in core for `cb:` link checking), make `"react"` the
+   `sphinx` extra (keeping `markdown-it-py`, `Jinja2`, and `pandas` in core), make `"react"` the
    default of `[site] writer`, and have a build with `[site] writer = "sphinx"` and no Sphinx stop
    with the command to install it. Settings that set a Sphinx theme without a writer stop with a
    message saying to add `writer = "sphinx"`. Changelog, the configuration reference, the
@@ -127,7 +127,7 @@ template and the examples build with React.
   dimensional checks without FRED-vs-CRSP unit errors.
 - **Universal `cb:` cross-linking ({design}`cross-links`):** writer-agnostic `[label](cb:<ref>)`
   Markdown links across claim bodies, `[notes]`, `docs_src/site/*.md`, asset write-ups, and
-  notebook Markdown cells, validated by `chartbook check` and generating automatic **"Cited by"**
+  notebook Markdown cells, validated by `chartbook run --check` and generating automatic **"Cited by"**
   backlinks on every asset page.
 - **First-class Claims & `mode = "claims"` ({design}`claims`):** git-committed plain-text TOML and
   small keyed CSV claims with co-located `{ value / values, unit }` typing, inline prose number

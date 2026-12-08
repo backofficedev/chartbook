@@ -65,8 +65,9 @@ body = "TRACE corporate bond reporting lags did not materially change in 2023 Q3
   are mutually exclusive.
 - **No `{{ var }}` template placeholders in `body`:** Prose always hand-writes human-readable
   numbers linked via `[4.98%](#peak_yield)` ({doc}`cross-links`), and ChartBook **never** mutates
-  `chartbook.toml`. When a value drifts past its written decimal precision, `chartbook check` /
-  `chartbook run` fails loudly so a human re-verifies both the number *and* the surrounding wording.
+  `chartbook.toml`. When a value drifts past its written decimal precision, `chartbook run --check`
+  (and post-build validation in `chartbook run`) fails loudly so a human re-verifies both the
+  number *and* the surrounding wording.
 
 ### 2.2 Full `[claims.<name>]` manifest table
 
@@ -124,8 +125,20 @@ claims = ["./claims/*.toml"]   # optional list of relative paths or globs (sorte
   - `./claims/reviews/` — append-only, git-committed review logs ({doc}`reviews-and-audit`)
 - **The single hard invariant:** every file referenced by `claims`, `body_path`, `data_path`,
   `table_path`, and `provenance_path` **must be git-tracked (not gitignored)** when running
-  `chartbook snapshot`, `chartbook pin`, or `chartbook check` (unless `--allow-untracked` is passed
-  during local drafting). Plain text in git is the whole contract.
+  `chartbook snapshot`, `chartbook pin`, or `chartbook run --check` (unless `--allow-untracked` is
+  passed during local drafting). Plain text in git is the whole contract.
+- **Singular manifest-merging & cache invalidation:** One helper (`manifest.merged_claims_raw()`)
+  expands `[project] claims` globs (enforcing `safe_relative`, rejecting backslashes and
+  escaping/symlink paths) and merges them across `manifest.py`, `resolve.py`, `snapshot.py`,
+  `lock.py`, and `incremental.py`. `resolve._raw_manifest_cache` keys on both `chartbook.toml` and
+  matched claim files so edits/additions invalidate immediately; `snapshot.document_paths()` expands
+  globs into concrete relative paths before passing them to `git --literal-pathspecs ls-files`.
+- **Interaction with `built.py` source-change guard:** Because `data_path`, `table_path`, and
+  `provenance_path` are git-tracked *and* written by `claims.write()` during `chartbook run`, they
+  are classified as build-writable outputs in `run.what_a_build_writes()` so updating them mid-build
+  never triggers a false source-file-modified refusal in `built.py`. Editing claim *prose*
+  (`chartbook.toml`, `./claims/*.toml`, `body_path`) behaves like editing `README.md` or
+  `docs_src/site/*.md`: re-run `chartbook run` (or `chartbook snapshot --as-is`) before snapshotting.
 
 ---
 
@@ -189,8 +202,8 @@ body       = "Fama & French (1993) Table 6 reports small-growth alpha of [−0.3
 
 - Every row key in `key_col` must be non-empty, unique, and match `[A-Za-z0-9._-]+`.
 - Every column header must match `[A-Za-z0-9._-]+`.
-- **Size guardrail (*proposed*):** `chartbook check` warns if a claim CSV exceeds 5,000 cells or
-  1 MB (suggesting a `[dataframes.*]` asset instead; non-blocking unless `[policy]` sets a cap).
+- **Size guardrail (*proposed*):** `chartbook run --check` warns if a claim CSV exceeds 5,000 cells
+  or 1 MB (suggesting a `[dataframes.*]` asset instead; non-blocking unless `[policy]` sets a cap).
 - **Zero-dependency non-Python authoring:** R (`write.csv`), Stata (`export delimited`), Julia, and
   shell scripts write plain CSV natively, and emit canonical TOML via `chartbook claims write`.
 
@@ -215,6 +228,17 @@ claim's payload (`values` / `data_path` / `table_path`), and **never** built-in 
 (`body`, `name`, `description`, `derived_from`). That guarantees zero namespace collisions if a
 claim's data happens to contain a key named `description` or `name`. Metadata is read via
 `claims.meta()` / `chartbook claims show` / `index.json`.
+
+**Path vs. `#part` resolution rules (tightened after review):**
+- `claims.py` validates every `#part` segment (rejecting empty segments `#/a`, `#a/`, `#a//b`, and
+  `.` / `..`).
+- `resolve()` / `assets.path("claim/x#alpha")` continues to raise `UnsupportedReferenceError`
+  directing the caller to `claims.get("claim/x#alpha")` or `claims.load("claim/x")["alpha"]`.
+- `derived_from` in `[claims.*]` names whole assets only (no `#part`; `parse_declared_ref` keeps
+  refusing `#part` on manifest statements).
+- `claims.path("x")` and `assets.path("claim/x")` return the `Path` to `data_path` or `table_path`
+  (or its read-only stored copy for pinned claims); for prose-only or inline-`values` claims, they
+  raise a clear `TypeError` directing to `claims.load("x")` (never dataframe SQL advice).
 
 ---
 
@@ -262,11 +286,14 @@ p = claims.path("real_yields_breakevens")
 ```
 
 - `claims.write(name, payload)` resolves the declared `data_path` (creating parent dirs if needed,
-  just like `data.path()`), validates units and bounds before writing, and writes canonical, sorted,
-  cleanly diffable TOML atomically (via temp file + rename). If the claim uses `table_path`, passing
-  a Polars/Pandas DataFrame or list of dicts validates `key_col` uniqueness and writes canonical CSV.
-- `claims.load(ref)` returns a `ClaimData` object (works locally against working tree, or against
-  pinned copies via `chartbook.lock` + store for cross-pipeline references).
+  just like `data.path()`), validates units and bounds at write time before touching disk, and
+  writes canonical, sorted, cleanly diffable TOML atomically (via temp file + rename). Calling
+  `claims.write()` on a prose-only or inline-`values` claim raises loudly instructing the user to
+  declare `data_path` or `table_path` (ChartBook never programmatically edits `chartbook.toml`).
+  If the claim uses `table_path`, passing a Polars/Pandas DataFrame or list of dicts validates
+  `key_col` uniqueness and writes canonical CSV.
+- `claims.load(ref)` returns a `ClaimData` object (works locally against working tree, or offline
+  against the canonical claim bundle in the store for cross-pipeline pinned references).
 
 ### 5.2 CLI surface (and `chartbook install agents`)
 
@@ -301,11 +328,22 @@ agents these exact commands.
    The 10y-3m monthly spread stood at \cbcheck{0.90}{recession_spread_clear#spread_monthly_oct}
    percentage points in \cbcheck{October 2026}{recession_spread_clear#spread_date}.
    ```
-   `chartbook claims check-tex` (also invoked automatically by `chartbook check` when `[project]
-   tex_files = ["./reports/**/*.tex"]` is declared) parses every `\cbcheck{written}{ref[?query]}`
-   using the **exact same** `chartbook.units` + `chartbook.crosslinks` checker as Markdown prose,
-   and can emit an **auto-numbered fact-checker appendix** listing every cited claim, exact
-   precision, hash, and upstream lineage in document order.
+   - **Default kind:** `\cbcheck` defaults `kind = "claim"` (matching `claims.get()`), so both
+     `recession_spread_clear#key` and `claim/recession_spread_clear#key` (and
+     `upstream:recession_spread_clear#key`) work cleanly.
+   - **Scanner & LaTeX normalization:** `chartbook claims check-tex` (also invoked automatically by
+     `chartbook run --check` when `[project] tex_files = [...]` is declared) uses a balanced-brace
+     scanner (not a naive `\{[^}]*\}` regex) that:
+     - skips unescaped `%` comments (handling `\%` and `\\` before `%` faithfully);
+     - skips preamble definitions (`\newcommand`, `\renewcommand`, `\providecommand`, `\def`) and
+       verbatim environments (`verbatim`, `lstlisting`, `minted`, `comment`, `\verb|...|`);
+     - allows whitespace/newlines between `\cbcheck`, `{val}`, and `{ref}`;
+     - normalizes common LaTeX escapes in `{val}` (`\%` $\to$ `%`, `\$` $\to$ `$`, `$-0.34\%$` $\to$
+       `-0.34%`, `\,`/`~` $\to$ space, `\approx`/`\sim` $\to$ `~`) before calling
+       `chartbook.units.check_prose_match()`.
+   - **Document-order fact-checker appendix (`--appendix`):** Follows `\input{...}` / `\include{...}`
+     recursively from root `.tex` files listed in `[project] tex_files` (ordered list or globs) so
+     auto-numbered citations match actual PDF reading order rather than alphabetical filenames.
 
 ---
 
@@ -313,19 +351,39 @@ agents these exact commands.
 
 *Decided 2026-12-07.*
 
-### 7.1 Dual hashes on every claim (`definition_hash` and `content_hash`)
+### 7.1 Dual hashes & canonical store bundle (`spec_hash` and `content_hash`)
 
-To support reviews that survive routine data refreshes ({doc}`reviews-and-audit`), every claim has
-two canonical SHA-256 hashes computed in `chartbook/hashing.py`:
+To satisfy both refresh-tolerant definition reviews ({doc}`reviews-and-audit`) **and** ChartBook's
+strict store content-addressing invariant (`store.py:read_kept_record` verifies `_makes(single,
+files) == content_hash`, and `store gc` requires every record to be `whole`), every claim is hashed
+and stored as a **self-contained canonical staged directory** (`_chartbook/claims/<name>/`):
 
-1. **`definition_hash`** (`"sha256:..."`): SHA-256 of canonical JSON encoding the claim's
-   human-authored specification: `body` text (or `body_path` bytes), `derived_from` (sorted),
-   `key_col`, `units`, `bounds`, and `verified_by`. Changes when prose, methodology, lineage, or
-   unit contracts change—**does not change** when only numbers in `data_path`/`table_path` refresh
-   within valid prose precision.
-2. **`content_hash`** (`"sha256:..."`): SHA-256 combining `definition_hash` and the exact bytes of
-   the claim's data payload (`data_path`, `table_path`, or canonicalized inline `values`). Every
-   lockfile pin and value-level review binds to `content_hash`.
+- `definition.json` — canonical sorted-key UTF-8 JSON (`\r\n` $\to$ `\n` normalized) of the claim's
+  specification: `body` text (inlined from `body_path` if file-backed), `derived_from` (sorted),
+  `data_format`, `key_col`, `units`, `bounds`, `verified_by`, and `docs` text.
+  Its SHA-256 **is `spec_hash`** (`"sha256:..."`). *(Named `spec_hash` rather than
+  `definition_hash` to avoid colliding with ChartBook v1's existing `definition_hash` on
+  table/query Dataframes, which `sitefiles.py` and `build_docs.py` check to mean "source-backed
+  with no local file".)*
+- Optional payload file inside the same staged directory:
+  - `data.toml` (raw committed bytes of `data_path`), OR
+  - `table.csv` (raw committed bytes of `table_path`), OR
+  - `values.json` (canonical sorted JSON of inline `[claims.x.values]`).
+  - *(Prose-only claims contain only `definition.json`.)*
+- Optional `provenance.toml` (raw committed bytes of `provenance_path`, if declared).
+- **Reviews are NEVER placed inside the claim bundle** (they travel separately in
+  `snapshot.documents` and `index.json` `Review` records so adding a review never mutates
+  `content_hash`).
+
+**`content_hash`** (`"sha256:..."`) is simply `hashing.hash_directory(staged_dir)` (`single =
+False`, the standard `sha256sum`-format `hash_listing` of the bundle files). This guarantees:
+1. `_makes(False, files) == content_hash` passes natively in `store.py`, `lineage.py`,
+   `standins.py`, and `store gc`.
+2. `claims.load("upstream:claim/x")` reads `definition.json` + payload offline from the store alone
+   (knowing `body`, `key_col`, `units`, `bounds`, and `derived_from` without needing the upstream
+   repo).
+3. `claims.path("upstream:claim/x")` returns the real read-only `data.toml` or `table.csv` file from
+   the store object.
 
 ### 7.2 `chartbook.lock` pins claims by default
 
@@ -335,11 +393,12 @@ Updating the by-kind table in {doc}`pins-and-rebuilds`:
 |---|---|---|
 | Dataframes | Yes | Same file; else same rows up to `as_of` |
 | Models | Yes | Same file |
-| **Claims** | **Yes (by default, on both full and `mode = "claims"` deps)** | **Same `content_hash`** (committed plain text is byte-deterministic across machines!) |
+| **Claims** | **Yes (by default, on both full and `mode = "claims"` deps)** | **Same `content_hash`** (canonical bundle hash — byte-deterministic across machines!) |
 | Charts, notebooks, notes, files | No, unless `lock = true` | Same file, when locked |
 
-Because claims are tiny committed plain text, pinning them by default never hits the rebuild
-problems charts and notebooks had in `0.6.0`.
+- Lockfiles for dependencies without claims remain byte-identical to `0.6.0`. Pipelines pinning
+  claims or using `mode = "claims"` require ChartBook `>=0.7.0` (`lock/v2.json` documents optional
+  `mode` on dependencies and `spec_hash` / `location.kind = "claim"` on records).
 
 ### 7.3 Claim-only dependencies (`mode = "claims"`)
 
@@ -352,20 +411,44 @@ problems charts and notebooks had in `0.6.0`.
 "ftsfr/crsp_treasury"   = { git = "https://github.com/ftsfr/crsp_treasury", rev = "9f8e7d6", mode = "claims" }
 ```
 
-- Reuses `chartbook/gitcache.py`, `chartbook/lock.py`, and the local store directly: fetches the git
-  commit into `~/.chartbook/git/`, parses the upstream manifest's `[claims.*]` and copies only the
-  tiny git-tracked claim files (`body_path`, `data_path`, `table_path`, `provenance_path`, review
-  files) into the store, and pins each claim's `content_hash` in `chartbook.lock`.
-- **Never executes upstream build scripts** and **never requires `chartbook trust`** or WRDS /
-  database credentials!
-- Attempting to load a `dataframe`, `model`, or `chart` from a `mode = "claims"` dependency fails
-  loudly with an actionable error telling the user to remove `mode = "claims"` (and pin a snapshot).
-- Also supported for `path` dependencies (`{ path = "../other", mode = "claims" }`), pinning only
-  the upstream's committed claims without requiring it to be built.
-- *Optional provenance stamp (`provenance_path`, proposed):* An upstream pipeline can emit a tiny
-  git-tracked TOML stamp alongside its claim data recording the pinned/local dataframe hashes and
-  `as_of` dates that produced the claim, allowing downstream `chartbook claims audit` to trace
-  transitive upstream data hashes even across `mode = "claims"` boundaries.
+- **Zero-worktree bare-git reading & security hardening:** `gitcache.py` hardens all git commands
+  globally with `-c core.hooksPath= -c init.templateDir= -c submodule.recurse=false -c
+  core.fsmonitor=false -c core.symlinks=false`. For `git` dependencies with `mode = "claims"`,
+  ChartBook reads `chartbook.toml`, `[project] claims` files, `body_path`, `data_path`,
+  `table_path`, `provenance_path`, and review files **directly from the bare clone via `git ls-tree
+  -r` and `git cat-file --batch`**—rejecting tree modes `120000` (symlinks) and `160000`
+  (submodules) at the git object layer with zero working-tree checkout.
+- **No builds, no trust prompt:** `run.plan()` skips `mode = "claims"` dependencies completely
+  (never executing upstream scripts or requiring `chartbook trust` or WRDS/database credentials).
+  `lock._sync_dependency()` inspects **only** `[claims.*]`, stages each claim's canonical bundle
+  into the store (`made_by = "pin"`), and pins each `Claim` record in `chartbook.lock`.
+- **Non-claim access refused early:** Requesting a `dataframe`, `model`, `chart`, etc. from a
+  `mode = "claims"` dependency fails immediately in `_resolve_pinned()` with an actionable message
+  instructing the user to remove `mode = "claims"` and pin a full snapshot.
+- **Mode switching detected cleanly:** `lock._declared_elsewhere()` compares `(mode, location)` so
+  toggling `mode = "claims"` on or off is flagged by `chartbook pin --check` and reconciled cleanly
+  by `chartbook pin --update`.
+- **Local `path` and store deps with `mode = "claims"`:** `{ path = "../other", mode = "claims" }`
+  reads git-tracked claim blobs from `../other`'s git `HEAD` commit (refusing uncommitted dirty
+  claim files) into a `made_by = "pin"` store bundle just like a `git` `mode = "claims"` dep, and
+  is treated as a commit-pinned leaf in `lineage.py` (where `_pinned_hash()` filters to `Claim`
+  records whenever `entry.get("mode") == "claims"`).
+- **Optional provenance stamp (`provenance_path`):** An upstream pipeline can commit a tiny
+  git-tracked TOML provenance stamp alongside its claim data so downstream `chartbook claims audit`
+  traces upstream data hashes and license expirations across `mode = "claims"` boundaries:
+  ```toml
+  schema = "chartbook/provenance/v1"
+  claim_id = "ftsfr/crsp_treasury:claim/curve_flattening_crsp_fit"
+  written_at = 2026-11-04T05:51:00Z
+
+  [[inputs]]
+  ref = "ftsfr/crsp_treasury:crsp_treasury_daily"
+  content_hash = "sha256:4b1f…"
+  as_of = "2026-10-30"
+  license_expiration = "2027-06-30"
+  ```
+  *(When omitted on a `mode = "claims"` upstream, `chartbook claims audit` reports the upstream data
+  lineage as `unprovenanced` rather than silently clean.)*
 
 ---
 
@@ -388,12 +471,12 @@ problems charts and notebooks had in `0.6.0`.
   "name": "Peak 10-Year Treasury Yield",
   "body": "The 10-year yield peaked at [4.98%](#peak_yield) on [October 19, 2023](#peak_date).",
   "location": {
-    "kind": "file",
+    "kind": "claim",
+    "data_format": "toml",
     "path": "./claims/data/peak_10y_yield.toml",
     "resolved_path": "/work/fed_yield_curve/claims/data/peak_10y_yield.toml"
   },
-  "data_format": "toml",
-  "definition_hash": "sha256:1a2b…",
+  "spec_hash": "sha256:1a2b…",
   "content_hash": "sha256:7f3a…",
   "inputs": ["ftsfr/fed_yield_curve:treasury_rates"],
   "values": {
@@ -411,12 +494,15 @@ problems charts and notebooks had in `0.6.0`.
   `trained_on` maps to `inputs`, {doc}`models`).
 - **Zero-data-read catalogs (`0.5.0` invariant):** Because claims are tiny plain-text payloads, their
   `body` and structured `values` (or bounded CSV rows) are stored right inside the snapshot's
-  `index.json`. Catalog sites render claim pages and version-to-version **claim diffs**
-  (`chartbook/indexdiff.py` comparing `body`, `values`, `definition_hash`, and `content_hash`)
+  `index.json` (whitelisted in `index.RECORDED_FACTS`, `snapshot.stored_assets`, and `hubs.py`).
+  Catalog sites render claim pages and version-to-version **claim diffs** (`chartbook/indexdiff.py`
+  comparing `spec_hash` vs. `content_hash`, prose `body`, and key-by-key numeric/cell deltas)
   without touching any external data files.
 - **Untrusted-store safety:** Claim `body` and string values read from another pipeline's snapshot
-  pass through the exact same sanitization rules (`stored.inert_markdown`, DOMPurify, safe `cb:`
-  route-only rewriting) as asset write-ups ({doc}`react-writer`).
+  pass through `stored.inert_markdown(..., resolve_cb=...)` and DOMPurify ({doc}`cross-links`,
+  {doc}`react-writer`). *(Note: `stored.inert_markdown` escapes `$` and `\` in untrusted stores; for
+  safe KaTeX rendering of math in stored claims without enabling arbitrary MyST directives, Slice 2
+  preserves math spans through DOMPurify/KaTeX while neutralizing all MyST directives and raw HTML.)*
 
 ### 8.2 Site UX (React default + Sphinx `[sphinx]` extra)
 

@@ -45,4 +45,7 @@ Existing ChartBook design docs this builds directly on: [`overview.md`](overview
 
 ## 3. Next Step
 
-Run multi-agent design review against the checklist in [`plan-0.7.0.md`](plan-0.7.0.md) (Section 5) before opening Slice 0 and Slice 1 implementation PRs.
+All multi-agent design-review findings (3 parallel specialist reviews against the real codebase:
+Units/Writers, Claims/Lockfile/Store, Reviews/Hashing/Security) have been incorporated into
+[`plan-0.7.0.md`](plan-0.7.0.md) and the four component specs. Proceeding into Slice 0–4
+implementation on `design/claims`.
