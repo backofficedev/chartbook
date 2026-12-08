@@ -189,6 +189,14 @@ def pipeline_input_files(pipeline_manifest: dict) -> list[Path]:
     for extra_claim_file in pipeline_manifest.get("_claim_files") or ():
         files.add(Path(extra_claim_file))
 
+    try:
+        from chartbook.reviews import discover_review_files
+
+        for review_file in discover_review_files(pipeline_manifest, base_dir):
+            files.add(Path(review_file))
+    except ValueError:
+        pass
+
     files.update(_pictures_shown(pipeline_manifest, base_dir))
 
     from chartbook.backends import duckdb_path

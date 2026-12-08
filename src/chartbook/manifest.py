@@ -77,6 +77,8 @@ PROJECT_DEFAULTS = {
     "requires_chartbook": "",
     # Optional relative paths or globs of extra [claims.*] TOML files
     "claims": [],
+    # Optional relative paths or globs of [[review]] TOML files (default: ./claims/reviews/*.toml)
+    "reviews": [],
     # Optional root .tex files (or globs) scanned for \cbcheck{val}{ref}
     "tex_files": [],
 }
@@ -1741,6 +1743,7 @@ def _resolve_project(raw_manifest: dict, base_dir: Path, project_type: str) -> d
 
     project = dict(PROJECT_DEFAULTS)
     project.update({k: v for k, v in project_raw.items() if k in PROJECT_DEFAULTS})
+    project["_reviews_declared"] = "reviews" in project_raw
     project["type"] = project_type
     if project["scratch"]:
         from chartbook.snapshot import safe_relative
@@ -1796,6 +1799,7 @@ _PROJECT_EXAMPLES = {
     "requires_chartbook": ">=0.5.0",
     "site_dir": "./docs_src/site/",
     "claims": '["./claims/*.toml"]',
+    "reviews": '["./claims/reviews/*.toml"]',
     "tex_files": '["./report.tex"]',
 }
 
@@ -1925,7 +1929,7 @@ def _named_paths(raw_manifest: dict) -> list:
         for key in _PROJECT_PATH_KEYS:
             if key in project:
                 named.append((f"[project] {key}", project[key]))
-        for list_key in ("claims", "tex_files"):
+        for list_key in ("claims", "reviews", "tex_files"):
             patterns = project.get(list_key)
             if isinstance(patterns, list):
                 for idx, pat in enumerate(patterns):
@@ -2296,6 +2300,12 @@ def _load_pipeline_manifest(raw_manifest):
     """
     base_dir = raw_manifest["base_dir"]
     from chartbook.config import untrusted_source
+
+    if "auditors" in raw_manifest:
+        raise ValueError(
+            f"{Path(base_dir) / 'chartbook.toml'}: [auditors] cannot be declared in chartbook.toml. "
+            f"Configure [auditors] in your machine settings.toml or pass --auditor on the CLI."
+        )
 
     working = _a_working_folder(base_dir)
     if working:
@@ -2854,20 +2864,50 @@ def validate_claims(manifest: dict, base_dir: Path) -> dict:
             refs.append(reference)
         entry["_derived_from"] = refs
 
-        # Optional verified_by structural validation (executed in Slice 4 behind chartbook trust)
+        # Optional verified_by structural validation (executed behind chartbook trust)
         if "verified_by" in entry and entry["verified_by"] is not None:
             vlist = entry["verified_by"]
             if not isinstance(vlist, list):
                 raise ValueError(f"{where}: 'verified_by' must be a list of verifier tables.")
+            lean_theorem_re = re.compile(r"^[A-Za-z_][A-Za-z0-9_'.]*\Z")
             for v_idx, item in enumerate(vlist):
+                v_where = f"{where}: verified_by[{v_idx}]"
                 if not isinstance(item, dict):
-                    raise ValueError(f"{where}: verified_by[{v_idx}] must be a table.")
+                    raise ValueError(f"{v_where} must be a table.")
                 tool = item.get("tool")
-                target = item.get("target")
                 if not isinstance(tool, str) or not tool.strip():
-                    raise ValueError(f"{where}: verified_by[{v_idx}] must have a non-empty 'tool' string.")
-                if not isinstance(target, str) or not target.strip():
-                    raise ValueError(f"{where}: verified_by[{v_idx}] must have a non-empty 'target' string.")
+                    raise ValueError(f"{v_where} must have a non-empty 'tool' string.")
+                tool_name = tool.strip()
+                if "timeout" in item and item["timeout"] is not None:
+                    tval = item["timeout"]
+                    if isinstance(tval, bool) or not isinstance(tval, (int, float)) or tval <= 0:
+                        raise ValueError(f"{v_where}: 'timeout' must be a positive number of seconds.")
+                if "note" in item and item["note"] is not None and not isinstance(item["note"], str):
+                    raise ValueError(f"{v_where}: 'note' must be a string.")
+                if tool_name == "pytest":
+                    target = item.get("target")
+                    if not isinstance(target, str) or not target.strip():
+                        raise ValueError(f"{v_where}: pytest verifier requires a non-empty 'target' nodeid.")
+                elif tool_name == "lean":
+                    lfile = item.get("file")
+                    lthm = item.get("theorem")
+                    if not isinstance(lfile, str) or not lfile.strip():
+                        raise ValueError(f"{v_where}: lean verifier requires a non-empty 'file' path.")
+                    if "\\" in lfile:
+                        raise ValueError(_backslash_said(source, f"{v_where}.file", lfile))
+                    if not isinstance(lthm, str) or not lean_theorem_re.match(lthm.strip()):
+                        raise ValueError(
+                            f"{v_where}: lean verifier requires a valid 'theorem' identifier "
+                            f"(matching [A-Za-z_][A-Za-z0-9_'.]*), got {lthm!r}."
+                        )
+                elif tool_name == "command":
+                    run_cmd = item.get("run")
+                    if not isinstance(run_cmd, str) or not run_cmd.strip():
+                        raise ValueError(f"{v_where}: command verifier requires a non-empty 'run' command string.")
+                else:
+                    target = item.get("target")
+                    if not isinstance(target, str) or not target.strip():
+                        raise ValueError(f"{v_where} must have a non-empty 'target' string.")
 
     _check_claim_cycles(claims_table, default_source)
     return claims_table
@@ -2913,7 +2953,81 @@ def _resolve_policy(raw_manifest: dict, source: str) -> dict:
         object_type: list(required_raw.get(object_type, default_fields))
         for object_type, default_fields in DEFAULT_REQUIRED_FIELDS.items()
     }
-    return {"mode": mode, "required": required}
+    resolved: dict = {"mode": mode, "required": required}
+
+    if "reviews" in policy_raw:
+        from chartbook.refs import KINDS
+
+        reviews_raw = policy_raw["reviews"]
+        if not isinstance(reviews_raw, list):
+            raise ValueError(
+                f"{source}: policy.reviews must be a list of review rule tables ([[policy.reviews]])."
+            )
+        rules: list[dict] = []
+        allowed_rule_keys = frozenset({"kinds", "scope", "min_count", "match", "label"})
+        for r_idx, rule in enumerate(reviews_raw):
+            r_where = f"{source}: policy.reviews[{r_idx}]"
+            if not isinstance(rule, dict):
+                raise ValueError(f"{r_where} must be a table.")
+            unknown_keys = sorted(set(rule) - allowed_rule_keys)
+            if unknown_keys:
+                raise ValueError(
+                    f"{r_where}: unknown key(s) {', '.join(unknown_keys)}. "
+                    f"Allowed: {', '.join(sorted(allowed_rule_keys))}."
+                )
+            kinds = rule.get("kinds")
+            if not isinstance(kinds, list) or not kinds or not all(isinstance(k, str) for k in kinds):
+                raise ValueError(
+                    f"{r_where}: 'kinds' must be a non-empty list of asset kinds, e.g. [\"claim\"]."
+                )
+            bad_kinds = [k for k in kinds if k not in KINDS]
+            if bad_kinds:
+                raise ValueError(
+                    f"{r_where}: unknown asset kind(s) {bad_kinds}. Allowed: {sorted(KINDS)}."
+                )
+            scope = rule.get("scope", "value")
+            if scope not in ("value", "definition"):
+                raise ValueError(f"{r_where}: 'scope' must be 'value' or 'definition', got {scope!r}.")
+            min_count = rule.get("min_count", 1)
+            if isinstance(min_count, bool) or not isinstance(min_count, int) or min_count < 1:
+                raise ValueError(f"{r_where}: 'min_count' must be an integer >= 1, got {min_count!r}.")
+            match = rule.get("match", {})
+            if not isinstance(match, dict):
+                raise ValueError(f"{r_where}: 'match' must be a table of field constraints.")
+            normalized_rule: dict = {
+                "kinds": list(kinds),
+                "scope": scope,
+                "min_count": min_count,
+                "match": dict(match),
+            }
+            if "label" in rule:
+                if not isinstance(rule["label"], str) or not rule["label"].strip():
+                    raise ValueError(f"{r_where}: 'label' must be a non-empty string.")
+                normalized_rule["label"] = rule["label"].strip()
+            rules.append(normalized_rule)
+        resolved["reviews"] = rules
+
+    if "units" in policy_raw:
+        units_raw = policy_raw["units"]
+        if not isinstance(units_raw, dict):
+            raise ValueError(f"{source}: [policy.units] must be a table.")
+        unknown_u = sorted(set(units_raw) - {"require_units"})
+        if unknown_u:
+            raise ValueError(
+                f"{source}: [policy.units] has unknown key(s) {', '.join(unknown_u)}. Allowed: require_units."
+            )
+        req_u = units_raw.get("require_units", False)
+        if not isinstance(req_u, bool):
+            if not (
+                isinstance(req_u, list)
+                and all(isinstance(x, str) and x in ("claims", "series") for x in req_u)
+            ):
+                raise ValueError(
+                    f"{source}: [policy.units] require_units must be true/false or a list of ['claims', 'series']."
+                )
+        resolved["units"] = {"require_units": req_u}
+
+    return resolved
 
 
 #: Keys inside [pipelines] that configure the registry itself rather than
@@ -3297,6 +3411,12 @@ def _load_catalog_manifest(raw_manifest):
     manifest = raw_manifest.copy()
     base_dir = manifest["base_dir"]
     source = str(Path(base_dir) / "catalog.toml")
+
+    if "auditors" in raw_manifest:
+        raise ValueError(
+            f"{source}: [auditors] cannot be declared in a catalog manifest. "
+            f"Configure [auditors] in your machine settings.toml or pass --auditor on the CLI."
+        )
 
     from chartbook.config import untrusted_source
 

@@ -219,6 +219,8 @@ def enrich(records, stores, notes=None):
                     del hub[field]
             if "content_hash" in hub and not isinstance(hub["content_hash"], str):
                 del hub["content_hash"]
+            if "spec_hash" in hub and not isinstance(hub["spec_hash"], str):
+                del hub["spec_hash"]
             for field in ("inputs", "stale_inputs", "links_out", "cited_by"):
                 value = hub.get(field)
                 if value is not None:
@@ -235,6 +237,46 @@ def enrich(records, stores, notes=None):
             hub["pinned_inputs"] = {canonical(k): v for k, v in (hub.get("pinned_inputs") or {}).items()}
             hub.pop("trained_from", None)  # computed from verified snapshot identities below
             records.append(hub)
+
+        # Propagate sanitized Review records from this pipeline's newest indexed snapshot
+        newest_indexed = next((listed for _, listed in indexes if listed), [])
+        seen_review_ids = {r.get("id") for r in records if isinstance(r, dict) and r.get("kind") == "Review"}
+        for raw_rec in newest_indexed:
+            if not isinstance(raw_rec, dict) or raw_rec.get("kind") != "Review":
+                continue
+            rid = raw_rec.get("id")
+            asset = raw_rec.get("asset")
+            target_hash = raw_rec.get("target_hash")
+            scope = raw_rec.get("scope", "value")
+            if (
+                not isinstance(rid, str)
+                or rid in seen_review_ids
+                or not rid.startswith(f"{pipeline['id']}:review/")
+                or rid.count(":") != 1
+                or not isinstance(asset, str)
+                or not isinstance(target_hash, str)
+                or scope not in ("value", "definition")
+            ):
+                continue
+            seen_review_ids.add(rid)
+            fields_clean = kept_for_a_page(raw_rec.get("fields") if isinstance(raw_rec.get("fields"), dict) else {})
+            if not isinstance(fields_clean, dict):
+                fields_clean = {}
+            records.append(
+                {
+                    "kind": "Review",
+                    "version": "chartbook/v1",
+                    "id": rid[:200],
+                    "pipeline": pipeline["id"],
+                    "asset": plain_line(asset, 300),
+                    "target_hash": plain_line(target_hash, 200),
+                    "scope": scope,
+                    "current": bool(raw_rec.get("current", False)),
+                    "status": raw_rec.get("status") if raw_rec.get("status") in ("fresh", "stale", "unbuilt", "unmatched") else "unmatched",
+                    "source_path": plain_line(raw_rec.get("source_path") or "", 500),
+                    "fields": fields_clean,
+                }
+            )
     result = []
     for entry in stores.entries:
         from chartbook.store import StoreUnreachableError

@@ -4053,7 +4053,27 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
             or all(record.get(key) == (same.assets.get(name) or {}).get(key) for key in rowhash.FIELDS)
             for name, record in snapshot.assets.items()
         )
-        says_as_much = (same.documents is not None or not documents) and same.tags == snapshot.tags and says_its_rows
+        same_docs = True
+        if documents:
+            if same.documents is None:
+                same_docs = False
+            else:
+                doc_entries = []
+                for rel in sorted(documents):
+                    if plain_name(rel) is None or _through_a_link(directory, rel):
+                        continue
+                    fp = directory / rel
+                    if fp.is_file():
+                        doc_entries.append(
+                            hashing.FileEntry(
+                                path=rel,
+                                size_bytes=fp.stat().st_size,
+                                content_hash=hashing.hash_file(fp).content_hash,
+                            )
+                        )
+                cur_doc_hash = hashing.hash_listing(doc_entries).content_hash if doc_entries else None
+                same_docs = same.documents.get("content_hash") == cur_doc_hash
+        says_as_much = same_docs and same.tags == snapshot.tags and says_its_rows
         lost = [
             part["content_hash"] for part in (same.index, same.documents)
             if part and (not store.has(part["content_hash"], same.pipeline) or store.incomplete(part["content_hash"], part.get("size_bytes"), pipeline=same.pipeline))
@@ -4548,6 +4568,17 @@ def document_paths(
         for entry in (raw.get(table) or {}).values():
             if isinstance(entry, dict) and isinstance(entry.get("docs_path"), str):
                 explicit.add(entry["docs_path"].strip())
+
+    # Include discovered review TOML files (default ./claims/reviews/*.toml or [project] reviews)
+    try:
+        from chartbook.reviews import discover_review_files
+
+        for rf in discover_review_files(raw, directory, source=str(directory / MANIFEST_NAME)):
+            rel_rf = rf.relative_to(directory.resolve()).as_posix()
+            wanted.add(rel_rf)
+            explicit.add(rel_rf)
+    except ValueError:
+        pass
 
     skipped: list[tuple[str, str]] = []
     asked = []

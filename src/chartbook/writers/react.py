@@ -1386,6 +1386,9 @@ class ReactWriter(SphinxWriter):
         # each dataframe's documented columns, grouped once: a scan of every Series per dataframe grew with the square
         series = {}
         series_meta = {}
+        reviews_by_asset: dict[str, list[dict]] = {}
+        from chartbook.hubs import kept_for_a_page
+
         for r in self.index.get("records", []):
             if r.get("kind") == "Series":
                 if r.get("description"):
@@ -1393,6 +1396,27 @@ class ReactWriter(SphinxWriter):
                 meta = {k: r[k] for k in ("description", "unit", "units", "bounds", "range") if k in r}
                 if meta:
                     series_meta.setdefault(r.get("dataframe"), {})[r.get("column")] = meta
+            elif r.get("kind") == "Review" and isinstance(r.get("asset"), str):
+                sanitized_fields = kept_for_a_page(r.get("fields") if isinstance(r.get("fields"), dict) else {})
+                if not isinstance(sanitized_fields, dict):
+                    sanitized_fields = {}
+                reviews_by_asset.setdefault(r["asset"], []).append(
+                    {
+                        "id": str(r.get("id") or "")[:200],
+                        "asset": str(r.get("asset") or "")[:300],
+                        "target_hash": str(r.get("target_hash") or "")[:200],
+                        "scope": r.get("scope") if r.get("scope") in ("value", "definition") else "value",
+                        "current": bool(r.get("current", False)),
+                        "status": r.get("status") if r.get("status") in ("fresh", "stale", "unbuilt", "unmatched") else ("fresh" if r.get("current") else "stale"),
+                        "source_path": str(r.get("source_path") or "")[:500],
+                        "fields": sanitized_fields,
+                    }
+                )
+        for rev_list in reviews_by_asset.values():
+            rev_list.sort(
+                key=lambda rv: (str((rv.get("fields") or {}).get("reviewed_at") or ""), rv.get("id") or ""),
+                reverse=True,
+            )
         from chartbook import crosslinks
 
         for record in self.records.values():
@@ -1400,6 +1424,8 @@ class ReactWriter(SphinxWriter):
             if kind not in ("Pipeline", "Dataframe", "Chart", "Model", "Notebook", "Note", "File", "Claim"):
                 continue
             view = self._view(record)
+            if record["id"] in reviews_by_asset:
+                view["reviews"] = reviews_by_asset[record["id"]]
             pipe_id = record["id"] if kind == "Pipeline" else record.get("pipeline", "")
             owner_claim = _local_name(record) if kind == "Claim" else None
             if kind == "Pipeline":

@@ -155,12 +155,26 @@ class Change:
         handled = set(DATA_FIELDS) | set(COMPUTED_WORDS) | {
             "dependencies", "versions", "snapshots", "from_snapshot", "aliases", "stale_inputs", "metrics", "date_range",
             "inputs_now",  # said by stale_inputs when it matters; the inputs' own records say the rest
+            "spec_hash",   # derived from declared fields & docs; those fields explain what changed (Claim handles it explicitly)
         }
         if self.kind == "Claim":
-            handled |= {"spec_hash", "values", "table", "body", "provenance", "verified_by", "links_out", "cited_by"}
+            handled |= {"values", "table", "body", "provenance", "verified_by", "links_out", "cited_by"}
+        elif self.kind == "Review":
+            if "current" in self.fields or "status" in self.fields:
+                _, after_current = self.fields.get("current", (None, None))
+                _, after_status = self.fields.get("status", (None, None))
+                if after_status == "fresh" or after_current is True:
+                    said.append("review is current")
+                elif after_status == "unbuilt":
+                    said.append("review target unbuilt")
+                else:
+                    said.append("review became historical")
+                handled |= {"current", "status"}
         rest = sorted(name for name in self.fields if name not in handled)
         if rest:
             said.append("declared differently: " + ", ".join(rest))
+        if not said and "spec_hash" in self.fields:
+            said.append("specification changed")
         return said
 
 

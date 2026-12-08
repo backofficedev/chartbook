@@ -66,6 +66,9 @@ FILES_FIELDS: list[str] = [
     "path",
 ]
 
+#: Claims carry no mandatory metadata beyond body/body_path unless policy requires them.
+CLAIM_FIELDS: list[str] = []
+
 # Mutually exclusive doc fields (exactly one required) for charts and dataframes
 DOCS_FIELDS: tuple[str, str] = ("docs_path", "docs")
 
@@ -78,6 +81,7 @@ DEFAULT_REQUIRED_FIELDS: dict[str, list[str]] = {
     "notebooks": NOTEBOOK_FIELDS,
     "models": MODEL_FIELDS,
     "files": FILES_FIELDS,
+    "claims": CLAIM_FIELDS,
 }
 
 # Optional chart fields (not required for diagnostics)
@@ -187,6 +191,8 @@ def _build_page_link(object_type: str, identifier: str, pipeline_id: str) -> str
         return f"./models/{pipeline_slug}/{identifier}.html"
     elif object_type == "file":
         return f"./files/{pipeline_slug}/{identifier}.html"
+    elif object_type == "claim":
+        return f"./claims/{pipeline_slug}/{identifier}.html"
     elif object_type == "pipeline":
         return f"./pipelines/{pipeline_slug}_README.html"
     else:
@@ -323,6 +329,23 @@ def build_diagnostics(
                     page_link=_build_page_link("file", files_id, pipeline_id),
                 )
             )
+
+        if required.get("claims"):
+            for claim_id, claim_meta in sorted(
+                (pipeline_manifest.get("claims") or {}).items()
+            ):
+                claim_missing = _collect_missing_fields(claim_meta, required["claims"])
+                diagnostics.append(
+                    DiagnosticRow(
+                        object_type="claim",
+                        object_name=claim_meta.get("name", claim_id),
+                        metadata_complete=len(claim_missing) == 0,
+                        identifier=claim_id,
+                        pipeline_id=pipeline_id,
+                        missing_fields=", ".join(claim_missing),
+                        page_link=_build_page_link("claim", claim_id, pipeline_id),
+                    )
+                )
 
         if required.get("notebooks"):
             for notebook_id, notebook_meta in sorted(

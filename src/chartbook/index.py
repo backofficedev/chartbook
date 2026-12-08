@@ -972,7 +972,18 @@ def _asset_records(
         record.update(_listed_files(content, resolved, rows=True))
 
     if kind == "dataframe":
-        skip = ("series",)  # they become Series records below
+        skip = ("series", "inputs")  # series become Series records below; inputs normalized here
+        if isinstance(entry.get("inputs"), list):
+            norm_inputs = []
+            for raw_inp in entry["inputs"]:
+                if isinstance(raw_inp, str) and raw_inp.strip():
+                    try:
+                        parsed_inp = parse_asset_ref(raw_inp.strip())
+                        norm_inputs.append(_input_id(parsed_inp, pipeline_id, dependencies, known_pipelines))
+                    except ValueError:
+                        norm_inputs.append(raw_inp)
+            if norm_inputs:
+                record["inputs"] = norm_inputs
         described = None
         if entry.get("table") or entry.get("query"):
             # In a source: no file, so no content hash. The definition is
@@ -1170,6 +1181,17 @@ def _asset_records(
                 except (OSError, ValueError):
                     pass
 
+    if kind != "claim" and "spec_hash" not in record:
+        try:
+            record["spec_hash"] = hashing.hash_asset_spec(
+                kind,
+                entry,
+                base_dir,
+                inputs=record.get("inputs"),
+            )
+        except OSError:
+            pass
+
     return [_finish(record, entry, skip=skip, base_dir=base_dir, cache=cache), *series]
 
 
@@ -1308,7 +1330,22 @@ def pipeline_records(
     if isinstance(laid_out.get("commit"), str) and isinstance(laid_out.get("made_at"), str):
         # A version laid out from the store: which snapshot this folder is
         record["from_snapshot"] = {"commit": laid_out["commit"], "made_at": laid_out["made_at"]}
-    return [record, *assets]
+
+    # Append-only, hash-bound, free-form [[review]] records (outside hashed asset bytes)
+    review_records: list[dict] = []
+    try:
+        from chartbook import reviews as reviews_mod
+
+        by_id: dict[str, dict] = {a["id"]: a for a in assets if isinstance(a, dict) and isinstance(a.get("id"), str)}
+        if locked is not None:
+            for asset_id, lrec in locked.assets.items():
+                by_id.setdefault(asset_id, lrec)
+        found_reviews = reviews_mod.load_reviews(pipeline_manifest, base_dir, records_by_id=by_id)
+        review_records = [r.to_record() for r in found_reviews]
+    except ValueError as err:
+        warnings.warn(f"{base_dir / 'chartbook.toml'}: reviews skipped in index: {err}", stacklevel=2)
+
+    return [record, *assets, *review_records]
 
 
 def _add_snapshots(records: list[dict], store=None, notes=None) -> None:
@@ -1656,7 +1693,23 @@ def build_index(
         for record in records:
             if record.get("kind") == "Catalog":
                 record["stores"] = stores_info
-    from chartbook import crosslinks
+    from chartbook import crosslinks, reviews as reviews_mod
+
+    # Re-evaluate cross-pipeline Review records once all catalog/hub asset records exist
+    all_by_id = {
+        r["id"]: r
+        for r in records
+        if isinstance(r, dict) and isinstance(r.get("id"), str) and r.get("kind") != "Review"
+    }
+    for rec in records:
+        if isinstance(rec, dict) and rec.get("kind") == "Review":
+            target = all_by_id.get(rec.get("asset", ""))
+            if target is not None:
+                cur, st = reviews_mod.evaluate_review_freshness(
+                    rec.get("scope", "value"), rec.get("target_hash", ""), target
+                )
+                rec["current"] = cur
+                rec["status"] = st
 
     crosslinks.populate_backlinks(records)
     moment = generated_at or datetime.now(timezone.utc)

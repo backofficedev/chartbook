@@ -1129,3 +1129,19 @@ chartbook link ID FOLDER
 ```
 
 Writes follow catalog routing; reads search every store. Dependency entries may name a portable publishing URL. A store in an S3 bucket is not available in ChartBook 0.6.0 (it is on the roadmap): use a store in a folder. Links explicitly override pins during local development, are recorded in build provenance, are ignored in CI and frozen runs, and prevent snapshots until removed.
+
+## Claims, Units, Cross-Links, Reviews, and Pedigree Auditing
+
+Claims (`[claims.*]`) are first-class git-committed plain-text empirical assertions (prose, inline/TOML scalars & vectors, or keyed CSV tables) with dimensional units (`chartbook.units`), universal `cb:<ref>` cross-links with automatic backlinks (`chartbook.crosslinks`), zero-checkout `mode = "claims"` dependencies, append-only hash-bound free-form `[[review]]` logs (`chartbook.reviews`), and Layer 1 deterministic pedigree auditing (`chartbook.audit`).
+
+```console
+chartbook ls claims [--project-dir PATH] [--json]
+chartbook claims show REF [--json] [--project-dir PATH]
+chartbook claims get REF [--as UNIT] [--json] [--project-dir PATH]
+chartbook claims write NAME [--set KEY=VALUE] [--from-json PATH] [--project-dir PATH]
+chartbook claims check-tex [PATHS...] [--appendix PATH] [--no-follow-inputs] [--json] [--project-dir PATH]
+chartbook claims audit [REF] [--impact ASSET_REF] [--run-verifiers] [--auditor NAME] [--auditor-opt AUDITOR.KEY=VALUE] [--policy PATH] [--check] [--allow-untracked] [--json] [--project-dir PATH]
+chartbook review add ASSET_REF [--scope value|definition] [--file PATH] [--set KEY=VALUE] [--set-toml KEY=TOML_LITERAL] [--project-dir PATH]
+```
+
+In Python, `from chartbook import claims` provides `claims.load()`, `claims.get()`, and `claims.write()` (leave LaTeX `tabular` layout to your own Python scripts reading `claims.load()`). `[policy]` supports `[[policy.reviews]]`, `[policy.units]`, and `[policy.required] claims`; opt-in `chartbook.auditors` plugins are configured only in `~/.chartbook/settings.toml` (`[auditors]`) or via `--auditor`, never in `chartbook.toml`. The interactive React site writer is the default (`[site] writer = "react"`), while Sphinx is available via `pip install chartbook[sphinx]`.

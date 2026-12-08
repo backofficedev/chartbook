@@ -34,6 +34,17 @@ export interface Snapshot {
   href?: string;
 }
 
+export interface ReviewRecord {
+  id: string;
+  asset: string;
+  target_hash: string;
+  scope: "value" | "definition";
+  current: boolean;
+  status: "fresh" | "stale" | "unbuilt" | "unmatched";
+  source_path?: string;
+  fields: Record<string, any>;
+}
+
 export interface Rec {
   kind: Kind;
   id: string;
@@ -56,7 +67,8 @@ export interface Rec {
     rows: Record<string, any>[];
     row_count?: number;
   };
-  verified_by?: { tool: string; target?: string; note?: string; timeout?: number }[];
+  verified_by?: { tool: string; target?: string; file?: string; theorem?: string; run?: string; note?: string; timeout?: number }[];
+  reviews?: ReviewRecord[];
   provenance?: Record<string, any>;
   docs_text?: string | null;
   /** What the write-up's relative links and pictures became in this site, by the link as written */

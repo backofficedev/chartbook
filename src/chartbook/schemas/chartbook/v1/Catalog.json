@@ -65,6 +65,66 @@
               "type": "string"
             }
           }
+        },
+        "reviews": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "kinds",
+              "scope"
+            ],
+            "properties": {
+              "kinds": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "scope": {
+                "type": "string",
+                "enum": [
+                  "value",
+                  "definition"
+                ]
+              },
+              "min_count": {
+                "type": "integer",
+                "minimum": 1
+              },
+              "match": {
+                "type": "object",
+                "additionalProperties": true
+              },
+              "label": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "units": {
+          "type": "object",
+          "properties": {
+            "require_units": {
+              "oneOf": [
+                {
+                  "type": "boolean"
+                },
+                {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "enum": [
+                      "claims",
+                      "series"
+                    ]
+                  }
+                }
+              ]
+            }
+          },
+          "additionalProperties": false
         }
       }
     }

@@ -769,6 +769,46 @@ class SphinxWriter:
                 lines.append(f"- `{source_id}`")
         return "\n".join(lines) + "\n"
 
+    def reviews_section(self, record: dict) -> str:
+        """Render a sanitized append-only 'Reviews' timeline section for *record*, newest first."""
+        asset_id = record.get("id")
+        if not isinstance(asset_id, str):
+            return ""
+        matched = [
+            r for r in self.records.values()
+            if isinstance(r, dict) and r.get("kind") == "Review" and r.get("asset") == asset_id
+        ]
+        if not matched:
+            return ""
+        matched.sort(
+            key=lambda r: (
+                str((r.get("fields") or {}).get("reviewed_at") or ""),
+                str(r.get("id") or ""),
+            ),
+            reverse=True,
+        )
+        lines = ["", "## Reviews", ""]
+        for rev in matched:
+            scope = _as_text(rev.get("scope") or "value")
+            status = rev.get("status") or ("fresh" if rev.get("current") else "stale")
+            badge = "current" if status == "fresh" else ("unbuilt" if status == "unbuilt" else "historical")
+            thash = str(rev.get("target_hash") or "")
+            short_h = thash.split(":", 1)[1][:12] if ":" in thash else thash[:12]
+            fields = rev.get("fields") if isinstance(rev.get("fields"), dict) else {}
+            summary_parts = []
+            for key in ("reviewer", "reviewer_type", "role", "verdict", "reviewed_at"):
+                if key in fields and fields[key] is not None:
+                    summary_parts.append(f"{key}: {_as_text(fields[key])}")
+            for key in sorted(fields):
+                if key in ("reviewer", "reviewer_type", "role", "verdict", "reviewed_at"):
+                    continue
+                val = fields[key]
+                if val is not None:
+                    summary_parts.append(f"{_as_text(key)}: {_as_text(val)}")
+            details = " · ".join(summary_parts) if summary_parts else "(no metadata)"
+            lines.append(f"- **[{scope} · {badge}]** `{_as_text(short_h)}` — {details}")
+        return "\n".join(lines) + "\n"
+
     def link_to_dataframe(self, record: dict, from_kind: str = "Dataframe") -> str:
         """The link to a dataframe's page from a page of the given kind, relative to that page.
 
@@ -873,7 +913,7 @@ class SphinxWriter:
             **download_link(record),
             freshness=[fact for fact in freshness if fact],
         )
-        return page + self.cited_by_section(record, self.page_path(record))
+        return page + self.reviews_section(record) + self.cited_by_section(record, self.page_path(record))
 
     def chart_page(self, record_id: str) -> str:
         """The Markdown page of one chart, from its record, its dataframe's record and the write-up.
@@ -936,7 +976,7 @@ class SphinxWriter:
             enable_data_download=self.enable_data_download and dataframe is not None and downloadable(dataframe),
             **(download_link(dataframe) if dataframe is not None else {}),
         )
-        return page + self.cited_by_section(record, self.page_path(record))
+        return page + self.reviews_section(record) + self.cited_by_section(record, self.page_path(record))
 
     def model_page(self, record_id: str) -> str:
         """The Markdown page of one model, from its record, its inputs' records and the write-up.
@@ -991,7 +1031,7 @@ class SphinxWriter:
             ],
             freshness=[fact for fact in [_freshness("Model updated", location.get("modified_at"))] if fact],
         )
-        return page + self.cited_by_section(record, self.page_path(record))
+        return page + self.reviews_section(record) + self.cited_by_section(record, self.page_path(record))
 
     def files_page(self, record_id: str) -> str:
         """The Markdown page of one files asset, from its record and the write-up.
@@ -1039,7 +1079,7 @@ class SphinxWriter:
             preview=preview,
             freshness=[fact for fact in [_freshness("Files updated", location.get("modified_at"))] if fact],
         )
-        return page + self.cited_by_section(record, self.page_path(record))
+        return page + self.reviews_section(record) + self.cited_by_section(record, self.page_path(record))
 
     def files_preview(self, record: dict) -> Optional[dict]:
         """What a files asset's page previews, from the files its record lists (:func:`chartbook.files.preview_of`)."""
@@ -1159,7 +1199,15 @@ class SphinxWriter:
             lines += ["## Verifiers", ""]
             for v in verifiers:
                 if isinstance(v, dict):
-                    lines.append(f"- `{_as_text(v.get('tool', ''))}`: `{_as_text(v.get('target', ''))}`")
+                    tool = _as_text(v.get("tool", ""))
+                    if v.get("tool") == "lean":
+                        target_lbl = f"{v.get('file', '')}::{v.get('theorem', '')}"
+                    elif v.get("tool") == "command":
+                        target_lbl = str(v.get("run", ""))
+                    else:
+                        target_lbl = str(v.get("target", ""))
+                    note_txt = f" — {_as_text(v['note'])}" if v.get("note") else ""
+                    lines.append(f"- `{tool}`: `{_as_text(target_lbl)}`{note_txt}")
             lines += [""]
 
         # Hashes & provenance
@@ -1175,6 +1223,9 @@ class SphinxWriter:
             lines.append(f"| Content hash | `{record['content_hash']}` |")
         lines += [""]
 
+        revs = self.reviews_section(record)
+        if revs:
+            lines += [revs.strip("\n"), ""]
         cited = self.cited_by_section(record, from_page)
         if cited:
             lines += [cited.strip("\n"), ""]
@@ -1760,7 +1811,7 @@ class SphinxWriter:
 
         required = self._required_fields(catalog)
         rows = []
-        kinds = {"Dataframe": "dataframes", "Chart": "charts", "Model": "models", "File": "files", "Notebook": "notebooks"}
+        kinds = {"Dataframe": "dataframes", "Chart": "charts", "Model": "models", "File": "files", "Notebook": "notebooks", "Claim": "claims"}
         for pipeline_id in catalog.get("pipelines", []):
             pipeline = self.records.get(pipeline_id)
             if pipeline is None:
@@ -1782,7 +1833,7 @@ class SphinxWriter:
             pipeline_link = "./" + self.pipeline_page_path(pipeline).removeprefix("cb/").removesuffix(".md") + ".html"
             rows.append(self._row("pipeline", pipeline.get("name", pipeline_id), pipeline_id, pipeline_id, missing, pipeline_link))
             for kind, table in kinds.items():
-                if kind == "Notebook" and not required.get("notebooks"):
+                if kind in ("Notebook", "Claim") and not required.get(table):
                     continue
                 for record in [self.records[i] for i in pipeline.get("assets", []) if self.records.get(i, {}).get("kind") == kind]:
                     spec = self._as_declared(record)
@@ -1798,6 +1849,7 @@ class SphinxWriter:
                         "Chart": f"./charts/{slug}.{name}.html",
                         "Model": f"./models/{slug}/{name}.html",
                         "File": f"./files/{slug}/{name}.html",
+                        "Claim": f"./claims/{slug}/{name}.html",
                         "Notebook": "",
                     }[kind]
                     rows.append(self._row(kind.lower(), _as_text(record.get("name", name)) if (record.get("location") or {}).get("kind") == "store" else record.get("name", name), name, pipeline_id, missing, link))
@@ -2408,6 +2460,9 @@ class SphinxWriter:
             lines += [*panel_lines, ""]
         lines += ["## Pipeline Manifest", ""]
         lines += [environment.get_template("pipeline_manifest.md").render(dot_or_dotdot=".." if kind == "Chart" else "../..", **common), ""]
+        revs = self.reviews_section(record)
+        if revs:
+            lines += [revs.strip("\n"), ""]
         cited = self.cited_by_section(record, from_path)
         if cited:
             lines += [cited.strip("\n"), ""]

@@ -2,7 +2,7 @@ import { yearOf } from "../text";
 import { Link, useSearch } from "@tanstack/react-router";
 import { AlertTriangle, ArrowRight, BookOpen, CheckCircle2, Database, Download, ExternalLink, Quote, ShieldCheck } from "lucide-react";
 import { useState } from "react";
-import { ago, assetsOf, byId, fmtBytes, fmtDate, fmtDateTime, fmtInt, linkOf, pipeKey, pipelineColor, pipelineOf, recordAt, shortHash, usedBy, type Kind, type Rec } from "../data";
+import { ago, assetsOf, byId, fmtBytes, fmtDate, fmtDateTime, fmtInt, linkOf, pipeKey, pipelineColor, pipelineOf, recordAt, shortHash, usedBy, type Kind, type Rec, type ReviewRecord } from "../data";
 import { Markdown } from "../components/Myst";
 import { ChartCard, Coverage, Lineage, Snapshots } from "../components/parts";
 import { Plot } from "../components/Plot";
@@ -98,9 +98,79 @@ function Fingerprint({ r }: { r: Rec }) {
         ["Kind of location", r.location?.kind],
         ["File", r.location?.path && <span className="font-mono text-[12.5px]">{r.location.path.replace(/^\.\//, "")}</span>],
         ["Size", fmtBytes(r.size_bytes)],
+        ["Spec hash", r.spec_hash && <span className="font-mono text-[12.5px]" title={r.spec_hash}>{shortHash(r.spec_hash)}</span>],
         ["Content hash", r.content_hash && <span className="font-mono text-[12.5px]" title={r.content_hash}>{shortHash(r.content_hash)}</span>],
       ]}
     />
+  );
+}
+
+function fmtReviewField(v: unknown): string {
+  if (v == null) return "";
+  if (typeof v === "string") return v;
+  if (typeof v === "number" || typeof v === "boolean") return String(v);
+  if (Array.isArray(v)) return v.map(fmtReviewField).join(", ");
+  try {
+    return JSON.stringify(v);
+  } catch {
+    return String(v);
+  }
+}
+
+function ReviewTimeline({ reviews }: { reviews?: ReviewRecord[] }) {
+  if (!reviews || reviews.length === 0) return null;
+  const freshCount = reviews.filter((rv) => rv.current).length;
+  return (
+    <div>
+      <SectionTitle aside={`${freshCount}/${reviews.length} current`}>Reviews</SectionTitle>
+      <div className="space-y-2.5">
+        {reviews.map((rev) => {
+          const f = rev.fields ?? {};
+          const reviewer = typeof f.reviewer === "string" ? f.reviewer : undefined;
+          const role = typeof f.role === "string" ? f.role : undefined;
+          const verdict = typeof f.verdict === "string" ? f.verdict : undefined;
+          const reviewedAt = typeof f.reviewed_at === "string" ? f.reviewed_at : undefined;
+          const reviewerType = typeof f.reviewer_type === "string" ? f.reviewer_type : undefined;
+          const notes = typeof f.notes === "string" ? f.notes : undefined;
+          const extraEntries = Object.entries(f).filter(
+            ([k, v]) => !["reviewer", "role", "verdict", "reviewed_at", "reviewer_type", "notes"].includes(k) && v != null,
+          );
+          const statusTone = rev.current ? "good" : rev.status === "unbuilt" ? "neutral" : "warn";
+          const statusLabel = rev.current ? "current" : rev.status === "unbuilt" ? "unbuilt" : "historical";
+          return (
+            <div key={rev.id} className="rounded-xl border border-line bg-surface p-3.5 shadow-card">
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Badge tone={rev.scope === "definition" ? "accent" : "neutral"}>{rev.scope}</Badge>
+                <Badge tone={statusTone}>{statusLabel}</Badge>
+                {verdict && <Badge tone="neutral">{verdict}</Badge>}
+                {reviewerType && <Badge tone="neutral">{reviewerType}</Badge>}
+              </div>
+              {(reviewer || role) && (
+                <div className="mt-2 text-[13px] font-medium text-ink">
+                  {reviewer ?? "Reviewer"}
+                  {role && <span className="ml-1.5 font-normal text-ink-3">({role})</span>}
+                </div>
+              )}
+              {notes && <p className="mt-1 text-[12.5px] leading-snug text-ink-2">{notes}</p>}
+              {extraEntries.length > 0 && (
+                <dl className="mt-2 space-y-0.5 text-[12px] text-ink-2">
+                  {extraEntries.map(([k, v]) => (
+                    <div key={k} className="flex gap-1.5">
+                      <dt className="font-mono text-ink-3">{k}:</dt>
+                      <dd className="min-w-0 [overflow-wrap:anywhere]">{fmtReviewField(v)}</dd>
+                    </div>
+                  ))}
+                </dl>
+              )}
+              <div className="mt-2 flex items-center justify-between gap-2 font-mono text-[11px] text-ink-3">
+                <span title={rev.target_hash}>{shortHash(rev.target_hash)}</span>
+                {reviewedAt && <span title={fmtDateTime(reviewedAt)}>{fmtDate(reviewedAt)}</span>}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
   );
 }
 
@@ -199,6 +269,7 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
             <SectionTitle>File</SectionTitle>
             <Fingerprint r={r} />
           </div>
+          <ReviewTimeline reviews={r.reviews} />
           <CitedBy r={r} />
           <div>
             <SectionTitle>Snapshots</SectionTitle>
@@ -368,6 +439,7 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
               {loc.kind === "query" && loc.sql && <CodeBlock code={loc.sql.replace(/ (from|order by|where|group by) /gi, "\n$1 ").replace(/, /g, ",\n       ")} lang="sql" className="mb-3" />}
               <Fingerprint r={r} />
             </div>
+            <ReviewTimeline reviews={r.reviews} />
             <CitedBy r={r} />
           </aside>
         </div>
@@ -572,6 +644,7 @@ export function ModelPage({ pipe, name }: { pipe: string; name: string }) {
             <SectionTitle>File</SectionTitle>
             <Fingerprint r={r} />
           </div>
+          <ReviewTimeline reviews={r.reviews} />
           <CitedBy r={r} />
           <div>
             <SectionTitle>Versions</SectionTitle>
@@ -652,6 +725,7 @@ export function FilePage({ pipe, name }: { pipe: string; name: string }) {
             <SectionTitle>Where</SectionTitle>
             <Fingerprint r={r} />
           </div>
+          <ReviewTimeline reviews={r.reviews} />
           <CitedBy r={r} />
           <div>
             <SectionTitle>Snapshots</SectionTitle>
@@ -725,6 +799,7 @@ export function NotePage({ pipe, name }: { pipe: string; name: string }) {
         </div>
         <aside className="space-y-10">
           <PipelineSide r={r} />
+          <ReviewTimeline reviews={r.reviews} />
           <CitedBy r={r} />
           <div>
             <SectionTitle>Where</SectionTitle>
@@ -986,19 +1061,29 @@ export function ClaimPage({ pipe, name }: { pipe: string; name: string }) {
             <div>
               <SectionTitle>Verifiers</SectionTitle>
               <div className="space-y-2">
-                {verifiers.map((v, i) => (
-                  <div key={i} className="rounded-xl border border-line bg-surface p-3.5 shadow-card">
-                    <div className="flex items-center gap-2">
-                      <ShieldCheck className="size-4 shrink-0 text-ink-2" />
-                      <Badge tone="neutral">{v.tool}</Badge>
+                {verifiers.map((v, i) => {
+                  const targetLabel =
+                    v.tool === "lean"
+                      ? `${v.file ?? ""}::${v.theorem ?? ""}`
+                      : v.tool === "command"
+                        ? (v.run ?? "")
+                        : (v.target ?? "");
+                  return (
+                    <div key={i} className="rounded-xl border border-line bg-surface p-3.5 shadow-card">
+                      <div className="flex items-center gap-2">
+                        <ShieldCheck className="size-4 shrink-0 text-ink-2" />
+                        <Badge tone="neutral">{v.tool}</Badge>
+                      </div>
+                      {targetLabel && <div className="mt-1.5 truncate font-mono text-[11.5px] text-ink" title={targetLabel}>{targetLabel}</div>}
+                      {v.note && <div className="mt-1 text-[12.5px] text-ink-2">{v.note}</div>}
                     </div>
-                    {v.target && <div className="mt-1.5 truncate font-mono text-[11.5px] text-ink">{v.target}</div>}
-                    {v.note && <div className="mt-1 text-[12.5px] text-ink-2">{v.note}</div>}
-                  </div>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}
+
+          <ReviewTimeline reviews={r.reviews} />
 
           <div>
             <SectionTitle>Fingerprint</SectionTitle>

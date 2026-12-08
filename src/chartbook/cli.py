@@ -1399,6 +1399,31 @@ def _as_named(path=None) -> Path:
     return here
 
 
+def _resolve_active_policy(manifest: dict, project_dir: Path, policy_path=None):
+    """Shared policy precedence: ``--policy`` > pipeline ``[policy]`` > default catalog ``[policy]``."""
+    from chartbook.check import read_policy
+    from chartbook.config import get_default_catalog_path
+    from chartbook.manifest import _read_manifest_file
+
+    policy_given = "policy" in _read_manifest_file(project_dir)
+    if policy_path is not None:
+        policy, policy_given = read_policy(policy_path)
+        return policy, policy_given, f"the policy in {policy_path}"
+    if manifest["project"]["type"] == "catalog":
+        return manifest.get("policy"), policy_given, "the catalog policy"
+    if policy_given:
+        return manifest.get("policy"), True, "the pipeline's policy"
+    machine_catalog = get_default_catalog_path()
+    if machine_catalog is not None:
+        try:
+            policy, policy_given = read_policy(machine_catalog)
+            label = f"the policy in {machine_catalog}" if policy_given else "the default policy"
+            return policy, policy_given, label
+        except FileNotFoundError:
+            pass
+    return manifest.get("policy"), False, "the default policy"
+
+
 def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False):
     """What `chartbook run --check` does: check a pipeline's manifest and folder, and exit nonzero on any problem.
 
@@ -1463,27 +1488,11 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
                 raise ValueError("Catalog member checks are gone. `chartbook run --check` checks a pipeline; the catalog Diagnostics page checks snapshot metadata.")
         # A catalog's manifest always carries a resolved policy, so whether
         # one was written down is read from the file itself
-        policy_given = "policy" in _read_manifest_file(project_dir)
-        if policy_path is not None:
-            # A catalog that sets no policy gives none: its default lists
-            # are recommendations, as they are everywhere else
-            manifest["policy"], policy_given = read_policy(policy_path)
-            policy_label = f"the policy in {policy_path}"
-        elif manifest["project"]["type"] == "catalog":
-            policy_label = "the catalog policy"
-        elif policy_given:
-            policy_label = "the pipeline's policy"
-        else:
-            from chartbook.config import get_default_catalog_path
-            machine_catalog = get_default_catalog_path()
-            if machine_catalog is not None:
-                try:
-                    manifest["policy"], policy_given = read_policy(machine_catalog)
-                    policy_label = f"the policy in {machine_catalog}" if policy_given else "the default policy"
-                except FileNotFoundError:
-                    policy_label = "the default policy"
-            else:
-                policy_label = "the default policy"
+        resolved_policy, policy_given, policy_label = _resolve_active_policy(
+            manifest, project_dir, policy_path
+        )
+        if resolved_policy is not None:
+            manifest["policy"] = resolved_policy
     except FileNotFoundError as e:
         from chartbook.errors import no_manifest_said
 
@@ -7822,6 +7831,209 @@ def claims_check_tex(paths, appendix, no_follow_inputs, as_json, project_dir):
             click.echo(f"\n{len(failures)} of {len(results)} \\cbcheck citation(s) failed.", err=True)
     if failures:
         raise SystemExit(1)
+
+
+@claims_group.command("audit")
+@click.argument("ref", required=False, default=None)
+@click.option(
+    "--impact",
+    "impact_ref",
+    default=None,
+    metavar="ASSET_REF",
+    help="Traverse reverse downstream blast radius (derived_from, inputs, cb: links, \\cbcheck) from ASSET_REF",
+)
+@click.option(
+    "--run-verifiers",
+    is_flag=True,
+    default=False,
+    help="Execute local verified_by test/proof hooks (requires trust level 'run')",
+)
+@click.option(
+    "--auditor",
+    "auditor_names",
+    multiple=True,
+    metavar="NAME",
+    help="Run an installed chartbook.auditors plugin by name (repeatable)",
+)
+@click.option(
+    "--auditor-opt",
+    "auditor_opts",
+    multiple=True,
+    metavar="AUDITOR.KEY=VALUE",
+    help="Pass KEY=VALUE option to an auditor plugin (use AUDITOR.KEY=VALUE or KEY=VALUE)",
+)
+@click.option("--policy", "policy_path", type=click.Path(exists=True, dir_okay=False), default=None, help="Override [policy] from a TOML file")
+@click.option("--check", "check_mode", is_flag=True, default=False, help="Exit 1 when any audit or strict policy check fails")
+@click.option("--allow-untracked", is_flag=True, default=False, help="Allow git-untracked claim files during local drafting")
+@click.option("--json", "as_json", is_flag=True, default=False, help="Output structured JSON report")
+@click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline or catalog")
+def claims_audit(
+    ref,
+    impact_ref,
+    run_verifiers,
+    auditor_names,
+    auditor_opts,
+    policy_path,
+    check_mode,
+    allow_untracked,
+    as_json,
+    project_dir,
+):
+    """Run Layer 1 deterministic pedigree audit over claims (or compute --impact blast radius)."""
+    from chartbook import audit as audit_mod
+    from chartbook import config
+    from chartbook.manifest import load_manifest
+
+    base = resolve_project_dir(project_dir)
+
+    if impact_ref is not None:
+        try:
+            imp = audit_mod.impact_analysis(base, impact_ref)
+        except Exception as error:  # noqa: BLE001
+            raise click.ClickException(_said(error)) from None
+        if as_json:
+            _echo_json(imp.to_dict())
+        else:
+            click.echo(audit_mod.format_impact_report(imp))
+        return
+
+    # Parse --auditor-opt entries
+    parsed_opts: dict[str, dict[str, str]] = {}
+    for raw_opt in auditor_opts:
+        if "=" not in raw_opt:
+            raise click.UsageError(f"--auditor-opt expects [AUDITOR.]KEY=VALUE, got {raw_opt!r}.")
+        lhs, val = raw_opt.split("=", 1)
+        if "." in lhs:
+            aname, key = lhs.split(".", 1)
+            parsed_opts.setdefault(aname.strip(), {})[key.strip()] = val
+        elif len(auditor_names) == 1:
+            parsed_opts.setdefault(auditor_names[0], {})[lhs.strip()] = val
+        else:
+            raise click.UsageError(
+                f"--auditor-opt {raw_opt!r} must be prefixed with AUDITOR.KEY=VALUE when multiple or zero --auditor flags are passed."
+            )
+
+    try:
+        manifest = load_manifest(base_dir=base)
+        active_policy, policy_given, _ = _resolve_active_policy(manifest, base, policy_path)
+    except Exception as error:  # noqa: BLE001
+        raise click.ClickException(_said(error)) from None
+
+    # Interactive trust check for --run-verifiers matching `chartbook run`
+    if run_verifiers and not config.untrusted_source() and config.trust_of(base) != "run":
+        if _can_ask():
+            cmds = []
+            for cname, entry in sorted((manifest.get("claims") or {}).items()):
+                for vspec in (entry.get("verified_by") or ()):
+                    if isinstance(vspec, dict):
+                        t, lbl = audit_mod.verifier_label(vspec)
+                        cmds.append(f"  [{t}] {lbl}")
+            if cmds:
+                click.echo(f"{base} is not yet trusted to run code. Verifiers to execute:", err=True)
+                for line in cmds:
+                    click.echo(line, err=True)
+                if _confirm("Trust this folder to run verifiers and code (level = run)?", default=False):
+                    config.record_trust(base, "run", id=manifest["project"].get("id"))
+
+    try:
+        report = audit_mod.audit_claims(
+            base,
+            target=ref,
+            policy=active_policy if policy_given else None,
+            run_verifiers=run_verifiers,
+            auditors=list(auditor_names),
+            auditor_options=parsed_opts,
+            allow_untracked=allow_untracked,
+        )
+    except audit_mod.VerifierTrustError as error:
+        click.echo(click.style("Error: ", fg="red", bold=True) + _said(error), err=True)
+        raise SystemExit(1)
+    except Exception as error:  # noqa: BLE001
+        raise click.ClickException(_said(error)) from None
+
+    if as_json:
+        _echo_json(report.to_dict())
+    else:
+        click.echo(audit_mod.format_audit_report(report))
+
+    if check_mode and not report.ok:
+        raise SystemExit(1)
+
+
+@main.group("review")
+def review_group():
+    """Record append-only, hash-bound, free-form reviews on any ChartBook asset."""
+
+
+@review_group.command("add")
+@click.argument("asset_ref")
+@click.option(
+    "--scope",
+    type=click.Choice(["value", "definition"]),
+    default="value",
+    show_default=True,
+    help="Bind review to content_hash ('value') or spec_hash ('definition')",
+)
+@click.option(
+    "--file",
+    "file_path",
+    type=click.Path(dir_okay=False),
+    default=None,
+    help="Review TOML file to append to (default: ./claims/reviews/<asset>.toml)",
+)
+@click.option(
+    "--set",
+    "set_strings",
+    multiple=True,
+    metavar="KEY=VALUE",
+    help="Add a free-form string field (repeatable)",
+)
+@click.option(
+    "--set-toml",
+    "set_toml",
+    multiple=True,
+    metavar="KEY=TOML_LITERAL",
+    help="Add a free-form TOML-typed field, e.g. score=95 or tags=[\"ivv\"] (repeatable)",
+)
+@click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline")
+def review_add(asset_ref, scope, file_path, set_strings, set_toml, project_dir):
+    """Append one hash-bound [[review]] entry for ASSET_REF using tomlkit."""
+    from chartbook import reviews as reviews_mod
+    from chartbook import tomlfile
+
+    base = resolve_project_dir(project_dir)
+    extra: dict = {}
+    for raw in set_strings:
+        if "=" not in raw:
+            raise click.UsageError(f"--set expects KEY=VALUE, got {raw!r}.")
+        k, v = raw.split("=", 1)
+        extra[k.strip()] = v
+    for raw in set_toml:
+        if "=" not in raw:
+            raise click.UsageError(f"--set-toml expects KEY=TOML_LITERAL, got {raw!r}.")
+        k, v = raw.split("=", 1)
+        key = k.strip()
+        try:
+            parsed = tomlfile.loads(f"v = {v}\n")
+        except Exception as err:  # noqa: BLE001
+            raise click.UsageError(f"--set-toml {raw!r}: invalid TOML literal: {err}") from None
+        extra[key] = parsed["v"]
+
+    try:
+        entry = reviews_mod.add_review(
+            base,
+            asset_ref,
+            scope=scope,
+            file_path=file_path,
+            extra_fields=extra,
+        )
+    except Exception as error:  # noqa: BLE001
+        raise click.ClickException(_said(error)) from None
+
+    click.echo(
+        f"Added {entry.scope} review {entry.id} for {entry.asset} "
+        f"({entry.target_hash[:19]}…) in {entry.source_path}"
+    )
 
 
 @main.command("link")

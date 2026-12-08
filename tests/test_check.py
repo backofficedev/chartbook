@@ -539,9 +539,10 @@ def load_policy_dict():
         "required": {
             **LENIENT_POLICY["policy"]["required"],
             "notebooks": [],
-            # Not in the file, so the default lists for models and files
+            # Not in the file, so the default lists for models, files, and claims
             "models": ["name", "description", "trained_on", "docs", "path"],
             "files": ["name", "description", "sources", "providers", "tags", "docs", "path"],
+            "claims": [],
         },
     }
 

@@ -2469,6 +2469,56 @@ def check_claims(
     return problems
 
 
+def check_reviews_and_verifiers(
+    manifest: dict,
+    base_dir: Union[str, Path],
+    *,
+    policy_given: bool = True,
+) -> list[Problem]:
+    """Validate ``[[review]]`` files, static ``verified_by`` paths (no execution), and review/unit policies."""
+    from chartbook import audit as audit_mod
+    from chartbook import index as index_mod
+    from chartbook import reviews as reviews_mod
+
+    problems: list[Problem] = []
+    base = Path(base_dir).resolve()
+    toml_file = base / "chartbook.toml"
+
+    # 1. Static verified_by file existence check (never executes code)
+    for cname, entry in sorted((manifest.get("claims") or {}).items()):
+        if not isinstance(entry, dict):
+            continue
+        src_toml = Path(entry.get("_source_file") or toml_file)
+        for v_idx, vspec in enumerate(entry.get("verified_by") or ()):
+            if not isinstance(vspec, dict):
+                continue
+            err = audit_mod.check_verifier_static(vspec, base)
+            if err is not None:
+                problems.append(Problem(src_toml, f"claims.{cname}", f"verified_by[{v_idx}]", err))
+
+    # 2. Review TOML parsing & validation
+    try:
+        reviews_mod.load_reviews(manifest, base)
+    except ValueError as err:
+        problems.append(Problem(toml_file, "reviews", "", str(err)))
+
+    # 3. Declarative [[policy.reviews]] and [policy.units] checks
+    policy = manifest.get("policy") if policy_given else None
+    if isinstance(policy, dict) and (policy.get("reviews") or policy.get("units")):
+        try:
+            built = index_mod.build_index(manifest)
+            violations = audit_mod.evaluate_review_policies(built.get("records", []), policy)
+        except Exception:  # noqa: BLE001
+            violations = []
+        for v in violations:
+            if v.severity == "error":
+                problems.append(Problem(toml_file, v.rule, v.asset, v.message))
+            else:
+                warnings.warn(f"{v.asset}: {v.message}", stacklevel=2)
+
+    return problems
+
+
 def run_checks(
     manifest: dict,
     base_dir: Union[str, Path],
@@ -2516,6 +2566,7 @@ def run_checks(
         *check_series_bounds(manifest, base_dir, skip_outputs=skip_outputs and not_built is None),
         *check_crosslinks(manifest, base_dir),
         *check_claims(manifest, base_dir, allow_untracked=allow_untracked),
+        *check_reviews_and_verifiers(manifest, base_dir, policy_given=policy_given),
         *check_siblings(manifest, base_dir),
         *check_dependencies(manifest, base_dir),
         *check_dependency_cycles(manifest, base_dir),

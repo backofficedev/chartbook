@@ -479,6 +479,19 @@ $ chartbook ls --json
 ]
 ```
 
+### ls claims
+
+List the declared `[claims.*]` entries in a pipeline with their canonical ID, data format (`prose`, `inline`, `toml`, or `csv`), display name, and content hash prefix.
+
+```console
+chartbook ls claims [OPTIONS]
+```
+
+| Option | Effect |
+|--------|--------|
+| `--project-dir PATH` | Path to the pipeline (default: the current directory) |
+| `--json` | Emit structured JSON with `id`, `name`, `data_format`, `spec_hash`, `content_hash`, and `tags` |
+
 ### ls stores
 
 ```console
@@ -1080,7 +1093,7 @@ A snapshot met twice is walked once and marked "shown above". A `git` dependency
 ## chartbook run
 
 ```console
-chartbook run [SCRIPT] [--force] [--snapshot [--complete]] [--frozen] [--remake] [--upstream] [--no-gc-reminder] [--check [--within DAYS] [--policy PATH]] [--project-dir PATH]
+chartbook run [SCRIPT] [--force] [--snapshot [--complete]] [--frozen] [--remake] [--upstream] [--no-gc-reminder] [--check [--within DAYS] [--policy PATH] [--allow-untracked]] [--project-dir PATH]
 ```
 
 Build this pipeline. It pins what the pipeline reads, runs its build, and looks for what the build was to make. A {ref}`snapshot <chartbook-snapshot>`, which is what your other pipelines read and the catalog shows, is a command of its own: a run makes none, and its last lines name the command.
@@ -1332,7 +1345,8 @@ chartbook.toml: [dataframes.repo_public] path: not built yet: /work/repo/_data/r
 |--------|---------|--------|
 | `--project-dir PATH` | `.` | Pipeline to check |
 | `--within DAYS` | `30` | How far ahead a license expiration counts as a failure. `0` fails only on licenses already expired or expiring today |
-| `--policy PATH` | — | Take required fields from the `[policy]` table of this file (a catalog's `catalog.toml`, its directory, or any TOML file with a `[policy]` table) |
+| `--policy PATH` | — | Take required fields, review rules, and unit rules from the `[policy]` table of this file (a catalog's `catalog.toml`, its directory, or any TOML file with a `[policy]` table) |
+| `--allow-untracked` | `false` | Allow git-untracked claim files during local drafting instead of failing the git-tracking check |
 
 **Which fields are required.** A pipeline uses its own `[policy]`, with the machine catalog's policy as a fallback. `--policy FILE` explicitly replaces it. A missing required field fails the check. Catalogs compare snapshot metadata with their policy on the Diagnostics page; `chartbook run --check` is a pipeline command.
 
@@ -1830,6 +1844,126 @@ chartbook store move PIPELINE --to NAME [OPTIONS]
 ```
 
 Copy every snapshot to `--to NAME`, checking hashes and copying retention and origin notes before removing source snapshots. Once the copies are verified, the moved pipeline's files are removed from each source, as `store gc` would, and no other pipeline's folder is looked in; a source that refuses a removal is reported after routing, saying the snapshots moved and which files stayed. Two names for one store (a folder in another letter case, or reached through a link) are refused before anything is touched. So is a move while another store of the catalog cannot be reached (a drive that is not mounted): that store may hold snapshots of the pipeline, its newest among them, so the command names it, moves nothing and leaves the routing as it was, in a dry run too; mount it and move again, or take a store that is gone for good out of the catalog with `chartbook store remove NAME`. The same holds for the catalog's first store where its folder is missing and it is no store yet to be made (as `chartbook pin --update` tells it: seen on this machine before, sent pipelines by the catalog, or in a folder that is missing too); the message says to make the folder if the store is in fact a new one. A move into a store that cannot be reached is refused, and so is one into the first store where its folder is missing and this machine has seen it there before; a first store that was never made is made by the move, as by a snapshot. `--dry-run` reports the count and bytes: each snapshot once, and each object's bytes once, however many of the stores hold a copy. `--keep` keeps the source copies; `--no-route` leaves catalog routing unchanged. Otherwise future snapshots are routed to the destination: the catalog is read, and seen to be a file that can be rewritten, before anything is copied (one that is read-only, or is not TOML that can be edited, moves nothing, in a dry run too), and it is rewritten once the copies are verified and before anything is removed, so that a catalog that cannot be written after all leaves every snapshot where it came from, and a second move finds the copies in the destination. Previously resolved paths may disappear; resolve them again. A move to the store that holds every snapshot already says there is nothing to move, and leaves the catalog as it is unless it sends the pipeline's next snapshots elsewhere, when it is routed to that store.
+
+(chartbook-claims)=
+## chartbook claims
+
+Inspect, read, write, verify, and audit declared `[claims.*]` assets: finished empirical assertions, summary statistics, vectors, and small keyed tables committed as plain text in git.
+
+### claims show
+
+Display a claim's prose body, metadata, structured values or keyed CSV table, `derived_from` lineage, and `spec_hash` / `content_hash`.
+
+```console
+chartbook claims show REF [--json] [--project-dir PATH]
+$ chartbook claims show claim/headline_alpha
+```
+
+`REF` names a local claim (`claim/name` or bare `name`) or a dependency's claim (`dep:claim/name`).
+
+| Option | Effect |
+|--------|--------|
+| `--json` | Output structured JSON including metadata, `values`, and `table` |
+| `--project-dir PATH` | Path to the pipeline (default: the current directory) |
+
+### claims get
+
+Print a single `#part` value from a claim, suitable for shell scripts, Make, R, Stata, or LaTeX build pipelines.
+
+```console
+chartbook claims get REF [--as UNIT] [--json] [--project-dir PATH]
+$ chartbook claims get claim/headline_alpha#alpha_bps --as pct
+```
+
+`REF` is a strict data-only `#part` address (`claim/name#key`, `claim/name#vec/element`, or `claim/name#row_key/column`). For complex LaTeX tables (`tabular` environments), prefer calling `chartbook.claims.load()` from a Python script so formatting stays separate from structured claim data.
+
+| Option | Effect |
+|--------|--------|
+| `--as UNIT` | Convert the numeric value to a dimensionally compatible unit (e.g., `bps`, `pct`, `USD_B`) |
+| `--json` | Output structured JSON with value, unit, and optional uncertainty fields |
+| `--project-dir PATH` | Path to the pipeline (default: the current directory) |
+
+### claims write
+
+Atomically write canonical TOML or CSV data to a claim's declared `data_path` or `table_path`.
+
+```console
+chartbook claims write NAME [--set KEY=VALUE] [--from-json PATH] [--project-dir PATH]
+$ chartbook claims write headline_alpha --set alpha=0.42
+```
+
+`NAME` is the local claim key in `[claims.<NAME>]`. Writes validate dimensional units and declared `[bounds]` before committing bytes atomically.
+
+| Option | Effect |
+|--------|--------|
+| `--set KEY=VALUE` | Set a scalar/JSON entry for a TOML claim (repeatable; mutually exclusive with `--from-json`) |
+| `--from-json PATH` | Read payload from a JSON file (object for TOML claims, list of row objects for CSV claims) |
+| `--project-dir PATH` | Path to the pipeline (default: the current directory) |
+
+### claims check-tex
+
+Verify every `\cbcheck{written}{ref}` citation in one or more LaTeX `.tex` files against declared claims, with balanced-brace parsing, unit conversion, and rounding-aware tolerance.
+
+```console
+chartbook claims check-tex [PATHS...] [--appendix PATH] [--no-follow-inputs] [--json] [--project-dir PATH]
+$ chartbook claims check-tex paper.tex --appendix _output/fact_check_appendix.tex
+```
+
+When `paths` are omitted, files matching `[project] tex_files` in `chartbook.toml` are checked. Exits `1` if any citation fails.
+
+| Option | Effect |
+|--------|--------|
+| `--appendix PATH` | Write an auto-numbered fact-checker appendix in document order to `PATH` |
+| `--no-follow-inputs` | Do not recursively follow `\input` and `\include` files |
+| `--json` | Output structured JSON results for each citation |
+| `--project-dir PATH` | Path to the pipeline (default: the current directory) |
+
+### claims audit
+
+Run the Layer 1 deterministic pedigree audit over a pipeline's claims (or compute reverse blast-radius impact from any asset).
+
+```console
+chartbook claims audit [REF] [--impact ASSET_REF] [--run-verifiers] [--auditor NAME] [--auditor-opt AUDITOR.KEY=VALUE] [--policy PATH] [--check] [--allow-untracked] [--json] [--project-dir PATH]
+$ chartbook claims audit claim/headline_alpha --check
+```
+
+With optional `ref`, audits the transitive `derived_from` cone rooted at that claim; otherwise audits every claim in the pipeline. Deterministic checks cover inline prose and `.tex` verifications, upstream lock/hash integrity, hash-bound review freshness and policy compliance (`[[policy.reviews]]`), minimal lowest-common-ancestor shared-source detection in diamond DAGs, and expired licenses.
+
+| Option | Effect |
+|--------|--------|
+| `--impact ASSET_REF` | Traverse reverse downstream blast radius (`derived_from`, chart/model `inputs`, `cb:` prose links, and `\cbcheck` citations) from `ASSET_REF` |
+| `--run-verifiers` | Execute local `verified_by` hooks (`pytest`, `lean`, `command`). Strictly requires folder trust level `run`; remote dependency hooks are never executed |
+| `--auditor NAME` | Run an installed `chartbook.auditors` plugin by entry-point name (repeatable) |
+| `--auditor-opt AUDITOR.KEY=VALUE` | Pass a `KEY=VALUE` option to a named auditor plugin (repeatable) |
+| `--policy PATH` | Override `[policy]` from a TOML file |
+| `--check` | Exit `1` if any deterministic audit check or strict policy rule fails |
+| `--allow-untracked` | Allow git-untracked claim files during local drafting |
+| `--json` | Output the structured audit or impact report as JSON |
+| `--project-dir PATH` | Path to the pipeline or catalog (default: the current directory) |
+
+(chartbook-review)=
+## chartbook review
+
+Record append-only, hash-bound, free-form `[[review]]` entries targeting any ChartBook asset (claims, dataframes, charts, models, notebooks, notes, or files).
+
+### review add
+
+Append one hash-bound `[[review]]` entry to a git-committed review TOML file (defaulting to `./claims/reviews/<asset>.toml`) using `tomlkit` so existing comments and formatting are preserved.
+
+```console
+chartbook review add ASSET_REF [--scope value|definition] [--file PATH] [--set KEY=VALUE] [--set-toml KEY=TOML_LITERAL] [--project-dir PATH]
+$ chartbook review add claim/headline_alpha --scope value --set reviewer=alice --set verdict=approved
+```
+
+`ASSET_REF` names any local or dependency asset (e.g., `claim/headline_alpha`, `chart/yield_curve`, `treasury_rates`, `model/ar1`). Reviews bind to `content_hash` when `--scope value` (historical after a data refresh) or `spec_hash` when `--scope definition` (durable across data refreshes as long as the asset's definition and prose stay unchanged).
+
+| Option | Effect |
+|--------|--------|
+| `--scope value\|definition` | Bind `target_hash` to the asset's `content_hash` (`value`, default) or `spec_hash` (`definition`) |
+| `--file PATH` | Review TOML file to append to (default: `./claims/reviews/<asset>.toml`) |
+| `--set KEY=VALUE` | Add a free-form string field (repeatable) |
+| `--set-toml KEY=TOML_LITERAL` | Add a free-form TOML-typed field such as `score=95` or `tags=["ivv"]` (repeatable) |
+| `--project-dir PATH` | Path to the pipeline (default: the current directory) |
 
 ## chartbook config
 
