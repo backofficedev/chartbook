@@ -217,34 +217,31 @@ the 10-year yield rose [0.83 pp](cb:claim/real_yields#dgs10_yoy), consistent wit
   - **Claim pages** displaying the rendered `body` (LaTeX math + clickable/hoverable inline numbers revealing full precision and hash), values table, `derived_from` provenance, interactive local claim graph, and human/agent review logs.
   - **Automatic backlinks ("Cited by"):** Every claim, dataframe, chart, and model page lists every downstream claim, note, notebook, and catalog pipeline that links to it.
   - **Versioned claim diffs:** The catalog's Versions view can diff which claims' numbers or bodies moved between snapshots.
-- **LaTeX & Jinja auto-fill where desired:** Alongside checked inline prose, ChartBook can export full-precision LaTeX macros (`_build/chartbook_claims.tex`) and Jinja helpers for tables and reports that *should* refresh automatically, plus a machine-generated fact-checker appendix of every claim cited in a document.
+- **LaTeX & Presentation Separation (Zero Table-Layout Bloat):** ChartBook does **not** try to become a LaTeX table-layout engine (replacing `great_tables`, `modelsummary`, `pyfixest`, or `esttab`). Instead, claims (committed TOML/CSV) are the typed source of truth, and users write their own formatting scripts reading the **`chartbook.claims` Python front door** (`claims.load()`, `claims.get()`, `claims.path()`, `claims.write()`) or **CLI** (`chartbook claims show/get/write`) to produce custom `\begin{tabular}...\end{tabular}` fragments `\input` inside `report.tex`'s `\begin{table}` environment—allowing coauthors to tweak table formatting and rebuild PDFs without re-running raw WRDS pipelines. Optional `\cbcheck{val}{ref}` macros let `chartbook run --check` verify `.tex` prose (and table cells if desired) against committed claims, plus a machine-generated fact-checker appendix of every claim cited in a document.
 
-### 3.4 Hashing, `chartbook.lock`, and Claim-Only Dependencies
+### 3.4 File Layout, Hashing, `chartbook.lock`, and Claim-Only Dependencies
 
-- **`chartbook.lock` hashes claims too:** alongside pinned dataframes and models, `chartbook.lock` records the hashes of upstream claims (and their plain-text data files).
-- **Lightweight "Claim-Only" Dependencies:** Because claims and their data live in plain text committed in the upstream git repository, a downstream project can depend on an upstream pipeline's claims **without needing its binary Parquet store, proprietary credentials (e.g., WRDS), or hours of rebuild compute**:
+- **Flexible repo layout (preferred convention, not enforced):** Small repos can put `[claims.*]` directly in `chartbook.toml` (with inline `[claims.x.values]` allowed for 1–2 static constants, mirroring `docs` vs. `docs_path`, with a gentle non-blocking tip if an inline block gets long). Large collaborative repos like `finm_midterm_report` can split declarations across files (e.g., `[project] claims = ["./claims/*.toml"]`) with code-generated data in `claims/data/` (or `claims/_data/`) and reviews in `claims/reviews/`. The **only** hard rule is that claim files must be git-tracked (not gitignored) when snapshotted or pinned.
+- **`chartbook.lock` hashes claims automatically:** alongside dataframes and models, `chartbook.lock` pins claims by default for *both* full and `mode = "claims"` dependencies (since claims are small, deterministic committed plain text).
+- **Lightweight "Claim-Only" Dependencies (`mode = "claims"`):** Reuses ChartBook's existing `git` dependency machinery (`gitcache.py` + `lock.py` + local store for tiny plain-text claim files) without ever executing the upstream `build` script or requiring its Parquet store or WRDS credentials:
 
 ```toml
 [dependencies]
-# Full dependency: pins dataframe snapshots from the store
+# Full dependency: pins dataframe/model snapshots AND claims
 "ftsfr/fed_yield_curve" = { git = "https://github.com/ftsfr/fed_yield_curve", rev = "a1b2c3d" }
 
-# Claim-only dependency: reads committed plain-text claims from git; zero store required
+# Claim-only dependency: fetches committed plain-text claims from git; zero Parquet store or build required
 "ftsfr/crsp_treasury"   = { git = "https://github.com/ftsfr/crsp_treasury", rev = "9f8e7d6", mode = "claims" }
 ```
 
-Meta-analyses, policy briefs, and papers can compose verified claims across dozens of upstream repositories with zero data weight.
+*(If an upstream repo also commits a lightweight provenance stamp recording the dataframe hash and `as_of` date behind its claims, downstream `chartbook claims audit` can inspect transitive data hashes without ever needing the upstream Parquet store.)*
 
-### 3.5 Separate, Hash-Bound Review & Attestation Logs
+### 3.5 Separate, Hash-Bound, Free-Form Review Logs (Generalized to All Assets)
 
-To avoid a **hash cycle** (where adding a reviewer's signature mutates the claim's own hash), human and independent agent reviews live in separate, git-committed review/attestation files that point to a claim by ID and hash.
+To avoid a **hash cycle** (where adding a reviewer's signature mutates the reviewed asset's hash), human and independent agent reviews live in separate, git-committed review files (preferred convention `./claims/reviews/`, flexible and not enforced) targeting **any asset** via `asset = "claim/..."` (or `chart/...`, `dataframe/...`, `model/...`):
 
-Crucially, reviews distinguish **two separate targets** matching real enterprise governance:
-
-1. **Definition / Code approval** (bound to the claim definition + pipeline code commit): IV&V and legal sign off *once*; routine data refreshes do not invalidate the methodology sign-off.
-2. **Value / Edition approval** (bound to the concrete data hash): fact-checkers and copy-editors verify the exact printed numbers for a release; any number that shifts during a refresh is immediately highlighted as needing re-check while unchanged claims stay cleared.
-
-Both human sign-offs (analyst, IV&V, legal, copy-editor, third-party fact-checker) and independent AI agent audit logs are committed as readable plain text in git.
+- **Minimal Core anchor:** Core requires only `asset`, `target_hash`, and optional `scope = "definition" | "value"` (distinguishing code/methodology IV&V & legal sign-off that survives data refreshes from point-in-time value fact-checking that invalidates when numbers shift).
+- **Free-form metadata governed by `[policy]`:** Every other field (`reviewer`, `role`, `kind`, `verdict`, `legal_ticket`, `agent_model`, `notes`, `reviewed_at`, …) is completely free-form TOML passed straight through to `index.json`—organizations and catalogs decide via `[policy]` which review fields *they* require.
 
 ---
 
@@ -258,7 +255,7 @@ Because ChartBook aims to be general, **nothing beyond `id` and `body` is forced
 | **Track 1: Grounded Quantitative** | `data_path` (TOML values) + `derived_from` (assets) | Self-referencing body, Markdown/LaTeX templating, `chartbook.lock` value hashing, staleness detection |
 | **Track 2: Statistical Estimate** | Standardized uncertainty fields (`estimate`, `se`, `ci`, `n`, `p_value`, sample span) | Automated error-bar / uncertainty propagation (Layer 2), replication comparison |
 | **Track 3: Formal / Deductive** | Link to machine-checked proof or test (`lean` theorem, property test, assertion script) | CI-verified deductive certainty (`proves` edges with zero epistemic uncertainty) |
-| **Track 4: Epistemic / Identification** | Typed inter-claim relations (`requires`, `supports`, `contradicts`, `equivalent`, causal/equilibrium identifying assumptions) | Layer 1 pedigree audits, Layer 3 belief propagation, Value-of-Information triage, "whose priors?" views |
+| **Track 4: Epistemic / Identification** | Separate signed, weighted `[[link]]` assessments + premise priors (Factor Graph over `derived_from` + `[[link]]`) | Layer 1 pedigree audits, Layer 3 belief propagation, Value-of-Information triage, "whose priors?" views |
 
 A user can start at Track 0 on day one and adopt deeper tracks only on the claims that warrant the rigor.
 

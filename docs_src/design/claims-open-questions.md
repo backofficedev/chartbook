@@ -49,142 +49,71 @@ These choices have been settled with the maintainer:
 10. **Objective `derived_from` lineage (Core) separated from revisable weighted `[[link]]` assessments (Epistemic Plugin):**
     - `[claims.*]` in `chartbook.toml` holds **only objective construction lineage (`derived_from`)** covering both assets and upstream claims (strict DAG; zero `supports`/`contradicts`/`equivalent` keywords on `[claims.*]`).
     - Signed, weighted evidential links (`weight` $\in [-1, +1]$ / Weight of Evidence, directional `from` → `to` or `symmetric = true`) live in a **separate, freely revisable assessment file** so changing your mind never breaks claim hashes or `chartbook.lock`. Deductive math embeds injectively at zero uncertainty ($u = 0, w \in \{-1, +1\}$); Pearl, Rubin, and simultaneous economic equilibrium models all work cleanly; Empirical PaperLib replications (`published`, `replicated`, `extended`) are modeled as ordinary linked claims with no special core schema.
-11. **Hash-bound reviews separated from claim bytes:** Reviews/attestations live outside the hashed claim payload (avoiding hash cycles) and distinguish **definition/code approval** (survives data refreshes) from **value/edition approval** (invalidated when numbers shift).
-12. **Core vs. first-class bundled plugin:** Core ChartBook owns `[claims.*]`, TOML/CSV data, dimensional type/unit checks, inline/`cb:` link checking, `chartbook.lock` hashing, `mode = "claims"` dependencies, LaTeX export, review logs, site pages, and Layer 1 deterministic pedigree auditing. The epistemic/uncertainty engine (Factor Graph / Subjective Logic / weighted `[[link]]` belief propagation, Value-of-Information triage, "whose priors?" lenses) ships as a **bundled, default-in, opt-out `pluggy` plugin** reading `index.json`.
+11. **Flexible file layout & inline static values:** Recommended convention is `./claims/` (declarations, optional multi-file includes via `[project] claims = ["./claims/*.toml"]`), `./claims/data/` (or `./claims/_data/`), and `./claims/reviews/`—recommended and scaffolded, **not enforced**. Only hard invariant: claim files must be git-tracked (not gitignored) when snapshotted/pinned. Inline `[claims.x.values]` is allowed for tiny static claims (mutually exclusive with `data_path`), with a gentle non-blocking tip if it grows long.
+12. **Free-form, hash-bound `[[review]]` generalized to all assets:** Reviews live outside hashed asset bytes (e.g., `./claims/reviews/`) and target any asset (`asset = "claim/..."`, `chart/...`, `dataframe/...`, `model/...`). Core requires only `asset`, `target_hash`, and optional `scope = "definition" | "value"` (code/definition clearance surviving refreshes vs. value clearance); every other review field (`reviewer`, `role`, `kind`, `verdict`, `notes`, …) is completely free-form and governed by org/catalog `[policy]`.
+13. **`mode = "claims"` dependencies & `chartbook.lock`:** `chartbook.lock` pins claims by default on *both* full and `mode = "claims"` dependencies. Claim-only dependencies reuse `gitcache.py` + `lock.py` + local store for tiny plain-text claim files without running upstream builds or requiring Parquet stores. Sub-object `#part` *always* addresses data keys (`#alpha`, `#alpha/se`, `#yield_curve/10y`, `#S1B1/alpha`), never claim metadata (`body`, `name`, `description`).
+14. **LaTeX & presentation separation via `chartbook.claims` front door:** ChartBook does **not** build a bespoke LaTeX table-layout engine. Users write their own Python/R/Stata formatting scripts reading **`chartbook.claims.load()` / `claims.get()` / `claims.path()`** (mirroring `chartbook.data.load()`) and CLI **`chartbook claims show/get/write`** to generate custom `\begin{tabular}...\end{tabular}` fragments `\input` into `report.tex`—plus optional `\cbcheck{val}{ref}` macros for checking `.tex` prose.
+15. **Core vs. first-class bundled plugin:** Core ChartBook owns `[claims.*]`, TOML/CSV data, dimensional type/unit checks, inline/`cb:` link checking, `chartbook.claims` Python/CLI front door, `chartbook.lock` hashing, `mode = "claims"` dependencies, `\cbcheck` LaTeX checking, free-form review logs, site pages, and Layer 1 deterministic pedigree auditing. The epistemic/uncertainty engine (Factor Graph / Subjective Logic / weighted `[[link]]` belief propagation, Value-of-Information triage, "whose priors?" lenses) ships as a **bundled, default-in, opt-out `pluggy` plugin** reading `index.json`.
 
 ---
 
-## 3. Open Questions to Resolve
+## 3. Remaining Open Questions (Most of Q1–Q9 Now Resolved!)
 
-### Group A — Manifest Layout & Claim Organization
+### Resolved in Section 2 (kept here for traceability)
+- **Q1 (Multi-file claim manifests & folder layout):** Resolved — Section 2, #11.
+- **Q3 (`#part` always data, never metadata):** Resolved — Section 2, #13.
+- **Q4 (Inline static values + gentle tip):** Resolved — Section 2, #11.
+- **Q5 (Mandatory `cb:` prefix across notes/notebooks/claims/docs):** Resolved — Section 2, #8–#9.
+- **Q6 (Dimensional units, `{ value / values, unit }`, rounding & tolerance rules):** Resolved — Section 2, #6–#8.
+- **Q7 (User scripts format LaTeX via `chartbook.claims.load()` + optional `\cbcheck`):** Resolved — Section 2, #14.
+- **Q8 (`mode = "claims"` via git cache/lockfile + automatic claim pinning on full deps):** Resolved — Section 2, #13.
+- **Q9 (Free-form hash-bound `[[review]]` generalized to `asset = "..."`, flexible paths):** Resolved — Section 2, #12.
 
-#### Q1. Splitting claims across multiple files (`chartbook.toml` vs. `claims/*.toml`)
-In a small pipeline, 3–5 `[claims.*]` entries fit nicely inside `chartbook.toml`. In a 70-exhibit collaborative report like `finm_midterm_report`, putting 150–250 claims into `chartbook.toml` will cause constant Git merge conflicts across contributors (the exact reason `finm_midterm_report` keeps each student's exhibit in its own `.py` and `.tex` file!).
-- **Option A:** Allow a manifest key like `claims_dir = "./claims"` (or `[claims] include = ["./claims/*.toml"]`) where each file declares `[claims.<slug>]` (or one claim per file).
-- **Option B:** Keep `[claims.*]` strictly in `chartbook.toml` in v1 (matching `[charts.*]` and `[dataframes.*]`), and add multi-file includes only if needed.
-- **Current leaning:** Option A feels essential for collaborative reports (like `finm_midterm_report`), provided every claim ID remains globally unique within the pipeline and the loader errors loudly on duplicate keys.
-- **Needs decision:** What file layout works best for both solo pipelines and 70-contributor repos?
+---
+
+### Still Open to Settle Before Writing the Formal `0.7.0` Spec Bundle
 
 #### Q2. Claim IDs: semantic slugs vs. numeric IDs (for third-party fact-checkers)
-ChartBook assets use lowercase slugs (`peak_10y_yield`, `recession_spread_clear`). Traditional enterprise fact-checkers often prefer sequential numbers (`F001`, `C042`, *"Claim #14 on page 23"*).
-- **Option A:** Canonical IDs are semantic slugs (`claim/peak_10y_yield`), with an optional human-facing `code` or `number` field—or auto-numbered per rendered document in the fact-checker appendix.
-- **Option B:** Allow numeric slugs natively (`claim/0042` is already legal under `[A-Za-z0-9._-]+`), leaving naming convention to the author/policy.
-- **Needs decision:** Does Option B + per-document appendix numbering cover enterprise fact-checkers cleanly?
+ChartBook assets use slugs (`peak_10y_yield`, `recession_spread_clear`), and numeric slugs (`claim/0042`) are already legal under `[A-Za-z0-9._-]+`.
+- **Question:** Is allowing numeric slugs natively + auto-numbering citations inside any document's fact-checker appendix sufficient, without adding a separate `code`/`number` field?
 
-#### Q3. Sub-object addressing (`#part`) vs. built-in claim metadata (`body`, `name`, `description`)
-Under `references.md`, `claim/peak_10y_yield#peak_pct` addresses key `peak_pct` inside `data_path` (and nested TOML keys could use `#stats/mean` since `#part` already permits `/`). What if a user or template wants the claim's `body`, `name`, or `description` instead of a user key?
-- **Option A:** `#part` **always** means a key in `data_path` (never metadata). Built-in metadata is accessed via API/template properties (`claim("...").body`, `claim("...").name`, `\cbclaimbody{...}`), avoiding any reserved-key collision.
-- **Option B:** Reserve `#body`, `#name`, `#description` (refusing user TOML keys with those names) or namespace user keys under `#data/peak_pct`.
-- **Current leaning:** Option A is cleaner, shorter (`#peak_pct` instead of `#data/peak_pct`), and matches how `dataframe#series` addresses columns rather than dataframe metadata.
-
-#### Q4. Inline static values vs. always requiring `data_path`
-If a Track 1 claim has only 1–2 tiny hand-entered constants (e.g., the Fed's 2% inflation target, or a historical benchmark cited from a paper), must it create a separate `_claims/fed_target.toml` file, or can `[claims.fed_target.values]` live inline in `chartbook.toml`?
-- **Option A:** Allow **either** inline `[claims.x.values]` (for static/hand-authored numbers) **or** `data_path = "./_claims/x.toml"` (for code-generated outputs), mutually exclusive—exactly mirroring ChartBook's `docs` vs. `docs_path` pattern!
-- **Option B:** Always require `data_path` when a claim carries structured values.
-- **Current leaning:** Option A matches `docs` / `docs_path` idiomatically and avoids tiny one-line files for static external benchmarks.
-
----
-
-### Group B — Inline Number Checking & `cb:` Cross-Linking
-
-#### Q5. Exact `cb:` link grammar & local `#key` disambiguation
-We want one Markdown link syntax across claim bodies, `[notes]`, `docs_src/site/*.md`, `docs`, and notebooks:
-- Inside a claim `body`: `[1.82%](#dfii10_prev)` refers to `dfii10_prev` in *this* claim's values.
-- Anywhere (including notes, notebooks, and other claims): `[0.83 pp](cb:claim/real_yields#dgs10_yoy)` or `[FRED pull](cb:fred)` or `[Exhibit 24](cb:chart/recession_signals)`.
-- **Edge cases to settle:**
-  1. Should `cb:` be mandatory for all cross-asset links (so `[text](guide/intro.md)` and `[text](#section-heading)` in a note are never misread as ChartBook refs)? *(Strongly recommended: yes!)*
-  2. Inside a claim `body`, what if someone writes a regular prose link to a claim without a number (`As shown in [our real-yields claim](cb:claim/real_yields)`) vs. quoting a checked number (`[0.83 pp](cb:claim/real_yields#dgs10_yoy)`)? How does the checker distinguish a **checked value link** from a **plain descriptive label link** to the same `#key` (e.g., `[the YoY change](cb:claim/real_yields#dgs10_yoy)`)?
-     - *Candidate rule:* If the link points to a claim `#key` **and** the link text parses as a number/date/boolean (optionally with unit suffix like `%`, `pp`, `bp`, `bps`, `$`, `B`, `M`), verify it against the TOML value! If the link text is purely prose words (`[the peak yield](cb:claim/x#peak_pct)`), verify the key exists and link to it without failing numeric comparison. (Wait: what about mixed text like `[up 0.83 pp](...)`? Needs a crisp, predictable rule—no magic guessing!)
-  3. Should `cb:` links in **Jupyter notebooks** be resolved only in Markdown cells during `chartbook docs build`, and checked by `chartbook run --check`?
-
-#### Q6. ~~Exact rounding tolerance, unit scaling, and explicit overrides~~ *(RESOLVED — see Section 2, items #6–#8)*
-Settled: gradual dimensional unit system (`decimal`/`pct`/`bps`, scaled currencies `USD:M`/`USD:B`/`USD:T`, per-period denominators without silent compounding, optional bounds), co-located `{ value / values, unit }` syntax in TOML + per-column `units` for keyed CSVs, exact decimal-place rounding (accepting half-up & half-to-even), explicit `?tol=` overrides, date granularity matching, pure prose labels vs. loud error on mixed digits+words, `?as=` strictly requiring a declared unit, and `?scale=` for untyped values.
-- *Tiny remaining edge case to confirm:* optional Python `claims.Schema` / `Annotated[float, Unit(...)]` helper API surface (whether it ships in Phase 1 or right after core TOML/CSV).
-
-#### Q7. LaTeX export & templating ergonomics
-For reports like `finm_midterm_report`:
-- Should ChartBook generate a `.tex` macro file (`_build/chartbook_claims.tex` or a manifest-configured path) on `chartbook run` / `chartbook claims export --latex`?
-- What macro shape feels best in real `.tex` files?
-  - E.g. `\cbclaim{recession_spread_clear}{spread_monthly_oct}` (raw/formatted) vs. `\cbclaim[fmt=.1f]{recession_spread_clear}{spread_monthly_oct}` vs. checking hardcoded `.tex` prose too via a LaTeX macro `\cbcheck{0.9}{recession_spread_clear#spread_monthly_oct}`?
-  - *(Note: `\cbcheck{0.9}{...}` brings the exact same "readable in git + checked against TOML" superpower to `.tex` files too!)*
-
----
-
-### Group C — Dependencies, `chartbook.lock`, and Derived-Only Workflows
-
-#### Q8. Claim-only dependencies (`mode = "claims"`) in `[dependencies]` and `chartbook.lock`
-```toml
-[dependencies]
-"Weijie-Shen/finm32800_hw2_curve_data" = { git = "https://github.com/...", rev = "report-data", mode = "claims" }
-```
-Questions to settle:
-1. Where do the committed plain-text claim files live locally once pinned—inside ChartBook's git cache (`~/.chartbook/git/`), copied into the store, or embedded/hashed right inside `chartbook.lock` (so even an offline machine with zero cache and zero store can read pinned upstream claim values straight from the repo)?
-2. For a **full dependency**, should `chartbook.lock` pin claims by default (just like dataframes and models—yes, because they're committed plain text and tiny!), or only claims actually referenced?
-3. **Transitive lineage across claim-only dependencies:** If Repo B pins Repo A with `mode = "claims"`, and Repo A's claim was `derived_from` a Parquet dataframe in Repo A (which Repo B does not have in its store), should Repo A commit a lightweight provenance summary (e.g., dataframe hash / `as_of` date / commit) in its claim/index metadata so Repo B's `chartbook claims audit` can still inspect the full upstream chain without needing Repo A's Parquet store?
-4. **Clean-repo / committed-only rule for claims:** If a user edits a claim's `data_path` locally and hasn't committed it yet, `chartbook run --check` works live (just like local dataframes), while `chartbook snapshot` (and `mode = "claims"` pinning) requires everything in the claim to be committed in git. Confirm?
-
----
-
-### Group D — Reviews, Attestations, and Governance
-
-#### Q9. File layout & schema for human and agent review logs
-To avoid hash cycles, reviews must live outside the hashed claim payload and point to `(claim_id, hash)`.
-- **Where should they live?**
-  - Option A: One committed file `_claims/reviews.toml` (append-only `[[review]]` entries—simple, one place to read, easy `git diff`, minor merge conflict risk in 70-student repos).
-  - Option B: One review file per claim or per reviewer (`_claims/reviews/<claim_id>.toml` or `_claims/reviews/<claim_id>/<timestamp>_<reviewer>.toml`)—zero merge conflicts across concurrent reviewers and agents!
-- **Two approval scopes:** Confirm the exact distinction between:
-  - `scope = "definition"` (or `"method"`): binds to `definition_hash` + `code_commit` (IV&V / legal clearance that **survives routine data refreshes** as long as the pipeline code & claim definition haven't changed!).
-  - `scope = "value"` (or `"edition"`): binds to `value_hash` (point-in-time fact-check / copy-edit that **invalidates if a number moves**).
-- **Unified governance with existing chart/dataframe fields:** `[charts.*]` already has `date_cleared_by_iv_and_v`, `last_legal_clearance_date`, `last_cleared_by`. Should the new attestation/review mechanism stay claim-specific first, or generalize cleanly to cover *any* asset (`chart/x`, `dataframe/y`, `claim/z`)?
-- **Independent AI agent reviews:** What fields should an agent review entry record (e.g., `reviewer`, `kind = "human" | "agent"`, `model`, `prompt_or_rubric`, `verdict = "approved" | "flagged" | "comment"`, `notes`, `reviewed_at`, `target_hash`)?
-
----
-
-### Group E — Epistemic Plugin, Tracks, and Mathematical Semantics
-
-#### Q10. Exact Track definitions & `[policy]` integration
-In `claims-idea.md` Section 4 we sketched 5 tracks (0: Plain, 1: Grounded Quantitative, 2: Statistical Estimate, 3: Formal/Deductive, 4: Epistemic/Identification).
-- Should tracks be **inferred from which fields a claim fills in** (ChartBook's existing philosophy: *"infer what can be inferred; policy decides what is required"*), OR explicitly declared (`track = "statistical"`)?
-- For **Track 2 (Statistical Estimate)**, what minimal standard key names in `_claims/*.toml` should the uncertainty-propagation plugin recognize (e.g., `estimate`, `se`, `ci_low`, `ci_high`, `ci_level`, `n`, `p_value`, `sample_start`, `sample_end`), while still keeping the TOML file completely free-form?
-- For **Track 3 (Formal / Deductive)**, how should a claim link to a verifier (e.g., `proof = { tool = "lean", file = "...", theorem = "..." }` or `test = "tests/test_corporate_credit_spreads.py::test_..."`) so `chartbook run --check` knows whether the proof/test passed at this commit?
+#### Q10. Exact Track definitions, Python schema sugar & proof/test hooks
+1. **Inferred vs. declared tracks:** Should Tracks (Plain, Grounded Quantitative, Statistical Estimate, Formal/Deductive, Epistemic) be purely **inferred** from which fields a claim fills in (matching ChartBook's philosophy), with `[policy]` enforcing whatever a catalog requires?
+2. **Optional Python typed schema helper:** Should `chartbook.claims` include an optional `Annotated[float, Unit(...)]` / `claims.Schema` helper in `0.7.0`, or start with plain `claims.write()` / `claims.load()` first?
+3. **Formal/test verification hook (Track 3):** How should a claim optionally link to a machine-checked verifier (e.g., `verified_by = { tool = "pytest", target = "tests/test_x.py::test_y" }` or `{ tool = "lean", file = "...", theorem = "..." }`) so `chartbook run --check` / `claims audit` surfaces verification status cleanly?
 
 #### Q11. Epistemic plugin math: Factor Graph + Subjective Logic + Revisable `[[link]]` Assessments
-With `[[link]]` entries separated out of `[claims.*]` (Section 2, item #10), settle the exact mathematical contract for the default-in epistemic plugin:
-1. **Default belief representation:** Subjective Logic opinions `(b, d, u)` where $b + d + u = 1$ (with unreviewed claims starting at `(0, 0, 1)` = total uncertainty), mapping cleanly to a scalar projected probability $p = b + a \cdot u$ when someone wants a single number or threshold (`p > 0.99`). Does this feel right as the default?
-2. **How `derived_from` and signed `[[link]]` entries act as factors:**
-   - `derived_from` (objective upstream claim in Core): defaults to a necessary-premise factor (if a required upstream premise drops, downstream belief drops; at $u=0$, exact Boolean implication).
-   - `[[link]]` with `weight` $\in [-1, +1]$ (or log Bayes factor): `weight > 0` strengthens belief (discounted when `index.json` shows two supporting claims share an upstream dataset or pipeline!); `weight < 0` lowers belief; `symmetric = true` couples both directions (`+1.0` = `iff` / equilibrium equivalence, `-1.0` = mutual exclusion).
-3. **Where default author assessments vs. personal priors ("belief lenses") live:**
-   - Authors can commit a repo-default `epistemics.toml` (their argument's weights); readers/reviewers layer an optional personal `beliefs.toml` (gitignored or named per reviewer/team) overriding weights and premise priors without touching any claim hash.
-4. **How reviews feed into the epistemic layer (optional vs. separate):** Should human/agent reviews stay strictly in Layer 1 (objective audit facts), or can a belief lens optionally map *"IV&V cleared + 2 human reviews"* to reduced uncertainty $u$?
+With `[[link]]` entries cleanly separated out of `[claims.*]` (Section 2, #10), confirm the exact mathematical defaults for the default-in epistemic plugin:
+1. **Default belief representation:** Subjective Logic opinions `(b, d, u)` where $b + d + u = 1$ (unreviewed claims start at `(0, 0, 1)` = total uncertainty), with projected probability $p = b + a \cdot u$ when a scalar threshold (`p > 0.99`) is wanted.
+2. **Exact weight parameterization on `[[link]]`:** Bounded signed strength `weight` $\in [-1, +1]$ (intuitive for humans!) mapped monotonically to Weight of Evidence / Factor Graph potentials, with `symmetric = true` for `iff` / equilibrium (`+1.0`) and mutual exclusion (`-1.0`), and shared-upstream correlation discounting automatically read from `index.json`.
+3. **Repo-default assessments vs. personal belief lenses:** Authors can commit a default `claims/epistemics.toml` (their argument's `[[link]]` weights); readers/reviewers layer an optional personal `beliefs.toml` overriding weights and premise priors without touching any claim hash.
+4. **How reviews interact with the epistemic layer:** Keep reviews strictly in Layer 1 (objective audit facts) by default, with an opt-in mapping in a belief lens if a user wants human/IV&V reviews to reduce uncertainty $u$.
+
+#### Q12. Pipeline Site, Catalog Site, CLI & Agent UX
+1. **React & Sphinx sites:** Claims hub + rich Claim pages (rendered `body` with LaTeX math and hoverable full-precision values/units, interactive CSV/TOML value tables, `derived_from` lineage, local claim graph, free-form review logs) + automatic `cb:` backlinks ("Cited by") on *every* asset page (Dataframes, Charts, Models, Claims, Notes).
+2. **Catalog Versions claim diffs:** Store claim records and small plain-text claim payloads inside `snapshot.json` / `index.json` so catalogs render claim pages and version-to-version claim diffs with zero data-store reads (honoring 0.5's rule).
+3. **Public docs vocabulary:** Prefer *"claim graph"* / *"citable, verifiable catalog"* over *"knowledge graph"* in public documentation.
+4. **CLI & Agent surface:** Confirm the exact subcommands taught by `chartbook install agents`:
+   - `chartbook ls claims [--json]`
+   - `chartbook claims show <ref> [--json]`
+   - `chartbook claims get <ref>`
+   - `chartbook claims write <slug> ...`
+   - `chartbook claims audit [<ref>]`
+   - `chartbook review add <asset> ...`
+
+#### Q13. Sequencing the `0.7.0` Design Spec Bundle & Phased PRs
+Confirm how to split the formal design docs (`docs_src/design/`) and PRs leading up to `0.7.0`:
+- **Slice 0 (already planned in `roadmap.md`):** React site default + Sphinx as `[sphinx]` extra.
+- **Slice 1 — Dimensional Units & Universal `cb:` Cross-Linking:** Shared canonical unit/type parser on `[dataframes.x.series.*]` and claims; `cb:<ref>` link resolution, validation, and backlinks across `[notes]`, `docs_src/site/*.md`, `docs`, and notebooks on React/Sphinx.
+- **Slice 2 — Core Claims (`[claims.*]`, TOML + Keyed CSV, `{ value / values, unit }`, Inline Checking & `chartbook.claims` Front Door):** Manifest loader (inline + multi-file globs), committed-in-git checks, inline `[value](#key)` dimensional & rounding checker, `chartbook.claims.{load,get,path,write}` + CLI, `\cbcheck` LaTeX prose check, Claims hub & pages on React/Sphinx.
+- **Slice 3 — Locking, `mode = "claims"` Dependencies & Catalog Claim Diffs:** `chartbook.lock` claim pinning, claim-only dependencies via `gitcache.py`, snapshot claim storage, version-to-version claim diffs on catalog sites.
+- **Slice 4 — Free-Form Hash-Bound Reviews & Layer 1 Pedigree Audit:** `[[review]]` logs (`definition` vs. `value` scope) generalized across all assets, `chartbook review` helper, Track 3 verifier hooks, `chartbook claims audit`.
+- **Slice 5 — First-Class Bundled Epistemic Plugin (`pluggy`, default-in / opt-out):** Factor Graph over `derived_from` + revisable signed `[[link]]` assessments, Subjective Logic `(b, d, u)` with shared-data correlation awareness, statistical uncertainty propagation, personal `beliefs.toml` lenses, belief-revision impact tracing, and Value-of-Information triage.
 
 ---
 
-### Group F — Site UX, Agent CLI, and Phased Delivery
+## 4. Suggested Next Steps
 
-#### Q12. Pipeline Site, Catalog Site, and Coding Agent (`llms.txt` / CLI) UX
-- **React & Sphinx sites:** How prominent should the Claims hub and interactive local graph be? Should `cb:` backlinks appear on every asset page (Dataframes, Charts, Models, Claims, Notes)?
-- **Catalog Versions diff:** Showing plain-text claim diffs between two snapshots of a pipeline looks huge—should snapshots store claims directly in `snapshot.json` / `index.json` so catalogs render claim pages and diffs without touching data files (keeping 0.5's "catalog reads no data" rule)?
-- **Public docs vocabulary:** Decide where public-facing docs should say *"claim graph"* / *"verifiable, citable catalog"* rather than *"knowledge graph"* (keeping documentation plain and avoiding semantic-web jargon).
-- **Coding agents:** What new CLI commands should `chartbook install agents` teach? Candidate minimal set:
-  - `chartbook ls claims [--json]`
-  - `chartbook claims show <ref> [--json]`
-  - `chartbook claims write <slug> ...`
-  - `chartbook claims audit [<ref>]` (Layer 1 pedigree + open holes + review coverage)
-  - `chartbook claims export --latex <path>`
-
-#### Q13. Phasing the design docs & implementation PRs
-Before implementation begins, how should we split this into bite-sized, independently shippable releases/PRs (matching ChartBook's incremental style in `overview.md`)?
-A natural 4-phase cut to critique:
-- **Phase 1 — Universal `cb:` cross-linking + Core Claims (Track 0 & Track 1):** `[claims.*]` (and multi-file include if chosen), TOML `data_path`, Markdown + LaTeX `body`, `[value](#key)` precision checking, `cb:<ref>` link resolution + backlinks across claims/notes/notebooks/sites, Claims hub & claim pages on React/Sphinx, `chartbook claims write` CLI.
-- **Phase 2 — Locking, Claim-Only Dependencies & LaTeX Export:** `chartbook.lock` claim hashing, `mode = "claims"` dependencies, `_build/chartbook_claims.tex` macro export + document fact-checker checklist, catalog versioned claim diffs.
-- **Phase 3 — Hash-Bound Reviews & Layer 1 Pedigree Audit:** Separate git-committed human/agent review logs (code/definition approval vs. value approval), Track 3 proof/test hooks, `chartbook claims audit` (weakest-link / open holes / license & staleness report).
-- **Phase 4 — First-Class Bundled Epistemic Plugin (`pluggy`, default-in / opt-out):** Minimal 4-relation Factor Graph over `index.json`, Track 2 statistical uncertainty propagation, Subjective Logic `(b, d, u)` inference with shared-data correlation awareness, personal `beliefs.toml` lenses, belief-revision impact tracing, and Value-of-Information review triage.
-
----
-
-## 4. Suggested Next Steps (For Tomorrow's Session)
-
-1. Walk through **Q1–Q13** above with the maintainer and record concrete decisions (moving items from *Open* to *Decided*).
-2. Once decided, split the settled design into formal ChartBook design documents under `docs_src/design/` (e.g., `claims.md`, `cross-links.md`, `epistemic-plugin.md`, and a phased `plan-claims.md`), cross-linked from `docs_src/design/overview.md` and `docs_src/roadmap.md`.
-3. Have independent review agents critique the formal design bundle on this feature branch before starting Phase 1 implementation.
+1. Quickly settle the 5 remaining open questions (**Q2, Q10, Q11, Q12, Q13**) above.
+2. Convert the settled blueprint into ChartBook's formal design document bundle under `docs_src/design/` (e.g., `units-and-types.md`, `cross-links.md`, `claims.md`, `reviews.md`, `epistemic-plugin.md`, and `plan-0.7.0.md`), updating `docs_src/design/overview.md` and `docs_src/roadmap.md`.
+3. Run multi-agent design review on branch `design/claims` before opening Slice 1 implementation PRs.
