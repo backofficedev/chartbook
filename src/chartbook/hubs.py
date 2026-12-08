@@ -68,7 +68,7 @@ def _write_up(record: dict, taken, stores) -> str:
 def _facts(record: dict) -> dict:
     """What a line of an asset's history gives of one snapshot's record: its hash, size, rows and last date, where they read as such."""
     facts = {}
-    for key in ("content_hash", "definition_hash"):
+    for key in ("content_hash", "definition_hash", "spec_hash"):
         if isinstance(record.get(key), str):
             facts[key] = record[key][:200]
     for key in ("size_bytes", "row_count", "file_count"):

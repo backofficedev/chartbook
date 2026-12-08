@@ -846,6 +846,10 @@ def plan(
             visiting.append(directory)
             for key in sorted(dependencies):
                 entry = dependencies[key]
+                if entry.get("mode") == "claims":
+                    # Claim-only dependencies read committed claims via git/store only:
+                    # never clone a working copy, never build upstream, never prompt for trust.
+                    continue
                 if "git" in entry:
                     if not git:
                         continue

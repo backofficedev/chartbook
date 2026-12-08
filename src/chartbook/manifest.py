@@ -1108,7 +1108,10 @@ def validate_dataframe_location(entry: dict, dataframe_id: str, sources: dict) -
 
 
 #: The keys an entry of ``[dependencies]`` may have.
-DEPENDENCY_KEYS = ("path", "git", "rev", "id", "commit", "repository", "first_commit", "store")
+DEPENDENCY_KEYS = ("path", "git", "rev", "id", "commit", "repository", "first_commit", "store", "mode")
+
+#: Supported values for ``[dependencies.<key>] mode``.
+DEPENDENCY_MODES = ("claims",)
 
 #: A commit in full, as a snapshot records its repository's first commit
 _FULL_COMMIT = re.compile(r"[0-9a-f]{40}")
@@ -1217,6 +1220,12 @@ def validate_dependencies(dependencies, base_dir: Union[str, Path]) -> dict:
             value = entry.get(name)
             if name in entry and (not isinstance(value, str) or not value.strip()):
                 raise ValueError(f"{where}: '{name}' must be a non-empty string.")
+        if "mode" in entry and entry["mode"] not in DEPENDENCY_MODES:
+            allowed = ", ".join(repr(m) for m in DEPENDENCY_MODES)
+            raise ValueError(
+                f"{where}: unknown mode {entry['mode']!r}. Supported dependency mode(s): {allowed} "
+                f'(or omit mode for a full dependency).'
+            )
 
         if "path" in entry and "git" in entry:
             raise ValueError(

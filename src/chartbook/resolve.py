@@ -908,6 +908,16 @@ def _resolve_pinned(asset: AssetRef, manifest_dir: Path) -> Location:
     from chartbook import lock as locks
 
     entry = next((e for e in locked.dependencies if e.get("id") == dependency.id), None) if locked else None
+    declared_dep = dependencies.get(dependency.id) or {}
+    if (declared_dep.get("mode") == "claims" or (entry or {}).get("mode") == "claims") and pinned.kind != "claim":
+        raise AssetNotPinnedError(
+            asset_id,
+            "claims_only",
+            f"{asset_id!r} cannot be read from {dependency.id!r}: [dependencies] declares "
+            f'{dependency.id!r} with mode = "claims", which pins only claims (not {KIND_TABLES[pinned.kind]}). '
+            f'Remove mode = "claims" from [dependencies] in {manifest_path} and run '
+            f"`chartbook pin --update {dependency.id}` to pin a full snapshot.",
+        )
     # Pinned with nothing of it in the lockfile: one whose assets are all
     # drawn anew by every build, by the snapshot its entry names; or, in a
     # lockfile of an earlier version, by the records it held of them
@@ -1352,23 +1362,7 @@ def read_name(record: dict) -> Optional[str]:
     from chartbook.utils import is_glob_pattern as _is_glob
 
     if record["location"].get("kind") == "claim":
-        inside = {file.relative: file.location for file in kept.files}
-        defn_path = inside.get("definition.json")
-        prov_path = inside.get("provenance.toml")
-        data_format = record["location"].get("data_format") or "prose"
-        payload_name = {"toml": "data.toml", "csv": "table.csv", "inline": "values.json"}.get(data_format)
-        payload_path = inside.get(payload_name) if payload_name else None
-        return ClaimLocation(
-            data_format=data_format,
-            path=payload_path,
-            definition_path=defn_path,
-            provenance_path=prov_path,
-            entry=record,
-            base_dir=None,
-            content_hash=content_hash,
-            spec_hash=record.get("spec_hash"),
-            inside=inside,
-        )
+        return None
     if record["location"].get("kind") in ("table", "query"):
         return materialized_name(record)
     if isinstance(record.get("files"), list) or _is_glob(record["location"].get("path", "")):

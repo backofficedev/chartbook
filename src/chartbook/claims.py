@@ -66,6 +66,7 @@ __all__ = [
     "load",
     "meta",
     "parse_csv_payload",
+    "parse_provenance",
     "parse_toml_payload",
     "path",
     "render_tex_appendix",
@@ -1060,6 +1061,48 @@ def _dataframe_or_rows_to_csv(
     return csv_text
 
 
+#: Schema identifier for optional git-tracked claim provenance stamps.
+PROVENANCE_SCHEMA = "chartbook/provenance/v1"
+
+
+def parse_provenance(
+    raw: Mapping[str, Any], *, where: str = "provenance"
+) -> dict[str, Any]:
+    """Validate and normalize a ``chartbook/provenance/v1`` claim provenance stamp."""
+    if not isinstance(raw, Mapping):
+        raise ValueError(f"{where}: provenance must be a TOML table, got {type(raw).__name__}.")
+    schema = raw.get("schema")
+    if schema != PROVENANCE_SCHEMA:
+        raise ValueError(
+            f"{where}: expected schema = {PROVENANCE_SCHEMA!r}, got {schema!r}."
+        )
+    out: dict[str, Any] = {"schema": PROVENANCE_SCHEMA}
+    if "claim_id" in raw:
+        if not isinstance(raw["claim_id"], str) or not raw["claim_id"].strip():
+            raise ValueError(f"{where}: 'claim_id' must be a non-empty string.")
+        out["claim_id"] = raw["claim_id"].strip()
+    if "written_at" in raw:
+        out["written_at"] = _json_scalar(raw["written_at"])
+    raw_inputs = raw.get("inputs", [])
+    if not isinstance(raw_inputs, list):
+        raise ValueError(f"{where}: 'inputs' must be an array of tables ([[inputs]]).")
+    normalized_inputs: list[dict[str, Any]] = []
+    for idx, item in enumerate(raw_inputs):
+        if not isinstance(item, Mapping):
+            raise ValueError(f"{where}: inputs[{idx}] must be a table.")
+        ref = item.get("ref")
+        if not isinstance(ref, str) or not ref.strip():
+            raise ValueError(f"{where}: inputs[{idx}] requires a non-empty 'ref' string.")
+        norm_item: dict[str, Any] = {"ref": ref.strip()}
+        for k in ("content_hash", "as_of", "license_expiration"):
+            if k in item and item[k] is not None:
+                norm_item[k] = _json_scalar(item[k])
+        normalized_inputs.append(norm_item)
+    if normalized_inputs:
+        out["inputs"] = normalized_inputs
+    return out
+
+
 # ---------------------------------------------------------------------------
 # Loading a ClaimData from a ClaimLocation (local or pinned store bundle)
 # ---------------------------------------------------------------------------
@@ -1149,6 +1192,13 @@ def load_from_location(ref_text: str, location: ClaimLocation) -> ClaimData:
         meta_dict["bounds"] = dict(entry["bounds"])
     if location.path is not None:
         meta_dict["path"] = str(location.path)
+    if location.provenance_path is not None and location.provenance_path.is_file():
+        try:
+            meta_dict["provenance"] = parse_provenance(
+                tomlfile.read(location.provenance_path), where=str(location.provenance_path)
+            )
+        except (OSError, ValueError):
+            pass
 
     return ClaimData(
         ref=ref_text,

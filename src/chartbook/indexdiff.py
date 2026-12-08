@@ -88,7 +88,21 @@ class Change:
     def words(self) -> list[str]:
         """What the change is, in a reviewer's words, in order of weight."""
         said = []
-        if any(name in self.fields for name in DATA_FIELDS):
+        if self.kind == "Claim":
+            spec_changed = "spec_hash" in self.fields
+            values_changed = any(name in self.fields for name in ("values", "table"))
+            content_changed = any(name in self.fields for name in DATA_FIELDS)
+            if spec_changed:
+                said.append("claim definition changed")
+            if values_changed or (content_changed and not spec_changed):
+                said.append("claim values changed")
+            if "body" in self.fields:
+                said.append("claim prose changed")
+            if "provenance" in self.fields:
+                said.append("provenance changed")
+            if "verified_by" in self.fields:
+                said.append("verifiers changed")
+        elif any(name in self.fields for name in DATA_FIELDS):
             # A chart is a rendering of data, and a notebook's HTML a record
             # of a run; a renderer may write either differently each time
             # (an id, a time), and their data is their dataframes'
@@ -142,6 +156,8 @@ class Change:
             "dependencies", "versions", "snapshots", "from_snapshot", "aliases", "stale_inputs", "metrics", "date_range",
             "inputs_now",  # said by stale_inputs when it matters; the inputs' own records say the rest
         }
+        if self.kind == "Claim":
+            handled |= {"spec_hash", "values", "table", "body", "provenance", "verified_by", "links_out", "cited_by"}
         rest = sorted(name for name in self.fields if name not in handled)
         if rest:
             said.append("declared differently: " + ", ".join(rest))
@@ -281,6 +297,81 @@ def _column_names(columns) -> list[str]:
     return [c["name"] for c in _items(columns) if isinstance(c, dict) and isinstance(c.get("name"), str)]
 
 
+def _fmt_claim_scalar(entry) -> str:
+    """Compact human representation of a single claim value entry from ``index.json``."""
+    if isinstance(entry, dict) and "value" in entry:
+        unit = entry.get("unit")
+        text = f"{entry['value']} {unit}" if unit else str(entry["value"])
+        if entry.get("se") is not None:
+            text += f" (se={entry['se']})"
+        return text
+    if isinstance(entry, dict) and "values" in entry:
+        unit = entry.get("unit")
+        vals = json.dumps(entry["values"], default=str, ensure_ascii=False)
+        return f"{vals} {unit}" if unit else vals
+    return _short(entry)
+
+
+def _format_claim_deltas(change: Change) -> list[str]:
+    """Format key-by-key numeric/vector and keyed-CSV cell deltas from ``index.json`` alone (zero data-store reads)."""
+    lines: list[str] = []
+    if "values" in change.fields:
+        before_raw, after_raw = change.fields["values"]
+        before = before_raw if isinstance(before_raw, dict) else {}
+        after = after_raw if isinstance(after_raw, dict) else {}
+        for key in sorted(set(before) | set(after)):
+            if key not in before:
+                lines.append(f"    value +{key}: {_fmt_claim_scalar(after[key])}")
+            elif key not in after:
+                lines.append(f"    value -{key}: {_fmt_claim_scalar(before[key])}")
+            elif before[key] != after[key]:
+                b_item, a_item = before[key], after[key]
+                if (
+                    isinstance(b_item, dict) and isinstance(a_item, dict)
+                    and isinstance(b_item.get("values"), dict) and isinstance(a_item.get("values"), dict)
+                ):
+                    b_vec, a_vec = b_item["values"], a_item["values"]
+                    unit_b, unit_a = b_item.get("unit"), a_item.get("unit")
+                    if unit_b != unit_a:
+                        lines.append(f"    value {key} unit: {unit_b or '(none)'} -> {unit_a or '(none)'}")
+                    u_suffix = f" {unit_a}" if unit_a else ""
+                    for vk in sorted(set(b_vec) | set(a_vec)):
+                        if vk not in b_vec:
+                            lines.append(f"    value +{key}/{vk}: {a_vec[vk]}{u_suffix}")
+                        elif vk not in a_vec:
+                            lines.append(f"    value -{key}/{vk}: {b_vec[vk]}{u_suffix}")
+                        elif b_vec[vk] != a_vec[vk]:
+                            lines.append(f"    value {key}/{vk}: {b_vec[vk]} -> {a_vec[vk]}{u_suffix}")
+                else:
+                    lines.append(f"    value {key}: {_fmt_claim_scalar(b_item)} -> {_fmt_claim_scalar(a_item)}")
+
+    if "table" in change.fields:
+        before_tbl, after_tbl = change.fields["table"]
+        b_dict = before_tbl if isinstance(before_tbl, dict) else {}
+        a_dict = after_tbl if isinstance(after_tbl, dict) else {}
+        key_col = a_dict.get("key_col") or b_dict.get("key_col")
+        b_rows_list = b_dict.get("rows") if isinstance(b_dict.get("rows"), list) else []
+        a_rows_list = a_dict.get("rows") if isinstance(a_dict.get("rows"), list) else []
+        a_units = a_dict.get("units") if isinstance(a_dict.get("units"), dict) else {}
+        if isinstance(key_col, str) and key_col:
+            b_rows = {str(r[key_col]): r for r in b_rows_list if isinstance(r, dict) and key_col in r}
+            a_rows = {str(r[key_col]): r for r in a_rows_list if isinstance(r, dict) and key_col in r}
+            for rkey in sorted(set(b_rows) | set(a_rows)):
+                if rkey not in b_rows:
+                    lines.append(f"    row +{rkey}")
+                elif rkey not in a_rows:
+                    lines.append(f"    row -{rkey}")
+                else:
+                    brow, arow = b_rows[rkey], a_rows[rkey]
+                    for col in sorted((set(brow) | set(arow)) - {key_col}):
+                        if brow.get(col) != arow.get(col):
+                            u_suffix = f" {a_units[col]}" if a_units.get(col) else ""
+                            lines.append(
+                                f"    cell {rkey}/{col}: {_short(brow.get(col))} -> {_short(arow.get(col))}{u_suffix}"
+                            )
+    return lines
+
+
 def format_diff(found: IndexDiff) -> str:
     """The diff as text, one line per record, with hashes and counts for data."""
     if found.empty:
@@ -300,10 +391,12 @@ def format_diff(found: IndexDiff) -> str:
         lines.append(f"Changed {len(found.changed)}:")
         for change in found.changed:
             lines.append(f"  {change.kind} {change.id}: {'; '.join(change.words)}")
-            for name in ("content_hash", "definition_hash", "row_count", "stale_inputs", "date_range"):
+            for name in ("spec_hash", "content_hash", "definition_hash", "row_count", "stale_inputs", "date_range"):
                 if name in change.fields:
                     b, a = change.fields[name]
                     lines.append(f"    {name}: {_short(b)} -> {_short(a)}")
+            if change.kind == "Claim":
+                lines.extend(_format_claim_deltas(change))
             if "columns" in change.fields:
                 b, a = (_column_names(v) for v in change.fields["columns"])
                 added, gone = [c for c in a if c not in b], [c for c in b if c not in a]

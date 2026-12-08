@@ -72,7 +72,7 @@ import sys
 import uuid
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Optional, Union
+from typing import Iterable, Optional, Union
 
 from chartbook.config import get_git_cache_path
 from chartbook.identity import strip_url_credentials
@@ -111,10 +111,23 @@ SAME_BYTES = ("-c", "core.autocrlf=false", "-c", "core.eol=lf")
 #: (``core.attributesFile``): theirs may say ``*.csv text eol=crlf`` of every repository, and is not read.
 NO_ATTRIBUTES = "no-git-attributes"
 
+#: Security hardening flags passed to every git invocation so untrusted
+#: repositories cannot trigger hooks, templates, submodules, or fsmonitor.
+#: (Note: ``core.symlinks`` is intentionally NOT forced to ``false`` for
+#: regular checkouts because turning committed symlinks into plain text files
+#: would hide symlink escapes from ``outside`` path checks; bare-git blob
+#: reads reject ``120000`` symlinks explicitly in :meth:`GitCache.read_blobs`.)
+HARDENED_GIT = (
+    "-c", "core.hooksPath=",
+    "-c", "init.templateDir=",
+    "-c", "submodule.recurse=false",
+    "-c", "core.fsmonitor=false",
+)
+
 #: git as the cache runs it. A clone of a local repository is kept under a
 #: folder named after that repository's own path, so its files' paths can be
 #: longer than the 260 characters Windows otherwise allows a path.
-GIT = ("git", *(("-c", "core.longpaths=true") if os.name == "nt" else ()), *SAME_BYTES)
+GIT = ("git", *(("-c", "core.longpaths=true") if os.name == "nt" else ()), *HARDENED_GIT, *SAME_BYTES)
 
 _FULL_COMMIT = re.compile(r"^[0-9a-f]{40}\Z")
 _HEX = re.compile(r"^[0-9a-f]{7,40}\Z")
@@ -638,6 +651,69 @@ class GitCache:
         except GitError:
             return None
 
+    def resolve_bare(self, url: str, rev: Optional[str] = None, fetch: bool = True) -> str:
+        """Fetch a repository into its bare clone and resolve *rev* to a commit hash with ZERO working-tree checkout.
+
+        Used by ``mode = "claims"`` dependencies so no files are ever checked out to disk.
+        """
+        check_git_url(url)
+        check_rev(rev)
+        if fetch:
+            self.fetch(url)
+        try:
+            return self.resolve(url, rev)
+        except GitError:
+            if not (fetch and rev and _HEX.match(rev)):
+                raise
+            self._git(
+                f"--git-dir={self.repo_path(url)}", "fetch", "--quiet", url, rev, url=url
+            )
+            return self.resolve(url, rev)
+
+    def tree_entries(self, url: str, commit: str) -> dict[str, tuple[str, str]]:
+        """List every tree entry at *commit* in the bare clone: ``{posix_path: (mode, oid)}``.
+
+        Uses ``git ls-tree -r -z`` directly against the bare object store (zero checkout).
+        """
+        if not _FULL_COMMIT.match(commit):
+            raise ValueError(f"{commit!r} is not a full commit hash.")
+        repo = self.repo_path(url)
+        if not (repo / "HEAD").is_file():
+            raise GitError(f"{strip_url_credentials(url)} has not been fetched.")
+        return _ls_tree_entries(
+            [*GIT, "-c", f"core.attributesFile={self.root / NO_ATTRIBUTES}", f"--git-dir={repo}"],
+            commit,
+            shown=strip_url_credentials(url),
+        )
+
+    def read_blobs(
+        self,
+        url: str,
+        commit: str,
+        paths: Iterable[str],
+        *,
+        entries: Optional[dict[str, tuple[str, str]]] = None,
+    ) -> dict[str, bytes]:
+        """Read exact raw bytes of *paths* at *commit* directly from the bare clone via ``git cat-file --batch``.
+
+        Refuses symlinks (mode ``120000``) and submodules/gitlinks (mode ``160000``) at the git
+        object layer—including any symlink component along a requested path—with zero working-tree
+        checkout. Missing paths are simply omitted from the returned dict.
+        """
+        if not _FULL_COMMIT.match(commit):
+            raise ValueError(f"{commit!r} is not a full commit hash.")
+        repo = self.repo_path(url)
+        shown = strip_url_credentials(url)
+        if entries is None:
+            entries = self.tree_entries(url, commit)
+        return _read_tree_blobs(
+            [*GIT, "-c", f"core.attributesFile={self.root / NO_ATTRIBUTES}", f"--git-dir={repo}"],
+            commit,
+            paths,
+            entries,
+            shown=shown,
+        )
+
     def get(self, url: str, rev: Optional[str] = None, fetch: bool = True) -> Checkout:
         """Fetch a repository, resolve a revision and check it out.
 
@@ -668,6 +744,178 @@ class GitCache:
             commit=commit,
             path=self.checkout(url, commit),
         )
+
+
+def _bare_git_env() -> dict[str, str]:
+    """Environment for read-only bare git object commands (strips location hooks, disables optional locks)."""
+    env = {k: v for k, v in os.environ.items() if k not in GIT_LOCATION_VARIABLES}
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    env["GIT_ALLOW_PROTOCOL"] = ALLOWED_PROTOCOLS
+    env["GIT_ATTR_NOSYSTEM"] = "1"
+    env["GIT_OPTIONAL_LOCKS"] = "0"
+    return env
+
+
+def _ls_tree_entries(git_prefix: list[str], commit: str, *, shown: str) -> dict[str, tuple[str, str]]:
+    """Parse ``git ls-tree -r -z <commit>`` into ``{path: (mode, oid)}``."""
+    try:
+        result = subprocess.run(
+            [*git_prefix, "ls-tree", "-r", "-z", commit],
+            capture_output=True,
+            text=False,
+            env=_bare_git_env(),
+            timeout=120,
+        )
+    except subprocess.TimeoutExpired:
+        raise GitError(f"git ls-tree timed out reading {shown} at {commit[:7]}") from None
+    except FileNotFoundError:
+        raise GitError("git is not installed, or is not on the PATH.") from None
+    if result.returncode != 0:
+        err = (result.stderr or b"").decode("utf-8", errors="replace").strip()
+        raise GitError(err or f"git ls-tree failed for {shown} at {commit[:7]}")
+    entries: dict[str, tuple[str, str]] = {}
+    for raw_record in result.stdout.split(b"\x00"):
+        if not raw_record:
+            continue
+        header, sep, path_bytes = raw_record.partition(b"\t")
+        if not sep:
+            continue
+        parts = header.decode("ascii", errors="replace").split()
+        if len(parts) < 3:
+            continue
+        mode, _obj_type, oid = parts[0], parts[1], parts[2]
+        path = path_bytes.decode("utf-8", errors="surrogateescape")
+        entries[path] = (mode, oid)
+    return entries
+
+
+def _read_tree_blobs(
+    git_prefix: list[str],
+    commit: str,
+    paths: Iterable[str],
+    entries: dict[str, tuple[str, str]],
+    *,
+    shown: str,
+) -> dict[str, bytes]:
+    """Read raw bytes of *paths* via one ``git cat-file --batch`` invocation, rejecting symlinks and submodules."""
+    requested: list[tuple[str, str]] = []
+    seen: set[str] = set()
+    for raw_path in paths:
+        path = str(raw_path).lstrip("/")
+        if not path or path in seen:
+            continue
+        seen.add(path)
+        # Check every prefix for a symlink or gitlink in the git tree
+        segments = path.split("/")
+        for depth in range(1, len(segments)):
+            prefix = "/".join(segments[:depth])
+            pref_entry = entries.get(prefix)
+            if pref_entry is not None and pref_entry[0] in ("120000", "160000"):
+                kind = "symlink" if pref_entry[0] == "120000" else "submodule"
+                raise GitError(
+                    f"Refusing to read {path!r} from {shown} at {commit[:7]}: "
+                    f"{prefix!r} is a {kind} (mode {pref_entry[0]})."
+                )
+        found = entries.get(path)
+        if found is None:
+            continue
+        mode, oid = found
+        if mode == "120000":
+            raise GitError(
+                f"Refusing to read {path!r} from {shown} at {commit[:7]}: "
+                f"it is a symlink (mode 120000); only regular committed files are allowed."
+            )
+        if mode == "160000":
+            raise GitError(
+                f"Refusing to read {path!r} from {shown} at {commit[:7]}: "
+                f"it is a submodule (mode 160000); submodules are not followed."
+            )
+        if mode not in ("100644", "100755"):
+            raise GitError(
+                f"Refusing to read {path!r} from {shown} at {commit[:7]}: "
+                f"unsupported git tree mode {mode!r}."
+            )
+        requested.append((path, oid))
+
+    if not requested:
+        return {}
+
+    stdin_bytes = "".join(f"{oid}\n" for _, oid in requested).encode("ascii")
+    try:
+        result = subprocess.run(
+            [*git_prefix, "cat-file", "--batch"],
+            input=stdin_bytes,
+            capture_output=True,
+            text=False,
+            env=_bare_git_env(),
+            timeout=120,
+        )
+    except subprocess.TimeoutExpired:
+        raise GitError(f"git cat-file --batch timed out reading {shown} at {commit[:7]}") from None
+    except FileNotFoundError:
+        raise GitError("git is not installed, or is not on the PATH.") from None
+    if result.returncode != 0:
+        err = (result.stderr or b"").decode("utf-8", errors="replace").strip()
+        raise GitError(err or f"git cat-file --batch failed for {shown} at {commit[:7]}")
+
+    out = result.stdout
+    pos = 0
+    blobs: dict[str, bytes] = {}
+    for path, expected_oid in requested:
+        nl = out.find(b"\n", pos)
+        if nl == -1:
+            raise GitError(f"Unexpected end of git cat-file --batch stream for {path!r} in {shown}.")
+        header = out[pos:nl].decode("ascii", errors="replace").split()
+        pos = nl + 1
+        if len(header) < 3 or header[1] != "blob" or not header[2].isdigit():
+            raise GitError(
+                f"Unexpected git cat-file header {' '.join(header)!r} for {path!r} ({expected_oid}) in {shown}."
+            )
+        size = int(header[2])
+        if pos + size > len(out):
+            raise GitError(f"Truncated blob for {path!r} in {shown} (expected {size} bytes).")
+        blobs[path] = out[pos : pos + size]
+        pos += size
+        if pos < len(out) and out[pos : pos + 1] == b"\n":
+            pos += 1
+    return blobs
+
+
+def tree_entries_in_repo(
+    repo_top: Union[str, Path], commit: str, subdirectory: str = ""
+) -> dict[str, tuple[str, str]]:
+    """List tree entries at *commit* in a local git repo, scoped to *subdirectory* (paths relative to it)."""
+    if not _FULL_COMMIT.match(commit):
+        raise ValueError(f"{commit!r} is not a full commit hash.")
+    top = Path(repo_top)
+    all_entries = _ls_tree_entries([*GIT, "-C", str(top)], commit, shown=str(top))
+    prefix = subdirectory.strip("/")
+    if not prefix:
+        return all_entries
+    lead = prefix + "/"
+    return {
+        path[len(lead):]: meta
+        for path, meta in all_entries.items()
+        if path.startswith(lead)
+    }
+
+
+def read_blobs_in_repo(
+    repo_top: Union[str, Path],
+    commit: str,
+    paths: Iterable[str],
+    *,
+    subdirectory: str = "",
+    entries: Optional[dict[str, tuple[str, str]]] = None,
+) -> dict[str, bytes]:
+    """Read raw bytes of *paths* (relative to *subdirectory*) from *commit* in a local git repo via ``cat-file --batch``."""
+    if not _FULL_COMMIT.match(commit):
+        raise ValueError(f"{commit!r} is not a full commit hash.")
+    top = Path(repo_top)
+    prefix = subdirectory.strip("/")
+    if entries is None:
+        entries = tree_entries_in_repo(top, commit, prefix)
+    return _read_tree_blobs([*GIT, "-C", str(top)], commit, paths, entries, shown=str(top))
 
 
 def is_built(work_copy: Union[str, Path]) -> bool:

@@ -95,7 +95,14 @@
           "id",
           "via",
           "location"
-        ]
+        ],
+        "properties": {
+          "mode": {
+            "type": "string",
+            "const": "claims",
+            "description": "Present when the input dependency was pinned in claim-only mode (`mode = \"claims\"`)."
+          }
+        }
       }
     },
     "labels": {

@@ -700,6 +700,8 @@ def _dependency_records(
             # The name the pipeline knows it by, which its lockfile and
             # snapshots use, when it is not its ID in this build
             record["key"] = key
+        if entry.get("mode"):
+            record["mode"] = entry["mode"]
         if in_lock.get(key, {}).get("snapshot"):
             record["snapshot"] = in_lock[key]["snapshot"]
         if pinned.get(key):
