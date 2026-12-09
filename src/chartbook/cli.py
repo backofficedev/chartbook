@@ -687,7 +687,7 @@ def _render_site(
         raise SystemExit(1)
     # Before anything of the project is read: a folder the user has not
     # trusted is rendered as a build of files from a store is
-    untrusted = False if (project_dir / "catalog.toml").is_file() else _require_trust_to_render(project_dir)
+    untrusted = _require_trust_to_render(project_dir)
     _say_site_look()
 
     # Convert output_dir and build dirs to Path (relative paths resolve against project_dir, matching `docs open`)
@@ -1114,16 +1114,22 @@ def _require_trust_to_render(project_dir, running: bool = False) -> bool:
     A pipeline folder with no trust is rendered as a build of files from a
     store is (:func:`_untrusted_mode` sets ``CHARTBOOK_UNTRUSTED_SOURCE=1``
     for the render, before anything of the folder is read), and the user
-    is told why. A catalog renders stored snapshots without consulting
-    working folders or their trust records.
+    is told why. A catalog's folder is trusted as a pipeline's is (its own
+    files, a logo, a favicon, site pages, go into the site); the snapshots it
+    renders are builds of files from a store whatever the answer. The
+    machine's own catalog in ``~/.chartbook`` asks for no trust.
 
     :returns: True to render as a build of files from a store.
     :raises SystemExit: If the user declines to render.
     """
-    from chartbook.config import trust_of
-    if (Path(project_dir) / "catalog.toml").is_file():
-        return False
+    from chartbook.config import get_global_config_dir, trust_of
+
     project_dir = Path(project_dir)
+    # The machine's own catalog, which ChartBook writes in ~/.chartbook: nobody else's files.
+    # Any other catalog's folder is as trusted as the user says, as a pipeline's is: its
+    # logo, favicon and site pages are files of that folder.
+    if (project_dir / "catalog.toml").is_file() and project_dir.resolve() == get_global_config_dir().resolve():
+        return False
     here = "here" if project_dir.resolve() == Path.cwd().resolve() else f"in {project_dir}"
     answered = _trust_answers.get(Path(project_dir).resolve())
     try:
@@ -1313,7 +1319,7 @@ def publish(publish_dir: Path | str | None, project_dir: Path | str, verbose: bo
     # has not trusted, as a build of files from a store, nothing outside it
     from chartbook.store import StoreError
 
-    untrusted = False if (project_dir / "catalog.toml").is_file() else _require_trust_to_render(project_dir)
+    untrusted = _require_trust_to_render(project_dir)
     try:
         with _untrusted_mode(untrusted):
             manifest = load_manifest(base_dir=project_dir)
@@ -1729,7 +1735,7 @@ def create_data_glimpses(no_samples, no_stats, output_dir, size_threshold, proje
     project_dir = resolve_project_dir(project_dir)
     # The report reads the files the manifest names: in a folder the user
     # has not trusted, as a build of files from a store, nothing outside it
-    untrusted = False if (project_dir / "catalog.toml").is_file() else _require_trust_to_render(project_dir)
+    untrusted = _require_trust_to_render(project_dir)
     try:
         with _untrusted_mode(untrusted):
             create_data_glimpses_main(
@@ -2657,7 +2663,7 @@ def catalog_generate(ctx, force_write, strict, clean, watch, watch_interval, run
     # the kept tree. A settings file may point the catalog at a pipeline's
     # folder: that renders as `chartbook docs build` there would, trusted
     # or not
-    untrusted = False if (project_dir / "catalog.toml").is_file() else _require_trust_to_render(project_dir)
+    untrusted = _require_trust_to_render(project_dir)
 
     # Before --clean and before anything is read: the three folders are the catalog's own or empty, or
     # the build stops. This command has no option that names another, so the advice is where they are
