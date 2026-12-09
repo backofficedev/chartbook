@@ -910,7 +910,11 @@ class TestWhatWasDeclared:
         result = _run()
         assert result.exit_code == 0 and result.exception is None, result.output
         # It means to declare something, so it is told what makes a snapshot, which says what is wrong with how
-        assert result.output.splitlines() == ["acme/arrays: build", "Ran build in 1 pipeline(s).", *_closing("acme/arrays")]
+        # The checks after the build cannot run on it, and the run says so rather than passing over them
+        unchecked = "acme/arrays: its series bounds, cb: links and claims were not checked, since chartbook.toml does not load: "
+        lines = result.output.splitlines()
+        assert lines[1].startswith(unchecked) and said in lines[1]
+        assert [lines[0], *lines[2:]] == ["acme/arrays: build", "Ran build in 1 pipeline(s).", *_closing("acme/arrays")]
         by_hand = CliRunner().invoke(main, ["snapshot"])
         assert by_hand.exit_code == 1 and isinstance(by_hand.exception, SystemExit)
         assert by_hand.output.splitlines() == [f"Error: {why}"]

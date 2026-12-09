@@ -475,16 +475,14 @@ repository = "https://github.com/acme/rates"
 
 ### [policy] - Catalog Policy
 
-The format is permissive; requiredness is catalog policy. A catalog may declare which fields the newest stored snapshots should contain:
+The format is permissive; requiredness is a policy, usually the catalog's. A policy has two lists of fields per kind of asset, and what it writes is all it asks:
 
 ```toml
-[policy]
-mode = "warn"          # "warn" (default): report on diagnostics page
-                       # "strict": fail the catalog build
-
-[policy.required]
+[policy.required]                 # missing → `chartbook run --check` fails
 project    = ["description", "maintainer", "repo_url"]
 dataframes = ["date_col", "pull_method"]
+
+[policy.recommended]              # missing → a warning
 charts     = ["units", "frequency"]
 ```
 
@@ -978,15 +976,14 @@ path = { unix = "/data/pipelines/monthly", windows = "T:/pipelines/monthly" }
 
 ### Catalog Policy
 
-A catalog may declare which fields the newest stored snapshots should contain. `mode = "warn"` (default) reports on the diagnostics page; `mode = "strict"` fails the catalog build:
+A catalog may declare which fields its pipelines should give. A field a `[policy.required]` list names fails `chartbook run --check` when it is missing; one a `[policy.recommended]` list names is a warning. A leftover `[policy] mode` is ignored, with a warning:
 
 ```toml
-[policy]
-mode = "warn"
-
 [policy.required]
 project    = ["description", "maintainer", "repo_url"]
 dataframes = ["date_col", "pull_method"]
+
+[policy.recommended]
 charts     = ["units", "frequency"]
 ```
 

@@ -898,7 +898,7 @@ def validate_series(dataframe_manifest: dict, dataframe_id: str) -> dict:
                     parsed_unit,
                     bounds=entry.get("bounds"),
                     range_spec=entry.get("range"),
-                    where=f"{where}.{key}",
+                    where=f"[dataframes.{dataframe_id}.series.{key}]",
                 )
             except UnitError as err:
                 raise ValueError(str(err)) from err
@@ -1851,7 +1851,9 @@ def _refuse_paths_outside(raw_manifest: dict, base_dir: Path) -> None:
     from chartbook.resolve import ASSET_TABLES
     from chartbook.snapshot import safe_relative
 
-    source = base_dir / "chartbook.toml"
+    catalog = (base_dir / "catalog.toml").is_file()
+    source = base_dir / ("catalog.toml" if catalog else "chartbook.toml")
+    what = "catalog" if catalog else "pipeline"
     named = _named_paths(raw_manifest)
     project = raw_manifest.get("project")
     if not isinstance(project, dict) or not (isinstance(project.get("readme"), str) and project["readme"].strip()):
@@ -1863,10 +1865,10 @@ def _refuse_paths_outside(raw_manifest: dict, base_dir: Path) -> None:
             continue
         if safe_relative(value) is None or escapes(base_dir / value, base_dir) is not None:
             raise ValueError(
-                f"{source}: {where} = {value!r} is not a plain path inside the pipeline's folder, "
+                f"{source}: {where} = {value!r} is not a plain path inside the {what}'s folder, "
                 f"and a build of files that are not your own (from a store, or a folder you have not "
                 f"trusted) reads nothing outside the folder. `chartbook trust` in a folder trusts the "
-                f"pipeline there."
+                f"{what} there."
             )
 
 
@@ -2448,7 +2450,10 @@ def _load_pipeline_manifest(raw_manifest):
                 raise ValueError(f"{Path(base_dir) / 'chartbook.toml'}: [dataframes.{dataframe_id}]: {error}") from None
             dataframe_manifest["_doc_mode"] = doc_mode
             dataframe_manifest["_doc_value"] = doc_value
-            validate_series(dataframe_manifest, dataframe_id)
+            try:
+                validate_series(dataframe_manifest, dataframe_id)
+            except ValueError as error:
+                raise ValueError(f"{Path(base_dir) / 'chartbook.toml'}: {error}") from None
 
         if "charts" in manifest:
             for chart_id in manifest["charts"]:
@@ -2905,9 +2910,15 @@ def validate_claims(manifest: dict, base_dir: Path) -> dict:
                     if not isinstance(run_cmd, str) or not run_cmd.strip():
                         raise ValueError(f"{v_where}: command verifier requires a non-empty 'run' command string.")
                 else:
-                    target = item.get("target")
-                    if not isinstance(target, str) or not target.strip():
-                        raise ValueError(f"{v_where} must have a non-empty 'target' string.")
+                    import difflib
+
+                    close = difflib.get_close_matches(tool_name, ["pytest", "lean", "command"], n=1)
+                    raise ValueError(
+                        f"{v_where}: unknown verifier tool {tool_name!r}; a verifier's tool is "
+                        "'pytest', 'lean' or 'command'"
+                        + (f" (did you mean {close[0]!r}?)" if close else "")
+                        + "."
+                    )
 
     _check_claim_cycles(claims_table, default_source)
     return claims_table

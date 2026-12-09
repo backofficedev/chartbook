@@ -1877,7 +1877,7 @@ $ chartbook claims get claim/headline_alpha#alpha_bps --as pct
 
 | Option | Effect |
 |--------|--------|
-| `--as UNIT` | Convert the numeric value to a dimensionally compatible unit (e.g., `bps`, `pct`, `USD_B`) |
+| `--as UNIT` | Convert the numeric value to a dimensionally compatible unit (e.g., `bps`, `pct`, `USD:B`) |
 | `--json` | Output structured JSON with value, unit, and optional uncertainty fields |
 | `--project-dir PATH` | Path to the pipeline (default: the current directory) |
 

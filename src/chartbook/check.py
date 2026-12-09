@@ -16,6 +16,7 @@ from __future__ import annotations
 import fnmatch
 import functools
 import glob
+import math
 import os
 import re
 import warnings
@@ -762,6 +763,31 @@ def _names_a_dependency_declares(dep_dir: Path, kind: str) -> set[str]:
     return names
 
 
+def _columns_of_a_dependency_dataframe(dep_dir: Path, name: str) -> set[str]:
+    """The series a dependency's dataframe declares and the columns its built file has; empty where neither can be told."""
+    from chartbook import formats, tomlfile
+
+    entry = (tomlfile.read(dep_dir / "chartbook.toml").get("dataframes") or {}).get(name)
+    if not isinstance(entry, dict):
+        return set()
+    series = entry.get("series") if isinstance(entry.get("series"), dict) else {}
+    columns = set(series)
+    path = entry.get("path")
+    if isinstance(path, str) and path.strip():
+        full = Path(os.path.normpath(os.path.join(dep_dir, path)))
+        if full.exists():
+            try:
+                reading = formats.declared(entry)
+                columns |= set(
+                    formats.scan(str(full), format=reading.get("format"), read_options=reading.get("read_options"))
+                    .collect_schema()
+                    .names()
+                )
+            except Exception:  # noqa: BLE001 - its declared series are what can be told
+                pass
+    return columns
+
+
 def _dependency_dir(pipeline_dir: Path, key: str, entry: dict) -> Optional[Path]:
     """The directory a dependency's files are in; None if they are not here."""
     if entry.get("_store"):
@@ -769,6 +795,24 @@ def _dependency_dir(pipeline_dir: Path, key: str, entry: dict) -> Optional[Path]
     if "git" in entry:
         return _fetched_checkout(pipeline_dir, key, entry)
     return Path(entry["_resolved_path"])
+
+
+def _pinned_asset_names(pipeline_dir: Path, key: str) -> Optional[set[str]]:
+    """The assets ``chartbook.lock`` pins of the dependency *key*, by their name in it (``claim/peak``, ``rates``).
+
+    None where the lockfile pins nothing of it (not pinned yet, or no lockfile):
+    then nothing can be said of a link into it.
+    """
+    from chartbook import lock
+
+    try:
+        locked = lock.read_lock(pipeline_dir)
+    except lock.LockError:
+        return None
+    if locked is None or not any(listed.get("id") == key for listed in locked.dependencies):
+        return None
+    prefix = f"{key}:"
+    return {asset_id[len(prefix):] for asset_id in locked.assets if asset_id.startswith(prefix)}
 
 
 def _pinned_keys(pipeline_dir: Path) -> Optional[set[str]]:
@@ -1788,6 +1832,20 @@ def check_model_labels(manifest: dict, base_dir: Path) -> list[Problem]:
     return problems
 
 
+def _shortest_float32(value):
+    """The shortest decimal that is the same float32 as *value* (``None`` stays ``None``)."""
+    import struct
+
+    if value is None or not math.isfinite(value):
+        return value
+    as32 = struct.unpack("<f", struct.pack("<f", value))[0]
+    for digits in range(1, 10):
+        candidate = float(f"{as32:.{digits}g}")
+        if struct.unpack("<f", struct.pack("<f", candidate))[0] == as32:
+            return candidate
+    return value
+
+
 def check_series_bounds(
     manifest: dict,
     base_dir: Path,
@@ -1858,12 +1916,29 @@ def check_series_bounds(
                     read_options=reading.get("read_options"),
                 )
                 schema = lf.collect_schema()
-            except Exception:  # noqa: BLE001 - unreadable/unbuilt reported by other checks
+            except Exception as error:  # noqa: BLE001 - a file there that cannot be read vouches for no bound
+                first = next(iter(bounded))
+                problems.append(
+                    Problem(
+                        toml_file,
+                        f"dataframes.{df_name}.series.{first}",
+                        "bounds" if "bounds" in bounded[first] else "range",
+                        f"{path} cannot be read, so its bounds/range were not checked: {error}",
+                    )
+                )
                 continue
 
             for key, s in bounded.items():
                 col = s.get("column", key)
                 if col not in schema.names():
+                    problems.append(
+                        Problem(
+                            toml_file,
+                            f"dataframes.{df_name}.series.{key}",
+                            "column" if "column" in s else ("bounds" if "bounds" in s else "range"),
+                            f"column {col!r} is not in {path}, so its bounds/range cannot be checked.",
+                        )
+                    )
                     continue
                 dtype = schema[col]
                 if not dtype.is_numeric():
@@ -1891,7 +1966,13 @@ def check_series_bounds(
                     exprs.append(pl.col(col).is_infinite().any().alias("_has_inf"))
                 try:
                     stats = lf.select(exprs).collect().row(0, named=True)
-                except Exception:  # noqa: BLE001
+                except Exception as error:  # noqa: BLE001 - a column that cannot be read vouches for no bound
+                    problems.append(
+                        Problem(
+                            toml_file, f"dataframes.{df_name}.series.{key}", "bounds" if "bounds" in s else "range",
+                            f"column {col!r} cannot be read, so its bounds/range were not checked: {error}",
+                        )
+                    )
                     continue
                 table_name = f"dataframes.{df_name}.series.{key}"
                 field_name = "bounds" if "bounds" in s else "range"
@@ -1918,6 +1999,10 @@ def check_series_bounds(
                 lo, hi = stats.get("_min"), stats.get("_max")
                 if lo is None and hi is None:
                     continue  # all-null column
+                if dtype == pl.Float32:
+                    # A float32 0.1 is 0.10000000149011612 as a float64: compared as the shortest decimal
+                    # that is the same float32, as it was written, so a value at its limit is within it
+                    lo, hi = _shortest_float32(lo), _shortest_float32(hi)
                 for extreme in (lo, hi):
                     if extreme is None:
                         continue
@@ -1945,6 +2030,15 @@ def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
     from chartbook.refs import KIND_TABLES
 
     problems: list[Problem] = []
+
+    def _text_of(path: Path, table: str, field: str) -> str:
+        """A file's text; one that is not UTF-8 is a problem said at its table, and checked as no text."""
+        try:
+            return path.read_text(encoding="utf-8")
+        except UnicodeDecodeError as error:
+            problems.append(Problem(path, table, field, f"is not UTF-8 text ({error.reason} at byte {error.start}): save it as UTF-8 so its links can be checked."))
+            return ""
+
     pipeline_dirs = get_pipeline_dirs(manifest)
     known_pipeline_ids = set(pipeline_dirs.keys())
 
@@ -2001,6 +2095,15 @@ def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
                 continue
             target_pipe = qref.pipeline_id
             assert target_pipe is not None
+            if qref.part is not None and qref.kind not in ("dataframe", "claim"):
+                problems.append(
+                    Problem(
+                        source_file, table, field,
+                        f"line {link.line}: broken cross-link '{link.raw_href}' — a #part names a series of a "
+                        f"dataframe or a value of a claim, and a {qref.kind} has neither.",
+                    )
+                )
+                continue
             # Verify target exists when target pipeline is in this build
             if target_pipe in declared_assets_by_pipe:
                 kind_names = declared_assets_by_pipe[target_pipe].get(qref.kind, set())
@@ -2050,15 +2153,31 @@ def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
             elif not ref.is_local:
                 # Cross-pipeline dependency declared in [dependencies] — check local path/git checkout if available
                 dep_entry = (deps_by_pipe.get(pipeline_id) or {}).get(target_pipe)
+                dep_key = target_pipe
                 if dep_entry is None:
-                    # Match by unqualified alias key
+                    # Match by unqualified alias key, or by the dependency's ID
                     for dk, dv in (deps_by_pipe.get(pipeline_id) or {}).items():
-                        if dk.endswith(f"/{target_pipe}") or dk == target_pipe:
-                            dep_entry = dv
+                        if dk.endswith(f"/{target_pipe}") or dk == target_pipe or (isinstance(dv, dict) and dv.get("id") == target_pipe):
+                            dep_entry, dep_key = dv, dk
                             break
                 if isinstance(dep_entry, dict):
-                    dep_dir = _dependency_dir(pipeline_dirs[pipeline_id], target_pipe, dep_entry)
-                    if dep_dir is not None and (dep_dir / "chartbook.toml").is_file():
+                    dep_dir = _dependency_dir(pipeline_dirs[pipeline_id], dep_key, dep_entry)
+                    pinned_names = None if dep_dir is not None and (dep_dir / "chartbook.toml").is_file() else _pinned_asset_names(pipeline_dirs[pipeline_id], dep_key)
+                    if pinned_names is not None:
+                        # No folder of it here (a git checkout not fetched, a store or claims-only
+                        # pin): what chartbook.lock pins of it is what there is to link to
+                        wanted = f"{qref.kind}/{qref.name}" if qref.kind != "dataframe" else qref.name
+                        if wanted not in pinned_names:
+                            problems.append(
+                                Problem(
+                                    source_file,
+                                    table,
+                                    field,
+                                    f"line {link.line}: broken cross-link '{link.raw_href}' — "
+                                    f"{qref.kind} '{qref.name}' is not among what chartbook.lock pins of dependency '{target_pipe}'.",
+                                )
+                            )
+                    elif dep_dir is not None and (dep_dir / "chartbook.toml").is_file():
                         try:
                             if qref.name not in _names_a_dependency_declares(dep_dir, qref.kind):
                                 problems.append(
@@ -2070,6 +2189,16 @@ def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
                                         f"{qref.kind} '{qref.name}' is not declared in dependency '{target_pipe}'.",
                                     )
                                 )
+                            elif qref.kind == "dataframe" and qref.part is not None:
+                                columns = _columns_of_a_dependency_dataframe(dep_dir, qref.name)
+                                if columns and qref.part not in columns:
+                                    problems.append(
+                                        Problem(
+                                            source_file, table, field,
+                                            f"line {link.line}: broken cross-link '{link.raw_href}' — "
+                                            f"series '{qref.part}' not found on dataframe '{qref.name}' of dependency '{target_pipe}'.",
+                                        )
+                                    )
                         except Exception:  # noqa: BLE001
                             pass
 
@@ -2083,7 +2212,7 @@ def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
             rp = (pipeline_dir / readme).resolve()
             if rp.is_file():
                 try:
-                    _check_text(rp, "project", "readme", rp.read_text(encoding="utf-8"), pipeline_id)
+                    _check_text(rp, "project", "readme", _text_of(rp, "project", "readme"), pipeline_id)
                 except OSError:
                     pass
 
@@ -2094,7 +2223,7 @@ def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
             for md_file in sorted(site_root.rglob("*.md")):
                 if md_file.is_file():
                     try:
-                        _check_text(md_file, "site", md_file.relative_to(site_root).as_posix(), md_file.read_text(encoding="utf-8"), pipeline_id)
+                        _check_text(md_file, "site", md_file.relative_to(site_root).as_posix(), _text_of(md_file, "site", md_file.relative_to(site_root).as_posix()), pipeline_id)
                     except OSError:
                         pass
 
@@ -2112,7 +2241,7 @@ def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
                         bp = (pipeline_dir / entry["body_path"]).resolve()
                         if bp.is_file():
                             try:
-                                _check_text(bp, f"claims.{name}", "body_path", bp.read_text(encoding="utf-8"), pipeline_id, owner_claim=owner)
+                                _check_text(bp, f"claims.{name}", "body_path", _text_of(bp, f"claims.{name}", "body_path"), pipeline_id, owner_claim=owner)
                             except OSError:
                                 pass
                 if isinstance(entry.get("docs"), str) and entry["docs"]:
@@ -2121,14 +2250,14 @@ def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
                     dp = (pipeline_dir / entry["docs_path"]).resolve()
                     if dp.is_file():
                         try:
-                            _check_text(dp, f"{section}.{name}", "docs_path", dp.read_text(encoding="utf-8"), pipeline_id, owner_claim=owner)
+                            _check_text(dp, f"{section}.{name}", "docs_path", _text_of(dp, f"{section}.{name}", "docs_path"), pipeline_id, owner_claim=owner)
                         except OSError:
                             pass
                 if section == "notes" and isinstance(entry.get("path"), str) and entry["path"].strip():
                     np_file = (pipeline_dir / entry["path"]).resolve()
                     if np_file.is_file():
                         try:
-                            _check_text(np_file, f"notes.{name}", "path", np_file.read_text(encoding="utf-8"), pipeline_id)
+                            _check_text(np_file, f"notes.{name}", "path", _text_of(np_file, f"notes.{name}", "path"), pipeline_id)
                         except OSError:
                             pass
                 elif section == "notebooks" and isinstance(entry.get("path"), str) and entry["path"].strip():
@@ -2331,6 +2460,17 @@ def check_claims(
                 continue
             ref = link.ref
             if ref.kind != "claim" or ref.part is None:
+                if link.query:
+                    given = ", ".join(f"?{key}" for key in link.query)
+                    problems.append(
+                        Problem(
+                            source_file, table, field,
+                            f"line {link.line}: [{link.label}]({link.raw_href}): {given} "
+                            + ("check" if len(link.query) > 1 else "checks")
+                            + " a claim's value against its label, so it belongs on a link to one value "
+                            "(cb:claim/<name>#<key>); on this link it would check nothing.",
+                        )
+                    )
                 continue
             qref, qerr = crosslinks.qualify_ref(
                 ref, pipeline_id, deps_by_pipe.get(pipeline_id), known_pipeline_ids
@@ -2386,7 +2526,7 @@ def check_claims(
             if rp.is_file():
                 try:
                     _check_prose_claim_values(rp, "project", "readme", rp.read_text(encoding="utf-8"), pipeline_id, pipeline_dir)
-                except OSError:
+                except (OSError, UnicodeDecodeError):
                     pass
 
         # site_dir pages
@@ -2400,7 +2540,7 @@ def check_claims(
                             md_file, "site", md_file.relative_to(site_root).as_posix(),
                             md_file.read_text(encoding="utf-8"), pipeline_id, pipeline_dir,
                         )
-                    except OSError:
+                    except (OSError, UnicodeDecodeError):
                         pass
 
         # Asset docs, notes, notebooks, and claim bodies
@@ -2422,7 +2562,7 @@ def check_claims(
                                 _check_prose_claim_values(
                                     bp, f"claims.{name}", "body_path", bp.read_text(encoding="utf-8"), pipeline_id, pipeline_dir, owner_claim=owner
                                 )
-                            except OSError:
+                            except (OSError, UnicodeDecodeError):
                                 pass
                 if isinstance(entry.get("docs"), str) and entry["docs"]:
                     _check_prose_claim_values(
@@ -2435,7 +2575,7 @@ def check_claims(
                             _check_prose_claim_values(
                                 dp, f"{section}.{name}", "docs_path", dp.read_text(encoding="utf-8"), pipeline_id, pipeline_dir, owner_claim=owner
                             )
-                        except OSError:
+                        except (OSError, UnicodeDecodeError):
                             pass
                 if section == "notes" and isinstance(entry.get("path"), str) and entry["path"].strip():
                     np_file = (pipeline_dir / entry["path"]).resolve()
@@ -2444,7 +2584,7 @@ def check_claims(
                             _check_prose_claim_values(
                                 np_file, f"notes.{name}", "path", np_file.read_text(encoding="utf-8"), pipeline_id, pipeline_dir
                             )
-                        except OSError:
+                        except (OSError, UnicodeDecodeError):
                             pass
                 elif section == "notebooks" and isinstance(entry.get("path"), str) and entry["path"].strip():
                     nb_file = (pipeline_dir / entry["path"]).resolve()
@@ -2505,9 +2645,27 @@ def check_reviews_and_verifiers(manifest: dict, base_dir: Union[str, Path]) -> l
 
     # 2. Review TOML parsing & validation
     try:
-        reviews_mod.load_reviews(manifest, base)
+        entries = reviews_mod.load_reviews(manifest, base)
     except ValueError as err:
         problems.append(Problem(toml_file, "reviews", "", str(err)))
+        entries = []
+    # A review of an asset of this pipeline that it does not declare (a typo, a renamed asset) counts for
+    # nothing, so it is said rather than passed over
+    pipeline_id = str((manifest.get("project") or {}).get("id") or "")
+    own = [e for e in entries if not e.adopted and pipeline_id and e.asset.startswith(f"{pipeline_id}:")]
+    if own:
+        declared = {
+            r.get("id") for r in index_mod.build_index(manifest).get("records", []) if isinstance(r, dict)
+        }
+        for entry in own:
+            if entry.asset not in declared:
+                problems.append(
+                    Problem(
+                        Path(entry.source_path) if Path(entry.source_path).is_absolute() else base / entry.source_path,
+                        "review", entry.id,
+                        f"asset {entry.raw_asset!r} is not an asset {pipeline_id} declares, so this review counts for nothing.",
+                    )
+                )
 
     # 3. Declarative [[policy.reviews]] and [policy.units] rules: what a policy writes is required
     from chartbook.diagnostics import get_active_policy

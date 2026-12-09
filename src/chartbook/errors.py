@@ -246,7 +246,8 @@ class AssetNotDeclaredError(LookupError):
                 lines.append(f"Did you mean {close[0]!r}?")
             lines += ["", "To register it, add a table to that file, for example:", ""]
             lines.append(f"    [{table}.{name}]")
-            lines.append(f'    path = "{example_path or "..."}"')
+            path_key = "data_path" if table == "claims" else "path"
+            lines.append(f'    {path_key} = "{example_path or "..."}"')
 
         listing = "; ".join(
             f"{t}: {', '.join(names)}" for t, names in declared.items() if names

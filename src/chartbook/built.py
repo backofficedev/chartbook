@@ -258,9 +258,12 @@ def source_files(directory: Union[str, Path], built: Optional[dict] = None) -> O
         except (OSError, ValueError):
             built = {}
     built_by_case = {k.casefold(): v for k, v in built.items()}
+    reviews = _review_files(directory)
     found = {}
     for name in dict.fromkeys([*listed, LOCK_FILE]):
         path = directory / name
+        if name in reviews:
+            continue  # a review is read by no build: recording one never asks for the build again
         if (
             name in built
             or (name.casefold() in built_by_case and _same_file(path, built_by_case[name.casefold()]))
@@ -269,6 +272,31 @@ def source_files(directory: Union[str, Path], built: Optional[dict] = None) -> O
             continue  # built, or not there: a file that was removed and not committed, a folder of another repository
         found[name] = path
     return found
+
+
+def _review_files(directory: Path) -> set:
+    """The review files of a pipeline, by their paths in its folder; none where its manifest cannot be read.
+
+    Never the manifest or a lockfile, whatever ``[project] reviews`` matches.
+    """
+    from chartbook import tomlfile
+    from chartbook.lock import LOCK_FILE
+    from chartbook.reviews import discover_review_files
+
+    try:
+        raw = tomlfile.read(directory / "chartbook.toml")
+        files = discover_review_files(raw, directory)
+    except Exception:  # noqa: BLE001 - a manifest that cannot be read is said by what reads it
+        return set()
+    names = set()
+    for file in files:
+        try:
+            name = Path(file).resolve().relative_to(directory.resolve()).as_posix()
+        except ValueError:
+            continue
+        if name.endswith(".toml") and name not in ("chartbook.toml", "pyproject.toml", LOCK_FILE):
+            names.add(name)
+    return names
 
 
 def _is_submodule(path: Path) -> bool:

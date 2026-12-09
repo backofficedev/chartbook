@@ -1169,7 +1169,7 @@ def _require_trust_to_render(project_dir, running: bool = False) -> bool:
     if current_trust is None:
         click.echo(
             click.style("Warning: ", fg="yellow", bold=True)
-            + f"{project_dir} is not a pipeline you trust, so it is read as files from a store are: "
+            + f"{project_dir} is not a {'catalog' if (Path(project_dir) / 'catalog.toml').is_file() else 'pipeline'} you trust, so it is read as files from a store are: "
             f"no query is run, and no template or file from outside the folder is read. If it is "
             f"yours to run, `chartbook trust` {here} trusts it; `chartbook trust --render` trusts it "
             f"to render only.",
@@ -4757,7 +4757,7 @@ def _run_script(
         click.echo(
             click.style("Error: ", fg="red", bold=True)
             # A reason that names the pipeline first already says whose it is
-            + (report.reason if report.reason.startswith(f"{report.failed.id} ") else f"{report.failed.id}: {report.reason}")
+            + (report.reason if report.reason.startswith(f"{report.failed.id} ") else f"{report.failed.id}: {report.reason}").rstrip(".")
             + ". Nothing after it was run.",
             err=True,
         )
@@ -7699,7 +7699,7 @@ def claims_show(ref, as_json, project_dir):
 
 @claims_group.command("get")
 @click.argument("ref")
-@click.option("--as", "as_unit", default=None, help="Convert value to this unit (e.g. bps, pct, USD_B)")
+@click.option("--as", "as_unit", default=None, help="Convert value to this unit (e.g. bps, pct, USD:B)")
 @click.option("--json", "as_json", is_flag=True, help="Output structured JSON")
 @click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline")
 def claims_get(ref, as_unit, as_json, project_dir):
@@ -7758,12 +7758,24 @@ def claims_write(name, sets, from_json, project_dir):
         if from_json is not None:
             payload = _json.loads(Path(from_json).read_text(encoding="utf-8"))
         else:
-            payload = {}
+            import dataclasses as _dataclasses
+
+            # --set changes the keys it names and keeps the rest of the file: a plain value set on
+            # an entry that has a unit or statistics keeps them (`--set peak=5.02` keeps unit "pct")
+            try:
+                payload = dict(claims_mod.load(name, project_dir=base).items)
+            except (FileNotFoundError, KeyError, ValueError):
+                payload = {}  # no data written yet
             for item in sets:
                 if "=" not in item:
                     raise ValueError(f"--set expects KEY=VALUE, got {item!r}.")
                 k, v = item.split("=", 1)
-                payload[k.strip()] = _parse_cli_set_value(v)
+                key, given = k.strip(), _parse_cli_set_value(v)
+                before = payload.get(key)
+                if isinstance(before, claims_mod.ClaimValue) and not isinstance(given, (dict, list)):
+                    payload[key] = _dataclasses.replace(before, value=given)
+                else:
+                    payload[key] = given
         written_path = claims_mod.write(name, payload, project_dir=base)
     except Exception as error:  # noqa: BLE001
         raise click.ClickException(_said(error)) from None

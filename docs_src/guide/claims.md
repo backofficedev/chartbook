@@ -67,13 +67,18 @@ build stops:
 ```console
 $ chartbook run
 acme/rates: build
-Error: acme/rates: post-build check failed: chartbook.toml: [claims.peak_10y] body: line 1:
-[4.98%](#peak): Value mismatch: prose wrote '4.98%', expected 5.02 pct (exact 5.0213 pct,
-stored 5.0213 pct). Nothing after it was run.
+Error: acme/rates: post-build check failed:
+  chartbook.toml: [claims.peak_10y] body: line 1: [4.98%](#peak): Value mismatch: prose wrote
+  '4.98%', expected 5.02 pct (exact 5.0213 pct, stored 5.0213 pct). Nothing after it was run.
 ```
 
 Fix the sentence, not just the number: the wording around it may need to change too. ChartBook
 never rewrites your prose.
+
+Only digits are checked. A label with no digit, `[the peak](#peak)` or `[one half](#share)`, is a
+link and nothing more: the check says the value exists, not that the words match it. Write a
+number you want checked in digits, `[50%](#share)`. A label that mixes digits and words
+(`[about 5 percent](#peak)`) is refused: put only the number in the brackets.
 
 `chartbook run --check` runs the same checks without building.
 
@@ -86,7 +91,7 @@ guess when there is none.
 | Kind | Units |
 |---|---|
 | Ratios and returns | `decimal`, `pct` (or `%`), `pp`, `bps` |
-| Money | `USD`, `USD:k`, `USD:M`, `USD:B`, `USD:T` (any ISO code; currencies never convert into each other) |
+| Money | `USD`, `USD:k`, `USD:M`, `USD:B`, `USD:T` (any ISO 4217 code, and `BTC`, `ETH`; currencies never convert into each other. Other capitals, `ROE` or `GDP`, are labels) |
 | Counts | `count`, `count:k`, `count:M`, `count:B` |
 | Time | `sec`, `min`, `hr`, `day`, `wk`; and `mo`, `qtr`, `yr`, which never convert to days |
 | Test statistics | `stat` |

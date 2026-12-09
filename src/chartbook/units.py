@@ -71,9 +71,24 @@ _SCALE_SUFFIXES: dict[str, int] = {
     "T": 10**12,
 }
 
-#: Standard ISO 4217 currency codes recognized directly (any 3 uppercase ASCII letters
-#: are accepted as a currency code unless they match a non-currency built-in unit).
+#: Built-in units spelled with three capital letters, never a currency.
 _NON_CURRENCY_3LETTER = frozenset({"PCT", "BPS", "BBL", "KWH", "MWH", "GWH", "TWH", "SEC", "MIN", "DAY", "QTR", "YRS"})
+
+#: The ISO 4217 currency codes (and BTC, ETH): only these three capital letters are a currency.
+#: Any other (ROE, GDP, EPS) is a label, kept as written, as any other unit ChartBook does not know.
+_CURRENCY_CODES = frozenset(
+    """
+    AED AFN ALL AMD ANG AOA ARS AUD AWG AZN BAM BBD BDT BGN BHD BIF BMD BND BOB BOV BRL BSD BTN BWP
+    BYN BZD CAD CDF CHE CHF CHW CLF CLP CNH CNY COP COU CRC CUC CUP CVE CZK DJF DKK DOP DZD EGP ERN
+    ETB EUR FJD FKP GBP GEL GHS GIP GMD GNF GTQ GYD HKD HNL HRK HTG HUF IDR ILS INR IQD IRR ISK JMD
+    JOD JPY KES KGS KHR KMF KPW KRW KWD KYD KZT LAK LBP LKR LRD LSL LYD MAD MDL MGA MKD MMK MNT MOP
+    MRU MUR MVR MWK MXN MXV MYR MZN NAD NGN NIO NOK NPR NZD OMR PAB PEN PGK PHP PKR PLN PYG QAR RON
+    RSD RUB RWF SAR SBD SCR SDG SEK SGD SHP SLE SLL SOS SRD SSP STN SVC SYP SZL THB TJS TMT TND TOP
+    TRY TTD TWD TZS UAH UGX USD USN UYI UYU UYW UZS VED VES VND VUV WST XAF XAG XAU XBA XBB XBC XBD
+    XCD XCG XDR XOF XPD XPF XPT XSU XUA YER ZAR ZMW ZWG ZWL
+    BTC ETH
+    """.split()
+)
 
 #: Allowed symbolic domain bounds.
 VALID_BOUNDS = frozenset({"probability", "correlation", "nonnegative"})
@@ -250,12 +265,12 @@ def _parse_numerator(raw: str) -> Optional[tuple[str, str, int, int, Optional[st
             return f"count:{suffix}", "count", mult, 1, None, f"count:{suffix}"
         if base.lower() == "bbl" and suffix in ("k", "M", "B"):
             return f"bbl:{suffix}", "oil_volume", mult, 1, None, f"bbl:{suffix}"
-        if len(base) == 3 and base.isalpha() and base.isupper() and base not in _NON_CURRENCY_3LETTER:
+        if base in _CURRENCY_CODES:
             return f"{base}:{suffix}", f"currency:{base}", mult, 1, base, f"{base}:{suffix}"
         return None
 
     # Unscaled 3-letter uppercase ISO currency code (USD, EUR, GBP, JPY, CAD, ...)
-    if len(stripped) == 3 and stripped.isalpha() and stripped.isupper() and stripped not in _NON_CURRENCY_3LETTER:
+    if stripped in _CURRENCY_CODES:
         return stripped, f"currency:{stripped}", 1, 1, stripped, stripped
 
     return None
@@ -416,6 +431,12 @@ def convert(
     if src.custom or dst.custom:
         if src.custom and dst.custom and src.canonical.lower() == dst.canonical.lower():
             return _to_fraction(value)
+        if not src.custom:
+            colon = " (a scaled currency is written with a colon, e.g. 'USD:B')" if "_" in dst.canonical else ""
+            raise UnitError(
+                f"Cannot convert {src.canonical!r} to {dst.canonical!r}: {dst.canonical!r} is not a unit "
+                f"chartbook knows, so it is display-only and nothing converts to it{colon}."
+            )
         raise UnitError(
             f"Cannot convert custom display-only unit {src.canonical!r} to {dst.canonical!r}."
         )
@@ -455,7 +476,7 @@ def validate_bounds_spec(
             raise UnitError(
                 f"{prefix}unknown bounds {bounds!r}; expected one of: {', '.join(sorted(VALID_BOUNDS))}."
             )
-        if bounds in ("probability", "correlation") and spec is not None and spec.dimension != "ratio":
+        if bounds in ("probability", "correlation") and spec is not None and not spec.custom and spec.dimension != "ratio":
             raise UnitError(
                 f"{prefix}bounds = {bounds!r} requires a dimensionless ratio unit (decimal/pct/bps) "
                 f"or untyped value, not {spec.canonical!r} ({spec.dimension})."
@@ -582,9 +603,11 @@ class MatchResult:
 def _normalize_latex_value(raw: str) -> str:
     """Normalize common LaTeX numeric/unit escapes inside ``\\cbcheck{val}{ref}``."""
     s = raw.strip()
-    # Unwrap single inline math $...$
-    if len(s) >= 2 and s[0] == "$" and s[-1] == "$" and not s.startswith("$$"):
-        s = s[1:-1].strip()
+    # Math shifts are markup, wherever they are ($-5.02$\%, $14{,}200$); an escaped \$ is a dollar sign
+    s = re.sub(r"(?<!\\)\$", "", s).strip()
+    # Digit groups as LaTeX writes them: 14\,200 (a thin space), 14{,}200 (a comma in math)
+    s = re.sub(r"(?<=\d)\\[,;:!](?=\d)", "", s)
+    s = s.replace("{,}", ",")
     # Unwrap formatting / unit wrappers like \mathbf{...}, \textbf{...}, \text{...}, \num{...}
     for _ in range(3):
         updated = re.sub(
@@ -932,7 +955,7 @@ def check_prose_match(
                 return MatchResult(ok=True, expected_display=stored_dt.isoformat())
             return MatchResult(
                 ok=False,
-                message=f"Date mismatch: prose wrote {label!r}, stored value is {stored_dt.isoformat()!r}.",
+                message=f"Date mismatch: prose wrote '{label}', stored value is {stored_dt.isoformat()!r}.",
                 expected_display=stored_dt.isoformat(),
             )
         if stored_ym is not None:
@@ -940,7 +963,7 @@ def check_prose_match(
             if pd.granularity == "day":
                 return MatchResult(
                     ok=False,
-                    message=f"Date precision mismatch: prose wrote day {label!r}, stored value {stored_value!r} has month granularity only.",
+                    message=f"Date precision mismatch: prose wrote day '{label}', stored value {stored_value!r} has month granularity only.",
                 )
             elif pd.granularity == "month":
                 ok = (sy, sm) == (pd.year, pd.month)
@@ -952,19 +975,19 @@ def check_prose_match(
                 return MatchResult(ok=True, expected_display=str(stored_value))
             return MatchResult(
                 ok=False,
-                message=f"Date mismatch: prose wrote {label!r}, stored value is {stored_value!r}.",
+                message=f"Date mismatch: prose wrote '{label}', stored value is {stored_value!r}.",
                 expected_display=str(stored_value),
             )
         return MatchResult(
             ok=False,
-            message=f"Type mismatch: prose wrote date {label!r}, but stored value {stored_value!r} is not a date.",
+            message=f"Type mismatch: prose wrote date '{label}', but stored value {stored_value!r} is not a date.",
         )
 
     # --- Numeric matching ---
     if isinstance(stored_value, bool) or not isinstance(stored_value, (int, float, Decimal, Fraction)):
         return MatchResult(
             ok=False,
-            message=f"Type mismatch: prose wrote numeric {label!r}, but stored value is {stored_value!r}.",
+            message=f"Type mismatch: prose wrote numeric '{label}', but stored value is {stored_value!r}.",
         )
 
     if parsed.approximate and "tol" not in q:
@@ -1056,7 +1079,7 @@ def check_prose_match(
         return MatchResult(
             ok=False,
             message=(
-                f"Value mismatch: prose wrote {label!r}, expected {float(expected):.6g}"
+                f"Value mismatch: prose wrote '{label}', expected {float(expected):.6g}"
                 f"{(' ' + disp_unit) if disp_unit else ''} (diff {float(diff):.6g} > tol {q['tol']})."
             ),
             expected_display=f"{float(expected):.6g} {disp_unit}".strip(),
@@ -1079,7 +1102,7 @@ def check_prose_match(
     return MatchResult(
         ok=False,
         message=(
-            f"Value mismatch: prose wrote {label!r}, expected {rounded}{unit_hint} "
+            f"Value mismatch: prose wrote '{label}', expected {rounded}{unit_hint} "
             f"(exact {float(expected):.6g}{unit_hint}, stored {stored_hint})."
         ),
         expected_display=f"{rounded}{unit_hint}",
