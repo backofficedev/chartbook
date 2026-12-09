@@ -57,6 +57,10 @@ ENV/
 .doit-db.sqlite
 .doit.db.*
 
+# What a pipeline's build writes: its data and charts are rebuilt, and kept in the store as snapshots
+_data/
+_output/
+
 # The examples' own store: their snapshots are test data
 examples/_store/
 
