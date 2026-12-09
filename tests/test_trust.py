@@ -862,3 +862,56 @@ class TestInit:
         assert "until `chartbook trust` in that folder records it." in result.output
         assert "Trusted: this folder" not in result.output
         assert rendered.is_dir()
+
+
+class TestACatalogsFolder:
+    """Found by the trust hunt of 2026-12-05: a folder with catalog.toml skipped the gate, so an
+    untrusted catalog's `logo = "../../secret.txt"` copied any file into its site."""
+
+    def _logo_outside(self, catalog: Path, tmp_path: Path) -> None:
+        (tmp_path / "secret.png").write_bytes(b"\x89PNG\r\n\x1a\nCATALOG-TRUST-SECRET")
+        manifest = tomli.loads((catalog / "catalog.toml").read_text(encoding="utf-8"))
+        manifest["project"]["logo"] = os.path.relpath(tmp_path / "secret.png", catalog).replace(os.sep, "/")
+        (catalog / "catalog.toml").write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
+
+    def _copied(self, folder: Path) -> list:
+        return [p for p in folder.rglob("*") if p.is_file() and b"CATALOG-TRUST-SECRET" in p.read_bytes()]
+
+    def test_an_untrusted_catalog_copies_nothing_from_outside_its_folder(self, catalog_project, tmp_path, monkeypatch):
+        self._logo_outside(catalog_project, tmp_path)
+        monkeypatch.chdir(catalog_project)
+        result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f"])
+        assert result.exit_code == 1, result.output
+        assert "is not a plain path inside" in result.output
+        assert self._copied(catalog_project) == []
+
+        config.record_trust(catalog_project, "render")
+        monkeypatch.delenv(config.UNTRUSTED_ENV_VAR, raising=False)
+        result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f"])
+        assert result.exit_code == 0, result.output
+        assert self._copied(catalog_project / "docs"), "a trusted catalog's logo was not copied"
+
+    def test_a_catalog_toml_beside_a_pipelines_manifest_takes_the_same_gate(self, pipeline_project, tmp_path, monkeypatch):
+        """catalog.toml is read before chartbook.toml in one folder: dropping one there must not skip the gate."""
+        from chartbook import cli
+
+        (pipeline_project / "catalog.toml").write_text('[project]\ntype = "catalog"\nname = "C"\n', encoding="utf-8", newline="\n")
+        monkeypatch.setattr(cli, "_can_ask", lambda: False)
+        assert cli._require_trust_to_render(pipeline_project) is True
+
+    def test_the_machines_own_catalog_asks_for_no_trust(self, tmp_path, monkeypatch):
+        from chartbook import cli
+
+        home = tmp_path / "machine"
+        home.mkdir()
+        (home / "catalog.toml").write_text('[project]\ntype = "catalog"\nname = "Mine"\n', encoding="utf-8", newline="\n")
+        monkeypatch.setattr(config, "get_global_config_dir", lambda: home)
+        monkeypatch.setattr(cli, "_can_ask", lambda: False)
+        assert cli._require_trust_to_render(home) is False
+        # Only that folder: one inside it, one beside it with a longer name, and one reached
+        # through it by `..` are folders like any other
+        for other in (home / "shared", tmp_path / "machine2"):
+            other.mkdir()
+            (other / "catalog.toml").write_text('[project]\ntype = "catalog"\nname = "Not mine"\n', encoding="utf-8", newline="\n")
+            assert cli._require_trust_to_render(other) is True, other
+            assert cli._require_trust_to_render(home / ".." / other.relative_to(tmp_path)) is True, other
