@@ -7,6 +7,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed — the React site is the default, and Sphinx is the `[sphinx]` extra (breaking)
+
+`pip install chartbook` no longer brings Sphinx and its themes (about 30 fewer packages), and a site with no `[site] writer` set is the React site. To keep the Sphinx site, `pip install "chartbook[sphinx]"` and set `writer = "sphinx"` under `[site]` in `~/.chartbook/settings.toml`; a build that asks for Sphinx without the extra says what to install.
+
+### Added — claims: the numbers in your writing, checked against your data
+
+A `[claims.<name>]` table holds a statement and, if it has any, its values, committed in git as plain text (inline, a TOML file the build writes, or a small keyed CSV). A number in the statement linked to a value, `[4.98%](#peak)`, is checked to the precision written, after every `chartbook run` and by `chartbook run --check`; a refresh that moves it stops the build with the line to fix. In LaTeX, `\cbcheck{4.98\%}{peak_10y#peak}` is checked by `chartbook claims check-tex`, or by `run --check` for the files `[project] tex_files` lists, and `--appendix` writes a numbered list of every citation for a fact-checker. Python reads and writes claims with `chartbook.claims` (`write`, `load`, `get`, `val`, `vec`); the CLI has `chartbook ls claims` and `chartbook claims show / get / write`. `chartbook.lock` pins a dependency's claims, and a dependency with `mode = "claims"` pins only its committed claims, from git, with no build and no store, for a report that cites a pipeline whose data it cannot have. Claims have pages on the site, and a catalog shows how a claim's values changed between snapshots without reading any data. See the guide, "Checking the numbers you write".
+
+### Added — units on dataframe columns and claim values
+
+`unit = "pct"` on a `[dataframes.x.series.y]` table or a claim value: ratios (`decimal`, `pct`, `pp`, `bps`), money by currency and scale (`USD:M`), counts, durations, test statistics, each optionally per period (`pct/mo`). Conversions within a kind are exact; across kinds, between currencies, or between periods they are refused. `bounds` (`"probability"`, `"correlation"`, `"nonnegative"`) and `range = { min, max }` are tested against the built data. The old free-text `units` still loads, and `"Percent"` in it is understood as `pct`.
+
+### Added — `cb:` links between assets, and "Cited by"
+
+`[the data](cb:yields)` or `[5.0%](cb:claim/peak_10y#peak)` in a note, a site page, a write-up or a notebook's Markdown links to the asset's page on the React and Sphinx sites, and every page lists what links to it under "Cited by". A link to an asset that does not exist, here or in a dependency, fails `chartbook run --check`; a link to a claim value is checked like one in the claim itself (`?tol=`, `?as=` adjust it).
+
+### Added — reviews, and `chartbook claims audit`
+
+`chartbook review add ASSET` appends a review to a TOML file in git (`./claims/reviews/` by default), bound to the asset's current hash: `--scope value` (the default) for these numbers, `--scope definition` for the method, which a data refresh leaves current. Every field but `asset`, `target_hash` and `scope` is free-form. `chartbook claims audit` reports, for each claim, its checks, its current and stale reviews, claims upstream with no review, sources two claims share, and expired licenses; `--impact ASSET` lists what is downstream of an asset; `--run-verifiers` runs a claim's `verified_by` tests in a folder trusted to run code. `[[policy.reviews]]` says which reviews an asset needs, `[policy.units]` asks for units, and `--check` with `[policy] mode = "strict"` exits 1 on a finding. Packages can add auditors under the `chartbook.auditors` entry point, turned on only from the command line or `~/.chartbook/settings.toml`. See the guide, "Reviews and audits".
+
 ### Added
 
 - **A second look for a pipeline's Sphinx site: `[site] theme = "report"`.** The site reads like a research note: serif text on warm paper with one navy accent, a front page set as a title page with the description as its abstract and a numbered list of contents (notebooks, charts, dataframes, models), each chart a figure between thin rules with its source under it, and tables with rules above and below and none between columns. Dark mode is a warm charcoal. Every fact the classic look shows is still there. `"classic"` stays the default and is unchanged. A Sphinx catalog keeps its one look. A theme is a folder of `chartbook/docs_src_pipeline/themes/` laid over the classic one, so more can follow.

@@ -30,7 +30,7 @@ Two roles, named by what each does and not by what it produces:
 - A **writer** turns the index into pages for one site tool. ChartBook's writers are its own:
   `chartbook.writers.sphinx`, `chartbook.writers.mkdocs` and `chartbook.writers.react`, reading the same index.
   `[site] writer` in the user's or the organization's settings chooses one, for every site they build;
-  `sphinx` is the default.
+  `react` is the default; `sphinx` needs `pip install "chartbook[sphinx]"`.
 - A **site tool** turns pages into a site: Sphinx or MkDocs. ChartBook writes neither and calls
   each by its name.
 
