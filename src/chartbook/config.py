@@ -220,11 +220,11 @@ def _normalized(settings: dict, origin: Path) -> dict:
     result: dict = {}
     for key, value in settings.items():
         result[key] = dict(value) if isinstance(value, dict) else value
-    for table in ("store", "git", "cache", "catalog", "resolve"):
+    for table in ("store", "git", "cache", "catalog", "resolve", "auditors"):
         if table in result and not isinstance(result[table], dict):
             raise ValueError(
                 f"{origin}: [{table}] must be a table, e.g. [{table}] with "
-                f"{ {'store': 'url', 'resolve': 'default_host'}.get(table, 'path') } = \"...\"."
+                f"{ {'store': 'url', 'resolve': 'default_host', 'auditors': 'enabled'}.get(table, 'path') } = \"...\"."
             )
     store = result.get("store")
     if store is not None:
@@ -291,7 +291,47 @@ def _normalized(settings: dict, origin: Path) -> dict:
         if _is_folder(host):
             host = str(_absolute_if_folder(os.path.expanduser(host), origin))  # a folder of repositories
         resolve["default_host"] = host
+    auditors = result.get("auditors")
+    if auditors is not None:
+        unknown_a = sorted(set(auditors) - {"enabled", "options"})
+        if unknown_a:
+            raise ValueError(
+                f"{origin}: [auditors] has unknown key(s) {', '.join(unknown_a)}. "
+                f"Allowed: enabled, options."
+            )
+        enabled = auditors.get("enabled", [])
+        if not isinstance(enabled, list) or not all(isinstance(x, str) and x.strip() for x in enabled):
+            raise ValueError(
+                f"{origin}: [auditors] enabled must be a list of non-empty auditor names, "
+                f'e.g. enabled = ["my_auditor"].'
+            )
+        auditors["enabled"] = [x.strip() for x in enabled]
+        opts = auditors.get("options", {})
+        if not isinstance(opts, dict):
+            raise ValueError(f"{origin}: [auditors.options] must be a table of per-auditor option tables.")
+        clean_opts: dict[str, dict[str, str]] = {}
+        for aname, aval in opts.items():
+            if not isinstance(aval, dict):
+                raise ValueError(f"{origin}: [auditors.options.{aname}] must be a table of key = value options.")
+            clean_opts[str(aname)] = {str(k): str(v) for k, v in aval.items()}
+        auditors["options"] = clean_opts
     return result
+
+
+def configured_auditors() -> tuple[list[str], dict[str, dict[str, str]]]:
+    """Return ``(enabled_names, options_by_name)`` configured under ``[auditors]`` in settings.toml."""
+    settings = read_settings()
+    aud = settings.get("auditors")
+    if not isinstance(aud, dict):
+        return [], {}
+    enabled = [str(x) for x in (aud.get("enabled") or []) if isinstance(x, str) and x.strip()]
+    opts_raw = aud.get("options") if isinstance(aud.get("options"), dict) else {}
+    opts = {
+        str(name): {str(k): str(v) for k, v in table.items()}
+        for name, table in opts_raw.items()
+        if isinstance(table, dict)
+    }
+    return enabled, opts
 
 
 def _absolute_if_folder(url: str, origin: Path) -> str:
@@ -1214,7 +1254,7 @@ SITE_ENV_VARS = {
 WRITERS = ("sphinx", "mkdocs", "react")
 
 #: The writer a site is built with when no layer names one.
-DEFAULT_WRITER = "sphinx"
+DEFAULT_WRITER = "react"
 
 #: Each writer's looks, its default first. A Sphinx look other than "classic" is a folder of
 #: ``docs_src_pipeline/themes`` laid over the classic one; a React look is a block of colours in
@@ -1281,7 +1321,7 @@ def get_site_look(where: Optional[dict] = None) -> dict:
        is set decides, even when empty, which says the default (a file's key set to ``""`` too);
     2. ``[site]`` in the user's ``~/.chartbook/settings.toml``;
     3. ``[site]`` in the organization's settings file (:func:`get_system_settings_path`);
-    4. the writer ``"sphinx"``, the writer's first theme (:data:`WRITER_THEMES`), no accent colour.
+    4. the writer ``"react"``, the writer's first theme (:data:`WRITER_THEMES`), no accent colour.
 
     A value of the organization's file that ChartBook cannot use is warned about and passed
     over, as every fault of that file is (:func:`read_system_settings`).
@@ -1354,7 +1394,12 @@ def get_site_look(where: Optional[dict] = None) -> dict:
             if owner
             else "is not a look ChartBook has"
         )
-        raise ValueError(f"{theme_from} {said}. The {writer} site's themes are: {', '.join(themes)}.")
+        hint = ""
+        if owner == "sphinx":
+            hint = ' Set writer = "sphinx" (and install with `pip install "chartbook[sphinx]"` if needed) to use it.'
+        elif owner:
+            hint = f' Set writer = "{owner}" to use it.'
+        raise ValueError(f"{theme_from} {said}. The {writer} site's themes are: {', '.join(themes)}.{hint}")
     accent, accent_from = chosen.get("accent_color", ("", ""))
     if accent and not ACCENT_COLOR.fullmatch(accent):
         raise ValueError(

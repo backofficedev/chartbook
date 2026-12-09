@@ -393,7 +393,10 @@ The v2 format makes everything optional except one rule: **each chart and each
 dataframe must have exactly one of `docs_path` or `docs`** (external markdown
 file vs. inline markdown string — mutually exclusive). Any further
 requiredness comes from a `[policy]` section, the catalog's or a lone pipeline's
-own, not the format.
+own, not the format. `[policy.required]` lists fail `chartbook run --check`;
+`[policy.recommended]` lists (ChartBook's recommended fields for a kind it leaves
+out) are warnings. A policy requires nothing it does not write; `[policy] mode`
+is no longer read.
 
 Practical notes:
 

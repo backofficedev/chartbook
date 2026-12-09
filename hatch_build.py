@@ -139,7 +139,7 @@ def build_shell(root, out) -> None:
         raise NpmMissing(
             f"A wheel or an sdist built from a checkout carries the React shell, built from {Path(root) / SHELL_SOURCE} "
             f"with npm, which is not installed: this build of ChartBook is made without it, and cannot lay out a "
-            f"site with [project] writer = \"react\". Install Node 24 or later (it brings npm 11, which wrote web/package-lock.json) and build again, "
+            f"site with [site] writer = \"react\". Install Node 24 or later (it brings npm 11, which wrote web/package-lock.json) and build again, "
             f"or install ChartBook from PyPI, whose wheel carries the shell."
         )
     environment = {**os.environ, "CB_SHELL_OUT": str(out)}
@@ -228,14 +228,14 @@ class CustomBuildHook(BuildHookInterface):
     def _ship_shell(self, root, shell, build_data, built=False):
         """Put the React shell in: at `chartbook/web` in a wheel, at `shell/` in an sdist (beside the package, so that
         the package's own files never hold a second copy). Without one, warn: the package still works, and a site
-        built with [project] writer = "react" says the shell is missing."""
+        built with [site] writer = "react" says the shell is missing."""
         missing = shell_missing(shell)
         if missing and built:
             raise RuntimeError(f"The React shell was built without {', '.join(missing)}: see web/vite.config.ts.")
         if missing:
             self.app.display_warning(
                 f"{root} is an sdist without the React shell ({', '.join(missing)} missing from {shell}), so this "
-                f"build of ChartBook cannot lay out a site with [project] writer = \"react\". Build the sdist from "
+                f"build of ChartBook cannot lay out a site with [site] writer = \"react\". Build the sdist from "
                 f"a git checkout with Node installed."
             )
             return

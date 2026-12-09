@@ -21,7 +21,7 @@ export function decodeReferences(text: string): string {
 /** Everything a record's pages say in words: its write-up, its pipeline's site pages, a notebook's markdown. */
 export function textOf(r: Rec): string {
   const pages = r.pages && typeof r.pages === "object" ? Object.values(r.pages) : [];
-  return [r.docs_text, r.search_text, ...pages].filter((v): v is string => typeof v === "string").join("\n\n");
+  return [r.body, r.docs_text, r.search_text, ...pages].filter((v): v is string => typeof v === "string").join("\n\n");
 }
 
 const lowered = new WeakMap<Rec, string>();

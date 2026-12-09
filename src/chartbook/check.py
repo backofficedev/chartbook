@@ -197,62 +197,47 @@ def check_required_fields(
     manifest: dict,
     base_dir: Path,
     policy_label: str = "the active policy",
-    warn_only: bool = False,
 ) -> list[Problem]:
-    """Report every field the active policy requires that is missing or empty.
+    """Report every field the active policy requires that is missing or empty, and warn of recommended ones.
 
-    The policy is the manifest's resolved ``policy`` (catalogs), or the
-    default required-field lists (standalone pipelines); see
-    :func:`chartbook.diagnostics.get_active_policy`. A catalog's
-    ``policy.mode`` is not consulted: it decides what a *build* does with
-    missing metadata, whereas a check always reports it.
+    The policy is the manifest's resolved ``policy``, or ChartBook's default
+    (:func:`chartbook.diagnostics.get_active_policy`), which requires nothing
+    and recommends ChartBook's fields. A field ``[policy.required]`` lists is
+    a problem; one ``[policy.recommended]`` lists (or ChartBook recommends,
+    for a kind the policy leaves out) is a warning. A missing write-up is a
+    problem whatever the policy: the format requires one for each dataframe
+    and chart.
 
     :param policy_label: How to name the policy in messages, so a reader of
         a CI log knows who required the field.
-    :param warn_only: If True, no policy was given and the lists are the
-        default recommended ones: each missing field is a warning, not a
-        problem. A missing write-up stays a problem: the format itself
-        requires one for each dataframe and chart, whatever the policy.
 
     A missing build script is said to belong in ``[scripts] build``
     (:data:`PROJECT_FIELDS_WRITTEN_IN`), where a manifest writes it now.
     """
     write_up = " or ".join(DOCS_FIELDS)  # as the diagnostics row names it
-    problems = []
-    for row in build_diagnostics(manifest):
-        if row.metadata_complete:
-            continue
-        if row.object_type == "pipeline":
-            table = "project"
-        else:
-            table = f"{row.object_type}s.{row.identifier}"
-        toml_file = _manifest_file(manifest, row.pipeline_id, base_dir)
-        # DiagnosticRow carries the missing fields ", "-joined for the CSV
-        for field in row.missing_fields.split(", "):
-            problems.append(
-                Problem(
-                    toml_file,
-                    PROJECT_FIELDS_WRITTEN_IN.get(field, table) if table == "project" else table,
-                    field,
-                    f"required by {policy_label}, but missing or empty",
-                )
-            )
-    if warn_only:
-        kept = []
-        for problem in problems:
-            if problem.field == write_up:
-                kept.append(
-                    replace(problem, message="required by the format, but missing or empty")
-                )
+
+    def missing(lists):
+        for row in build_diagnostics(manifest, lists=lists):
+            if row.metadata_complete:
                 continue
-            warnings.warn(
-                f"{display_path(problem.file, base_dir)}: [{problem.table}] "
-                f"{problem.field}: recommended by the default policy, but "
-                f"missing or empty",
-                UserWarning,
-                stacklevel=2,
-            )
-        return kept
+            table = "project" if row.object_type == "pipeline" else f"{row.object_type}s.{row.identifier}"
+            toml_file = _manifest_file(manifest, row.pipeline_id, base_dir)
+            # DiagnosticRow carries the missing fields ", "-joined for the CSV
+            for field in row.missing_fields.split(", "):
+                yield toml_file, PROJECT_FIELDS_WRITTEN_IN.get(field, table) if table == "project" else table, field
+
+    problems = []
+    for toml_file, table, field in missing(("required",)):
+        said = "required by the format" if field == write_up else f"required by {policy_label}"
+        problems.append(Problem(toml_file, table, field, f"{said}, but missing or empty"))
+    for toml_file, table, field in missing(("recommended",)):
+        if field == write_up:
+            continue  # a problem already, above
+        warnings.warn(
+            f"{display_path(toml_file, base_dir)}: [{table}] {field}: recommended, but missing or empty",
+            UserWarning,
+            stacklevel=2,
+        )
     return problems
 
 
@@ -758,6 +743,23 @@ def _id_at(directory: Path) -> Optional[str]:
 
 def _quoted(key: str) -> str:
     return f'"{key}"'
+
+
+def _names_a_dependency_declares(dep_dir: Path, kind: str) -> set[str]:
+    """The names of the assets of *kind* the pipeline in *dep_dir* declares.
+
+    Claims include those in the files ``[project] claims`` names, as everywhere else.
+    """
+    from chartbook import manifest as manifest_module
+    from chartbook import tomlfile
+    from chartbook.refs import KIND_TABLES
+    from chartbook.resolve import declared_assets
+
+    names = set(declared_assets(dep_dir).get(KIND_TABLES.get(kind, ""), []))
+    if kind == "claim":
+        merged, _files = manifest_module.merged_claims_raw(tomlfile.read(dep_dir / "chartbook.toml"), dep_dir)
+        names |= set(merged)
+    return names
 
 
 def _dependency_dir(pipeline_dir: Path, key: str, entry: dict) -> Optional[Path]:
@@ -1786,6 +1788,739 @@ def check_model_labels(manifest: dict, base_dir: Path) -> list[Problem]:
     return problems
 
 
+def check_series_bounds(
+    manifest: dict,
+    base_dir: Path,
+    skip_outputs: bool = False,
+    size_threshold_mb: float = 50.0,
+) -> list[Problem]:
+    """Check declared ``bounds`` and ``range`` on built dataframe series columns.
+
+    Polars ``null`` values (missing observations) are skipped so staggered time
+    series do not fail spuriously; IEEE ``NaN`` and ``±Inf`` always fail a
+    declared bound check. Files above *size_threshold_mb* are skipped with a
+    warning, matching data glimpses.
+    """
+    import polars as pl
+
+    from chartbook import formats
+    from chartbook.units import UnitError, check_bounds, parse_unit
+
+    if skip_outputs:
+        return []
+
+    problems: list[Problem] = []
+    threshold_bytes = int(size_threshold_mb * 1024 * 1024)
+    for pipeline_id, pipeline_dir in get_pipeline_dirs(manifest).items():
+        pipeline_manifest = get_pipeline_manifest(manifest, pipeline_id)
+        toml_file = pipeline_dir / "chartbook.toml"
+        for df_name, entry in (pipeline_manifest.get("dataframes") or {}).items():
+            if not isinstance(entry, dict):
+                continue
+            series_map = entry.get("series") or {}
+            bounded = {
+                key: s
+                for key, s in series_map.items()
+                if isinstance(s, dict) and ("bounds" in s or "range" in s)
+            }
+            if not bounded:
+                continue
+            path = entry.get("path")
+            if not isinstance(path, str) or not path.strip():
+                continue
+            resolved = Path(os.path.normpath(os.path.join(pipeline_dir, path)))
+            # A glob (data/part-*.parquet) is read as one frame, as data.load reads it: its
+            # files' sizes together count against the threshold
+            matched = formats._files(str(resolved)) if not resolved.exists() and is_glob_pattern(path) else None
+            if matched is not None and not matched:
+                continue  # unbuilt: said by the other checks
+            if resolved.is_file() or matched:
+                try:
+                    size = sum(os.path.getsize(file) for file in matched) if matched else resolved.stat().st_size
+                    if size > threshold_bytes:
+                        warnings.warn(
+                            f"{display_path(toml_file, base_dir)}: [dataframes.{df_name}] "
+                            f"skipping series bounds check (file exceeds {size_threshold_mb:.0f} MB).",
+                            UserWarning,
+                            stacklevel=2,
+                        )
+                        continue
+                except OSError:
+                    continue
+            elif not resolved.exists():
+                continue
+
+            try:
+                reading = formats.declared(entry)
+                lf = formats.scan(
+                    str(resolved),
+                    format=reading.get("format"),
+                    read_options=reading.get("read_options"),
+                )
+                schema = lf.collect_schema()
+            except Exception:  # noqa: BLE001 - unreadable/unbuilt reported by other checks
+                continue
+
+            for key, s in bounded.items():
+                col = s.get("column", key)
+                if col not in schema.names():
+                    continue
+                dtype = schema[col]
+                if not dtype.is_numeric():
+                    problems.append(
+                        Problem(
+                            toml_file,
+                            f"dataframes.{df_name}.series.{key}",
+                            "bounds" if "bounds" in s else "range",
+                            f"column {col!r} has non-numeric dtype {dtype} and cannot be checked against bounds/range.",
+                        )
+                    )
+                    continue
+                unit_raw = s.get("unit") if "unit" in s else s.get("units")
+                try:
+                    unit_spec = parse_unit(unit_raw) if isinstance(unit_raw, str) else None
+                except UnitError as error:  # said at its table, not as a check that could not run
+                    problems.append(Problem(toml_file, f"dataframes.{df_name}.series.{key}", "unit", str(error)))
+                    continue
+                exprs = [
+                    pl.col(col).drop_nulls().min().alias("_min"),
+                    pl.col(col).drop_nulls().max().alias("_max"),
+                ]
+                if dtype.is_float():
+                    exprs.append(pl.col(col).is_nan().any().alias("_has_nan"))
+                    exprs.append(pl.col(col).is_infinite().any().alias("_has_inf"))
+                try:
+                    stats = lf.select(exprs).collect().row(0, named=True)
+                except Exception:  # noqa: BLE001
+                    continue
+                table_name = f"dataframes.{df_name}.series.{key}"
+                field_name = "bounds" if "bounds" in s else "range"
+                if stats.get("_has_nan"):
+                    problems.append(
+                        Problem(
+                            toml_file,
+                            table_name,
+                            field_name,
+                            f"column {col!r} contains NaN, which fails declared bound check.",
+                        )
+                    )
+                    continue
+                if stats.get("_has_inf"):
+                    problems.append(
+                        Problem(
+                            toml_file,
+                            table_name,
+                            field_name,
+                            f"column {col!r} contains ±Inf, which fails declared bound check.",
+                        )
+                    )
+                    continue
+                lo, hi = stats.get("_min"), stats.get("_max")
+                if lo is None and hi is None:
+                    continue  # all-null column
+                for extreme in (lo, hi):
+                    if extreme is None:
+                        continue
+                    err = check_bounds(
+                        extreme,
+                        unit_spec,
+                        bounds=s.get("bounds"),
+                        range_spec=s.get("range"),
+                    )
+                    if err:
+                        problems.append(Problem(toml_file, table_name, field_name, f"column {col!r}: {err}"))
+                        break
+    return problems
+
+
+def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
+    """Validate every ``cb:<ref>`` link across prose surfaces and notebooks.
+
+    Scans ``[notes.*]``, ``docs_src/site/*.md``, asset ``docs`` / ``docs_path``
+    (including project README), and ``[notebooks.*]`` Markdown cells. Checks
+    link syntax, query keys, cross-pipeline ``[dependencies]`` declarations,
+    and target asset/series existence.
+    """
+    from chartbook import crosslinks
+    from chartbook.refs import KIND_TABLES
+
+    problems: list[Problem] = []
+    pipeline_dirs = get_pipeline_dirs(manifest)
+    known_pipeline_ids = set(pipeline_dirs.keys())
+
+    # Pre-index local declared assets and series per pipeline for fast lookup
+    declared_assets_by_pipe: dict[str, dict[str, set[str]]] = {}
+    declared_series_by_pipe: dict[str, dict[str, set[str]]] = {}
+    deps_by_pipe: dict[str, dict] = {}
+    for pid, pdir in pipeline_dirs.items():
+        pm = get_pipeline_manifest(manifest, pid)
+        deps_by_pipe[pid] = pm.get("dependencies") or {}
+        by_kind: dict[str, set[str]] = {}
+        for kind, table in KIND_TABLES.items():
+            by_kind[kind] = set((pm.get(table) or {}).keys())
+        declared_assets_by_pipe[pid] = by_kind
+        ser_map: dict[str, set[str]] = {}
+        for df_name, df_entry in (pm.get("dataframes") or {}).items():
+            if isinstance(df_entry, dict):
+                ser_map[df_name] = set((df_entry.get("series") or {}).keys())
+        declared_series_by_pipe[pid] = ser_map
+
+    def _check_text(
+        source_file: Path,
+        table: str,
+        field: str,
+        text: str,
+        pipeline_id: str,
+        *,
+        owner_claim: Optional[str] = None,
+    ) -> None:
+        for link in crosslinks.extract_links(text, owner_claim=owner_claim):
+            if link.error or link.ref is None:
+                problems.append(
+                    Problem(
+                        source_file,
+                        table,
+                        field,
+                        f"line {link.line}: {link.error}",
+                    )
+                )
+                continue
+            ref = link.ref
+            qref, qerr = crosslinks.qualify_ref(
+                ref, pipeline_id, deps_by_pipe.get(pipeline_id), known_pipeline_ids
+            )
+            if qerr or qref is None:
+                problems.append(
+                    Problem(
+                        source_file,
+                        table,
+                        field,
+                        f"line {link.line}: {qerr}",
+                    )
+                )
+                continue
+            target_pipe = qref.pipeline_id
+            assert target_pipe is not None
+            # Verify target exists when target pipeline is in this build
+            if target_pipe in declared_assets_by_pipe:
+                kind_names = declared_assets_by_pipe[target_pipe].get(qref.kind, set())
+                if qref.name not in kind_names:
+                    problems.append(
+                        Problem(
+                            source_file,
+                            table,
+                            field,
+                            f"line {link.line}: broken cross-link '{link.raw_href}' — "
+                            f"{qref.kind} '{qref.name}' is not declared in pipeline '{target_pipe}'.",
+                        )
+                    )
+                    continue
+                if qref.kind == "dataframe" and qref.part is not None:
+                    declared_cols = declared_series_by_pipe[target_pipe].get(qref.name, set())
+                    # Also allow any physical column if the parquet file exists on disk
+                    pm_target = get_pipeline_manifest(manifest, target_pipe)
+                    df_entry = (pm_target.get("dataframes") or {}).get(qref.name) or {}
+                    known_cols = set(declared_cols)
+                    df_path = df_entry.get("path")
+                    if isinstance(df_path, str) and df_path.strip():
+                        full_df = Path(os.path.normpath(os.path.join(pipeline_dirs[target_pipe], df_path)))
+                        if full_df.exists():
+                            try:
+                                from chartbook import formats
+
+                                reading = formats.declared(df_entry)
+                                lf = formats.scan(
+                                    str(full_df),
+                                    format=reading.get("format"),
+                                    read_options=reading.get("read_options"),
+                                )
+                                known_cols |= set(lf.collect_schema().names())
+                            except Exception:  # noqa: BLE001
+                                pass
+                    if qref.part not in known_cols and (declared_cols or known_cols):
+                        problems.append(
+                            Problem(
+                                source_file,
+                                table,
+                                field,
+                                f"line {link.line}: broken cross-link '{link.raw_href}' — "
+                                f"series '{qref.part}' not found on dataframe '{qref.name}'.",
+                            )
+                        )
+            elif not ref.is_local:
+                # Cross-pipeline dependency declared in [dependencies] — check local path/git checkout if available
+                dep_entry = (deps_by_pipe.get(pipeline_id) or {}).get(target_pipe)
+                if dep_entry is None:
+                    # Match by unqualified alias key
+                    for dk, dv in (deps_by_pipe.get(pipeline_id) or {}).items():
+                        if dk.endswith(f"/{target_pipe}") or dk == target_pipe:
+                            dep_entry = dv
+                            break
+                if isinstance(dep_entry, dict):
+                    dep_dir = _dependency_dir(pipeline_dirs[pipeline_id], target_pipe, dep_entry)
+                    if dep_dir is not None and (dep_dir / "chartbook.toml").is_file():
+                        try:
+                            if qref.name not in _names_a_dependency_declares(dep_dir, qref.kind):
+                                problems.append(
+                                    Problem(
+                                        source_file,
+                                        table,
+                                        field,
+                                        f"line {link.line}: broken cross-link '{link.raw_href}' — "
+                                        f"{qref.kind} '{qref.name}' is not declared in dependency '{target_pipe}'.",
+                                    )
+                                )
+                        except Exception:  # noqa: BLE001
+                            pass
+
+    for pipeline_id, pipeline_dir in pipeline_dirs.items():
+        pm = get_pipeline_manifest(manifest, pipeline_id)
+        toml_file = pipeline_dir / "chartbook.toml"
+
+        # 1. Project README
+        readme = (pm.get("project") or {}).get("readme")
+        if isinstance(readme, str) and readme.strip():
+            rp = (pipeline_dir / readme).resolve()
+            if rp.is_file():
+                try:
+                    _check_text(rp, "project", "readme", rp.read_text(encoding="utf-8"), pipeline_id)
+                except OSError:
+                    pass
+
+        # 2. Pipeline site_dir pages (`docs_src/site/*.md`)
+        site_dir_rel = (pm.get("project") or {}).get("site_dir")
+        site_root = (pipeline_dir / site_dir_rel) if isinstance(site_dir_rel, str) and site_dir_rel.strip() else (pipeline_dir / "docs_src" / "site")
+        if site_root.is_dir():
+            for md_file in sorted(site_root.rglob("*.md")):
+                if md_file.is_file():
+                    try:
+                        _check_text(md_file, "site", md_file.relative_to(site_root).as_posix(), md_file.read_text(encoding="utf-8"), pipeline_id)
+                    except OSError:
+                        pass
+
+        # 3. Asset docs / docs_path + Notes + Notebooks + Claims
+        for section in ("dataframes", "charts", "models", "files", "notes", "notebooks", "claims"):
+            for name, entry in (pm.get(section) or {}).items():
+                if not isinstance(entry, dict):
+                    continue
+                owner = name if section == "claims" else None
+                src_toml = Path(entry.get("_source_file") or toml_file)
+                if section == "claims":
+                    if isinstance(entry.get("body"), str) and entry["body"]:
+                        _check_text(src_toml, f"claims.{name}", "body", entry["body"], pipeline_id, owner_claim=owner)
+                    elif isinstance(entry.get("body_path"), str) and entry["body_path"].strip():
+                        bp = (pipeline_dir / entry["body_path"]).resolve()
+                        if bp.is_file():
+                            try:
+                                _check_text(bp, f"claims.{name}", "body_path", bp.read_text(encoding="utf-8"), pipeline_id, owner_claim=owner)
+                            except OSError:
+                                pass
+                if isinstance(entry.get("docs"), str) and entry["docs"]:
+                    _check_text(src_toml, f"{section}.{name}", "docs", entry["docs"], pipeline_id, owner_claim=owner)
+                elif isinstance(entry.get("docs_path"), str) and entry["docs_path"].strip():
+                    dp = (pipeline_dir / entry["docs_path"]).resolve()
+                    if dp.is_file():
+                        try:
+                            _check_text(dp, f"{section}.{name}", "docs_path", dp.read_text(encoding="utf-8"), pipeline_id, owner_claim=owner)
+                        except OSError:
+                            pass
+                if section == "notes" and isinstance(entry.get("path"), str) and entry["path"].strip():
+                    np_file = (pipeline_dir / entry["path"]).resolve()
+                    if np_file.is_file():
+                        try:
+                            _check_text(np_file, f"notes.{name}", "path", np_file.read_text(encoding="utf-8"), pipeline_id)
+                        except OSError:
+                            pass
+                elif section == "notebooks" and isinstance(entry.get("path"), str) and entry["path"].strip():
+                    nb_file = (pipeline_dir / entry["path"]).resolve()
+                    if nb_file.is_file():
+                        for cell_idx, cell_text in crosslinks.extract_notebook_markdown(nb_file):
+                            _check_text(nb_file, f"notebooks.{name}", f"cell[{cell_idx}]", cell_text, pipeline_id)
+
+    return problems
+
+
+def _is_git_repo(directory: Path) -> bool:
+    import subprocess
+    from chartbook.identity import _git_environment
+
+    try:
+        res = subprocess.run(
+            ["git", "rev-parse", "--is-inside-work-tree"],
+            cwd=directory,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            env={**_git_environment(), "GIT_OPTIONAL_LOCKS": "0"},
+            check=False,
+        )
+        return res.returncode == 0 and res.stdout.strip().lower() == "true"
+    except OSError:
+        return False
+
+
+def _git_claim_file_status(repo_dir: Path, file_path: Path) -> str:
+    """Return ``'tracked'``, ``'ignored'``, or ``'untracked'`` for *file_path* inside *repo_dir*."""
+    import subprocess
+    from chartbook.identity import _git_environment
+
+    try:
+        rel = file_path.resolve().relative_to(repo_dir.resolve()).as_posix()
+    except ValueError:
+        return "untracked"
+    env = {**_git_environment(), "GIT_OPTIONAL_LOCKS": "0"}
+    try:
+        tracked = subprocess.run(
+            ["git", "ls-files", "--error-unmatch", "--", rel],
+            cwd=repo_dir,
+            capture_output=True,
+            env=env,
+            check=False,
+        )
+        if tracked.returncode == 0:
+            return "tracked"
+        ignored = subprocess.run(
+            ["git", "check-ignore", "-q", "--", rel],
+            cwd=repo_dir,
+            capture_output=True,
+            env=env,
+            check=False,
+        )
+        return "ignored" if ignored.returncode == 0 else "untracked"
+    except OSError:
+        return "tracked"
+
+
+def check_claims(
+    manifest: dict,
+    base_dir: Path,
+    *,
+    allow_untracked: bool = False,
+) -> list[Problem]:
+    """Validate claims: git-tracked invariant, TOML/CSV payloads & bounds, inline/cross-linked prose values, and ``tex_files``."""
+    from chartbook import claims as claims_mod
+    from chartbook import crosslinks, units as units_mod
+    from chartbook.manifest import expand_project_globs
+    from chartbook.refs import AssetRef
+    from chartbook.resolve import ClaimLocation, resolve
+
+    problems: list[Problem] = []
+    pipeline_dirs = get_pipeline_dirs(manifest)
+    known_pipeline_ids = set(pipeline_dirs.keys())
+
+    # Cache loaded ClaimData per (pipeline_id, claim_name) so prose checks are fast
+    loaded_claims: dict[tuple[str, str], claims_mod.ClaimData] = {}
+    deps_by_pipe: dict[str, dict] = {}
+
+    for pipeline_id, pipeline_dir in pipeline_dirs.items():
+        pm = get_pipeline_manifest(manifest, pipeline_id)
+        deps_by_pipe[pipeline_id] = pm.get("dependencies") or {}
+        claims_table = pm.get("claims") or {}
+        toml_file = pipeline_dir / "chartbook.toml"
+        in_git = _is_git_repo(pipeline_dir)
+
+        # 1. Git-tracked invariant for included claim manifest files
+        if in_git and not allow_untracked:
+            for cfile in pm.get("_claim_files") or ():
+                status = _git_claim_file_status(pipeline_dir, Path(cfile))
+                if status != "tracked":
+                    detail = (
+                        "is gitignored; claims must be committed raw as plain text in git."
+                        if status == "ignored"
+                        else "is not tracked by git (`git add` it, or pass --allow-untracked while drafting)."
+                    )
+                    problems.append(Problem(Path(cfile), "project", "claims", detail))
+
+        # 2. Validate each declared claim's files, payload, bounds, and cache loaded ClaimData
+        for name, entry in sorted(claims_table.items()):
+            if not isinstance(entry, dict):
+                continue
+            src_toml = Path(entry.get("_source_file") or toml_file)
+            table_label = f"claims.{name}"
+
+            # Check declared paths exist and are git-tracked
+            for path_field in ("body_path", "data_path", "table_path", "provenance_path"):
+                declared = entry.get(path_field)
+                if not isinstance(declared, str) or not declared.strip():
+                    continue
+                fp = Path(os.path.normpath(pipeline_dir / declared))
+                if not fp.is_file():
+                    problems.append(
+                        Problem(src_toml, table_label, path_field, f"file does not exist: {declared}")
+                    )
+                    continue
+                if in_git and not allow_untracked:
+                    status = _git_claim_file_status(pipeline_dir, fp)
+                    if status != "tracked":
+                        detail = (
+                            f"{declared} is gitignored; claims must be committed raw as plain text in git."
+                            if status == "ignored"
+                            else f"{declared} is not tracked by git (`git add` it, or pass --allow-untracked while drafting)."
+                        )
+                        problems.append(Problem(src_toml, table_label, path_field, detail))
+
+            # Load & validate payload + bounds
+            data_format = claims_mod.hashing.claim_data_format(entry)
+            payload_path: Optional[Path] = None
+            if data_format == "toml" and isinstance(entry.get("data_path"), str):
+                payload_path = Path(os.path.normpath(pipeline_dir / entry["data_path"]))
+            elif data_format == "csv" and isinstance(entry.get("table_path"), str):
+                payload_path = Path(os.path.normpath(pipeline_dir / entry["table_path"]))
+
+            loc = ClaimLocation(
+                data_format=data_format,
+                path=payload_path,
+                entry=entry,
+                base_dir=pipeline_dir,
+            )
+            try:
+                cdata = claims_mod.load_from_location(f"claim/{name}", loc)
+            except FileNotFoundError:
+                continue  # already reported missing file above
+            except Exception as err:  # noqa: BLE001
+                field_name = "data_path" if data_format == "toml" else "table_path" if data_format == "csv" else "values"
+                problems.append(Problem(src_toml, table_label, field_name, str(err)))
+                continue
+
+            # Validate bounds on every item / table column
+            if cdata.table is not None:
+                for berr in cdata.table.check_bounds():
+                    problems.append(Problem(src_toml, table_label, "bounds", berr))
+            else:
+                for k, item in cdata.items.items():
+                    if isinstance(item, claims_mod.ClaimValue):
+                        berr = item.check_bounds()
+                        if berr:
+                            problems.append(Problem(src_toml, table_label, k, berr))
+                    else:
+                        for berr in item.check_bounds():
+                            problems.append(Problem(src_toml, table_label, k, berr))
+
+            loaded_claims[(pipeline_id, name)] = cdata
+
+    # 3. Verify every inline #part and cb:claim/...#part prose citation across all prose surfaces
+    def _load_target_claim(target_pipe: str, claim_name: str, from_dir: Path, ref_raw: AssetRef) -> Optional[claims_mod.ClaimData]:
+        if (target_pipe, claim_name) in loaded_claims:
+            return loaded_claims[(target_pipe, claim_name)]
+        whole = AssetRef(
+            registry=ref_raw.registry,
+            scope=ref_raw.scope,
+            pipeline=ref_raw.pipeline,
+            kind="claim",
+            name=claim_name,
+        )
+        loc = resolve(whole, kind="claim", start_dirs=[from_dir])
+        if isinstance(loc, ClaimLocation):
+            cdata = claims_mod.load_from_location(str(whole), loc)
+            loaded_claims[(target_pipe, claim_name)] = cdata
+            return cdata
+        return None
+
+    def _check_prose_claim_values(
+        source_file: Path,
+        table: str,
+        field: str,
+        text: str,
+        pipeline_id: str,
+        pipeline_dir: Path,
+        *,
+        owner_claim: Optional[str] = None,
+    ) -> None:
+        for link in crosslinks.extract_links(text, owner_claim=owner_claim):
+            if link.error or link.ref is None:
+                continue
+            ref = link.ref
+            if ref.kind != "claim" or ref.part is None:
+                continue
+            qref, qerr = crosslinks.qualify_ref(
+                ref, pipeline_id, deps_by_pipe.get(pipeline_id), known_pipeline_ids
+            )
+            if qerr or qref is None or qref.pipeline_id is None:
+                continue  # broken ref already reported by check_crosslinks
+            try:
+                claims_mod.validate_part(qref.part)
+            except ValueError as err:
+                problems.append(Problem(source_file, table, field, f"line {link.line}: {err}"))
+                continue
+            try:
+                target_data = _load_target_claim(qref.pipeline_id, qref.name, pipeline_dir, ref)
+            except Exception as err:  # noqa: BLE001
+                problems.append(
+                    Problem(source_file, table, field, f"line {link.line}: cannot load {link.raw_href!r}: {err}")
+                )
+                continue
+            if target_data is None:
+                continue
+            try:
+                cv = target_data.get_part(qref.part)
+            except (KeyError, ValueError) as err:
+                problems.append(
+                    Problem(source_file, table, field, f"line {link.line}: {err}")
+                )
+                continue
+            match = units_mod.check_prose_match(
+                cv.value,
+                link.label,
+                stored_unit=cv.unit,
+                query=link.query or None,
+                latex=False,
+            )
+            if not match.ok:
+                problems.append(
+                    Problem(
+                        source_file,
+                        table,
+                        field,
+                        f"line {link.line}: [{link.label}]({link.raw_href}): {match.message}",
+                    )
+                )
+
+    for pipeline_id, pipeline_dir in pipeline_dirs.items():
+        pm = get_pipeline_manifest(manifest, pipeline_id)
+        toml_file = pipeline_dir / "chartbook.toml"
+
+        # README
+        readme = (pm.get("project") or {}).get("readme")
+        if isinstance(readme, str) and readme.strip():
+            rp = (pipeline_dir / readme).resolve()
+            if rp.is_file():
+                try:
+                    _check_prose_claim_values(rp, "project", "readme", rp.read_text(encoding="utf-8"), pipeline_id, pipeline_dir)
+                except OSError:
+                    pass
+
+        # site_dir pages
+        site_dir_rel = (pm.get("project") or {}).get("site_dir")
+        site_root = (pipeline_dir / site_dir_rel) if isinstance(site_dir_rel, str) and site_dir_rel.strip() else (pipeline_dir / "docs_src" / "site")
+        if site_root.is_dir():
+            for md_file in sorted(site_root.rglob("*.md")):
+                if md_file.is_file():
+                    try:
+                        _check_prose_claim_values(
+                            md_file, "site", md_file.relative_to(site_root).as_posix(),
+                            md_file.read_text(encoding="utf-8"), pipeline_id, pipeline_dir,
+                        )
+                    except OSError:
+                        pass
+
+        # Asset docs, notes, notebooks, and claim bodies
+        for section in ("dataframes", "charts", "models", "files", "notes", "notebooks", "claims"):
+            for name, entry in (pm.get(section) or {}).items():
+                if not isinstance(entry, dict):
+                    continue
+                owner = name if section == "claims" else None
+                src_toml = Path(entry.get("_source_file") or toml_file)
+                if section == "claims":
+                    if isinstance(entry.get("body"), str) and entry["body"]:
+                        _check_prose_claim_values(
+                            src_toml, f"claims.{name}", "body", entry["body"], pipeline_id, pipeline_dir, owner_claim=owner
+                        )
+                    elif isinstance(entry.get("body_path"), str) and entry["body_path"].strip():
+                        bp = (pipeline_dir / entry["body_path"]).resolve()
+                        if bp.is_file():
+                            try:
+                                _check_prose_claim_values(
+                                    bp, f"claims.{name}", "body_path", bp.read_text(encoding="utf-8"), pipeline_id, pipeline_dir, owner_claim=owner
+                                )
+                            except OSError:
+                                pass
+                if isinstance(entry.get("docs"), str) and entry["docs"]:
+                    _check_prose_claim_values(
+                        src_toml, f"{section}.{name}", "docs", entry["docs"], pipeline_id, pipeline_dir, owner_claim=owner
+                    )
+                elif isinstance(entry.get("docs_path"), str) and entry["docs_path"].strip():
+                    dp = (pipeline_dir / entry["docs_path"]).resolve()
+                    if dp.is_file():
+                        try:
+                            _check_prose_claim_values(
+                                dp, f"{section}.{name}", "docs_path", dp.read_text(encoding="utf-8"), pipeline_id, pipeline_dir, owner_claim=owner
+                            )
+                        except OSError:
+                            pass
+                if section == "notes" and isinstance(entry.get("path"), str) and entry["path"].strip():
+                    np_file = (pipeline_dir / entry["path"]).resolve()
+                    if np_file.is_file():
+                        try:
+                            _check_prose_claim_values(
+                                np_file, f"notes.{name}", "path", np_file.read_text(encoding="utf-8"), pipeline_id, pipeline_dir
+                            )
+                        except OSError:
+                            pass
+                elif section == "notebooks" and isinstance(entry.get("path"), str) and entry["path"].strip():
+                    nb_file = (pipeline_dir / entry["path"]).resolve()
+                    if nb_file.is_file():
+                        for cell_idx, cell_text in crosslinks.extract_notebook_markdown(nb_file):
+                            _check_prose_claim_values(
+                                nb_file, f"notebooks.{name}", f"cell[{cell_idx}]", cell_text, pipeline_id, pipeline_dir
+                            )
+
+        # 4. Configured [project] tex_files \cbcheck verification
+        tex_patterns = (pm.get("project") or {}).get("tex_files") or []
+        if tex_patterns:
+            try:
+                tex_files = expand_project_globs(
+                    tex_patterns, pipeline_dir, field="tex_files", source=str(toml_file)
+                )
+            except ValueError as err:
+                problems.append(Problem(toml_file, "project", "tex_files", str(err)))
+                tex_files = []
+            if tex_files:
+                for res in claims_mod.check_tex_files(tex_files, pipeline_dir, follow_inputs=True):
+                    if not res.ok:
+                        problems.append(
+                            Problem(
+                                res.hit.file,
+                                "tex",
+                                f"line {res.hit.line}",
+                                # A citation that could not be read (an \input of nothing) is said as it is
+                                res.message if res.hit.problem is not None
+                                else f"\\cbcheck{{{res.hit.written}}}{{{res.hit.raw_ref}}}: {res.message}",
+                            )
+                        )
+
+    return problems
+
+
+def check_reviews_and_verifiers(manifest: dict, base_dir: Union[str, Path]) -> list[Problem]:
+    """Validate ``[[review]]`` files, static ``verified_by`` paths (no execution), and review/unit policies."""
+    from chartbook import audit as audit_mod
+    from chartbook import index as index_mod
+    from chartbook import reviews as reviews_mod
+
+    problems: list[Problem] = []
+    base = Path(base_dir).resolve()
+    toml_file = base / "chartbook.toml"
+
+    # 1. Static verified_by file existence check (never executes code)
+    for cname, entry in sorted((manifest.get("claims") or {}).items()):
+        if not isinstance(entry, dict):
+            continue
+        src_toml = Path(entry.get("_source_file") or toml_file)
+        for v_idx, vspec in enumerate(entry.get("verified_by") or ()):
+            if not isinstance(vspec, dict):
+                continue
+            err = audit_mod.check_verifier_static(vspec, base)
+            if err is not None:
+                problems.append(Problem(src_toml, f"claims.{cname}", f"verified_by[{v_idx}]", err))
+
+    # 2. Review TOML parsing & validation
+    try:
+        reviews_mod.load_reviews(manifest, base)
+    except ValueError as err:
+        problems.append(Problem(toml_file, "reviews", "", str(err)))
+
+    # 3. Declarative [[policy.reviews]] and [policy.units] rules: what a policy writes is required
+    from chartbook.diagnostics import get_active_policy
+
+    policy = get_active_policy(manifest)
+    if policy.get("reviews") or policy.get("units"):
+        built = index_mod.build_index(manifest)
+        for v in audit_mod.policy_violations(manifest, base, built.get("records", []), policy):
+            problems.append(Problem(toml_file, v.rule, v.asset, v.message))
+
+    return problems
+
+
 def run_checks(
     manifest: dict,
     base_dir: Union[str, Path],
@@ -1793,8 +2528,8 @@ def run_checks(
     today: Optional[date] = None,
     policy_label: str = "the active policy",
     skip_outputs: bool = False,
-    policy_given: bool = True,
     not_built: Optional[list] = None,
+    allow_untracked: bool = False,
 ) -> list[Problem]:
     """Run every check over a loaded manifest.
 
@@ -1806,13 +2541,12 @@ def run_checks(
     :param policy_label: How to name the policy in required-field messages.
     :param skip_outputs: If True, built files (data, charts, notebooks) need
         not exist; see :func:`check_paths`.
-    :param policy_given: False when no ``[policy]`` was given anywhere: the
-        default recommended fields are then warned about, not problems; see
-        :func:`check_required_fields`.
     :param not_built: A list that each output that is not built is added
         to, and not reported: what ``chartbook run --check`` lists and
         does not count, since a checkout that has not been built is no
         mistake. A file that is built is looked at as ever.
+    :param allow_untracked: If True, skip git-tracked enforcement on claim files
+        (helpful during local drafting before ``git add``).
     :returns: Every problem found, sorted by file then table; empty for a
         healthy project.
     """
@@ -1821,12 +2555,14 @@ def run_checks(
     base_dir = Path(base_dir).resolve()
     problems = [
         *check_links(manifest, base_dir),
-        *check_required_fields(
-            manifest, base_dir, policy_label=policy_label, warn_only=not policy_given
-        ),
+        *check_required_fields(manifest, base_dir, policy_label=policy_label),
         *check_paths(manifest, base_dir, skip_outputs=skip_outputs, not_built=not_built),
         *check_glob_names(manifest, base_dir),
         *check_index_columns(manifest, base_dir, skip_outputs=skip_outputs and not_built is None),
+        *check_series_bounds(manifest, base_dir, skip_outputs=skip_outputs and not_built is None),
+        *check_crosslinks(manifest, base_dir),
+        *check_claims(manifest, base_dir, allow_untracked=allow_untracked),
+        *check_reviews_and_verifiers(manifest, base_dir),
         *check_siblings(manifest, base_dir),
         *check_dependencies(manifest, base_dir),
         *check_dependency_cycles(manifest, base_dir),

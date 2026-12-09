@@ -256,13 +256,10 @@ def _write_sphinx_project(
         raise ValueError(f"Invalid pipeline theme: {pipeline_theme}")
 
     # Generate diagnostics CSV first so it's available during markdown build
-    diagnostic_rows = generate_metadata_diagnostics(
+    generate_metadata_diagnostics(
         manifest=manifest, docs_build_dir=sources_dir, skip_pipelines=skip_pipelines, built=built_index
     )
 
-    # policy.mode = "strict" fails the build on any missing required
-    # field. The policy is the catalog's, or a lone pipeline's own.
-    _check_policy(manifest, diagnostic_rows)
     rendered = _render_versions(manifest, built_index, versions_into) if render_versions and built_index is not None else None
 
     # Run pipeline publish
@@ -667,6 +664,19 @@ def generate_docs(
             skip_pipelines=skip_pipelines,
         )
 
+    from chartbook.writers import sphinx as sphinx_writer
+
+    if not sphinx_writer.is_installed():
+        import click
+
+        click.echo(
+            click.style("Error: ", fg="red", bold=True)
+            + 'this site is built with Sphinx ([site] writer = "sphinx"), which is not installed: '
+            f"pip install {sphinx_writer.EXTRA}",
+            err=True,
+        )
+        raise SystemExit(1)
+
     if incremental:
         return _generate_docs_incremental(
             manifest=manifest,
@@ -897,7 +907,7 @@ def _generate_docs_mkdocs(
         built = index.build_index(manifest, cache=cache, skip_pipelines=skip_pipelines, size_threshold=size_threshold)
         _refuse_unreadable(built)
         _retrieve_correct_docs_src_dir(temp_docs_src_dir, manifest, project_dir, pipeline_theme)
-        _check_policy(manifest, generate_metadata_diagnostics(manifest=manifest, docs_build_dir=pages_dir, skip_pipelines=skip_pipelines, built=built))
+        generate_metadata_diagnostics(manifest=manifest, docs_build_dir=pages_dir, skip_pipelines=skip_pipelines, built=built)
         rendered = _render_versions(manifest, built, (_docs_dir / "_build" / "html", output_dir))
         run_build_markdown(
             project_dir=project_dir,
@@ -1039,7 +1049,7 @@ def _generate_docs_react(
         cache = hashing.HashCache(_docs_dir / hashing.CACHE_FILE)
         built = index.build_index(manifest, cache=cache, skip_pipelines=skip_pipelines, size_threshold=size_threshold)
         _refuse_unreadable(built)
-        _check_policy(manifest, generate_metadata_diagnostics(manifest=manifest, docs_build_dir=_docs_dir, skip_pipelines=skip_pipelines, built=built))
+        generate_metadata_diagnostics(manifest=manifest, docs_build_dir=_docs_dir, skip_pipelines=skip_pipelines, built=built)
         try:
             validate_conf_py_values(manifest, pipeline_theme)
         except ValidationError as e:
@@ -1286,27 +1296,6 @@ def _echo_sphinx_warnings(stderr: str, _docs_dir: Path) -> None:
             continue
         where = _in_site(match.group("where") or "", roots)
         click.echo(click.style("warning: ", fg="yellow") + (f"{where}: " if where else "") + match.group("what"), err=True)
-
-
-def _check_policy(manifest: dict, diagnostic_rows) -> None:
-    """``policy.mode = "strict"`` fails the build on any missing required field."""
-    policy = manifest.get("policy")
-    if policy and policy["mode"] == "strict":
-        incomplete = [r for r in diagnostic_rows if not r.metadata_complete]
-        if incomplete:
-            import click
-
-            lines = ["The policy is 'strict' and required metadata is missing:"]
-            for row in incomplete:
-                lines.append(
-                    f"  - {row.object_type} '{row.pipeline_id}:{row.identifier}' missing: {row.missing_fields}"
-                )
-            lines.append(
-                "Fill in the fields above, relax [policy.required], or set "
-                "policy.mode = 'warn' in the chartbook.toml that sets the policy."
-            )
-            click.echo(click.style("\n".join(lines), fg="red"), err=True)
-            raise SystemExit(1)
 
 
 def _write_index(

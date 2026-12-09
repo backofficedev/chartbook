@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://backofficedev.github.io/chartbook/schemas/chartbook/lock/v2.json",
   "title": "ChartBook lockfile",
-  "description": "The file `chartbook pin` writes as chartbook.lock: the exact bytes a pipeline depends on. It has the index's envelope without `generated_at` and `generator`, so that pinning twice with nothing changed writes the same file. Its records are the index's records with fields left out: the pipeline's own record, cut down to its dependencies, and one record for each asset of each dependency that code reads. Version 2 holds a dataframe and a model always, and a chart, a notebook, a note or a file only when its owner's manifest says `lock = true` (the record then has `lock`); version 1 held a record for every asset. An asset that is not in it is read from the snapshot its dependency's entry names.",
+  "description": "The file `chartbook pin` writes as chartbook.lock: the exact bytes a pipeline depends on. It has the index's envelope without `generated_at` and `generator`, so that pinning twice with nothing changed writes the same file. Its records are the index's records with fields left out: the pipeline's own record, cut down to its dependencies, and one record for each asset of each dependency that code reads. Version 2 holds a dataframe, a model, and a claim always, and a chart, a notebook, a note or a file only when its owner's manifest says `lock = true` (the record then has `lock`); version 1 held a record for every asset. An asset that is not in it is read from the snapshot its dependency's entry names.",
   "type": "object",
   "required": [
     "schema",
@@ -46,8 +46,20 @@
                 "id",
                 "via",
                 "location"
-              ]
+              ],
+              "properties": {
+                "mode": {
+                  "type": "string",
+                  "const": "claims",
+                  "description": "Present when the dependency is declared with `mode = \"claims\"`, pinning only committed claims without requiring upstream builds or full snapshots."
+                }
+              }
             }
+          },
+          "spec_hash": {
+            "type": "string",
+            "pattern": "^[a-z0-9]+:[0-9a-f]+$",
+            "description": "On a Claim record: SHA-256 of canonical definition.json (prose body, derived_from, units, bounds, verified_by, docs; excludes data payload bytes)."
           },
           "content_hash": {
             "type": "string",

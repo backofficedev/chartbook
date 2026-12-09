@@ -50,7 +50,7 @@ def _add_to_project(project: Path, line: str) -> Path:
 
 
 def test_the_defaults(no_environment):
-    assert get_site_look() == {"writer": "sphinx", "theme": "classic", "accent_color": ""}
+    assert get_site_look() == {"writer": "react", "theme": "mono", "accent_color": ""}
 
 
 def test_the_users_settings_are_read(no_environment):
@@ -103,15 +103,15 @@ def test_a_users_key_set_empty_says_the_default_over_the_organizations(no_enviro
     assert get_site_look(where) == {"writer": "react", "theme": "navy", "accent_color": ""}
     assert where["accent_color"] == str(config.get_global_settings_path())
     _settings(config.get_global_settings_path(), {"writer": ""})
-    # The organization's navy is a React look, said below the user's writer: it gives way
-    assert get_site_look() == {"writer": "sphinx", "theme": "classic", "accent_color": "#ff0000"}
+    # The user reset writer to default ("react"); organization's navy is a React look, so it still fits
+    assert get_site_look() == {"writer": "react", "theme": "navy", "accent_color": "#ff0000"}
 
 
 def test_an_organizations_key_set_empty_is_no_fault(no_environment):
     _settings(Path(config.get_system_settings_path()), {"writer": "", "theme": "", "accent_color": ""})
     with warnings.catch_warnings():
         warnings.simplefilter("error")
-        assert get_site_look() == {"writer": "sphinx", "theme": "classic", "accent_color": ""}
+        assert get_site_look() == {"writer": "react", "theme": "mono", "accent_color": ""}
 
 
 @pytest.mark.parametrize(
@@ -132,10 +132,10 @@ def test_a_fault_of_the_users_file_is_named_after_it(no_environment, site, said)
 @pytest.mark.parametrize(
     "site, said, kept",
     [
-        ({"writer": "hugo"}, r'writer = "hugo" names a site tool', {"writer": "sphinx"}),
-        ({"theme": "fancy"}, r'theme = "fancy" is not a look ChartBook has', {"theme": "classic"}),
+        ({"writer": "hugo"}, r'writer = "hugo" names a site tool', {"writer": "react"}),
+        ({"theme": "fancy"}, r'theme = "fancy" is not a look ChartBook has', {"theme": "mono"}),
         ({"accent_color": "blue"}, r"accent_color = \"blue\" is not a colour", {"accent_color": ""}),
-        ({"theme": "navy"}, r'theme = "navy" is not a look of the sphinx site', {"writer": "sphinx", "theme": "classic"}),
+        ({"theme": "report"}, r'theme = "report" is not a look of the react site', {"writer": "react", "theme": "mono"}),
         ({"writer": "sphinx", "theme": "navy"}, r'theme = "navy" is not a look of the sphinx site', {"theme": "classic"}),
     ],
 )
@@ -162,7 +162,7 @@ def test_check_says_what_a_build_would_stop_on(pipeline_project, no_environment)
     assert [(p.table, p.field) for p in problems] == [("project", "writer"), ("site", "theme")]
     assert problems[1].file == config.get_global_settings_path()
     assert "move the line to" in problems[0].message
-    assert problems[1].format() == f'{config.get_global_settings_path()}: [site] theme: "fancy" is not a look ChartBook has. The sphinx site\'s themes are: classic, report. Every `chartbook docs build` stops on it.'
+    assert problems[1].format() == f'{config.get_global_settings_path()}: [site] theme: "fancy" is not a look ChartBook has. The react site\'s themes are: mono, navy, slate, warm. Every `chartbook docs build` stops on it.'
 
 
 @pytest.mark.parametrize(
@@ -210,10 +210,11 @@ def test_a_theme_that_gave_way_is_said_in_the_look_line(no_environment, monkeypa
     assert "theme classic (the writer's first (" in line and 'theme = "navy" is a look of another writer' in line
 
 
-def test_the_build_prints_the_look_line(pipeline_project, no_environment, monkeypatch):
+def test_the_build_prints_the_look_line(pipeline_project, shell, no_environment, monkeypatch):  # noqa: F811
     monkeypatch.chdir(pipeline_project)
     result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f"])
-    assert "Site look: writer sphinx (the default), theme classic (the default)" in result.output
+    assert result.exit_code == 0, result.output
+    assert "Site look: writer react (the default), theme mono (the default)" in result.output
 
 
 def test_a_warning_is_said_once_per_command(capsys):
@@ -257,7 +258,7 @@ def test_a_site_that_is_not_a_table_in_the_organizations_file_is_said_and_ignore
     path = Path(config.get_system_settings_path())
     path.write_text('site = "react"\n', encoding="utf-8", newline="\n")
     with pytest.warns(UserWarning, match=r"\[site\] must be a table.*It is ignored"):
-        assert get_site_look()["writer"] == "sphinx"
+        assert get_site_look()["writer"] == "react"
 
 
 # --- a project no longer sets it ---------------------------------------------
@@ -451,3 +452,82 @@ def test_check_names_a_site_that_is_not_a_table_once(pipeline_project, no_enviro
     config.get_global_settings_path().write_text('site = "react"\n', encoding="utf-8", newline="\n")
     (problem,) = check_site_look(load_manifest(pipeline_project), pipeline_project)
     assert problem.message.startswith("must be a table") and str(config.get_global_settings_path()) not in problem.message
+
+
+# --- Slice 0: React default & optional [sphinx] extra ------------------------
+
+
+def test_sphinx_theme_without_writer_suggests_setting_sphinx(no_environment):
+    _settings(config.get_global_settings_path(), {"theme": "report"})
+    with pytest.raises(ValueError, match=r'Set writer = "sphinx".*chartbook\[sphinx\]'):
+        get_site_look()
+
+
+def test_react_site_builds_without_sphinx_installed(pipeline_project, shell, no_environment, monkeypatch):  # noqa: F811
+    import sys
+
+    monkeypatch.setitem(sys.modules, "sphinx", None)
+    monkeypatch.chdir(pipeline_project)
+    result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f"])
+    assert result.exit_code == 0, result.output
+    assert (pipeline_project / "docs" / "site.js").is_file()
+
+
+def test_react_catalog_builds_without_sphinx_installed(catalog_project, shell, no_environment, monkeypatch):  # noqa: F811
+    import sys
+
+    monkeypatch.setitem(sys.modules, "sphinx", None)
+    monkeypatch.chdir(catalog_project)
+    result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f"])
+    assert result.exit_code == 0, result.output
+    assert (catalog_project / "docs" / "site.js").is_file()
+
+
+def test_sphinx_writer_without_extra_fails_with_install_hint(pipeline_project, monkeypatch):
+    import sys
+
+    use_site(writer="sphinx")
+    monkeypatch.setitem(sys.modules, "sphinx", None)
+    monkeypatch.chdir(pipeline_project)
+    result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f"])
+    assert result.exit_code != 0
+    assert 'pip install "chartbook[sphinx]"' in result.output
+
+
+def test_generate_docs_sphinx_without_extra_fails_with_install_hint(pipeline_project, monkeypatch, capsys):
+    import sys
+
+    from chartbook.build_docs import generate_docs
+
+    use_site(writer="sphinx")
+    monkeypatch.setitem(sys.modules, "sphinx", None)
+    with pytest.raises(SystemExit) as exited:
+        generate_docs(
+            output_dir=pipeline_project / "docs",
+            project_dir=pipeline_project,
+            should_remove_existing=True,
+        )
+    assert exited.value.code == 1
+    assert 'pip install "chartbook[sphinx]"' in capsys.readouterr().err
+
+
+def test_publish_works_without_sphinx_installed(pipeline_project, no_environment, monkeypatch):
+    import sys
+
+    monkeypatch.setitem(sys.modules, "sphinx", None)
+    monkeypatch.chdir(pipeline_project)
+    result = CliRunner().invoke(main, ["publish"])
+    assert result.exit_code == 0, result.output
+
+
+def test_react_writer_imports_without_pyyaml():
+    import subprocess
+    import sys
+
+    code = (
+        "import sys; sys.modules['yaml'] = None; "
+        "from chartbook.writers import react; "
+        "assert hasattr(react, 'ReactWriter')"
+    )
+    result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
+    assert result.returncode == 0, result.stderr

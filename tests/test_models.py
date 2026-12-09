@@ -5,6 +5,7 @@ The design is ``docs_src/design/models.md``; this is its first slice,
 "declared models". Versions, labels and parts are not built and not tested.
 """
 
+import warnings
 import json
 import os
 import re
@@ -566,16 +567,20 @@ class TestCheck:
         assert "'curve' must be a number" in problem[2]
 
     def test_default_policy_recommends_lineage(self, project):
+        with pytest.warns(UserWarning) as caught:
+            assert not [p for p in self._problems(project) if p[0].startswith("models.")]
         missing = sorted(
-            field for table, field, _ in self._problems(project) if table == "models.encoder"
+            str(w.message).split("] ")[1].split(":")[0] for w in caught if "[models.encoder]" in str(w.message)
         )
         assert missing == ["description", "docs", "name", "trained_on"]
-        assert not [p for p in self._problems(project) if p[0] == "models.forecaster"]
+        assert not [w for w in caught if "[models.forecaster]" in str(w.message)]
 
     def test_a_write_up_counts_whichever_way_it_is_given(self, project):
         _edit_toml(project, lambda c: c["models"]["encoder"].update(docs="An encoder."))
-        missing = [f for t, f, _ in self._problems(project) if t == "models.encoder"]
-        assert "docs" not in missing
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            self._problems(project)
+        assert not [w for w in caught if "[models.encoder] docs:" in str(w.message)]
 
 
     def test_summary_counts_models_only_where_there_are_some(
@@ -832,10 +837,10 @@ class TestPolicy:
         """It applies when the pipeline is checked alone."""
         _edit_toml(project, lambda c: c.update(policy={"required": {"models": ["path"]}}))
         manifest = load_manifest(project)
-        assert manifest["policy"]["mode"] == "warn"
         assert manifest["policy"]["required"]["models"] == ["path"]
-        # Kinds it does not mention keep the default lists
-        assert "sources" in manifest["policy"]["required"]["dataframes"]
+        # Kinds it does not mention require nothing, and keep the recommended fields
+        assert manifest["policy"]["required"]["dataframes"] == []
+        assert "sources" in manifest["policy"]["recommended"]["dataframes"]
         assert self._model_problems(project) == []
 
 
@@ -845,20 +850,15 @@ class TestPolicy:
         result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f"])
         assert result.exit_code == 0, result.output
 
-    def test_a_strict_pipeline_policy_fails_its_own_build(self, project, monkeypatch):
-        _edit_toml(
-            project,
-            lambda c: c.update(
-                policy={"mode": "strict", "required": {"models": ["name"]}}
-            ),
-        )
+    def test_a_required_field_fails_the_check_and_not_the_docs_build(self, project, monkeypatch):
+        """A policy is checked by `chartbook run --check`; building the docs never stops on it."""
+        _edit_toml(project, lambda c: c.update(policy={"required": {"models": ["name"]}}))
+        assert self._model_problems(project) == [("models.encoder", "name")]
         monkeypatch.chdir(project)
         result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f"])
-        assert result.exit_code == 1
-        assert "The policy is 'strict'" in result.output
-        assert "model 'test_pipeline:encoder' missing: name" in result.output
+        assert result.exit_code == 0, result.output
 
     def test_an_invalid_pipeline_policy_is_refused(self, project):
-        _edit_toml(project, lambda c: c.update(policy={"mode": "loud"}))
-        with pytest.raises(ValueError, match="invalid policy.mode 'loud'"):
+        _edit_toml(project, lambda c: c.update(policy={"required": {"model": ["name"]}}))
+        with pytest.raises(ValueError, match="unknown policy.required key 'model'"):
             load_manifest(project)

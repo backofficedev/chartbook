@@ -316,6 +316,8 @@ guide/documenting-a-pipeline
 guide/starting-a-project
 guide/reading-and-writing-data
 guide/keeping-costly-outputs
+guide/claims
+guide/reviews
 guide/plotting
 guide/reading-a-warehouse
 guide/plotting-backends

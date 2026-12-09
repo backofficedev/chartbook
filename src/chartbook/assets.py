@@ -261,8 +261,18 @@ def path(
 
 def _located(ref: Union[str, AssetRef], kind: Optional[str], start_dirs: list) -> tuple[AssetRef, FileLocation]:
     """A reference and where its files are; a table or a query has none."""
+    from chartbook.resolve import ClaimLocation
+
     asset = parse(ref, kind=kind)
     location = resolve(asset, start_dirs=start_dirs)
+    if isinstance(location, ClaimLocation):
+        if location.data_format in ("toml", "csv") and location.path is not None:
+            inside = location.inside if location.inside else {}
+            return asset, FileLocation(location.path, content_hash=location.content_hash, inside=inside)
+        raise TypeError(
+            f"The claim {asset.name!r} is {location.data_format}-backed, so it has no standalone data files. "
+            f"Use chartbook.claims.load() to read it."
+        )
     if not isinstance(location, FileLocation):
         raise TypeError(
             f"The {asset.kind} {asset.name!r} is {location.kind}-backed, so it has no files. "

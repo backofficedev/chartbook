@@ -656,9 +656,12 @@ def copy_note_pictures(index: dict, docs_build_dir: Path, skip: Iterable[str] = 
     each picture inside the pipeline's folder goes to ``cb/_files/<its path
     there>``, and the copy, never the note, links it there.
     """
+    from chartbook.writers.sphinx import SphinxWriter
+
     root = Path(docs_build_dir)
     skipped = set(skip)
     folders = _pipeline_folders(index)
+    cb_writer = SphinxWriter(index)
     for record in index.get("records", []):
         if record.get("kind") != "Note" or record.get("pipeline") in skipped or record.get("pipeline") not in folders:
             continue
@@ -669,6 +672,7 @@ def copy_note_pictures(index: dict, docs_build_dir: Path, skip: Iterable[str] = 
         text = copied.read_text(encoding="utf-8", errors="replace")
         pictures = markdown_pictures([text], Path(source), folders[record["pipeline"]], untrusted=untrusted_source())
         again = _rewritten(text, _copy_pictures(pictures, copied, folders[record["pipeline"]], size_threshold)) if pictures else text
+        again = cb_writer.rewrite_cb(again, f"cb/{record['ref']['name']}.md", record["pipeline"])
         if again != text:
             copied.write_text(again, encoding="utf-8", newline="\n")
 
@@ -757,16 +761,20 @@ def draw_notebook_figures(index: dict, docs_build_dir: Path, skip: Iterable[str]
 
     The copy in the build tree is changed, never the pipeline's notebook.
     """
+    from chartbook.writers.sphinx import SphinxWriter
+
     root = Path(docs_build_dir)
     skipped = set(skip)
     folders = _pipeline_folders(index)
+    cb_writer = SphinxWriter(index)
     for record in index.get("records", []):
         if record.get("kind") != "Notebook" or record.get("pipeline") in skipped:
             continue
         location = record.get("location") or {}
         if not location.get("path"):
             continue
-        copied = root / "cb" / "notebooks" / _slug(record["pipeline"]) / Path(location["path"]).name
+        nb_rel = f"cb/notebooks/{_slug(record['pipeline'])}/{Path(location['path']).name}"
+        copied = root / nb_rel
         if not copied.exists():
             continue
         notebook = _read_notebook(copied, record)
@@ -775,6 +783,13 @@ def draw_notebook_figures(index: dict, docs_build_dir: Path, skip: Iterable[str]
         source = location.get("resolved_path")
         if source and record.get("pipeline") in folders:
             changed.append(copy_notebook_pictures(notebook, Path(source), copied, folders[record["pipeline"]], size_threshold))
+        cb_changed = 0
+        for number, cell_text in markdown_cells(notebook):
+            rewritten = cb_writer.rewrite_cb(cell_text, nb_rel, record["pipeline"])
+            if rewritten != cell_text:
+                notebook["cells"][number]["source"] = rewritten
+                cb_changed += 1
+        changed.append(cb_changed)
         if any(changed):
             with open(copied, "w", encoding="utf-8", newline="\n") as file:
                 json.dump(notebook, file, indent=1, ensure_ascii=False)
@@ -856,6 +871,7 @@ def copy_site_pages(index: dict, docs_build_dir: Path, reserved: frozenset = SPH
     them, so a catalog copies none.
     """
     root = Path(docs_build_dir)
+    cb_writer = None
     for record in index.get("records", []):
         if record.get("kind") != "Pipeline":
             continue
@@ -917,6 +933,20 @@ def copy_site_pages(index: dict, docs_build_dir: Path, reserved: frozenset = SPH
             shutil.copyfile(source, destination)
             if source.suffix.lower() == ".md" and (record.get("location") or {}).get("value"):
                 _plain_site_pictures(source, destination, folder, Path(record["location"]["value"]))
+            if source.suffix.lower() == ".md":
+                try:
+                    raw_md = destination.read_text(encoding="utf-8")
+                except (OSError, UnicodeDecodeError):
+                    raw_md = ""
+                # Only a page with a cb: link needs the writer, which needs the full index
+                if "cb:" in raw_md:
+                    if cb_writer is None:
+                        from chartbook.writers.sphinx import SphinxWriter
+
+                        cb_writer = SphinxWriter(index)
+                    rewritten = cb_writer.rewrite_cb(raw_md, relative.as_posix(), record["id"])
+                    if rewritten != raw_md:
+                        destination.write_text(rewritten, encoding="utf-8", newline="\n")
 
 
 def _plain_site_pictures(source: Path, copied: Path, site_folder: Path, pipeline_folder: Path) -> None:
@@ -1059,7 +1089,7 @@ def write_site(
     folders = _pipeline_folders(built_index)
     for record in built_index["records"]:
         kind = record.get("kind")
-        if kind not in ("Dataframe", "Chart", "Model", "File", "Pipeline"):
+        if kind not in ("Dataframe", "Chart", "Model", "File", "Claim", "Pipeline"):
             continue
         owner = record["id"] if kind == "Pipeline" else record.get("pipeline")
         # A pipeline site's front page is the site's, written whatever is reused

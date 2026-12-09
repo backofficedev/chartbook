@@ -67,7 +67,7 @@ SCHEMAS_DIR = Path(__file__).parent / "schemas" / "chartbook"
 
 #: The kinds of asset this module writes records for, in the order a
 #: pipeline's assets are listed.
-ASSET_KINDS = ("dataframe", "chart", "notebook", "note", "model", "file")
+ASSET_KINDS = ("dataframe", "chart", "notebook", "note", "model", "file", "claim")
 
 #: The most files a record of a files asset, or of a dataframe of many
 #: parts, lists; ``file_count`` says how many there are in all.
@@ -548,6 +548,17 @@ def _series_records(
                 if field in table:
                     made[field] = _jsonable(table[field])
             _finish(made, table, skip=("column",))
+            unit_raw = table.get("unit") if "unit" in table else table.get("units")
+            if isinstance(unit_raw, str) and unit_raw.strip():
+                from chartbook.units import UnitError, parse_unit
+
+                try:
+                    spec = parse_unit(unit_raw)
+                except UnitError:
+                    spec = None
+                if spec is not None:
+                    made["unit"] = spec.canonical
+                    made["unit_spec"] = spec.to_dict()
         return made
 
     seen = set()
@@ -689,6 +700,8 @@ def _dependency_records(
             # The name the pipeline knows it by, which its lockfile and
             # snapshots use, when it is not its ID in this build
             record["key"] = key
+        if entry.get("mode"):
+            record["mode"] = entry["mode"]
         if in_lock.get(key, {}).get("snapshot"):
             record["snapshot"] = in_lock[key]["snapshot"]
         if pinned.get(key):
@@ -736,7 +749,9 @@ DEFAULT_SIZE_THRESHOLD_MB = 50.0
 #: from the store has no file of: taken as it is, so no data is read.
 RECORDED_FACTS = (
     "content_hash", "size_bytes", "files", "file_count", "extensions", "columns", "row_count",
-    "date_range", "glimpse", "last_dates", "preview", "definition_hash",
+    "date_range", "glimpse", "last_dates", "preview", "definition_hash", "spec_hash",
+    "links_out", "cited_by", "body", "values", "table", "key_col", "units", "bounds",
+    "verified_by", "provenance",
 )
 
 
@@ -790,8 +805,18 @@ def _well_formed(key: str, value: object) -> bool:
     def count(v):
         return isinstance(v, int) and not isinstance(v, bool) and v >= 0
 
-    if key in ("content_hash", "definition_hash"):
+    if key in ("content_hash", "definition_hash", "spec_hash"):
         return text(value, 200)
+    if key == "body":
+        return text(value, 200_000)
+    if key == "key_col":
+        return text(value, 200)
+    if key in ("links_out", "cited_by"):
+        return isinstance(value, list) and all(text(v, 512) for v in value)
+    if key in ("values", "table", "units", "bounds", "provenance"):
+        return isinstance(value, dict)
+    if key == "verified_by":
+        return isinstance(value, list) and all(isinstance(v, dict) for v in value)
     if key in ("size_bytes", "row_count", "file_count"):
         return count(value)
     if key == "columns":
@@ -947,7 +972,18 @@ def _asset_records(
         record.update(_listed_files(content, resolved, rows=True))
 
     if kind == "dataframe":
-        skip = ("series",)  # they become Series records below
+        skip = ("series", "inputs")  # series become Series records below; inputs normalized here
+        if isinstance(entry.get("inputs"), list):
+            norm_inputs = []
+            for raw_inp in entry["inputs"]:
+                if isinstance(raw_inp, str) and raw_inp.strip():
+                    try:
+                        parsed_inp = parse_asset_ref(raw_inp.strip())
+                        norm_inputs.append(_input_id(parsed_inp, pipeline_id, dependencies, known_pipelines))
+                    except ValueError:
+                        norm_inputs.append(raw_inp)
+            if norm_inputs:
+                record["inputs"] = norm_inputs
         described = None
         if entry.get("table") or entry.get("query"):
             # In a source: no file, so no content hash. The definition is
@@ -1034,6 +1070,127 @@ def _asset_records(
             record["trained_with"] = stale.trained_with
             record["inputs_now"] = stale.now
             record["stale_inputs"] = stale.stale
+    elif kind == "claim":
+        from chartbook import claims as claims_mod
+
+        skip = ("body", "body_path", "data_path", "table_path", "provenance_path", "derived_from", "values")
+        data_format = hashing.claim_data_format(entry)
+        body_text = ""
+        if isinstance(entry.get("body"), str):
+            body_text = entry["body"]
+        elif isinstance(entry.get("body_path"), str):
+            bp = base_dir / entry["body_path"]
+            if bp.is_file():
+                try:
+                    body_text = bp.read_text(encoding="utf-8")
+                except OSError:
+                    body_text = ""
+        elif was is not None and isinstance(was.get("body"), str):
+            body_text = was["body"]
+        record["body"] = body_text
+
+        loc: dict[str, Any] = {"kind": "claim", "data_format": data_format}
+        payload_rel: Optional[str] = None
+        if data_format == "toml" and isinstance(entry.get("data_path"), str):
+            payload_rel = entry["data_path"]
+        elif data_format == "csv" and isinstance(entry.get("table_path"), str):
+            payload_rel = entry["table_path"]
+        if payload_rel is not None:
+            loc["path"] = payload_rel
+            resolved_p = os.path.normpath(base_dir / payload_rel)
+            loc["resolved_path"] = resolved_p
+            mod = _modified_at(resolved_p)
+            if mod:
+                loc["modified_at"] = mod
+        if isinstance(entry.get("body_path"), str):
+            loc["body_path"] = entry["body_path"]
+            if "modified_at" not in loc:
+                mod = _modified_at(os.path.normpath(base_dir / entry["body_path"]))
+                if mod:
+                    loc["modified_at"] = mod
+        if isinstance(entry.get("provenance_path"), str):
+            loc["provenance_path"] = entry["provenance_path"]
+        record["location"] = loc
+
+        # Compute spec_hash and canonical bundle content_hash
+        try:
+            spec_hash, bundle_hash = hashing.hash_claim(entry, base_dir, body_text=body_text)
+            record["spec_hash"] = spec_hash
+            record["content_hash"] = bundle_hash.content_hash
+            record["size_bytes"] = bundle_hash.size_bytes
+        except OSError:
+            pass
+
+        # Objective construction lineage (derived_from -> inputs)
+        derived_refs = entry.get("_derived_from") or []
+        if derived_refs:
+            record["inputs"] = [
+                _input_id(reference, pipeline_id, dependencies, known_pipelines)
+                for reference in derived_refs
+            ]
+            pinned = _pinned_inputs(derived_refs, dependencies, known_pipelines, locked)
+            if pinned:
+                record["pinned_inputs"] = pinned
+
+        # Embed small plain-text payload into index.json for zero-data-read catalogs & diffs
+        try:
+            if data_format == "toml" and payload_rel is not None:
+                p = base_dir / payload_rel
+                if p.is_file():
+                    from chartbook import tomlfile as _tomlfile
+
+                    items = claims_mod.parse_toml_payload(_tomlfile.read(p), where=str(p))
+                    cdata = claims_mod.ClaimData(
+                        ref=str(ref), name=record.get("name", name), body=body_text,
+                        data_format=data_format, items=items,
+                    )
+                    vals_idx = cdata.values_for_index()
+                    if vals_idx is not None:
+                        record["values"] = vals_idx
+            elif data_format == "inline":
+                items = claims_mod.parse_toml_payload(entry.get("values") or {}, where=f"[claims.{name}.values]")
+                cdata = claims_mod.ClaimData(
+                    ref=str(ref), name=record.get("name", name), body=body_text,
+                    data_format=data_format, items=items,
+                )
+                vals_idx = cdata.values_for_index()
+                if vals_idx is not None:
+                    record["values"] = vals_idx
+            elif data_format == "csv" and payload_rel is not None and entry.get("key_col"):
+                p = base_dir / payload_rel
+                if p.is_file():
+                    tbl = claims_mod.parse_csv_payload(
+                        p,
+                        entry["key_col"],
+                        units_map=entry.get("units"),
+                        bounds_map=entry.get("bounds"),
+                        where=str(p),
+                        warn_size=False,
+                    )
+                    record["table"] = tbl.to_index_dict()
+        except (OSError, ValueError):
+            pass
+
+        if isinstance(entry.get("provenance_path"), str):
+            pp = base_dir / entry["provenance_path"]
+            if pp.is_file():
+                try:
+                    from chartbook import tomlfile as _tomlfile
+
+                    record["provenance"] = _jsonable(_tomlfile.read(pp))
+                except (OSError, ValueError):
+                    pass
+
+    if kind != "claim" and "spec_hash" not in record:
+        try:
+            record["spec_hash"] = hashing.hash_asset_spec(
+                kind,
+                entry,
+                base_dir,
+                inputs=record.get("inputs"),
+            )
+        except OSError:
+            pass
 
     return [_finish(record, entry, skip=skip, base_dir=base_dir, cache=cache), *series]
 
@@ -1173,7 +1330,22 @@ def pipeline_records(
     if isinstance(laid_out.get("commit"), str) and isinstance(laid_out.get("made_at"), str):
         # A version laid out from the store: which snapshot this folder is
         record["from_snapshot"] = {"commit": laid_out["commit"], "made_at": laid_out["made_at"]}
-    return [record, *assets]
+
+    # Append-only, hash-bound, free-form [[review]] records (outside hashed asset bytes)
+    review_records: list[dict] = []
+    try:
+        from chartbook import reviews as reviews_mod
+
+        by_id: dict[str, dict] = {a["id"]: a for a in assets if isinstance(a, dict) and isinstance(a.get("id"), str)}
+        if locked is not None:
+            for asset_id, lrec in locked.assets.items():
+                by_id.setdefault(asset_id, lrec)
+        found_reviews = reviews_mod.load_reviews(pipeline_manifest, base_dir, records_by_id=by_id)
+        review_records = [r.to_record() for r in found_reviews]
+    except ValueError as err:
+        warnings.warn(f"{base_dir / 'chartbook.toml'}: reviews skipped in index: {err}", stacklevel=2)
+
+    return [record, *assets, *review_records]
 
 
 def _add_snapshots(records: list[dict], store=None, notes=None) -> None:
@@ -1521,6 +1693,26 @@ def build_index(
         for record in records:
             if record.get("kind") == "Catalog":
                 record["stores"] = stores_info
+    from chartbook import crosslinks, reviews as reviews_mod
+
+    # Re-evaluate cross-pipeline Review records once all catalog/hub asset records exist
+    all_by_id = {
+        r["id"]: r
+        for r in records
+        if isinstance(r, dict) and isinstance(r.get("id"), str) and r.get("kind") != "Review"
+    }
+    for rec in records:
+        # A review of a whole dependency is of its pinned commit, said when it was read
+        if isinstance(rec, dict) and rec.get("kind") == "Review" and rec.get("scope") != reviews_mod.PIPELINE_SCOPE:
+            target = all_by_id.get(rec.get("asset", ""))
+            if target is not None:
+                cur, st = reviews_mod.evaluate_review_freshness(
+                    rec.get("scope", "value"), rec.get("target_hash", ""), target, rec.get("definition_hash")
+                )
+                rec["current"] = cur
+                rec["status"] = st
+
+    crosslinks.populate_backlinks(records)
     moment = generated_at or datetime.now(timezone.utc)
     return {
         "schema": SCHEMA,

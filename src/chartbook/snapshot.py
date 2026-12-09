@@ -121,6 +121,9 @@ from chartbook.utils import is_glob_pattern
 #: The version of a snapshot record's envelope.
 SCHEMA = "chartbook/snapshot/v2"
 
+#: Where staged canonical claim bundles are kept in a snapshot's folder.
+CLAIMS_DIR = f"{OWN_DIR}/claims"
+
 #: The versions of a record this version reads: v1 is a store of ChartBook
 #: 0.2's, as ``store migrate`` finds it, and lists no file but a folder's.
 READS = ("chartbook/snapshot/v1", SCHEMA)
@@ -649,6 +652,134 @@ def source_record(
         record["content_hash"] = content.content_hash
         record["size_bytes"] = content.size_bytes
     return record
+
+
+def claim_record(
+    ref: AssetRef,
+    pipeline: str,
+    entry: dict,
+    spec_hash: Optional[str],
+    content,
+    keep: bool = False,
+    locked: bool = False,
+) -> dict:
+    """A claim asset as a snapshot and a lockfile record it; with its canonical bundle hash if stored."""
+    fmt = hashing.claim_data_format(entry)
+    location: dict = {"kind": "claim", "data_format": fmt}
+    if fmt == "toml" and isinstance(entry.get("data_path"), str) and entry["data_path"].strip():
+        location["path"] = entry["data_path"]
+    elif fmt == "csv" and isinstance(entry.get("table_path"), str) and entry["table_path"].strip():
+        location["path"] = entry["table_path"]
+    if isinstance(entry.get("body_path"), str) and entry["body_path"].strip():
+        location["body_path"] = entry["body_path"]
+    if isinstance(entry.get("provenance_path"), str) and entry["provenance_path"].strip():
+        location["provenance_path"] = entry["provenance_path"]
+
+    record: dict = {
+        "kind": record_kind(ref.kind),
+        "version": RECORD_VERSION,
+        "id": str(ref),
+        "ref": ref.to_dict(),
+        "pipeline": pipeline,
+        "location": location,
+    }
+    if spec_hash:
+        record["spec_hash"] = spec_hash
+    if keep:
+        record["keep"] = True
+    if locked:
+        record["lock"] = True
+    if content is not None:
+        record["content_hash"] = content.content_hash
+        record["size_bytes"] = content.size_bytes
+        entries = content.entries if hasattr(content, "entries") else content.files
+        record["files"] = [
+            {
+                "path": file.path,
+                "size_bytes": file.size_bytes,
+                "content_hash": file.content_hash,
+            }
+            for file in entries
+        ]
+    return record
+
+
+def materialize_claims(
+    directory: Path,
+    pipeline: str,
+    raw: dict,
+    store: Union[Store, "PendingSnapshot"],
+    staging: Optional[Path] = None,
+) -> list[tuple[AssetRef, dict, Optional[str]]]:
+    """Stage each declared ``[claims.*]`` canonical bundle into the store at ``_chartbook/claims/<name>/``.
+
+    Uses :func:`chartbook.manifest.merged_claims_raw` so inline claims and
+    ``[project] claims`` included TOML files are discovered identically.
+    Returns ``(local_ref, record, missing_reason_or_None)`` in sorted claim-name order.
+    """
+    from chartbook.manifest import merged_claims_raw
+
+    try:
+        merged, _ = merged_claims_raw(raw, directory, source=str(directory / MANIFEST_NAME))
+    except ValueError as error:
+        raise SnapshotError(f"{pipeline}: {error}") from None
+    if not merged:
+        return []
+
+    found: list[tuple[AssetRef, dict, Optional[str]]] = []
+    for name in sorted(merged):
+        entry = merged[name]
+        if not isinstance(entry, dict):
+            continue
+        try:
+            local = AssetRef(kind="claim", name=name)
+        except ValueError:
+            continue
+        ref = local.in_pipeline(pipeline)
+        keep = entry.get("keep") is True
+        locked = entry.get("lock") is True
+
+        # Check all declared claim file paths stay inside the pipeline directory
+        missing_parts: list[str] = []
+        for field_name in ("body_path", "data_path", "table_path", "provenance_path"):
+            rel = entry.get(field_name)
+            if isinstance(rel, str) and rel.strip():
+                abs_p = directory / rel
+                reached = hashing.escapes(abs_p, directory)
+                if reached is not None:
+                    raise SnapshotError(
+                        f"{pipeline} declares {str(ref)!r} with {field_name} = {rel!r}, which reaches "
+                        f"{reached}, outside the pipeline's folder. A snapshot is what the pipeline built, "
+                        f"so everything in it must be under {directory}."
+                    )
+                if not abs_p.is_file():
+                    missing_parts.append(f"{field_name}: {rel}")
+        docs_rel = entry.get("docs_path")
+        if isinstance(docs_rel, str) and docs_rel.strip():
+            reached = hashing.escapes(directory / docs_rel, directory)
+            if reached is not None:
+                raise SnapshotError(
+                    f"{pipeline} declares {str(ref)!r} with docs_path = {docs_rel!r}, which reaches "
+                    f"{reached}, outside the pipeline's folder."
+                )
+
+        if missing_parts:
+            record = claim_record(ref, pipeline, entry, None, None, keep=keep, locked=locked)
+            found.append((local, record, "; ".join(missing_parts)))
+            continue
+
+        with _staged(staging, f"claims/{name}", store, prefix=f"chartbook-claim-{name}-") as scratch:
+            bundle_dir = Path(scratch)
+            spec_hash, _ = hashing.stage_claim_bundle(entry, directory, bundle_dir)
+            if isinstance(store, PendingSnapshot):
+                stored = store.put(bundle_dir, place=f"{CLAIMS_DIR}/{name}", links=LINKS)
+            else:
+                stored = store.put(bundle_dir, links=LINKS)
+            record = claim_record(ref, pipeline, entry, spec_hash, stored, keep=keep, locked=locked)
+            if stored.stored:
+                record["stored"] = stored.stored
+        found.append((local, record, None))
+    return found
 
 
 def _has_order_by(connection, sql: str) -> Optional[bool]:
@@ -2768,7 +2899,7 @@ def _lineage_of_pins(directory: Union[str, Path], store: Optional[Store] = None)
         hashed = {
             asset_id: record for asset_id, record in locked.assets_of(key).items() if record.get("content_hash")
         }
-        if location.get("kind") not in ("path", "store"):
+        if location.get("kind") not in ("path", "store") or entry.get("mode") == "claims":
             continue
         if not hashed:
             if names_a_snapshot(entry):
@@ -2976,6 +3107,30 @@ def check_within(directory: Union[str, Path], pipeline: str) -> None:
         if named is not None:
             said = hashing.glob_named_said(declared_path, named)
             raise SnapshotError(f"{pipeline} declares {str(local.in_pipeline(pipeline))!r}, and its path {said}.")
+
+
+    from chartbook.manifest import merged_claims_raw
+
+    try:
+        raw = _read_manifest_file(directory)
+        merged_claims, _ = merged_claims_raw(raw, directory, source=str(directory / MANIFEST_NAME))
+    except (OSError, ValueError):
+        merged_claims = {}
+    for name, entry in sorted(merged_claims.items()):
+        if not isinstance(entry, dict):
+            continue
+        for field_name in ("body_path", "data_path", "table_path", "provenance_path", "docs_path"):
+            declared_path = entry.get(field_name)
+            if not isinstance(declared_path, str) or not declared_path.strip():
+                continue
+            absolute = directory / declared_path
+            reached = hashing.escapes(absolute, directory)
+            if reached is not None:
+                raise SnapshotError(
+                    f"{pipeline} declares 'claim/{name}' with {field_name} = {declared_path!r}, which reaches "
+                    f"{reached}, outside the pipeline's folder. A snapshot is what the pipeline built, so "
+                    f"everything in it must be under {directory}."
+                )
 
 
 #: What a tag name may be, to be recorded and shown: git's own rules are
@@ -3792,6 +3947,14 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
         # snapshot is made of a build in which a dataframe it declares is missing
         raise SourceNotRead(_said_unread(pipeline, unread), unread)
 
+    # First-class [claims.*] assets: stage each claim's canonical bundle under _chartbook/claims/<name>/
+    for local, record, reason in materialize_claims(directory, pipeline, raw, pending, staging=staging):
+        if "stored" in record:
+            held[str(local)] = record.pop("stored")
+        assets[str(local)] = record
+        if reason is not None:
+            not_built.append((record["id"], reason))
+
     # What each model was trained on: the hashes staleness is later judged
     # against. A version keeps the inputs it was first made with, so a later
     # snapshot of the same bytes copies the first one's record forward;
@@ -3890,7 +4053,21 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
             or all(record.get(key) == (same.assets.get(name) or {}).get(key) for key in rowhash.FIELDS)
             for name, record in snapshot.assets.items()
         )
-        says_as_much = (same.documents is not None or not documents) and same.tags == snapshot.tags and says_its_rows
+        same_docs = True
+        if documents:
+            if same.documents is None:
+                same_docs = False
+            else:
+                # Which documents it keeps, not their bytes: at one commit, with everything
+                # committed, they differ only by how a checkout wrote them (CRLF in a Windows
+                # clone), and two clones taking turns would make a record each time. One that
+                # lacks a document this one keeps (a claim's file) says less
+                present = {
+                    rel for rel in documents
+                    if plain_name(rel) is not None and not _through_a_link(directory, rel) and (directory / rel).is_file()
+                }
+                same_docs = present <= set(same.documents.get("files") or ())
+        says_as_much = same_docs and same.tags == snapshot.tags and says_its_rows
         lost = [
             part["content_hash"] for part in (same.index, same.documents)
             if part and (not store.has(part["content_hash"], same.pipeline) or store.incomplete(part["content_hash"], part.get("size_bytes"), pipeline=same.pipeline))
@@ -4351,14 +4528,51 @@ def document_paths(
             if isinstance(entry, dict) and isinstance(entry.get("docs_path"), str) and entry["docs_path"].strip():
                 wanted.add(entry["docs_path"].strip())
 
+    # Include multi-file [project] claims TOML manifests and every claim's referenced text/data files
+    from chartbook.manifest import merged_claims_raw
+
+    claim_files_rel: set[str] = set()
+    try:
+        merged_claims, claim_files = merged_claims_raw(raw, directory, source=str(directory / MANIFEST_NAME))
+        base_resolved = directory.resolve()
+        for cf in claim_files:
+            try:
+                rel = cf.resolve().relative_to(base_resolved).as_posix()
+            except ValueError:
+                continue
+            claim_files_rel.add(rel)
+            wanted.add(rel)
+        for entry in merged_claims.values():
+            if not isinstance(entry, dict):
+                continue
+            for field_name in ("body_path", "data_path", "table_path", "provenance_path", "docs_path"):
+                val = entry.get(field_name)
+                if isinstance(val, str) and val.strip():
+                    claim_files_rel.add(val.strip())
+                    wanted.add(val.strip())
+    except ValueError:
+        pass
+
     wanted.update(_notebook_pictures(directory, raw))
     wanted.update(_markdown_pictures(directory, raw))
 
     explicit = {project.get(key, "").strip() for key in ("readme", "site_dir", "logo", "favicon") if isinstance(project.get(key), str)}
+    explicit.update(claim_files_rel)
     for table in ASSET_TABLES:
         for entry in (raw.get(table) or {}).values():
             if isinstance(entry, dict) and isinstance(entry.get("docs_path"), str):
                 explicit.add(entry["docs_path"].strip())
+
+    # Include discovered review TOML files (default ./claims/reviews/*.toml or [project] reviews)
+    try:
+        from chartbook.reviews import discover_review_files
+
+        for rf in discover_review_files(raw, directory, source=str(directory / MANIFEST_NAME)):
+            rel_rf = rf.relative_to(directory.resolve()).as_posix()
+            wanted.add(rel_rf)
+            explicit.add(rel_rf)
+    except ValueError:
+        pass
 
     skipped: list[tuple[str, str]] = []
     asked = []
@@ -4480,6 +4694,21 @@ def _markdown_pictures(directory: Path, raw: dict) -> set:
             read(entry.get("docs_path"))
             if table == "notes":
                 read(entry.get("path"))
+    from chartbook.manifest import merged_claims_raw
+
+    try:
+        merged_claims, _ = merged_claims_raw(raw, directory, source=str(directory / MANIFEST_NAME))
+    except ValueError:
+        merged_claims = {}
+    for entry in merged_claims.values():
+        if not isinstance(entry, dict):
+            continue
+        if isinstance(entry.get("body"), str) and entry["body"].strip():
+            texts.append((entry["body"], directory / MANIFEST_NAME))
+        if isinstance(entry.get("docs"), str) and entry["docs"].strip():
+            texts.append((entry["docs"], directory / MANIFEST_NAME))
+        read(entry.get("body_path"))
+        read(entry.get("docs_path"))
     found: set = set()
     for text, written_in in texts:
         try:
@@ -5186,6 +5415,10 @@ def _place_asset(
     location = record.get("location") or {}
     if not record.get("content_hash"):
         return "not built when the snapshot was made"
+    if location.get("kind") == "claim":
+        # Claim source files (TOML, CSV, Markdown body, provenance) are git-tracked
+        # and laid out via taken.documents; canonical store bundles are not unpacked.
+        return None
     if location.get("kind") != "file":
         return "a table or a query: in the store as parquet, and the manifest names its database"
     declared = location.get("path", "") if at is None else at
@@ -5578,7 +5811,7 @@ STORED_ASSETS_SHOWN = 100
 
 #: The records of an index that are a pipeline's assets, each with the kind its ID names
 _ASSET_KINDS = {
-    "Dataframe": "dataframe", "Chart": "chart", "Model": "model", "Notebook": "notebook", "Note": "note", "File": "file"
+    "Dataframe": "dataframe", "Chart": "chart", "Model": "model", "Notebook": "notebook", "Note": "note", "File": "file", "Claim": "claim"
 }
 
 

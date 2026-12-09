@@ -1,6 +1,6 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
-import { activity, ago, allSnapshots, assetsOf, byId, charts, dataframes, fmtDateTime, models, newestSnapshot, pipelineColor, pipelines, site, siteName } from "../data";
+import { activity, ago, allSnapshots, assetsOf, byId, charts, claims, dataframes, fmtDateTime, models, newestSnapshot, pipelineColor, pipelines, site, siteName } from "../data";
 import { ChartCard } from "../components/parts";
 import { activityWords } from "../snapshotWords";
 import { RecentWork } from "../components/Recent";
@@ -34,10 +34,11 @@ export function Home() {
         </p>
       </section>
 
-      <Card className="mb-14 grid grid-cols-2 gap-6 p-6 sm:grid-cols-3 md:grid-cols-5">
+      <Card className={`mb-14 grid grid-cols-2 gap-6 p-6 sm:grid-cols-3 ${claims.length > 0 ? "md:grid-cols-6" : "md:grid-cols-5"}`}>
         <Stat label="Pipelines" value={pipelines.length} />
         <Stat label="Charts" value={charts.length} />
         <Stat label="Datasets" value={dataframes.length} sub={`${dataframes.reduce((n, d) => n + (d.row_count ?? 0), 0).toLocaleString()} rows`} />
+        {claims.length > 0 && <Stat label="Claims" value={claims.length} />}
         <Stat label="Models" value={models.length} />
         <Stat label="Snapshots" value={allSnapshots.length} sub={site.stores.map((s) => `store “${s.name}”`).join(", ")} />
       </Card>
@@ -104,6 +105,7 @@ export function PipelineGrid() {
         const parts = [
           [count("Chart"), "chart"],
           [count("Dataframe"), "dataset"],
+          [count("Claim"), "claim"],
           [count("Model"), "model"],
           [count("Notebook"), "notebook"],
         ].filter(([n]) => n) as [number, string][];

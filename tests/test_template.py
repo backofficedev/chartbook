@@ -1215,8 +1215,8 @@ class TestARenderedProjectBuilds:
         )
         # With no [policy], a recommended field is a warning, not a failure
         assert result.exit_code == 0, result.output
-        assert result.output.count("recommended by the default policy") == 1, result.output
-        assert "[project] repo_url: recommended by the default policy" in result.output
+        assert result.output.count("recommended, but missing or empty") == 1, result.output
+        assert "[project] repo_url: recommended, but missing or empty" in result.output
 
 
 @pytest.mark.parametrize("context", [WITH_CHARTBOOK, FULL_CONTEXT], ids=["with_chartbook", "full"])

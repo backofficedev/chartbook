@@ -21,7 +21,7 @@ from click.testing import CliRunner
 from chartbook import data, index
 from chartbook.check import check_dependencies, run_checks
 from chartbook.cli import main
-from chartbook.diagnostics import DEFAULT_REQUIRED_FIELDS
+from chartbook.diagnostics import DEFAULT_RECOMMENDED_FIELDS
 from chartbook.identity import (
     UnsupportedRegistryError,
     UnsupportedRevisionError,
@@ -764,8 +764,8 @@ class TestCheckCommand:
     def _check(self, project, monkeypatch):
         """Run ``chartbook run --check`` in a project, against a policy that asks for nothing."""
         policy = project.parent / "policy.toml"
-        required = {"required": {table: [] for table in DEFAULT_REQUIRED_FIELDS}}
-        policy.write_text(tomli_w.dumps({"policy": required}), encoding="utf-8", newline="\n")
+        nothing = {table: [] for table in DEFAULT_RECOMMENDED_FIELDS}
+        policy.write_text(tomli_w.dumps({"policy": {"required": nothing, "recommended": nothing}}), encoding="utf-8", newline="\n")
         monkeypatch.chdir(project)
         return CliRunner().invoke(main, ["run", "--check", "--policy", str(policy)])
 

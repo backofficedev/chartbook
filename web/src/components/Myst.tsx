@@ -9,7 +9,7 @@ import { isRemote, safeUrl, sanitizeHtml } from "../safe";
 import { glued, glueMarkdown, glueText, isWebEntry, notebookRoute, pageTitle, plainText, resolveEntry, toctreeEntries, type Glued, type SiteNotebook } from "../sitePages";
 import { CodeBlock, cx } from "./ui";
 import { ScriptedHtml } from "./Frame";
-import { site } from "../data";
+import { site, type CbLink } from "../data";
 
 /** Scroll to an anchor on this page. The URL's hash is the router's, so anchors cannot use it. */
 function Anchor({ id, className, children, title }: { id?: string; className?: string; children: ReactNode; title?: string }) {
@@ -47,6 +47,8 @@ export interface WriteUpLinks {
   notebooks?: Record<string, SiteNotebook>;
   /** In a notebook: the values its cells glued, by name (myst-nb's glue) */
   glue?: Record<string, Glued>;
+  /** Resolved internal cb: cross-links emitted by ReactWriter into site.js */
+  cbLinks?: Record<string, CbLink>;
 }
 export const LinksContext = createContext<WriteUpLinks>({});
 
@@ -253,7 +255,7 @@ function Kids({ n }: { n: MystNode }) {
 }
 
 function Node({ n }: { n: MystNode }): ReactNode {
-  const { links, pipe, page, pages, glue, notebooks } = useContext(LinksContext);
+  const { links, pipe, page, pages, glue, notebooks, cbLinks } = useContext(LinksContext);
   switch (n.type) {
     case "root":
     case "block":
@@ -295,6 +297,25 @@ function Node({ n }: { n: MystNode }): ReactNode {
     case "blockquote":
       return <blockquote><Kids n={n} /></blockquote>;
     case "link":
+      // Resolved cb: (or claim-local #key) cross-link via site.js lookup table: never intercepted by Anchor scroll
+      if (cbLinks && typeof n.url === "string") {
+        const cbTarget = Object.prototype.hasOwnProperty.call(cbLinks, n.url)
+          ? cbLinks[n.url]
+          : typeof n.urlSource === "string" && Object.prototype.hasOwnProperty.call(cbLinks, n.urlSource)
+            ? cbLinks[n.urlSource]
+            : undefined;
+        if (cbTarget)
+          return (
+            <Link
+              to={cbTarget.to as any}
+              params={cbTarget.params as any}
+              search={cbTarget.search as any}
+              title={cbTarget.tooltip ?? n.title}
+            >
+              <LinkText n={n} />
+            </Link>
+          );
+      }
       // an anchor on this page: the URL's hash is the router's, so it is scrolled to, not followed
       if (typeof n.url === "string" && n.url.startsWith("#"))
         return (

@@ -101,6 +101,13 @@ chartbook catalog build   # Render the catalog site
 chartbook catalog open       # Open the catalog site in the browser. At a terminal it asks to build first when the site is behind the stores (snapshots made or cleared since its last build), or was never built; off a terminal it opens what there is and says how far behind it is
 chartbook ls                 # List all pipelines, dataframes, charts
 chartbook ls dataframes      # List dataframes only
+chartbook ls claims          # List declared [claims.*] in this pipeline (--project-dir, --json)
+chartbook claims show <ref>                  # Show a claim's body, values/table, derived_from, and hashes (--json)
+chartbook claims get <ref>#<part> [--as U]   # Print a single #part value with optional dimensional unit conversion
+chartbook claims write <name> --set k=v      # Atomically write canonical TOML/CSV claim data (--from-json PATH)
+chartbook claims check-tex [PATHS...]        # Verify \cbcheck{val}{ref} LaTeX citations (--appendix PATH)
+chartbook claims audit [REF] [--check]       # Layer 1 deterministic pedigree audit (--impact REF, --run-verifiers, --auditor NAME, --policy PATH, --json)
+chartbook review add <asset> --scope value   # Append a hash-bound, free-form [[review]] entry (--scope value|definition, --set k=v, --set-toml k=lit, --file PATH)
 chartbook data get-path --pipeline <id> --dataframe <id>   # Get parquet path
 chartbook data get-docs --pipeline <id> --dataframe <id>   # Print docs content
 chartbook ls --json                       # Every pipeline and asset of every kind, as JSON
@@ -122,6 +129,10 @@ paths = assets.files("file/filings")             # a [files] asset's files, sort
 table = assets.index("dep:file/filings")         # LazyFrame: path, size_bytes, sha256, a column per key=value folder; a dependency's from the store's record
 docs = data.get_docs(pipeline="markets", dataframe="market_data")       # the write-up, as text
 docs = assets.get_docs("markets", "chart/volume")                       # any asset's write-up; assets.get_docs("markets") is the README
+
+from chartbook import claims
+c = claims.load("claim/headline_alpha")                                 # local or pinned dep:claim/name
+v = claims.get("claim/headline_alpha#alpha_bps").as_unit("pct")         # strict #part lookup + dimensional unit conversion
 ```
 
 ## Minimal Configuration Example

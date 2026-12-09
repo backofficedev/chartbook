@@ -453,18 +453,32 @@ class TestCheckSiblings:
 
 
 class TestCheckRequiredFields:
-    def test_default_policy_names_each_missing_field(self, pipeline_project):
+    def test_the_default_policy_requires_nothing_and_warns_of_each_missing_field(self, pipeline_project):
         manifest = load_manifest(pipeline_project)
-        problems = check_required_fields(
-            manifest, pipeline_project, policy_label="the default policy"
-        )
-        found = {(p.table, p.field) for p in problems}
-        assert ("project", "repo_url") in found
-        assert ("dataframes.dataframe_0", "pull_method") in found
-        assert ("charts.chart_0_0", "units") in found
+        with pytest.warns(UserWarning) as caught:
+            problems = check_required_fields(manifest, pipeline_project, policy_label="the default policy")
+        assert problems == []
+        said = [str(w.message) for w in caught]
+        assert "chartbook.toml: [project] repo_url: recommended, but missing or empty" in said
+        assert "chartbook.toml: [dataframes.dataframe_0] pull_method: recommended, but missing or empty" in said
+        assert "chartbook.toml: [charts.chart_0_0] units: recommended, but missing or empty" in said
         # Fields the fixture does fill in are not reported
-        assert ("project", "name") not in found
-        assert all("the default policy" in p.message for p in problems)
+        assert not any("[project] name:" in line for line in said)
+
+    def test_required_fails_and_recommended_warns(self, pipeline_project):
+        """What a policy writes is all it asks: required lists are problems, recommended ones warnings."""
+        manifest = load_manifest(pipeline_project)
+        manifest["policy"] = {
+            "required": {"project": ["repo_url"]},
+            "recommended": {"charts": ["units"]},
+        }
+        with pytest.warns(UserWarning) as caught:
+            problems = check_required_fields(manifest, pipeline_project, policy_label="the pipeline's policy")
+        assert [(p.table, p.field, p.message) for p in problems] == [
+            ("project", "repo_url", "required by the pipeline's policy, but missing or empty")
+        ]
+        said = [str(w.message) for w in caught]
+        assert said == ["chartbook.toml: [charts.chart_0_0] units: recommended, but missing or empty"]
 
     def test_missing_docs_is_reported_as_one_field(self, pipeline_project):
         manifest = load_manifest(pipeline_project)
@@ -478,15 +492,15 @@ class TestCheckRequiredFields:
         though the format requires exactly one of docs_path and docs."""
         manifest = load_manifest(pipeline_project)
         manifest["dataframes"]["dataframe_0"]["docs_path"] = "  "
-        with pytest.warns(UserWarning, match="recommended by the default policy"):
-            problems = check_required_fields(manifest, pipeline_project, warn_only=True)
+        with pytest.warns(UserWarning, match="recommended, but missing or empty"):
+            problems = check_required_fields(manifest, pipeline_project)
         (problem,) = problems
         assert (problem.table, problem.field) == ("dataframes.dataframe_0", "docs_path or docs")
         assert problem.message == "required by the format, but missing or empty"
 
     def test_catalog_policy_points_at_each_member_manifest(self, catalog_project):
         from chartbook.diagnostics import build_diagnostics
-        _edit_toml(catalog_project, lambda config: config.update(policy={"required": {"project": ["repo_url"], "dataframes": [], "charts": []}}))
+        _edit_toml(catalog_project, lambda config: config.update(policy={"required": {"project": ["repo_url"]}, "recommended": {k: [] for k in ("project", "dataframes", "charts", "notebooks", "models", "files", "claims")}}))
         rows = build_diagnostics(load_manifest(catalog_project))
         projects = [row for row in rows if row.object_type == "pipeline"]
         assert {row.pipeline_id for row in projects} == {"pipeline_a", "pipeline_b"}
@@ -498,9 +512,9 @@ class TestCheckRequiredFields:
         manifest = load_manifest(pipeline_project)
         assert not manifest["project"].get("build")
         with pytest.warns(UserWarning) as caught:
-            check_required_fields(manifest, pipeline_project, warn_only=True)
+            check_required_fields(manifest, pipeline_project)
         said = [str(warning.message) for warning in caught]
-        assert "chartbook.toml: [scripts] build: recommended by the default policy, but missing or empty" in said
+        assert "chartbook.toml: [scripts] build: recommended, but missing or empty" in said
         assert not any("[project] build" in line for line in said)
 
     @pytest.mark.parametrize("place", ["scripts", "project"])
@@ -508,14 +522,14 @@ class TestCheckRequiredFields:
         _edit_toml(pipeline_project, lambda config: config.setdefault(place, {}).update(build="doit"))
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            check_required_fields(load_manifest(pipeline_project), pipeline_project, warn_only=True)
+            check_required_fields(load_manifest(pipeline_project), pipeline_project)
         assert not any("build:" in str(warning.message) for warning in caught)
 
     def test_a_catalogs_policy_naming_build_is_met_by_either_place(self, catalog_project):
         from chartbook.diagnostics import build_diagnostics
         from chartbook import snapshot
         from tests.test_model_versions import _git
-        _edit_toml(catalog_project, lambda config: config.update(policy={"required": {"project": ["build"], "dataframes": [], "charts": []}}))
+        _edit_toml(catalog_project, lambda config: config.update(policy={"required": {"project": ["build"]}, "recommended": {k: [] for k in ("project", "dataframes", "charts", "notebooks", "models", "files", "claims")}}))
         a, b = [catalog_project / "pipelines" / name for name in ("pipeline_a", "pipeline_b")]
         _edit_toml(a, lambda config: config.setdefault("scripts", {}).update(build="doit"))
         def missing():
@@ -534,15 +548,16 @@ class TestCheckRequiredFields:
 
 def load_policy_dict():
     """The lenient policy in resolved form, as load_policy would return it."""
+    from chartbook.diagnostics import DEFAULT_RECOMMENDED_FIELDS
+
+    required = {kind: list(LENIENT_POLICY["policy"]["required"].get(kind, [])) for kind in DEFAULT_RECOMMENDED_FIELDS}
     return {
-        "mode": "warn",
-        "required": {
-            **LENIENT_POLICY["policy"]["required"],
-            "notebooks": [],
-            # Not in the file, so the default lists for models and files
-            "models": ["name", "description", "trained_on", "docs", "path"],
-            "files": ["name", "description", "sources", "providers", "tags", "docs", "path"],
+        "required": required,
+        # Not written, so ChartBook's recommended fields, less what is required
+        "recommended": {
+            kind: [f for f in fields if f not in required[kind]] for kind, fields in DEFAULT_RECOMMENDED_FIELDS.items()
         },
+        "dependencies": {"reviews": "own"},
     }
 
 
@@ -559,8 +574,8 @@ class TestLoadPolicy:
 
     def test_accepts_a_directory(self, catalog_project):
         policy = load_policy(catalog_project)
-        assert policy["mode"] == "warn"
-        assert "repo_url" in policy["required"]["project"]
+        assert policy["required"]["project"] == []
+        assert "repo_url" in policy["recommended"]["project"]
 
     def test_does_not_load_member_pipelines(self, tmp_path):
         """A catalog whose members are absent still yields its policy."""
@@ -577,9 +592,30 @@ class TestLoadPolicy:
 
     def test_invalid_policy(self, tmp_path):
         bad = tmp_path / "chartbook.toml"
-        bad.write_text('[policy]\nmode = "loud"\n', encoding="utf-8", newline="\n")
-        with pytest.raises(ValueError, match="invalid policy.mode"):
+        bad.write_text('[policy]\nstrictness = "loud"\n', encoding="utf-8", newline="\n")
+        with pytest.raises(ValueError, match="unknown key"):
             load_policy(bad)
+        bad.write_text('[policy.dependencies]\nreviews = "trust"\n', encoding="utf-8", newline="\n")
+        with pytest.raises(ValueError, match='write "own"'):
+            load_policy(bad)
+
+    def test_mode_is_no_longer_read_and_says_so(self, tmp_path):
+        old = tmp_path / "chartbook.toml"
+        old.write_text('[policy]\nmode = "strict"\n\n[policy.required]\nproject = ["maintainer"]\n', encoding="utf-8", newline="\n")
+        with pytest.warns(UserWarning, match="mode is no longer read"):
+            policy = load_policy(old)
+        assert "mode" not in policy and policy["required"]["project"] == ["maintainer"]
+
+    def test_recommended_lists_replace_the_defaults_for_their_kind(self, tmp_path):
+        path = tmp_path / "chartbook.toml"
+        path.write_text(
+            '[policy.required]\nproject = ["maintainer"]\n\n[policy.recommended]\ncharts = ["units"]\nproject = ["maintainer", "repo_url"]\n',
+            encoding="utf-8", newline="\n",
+        )
+        policy = load_policy(path)
+        assert policy["recommended"]["charts"] == ["units"]
+        assert policy["recommended"]["project"] == ["repo_url"]  # required already
+        assert policy["recommended"]["dataframes"]  # not written: the defaults
 
 
 class TestProblemFormat:
@@ -627,10 +663,7 @@ class TestCheckCommand:
         """A pipeline made as the docs show, with no [policy] anywhere, passes."""
         result = _invoke("--project-dir", pipeline_project)
         assert result.exit_code == 0, result.output
-        assert (
-            "warning: chartbook.toml: [project] repo_url: recommended by the "
-            "default policy, but missing or empty"
-        ) in result.stderr
+        assert "warning: chartbook.toml: [project] repo_url: recommended, but missing or empty" in result.stderr
         assert "required by" not in result.output
         assert "problem(s) found" not in result.output
         assert "OK (1 pipeline(s)" in result.stdout
@@ -695,7 +728,7 @@ class TestCheckCommand:
         check itself, failed on the default fields when the catalog sets no policy."""
         result = _invoke("--project-dir", pipeline_project, "--policy", catalog_project)
         assert result.exit_code == 0, result.output
-        assert "[project] repo_url: recommended by the default policy" in result.stderr
+        assert "[project] repo_url: recommended, but missing or empty" in result.stderr
         assert "required by" not in result.output
 
     def test_catalog_with_no_policy_only_warns(self, catalog_project):
@@ -710,14 +743,16 @@ class TestCheckCommand:
         assert "Catalog member checks are gone" in result.output
         assert "Diagnostics" in result.output
 
-    def test_warn_mode_still_fails_the_check(self, catalog_project):
-        """policy.mode governs builds; a check reports missing fields regardless."""
+    def test_a_review_rule_adds_no_required_fields(self, pipeline_project):
+        """Found by a user: any [policy] table, a review rule alone, turned recommended fields into required ones."""
 
         def edit(config):
-            config["policy"] = {"mode": "warn", "required": {"project": ["repo_url"]}}
+            config["policy"] = {"units": {"require_units": False}}
 
-        _edit_toml(catalog_project, edit)
-        assert _invoke("--project-dir", catalog_project).exit_code == 1
+        _edit_toml(pipeline_project, edit)
+        result = _invoke("--project-dir", pipeline_project)
+        assert result.exit_code == 0, result.output
+        assert "[project] repo_url: recommended, but missing or empty" in result.stderr
 
     def test_policy_option_overrides_and_is_named(self, pipeline_project, tmp_path):
         policy = tmp_path / "strict.toml"
@@ -725,7 +760,7 @@ class TestCheckCommand:
         result = _invoke("--project-dir", pipeline_project, "--policy", policy)
         assert result.exit_code == 1
         assert f"[project] site_dir: required by the policy in {policy}" in result.output
-        assert "repo_url" not in result.output
+        assert "repo_url: required" not in result.output  # recommended only: a warning
 
     def test_a_policy_that_is_not_a_table_is_a_clean_error(self, pipeline_project, tmp_path):
         """Found by a reviewer: `policy = "strict"` gave an AttributeError traceback."""

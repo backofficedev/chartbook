@@ -65,11 +65,13 @@ from __future__ import annotations
 
 import contextlib
 import dataclasses
+import fnmatch
 import hashlib
 import errno
 import json
 import os
 import subprocess
+import tempfile
 import uuid
 import warnings
 from dataclasses import dataclass, field
@@ -132,7 +134,7 @@ SINCE = "0.6.0"
 #: The kinds of asset a lockfile holds whatever their owner says: what code
 #: reads. Any other kind is in it only when its entry in its owner's
 #: manifest says ``lock = true``.
-LOCKED_KINDS = frozenset({"dataframe", "model"})
+LOCKED_KINDS = frozenset({"dataframe", "model", "claim"})
 
 #: The kinds of link a pin may be stored with: a copy-on-write clone, or a
 #: copy. Decided by the maintainer: a pin must not change when the other
@@ -248,8 +250,12 @@ def has_named(entry: Optional[dict], snapshots: list, folder: Optional[Union[str
 
 
 def from_a_snapshot(entry: Optional[dict]) -> bool:
-    """Whether a dependency is pinned from a snapshot (its entry's ``location.kind`` is ``store`` or ``path``), which each person may have to build again; and not from its repository, which is pinned whole."""
-    location = entry.get("location") if isinstance(entry, dict) else None
+    """Whether a dependency is pinned from a snapshot (its entry's ``location.kind`` is ``store`` or ``path``), which each person may have to build again; and not from its repository or a commit-pinned ``mode = "claims"`` entry."""
+    if not isinstance(entry, dict):
+        return False
+    if entry.get("mode") == "claims" and not entry.get("snapshot"):
+        return False
+    location = entry.get("location")
     return isinstance(location, dict) and location.get("kind") in ("store", "path")
 
 
@@ -502,9 +508,11 @@ def _shape_problem(document: dict) -> Optional[str]:
         if name in seen:
             return f"it lists the dependency {name!r} twice"
         seen.add(name)
-        for field_name in ("via", "snapshot", "pinned_from", "pinned_hash", "commit", "first_commit", "repository"):
+        for field_name in ("via", "snapshot", "pinned_from", "pinned_hash", "commit", "first_commit", "repository", "mode"):
             if field_name in entry and not text(entry[field_name]):
                 return f"its entry of {name!r} has a {field_name} that is not text"
+        if "mode" in entry and entry["mode"] != "claims":
+            return f"its entry of {name!r} has an unknown mode {entry['mode']!r}"
         location = entry.get("location")
         if isinstance(location, dict):
             if location.get("kind") not in _LOCATION_KINDS:
@@ -522,7 +530,7 @@ def _shape_problem(document: dict) -> Optional[str]:
         if name in ids:
             return f"it has two records of {name!r}"
         ids.add(name)
-        for field_name in ("content_hash", "as_of", "date_col", "pipeline", "label", "missing"):
+        for field_name in ("content_hash", "spec_hash", "as_of", "date_col", "pipeline", "label", "missing"):
             if field_name in record and record[field_name] is not None and not text(record[field_name]):
                 return f"its record of {name!r} has a {field_name} that is not text"
         size = record.get("size_bytes")
@@ -530,7 +538,7 @@ def _shape_problem(document: dict) -> Optional[str]:
             return f"its record of {name!r} has a size_bytes that is not a whole number"
         location = record.get("location")
         if isinstance(location, dict):
-            for field_name in ("commit", "path", "kind"):
+            for field_name in ("commit", "path", "kind", "data_format", "body_path", "provenance_path"):
                 if field_name in location and location[field_name] is not None and not text(location[field_name]):
                     return f"its record of {name!r} has a location.{field_name} that is not text"
     return None
@@ -1359,6 +1367,8 @@ def choose_for_rev(
     )
     if converted and entry.get("_repository"):
         converted["_repository"] = entry["_repository"]
+    if converted and entry.get("mode"):
+        converted["mode"] = entry["mode"]
     recorded_commit = same and bool(location.get("commit"))
     if not may_move and pinned and same and location.get("kind") == "store":
         return "entry", entry  # a plain pin keeps a snapshot it pinned (a snapshot always holds bytes)
@@ -1508,6 +1518,8 @@ def clone_instead(
         converted["rev"] = entry["commit"]
     if entry.get("_repository"):
         converted["_repository"] = entry["_repository"]
+    if entry.get("mode"):
+        converted["mode"] = entry["mode"]
     return converted
 
 
@@ -1666,6 +1678,7 @@ def _read_pipeline(project_dir: Path) -> tuple[str, dict]:
 
 def _dependency_entry(key: str, entry: dict) -> dict:
     """A dependency as the lockfile lists it: no absolute path, no password."""
+    extra = {"mode": entry["mode"]} if entry.get("mode") else {}
     if entry.get("_store"):
         location = {"kind": "store", "pipeline": entry["_store"]}
         if entry.get("commit"):
@@ -1674,7 +1687,7 @@ def _dependency_entry(key: str, entry: dict) -> dict:
             location["rev"] = entry["rev"]
         if entry.get("_repository"):
             location["repository"] = entry["_repository"]
-        return {"id": key, "via": "store", "location": location}
+        return {"id": key, "via": "store", "location": location, **extra}
     if entry.get("_from_id"):
         # Named by its ID, and got from its repository: by its ID, not by an
         # address, which each machine works out from its own default host
@@ -1683,13 +1696,13 @@ def _dependency_entry(key: str, entry: dict) -> dict:
             location["rev"] = entry["rev"]
         if entry.get("_repository"):
             location["repository"] = entry["_repository"]
-        return {"id": key, "via": "rev", "location": location}
+        return {"id": key, "via": "rev", "location": location, **extra}
     if "git" in entry:
         location = {"kind": "git", "url": strip_url_credentials(entry["git"])}
         if entry.get("rev"):
             location["rev"] = entry["rev"]
-        return {"id": key, "via": "rev", "location": location}
-    return {"id": key, "via": "path", "location": {"kind": "path", "path": entry["path"]}}
+        return {"id": key, "via": "rev", "location": location, **extra}
+    return {"id": key, "via": "path", "location": {"kind": "path", "path": entry["path"]}, **extra}
 
 
 _in_process_locks: dict[str, "threading.Lock"] = {}
@@ -1894,6 +1907,40 @@ def _sync_now(
     kept_earlier: dict = {}  # the records of an earlier lockfile that stay in this one
     cache = hashing.HashCache()
 
+    with tempfile.TemporaryDirectory(prefix="chartbook-pin-claims-") as claim_staging_str:
+        claim_staging = Path(claim_staging_str)
+        return _sync_body(
+            project_dir, root, dependencies, store, the_store, snapshots_in_store,
+            before, moving, only, clone_missing, built_here, git_cache,
+            before_writing, raise_floor, lock_path, report, after, kept_earlier,
+            cache, claim_staging,
+        )
+
+
+def _sync_body(
+    project_dir: Path,
+    root: str,
+    dependencies: dict,
+    store,
+    the_store: Store,
+    snapshots_in_store: Callable[[], list],
+    before: Lock,
+    moving: set,
+    only: Optional[Iterable[str]],
+    clone_missing: bool,
+    built_here: Iterable[str],
+    git_cache: Optional[GitCache],
+    before_writing: Optional[Callable[[Lock], Optional[str]]],
+    raise_floor: bool,
+    lock_path: Path,
+    report: PinReport,
+    after: Lock,
+    kept_earlier: dict,
+    cache: hashing.HashCache,
+    claim_staging: Path,
+) -> PinReport:
+    host: Optional[str] = None
+
     locked_before = {entry["id"] for entry in before.dependencies}
     for key in sorted(locked_before - set(dependencies)):
         if only is not None:
@@ -2006,7 +2053,7 @@ def _sync_now(
         elif kept_as_it_is:
             records = dict(had)
             if _declared_elsewhere(was, listed):
-                report.events.append(PinEvent("relocated", key, detail=_describe(listed["location"])))
+                report.events.append(PinEvent("relocated", key, detail=_describe_entry(listed)))
             listed = {**was, "location": dict(was["location"])}
             report.git.add(key)
             for asset_id, record in sorted(had.items()):
@@ -2034,11 +2081,14 @@ def _sync_now(
             "git" in entry
             and not entry.get("_from_id")
             and not may_move
-            and (was or {}).get("location", {}).get("kind") in ("path", "store")
+            and (
+                (was or {}).get("location", {}).get("kind") in ("path", "store")
+                or (was is not None and was.get("mode") != listed.get("mode"))
+            )
             and holds_a_pin(was, had)
         ):
             if _declared_elsewhere(was, listed):
-                report.events.append(PinEvent("relocated", key, detail=_describe(listed["location"])))
+                report.events.append(PinEvent("relocated", key, detail=_describe_entry(listed)))
             for asset_id, record in sorted(had.items()):
                 if record.get("content_hash"):
                     _report_kept(record, key, store, report)
@@ -2055,6 +2105,20 @@ def _sync_now(
             after.dependencies.append(listed)
             after.assets.update(records)
             continue
+        elif "git" in entry and entry.get("mode") == "claims":
+            if git_cache is None:
+                git_cache = default_git_cache()
+            report.git.add(key)
+            records, listed = _sync_claims_only_git(
+                key, entry, was, listed, had_assets, may_move, project_dir, git_cache, store, report, claim_staging
+            )
+            for asset_id, record in sorted(had_labels.items()):
+                report.events.append(
+                    PinEvent(
+                        "dropped", key, asset_id, old=record.get("content_hash"),
+                        detail='mode = "claims" pins only claims, so model labels are dropped',
+                    )
+                )
         elif "git" in entry:
             if git_cache is None:
                 git_cache = default_git_cache()
@@ -2152,6 +2216,7 @@ def _sync_now(
             records = _sync_dependency(
                 key, directory, had_assets, may_move, store, cache, report, commit_moved,
                 within=directory,
+                claim_staging=claim_staging,
             )
             if directory is not None and (fetched_now or records != had_assets):
                 # The pipeline its copy holds, by its own ID, whatever the key:
@@ -2209,6 +2274,11 @@ def _sync_now(
                 ),
                 found=snapshots_in_store,
                 declared=entry,
+                claims_only=(entry.get("mode") == "claims"),
+            )
+        elif entry.get("mode") == "claims":
+            records, listed = _sync_claims_only_path(
+                key, Path(entry["_resolved_path"]), was, listed, had_assets, had_labels, may_move, store, report, claim_staging
             )
         else:
             records, listed = _sync_from_snapshots(
@@ -3016,8 +3086,8 @@ def verify(project_dir: Union[str, Path] = ".", store: Optional[Store] = None, n
                 FrozenProblem(
                     key,
                     None,
-                    f"is pinned from {_describe(entry.get('location', {}))} and "
-                    f"[dependencies] now says {_describe(listed['location'])}. "
+                    f"is pinned from {_describe_entry(entry)} and "
+                    f"[dependencies] now says {_describe_entry(listed)}. "
                     f"`chartbook pin --update {key}` follows it.",
                 )
             )
@@ -3138,6 +3208,8 @@ def verify(project_dir: Union[str, Path] = ".", store: Optional[Store] = None, n
                     )
                 elif entry.get("via") == "rev":
                     remedy = "`chartbook pin`, where the store can be written, puts it back from the repository"
+                elif entry.get("mode") == "claims" and not entry.get("snapshot"):
+                    remedy = "`chartbook pin`, where the store can be written, puts it back from the repository"
                 elif entry.get("location", {}).get("commit"):
                     # A build of yours stands in only where the store does not have the snapshot pinned
                     named_here = has_named(entry, snapshots_in_store(), dependencies[key].get("_resolved_path"))
@@ -3189,11 +3261,14 @@ def verify(project_dir: Union[str, Path] = ".", store: Optional[Store] = None, n
 
 
 def _declared_elsewhere(was: dict, now: dict) -> bool:
-    """Whether a dependency's place in the manifest is not the one that was locked.
+    """Whether a dependency's place or mode in the manifest is not the one that was locked.
 
     The commit a ``git`` dependency resolved to is not part of where the
-    manifest says it is, so it is left out of the comparison.
+    manifest says it is, so it is left out of the comparison. Toggling
+    ``mode = "claims"`` on or off always counts as a change.
     """
+    if was.get("mode") != now.get("mode"):
+        return True
 
     # A dependency named by its ID is the same dependency whether it was
     # pinned from the store or, with no snapshot there, from its repository
@@ -3319,6 +3394,14 @@ def _describe(location: dict) -> str:
     return str(location.get("path"))
 
 
+def _describe_entry(entry: dict) -> str:
+    """Where a dependency is, and its mode if ``mode = "claims"``."""
+    base = _describe(entry.get("location", {}))
+    if entry.get("mode") == "claims":
+        return f'{base} (mode = "claims")'
+    return base
+
+
 def _fetch(
     key: str,
     entry: dict,
@@ -3353,7 +3436,7 @@ def _fetch(
                 # The manifest names another repository or revision now.
                 # Following it would move the pins, which is an update's job.
                 report.events.append(
-                    PinEvent("relocated", key, detail=_describe(listed["location"]))
+                    PinEvent("relocated", key, detail=_describe_entry(listed))
                 )
             was_loc = (was or {}).get("location") or {}
             if was_loc.get("kind") == "git" and was_loc.get("url"):
@@ -3872,6 +3955,7 @@ def _sync_from_snapshots(
     newest_of=None,
     found=None,
     declared: Optional[dict] = None,
+    claims_only: bool = False,
 ) -> tuple[dict[str, dict], dict]:
     """Work out a dependency's records from its snapshots: a ``path`` dependency's, or one named by its ID.
 
@@ -3972,7 +4056,7 @@ def _sync_from_snapshots(
             # move the pins, which is an update's job; the lockfile keeps
             # saying where these came from.
             report.events.append(
-                PinEvent("relocated", key, detail=_describe(listed["location"]))
+                PinEvent("relocated", key, detail=_describe_entry(listed))
             )
             listed = {**listed, "via": was.get("via", listed.get("via")), "location": dict(was["location"])}
         newer = newest is not None and not newest.same_moment(locked_commit, locked_made)
@@ -4130,23 +4214,27 @@ def _sync_from_snapshots(
         report.events.append(PinEvent("store_away", key, detail=_left_for_a_store_away(key, away, store, newest, locked_commit, locked_made, report.lockfile)))
         return {**had, **had_labels}, as_it_was()
 
-    # A snapshot is taken whole or not at all. If the store has lost an
-    # object the snapshot names, nothing moves: the lockfile would otherwise
-    # name this snapshot beside bytes from another.
+    # A snapshot is taken whole or not at all (or its claims whole under mode = "claims").
+    # If the store has lost an object the snapshot names, nothing moves: the lockfile would
+    # otherwise name this snapshot beside bytes from another.
+    selected_assets = {
+        name: rec for name, rec in newest.assets.items()
+        if not claims_only or rec.get("kind") == "Claim" or (rec.get("ref") or {}).get("kind") == "claim"
+    }
     missing = [
-        (snapshot.renamed(newest.assets[name], key)["id"], newest.assets[name]["content_hash"])
-        for name in sorted(newest.assets)
-        if newest.assets[name].get("content_hash")
-        and not store.has(newest.assets[name]["content_hash"], newest.pipeline)
+        (snapshot.renamed(selected_assets[name], key)["id"], selected_assets[name]["content_hash"])
+        for name in sorted(selected_assets)
+        if selected_assets[name].get("content_hash")
+        and not store.has(selected_assets[name]["content_hash"], newest.pipeline)
     ]
     # Or it has the object, and not all of its bytes yet: a store in a
     # synced folder can have a file before the whole of it
     unsynced = []
-    for name in sorted(newest.assets):
-        if newest.assets[name].get("content_hash") and store.has(newest.assets[name]["content_hash"], newest.pipeline):
-            short = _incomplete(store, newest.assets[name], newest.pipeline)
+    for name in sorted(selected_assets):
+        if selected_assets[name].get("content_hash") and store.has(selected_assets[name]["content_hash"], newest.pipeline):
+            short = _incomplete(store, selected_assets[name], newest.pipeline)
             if short:
-                unsynced.append((snapshot.renamed(newest.assets[name], key)["id"], newest.assets[name]["content_hash"], short))
+                unsynced.append((snapshot.renamed(selected_assets[name], key)["id"], selected_assets[name]["content_hash"], short))
     if missing or unsynced:
         # Said once each: what the snapshot names, and what else is pinned
         said = {content_hash for _, content_hash in missing} | {content_hash for _, content_hash, _ in unsynced}
@@ -4192,12 +4280,12 @@ def _sync_from_snapshots(
 
     records: dict[str, dict] = {}
     unlocked: set = set()
-    for name in sorted(newest.assets):
+    for name in sorted(selected_assets):
         # `trained_on` is the owner's record, keyed in the owner's names,
         # and would read as asset IDs here that are not; it stays with the
         # snapshot. So does `keep`, the owner's intent about the owner's
         # store: a lockfile records what was got
-        record = {k: v for k, v in snapshot.renamed(newest.assets[name], key).items() if k not in ("trained_on", "keep")}
+        record = {k: v for k, v in snapshot.renamed(selected_assets[name], key).items() if k not in ("trained_on", "keep")}
         asset_id = record["id"]
         if not in_lockfile(record):
             # Not in the lockfile: read from this snapshot, and not pinned.
@@ -4259,8 +4347,11 @@ def _sync_from_snapshots(
                 report.events.append(PinEvent("dropped", key, gone["id"], old=gone["content_hash"]))
 
     # The labels the owner's manifest gave when the snapshot was made, each
-    # pinned to the version it names
-    labelled, unresolved = snapshot.label_records(newest, key, store, found=found() if found and newest.labels else None)
+    # pinned to the version it names (skipped in mode = "claims")
+    if claims_only:
+        labelled, unresolved = {}, []
+    else:
+        labelled, unresolved = snapshot.label_records(newest, key, store, found=found() if found and newest.labels else None)
     for asset_id, record in labelled.items():
         old = (had_labels.get(asset_id) or {}).get("content_hash")
         new = record["content_hash"]
@@ -4299,6 +4390,691 @@ def _sync_from_snapshots(
     return records, listed
 
 
+def _posix_glob_match(path: str, pattern: str) -> bool:
+    """Match a POSIX relative *path* against a glob *pattern* supporting ``**``, ``*``, ``?``, ``[...]``."""
+    p_parts = path.split("/")
+    g_parts = pattern.split("/")
+
+    def _match(pi: int, gi: int) -> bool:
+        while gi < len(g_parts):
+            if g_parts[gi] == "**":
+                while gi + 1 < len(g_parts) and g_parts[gi + 1] == "**":
+                    gi += 1
+                if gi == len(g_parts) - 1:
+                    return True
+                for k in range(pi, len(p_parts) + 1):
+                    if _match(k, gi + 1):
+                        return True
+                return False
+            if pi >= len(p_parts):
+                return False
+            if not fnmatch.fnmatchcase(p_parts[pi], g_parts[gi]):
+                return False
+            pi += 1
+            gi += 1
+        return pi == len(p_parts)
+
+    return _match(0, 0)
+
+
+def _derive_pipeline_id_from_raw(raw: dict, entry: dict, project_dir: Path, fallback_key: str) -> Optional[str]:
+    """Derive an upstream pipeline's canonical ID from its bare ``chartbook.toml`` without a checkout."""
+    project = raw.get("project") if isinstance(raw.get("project"), dict) else {}
+    named = project.get("id")
+    try:
+        if isinstance(named, str) and named.strip():
+            return validate_pipeline_id(named.strip())
+        if entry.get("_from_id"):
+            return validate_pipeline_id(entry["_from_id"])
+        written = project.get("repo_url")
+        for address in (written if isinstance(written, str) else "", entry.get("git") or ""):
+            from_address = id_from_address(address) if address else None
+            if from_address:
+                return validate_pipeline_id(from_address)
+        if entry.get("_resolved_path"):
+            return derive_pipeline_id(project, Path(entry["_resolved_path"]))
+        if entry.get("git"):
+            url = local_url(entry["git"], project_dir)
+            if url.startswith("file://"):
+                from urllib.parse import urlparse
+                from urllib.request import url2pathname
+
+                url = url2pathname(urlparse(url).path)
+            if url and "://" not in url and Path(url).is_dir():
+                derived = derive_pipeline_id(project, Path(url))
+                if derived.endswith(".git") and Path(url).name.endswith(".git") and len(derived) > 4:
+                    derived = validate_pipeline_id(derived[:-4])
+                return derived
+        return validate_pipeline_id(fallback_key)
+    except (OSError, ValueError):
+        return None
+
+
+def _read_claims_from_tree(
+    entries: dict[str, tuple[str, str]],
+    read_blobs: Callable[[Iterable[str]], dict[str, bytes]],
+    origin: str,
+) -> tuple[dict, dict[str, dict], dict[str, bytes], set[str]]:
+    """Read ``chartbook.toml``, ``[project] claims`` manifests, and referenced claim files directly from a git tree.
+
+    Performs ZERO working-tree checkout. Rejects symlinks (mode ``120000``) and submodules
+    (mode ``160000``) via *read_blobs*. Returns ``(raw_manifest, merged_claims, file_blobs, outside_claims)``.
+    """
+    if MANIFEST_NAME not in entries:
+        raise ValueError(f"{origin} has no {MANIFEST_NAME}")
+    manifest_blobs = read_blobs([MANIFEST_NAME])
+    if MANIFEST_NAME not in manifest_blobs:
+        raise ValueError(f"{origin} has no readable {MANIFEST_NAME}")
+    raw = tomlfile.loads(tomlfile.text_of(manifest_blobs[MANIFEST_NAME], origin))
+    if not isinstance(raw, dict):
+        raise ValueError(f"{origin}: {MANIFEST_NAME} did not parse to a table")
+
+    merged: dict[str, dict] = {}
+    claim_origin: dict[str, str] = {}
+    inline_claims = raw.get("claims")
+    if inline_claims is not None:
+        if not isinstance(inline_claims, dict):
+            raise ValueError(f"{origin}: [claims] must be a table of tables")
+        for name, c_entry in inline_claims.items():
+            if isinstance(c_entry, dict):
+                merged[name] = dict(c_entry)
+                claim_origin[name] = MANIFEST_NAME
+
+    project = raw.get("project") if isinstance(raw.get("project"), dict) else {}
+    patterns = project.get("claims")
+    if isinstance(patterns, list) and patterns:
+        matched_paths: list[str] = []
+        seen_paths: set[str] = set()
+        for pat in patterns:
+            if not isinstance(pat, str) or not pat.strip():
+                raise ValueError(f"{origin}: [project] claims contains an empty or non-string pattern")
+            if "\\" in pat:
+                raise ValueError(f"{origin}: [project] claims pattern {pat!r} contains backslashes")
+            plain = snapshot.safe_relative(pat)
+            if plain is None:
+                raise ValueError(
+                    f"{origin}: [project] claims pattern {pat!r} is not a plain relative path inside the repository"
+                )
+            if any(ch in plain for ch in "*?["):
+                for tree_path in sorted(entries):
+                    if _posix_glob_match(tree_path, plain) and tree_path not in seen_paths:
+                        seen_paths.add(tree_path)
+                        matched_paths.append(tree_path)
+            else:
+                if plain not in entries:
+                    raise ValueError(f"{origin}: [project] claims entry {pat!r} was not found at this commit")
+                if plain not in seen_paths:
+                    seen_paths.add(plain)
+                    matched_paths.append(plain)
+        inc_blobs = read_blobs(matched_paths)
+        for rel_path in matched_paths:
+            blob = inc_blobs.get(rel_path)
+            if blob is None:
+                continue
+            parsed = tomlfile.loads(tomlfile.text_of(blob, f"{origin}:{rel_path}"))
+            bad_sections = sorted(k for k in parsed if k != "claims")
+            if bad_sections:
+                raise ValueError(
+                    f"{origin}:{rel_path}: included claim manifest may only declare [claims.*] tables; "
+                    f"found disallowed top-level table(s): {', '.join(bad_sections)}"
+                )
+            inc_claims = parsed.get("claims")
+            if inc_claims is None:
+                continue
+            if not isinstance(inc_claims, dict):
+                raise ValueError(f"{origin}:{rel_path}: [claims] must be a table of tables")
+            for name, c_entry in inc_claims.items():
+                if name in merged:
+                    raise ValueError(
+                        f"{origin}:{rel_path}: duplicate claim ID {name!r} (already declared in {claim_origin[name]})"
+                    )
+                if isinstance(c_entry, dict):
+                    merged[name] = dict(c_entry)
+                    claim_origin[name] = rel_path
+
+    # Gather all file paths referenced by claims, enforcing safe_relative
+    referenced: set[str] = set()
+    outside_claims: dict[str, tuple[str, str]] = {}
+    for name, c_entry in sorted(merged.items()):
+        for field_name in ("body_path", "data_path", "table_path", "provenance_path", "docs_path"):
+            val = c_entry.get(field_name)
+            if isinstance(val, str) and val.strip():
+                plain = snapshot.safe_relative(val)
+                if plain is None:
+                    outside_claims[name] = (field_name, val)
+                    break
+                referenced.add(plain)
+
+    file_blobs = read_blobs(sorted(referenced))
+    return raw, merged, file_blobs, outside_claims
+
+
+def _pin_claims_from_tree(
+    key: str,
+    merged: dict[str, dict],
+    file_blobs: dict[str, bytes],
+    outside_claims: dict[str, tuple[str, str]],
+    had: dict[str, dict],
+    may_move: bool,
+    store: Store,
+    report: PinReport,
+    claim_staging: Path,
+    commit_moved: bool = False,
+) -> dict[str, dict]:
+    """Pin claims read from a bare git tree into the store via canonical bundles."""
+    records: dict[str, dict] = {}
+    of = report.pipelines.get(key)
+
+    for name in sorted(merged):
+        c_entry = merged[name]
+        try:
+            ref = AssetRef(kind="claim", name=name).in_pipeline(key)
+        except ValueError:
+            continue
+        asset_id = str(ref)
+        before = had.get(asset_id)
+        old = (before or {}).get("content_hash")
+
+        if name in outside_claims:
+            field_name, bad_val = outside_claims[name]
+            report.events.append(
+                PinEvent(
+                    "outside",
+                    key,
+                    asset_id,
+                    old=old,
+                    detail=(
+                        f"its {field_name} {bad_val!r} reaches outside the repository. "
+                        f"Only a repository's own files are pinned"
+                    ),
+                )
+            )
+            records[asset_id] = snapshot.claim_record(ref, key, c_entry, None, None)
+            continue
+
+        # Resolve required blobs
+        missing_parts: list[str] = []
+        body_text: Optional[str] = None
+        docs_text: Optional[str] = None
+        payload_bytes: Optional[bytes] = None
+        provenance_bytes: Optional[bytes] = None
+
+        if isinstance(c_entry.get("body_path"), str) and c_entry["body_path"].strip():
+            bp = snapshot.safe_relative(c_entry["body_path"])
+            if bp not in file_blobs:
+                missing_parts.append(f"body_path: {c_entry['body_path']}")
+            else:
+                body_text = tomlfile.text_of(file_blobs[bp], bp)
+
+        fmt = hashing.claim_data_format(c_entry)
+        if fmt == "toml" and isinstance(c_entry.get("data_path"), str) and c_entry["data_path"].strip():
+            dp = snapshot.safe_relative(c_entry["data_path"])
+            if dp not in file_blobs:
+                missing_parts.append(f"data_path: {c_entry['data_path']}")
+            else:
+                payload_bytes = file_blobs[dp]
+        elif fmt == "csv" and isinstance(c_entry.get("table_path"), str) and c_entry["table_path"].strip():
+            tp = snapshot.safe_relative(c_entry["table_path"])
+            if tp not in file_blobs:
+                missing_parts.append(f"table_path: {c_entry['table_path']}")
+            else:
+                payload_bytes = file_blobs[tp]
+
+        if isinstance(c_entry.get("provenance_path"), str) and c_entry["provenance_path"].strip():
+            pp = snapshot.safe_relative(c_entry["provenance_path"])
+            if pp not in file_blobs:
+                missing_parts.append(f"provenance_path: {c_entry['provenance_path']}")
+            else:
+                provenance_bytes = file_blobs[pp]
+
+        if isinstance(c_entry.get("docs_path"), str) and c_entry["docs_path"].strip():
+            docp = snapshot.safe_relative(c_entry["docs_path"])
+            if docp in file_blobs:
+                docs_text = tomlfile.text_of(file_blobs[docp], docp)
+
+        if missing_parts:
+            detail = "; ".join(missing_parts)
+            if old is not None and not commit_moved and may_move:
+                _report_kept(before, key, store, report)
+                records[asset_id] = before
+            else:
+                status = "let_go" if (old is not None and commit_moved) else "not_built"
+                report.events.append(PinEvent(status, key, asset_id, old=old, detail=detail))
+                records[asset_id] = snapshot.claim_record(ref, key, c_entry, None, None)
+            continue
+
+        spec_hash, current = hashing.hash_claim(
+            c_entry,
+            body_text=body_text,
+            docs_text=docs_text,
+            payload_bytes=payload_bytes,
+            provenance_bytes=provenance_bytes,
+        )
+
+        def _stage_and_put() -> StoredObject:
+            safe_key = hashlib.sha256(key.encode("utf-8")).hexdigest()[:12]
+            bundle_dir = claim_staging / safe_key / name
+            hashing.stage_claim_bundle(
+                c_entry,
+                None,
+                bundle_dir,
+                body_text=body_text,
+                docs_text=docs_text,
+                payload_bytes=payload_bytes,
+                provenance_bytes=provenance_bytes,
+            )
+            return store.put(bundle_dir, links=PIN_LINKS, base=None, key=key, place=f"{snapshot.CLAIMS_DIR}/{name}")
+
+        if old is None or may_move:
+            stored = _stage_and_put()
+            if old is None:
+                status = "pinned"
+            elif current.content_hash == old:
+                status = "kept"
+            else:
+                status = "moved"
+            report.events.append(PinEvent(status, key, asset_id, old=old, new=stored.content_hash))
+            records[asset_id] = snapshot.claim_record(ref, key, c_entry, spec_hash, stored)
+            continue
+
+        same = current.content_hash == old
+        unsynced = _incomplete(store, before, of) if store.has(old, of) else None
+        if unsynced:
+            report.events.append(PinEvent("unsynced", key, asset_id, old=old, new=old, detail=unsynced))
+        elif store.has(old, of):
+            report.events.append(PinEvent("kept" if same else "stale", key, asset_id, old=old, new=old))
+        elif same:
+            _stage_and_put()
+            report.events.append(PinEvent("restored", key, asset_id, old=old, new=old))
+        else:
+            report.events.append(
+                PinEvent(
+                    "lost", key, asset_id, old=old,
+                    detail="it is not in the store, and the other pipeline no longer has those bytes",
+                )
+            )
+        records[asset_id] = before
+
+    for asset_id in sorted(set(had) - set(records)):
+        old = had[asset_id].get("content_hash")
+        if not old:
+            continue
+        if may_move:
+            report.events.append(PinEvent("dropped", key, asset_id, old=old))
+        else:
+            records[asset_id] = had[asset_id]
+            _report_kept(had[asset_id], key, store, report)
+    return records
+
+
+def _sync_claims_only_git(
+    key: str,
+    entry: dict,
+    was: Optional[dict],
+    listed: dict,
+    had_assets: dict[str, dict],
+    may_move: bool,
+    project_dir: Path,
+    git_cache: GitCache,
+    store: Store,
+    report: PinReport,
+    claim_staging: Path,
+) -> tuple[dict[str, dict], dict]:
+    """Pin a ``git`` dependency declared with ``mode = "claims"`` using zero-checkout bare-git blob reads."""
+    url = local_url(entry["git"], project_dir)
+    shown = strip_url_credentials(entry["git"])
+    rev = entry.get("rev")
+    locked_commit = (was or {}).get("location", {}).get("commit")
+    fetched_now = False
+    failure: Optional[str] = None
+    commit: Optional[str] = None
+
+    try:
+        if locked_commit and not may_move:
+            if _declared_elsewhere(was, listed):
+                report.events.append(PinEvent("relocated", key, detail=_describe_entry(listed)))
+            was_loc = (was or {}).get("location") or {}
+            if was_loc.get("kind") == "git" and was_loc.get("url"):
+                url = local_url(was_loc["url"], project_dir)
+                shown = strip_url_credentials(was_loc["url"])
+            commit = locked_commit
+            if not _has_commit(git_cache, url, commit):
+                git_cache.fetch_commit(url, commit)
+                report.events.append(PinEvent("fetched", key, detail=f"{shown} at {commit[:7]}"))
+                fetched_now = True
+            listed = {**was, "location": dict(was["location"])}
+        else:
+            commit = git_cache.resolve_bare(url, rev)
+            named = f" ({rev})" if rev and rev != commit else ""
+            report.events.append(PinEvent("fetched", key, detail=f"{shown} at {commit[:7]}{named}"))
+            listed = {**listed, "location": {**listed["location"], "commit": commit}}
+            fetched_now = True
+    except (GitError, ValueError, OSError) as error:
+        failure = f"could not fetch {shown}: {_said_of(strip_url_credentials(url), error)}"
+        commit = None
+        listed = was if was is not None else listed
+
+    raw: Optional[dict] = None
+    merged: dict[str, dict] = {}
+    file_blobs: dict[str, bytes] = {}
+    outside_claims: dict[str, tuple[str, str]] = {}
+
+    if commit is not None:
+        try:
+            entries = git_cache.tree_entries(url, commit)
+            raw, merged, file_blobs, outside_claims = _read_claims_from_tree(
+                entries,
+                lambda paths: git_cache.read_blobs(url, commit, paths, entries=entries),
+                f"{shown}@{commit[:7]}",
+            )
+        except (GitError, ValueError, OSError) as error:
+            failure = str(error)
+            commit = None
+
+    if commit is not None and entry.get("_from_id") and raw is not None:
+        project = raw.get("project") if isinstance(raw.get("project"), dict) else {}
+        named_id = project.get("id") if isinstance(project.get("id"), str) and project.get("id") else None
+        first = _first_commit_of(git_cache, url, commit)
+        pinned_at = (was or {}).get("location", {})
+        same = pinned_at.get("pipeline") == entry["_from_id"] and not entry.get("_repository")
+        recorded = pinned_at.get("first_commit") if same else None
+        pinned_commit = pinned_at.get("commit") if same else None
+        source = f"{shown} ({entry.get('_from', '[resolve] default_host')})"
+        why = f"got from its repository, {source}"
+        if named_id and named_id != entry["_from_id"]:
+            failure = f"{why}, and that repository's chartbook.toml gives the ID {named_id}, not {entry['_from_id']}"
+            commit = None
+            listed = was if was is not None else _dependency_entry(key, entry)
+        elif first and recorded and first != recorded:
+            failure = (
+                f"{why}, and that repository's history begins at {first[:7]}, not at {recorded[:7]} as the one it was pinned from"
+            )
+            commit = None
+            listed = was if was is not None else _dependency_entry(key, entry)
+        elif not recorded and pinned_commit and not _has_commit(git_cache, url, pinned_commit, fetch=True):
+            failure = f"{why}, and that repository does not have {pinned_commit[:7]}, the commit it was pinned at"
+            commit = None
+            listed = was if was is not None else _dependency_entry(key, entry)
+        elif first:
+            listed = {**listed, "location": {**listed["location"], "first_commit": first}}
+
+    if commit is None:
+        pinned = any(record.get("content_hash") for record in had_assets.values())
+        lost = any(
+            record.get("content_hash") and not store.has(record["content_hash"], report.pipelines.get(key))
+            for record in had_assets.values()
+        )
+        if failure and (may_move or not pinned or lost):
+            report.events.append(PinEvent("unfetched", key, detail=failure))
+        for record in had_assets.values():
+            if record.get("content_hash"):
+                _report_kept(record, key, store, report)
+        return dict(had_assets), listed
+
+    commit_was = (was or {}).get("location", {}).get("commit")
+    commit_moved = bool(commit_was and commit != commit_was)
+    records = _pin_claims_from_tree(
+        key, merged, file_blobs, outside_claims, had_assets, may_move, store, report, claim_staging, commit_moved
+    )
+    if raw is not None and (fetched_now or records != had_assets):
+        of_clone = _derive_pipeline_id_from_raw(raw, entry, project_dir, key)
+        listed = {k: v for k, v in listed.items() if k != "pinned_from"}
+        if of_clone:
+            listed["pinned_from"] = of_clone
+    return records, listed
+
+
+def _dirty_claim_files(dep_dir: Path, code: snapshot.Code, head_entries: dict[str, tuple[str, str]]) -> list[str]:
+    """Return pipeline-relative uncommitted paths in *dep_dir* that touch ``chartbook.toml`` or any claim file."""
+    changes = snapshot.uncommitted(dep_dir)
+    if not changes:
+        return []
+    prefix = (code.subdirectory.strip("/") + "/") if code.subdirectory else ""
+    changed_rel: list[str] = []
+    for line in changes:
+        raw_path = line[3:].split(" -> ")[-1].strip()
+        if prefix and raw_path.startswith(prefix):
+            raw_path = raw_path[len(prefix):]
+        elif prefix:
+            continue
+        changed_rel.append(raw_path)
+
+    # Collect claim paths from BOTH working tree and HEAD so edits, additions, and deletions are caught
+    claim_paths: set[str] = {MANIFEST_NAME}
+    claim_globs: list[str] = []
+    for source_raw in (_safe_read_raw(dep_dir), _safe_read_head_raw(code)):
+        if not isinstance(source_raw, dict):
+            continue
+        project = source_raw.get("project") if isinstance(source_raw.get("project"), dict) else {}
+        patterns = project.get("claims")
+        if isinstance(patterns, list):
+            for pat in patterns:
+                if isinstance(pat, str) and pat.strip():
+                    plain = snapshot.safe_relative(pat)
+                    if plain:
+                        claim_globs.append(plain)
+        inline = source_raw.get("claims")
+        if isinstance(inline, dict):
+            for c_entry in inline.values():
+                if isinstance(c_entry, dict):
+                    for field_name in ("body_path", "data_path", "table_path", "provenance_path", "docs_path"):
+                        val = c_entry.get(field_name)
+                        if isinstance(val, str) and val.strip():
+                            plain = snapshot.safe_relative(val)
+                            if plain:
+                                claim_paths.add(plain)
+    try:
+        from chartbook.manifest import merged_claims_raw
+
+        w_raw = _safe_read_raw(dep_dir)
+        if isinstance(w_raw, dict):
+            w_merged, w_files = merged_claims_raw(w_raw, dep_dir, source=str(dep_dir / MANIFEST_NAME))
+            base = dep_dir.resolve()
+            for wf in w_files:
+                with contextlib.suppress(ValueError):
+                    claim_paths.add(wf.resolve().relative_to(base).as_posix())
+            for c_entry in w_merged.values():
+                if isinstance(c_entry, dict):
+                    for field_name in ("body_path", "data_path", "table_path", "provenance_path", "docs_path"):
+                        val = c_entry.get(field_name)
+                        if isinstance(val, str) and val.strip():
+                            plain = snapshot.safe_relative(val)
+                            if plain:
+                                claim_paths.add(plain)
+    except (OSError, ValueError):
+        pass
+
+    # Also inspect HEAD included claim manifests so deleting/editing referenced payloads is caught
+    if claim_globs:
+        from chartbook.gitcache import read_blobs_in_repo
+
+        head_claim_files = [
+            p for p in sorted(head_entries)
+            if any(_posix_glob_match(p, g) for g in claim_globs)
+        ]
+        if head_claim_files:
+            with contextlib.suppress(GitError, ValueError, OSError):
+                head_blobs = read_blobs_in_repo(
+                    code.top, code.commit, head_claim_files, subdirectory=code.subdirectory, entries=head_entries
+                )
+                for rel_p, blob in head_blobs.items():
+                    claim_paths.add(rel_p)
+                    parsed = tomlfile.loads(tomlfile.text_of(blob, rel_p))
+                    if isinstance(parsed.get("claims"), dict):
+                        for c_entry in parsed["claims"].values():
+                            if isinstance(c_entry, dict):
+                                for field_name in ("body_path", "data_path", "table_path", "provenance_path", "docs_path"):
+                                    val = c_entry.get(field_name)
+                                    if isinstance(val, str) and val.strip():
+                                        plain = snapshot.safe_relative(val)
+                                        if plain:
+                                            claim_paths.add(plain)
+
+    dirty: list[str] = []
+    for rel in changed_rel:
+        if rel in claim_paths or any(_posix_glob_match(rel, g) for g in claim_globs):
+            dirty.append(rel)
+    return sorted(set(dirty))
+
+
+def _safe_read_raw(dep_dir: Path) -> Optional[dict]:
+    try:
+        return _read_manifest_file(dep_dir)
+    except (OSError, ValueError):
+        return None
+
+
+def _safe_read_head_raw(code: snapshot.Code) -> Optional[dict]:
+    from chartbook.gitcache import read_blobs_in_repo
+
+    try:
+        blobs = read_blobs_in_repo(code.top, code.commit, [MANIFEST_NAME], subdirectory=code.subdirectory)
+        if MANIFEST_NAME not in blobs:
+            return None
+        return tomlfile.loads(tomlfile.text_of(blobs[MANIFEST_NAME], MANIFEST_NAME))
+    except (GitError, OSError, ValueError):
+        return None
+
+
+def _sync_claims_only_path(
+    key: str,
+    dep_dir: Path,
+    was: Optional[dict],
+    listed: dict,
+    had_assets: dict[str, dict],
+    had_labels: dict[str, dict],
+    may_move: bool,
+    store: Store,
+    report: PinReport,
+    claim_staging: Path,
+) -> tuple[dict[str, dict], dict]:
+    """Pin a local ``path`` dependency declared with ``mode = "claims"`` from its git ``HEAD`` tree."""
+    from chartbook.gitcache import read_blobs_in_repo, tree_entries_in_repo
+
+    had_all = {**had_assets, **had_labels}
+    is_pinned = holds_a_pin(was, had_all)
+    locked_commit = (was or {}).get("location", {}).get("commit")
+
+    if is_pinned and not may_move:
+        if was is not None and _declared_elsewhere(was, listed):
+            report.events.append(PinEvent("relocated", key, detail=_describe_entry(listed)))
+            kept_entry = {**was, "location": dict(was["location"])}
+            for record in had_all.values():
+                if record.get("content_hash"):
+                    _report_kept(record, key, store, report)
+            return dict(had_all), kept_entry
+
+        # Already pinned in mode = "claims" at locked_commit: stay at locked_commit (never move)
+        kept_entry = {**was, "location": dict(was["location"])}
+        if locked_commit and dep_dir.is_dir():
+            try:
+                code = snapshot.code_of(dep_dir)
+                head_entries = tree_entries_in_repo(code.top, code.commit, code.subdirectory)
+                _, head_merged, head_blobs, head_outside = _read_claims_from_tree(
+                    head_entries,
+                    lambda paths: read_blobs_in_repo(
+                        code.top, code.commit, paths, subdirectory=code.subdirectory, entries=head_entries
+                    ),
+                    f"{dep_dir}@{code.commit[:7]}",
+                )
+                # If store is missing bytes, try restoring from locked_commit in the same git repo
+                of = report.pipelines.get(key)
+                needs_restore = any(
+                    r.get("content_hash") and not store.has(r["content_hash"], of) for r in had_assets.values()
+                )
+                if needs_restore and locked_commit != code.commit:
+                    try:
+                        pin_entries = tree_entries_in_repo(code.top, locked_commit, code.subdirectory)
+                        _, pin_merged, pin_blobs, pin_outside = _read_claims_from_tree(
+                            pin_entries,
+                            lambda paths: read_blobs_in_repo(
+                                code.top, locked_commit, paths, subdirectory=code.subdirectory, entries=pin_entries
+                            ),
+                            f"{dep_dir}@{locked_commit[:7]}",
+                        )
+                        records = _pin_claims_from_tree(
+                            key, pin_merged, pin_blobs, pin_outside, had_assets, False, store, report, claim_staging
+                        )
+                        return records, kept_entry
+                    except (GitError, ValueError, OSError):
+                        pass
+                records = _pin_claims_from_tree(
+                    key, head_merged, head_blobs, head_outside, had_assets, False, store, report, claim_staging
+                )
+                return records, kept_entry
+            except (snapshot.SnapshotError, GitError, ValueError, OSError):
+                pass
+        for record in had_assets.values():
+            if record.get("content_hash"):
+                _report_kept(record, key, store, report)
+        return dict(had_assets), kept_entry
+
+    # First pin or --update: read HEAD tree cleanly and refuse dirty claim files
+    try:
+        code = snapshot.code_of(dep_dir)
+        head_entries = tree_entries_in_repo(code.top, code.commit, code.subdirectory)
+    except (snapshot.SnapshotError, GitError, ValueError, OSError) as error:
+        report.events.append(PinEvent("unreachable", key, detail=f"cannot read git HEAD of {dep_dir}: {error}"))
+        for record in had_all.values():
+            if record.get("content_hash"):
+                _report_kept(record, key, store, report)
+        return dict(had_all), (was if was is not None else listed)
+
+    dirty = _dirty_claim_files(dep_dir, code, head_entries)
+    if dirty:
+        shown = ", ".join(dirty[:8]) + (f" and {len(dirty) - 8} more" if len(dirty) > 8 else "")
+        report.events.append(
+            PinEvent(
+                "unreachable",
+                key,
+                detail=(
+                    f'{dep_dir} has uncommitted changes to claim files ({shown}). '
+                    f'Commit them first before pinning with mode = "claims".'
+                ),
+            )
+        )
+        for record in had_all.values():
+            if record.get("content_hash"):
+                _report_kept(record, key, store, report)
+        return dict(had_all), (was if was is not None else listed)
+
+    try:
+        raw, merged, file_blobs, outside_claims = _read_claims_from_tree(
+            head_entries,
+            lambda paths: read_blobs_in_repo(
+                code.top, code.commit, paths, subdirectory=code.subdirectory, entries=head_entries
+            ),
+            f"{dep_dir}@{code.commit[:7]}",
+        )
+    except (GitError, ValueError, OSError) as error:
+        report.events.append(PinEvent("unreachable", key, detail=str(error)))
+        for record in had_all.values():
+            if record.get("content_hash"):
+                _report_kept(record, key, store, report)
+        return dict(had_all), (was if was is not None else listed)
+
+    commit_moved = bool(locked_commit and locked_commit != code.commit)
+    records = _pin_claims_from_tree(
+        key, merged, file_blobs, outside_claims, had_assets, may_move, store, report, claim_staging, commit_moved
+    )
+    for asset_id, record in sorted(had_labels.items()):
+        report.events.append(
+            PinEvent(
+                "dropped", key, asset_id, old=record.get("content_hash"),
+                detail='mode = "claims" pins only claims, so model labels are dropped',
+            )
+        )
+    location = {**listed["location"], "commit": code.commit}
+    if code.subdirectory:
+        location["subdirectory"] = code.subdirectory
+    of_pipeline = _derive_pipeline_id_from_raw(raw, {"_resolved_path": dep_dir}, dep_dir, key)
+    new_listed = {k: v for k, v in listed.items() if k not in ("snapshot", "pinned_from")}
+    new_listed["location"] = location
+    if of_pipeline:
+        new_listed["pinned_from"] = of_pipeline
+    return records, new_listed
+
+
 def _sync_dependency(
     key: str,
     directory: Optional[Path],
@@ -4309,6 +5085,7 @@ def _sync_dependency(
     report: PinReport,
     commit_moved: bool = False,
     within: Optional[Path] = None,
+    claim_staging: Optional[Path] = None,
 ) -> dict[str, dict]:
     """Work out the records of one dependency's assets, pinning as needed.
 
@@ -4393,6 +5170,92 @@ def _sync_dependency(
                 "`chartbook snapshot` there writes it out, then `chartbook pin --update` pins it",
             )
         )
+
+    # First-class [claims.*] in a regular git dependency: stage canonical bundles too
+    if claim_staging is not None and directory is not None:
+        from chartbook.manifest import merged_claims_raw
+
+        try:
+            merged_claims, _ = merged_claims_raw(raw, Path(directory), source=str(Path(directory) / MANIFEST_NAME))
+        except (OSError, ValueError):
+            merged_claims = {}
+        of = report.pipelines.get(key)
+        for name in sorted(merged_claims):
+            c_entry = merged_claims[name]
+            if not isinstance(c_entry, dict):
+                continue
+            try:
+                ref = AssetRef(kind="claim", name=name).in_pipeline(key)
+            except ValueError:
+                continue
+            asset_id = str(ref)
+            before = had.get(asset_id)
+            old = (before or {}).get("content_hash")
+            escaped = None
+            missing_parts = []
+            for field_name in ("body_path", "data_path", "table_path", "provenance_path", "docs_path"):
+                rel = c_entry.get(field_name)
+                if not isinstance(rel, str) or not rel.strip():
+                    continue
+                abs_p = Path(directory) / rel
+                if within is not None:
+                    reached = hashing.escapes(abs_p, within)
+                    if reached is not None:
+                        escaped = (field_name, rel, reached)
+                        break
+                if field_name != "docs_path" and not abs_p.is_file():
+                    missing_parts.append(f"{field_name}: {rel}")
+            if escaped is not None:
+                field_name, rel, reached = escaped
+                report.events.append(
+                    PinEvent(
+                        "outside", key, asset_id, old=old,
+                        detail=f"its {field_name} {rel!r} reaches {reached}, which is outside the repository.",
+                    )
+                )
+                records[asset_id] = snapshot.claim_record(ref, key, c_entry, None, None)
+                continue
+            if missing_parts:
+                detail = "; ".join(missing_parts)
+                if old is not None and not commit_moved and may_move:
+                    _report_kept(before, key, store, report)
+                    records[asset_id] = before
+                else:
+                    status = "let_go" if (old is not None and commit_moved) else "not_built"
+                    report.events.append(PinEvent(status, key, asset_id, old=old, detail=detail))
+                    records[asset_id] = snapshot.claim_record(ref, key, c_entry, None, None)
+                continue
+
+            spec_hash, current = hashing.hash_claim(c_entry, Path(directory))
+
+            def _stage_dir_claim() -> StoredObject:
+                safe_key = hashlib.sha256(key.encode("utf-8")).hexdigest()[:12]
+                bundle_dir = claim_staging / safe_key / name
+                hashing.stage_claim_bundle(c_entry, Path(directory), bundle_dir)
+                return store.put(
+                    bundle_dir, links=PIN_LINKS, base=within, key=key, place=f"{snapshot.CLAIMS_DIR}/{name}"
+                )
+
+            if old is None or may_move:
+                stored = _stage_dir_claim()
+                status = "pinned" if old is None else ("kept" if current.content_hash == old else "moved")
+                report.events.append(PinEvent(status, key, asset_id, old=old, new=stored.content_hash))
+                records[asset_id] = snapshot.claim_record(ref, key, c_entry, spec_hash, stored)
+            else:
+                same = current.content_hash == old
+                unsynced = _incomplete(store, before, of) if store.has(old, of) else None
+                if unsynced:
+                    report.events.append(PinEvent("unsynced", key, asset_id, old=old, new=old, detail=unsynced))
+                elif store.has(old, of):
+                    report.events.append(PinEvent("kept" if same else "stale", key, asset_id, old=old, new=old))
+                elif same:
+                    _stage_dir_claim()
+                    report.events.append(PinEvent("restored", key, asset_id, old=old, new=old))
+                else:
+                    report.events.append(
+                        PinEvent("lost", key, asset_id, old=old, detail="it is not in the store, and the other pipeline no longer has those bytes")
+                    )
+                records[asset_id] = before
 
     # What the lockfile has that the other pipeline no longer declares
     for asset_id in sorted(set(had) - set(records)):
@@ -4683,7 +5546,12 @@ class _PutLater:
         return repr(self._store)
 
     def put(
-        self, path: Union[str, Path], links: Iterable[str] = STORE_LINKS, base: Optional[Path] = None, key: str = ""
+        self,
+        path: Union[str, Path],
+        links: Iterable[str] = STORE_LINKS,
+        base: Optional[Path] = None,
+        key: str = "",
+        place: Optional[str] = None,
     ) -> StoredObject:
         """Hold a put of what *path* names, from the clone of the dependency *key* whose pipeline's folder is *base*."""
         if hashing.find_files(path) is None:
@@ -4692,7 +5560,7 @@ class _PutLater:
         if self._hold:
             # No hash a lockfile could hold, however it was written
             stand_in = f"held:{uuid.uuid4().hex}"
-            self.held[stand_in] = (path, tuple(links), base, key)
+            self.held[stand_in] = (path, tuple(links), base, key, place)
         return StoredObject(content_hash=stand_in, size_bytes=0, path=Path(path), files=(), created=False)
 
     def forget_held(self, report: "PinReport") -> None:
@@ -4714,8 +5582,8 @@ class _PutLater:
             raise StoreError("a pin that is only worked out is never put in the store")
         stored = {}
         by_key: dict = {}
-        for stand_in, (path, links, base, key) in self.held.items():
-            by_key.setdefault(key, []).append((stand_in, path, links, base))
+        for stand_in, (path, links, base, key, place) in self.held.items():
+            by_key.setdefault(key, []).append((stand_in, path, links, base, place))
         for key, held in by_key.items():
             stored.update(self._put_from_clone(key, held, after))
         self.held = {}
@@ -4738,7 +5606,7 @@ class _PutLater:
             if put is None:
                 continue
             record["content_hash"], record["size_bytes"] = put.content_hash, put.size_bytes
-            if "files" in record:
+            if "files" in record or record.get("kind") == "Claim":
                 record["files"] = [
                     {"path": entry.path, "size_bytes": entry.size_bytes, "content_hash": entry.content_hash}
                     for entry in put.entries
@@ -4776,7 +5644,7 @@ class _PutLater:
         entry = next((e for e in after.dependencies if e.get("id") == key), {})
         location = entry.get("location") or {}
         commit = location.get("commit")
-        base = next((base for _, _, _, base in held if base is not None), None)
+        base = next((base for _, _, _, base, _ in held if base is not None), None)
         # By the pipeline's own ID, as its clone names it, where a lockfile of 0.2 says nothing of it
         clone_entry = {
             "_from_id": location.get("pipeline"),
@@ -4790,9 +5658,12 @@ class _PutLater:
             pending = None  # no pipeline or commit to file it under: an object no pipeline owns
         stored = {}
         try:
-            for stand_in, path, links, _ in held:
+            for stand_in, path, links, _, place in held:
                 try:
-                    stored[stand_in] = (pending or self._store).put(path, links=links)
+                    if pending is not None:
+                        stored[stand_in] = pending.put(path, place=place, links=links)
+                    else:
+                        stored[stand_in] = self._store.put(path, links=links)
                 except (OSError, StoreError):
                     if stand_in in self.recheck:
                         continue  # only a name to add: it stays said as not whole
@@ -4815,7 +5686,10 @@ class _PutLater:
             def put_of(record: dict):
                 """Of the puts of the record's bytes, the one put from its own path: two assets may share bytes, not a name."""
                 puts = by_hash.get(record.get("content_hash"), [])
-                own = str((record.get("location") or {}).get("path") or "").removeprefix("./").rstrip("/")
+                if record.get("kind") == "Claim" and isinstance((record.get("ref") or {}).get("name"), str):
+                    own = f"{snapshot.CLAIMS_DIR}/{record['ref']['name']}"
+                else:
+                    own = str((record.get("location") or {}).get("path") or "").removeprefix("./").rstrip("/")
                 for put in puts:
                     paths = [file["path"] for file in put.stored.get("files", ())]
                     if own and any(path == own or path.startswith(own + "/") for path in paths):
@@ -4879,7 +5753,7 @@ def _refuse_a_cycle(project_dir: Path, root: str, store: Store, git_cache: Optio
         # holds back until the lockfile is let through is no change
         def pinned_from(entry: Optional[dict]) -> tuple:
             entry = entry or {}
-            return json.dumps(entry.get("location"), sort_keys=True, default=str), entry.get("snapshot")
+            return json.dumps(entry.get("location"), sort_keys=True, default=str), entry.get("snapshot"), entry.get("mode")
 
         filed = {entry.get("id"): entry for entry in before.dependencies}
         new = {entry.get("id") for entry in after.dependencies if pinned_from(filed.get(entry.get("id"))) != pinned_from(entry)}
@@ -4918,7 +5792,14 @@ def _has_a_pin(listed: object, records: dict, declared: dict) -> bool:
         return False
     location = listed["location"]
     if "git" in declared:
-        return location.get("kind") == "git" and bool(location.get("commit"))
+        return location.get("kind") == "git" and bool(location.get("commit")) and listed.get("mode") == declared.get("mode")
+    if "path" in declared and declared.get("mode") == "claims":
+        return (
+            location.get("kind") == "path"
+            and listed.get("mode") == "claims"
+            and bool(location.get("commit"))
+            and holds_a_pin(listed, records)
+        )
     if names_a_snapshot(listed):
         return True  # all there is of one none of whose assets is in the lockfile
     if declared.get("_store") and location.get("kind") == "git":

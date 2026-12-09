@@ -23,12 +23,42 @@ from typing import Optional
 
 import jinja2
 import polars as pl
-import yaml
 
 from chartbook.errors import ChartBookError
 from chartbook.provenance import panel, reverse
 from chartbook.utils import get_dataframe_glimpse, is_glob_pattern
 from chartbook.writers import ASSISTANT_FILE
+
+#: The install extra that brings Sphinx, its themes and extensions.
+EXTRA = '"chartbook[sphinx]"'
+
+#: Python modules imported by the Sphinx writer's generated ``conf.py``.
+REQUIRED_MODULES = (
+    "sphinx",
+    "myst_nb",
+    "ablog",
+    "sphinx_book_theme",
+    "pydata_sphinx_theme",
+    "sphinx_design",
+    "sphinx_copybutton",
+    "sphinx_external_toc",
+)
+
+
+def is_installed() -> bool:
+    """Whether Sphinx and the themes and extensions the writer's configuration names are installed."""
+    import importlib.util
+    import sys
+
+    for name in REQUIRED_MODULES:
+        if name in sys.modules and sys.modules[name] is None:
+            return False
+        try:
+            if importlib.util.find_spec(name) is None:
+                return False
+        except (ValueError, ModuleNotFoundError):
+            return False
+    return True
 
 #: What a version's dataframe page shows where the first rows would be, when its snapshot's index recorded none.
 NO_GLIMPSE_RECORDED = (
@@ -604,6 +634,10 @@ class SphinxWriter:
             "Chart": self.chart_page_path,
             "Model": self.model_page_path,
             "File": self.files_page_path,
+            "Claim": self.claim_page_path,
+            "Note": self.note_page_path,
+            "Notebook": self.notebook_page_path,
+            "Series": self.series_page_path,
             "Pipeline": self.pipeline_page_path,
         }[record["kind"]](record)
 
@@ -630,6 +664,150 @@ class SphinxWriter:
     def files_page_path(self, record: dict) -> str:
         """Where a files asset's page is, under the pages folder."""
         return f"cb/files/{_slug(record['pipeline'])}/{_local_name(record)}.md"
+
+    def claim_page_path(self, record: dict) -> str:
+        """Where a claim's page is, under the pages folder."""
+        return f"cb/claims/{_slug(record['pipeline'])}/{_local_name(record)}.md"
+
+    def note_page_path(self, record: dict) -> str:
+        """Where a note's page is, under the pages folder."""
+        return f"cb/{_local_name(record)}.md"
+
+    def notebook_page_path(self, record: dict) -> str:
+        """Where a notebook's page is, under the pages folder."""
+        loc = record.get("location") or {}
+        filename = Path(loc["path"]).name if isinstance(loc.get("path"), str) and loc["path"] else f"{_local_name(record)}.ipynb"
+        return f"cb/notebooks/{_slug(record['pipeline'])}/{filename}"
+
+    def series_page_path(self, record: dict) -> str:
+        """A series lives on its parent dataframe's page."""
+        parent = self.records.get(record.get("dataframe", ""))
+        if parent is not None:
+            return self.dataframe_page_path(parent)
+        return f"cb/dataframes/{_slug(record['pipeline'])}/{record['ref']['name']}.md"
+
+    def resolve_cb_url(self, link, from_page: str, pipeline_id: str) -> Optional[tuple[str, bool]]:
+        """Resolve a parsed ``ProseLink`` to ``(relative_target, as_raw_html)`` for Sphinx/MkDocs."""
+        from chartbook import crosslinks
+        from chartbook.refs import AssetRef
+
+        if link.error or link.ref is None:
+            return None
+        pipeline_ids = {r["id"] for r in self.records.values() if r.get("kind") == "Pipeline"}
+        pipe_rec = self.records.get(pipeline_id) or {}
+        deps = {d["id"]: d for d in (pipe_rec.get("dependencies") or []) if isinstance(d, dict) and d.get("id")}
+        qref, err = crosslinks.qualify_ref(link.ref, pipeline_id, deps, pipeline_ids)
+        if err or qref is None:
+            return None
+        target_rec = self.records.get(str(qref))
+        part = qref.part
+        if target_rec is None and part is not None:
+            parent_ref = AssetRef(
+                registry=qref.registry,
+                scope=qref.scope,
+                pipeline=qref.pipeline,
+                kind=qref.kind,
+                name=qref.name,
+            )
+            target_rec = self.records.get(str(parent_ref))
+        if target_rec is None:
+            return None
+        try:
+            target_path = self.page_path(target_rec)
+        except KeyError:
+            return None
+        from_dir = posixpath.dirname(from_page) or "."
+        rel = posixpath.relpath(target_path, from_dir)
+        if part is not None:
+            html_rel = re.sub(r"\.(?:md|ipynb)$", ".html", rel)
+            return f"{html_rel}#{part}", True
+        return rel, False
+
+    def rewrite_cb(
+        self,
+        text: str,
+        from_page: str,
+        pipeline_id: str,
+        *,
+        owner_claim: Optional[str] = None,
+    ) -> str:
+        """Rewrite ``cb:`` links in *text* into relative Sphinx source links (zero myst.xref_missing warnings)."""
+        from chartbook import crosslinks
+
+        if not text:
+            return text
+        return crosslinks.rewrite_sphinx_links(
+            text,
+            lambda link: self.resolve_cb_url(link, from_page, pipeline_id),
+            owner_claim=owner_claim,
+        )
+
+    def cited_by_section(self, record: dict, from_page: str) -> str:
+        """Render a 'Cited By' Markdown section when other pages or claims link to *record*."""
+        sources = record.get("cited_by") or []
+        if not sources:
+            return ""
+        from_dir = posixpath.dirname(from_page) or "."
+        lines = ["", "## Cited By", ""]
+        for source_id in sources:
+            src_rec = self.records.get(source_id)
+            if src_rec is not None:
+                try:
+                    rel = posixpath.relpath(self.page_path(src_rec), from_dir)
+                except KeyError:
+                    rel = None
+                label = src_rec.get("name") or source_id
+                lines.append(f"- [{label}]({rel}) (`{source_id}`)" if rel else f"- `{source_id}`")
+            elif ":site/" in source_id:
+                pipe_part, _, page_rel = source_id.partition(":site/")
+                if self.theme == "pipeline" and pipe_part == record.get("pipeline"):
+                    rel = posixpath.relpath(page_rel, from_dir)
+                    lines.append(f"- [{page_rel}]({rel})")
+                else:
+                    lines.append(f"- `{source_id}`")
+            else:
+                lines.append(f"- `{source_id}`")
+        return "\n".join(lines) + "\n"
+
+    def reviews_section(self, record: dict) -> str:
+        """Render a sanitized append-only 'Reviews' timeline section for *record*, newest first."""
+        asset_id = record.get("id")
+        if not isinstance(asset_id, str):
+            return ""
+        matched = [
+            r for r in self.records.values()
+            if isinstance(r, dict) and r.get("kind") == "Review" and r.get("asset") == asset_id
+        ]
+        if not matched:
+            return ""
+        matched.sort(
+            key=lambda r: (
+                str((r.get("fields") or {}).get("reviewed_at") or ""),
+                str(r.get("id") or ""),
+            ),
+            reverse=True,
+        )
+        lines = ["", "## Reviews", ""]
+        for rev in matched:
+            scope = _as_text(rev.get("scope") or "value")
+            status = rev.get("status") or ("fresh" if rev.get("current") else "stale")
+            badge = "current" if status == "fresh" else ("unbuilt" if status == "unbuilt" else "historical")
+            thash = str(rev.get("target_hash") or "")
+            short_h = thash.split(":", 1)[1][:12] if ":" in thash else thash[:12]
+            fields = rev.get("fields") if isinstance(rev.get("fields"), dict) else {}
+            summary_parts = []
+            for key in ("reviewer", "reviewer_type", "role", "verdict", "reviewed_at"):
+                if key in fields and fields[key] is not None:
+                    summary_parts.append(f"{key}: {_as_text(fields[key])}")
+            for key in sorted(fields):
+                if key in ("reviewer", "reviewer_type", "role", "verdict", "reviewed_at"):
+                    continue
+                val = fields[key]
+                if val is not None:
+                    summary_parts.append(f"{_as_text(key)}: {_as_text(val)}")
+            details = " · ".join(summary_parts) if summary_parts else "(no metadata)"
+            lines.append(f"- **[{scope} · {badge}]** `{_as_text(short_h)}` — {details}")
+        return "\n".join(lines) + "\n"
 
     def link_to_dataframe(self, record: dict, from_kind: str = "Dataframe") -> str:
         """The link to a dataframe's page from a page of the given kind, relative to that page.
@@ -711,7 +889,7 @@ class SphinxWriter:
         # The glimpse is shown as code; a record from the store is anyone's text, so the fence outruns any run of backticks in it
         longest = max((len(run) for run in re.findall(r"`+", str(glimpse))), default=0)
         template = environment.from_string(_DATAFRAME_PAGE)
-        return template.render(
+        page = template.render(
             dataframe_manifest,
             glimpse_fence="`" * max(3, longest + 1),
             # Our own sentence is a paragraph; anything else is the data's text, shown as code
@@ -735,6 +913,7 @@ class SphinxWriter:
             **download_link(record),
             freshness=[fact for fact in freshness if fact],
         )
+        return page + self.reviews_section(record) + self.cited_by_section(record, self.page_path(record))
 
     def chart_page(self, record_id: str) -> str:
         """The Markdown page of one chart, from its record, its dataframe's record and the write-up.
@@ -777,7 +956,7 @@ class SphinxWriter:
             _freshness("Data updated", data_updated),
         ]
         template = environment.from_string(_CHART_PAGE)
-        return template.render(
+        page = template.render(
             chart_manifest,
             write_up=self._write_up(record, base_dir, environment),
             provenance=self._panel(record_id, self.page_path(record)),
@@ -797,6 +976,7 @@ class SphinxWriter:
             enable_data_download=self.enable_data_download and dataframe is not None and downloadable(dataframe),
             **(download_link(dataframe) if dataframe is not None else {}),
         )
+        return page + self.reviews_section(record) + self.cited_by_section(record, self.page_path(record))
 
     def model_page(self, record_id: str) -> str:
         """The Markdown page of one model, from its record, its inputs' records and the write-up.
@@ -828,7 +1008,7 @@ class SphinxWriter:
         ]
         template = environment.from_string(_MODEL_PAGE_HEAD + "{{ write_up }}" + _MODEL_PAGE_TAIL)
         model_manifest = self._model_manifest(record)
-        return template.render(
+        page = template.render(
             model_manifest,
             write_up=self._write_up(record, base_dir, environment),
             provenance=self._panel(record_id, self.page_path(record)),
@@ -851,6 +1031,7 @@ class SphinxWriter:
             ],
             freshness=[fact for fact in [_freshness("Model updated", location.get("modified_at"))] if fact],
         )
+        return page + self.reviews_section(record) + self.cited_by_section(record, self.page_path(record))
 
     def files_page(self, record_id: str) -> str:
         """The Markdown page of one files asset, from its record and the write-up.
@@ -882,7 +1063,7 @@ class SphinxWriter:
                 preview["fence"] = "`" * max(3, longest + 1)
         template = environment.from_string(_FILES_PAGE_HEAD + "{{ write_up }}" + _FILES_PAGE_TAIL)
         files_manifest = self._files_manifest(record)
-        return template.render(
+        page = template.render(
             files_manifest=files_manifest,
             write_up=self._write_up(record, base_dir, environment),
             provenance=self._panel(record_id, self.page_path(record)),
@@ -898,6 +1079,7 @@ class SphinxWriter:
             preview=preview,
             freshness=[fact for fact in [_freshness("Files updated", location.get("modified_at"))] if fact],
         )
+        return page + self.reviews_section(record) + self.cited_by_section(record, self.page_path(record))
 
     def files_preview(self, record: dict) -> Optional[dict]:
         """What a files asset's page previews, from the files its record lists (:func:`chartbook.files.preview_of`)."""
@@ -928,10 +1110,126 @@ class SphinxWriter:
     def _files_manifest(self, record: dict) -> dict:
         """The files asset as the templates read it: its declared fields and its path."""
         skip = {"kind", "version", "id", "ref", "pipeline", "location", "content_hash", "size_bytes",
-                "file_count", "extensions", "files", "docs"}
+                "file_count", "extensions", "files", "docs", "spec_hash", "links_out", "cited_by"}
         shown = {key: value for key, value in record.items() if key not in skip}
         shown["path"] = (record.get("location") or {}).get("path", "")
         return shown
+
+    def claim_page(self, record_id: str) -> str:
+        """The Markdown page of one claim: rendered body, values/table, derived_from, cited_by, and hashes."""
+        record = self.records[record_id]
+        if (record.get("location") or {}).get("kind") == "store":
+            return self._asset_hub(record)
+        pipeline = self.records[record["pipeline"]]
+        base_dir = Path(pipeline["location"]["value"])
+        environment = self._environment(base_dir)
+        from_page = self.page_path(record)
+        name = _local_name(record)
+        title = _as_text(record.get("name") or name)
+        lines = [f"# Claim: `{record['id']}` — {title}", ""]
+        if record.get("description"):
+            lines += [_as_text(record["description"]), ""]
+        if record.get("tags"):
+            lines += ["**Tags:** " + ", ".join(f"`{_as_text(t)}`" for t in record["tags"]), ""]
+        body_raw = record.get("body") or ""
+        if body_raw:
+            body_rewritten = self.rewrite_cb(body_raw, from_page, record["pipeline"], owner_claim=name)
+            lines += [body_rewritten, ""]
+
+        # Structured values (TOML / inline)
+        values = record.get("values")
+        if isinstance(values, dict) and values:
+            lines += ["## Values", "", "| Key | Value | Unit | Details |", "|---|---|---|---|"]
+            for k in sorted(values):
+                v = values[k]
+                if isinstance(v, dict) and "value" in v:
+                    details = []
+                    for extra in ("se", "ci", "p_value", "n", "bounds", "note"):
+                        if extra in v and v[extra] is not None:
+                            details.append(f"{extra}={v[extra]}")
+                    lines.append(
+                        f"| `{k}` | `{_as_text(v['value'])}` | `{_as_text(v.get('unit', ''))}` | {_as_text(', '.join(details))} |"
+                    )
+                elif isinstance(v, dict) and "values" in v:
+                    lines.append(
+                        f"| `{k}` | `{_as_text(v['values'])}` | `{_as_text(v.get('unit', ''))}` | vector |"
+                    )
+                else:
+                    lines.append(f"| `{k}` | `{_as_text(v)}` | | |")
+            lines += [""]
+
+        # Keyed CSV table
+        table = record.get("table")
+        if isinstance(table, dict) and table.get("columns"):
+            cols = table["columns"]
+            units_map = table.get("units") or {}
+            lines += [f"## Table (`key_col = {table.get('key_col', '')}`)", ""]
+            hdr = [f"{c} ({units_map[c]})" if c in units_map else str(c) for c in cols]
+            lines.append("| " + " | ".join(hdr) + " |")
+            lines.append("|" + "|".join("---" for _ in cols) + "|")
+            for row in (table.get("rows") or [])[:200]:
+                lines.append("| " + " | ".join(_as_text(row.get(c, "")) for c in cols) + " |")
+            lines += [""]
+
+        # Extended write-up
+        write_up = self._write_up(record, base_dir, environment)
+        if write_up:
+            lines += ["## Notes", "", write_up, ""]
+
+        # Derived From
+        inputs = record.get("inputs") or []
+        if inputs:
+            from_dir = posixpath.dirname(from_page) or "."
+            lines += ["## Derived From", ""]
+            for inp in inputs:
+                target = self.records.get(inp)
+                if target is not None:
+                    try:
+                        rel = posixpath.relpath(self.page_path(target), from_dir)
+                        lines.append(f"- [{_as_text(target.get('name') or inp)}]({rel}) (`{inp}`)")
+                    except KeyError:
+                        lines.append(f"- `{inp}`")
+                else:
+                    lines.append(f"- `{inp}`")
+            lines += [""]
+
+        # Verifiers
+        verifiers = record.get("verified_by") or []
+        if verifiers:
+            lines += ["## Verifiers", ""]
+            for v in verifiers:
+                if isinstance(v, dict):
+                    tool = _as_text(v.get("tool", ""))
+                    if v.get("tool") == "lean":
+                        target_lbl = f"{v.get('file', '')}::{v.get('theorem', '')}"
+                    elif v.get("tool") == "command":
+                        target_lbl = str(v.get("run", ""))
+                    else:
+                        target_lbl = str(v.get("target", ""))
+                    note_txt = f" — {_as_text(v['note'])}" if v.get("note") else ""
+                    lines.append(f"- `{tool}`: `{_as_text(target_lbl)}`{note_txt}")
+            lines += [""]
+
+        # Hashes & provenance
+        lines += ["## Fingerprint", "", "| Field | Value |", "|---|---|"]
+        loc = record.get("location") or {}
+        if loc.get("data_format"):
+            lines.append(f"| Format | `{loc['data_format']}` |")
+        if loc.get("path"):
+            lines.append(f"| File | `{loc['path']}` |")
+        if record.get("spec_hash"):
+            lines.append(f"| Spec hash | `{record['spec_hash']}` |")
+        if record.get("content_hash"):
+            lines.append(f"| Content hash | `{record['content_hash']}` |")
+        lines += [""]
+
+        revs = self.reviews_section(record)
+        if revs:
+            lines += [revs.strip("\n"), ""]
+        cited = self.cited_by_section(record, from_page)
+        if cited:
+            lines += [cited.strip("\n"), ""]
+        return "\n".join(lines) + "\n"
 
     def pipeline_page(self, pipeline_id: str) -> str:
         """The Markdown page of one pipeline, from its record, its assets' records and the files they name.
@@ -952,12 +1250,13 @@ class SphinxWriter:
         readme = self._readme_with_pictures(pipeline, base_dir, self._readme_lines(pipeline, base_dir))
         environment = self._environment(base_dir)
         dependencies = self._dependencies(pipeline, self.pipeline_page_path(pipeline))
+        readme_text = self.rewrite_cb(_readme_body(readme), self.pipeline_page_path(pipeline), pipeline_id)
         if self.theme == "catalog":
             repo_url, site_url = pipeline.get("repo_url", ""), pipeline.get("site_url", "")
             page = f"# `{pipeline_id}` {pipeline.get('name', '')} \n\n " + (
                 f'Pipeline GitHub Repo <a href="{repo_url}">{repo_url}.</a>\n\n\n'
                 + (f'Pipeline Web Page <a href="{site_url}">{site_url}.</a>\n\n\n' if site_url and not site_url.startswith("file:") else "")
-                + _readme_body(readme)
+                + readme_text
             )
             if dependencies:
                 page += "\n\n" + environment.get_template("pipeline_dependencies.md").render(dependencies=dependencies)
@@ -984,7 +1283,7 @@ class SphinxWriter:
             dataframe_file_list=[self.dataframe_page_path(r) for r in self.records.values() if r["kind"] == "Dataframe"],
             model_file_list=[self.model_page_path(r) for r in self.records.values() if r["kind"] == "Model"],
             files_file_list=[self.files_page_path(r) for r in self.records.values() if r["kind"] == "File"],
-            readme_text=_readme_body(readme),
+            readme_text=readme_text,
             pipeline_page_link="./index.md",
             dot_or_dotdot="cb",
             pipeline_id=pipeline_id,
@@ -1013,7 +1312,8 @@ class SphinxWriter:
 
     #: The kinds the assistant file lists, under these headings, in this order
     ASSISTANT_SECTIONS = (
-        ("Pipeline", "Pipelines"), ("Dataframe", "Dataframes"), ("Chart", "Charts"), ("Model", "Models"), ("File", "Files")
+        ("Pipeline", "Pipelines"), ("Dataframe", "Dataframes"), ("Chart", "Charts"),
+        ("Model", "Models"), ("File", "Files"), ("Claim", "Claims"),
     )
 
     #: How many versions of a pipeline the assistant file lists, newest first;
@@ -1492,11 +1792,18 @@ class SphinxWriter:
 
     @staticmethod
     def _required_fields(catalog: dict) -> dict:
-        """The policy's required fields by object type: the record's, or ChartBook's defaults."""
-        from chartbook.diagnostics import DEFAULT_REQUIRED_FIELDS
+        """The fields the report looks for, by object type: the policy's required and recommended ones.
 
-        declared = (catalog.get("policy") or {}).get("required") or {}
-        return {kind: list(declared.get(kind, fields)) for kind, fields in DEFAULT_REQUIRED_FIELDS.items()}
+        A record resolved before policies had a ``recommended`` list holds
+        ChartBook's lists in ``required`` already, for each kind it left out.
+        """
+        from chartbook.diagnostics import DEFAULT_RECOMMENDED_FIELDS, default_policy, policy_fields
+
+        policy = catalog.get("policy") or {}
+        if "recommended" not in policy:
+            declared = policy.get("required") or {}
+            return {kind: list(declared.get(kind, fields)) for kind, fields in DEFAULT_RECOMMENDED_FIELDS.items()}
+        return policy_fields({**default_policy(), **policy})
 
     def _diagnostics(self, catalog: dict) -> list:
         """The diagnostics rows: each pipeline's and asset's declared fields against the policy.
@@ -1511,7 +1818,7 @@ class SphinxWriter:
 
         required = self._required_fields(catalog)
         rows = []
-        kinds = {"Dataframe": "dataframes", "Chart": "charts", "Model": "models", "File": "files", "Notebook": "notebooks"}
+        kinds = {"Dataframe": "dataframes", "Chart": "charts", "Model": "models", "File": "files", "Notebook": "notebooks", "Claim": "claims"}
         for pipeline_id in catalog.get("pipelines", []):
             pipeline = self.records.get(pipeline_id)
             if pipeline is None:
@@ -1533,7 +1840,7 @@ class SphinxWriter:
             pipeline_link = "./" + self.pipeline_page_path(pipeline).removeprefix("cb/").removesuffix(".md") + ".html"
             rows.append(self._row("pipeline", pipeline.get("name", pipeline_id), pipeline_id, pipeline_id, missing, pipeline_link))
             for kind, table in kinds.items():
-                if kind == "Notebook" and not required.get("notebooks"):
+                if kind in ("Notebook", "Claim") and not required.get(table):
                     continue
                 for record in [self.records[i] for i in pipeline.get("assets", []) if self.records.get(i, {}).get("kind") == kind]:
                     spec = self._as_declared(record)
@@ -1549,6 +1856,7 @@ class SphinxWriter:
                         "Chart": f"./charts/{slug}.{name}.html",
                         "Model": f"./models/{slug}/{name}.html",
                         "File": f"./files/{slug}/{name}.html",
+                        "Claim": f"./claims/{slug}/{name}.html",
                         "Notebook": "",
                     }[kind]
                     rows.append(self._row(kind.lower(), _as_text(record.get("name", name)) if (record.get("location") or {}).get("kind") == "store" else record.get("name", name), name, pipeline_id, missing, link))
@@ -1568,9 +1876,9 @@ class SphinxWriter:
         if (record.get("location") or {}).get("kind") == "store" and "metadata_present" in record:
             return {field: True for field in record["metadata_present"]}
         skip = {"kind", "version", "id", "ref", "pipeline", "location", "content_hash", "size_bytes", "row_count",
-                "columns", "definition_hash", "date_range", "docs", "inputs", "files", "pinned_inputs",
+                "columns", "definition_hash", "spec_hash", "date_range", "docs", "inputs", "files", "pinned_inputs",
                 "trained_with", "trained_from", "inputs_now", "stale_inputs", "metrics", "versions",
-                "file_count", "extensions"}
+                "file_count", "extensions", "links_out", "cited_by"}
         spec = {key: value for key, value in record.items() if key not in skip}
         location = record.get("location") or {}
         if location.get("kind") == "file":
@@ -1665,7 +1973,7 @@ class SphinxWriter:
         """The model as the templates read it: its declared fields and its path."""
         skip = {"kind", "version", "id", "ref", "pipeline", "location", "content_hash", "size_bytes",
                 "files", "inputs", "pinned_inputs", "trained_with", "trained_from", "inputs_now", "stale_inputs", "metrics",
-                "versions", "docs"}
+                "versions", "docs", "spec_hash", "links_out", "cited_by"}
         shown = {key: value for key, value in record.items() if key not in skip}
         shown["path"] = (record.get("location") or {}).get("path", "")
         return shown
@@ -1868,7 +2176,8 @@ class SphinxWriter:
     def _dataframe_manifest(self, record: dict, base_dir: Path) -> dict:
         """The dataframe as the templates read it: its declared fields, and where it is."""
         skip = {"kind", "version", "id", "ref", "pipeline", "location", "content_hash", "size_bytes",
-                "row_count", "columns", "definition_hash", "date_range", "docs", "inputs", "file_count", "files"}
+                "row_count", "columns", "definition_hash", "spec_hash", "date_range", "docs", "inputs",
+                "file_count", "files", "links_out", "cited_by"}
         shown = {key: value for key, value in record.items() if key not in skip}
         location = record.get("location") or {}
         # The charts made from this dataframe, by their local names
@@ -1890,7 +2199,7 @@ class SphinxWriter:
     def _chart_manifest(self, record: dict, dataframe: Optional[dict]) -> dict:
         """The chart as the templates read it: its declared fields, its file and its dataframe."""
         skip = {"kind", "version", "id", "ref", "pipeline", "location", "content_hash", "size_bytes",
-                "inputs", "docs"}
+                "inputs", "docs", "spec_hash", "links_out", "cited_by"}
         shown = {key: value for key, value in record.items() if key not in skip}
         shown["path"] = (record.get("location") or {}).get("path", "")
         if dataframe is not None:
@@ -1926,17 +2235,27 @@ class SphinxWriter:
     def _write_up(self, record: dict, base_dir: Path, environment: jinja2.Environment) -> str:
         """The write-up's text, from the file the record names, rendered as the generator does."""
         docs = record.get("docs") or {}
+        text = ""
         if docs.get("text"):
-            return docs["text"]
-        if docs.get("path"):
+            text = docs["text"]
+        elif docs.get("path"):
             # Text, read from the pipeline's folder; never a template, and never from elsewhere
             from chartbook.snapshot import safe_relative
 
             plain = safe_relative(docs["path"])
             if plain is None:
                 raise FileNotFoundError(f"The write-up {docs['path']!r} is not a path inside {base_dir}.")
-            return (Path(base_dir) / plain).read_text(encoding="utf-8")
-        return ""
+            text = (Path(base_dir) / plain).read_text(encoding="utf-8")
+        if text and environment is not None:
+            # Rewrite cb: cross-links for Sphinx/MkDocs (React passes environment=None and uses site.js cb_links)
+            try:
+                from_page = self.page_path(record)
+                pipe_id = record["id"] if record.get("kind") == "Pipeline" else record.get("pipeline", "")
+                if pipe_id:
+                    text = self.rewrite_cb(text, from_page, pipe_id)
+            except KeyError:
+                pass
+        return text
 
     def _environment(self, base_dir: Path) -> jinja2.Environment:
         """The templates: the project's own first, then the build's copy of the theme, then the package's.
@@ -2008,7 +2327,7 @@ class SphinxWriter:
         prefix = "../" * from_path.count("/")
         environment = self._catalog_environment()
         name = _local_name(record)
-        word = {"Dataframe": "dataframe", "Chart": "chart", "Model": "model", "File": "files asset"}.get(kind, "asset")
+        word = {"Dataframe": "dataframe", "Chart": "chart", "Model": "model", "File": "files asset", "Claim": "claim"}.get(kind, "asset")
         # A link MyST resolves for each page it is shown on: ABlog copies this paragraph, as the post's
         # excerpt, into listing pages at other depths, where a written-out relative address names nothing
         pipeline_link = self.pipeline_page_link(record)
@@ -2032,7 +2351,21 @@ class SphinxWriter:
             # A chart gone from the newest version stays out of the listings, as other kinds do
             front = self._chart_hub_front_matter(record) if record.get("current", True) else []
             lines = front + lines + self._chart_hub_embed(record, prefix)
-        write_up = inert_markdown(record.get("write_up"))
+        def _resolve_stored_cb(href: str) -> Optional[str]:
+            from chartbook import crosslinks
+
+            parsed = crosslinks.parse_cb_href(href)
+            if parsed is None or parsed.error:
+                return None
+            resolved = self.resolve_cb_url(parsed, from_path, record["pipeline"])
+            if resolved is None:
+                return None
+            url, as_html = resolved
+            if not as_html and url.endswith(".md"):
+                return url[:-3] + ".html"
+            return url
+
+        write_up = inert_markdown(record.get("write_up"), resolve_cb=_resolve_stored_cb)
         if write_up:
             lines += [write_up, ""]
 
@@ -2107,8 +2440,39 @@ class SphinxWriter:
                 ),
                 "",
             ]
+        elif kind == "Claim":
+            body_text = inert_markdown(stored.get("body"), resolve_cb=_resolve_stored_cb)
+            if body_text:
+                lines += [body_text, ""]
+            vals = stored.get("values") if isinstance(stored.get("values"), dict) else {}
+            if vals:
+                lines += ["## Values", "", "| Key | Value | Unit |", "|---|---|---|"]
+                for k in sorted(vals):
+                    v = vals[k]
+                    if isinstance(v, dict) and "value" in v:
+                        lines.append(f"| `{_as_text(k)}` | `{_as_text(v['value'])}` | `{_as_text(v.get('unit', ''))}` |")
+                    elif isinstance(v, dict) and "values" in v:
+                        lines.append(f"| `{_as_text(k)}` | `{_as_text(v['values'])}` | `{_as_text(v.get('unit', ''))}` |")
+                    else:
+                        lines.append(f"| `{_as_text(k)}` | `{_as_text(v)}` | |")
+                lines += [""]
+            tbl = stored.get("table") if isinstance(stored.get("table"), dict) else {}
+            if isinstance(tbl.get("columns"), list) and tbl["columns"]:
+                cols = [str(c) for c in tbl["columns"]]
+                lines += ["## Table", "", "| " + " | ".join(_as_text(c) for c in cols) + " |", "|" + "|".join("---" for _ in cols) + "|"]
+                for row in (tbl.get("rows") or [])[:200]:
+                    if isinstance(row, dict):
+                        lines.append("| " + " | ".join(_as_text(row.get(c, "")) for c in cols) + " |")
+                lines += [""]
+            lines += [*panel_lines, ""]
         lines += ["## Pipeline Manifest", ""]
         lines += [environment.get_template("pipeline_manifest.md").render(dot_or_dotdot=".." if kind == "Chart" else "../..", **common), ""]
+        revs = self.reviews_section(record)
+        if revs:
+            lines += [revs.strip("\n"), ""]
+        cited = self.cited_by_section(record, from_path)
+        if cited:
+            lines += [cited.strip("\n"), ""]
         lines += self._history(record, prefix, word)
         return "\n".join(lines) + "\n"
 
@@ -2550,6 +2914,7 @@ class SphinxWriter:
             "Chart": self.chart_page,
             "Model": self.model_page,
             "File": self.files_page,
+            "Claim": self.claim_page,
             "Pipeline": self.pipeline_page,
         }[record["kind"]](record["id"])
 
@@ -2623,9 +2988,9 @@ def _local_name(record: dict) -> str:
 
 
 #: A record's kind as a route of a site the React writer built names it
-REACT_SEGMENT = {"Dataframe": "data", "Chart": "chart", "Model": "model", "Notebook": "notebook", "File": "file"}
+REACT_SEGMENT = {"Dataframe": "data", "Chart": "chart", "Model": "model", "Notebook": "notebook", "Note": "note", "File": "file", "Claim": "claim"}
 #: An input's kind, as its ID says it, as such a route names it
-_REACT_SEGMENT = {"": "data", "dataframe": "data", "chart": "chart", "model": "model", "file": "file"}
+_REACT_SEGMENT = {"": "data", "dataframe": "data", "chart": "chart", "model": "model", "notebook": "notebook", "note": "note", "file": "file", "claim": "claim"}
 
 
 def react_route(record: dict) -> str:
@@ -2698,6 +3063,8 @@ def check_front_matter(page: Path, pipeline_id: str, chart_id: str) -> None:
 
     :raises SystemExit: Through :class:`ChartBookError`, with the field to look at.
     """
+    import yaml
+
     content = Path(page).read_text(encoding="utf-8")
     match = re.match(r"^---\r?\n(.*?)\r?\n---(?:\r?\n|$)", content, re.DOTALL)
     if match is None:

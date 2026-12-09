@@ -2,7 +2,7 @@
 name: chartbook
 description: Help users work with ChartBook - package management for data science projects, with pipelines that declare their dataframes, charts and models, a lockfile, lineage and a catalog
 metadata:
-  chartbook-version: "0.6.1.dev0"
+  chartbook-version: "0.7.0.dev0"
 ---
 
 # ChartBook Assistant
@@ -104,7 +104,14 @@ chartbook ls                # List all pipelines, dataframes, charts
 chartbook ls pipelines      # List pipelines only
 chartbook ls dataframes     # List dataframes only
 chartbook ls charts         # List charts only
+chartbook ls claims         # List declared claims in this pipeline (--project-dir, --json)
 chartbook ls --json         # Every pipeline and asset of every kind, as JSON: kind, id, name, description, pipeline
+chartbook claims show <ref>                  # Show a claim's prose body, values/table, derived_from, and hashes (--json)
+chartbook claims get <ref>#<part> [--as U]   # Print a single #part value with optional dimensional unit conversion
+chartbook claims write <name> --set k=v      # Atomically write canonical TOML/CSV claim data (--from-json PATH)
+chartbook claims check-tex [PATHS...]        # Verify \cbcheck{val}{ref} LaTeX citations (--appendix PATH)
+chartbook claims audit [REF] [--check]       # Layer 1 deterministic pedigree audit (--impact REF, --run-verifiers, --auditor NAME, --policy PATH, --json)
+chartbook review add <asset> --scope value   # Append a hash-bound, free-form [[review]] entry (--scope value|definition, --set k=v, --set-toml k=lit, --file PATH)
 chartbook get-docs <pipeline>                # A pipeline's README
 chartbook get-docs <pipeline>:<dataframe>    # A dataframe's page: sources, license, rows, dates, write-up, columns and types
 chartbook get-docs <pipeline>:chart/<name>   # Any other asset's write-up, by the id `chartbook ls` prints
@@ -148,14 +155,15 @@ Projects use `chartbook.toml` with these sections (all `[project]` keys are opti
 - `[scripts]`: Named commands, one string each; `build` is what `chartbook run` runs
 - `[models]`: Trained models (`path`, `trained_on`, `metrics_path`, a write-up), with `[models.<id>.aliases]` for labelled versions
 - `[files]`: Files that are not tables, whatever is inside (gzipped JSON lines, text, HTML, PDFs, images, arrays, a SQLite file, a vendor's zip): `path` (a file, a folder or a glob) and a dataframe's governance fields (`description`, a write-up, `sources`, `providers`, `license`, `restrictions`, `tags`, `keep`). Addressed `file/<name>`
-- `[dependencies]`: Other pipelines this one reads from, by ID: `"acme/rates" = {}` (its snapshots in the store), `{ path = "../x" }` (a folder, for two pipelines in one repository) or `{ git = "…" }` (a repository)
+- `[dependencies]`: Other pipelines this one reads from, by ID: `"acme/rates" = {}` (its snapshots in the store), `{ path = "../x" }` (a folder, for two pipelines in one repository) or `{ git = "…" }` (a repository). Add `mode = "claims"` to pin committed plain-text claims directly from a bare git repo or store without running upstream builds or reading restricted data
 - `[sources]`: Named database connections (DuckDB; Databricks, experimental) that a dataframe's `table` or `query` is read from
 - `[charts]`: Chart definitions with metadata
-- `[dataframes]`: Data source definitions with governance info
+- `[dataframes]`: Data source definitions with governance info and optional `[dataframes.<id>.series.<col>]` dimensional units
+- `[claims]`: Finished empirical assertions, summary numbers, vectors, and small keyed CSV tables committed as plain text in git (inline in `chartbook.toml` or split across `./claims/*.toml` via `[project] claims`); append-only hash-bound `[[review]]` logs live in `./claims/reviews/*.toml` (or `[project] reviews`)
 - `[notebooks]`: Jupyter notebook references
-- `[notes]`: Additional documentation
+- `[notes]`: Additional documentation (supports universal `cb:<ref>` cross-links with automatic backlinks)
 - `[pipelines]`: Pipeline registry (catalogs only, scoped keys like `"ftsfr/crsp_treasury"`)
-- `[policy]`: Required-field policy. A catalog's holds its pipelines to it; a lone pipeline's own holds it when it is checked or built by itself
+- `[policy]`: Fields that fail the check (`[policy.required]`) or warn (`[policy.recommended]`), review gates (`[[policy.reviews]]`, covering pinned dependency assets too), whose reviews count for a dependency (`[policy.dependencies] reviews = "own" | "adopt"`), and unit rules (`[policy.units]`). `chartbook review add DEP` vouches for a whole dependency at its pinned commit. `[auditors]` is allowed only in `~/.chartbook/settings.toml`, never in `chartbook.toml`
 
 A pipeline uses `chartbook.toml`; a catalog uses `catalog.toml` with `[stores]`. An explicit `type = "pipeline"`/`"catalog"` in `[project]` is allowed; contradictions with the file structure are errors. There is no format version key.
 
@@ -311,6 +319,14 @@ from chartbook import assets
 chart_docs = assets.get_docs("crsp_treasury", "chart/my_chart")
 readme = assets.get_docs("crsp_treasury")
 page = assets.get_docs_page("crsp_treasury", "my_data")  # what `chartbook get-docs` prints
+
+# Claims API: read/write git-committed claims and convert dimensional units.
+# Keep LaTeX tabular formatting in your own Python scripts reading claims.load().
+from chartbook import claims
+c = claims.load("claim/headline_alpha")                   # local or pinned dep:claim/name
+val = claims.get("claim/headline_alpha#alpha_bps")        # strict #part address
+pct = val.as_unit("pct")                                  # dimensional unit conversion
+claims.write("headline_alpha", {"alpha_bps": {"value": 42.0, "unit": "bps"}})
 ```
 
 The `pipeline` argument accepts a bare name (resolved against the catalog when unambiguous), a scoped name (`scope/name`), or a repo URL (normalized to a scoped name). An `@rev` suffix and a registry prefix (`registry.example/scope/name`) are reserved but not yet supported.

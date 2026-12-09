@@ -61,6 +61,9 @@ Every field is optional. Types and defaults:
 | `site_dir` | path | `"./docs_src/site/"` when that directory exists |
 | `scratch` | path inside the pipeline: where `data.scratch()` puts throwaway files, which are not assets and ignore themselves in git. Not at or inside a declared dataset, files asset or model, nor where a glob's folders reach (`./_data/**/*.parquet` reaches `_data/_scratch`), whose files it would join and go to the store with; and not holding one, which deleting the scratch folder would delete. Such a value is refused, and so is `data.scratch()` when the default would be there (name one outside, e.g. `"./_scratch"`) | `"./_data/_scratch"` |
 | `enable_data_download` | bool | `false` |
+| `claims` | list of paths or globs: more files of `[claims.*]` tables ({ref}`[claims] <config-claims>`) | `[]` |
+| `reviews` | list of paths or globs: the review files to read ({doc}`../guide/reviews`) | `["./claims/reviews/*.toml"]` when that folder exists |
+| `tex_files` | list of paths or globs: LaTeX files whose `\cbcheck` citations `chartbook run --check` checks, in this order ({doc}`../guide/claims`) | `[]` |
 
 Each field has the one type the table gives, and a value of another type is refused by `chartbook run --check` and `chartbook docs build` (a `catalog build` leaves that version's site out, with a warning): the error names the file, the table and the key, says what the value is, and shows the form to write. Nothing is guessed. A build (`chartbook run`) and a read do not check it, and a snapshot of such a manifest is made with its bytes and documents but records no index, and says so (`index not recorded: …`); what this page says "does not load" below is refused in the same places. A list is written in brackets even with one item: `contributors = "Alice Smith"` is refused, not read as a list of one (it would otherwise be read letter by letter); write `contributors = ["Alice Smith"]`. The same holds in every table below: `path`, every `*_path` and `docs` are strings, and `tags`, `sources`, `providers` and `provider_links` are lists of strings.
 
@@ -179,27 +182,71 @@ The first store is the default destination. A pipeline in one or several `pipeli
 
 `[pipelines."ID"]` accepts only `disabled`, `repository` and `first_commit`. One ID is one pipeline: where snapshots from several repositories claim an ID, `chartbook ls` and `chartbook catalog build` stop and print, for each of them, the line that says which the catalog shows. The same note says which one a read from no pipeline means (`data.load("acme/rates:yields")` in a script outside any pipeline, or `chartbook path`); inside a pipeline, its `[dependencies]` entry says it. A repository with a remote is named by its address (`repository = "https://github.com/acme/rates"`). One with no remote is told from another by its first commit alone, so it is named by that, in full: `first_commit = "4f2a91c…"`, which `git rev-list --max-parents=0 HEAD` prints in the pipeline's folder. Amending the first commit of a pipeline with no remote, or running `git init` in its folder anew, makes its next snapshot one of another repository, and `chartbook snapshot` says so when it makes it, with the line to write. Working-folder paths and member globs are replaced by snapshots. Use `chartbook catalog migrate` to upgrade a former catalog file. `chartbook.links.toml` beside a consumer's manifest supplies explicit local working-copy overrides; never commit it. The `.gitignore` that `chartbook init` writes lists it; in a pipeline made another way, add `/chartbook.links.toml` to its `.gitignore`.
 
-## `[policy]` — Which Fields Are Required
+(config-policy)=
+## `[policy]` — What a Pipeline Must Say
 
-The format itself is permissive; **which fields are required is a policy**, and usually your catalog's:
+The format itself is permissive. **What a pipeline must say is a policy**, and usually your
+catalog's. A policy has two lists of fields per kind of asset:
 
 ```toml
-[policy]
-mode = "warn"          # default; "strict" fails the build instead
-
-[policy.required]
-project    = ["description", "maintainer", "repo_url"]
-dataframes = ["date_col", "pull_method"]
-charts     = ["units", "frequency"]
+[policy.required]                 # missing → `chartbook run --check` fails
+project    = ["maintainer", "repo_url"]
 models     = ["name", "trained_on", "docs"]
-files      = ["description", "license", "docs"]
+
+[policy.recommended]              # missing → a warning
+charts     = ["units", "frequency"]
 ```
 
-Without a `[policy]` section, chartbook's default recommended-field lists apply, warn-only. A kind you leave out of `[policy.required]` keeps its default list. Each list is a list of field names, in brackets; `project = "description"` is refused, not read as one name (nor as its letters), and the error shows the form to write. In a list, `docs` means "a write-up", and is satisfied by either `docs` or `docs_path`. In the `project` list, `build` means the build script: `[scripts] build`, or `[project] build`, the old place, which is still read. A missing one is named `[scripts] build`.
+What a policy writes is all it asks. Nothing is required that a `[policy.required]` list does not
+name. A kind left out of `[policy.recommended]` keeps ChartBook's recommended fields
+(`maintainer`, `sources`, `units` and so on); `charts = []` turns them off for charts. Without a
+`[policy]` section nothing is required and ChartBook's recommended fields are warnings.
 
-A pipeline may have a `[policy]` section of its own. It says what that pipeline holds itself to when it is checked or built by itself. Inside a catalog, the catalog's policy applies and the pipeline's is ignored: whoever gathers the pipelines together decides what they must say.
+Each list is a list of field names, in brackets; `project = "description"` is refused, not read as
+one name (nor as its letters), and the error shows the form to write. In a list, `docs` means "a
+write-up", and is satisfied by either `docs` or `docs_path`. In the `project` list, `build` means
+the build script: `[scripts] build`, or `[project] build`, the old place, which is still read. A
+missing one is named `[scripts] build`. `[policy] mode`, from earlier versions, is no longer read;
+ChartBook warns once and ignores it.
 
-To enforce a pipeline's policy in CI, run {doc}`chartbook run --check <cli>`. `chartbook run --check --policy FILE` replaces its own policy; otherwise the machine catalog's policy supplies a fallback. Catalogs compare stored metadata with their `[policy]` on the Diagnostics page. A catalog never checks working folders.
+A pipeline may have a `[policy]` section of its own. It says what that pipeline holds itself to
+when it is checked by itself. Inside a catalog, the catalog's policy applies and the pipeline's is
+ignored: whoever gathers the pipelines together decides what they must say.
+
+**Review and unit rules.** `[[policy.reviews]]` says which current reviews a kind of asset needs,
+and `[policy.units] require_units = true` asks for a unit on every numeric claim value and
+declared series. Like a required field, a rule a policy writes is a requirement: `chartbook run
+--check` and `chartbook claims audit --check` fail on any finding.
+
+```toml
+[[policy.reviews]]
+kinds = ["claim", "chart"]        # asset kinds the rule covers
+scope = "value"                   # "value" or "definition"
+min_count = 1
+match = { reviewer_type = "human", role = ["ivv", "lead"], verdict = "approved" }
+label = "Human sign-off on the current numbers"
+```
+
+`match` compares the free-form fields of current reviews: equal values, or any entry of a list. A
+rule covers the pipeline's own assets and the dependency assets `chartbook.lock` pins.
+
+**Reviews of a dependency.** `[policy.dependencies] reviews` says whose reviews count for a
+dependency's assets:
+
+```toml
+[policy.dependencies]
+reviews = "own"     # default: only reviews in this repository count
+# reviews = "adopt" # the reviews each dependency commits of its own assets count too
+```
+
+With `"adopt"`, a dependency's reviews are read at the commit `chartbook.lock` pins, and judged
+against the pinned assets. A review of the whole dependency (`chartbook review add acme/rates`)
+counts under either setting. See {doc}`../guide/reviews`.
+
+To enforce a pipeline's policy in CI, run {doc}`chartbook run --check <cli>`. `chartbook run
+--check --policy FILE` replaces its own policy; otherwise the machine catalog's policy supplies a
+fallback. Catalogs compare stored metadata with their `[policy]` on the Diagnostics page. A catalog
+never checks working folders, and building the docs never stops on a policy.
 
 ## `[charts]` — Chart Definitions
 
@@ -401,17 +448,20 @@ A dataframe with a date column and several value columns holds several time seri
 [dataframes.treasury_rates.series.dgs10]
 name = "10-Year Treasury Constant Maturity"
 column = "DGS10"              # the column in the data; defaults to the key
-units = "Percent"
+unit = "pct"
+range = { min = 0, max = 25 }
 frequency = "Daily"
 docs_path = "./docs_src/series/dgs10.md"
 ```
+
+**Units and bounds.** `unit` takes a unit ChartBook converts (`pct`, `bps`, `decimal`, `USD:M`, `pct/mo`, …; the table is in {doc}`../guide/claims`), or any other text, which is kept as a label. A known unit over something other than a time period (`GBP/USD`, `USD/bbl`) is a label too. The older `units` key is still read, and a known name in it (`"Percent"`) is understood as that unit; give one of the two, not both. `bounds` is `"probability"`, `"correlation"` or `"nonnegative"`, and `range = { min = …, max = … }` gives limits in the column's unit, either end optional. `chartbook run --check` and the check after `chartbook run` test the built data against them: missing values are skipped, and `NaN` or an infinity fails. A chart's `units` stays free text.
 
 The key (`dgs10`) is the series' address inside the dataframe, `treasury_rates#dgs10`, so it may only contain letters, digits, `.`, `_` and `-`. If the column already has a code-friendly name, use it as the key and leave `column` out:
 
 ```toml
 [dataframes.term_premium.series.spread_10y_2y]
 name = "10Y-2Y Spread"
-units = "Percentage points"
+unit = "pp"
 ```
 
 The column a table names may be spelled any way at all, which is how one called `10Y 2Y Spread` gets an address when the data cannot be changed. Every field is optional, and you may add fields of your own.
@@ -426,7 +476,38 @@ path = data.path("treasury_rates")                              # or the file, f
 ```
  `chartbook run --check` reports a `docs_path` that points at no file.
 
-## `[notebooks]` — Jupyter Notebooks
+(config-claims)=
+## `[claims]` — Numbers and Statements Checked Against Your Prose
+
+A claim is a statement, with optional values, committed in git as plain text. Links to its values in prose and LaTeX are checked. The guide is {doc}`../guide/claims`.
+
+```toml
+[claims.peak_10y]
+name = "The 10-year yield's peak"
+body = "The 10-year yield peaked at [4.98%](#peak) on [October 19, 2023](#peak_date)."
+derived_from = ["yields"]
+data_path = "./claims/data/peak_10y.toml"
+tags = ["Rates"]
+```
+
+| Field | Meaning |
+|---|---|
+| `body` or `body_path` | The statement, in Markdown with `$…$` math; `#key` links name the claim's own values and `cb:` links any asset. Required; one of the two |
+| `name`, `description`, `tags`, `docs`/`docs_path` | As for other assets |
+| `derived_from` | What the claim was made from: dataframes, charts, models, notebooks, files, other claims, here or in a dependency. Whole assets, no `#part`; no cycles |
+| `data_path` | A TOML file of the claim's values, which `claims.write` or `chartbook claims write` writes |
+| `table_path` and `key_col` | A small CSV of the claim's values, and the column whose values name its rows |
+| `units`, `bounds` | With `table_path`: a unit and a bound for each column, e.g. `units = { alpha = "pct/mo", r2 = "decimal" }` |
+| `values` | A `[claims.<name>.values]` table, for a few fixed values written in place |
+| `verified_by` | Tests that back the claim: `{ tool = "pytest", target = "…" }`, `{ tool = "command", run = "…" }`, `{ tool = "lean", file = "…", theorem = "…" }` ({doc}`../guide/reviews`) |
+| `provenance_path` | A committed TOML record of the data the values came from, for pipelines that depend on this one's claims alone |
+
+`data_path`, `table_path` and `values` exclude one another; a claim with none is a statement only. Every file a claim names must be tracked by git: `chartbook run --check` fails otherwise, unless given `--allow-untracked`.
+
+**Values in TOML.** A plain value (`n_obs = 14200`, `peak_date = 2023-10-19`), a value with a unit and, if you like, its statistics (`alpha = { value = -0.0034, unit = "decimal", se = 0.0014, p_value = 0.016, n = 348 }`), or a vector (`irf = { values = [0.0, -0.12], unit = "pct" }`, or `values` as a table of labels). `#alpha/se`, `#irf/1` and `#curve/10y` address one entry; `#S1B1/alpha` addresses one cell of a CSV. A `#part` always names a value, never a field like `name` or `body`.
+
+**Claims in other files.** `[project] claims = ["./claims/*.toml"]` reads `[claims.*]` tables from those files as well. Such a file holds nothing else, and a name may not be used twice.
+
 
 `name` is inferred from the notebook's first `# Heading`; set it explicitly to override. `publishable = true` includes the notebook in `chartbook publish` output. `keep = true` keeps every version of the executed notebook in the store, as for a dataframe ({doc}`../guide/keeping-costly-outputs`).
 
@@ -468,7 +549,7 @@ tags = ["Forecast", "Treasury"]
 | `path` | yes | The model file, or the directory that holds its files |
 | `trained_on` | no | The dataframes it was trained on. One of this pipeline's is its key in `[dataframes]`; another pipeline's is `pipeline:name` or `scope/pipeline:name` |
 | `metrics_path` | no | A JSON file of scores, written by your training code (below) |
-| `docs_path` or `docs` | no | The model's write-up: what it is for, how it was built, where not to use it. Strongly recommended: `chartbook run --check` reports a model without one unless your policy says otherwise |
+| `docs_path` or `docs` | no | The model's write-up: what it is for, how it was built, where not to use it. Recommended: `chartbook run --check` warns of a model without one, and fails when your policy requires it |
 | `keep` | no | `true` keeps every version of the model in the store, for one that cost GPU hours to train: `store gc` keeps the newest snapshot holding each, `chartbook restore` puts the newest back on disk, and a build that would train it again stops first ({doc}`../guide/keeping-costly-outputs`). The one value the key takes |
 | `name`, `description`, `tags` | no | As for dataframes and charts. You may add fields of your own |
 
@@ -669,6 +750,7 @@ The **key** is the name this pipeline knows the other one by. It is a pipeline I
 | `first_commit` | With neither `path` nor `git`: the same for a repository with no remote, which only its first commit tells from another: that commit in full (40 hex digits), as `git rev-list --max-parents=0 HEAD` prints it there, and as `chartbook pin` prints it when it asks which is meant. Not with `repository` |
 | `path` | A directory holding the other pipeline's `chartbook.toml`. Relative to this pipeline's root, or absolute |
 | `git` | A git repository holding it. Any host: an `https://` or `ssh://` URL, `git@host:owner/name`, or a path on disk (relative to this pipeline's root) |
+| `mode` | `"claims"`, with `git` or `path`: pin only the dependency's committed claims, read from git at that commit, with no build, no store and no trust asked. Any other asset of it is refused, with a message. See {doc}`../guide/claims` |
 | `rev` | With `git`: the branch, tag or commit to use. Optional; without it, the repository's default branch. With neither `path` nor `git`: a branch or tag of the pipeline's repository (the one `repository` names, or on `[resolve] default_host`); pin asks the repository what commit it is, and takes the newest snapshot of that repository at or before it, or, with none, the repository at that commit. Not with `commit` |
 
 An entry has `path` or `git`, not both, or neither. Named by its ID alone, "newest" means the snapshot made last, by its owner's clock, on any branch; one dated after now (more than ten minutes ahead of this machine's clock) is never taken.
@@ -796,6 +878,18 @@ df = data.load(pipeline="yield_curve", dataframe="repo_public")
 
 An explicit `catalog_path` argument always takes priority over the global setting. See the {doc}`cli` reference for details.
 
+### Auditors: `[auditors]`
+
+An auditor is a package's addition to `chartbook claims audit`, under the `chartbook.auditors` entry point. The ones named here run on every audit of a trusted folder; `--auditor NAME` runs one once. `[auditors]` is refused in a `chartbook.toml`, so a repository cannot turn one on.
+
+```toml
+[auditors]
+enabled = ["my_auditor"]
+
+[auditors.options.my_auditor]
+threshold = "0.9"
+```
+
 ### How every site looks: `[site]`
 
 How a site looks is the same for every pipeline and catalog you build, and for every one an
@@ -805,15 +899,15 @@ own: one look, chosen once, keeps all of them alike.
 
 ```toml
 [site]
-writer = "react"          # "sphinx" (the default), "react", or "mkdocs"
+writer = "react"          # "react" (the default), "sphinx", or "mkdocs"
 theme = "navy"            # the writer's own: see below
 accent_color = "#1f6feb"  # the React site's accent; "" (the default) for the look's own
 ```
 
 | Key | What it says | Default |
 |-----|--------------|---------|
-| `writer` | The site tool the pages are written for. `"react"` lays the site out for the React shell that comes with ChartBook: no site tool runs, and the pages are drawn in the browser. MkDocs needs `pip install chartbook[mkdocs]`; the build says so when it is missing | `"sphinx"` |
-| `theme` | The writer's look. Sphinx: `"classic"`, or `"report"`, which reads like a research note (serif text, a title page with a numbered list of contents, each chart a figure with its source under it, tables with rules above and below; it shows everything the classic look does). React: `"mono"` (white and neutral greys, black as the accent, flat), `"navy"` (white with a deep navy sidebar), `"slate"` (a faint cool grey under white cards, a blue accent, sans-serif titles), or `"warm"` (an off-white page and warm greys). MkDocs has one, `"material"`. A theme of another writer stops the build, naming the writer's themes. A catalog built with Sphinx or MkDocs has one look whatever the theme; a React catalog takes any React look | the writer's first: `"classic"`, `"mono"`, `"material"` |
+| `writer` | The site tool the pages are written for. `"react"` lays the site out for the React shell that comes with ChartBook: no site tool runs, and the pages are drawn in the browser. Sphinx needs `pip install "chartbook[sphinx]"` and MkDocs `pip install "chartbook[mkdocs]"`; the build says so when one is missing | `"react"` |
+| `theme` | The writer's look. Sphinx: `"classic"`, or `"report"`, which reads like a research note (serif text, a title page with a numbered list of contents, each chart a figure with its source under it, tables with rules above and below; it shows everything the classic look does). React: `"mono"` (white and neutral greys, black as the accent, flat), `"navy"` (white with a deep navy sidebar), `"slate"` (a faint cool grey under white cards, a blue accent, sans-serif titles), or `"warm"` (an off-white page and warm greys). MkDocs has one, `"material"`. A theme of another writer stops the build, naming the writer's themes. A catalog built with Sphinx or MkDocs has one look whatever the theme; a React catalog takes any React look | the writer's first: `"mono"`, `"classic"`, `"material"` |
 | `accent_color` | A CSS hex colour, `#rgb` or `#rrggbb`: the React site's accent, for links, tags and highlights, over any look. The site mixes from it the shades it needs, darker for text in light mode and lighter in dark mode | `""` |
 
 Each key is read in layers, each only where the one above it is silent, as the store is:

@@ -1,0 +1,1722 @@
+"""Layer 1 deterministic pedigree auditing, trust-gated verifiers, and the ``chartbook.auditors`` seam.
+
+Implements Sections 3, 4, 5, and 7 of ``docs_src/design/reviews-and-audit.md``:
+
+- **Zero subjective probabilities or heuristic weights** in Layer 1 — strictly
+  objective, verifiable facts over the asset & claim graph:
+  1. Inline ``[val](#key)`` / ``[val](cb:claim/x#key)`` & LaTeX ``\\cbcheck`` integrity.
+  2. Upstream hash & lockfile integrity (including ``provenance_path`` stamps).
+  3. Append-only review coverage, stale value reviews, and open holes.
+  4. Shared-source provenance detection (minimal LCA shared ancestors in DAGs)
+     and ``unprovenanced`` flags on ``mode = "claims"`` dependencies without stamps.
+  5. Downstream blast-radius impact (``--impact``) with cycle-safe ``visited``
+     set and ``DEEPEST = 64`` traversal cap.
+  6. Automated verifier execution (``verified_by``) strictly gated behind
+     ``trust_of(project_dir) == "run"`` and ``not untrusted_source()``, plus
+     expired license detection across local manifests, stored indexes, and
+     provenance stamps.
+- **Opt-in ``chartbook.auditors`` plugin seam** following ``chartbook.stores``
+  and ``chartbook.backends`` (``@functools.lru_cache``, entry-point discovery,
+  zero-arg instantiation, read-only deep-copied index).
+"""
+
+from __future__ import annotations
+
+import copy
+import datetime as _dt
+import functools
+import importlib.metadata
+import re
+import subprocess
+import sys
+import warnings
+from collections import deque
+from dataclasses import dataclass, field
+from pathlib import Path
+from typing import Any, Literal, Mapping, Optional, Protocol, Sequence, Union, runtime_checkable
+
+from chartbook import check as check_mod
+from chartbook import claims as claims_mod
+from chartbook import config, index, lock, reviews as reviews_mod
+from chartbook.hashing import escapes
+from chartbook.manifest import expand_project_globs, load_manifest
+from chartbook.refs import AssetRef, parse_asset_ref
+from chartbook.snapshot import safe_relative
+
+#: Entry-point group for optional third-party or experimental claim auditors.
+AUDITOR_ENTRY_POINT_GROUP = "chartbook.auditors"
+
+#: Maximum reverse/forward graph traversal depth (matches lineage.DEEPEST).
+DEEPEST = 64
+
+#: Default per-verifier timeout in seconds.
+DEFAULT_VERIFIER_TIMEOUT = 120.0
+
+#: Strict Lean theorem identifier regex (prevents code injection in ``--stdin`` check).
+_LEAN_THEOREM_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_'.]*\Z")
+
+
+class VerifierTrustError(PermissionError):
+    """Raised when ``--run-verifiers`` is invoked on an untrusted folder or store snapshot."""
+
+
+# ---------------------------------------------------------------------------
+# Extension seam: chartbook.auditors
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class AuditorFinding:
+    """One diagnostic emitted by a :class:`ClaimAuditor` plugin."""
+
+    code: str
+    severity: Literal["error", "warning", "info"]
+    asset: Optional[str]
+    message: str
+    details: dict[str, Any] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "code": self.code,
+            "severity": self.severity,
+            "asset": self.asset,
+            "message": self.message,
+            "details": copy.deepcopy(self.details),
+        }
+
+
+@dataclass(frozen=True)
+class AuditorResult:
+    """Structured output returned by a :class:`ClaimAuditor` plugin."""
+
+    auditor: str
+    ok: bool
+    summary: str
+    findings: list[AuditorFinding] = field(default_factory=list)
+    data: dict[str, Any] = field(default_factory=dict)
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "auditor": self.auditor,
+            "ok": self.ok,
+            "summary": self.summary,
+            "findings": [f.to_dict() for f in self.findings],
+            "data": copy.deepcopy(self.data),
+        }
+
+
+@runtime_checkable
+class ClaimAuditor(Protocol):
+    """Read-only plugin interface for opt-in ``chartbook.auditors`` packages."""
+
+    name: str
+    description: str
+
+    def audit(
+        self,
+        index: dict,
+        project_root: Path,
+        *,
+        target: Optional[str] = None,
+        options: dict[str, str] | None = None,
+        trusted: bool = False,
+    ) -> AuditorResult: ...
+
+
+@functools.lru_cache(maxsize=None)
+def _discovered_auditors() -> dict[str, importlib.metadata.EntryPoint]:
+    eps = importlib.metadata.entry_points(group=AUDITOR_ENTRY_POINT_GROUP)
+    return {ep.name: ep for ep in sorted(eps, key=lambda e: e.name)}
+
+
+def clear_auditor_cache() -> None:
+    """Clear the cached ``chartbook.auditors`` entry-point discovery table."""
+    _discovered_auditors.cache_clear()
+
+
+def list_auditors() -> list[str]:
+    """Return sorted names of installed ``chartbook.auditors`` entry points."""
+    return sorted(_discovered_auditors())
+
+
+def load_auditor(name: str) -> ClaimAuditor:
+    """Instantiate a registered ``chartbook.auditors`` plugin by *name*.
+
+    :raises ValueError: If *name* is not installed, listing installed auditors.
+    """
+    available = _discovered_auditors()
+    if name not in available:
+        installed = ", ".join(sorted(available)) or "(none)"
+        raise ValueError(
+            f"Unknown claim auditor {name!r}. Installed chartbook.auditors plugins: {installed}."
+        )
+    factory = available[name].load()
+    instance = factory()
+    if not isinstance(instance, ClaimAuditor) and not callable(getattr(instance, "audit", None)):
+        raise TypeError(
+            f"Auditor plugin {name!r} ({factory!r}) does not implement an audit(...) method."
+        )
+    return instance
+
+
+# ---------------------------------------------------------------------------
+# Verifiers (static check + trust-gated execution)
+# ---------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class VerifierRun:
+    """Result of statically checking or executing one ``verified_by`` entry."""
+
+    tool: str
+    target: str
+    status: Literal["passed", "failed", "skipped", "static_ok", "static_error"]
+    message: str = ""
+    exit_code: Optional[int] = None
+    stdout: str = ""
+    stderr: str = ""
+    note: str = ""
+
+    def to_dict(self) -> dict[str, Any]:
+        out: dict[str, Any] = {
+            "tool": self.tool,
+            "target": self.target,
+            "status": self.status,
+        }
+        if self.message:
+            out["message"] = self.message
+        if self.exit_code is not None:
+            out["exit_code"] = self.exit_code
+        if self.stdout:
+            out["stdout"] = self.stdout
+        if self.stderr:
+            out["stderr"] = self.stderr
+        if self.note:
+            out["note"] = self.note
+        return out
+
+
+def verifier_label(spec: Mapping[str, Any]) -> tuple[str, str]:
+    """Return ``(tool, display_target)`` for a ``verified_by`` dict."""
+    tool = str(spec.get("tool") or "").strip()
+    if tool == "lean":
+        return tool, f"{spec.get('file', '')}::{spec.get('theorem', '')}"
+    if tool == "command":
+        return tool, str(spec.get("run") or "")
+    return tool, str(spec.get("target") or "")
+
+
+def check_verifier_static(spec: Mapping[str, Any], project_dir: Union[str, Path]) -> Optional[str]:
+    """Validate referenced files of one ``verified_by`` entry without executing anything.
+
+    Returns an error string if invalid, or ``None`` if valid.
+    """
+    base = Path(project_dir).resolve()
+    tool = str(spec.get("tool") or "").strip()
+    if tool == "pytest":
+        target = str(spec.get("target") or "").strip()
+        if not target:
+            return "pytest verifier has an empty 'target'."
+        file_part = target.split("::", 1)[0]
+        plain = safe_relative(file_part)
+        if plain is None:
+            return f"pytest verifier path {file_part!r} is not a safe relative path inside {base}."
+        resolved = base / plain
+        if escapes(resolved, base) is not None:
+            return f"pytest verifier path {file_part!r} escapes the pipeline directory {base}."
+        if not resolved.exists():
+            return f"pytest verifier file {file_part!r} does not exist."
+        return None
+
+    if tool == "lean":
+        file_part = str(spec.get("file") or "").strip()
+        theorem = str(spec.get("theorem") or "").strip()
+        if not _LEAN_THEOREM_RE.match(theorem):
+            return f"lean verifier theorem {theorem!r} is not a valid Lean identifier."
+        plain = safe_relative(file_part)
+        if plain is None:
+            return f"lean verifier file {file_part!r} is not a safe relative path inside {base}."
+        resolved = base / plain
+        if escapes(resolved, base) is not None:
+            return f"lean verifier file {file_part!r} escapes the pipeline directory {base}."
+        if not resolved.is_file():
+            return f"lean verifier file {file_part!r} does not exist."
+        return None
+
+    if tool == "command":
+        cmd = str(spec.get("run") or "").strip()
+        if not cmd:
+            return "command verifier has an empty 'run' command."
+        return None
+
+    return None
+
+
+def _lean_module_name(rel_file: str) -> str:
+    no_ext = rel_file[:-5] if rel_file.endswith(".lean") else rel_file
+    return ".".join(p for p in no_ext.strip("/").split("/") if p)
+
+
+def run_verifier(spec: Mapping[str, Any], project_dir: Union[str, Path]) -> VerifierRun:
+    """Execute one ``verified_by`` entry behind ChartBook's strict ``trust == 'run'`` gate.
+
+    :raises VerifierTrustError: If ``untrusted_source()`` is True or
+        ``trust_of(project_dir) != "run"``.
+    """
+    base = Path(project_dir).resolve()
+    tool, label = verifier_label(spec)
+    note = str(spec.get("note") or "")
+
+    if config.untrusted_source():
+        raise VerifierTrustError(
+            "Refusing to run verifiers in untrusted-source mode (store snapshot or sandboxed render)."
+        )
+    level = config.trust_of(base)
+    if level != "run":
+        raise VerifierTrustError(
+            f"Refusing to run verifiers in {base}: trust level is {level!r}, not 'run'. "
+            f"Run `chartbook trust` in this folder to authorize code execution."
+        )
+
+    static_err = check_verifier_static(spec, base)
+    if static_err is not None:
+        return VerifierRun(tool=tool, target=label, status="failed", message=static_err, note=note)
+
+    timeout = float(spec.get("timeout") or DEFAULT_VERIFIER_TIMEOUT)
+
+    if tool == "pytest":
+        target = str(spec["target"]).strip()
+        try:
+            proc = subprocess.run(
+                [sys.executable, "-m", "pytest", "-q", target],
+                cwd=base,
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                encoding="utf-8",
+                errors="replace",
+            )
+        except subprocess.TimeoutExpired:
+            return VerifierRun(
+                tool=tool, target=label, status="failed",
+                message=f"pytest timed out after {timeout:g}s", note=note,
+            )
+        except OSError as err:
+            return VerifierRun(tool=tool, target=label, status="failed", message=str(err), note=note)
+        ok = proc.returncode == 0
+        return VerifierRun(
+            tool=tool,
+            target=label,
+            status="passed" if ok else "failed",
+            message="" if ok else f"pytest exited with code {proc.returncode}",
+            exit_code=proc.returncode,
+            stdout=proc.stdout,
+            stderr=proc.stderr,
+            note=note,
+        )
+
+    if tool == "lean":
+        rel_file = safe_relative(str(spec["file"]).strip()) or ""
+        theorem = str(spec["theorem"]).strip()
+        try:
+            compile_proc = subprocess.run(
+                ["lake", "env", "lean", rel_file],
+                cwd=base,
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                encoding="utf-8",
+                errors="replace",
+            )
+        except subprocess.TimeoutExpired:
+            return VerifierRun(
+                tool=tool, target=label, status="failed",
+                message=f"lean compile timed out after {timeout:g}s", note=note,
+            )
+        except FileNotFoundError:
+            return VerifierRun(
+                tool=tool, target=label, status="failed",
+                message="`lake` is not installed or not on PATH.", note=note,
+            )
+        if compile_proc.returncode != 0:
+            return VerifierRun(
+                tool=tool,
+                target=label,
+                status="failed",
+                message=f"lean compile failed with exit code {compile_proc.returncode}",
+                exit_code=compile_proc.returncode,
+                stdout=compile_proc.stdout,
+                stderr=compile_proc.stderr,
+                note=note,
+            )
+        # Check axioms via --stdin without ever mutating the source .lean file
+        mod_name = _lean_module_name(rel_file)
+        stdin_src = f"import {mod_name}\n#print axioms {theorem}\n"
+        try:
+            ax_proc = subprocess.run(
+                ["lake", "env", "lean", "--stdin"],
+                input=stdin_src,
+                cwd=base,
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                encoding="utf-8",
+                errors="replace",
+            )
+        except subprocess.TimeoutExpired:
+            return VerifierRun(
+                tool=tool, target=label, status="failed",
+                message=f"lean axiom check timed out after {timeout:g}s", note=note,
+            )
+        combined = f"{ax_proc.stdout}\n{ax_proc.stderr}"
+        if ax_proc.returncode != 0:
+            return VerifierRun(
+                tool=tool,
+                target=label,
+                status="failed",
+                message=f"theorem {theorem!r} failed #print axioms check (exit {ax_proc.returncode})",
+                exit_code=ax_proc.returncode,
+                stdout=ax_proc.stdout,
+                stderr=ax_proc.stderr,
+                note=note,
+            )
+        if "sorryAx" in combined:
+            return VerifierRun(
+                tool=tool,
+                target=label,
+                status="failed",
+                message=f"theorem {theorem!r} depends on sorryAx (incomplete proof).",
+                exit_code=1,
+                stdout=ax_proc.stdout,
+                stderr=ax_proc.stderr,
+                note=note,
+            )
+        return VerifierRun(
+            tool=tool,
+            target=label,
+            status="passed",
+            exit_code=0,
+            stdout=ax_proc.stdout,
+            stderr=ax_proc.stderr,
+            note=note,
+        )
+
+    if tool == "command":
+        run_cmd = str(spec["run"]).strip()
+        try:
+            proc = subprocess.run(
+                run_cmd,
+                shell=True,
+                cwd=base,
+                capture_output=True,
+                text=True,
+                timeout=timeout,
+                encoding="utf-8",
+                errors="replace",
+            )
+        except subprocess.TimeoutExpired:
+            return VerifierRun(
+                tool=tool, target=label, status="failed",
+                message=f"command timed out after {timeout:g}s", note=note,
+            )
+        except OSError as err:
+            return VerifierRun(tool=tool, target=label, status="failed", message=str(err), note=note)
+        ok = proc.returncode == 0
+        return VerifierRun(
+            tool=tool,
+            target=label,
+            status="passed" if ok else "failed",
+            message="" if ok else f"command exited with code {proc.returncode}",
+            exit_code=proc.returncode,
+            stdout=proc.stdout,
+            stderr=proc.stderr,
+            note=note,
+        )
+
+    return VerifierRun(
+        tool=tool,
+        target=label,
+        status="skipped",
+        message=f"unsupported verifier tool {tool!r}",
+        note=note,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Layer 1 Audit & Impact Data Structures
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class AssetReviewSummary:
+    """Review coverage summary for one asset in a claim's upstream cone."""
+
+    asset_id: str
+    kind: str
+    spec_hash: Optional[str] = None
+    content_hash: Optional[str] = None
+    current_definition: list[dict[str, Any]] = field(default_factory=list)
+    current_value: list[dict[str, Any]] = field(default_factory=list)
+    stale_definition: list[dict[str, Any]] = field(default_factory=list)
+    stale_value: list[dict[str, Any]] = field(default_factory=list)
+    unbuilt: list[dict[str, Any]] = field(default_factory=list)
+    open_hole: bool = False
+    value_refreshed_since_review: bool = False
+    unprovenanced: bool = False
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "asset_id": self.asset_id,
+            "kind": self.kind,
+            "spec_hash": self.spec_hash,
+            "content_hash": self.content_hash,
+            "current_definition": list(self.current_definition),
+            "current_value": list(self.current_value),
+            "stale_definition": list(self.stale_definition),
+            "stale_value": list(self.stale_value),
+            "unbuilt": list(self.unbuilt),
+            "open_hole": self.open_hole,
+            "value_refreshed_since_review": self.value_refreshed_since_review,
+            "unprovenanced": self.unprovenanced,
+        }
+
+
+@dataclass
+class SharedSource:
+    """A minimal shared ancestor (LCA) shared by two or more sibling claims in a cone."""
+
+    source_id: str
+    shared_by: list[str]
+
+    def to_dict(self) -> dict[str, Any]:
+        return {"source_id": self.source_id, "shared_by": list(self.shared_by)}
+
+
+@dataclass
+class LicenseIssue:
+    """An expired or expiring upstream license found in the claim's cone."""
+
+    asset_id: str
+    expiration: str
+    expired: bool
+    message: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "asset_id": self.asset_id,
+            "expiration": self.expiration,
+            "expired": self.expired,
+            "message": self.message,
+        }
+
+
+@dataclass
+class ClaimAuditReport:
+    """Layer 1 objective pedigree audit for a single claim."""
+
+    claim_id: str
+    name: str
+    spec_hash: Optional[str]
+    content_hash: Optional[str]
+    inline_ok: bool
+    inline_errors: list[str] = field(default_factory=list)
+    tex_checks_total: int = 0
+    tex_errors: list[str] = field(default_factory=list)
+    lock_errors: list[str] = field(default_factory=list)
+    own_reviews: Optional[AssetReviewSummary] = None
+    cone_assets: list[AssetReviewSummary] = field(default_factory=list)
+    open_holes: list[str] = field(default_factory=list)
+    shared_sources: list[SharedSource] = field(default_factory=list)
+    unprovenanced_upstream: list[str] = field(default_factory=list)
+    verifiers: list[VerifierRun] = field(default_factory=list)
+    license_issues: list[LicenseIssue] = field(default_factory=list)
+
+    @property
+    def ok(self) -> bool:
+        return (
+            self.inline_ok
+            and not self.tex_errors
+            and not self.lock_errors
+            and not any(v.status in ("failed", "static_error") for v in self.verifiers)
+            and not any(li.expired for li in self.license_issues)
+        )
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "claim_id": self.claim_id,
+            "name": self.name,
+            "spec_hash": self.spec_hash,
+            "content_hash": self.content_hash,
+            "ok": self.ok,
+            "inline_ok": self.inline_ok,
+            "inline_errors": list(self.inline_errors),
+            "tex_checks_total": self.tex_checks_total,
+            "tex_errors": list(self.tex_errors),
+            "lock_errors": list(self.lock_errors),
+            "own_reviews": self.own_reviews.to_dict() if self.own_reviews else None,
+            "cone_assets": [c.to_dict() for c in self.cone_assets],
+            "open_holes": list(self.open_holes),
+            "shared_sources": [s.to_dict() for s in self.shared_sources],
+            "unprovenanced_upstream": list(self.unprovenanced_upstream),
+            "verifiers": [v.to_dict() for v in self.verifiers],
+            "license_issues": [li.to_dict() for li in self.license_issues],
+        }
+
+
+@dataclass
+class PolicyViolation:
+    """One ``[[policy.reviews]]``, ``[policy.units]``, or ``[policy.required]`` violation."""
+
+    rule: str
+    asset: str
+    severity: Literal["error", "warning"]
+    message: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "rule": self.rule,
+            "asset": self.asset,
+            "severity": self.severity,
+            "message": self.message,
+        }
+
+
+@dataclass
+class AuditReport:
+    """Aggregate Layer 1 audit report (plus any opt-in plugin auditor outputs)."""
+
+    root: str
+    claims: list[ClaimAuditReport] = field(default_factory=list)
+    policy_violations: list[PolicyViolation] = field(default_factory=list)
+    plugin_results: list[AuditorResult] = field(default_factory=list)
+    warnings: list[str] = field(default_factory=list)
+
+    @property
+    def ok(self) -> bool:
+        claims_ok = all(c.ok for c in self.claims)
+        policy_ok = not any(v.severity == "error" for v in self.policy_violations)
+        plugins_ok = all(r.ok for r in self.plugin_results)
+        return claims_ok and policy_ok and plugins_ok
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "root": self.root,
+            "ok": self.ok,
+            "claims": [c.to_dict() for c in self.claims],
+            "policy_violations": [v.to_dict() for v in self.policy_violations],
+            "plugin_results": [r.to_dict() for r in self.plugin_results],
+            "warnings": list(self.warnings),
+        }
+
+
+@dataclass
+class ImpactReport:
+    """Reverse blast-radius report for ``chartbook claims audit --impact <asset-ref>``."""
+
+    source: str
+    impacted_assets: list[dict[str, Any]] = field(default_factory=list)
+    impacted_claims: list[str] = field(default_factory=list)
+    impacted_tex: list[dict[str, Any]] = field(default_factory=list)
+    depth_capped: bool = False
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "source": self.source,
+            "impacted_assets": list(self.impacted_assets),
+            "impacted_claims": list(self.impacted_claims),
+            "impacted_tex": list(self.impacted_tex),
+            "depth_capped": self.depth_capped,
+        }
+
+
+# ---------------------------------------------------------------------------
+# Graph helpers: review summary, upstream cone, LCA shared sources, licenses
+# ---------------------------------------------------------------------------
+
+
+def _summarize_reviews(
+    asset_id: str,
+    record: Optional[Mapping[str, Any]],
+    reviews_by_asset: Mapping[str, list[dict[str, Any]]],
+    *,
+    unprovenanced: bool = False,
+) -> AssetReviewSummary:
+    kind = str((record or {}).get("kind") or _guess_kind(asset_id))
+    summary = AssetReviewSummary(
+        asset_id=asset_id,
+        kind=kind,
+        spec_hash=(record or {}).get("spec_hash") or (record or {}).get("definition_hash"),
+        content_hash=(record or {}).get("content_hash"),
+        unprovenanced=unprovenanced,
+    )
+    owner = asset_id.rpartition(":")[0]
+    covering = [r for r in reviews_by_asset.get(owner, ()) if r.get("scope") == reviews_mod.PIPELINE_SCOPE] if owner else []
+    for rev in [*reviews_by_asset.get(asset_id, ()), *covering]:
+        scope = rev.get("scope", "value")
+        status = rev.get("status", "unmatched")
+        current = bool(rev.get("current", False))
+        if status == "unbuilt":
+            summary.unbuilt.append(rev)
+        elif scope == reviews_mod.PIPELINE_SCOPE:
+            # The whole dependency, reviewed at the pinned commit: its definition and its values
+            if current:
+                summary.current_definition.append(rev)
+                summary.current_value.append(rev)
+        elif scope == "definition":
+            (summary.current_definition if current else summary.stale_definition).append(rev)
+        else:
+            (summary.current_value if current else summary.stale_value).append(rev)
+
+    if kind == "Claim" and not summary.current_definition and not summary.current_value:
+        summary.open_hole = True
+    if summary.stale_value and not summary.current_value:
+        summary.value_refreshed_since_review = True
+    return summary
+
+
+def _guess_kind(asset_id: str) -> str:
+    _, sep, local = asset_id.rpartition(":")
+    part = local if sep else asset_id
+    if "/" not in part:
+        return "Dataframe"
+    prefix = part.split("/", 1)[0]
+    return {
+        "claim": "Claim",
+        "chart": "Chart",
+        "model": "Model",
+        "notebook": "Notebook",
+        "note": "Note",
+        "file": "File",
+        "dataframe": "Dataframe",
+    }.get(prefix, "Asset")
+
+
+def _extract_parents(
+    asset_id: str,
+    records_by_id: Mapping[str, Mapping[str, Any]],
+    provenance_by_id: Mapping[str, Mapping[str, Any]],
+) -> list[str]:
+    """Direct upstream parent IDs of *asset_id* (``inputs`` + ``provenance.inputs``)."""
+    parents: list[str] = []
+    seen: set[str] = set()
+    rec = records_by_id.get(asset_id) or {}
+    owner_pipe = str(rec.get("pipeline") or asset_id.rpartition(":")[0])
+    for inp in rec.get("inputs") or ():
+        if isinstance(inp, str) and inp:
+            norm = inp
+            try:
+                parsed = parse_asset_ref(inp)
+                if parsed.is_local and owner_pipe:
+                    norm = str(parsed.in_pipeline(owner_pipe))
+            except ValueError:
+                pass
+            if norm not in seen:
+                seen.add(norm)
+                parents.append(norm)
+    prov = provenance_by_id.get(asset_id) or rec.get("provenance")
+    if isinstance(prov, Mapping):
+        for item in prov.get("inputs") or ():
+            if isinstance(item, Mapping) and isinstance(item.get("ref"), str):
+                ref_id = item["ref"].strip()
+                if ref_id and ref_id not in seen:
+                    seen.add(ref_id)
+                    parents.append(ref_id)
+    return parents
+
+
+def _compute_ancestors(
+    start: str,
+    parents_map: Mapping[str, list[str]],
+) -> set[str]:
+    """All strict transitive ancestors of *start* (cycle-safe, capped at ``DEEPEST``)."""
+    anc: set[str] = set()
+    queue: deque[tuple[str, int]] = deque([(p, 1) for p in parents_map.get(start, ())])
+    while queue:
+        node, depth = queue.popleft()
+        if node in anc or depth > DEEPEST:
+            continue
+        anc.add(node)
+        for parent in parents_map.get(node, ()):
+            if parent not in anc:
+                queue.append((parent, depth + 1))
+    return anc
+
+
+def _detect_shared_sources(
+    root_claim_id: str,
+    cone_claim_ids: list[str],
+    parents_map: Mapping[str, list[str]],
+) -> list[SharedSource]:
+    """Detect minimal shared ancestors (LCAs) across sibling claims in *root_claim_id*'s cone.
+
+    Two claims are considered siblings if neither is a transitive ancestor of the
+    other (so a chain ``A -> B -> D`` is never misreported as A and B "sharing" D).
+    In diamond DAGs (``A, B -> D -> E``), ``D`` is reported and ``E`` is pruned
+    unless ``E`` is shared by a strictly larger set of claims than ``D``.
+    """
+    candidates = [cid for cid in cone_claim_ids if cid != root_claim_id]
+    if len(candidates) < 2:
+        return []
+
+    anc_by_node: dict[str, set[str]] = {}
+    all_nodes: set[str] = set(candidates)
+    for cid in candidates:
+        a = _compute_ancestors(cid, parents_map)
+        anc_by_node[cid] = a
+        all_nodes.update(a)
+    for node in list(all_nodes):
+        if node not in anc_by_node:
+            anc_by_node[node] = _compute_ancestors(node, parents_map)
+
+    # For every candidate ancestor `s`, find which cone claims reach `s`
+    # Include `s` itself only for non-ancestral coverage; count distinct claims whose
+    # ancestor set contains `s`, keeping only maximal independent sibling sets.
+    reachers: dict[str, set[str]] = {}
+    for cid in candidates:
+        for anc in anc_by_node[cid]:
+            reachers.setdefault(anc, set()).add(cid)
+
+    # Filter to ancestors shared by at least 2 claims that aren't in a single ancestor chain
+    shared_sets: dict[str, set[str]] = {}
+    for src, claims_reaching in reachers.items():
+        if len(claims_reaching) < 2:
+            continue
+        # Remove any claim in claims_reaching that is already an ancestor of another claim in claims_reaching
+        independent = {
+            c for c in claims_reaching
+            if not any(c in anc_by_node[other] for other in claims_reaching if other != c)
+        }
+        if len(independent) >= 2:
+            shared_sets[src] = independent
+
+    # LCA pruning: drop ancestor `a` if there exists `b != a` where `a in anc(b)` and `shared_sets[a] <= shared_sets[b]`
+    minimal: list[SharedSource] = []
+    for src, covered in sorted(shared_sets.items()):
+        subsumed = any(
+            other != src
+            and src in anc_by_node.get(other, set())
+            and covered <= other_covered
+            for other, other_covered in shared_sets.items()
+        )
+        if not subsumed:
+            minimal.append(SharedSource(source_id=src, shared_by=sorted(covered)))
+    return minimal
+
+
+def _check_cone_licenses(
+    cone_ids: Sequence[str],
+    records_by_id: Mapping[str, Mapping[str, Any]],
+    provenance_by_id: Mapping[str, Mapping[str, Any]],
+    *,
+    within_days: int = check_mod.DEFAULT_WITHIN_DAYS,
+    today: Optional[_dt.date] = None,
+) -> list[LicenseIssue]:
+    ref_today = today or _dt.date.today()
+    issues: list[LicenseIssue] = []
+    seen: set[tuple[str, str]] = set()
+
+    def _inspect(asset_id: str, raw_exp: Any) -> None:
+        if raw_exp is None:
+            return
+        exp_str = str(raw_exp).strip()
+        if not exp_str or exp_str.lower() in check_mod.NO_EXPIRATION_VALUES:
+            return
+        if (asset_id, exp_str) in seen:
+            return
+        seen.add((asset_id, exp_str))
+        try:
+            exp_date = check_mod.parse_expiration(exp_str)
+        except ValueError as err:
+            issues.append(LicenseIssue(asset_id=asset_id, expiration=exp_str, expired=True, message=str(err)))
+            return
+        if exp_date is None:
+            return
+        delta = (exp_date - ref_today).days
+        if delta < 0:
+            issues.append(
+                LicenseIssue(
+                    asset_id=asset_id,
+                    expiration=exp_str,
+                    expired=True,
+                    message=f"license expired on {exp_date.isoformat()} ({-delta} day(s) ago).",
+                )
+            )
+        elif delta <= within_days:
+            issues.append(
+                LicenseIssue(
+                    asset_id=asset_id,
+                    expiration=exp_str,
+                    expired=False,
+                    message=f"license expires on {exp_date.isoformat()} (in {delta} day(s)).",
+                )
+            )
+
+    for aid in cone_ids:
+        rec = records_by_id.get(aid) or {}
+        _inspect(aid, rec.get("license_expiration"))
+        prov = provenance_by_id.get(aid) or rec.get("provenance")
+        if isinstance(prov, Mapping):
+            for inp in prov.get("inputs") or ():
+                if isinstance(inp, Mapping):
+                    _inspect(str(inp.get("ref") or aid), inp.get("license_expiration"))
+
+    return issues
+
+
+# ---------------------------------------------------------------------------
+# Policy evaluation ([[policy.reviews]], [policy.units], [policy.required] claims)
+# ---------------------------------------------------------------------------
+
+
+def evaluate_review_policies(
+    records: Sequence[Mapping[str, Any]],
+    policy: Optional[Mapping[str, Any]],
+    *,
+    reviews_by_asset: Optional[Mapping[str, Sequence[Mapping[str, Any]]]] = None,
+) -> list[PolicyViolation]:
+    """Evaluate ``[[policy.reviews]]`` and ``[policy.units]`` over *records*.
+
+    What a policy writes is required: every finding is an error. A review of
+    a whole dependency at its pinned commit counts for each of its assets.
+
+    :param reviews_by_asset: The reviews to count, by the asset they are of;
+        by default the ``Review`` records among *records*.
+    """
+    if not policy:
+        return []
+    severity: Literal["error", "warning"] = "error"
+
+    by_asset: dict[str, list[Mapping[str, Any]]] = {}
+    asset_records: list[Mapping[str, Any]] = []
+    seen: set[str] = set()
+    for rec in records:
+        if not isinstance(rec, Mapping):
+            continue
+        if rec.get("kind") == "Review":
+            asset = rec.get("asset")
+            if isinstance(asset, str) and reviews_by_asset is None:
+                by_asset.setdefault(asset, []).append(rec)
+        elif rec.get("kind") in ("Dataframe", "Chart", "Model", "Notebook", "Note", "File", "Claim"):
+            if str(rec.get("id")) not in seen:
+                seen.add(str(rec.get("id")))
+                asset_records.append(rec)
+    if reviews_by_asset is not None:
+        by_asset = {k: list(v) for k, v in reviews_by_asset.items()}
+    reviews_by_asset = by_asset
+
+    violations: list[PolicyViolation] = []
+
+    # 1. [[policy.reviews]] rules
+    for idx, rule in enumerate(policy.get("reviews") or ()):
+        kinds = set(rule.get("kinds") or ())
+        min_count = int(rule.get("min_count", 1))
+        scope = str(rule.get("scope", "value"))
+        label = str(rule.get("label") or f"policy.reviews[{idx}] ({scope})")
+        for rec in asset_records:
+            ref_dict = rec.get("ref") if isinstance(rec.get("ref"), Mapping) else {}
+            kind_str = str(ref_dict.get("kind") or rec.get("kind", "")).lower()
+            if kind_str not in kinds:
+                continue
+            aid = str(rec.get("id") or "")
+            owner = aid.rpartition(":")[0]
+            covering = [r for r in reviews_by_asset.get(owner, ()) if r.get("scope") == reviews_mod.PIPELINE_SCOPE]
+            matched = [
+                r for r in [*reviews_by_asset.get(aid, ()), *covering]
+                if reviews_mod.match_review_rule(r, rule)
+            ]
+            if len(matched) < min_count:
+                match_desc = ", ".join(f"{k}={v!r}" for k, v in sorted((rule.get("match") or {}).items()))
+                violations.append(
+                    PolicyViolation(
+                        rule=label,
+                        asset=aid,
+                        severity=severity,
+                        message=(
+                            f"{label}: requires >= {min_count} current {scope} review(s)"
+                            + (f" matching {match_desc}" if match_desc else "")
+                            + f", found {len(matched)}."
+                        ),
+                    )
+                )
+
+    # 2. [policy.units] require_units
+    units_policy = policy.get("units") if isinstance(policy.get("units"), Mapping) else None
+    if units_policy:
+        req_u = units_policy.get("require_units", False)
+        req_claims = req_u is True or (isinstance(req_u, list) and "claims" in req_u)
+        req_series = req_u is True or (isinstance(req_u, list) and "series" in req_u)
+        if req_claims:
+            for rec in asset_records:
+                if rec.get("kind") != "Claim":
+                    continue
+                aid = str(rec.get("id") or "")
+                vals = rec.get("values")
+                if isinstance(vals, Mapping):
+                    for k, item in sorted(vals.items()):
+                        if isinstance(item, Mapping):
+                            if item.get("unit"):
+                                continue
+                            raw_v = item.get("value", item.get("values"))
+                        else:
+                            raw_v = item
+                        is_num = isinstance(raw_v, (int, float)) and not isinstance(raw_v, bool)
+                        if isinstance(raw_v, list):
+                            is_num = any(isinstance(x, (int, float)) and not isinstance(x, bool) for x in raw_v)
+                        elif isinstance(raw_v, Mapping):
+                            is_num = any(isinstance(x, (int, float)) and not isinstance(x, bool) for x in raw_v.values())
+                        if is_num:
+                            violations.append(
+                                PolicyViolation(
+                                    rule="policy.units",
+                                    asset=f"{aid}#{k}",
+                                    severity=severity,
+                                    message=f"numeric claim value #{k} has no declared unit (policy.units.require_units).",
+                                )
+                            )
+                # A CSV claim (table_path): each numeric column needs a unit in its `units` table
+                table = rec.get("table")
+                if isinstance(table, Mapping):
+                    key_col = table.get("key_col")
+                    declared = table.get("units") if isinstance(table.get("units"), Mapping) else {}
+                    rows = [r for r in (table.get("rows") or []) if isinstance(r, Mapping)]
+                    for col in table.get("columns") or []:
+                        if col == key_col or declared.get(col):
+                            continue
+                        if any(isinstance(r.get(col), (int, float)) and not isinstance(r.get(col), bool) for r in rows):
+                            violations.append(
+                                PolicyViolation(
+                                    rule="policy.units",
+                                    asset=f"{aid}#{col}",
+                                    severity=severity,
+                                    message=f"numeric column {col!r} of the claim's table has no declared unit (policy.units.require_units).",
+                                )
+                            )
+        if req_series:
+            for rec in records:
+                if not isinstance(rec, Mapping) or rec.get("kind") != "Series" or not rec.get("declared"):
+                    continue
+                if not rec.get("unit"):
+                    violations.append(
+                        PolicyViolation(
+                            rule="policy.units",
+                            asset=str(rec.get("id") or ""),
+                            severity=severity,
+                            message="declared dataframe series has no unit (policy.units.require_units).",
+                        )
+                    )
+
+    return violations
+
+
+def policy_violations(
+    manifest: Mapping[str, Any],
+    base_dir: Union[str, Path],
+    records: Sequence[Mapping[str, Any]],
+    policy: Optional[Mapping[str, Any]],
+    *,
+    store=None,
+) -> list[PolicyViolation]:
+    """A pipeline's ``[[policy.reviews]]`` and ``[policy.units]`` findings, as ``chartbook run --check`` reports them.
+
+    The rules cover the pipeline's own assets and the dependency assets its
+    ``chartbook.lock`` pins. With ``[policy.dependencies] reviews = "adopt"``,
+    the reviews each dependency commits of its own assets count too.
+
+    :param records: The pipeline's index records, its reviews among them.
+    """
+    if not policy:
+        return []
+    base = Path(base_dir).resolve()
+    listed_ids = {r.get("id") for r in records if isinstance(r, Mapping)}
+    by_id: dict[str, Mapping[str, Any]] = {
+        r["id"]: r for r in records if isinstance(r, Mapping) and isinstance(r.get("id"), str) and r.get("kind") != "Review"
+    }
+    try:
+        locked = lock.read_lock(base)
+    except lock.LockError:
+        locked = None  # `chartbook run --check` says what is wrong with the lockfile
+    if locked is not None:
+        for aid, rec in locked.assets.items():
+            if isinstance(rec, Mapping):
+                by_id.setdefault(aid, rec)
+    reviews_by_asset: dict[str, list[Mapping[str, Any]]] = {}
+    for rec in records:
+        if isinstance(rec, Mapping) and rec.get("kind") == "Review" and isinstance(rec.get("asset"), str):
+            asset = reviews_mod.as_the_lock_names_it(rec["asset"], manifest.get("dependencies"))
+            reviews_by_asset.setdefault(asset, []).append(rec)
+    if (policy.get("dependencies") or {}).get("reviews") == "adopt":
+        adopted, unread = reviews_mod.adopted_reviews(base, by_id, store=store)
+        for line in unread:
+            warnings.warn(line, UserWarning, stacklevel=2)
+        for review in adopted:
+            reviews_by_asset.setdefault(review.asset, []).append(review.to_record())
+    return evaluate_review_policies(
+        [*records, *(r for aid, r in by_id.items() if aid not in listed_ids)],
+        policy,
+        reviews_by_asset=reviews_by_asset,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Public Layer 1 Entry Points: audit_claims & impact_analysis
+# ---------------------------------------------------------------------------
+
+
+def _load_pinned_claim_records(
+    project_dir: Path,
+    manifest: Mapping[str, Any],
+    store=None,
+) -> tuple[dict[str, dict[str, Any]], dict[str, dict[str, Any]], set[str]]:
+    """Inspect ``chartbook.lock`` + store to populate pinned upstream claim records & provenance stamps."""
+    from chartbook.resolve import ClaimLocation, resolve
+
+    pinned_records: dict[str, dict[str, Any]] = {}
+    provenance_by_id: dict[str, dict[str, Any]] = {}
+    claims_only_deps: set[str] = set()
+
+    locked = lock.read_lock(project_dir)
+    if locked is None:
+        return pinned_records, provenance_by_id, claims_only_deps
+
+    for dep in locked.dependencies:
+        if dep.get("mode") == "claims" and isinstance(dep.get("id"), str):
+            claims_only_deps.add(dep["id"])
+
+    for asset_id, lrec in locked.assets.items():
+        if not isinstance(lrec, dict):
+            continue
+        pinned_records[asset_id] = dict(lrec)
+        if lrec.get("kind") == "Claim" and lrec.get("content_hash"):
+            try:
+                loc = resolve(asset_id, kind="claim", start_dirs=[project_dir])
+                if isinstance(loc, ClaimLocation):
+                    cdata = claims_mod.load_from_location(asset_id, loc)
+                    rec_copy = dict(lrec)
+                    rec_copy.setdefault("name", cdata.name)
+                    rec_copy.setdefault("body", cdata.body)
+                    if cdata.meta.get("derived_from"):
+                        # Normalize upstream claim's local derived_from into its owner pipeline
+                        owner = lrec.get("pipeline") or asset_id.rpartition(":")[0]
+                        inputs_norm: list[str] = []
+                        for df_ref in cdata.meta["derived_from"]:
+                            try:
+                                parsed = parse_asset_ref(df_ref)
+                                if parsed.is_local:
+                                    parsed = parsed.in_pipeline(owner)
+                                inputs_norm.append(str(parsed))
+                            except ValueError:
+                                inputs_norm.append(str(df_ref))
+                        rec_copy["inputs"] = inputs_norm
+                    if cdata.meta.get("provenance"):
+                        rec_copy["provenance"] = cdata.meta["provenance"]
+                        provenance_by_id[asset_id] = cdata.meta["provenance"]
+                    if cdata.meta.get("verified_by"):
+                        rec_copy.setdefault("verified_by", cdata.meta["verified_by"])
+                    pinned_records[asset_id] = rec_copy
+            except Exception:  # noqa: BLE001 - lock verification reports missing store objects separately
+                pass
+
+    return pinned_records, provenance_by_id, claims_only_deps
+
+
+def audit_claims(
+    project_dir: Union[str, Path] = ".",
+    *,
+    target: Optional[str] = None,
+    policy: Optional[dict[str, Any]] = None,
+    run_verifiers: bool = False,
+    auditors: Sequence[str] = (),
+    auditor_options: Optional[Mapping[str, Mapping[str, str]]] = None,
+    allow_auto_auditors: bool = True,
+    store=None,
+    within_days: int = check_mod.DEFAULT_WITHIN_DAYS,
+    today: Optional[_dt.date] = None,
+    allow_untracked: bool = True,
+) -> AuditReport:
+    """Run Layer 1 deterministic pedigree audit over one claim or an entire pipeline/catalog."""
+    base = Path(project_dir).resolve()
+    manifest = load_manifest(base)
+    project = manifest["project"]
+    root_id = project["id"]
+    is_pipeline = project.get("type") == "pipeline"
+
+    built_index = index.build_index(manifest)
+    all_records = list(built_index.get("records", []))
+
+    records_by_id: dict[str, dict[str, Any]] = {}
+    reviews_by_asset: dict[str, list[dict[str, Any]]] = {}
+    for rec in all_records:
+        if not isinstance(rec, dict):
+            continue
+        if rec.get("kind") == "Review":
+            aid = rec.get("asset")
+            if isinstance(aid, str):
+                reviews_by_asset.setdefault(reviews_mod.as_the_lock_names_it(aid, manifest.get("dependencies")), []).append(rec)
+        elif isinstance(rec.get("id"), str):
+            records_by_id[rec["id"]] = rec
+
+    provenance_by_id: dict[str, dict[str, Any]] = {}
+    claims_only_deps: set[str] = set()
+    lock_errors_global: list[str] = []
+
+    if is_pipeline:
+        pinned_recs, prov_map, co_deps = _load_pinned_claim_records(base, manifest, store=store)
+        provenance_by_id.update(prov_map)
+        claims_only_deps.update(co_deps)
+        for aid, prec in pinned_recs.items():
+            records_by_id.setdefault(aid, prec)
+        # Check lockfile integrity when dependencies exist
+        if manifest.get("dependencies"):
+            try:
+                lreport = lock.verify(base, store)
+                for prob in lreport.problems:
+                    lock_errors_global.append(prob.message)
+            except Exception as err:  # noqa: BLE001
+                lock_errors_global.append(str(err))
+
+    # Resolve target claim(s)
+    if target is not None:
+        ref = parse_asset_ref(target, kind="claim")
+        if ref.part is not None:
+            raise ValueError(f"Audit target {target!r} must name a whole claim (no '#{ref.part}').")
+        if ref.is_local:
+            if is_pipeline:
+                canon_target = str(ref.in_pipeline(root_id))
+            else:
+                matches = [
+                    r["id"]
+                    for r in all_records
+                    if r.get("kind") == "Claim" and (r.get("ref") or {}).get("name") == ref.name
+                ]
+                if len(matches) == 1:
+                    canon_target = matches[0]
+                elif not matches:
+                    raise ValueError(f"Claim {target!r} not found in catalog {root_id!r}.")
+                else:
+                    raise ValueError(
+                        f"Claim {target!r} is ambiguous across pipelines: {', '.join(sorted(matches))}."
+                    )
+        else:
+            canon_target = reviews_mod.canonical_asset_id(
+                str(ref), root_id, manifest.get("dependencies") if is_pipeline else None, where="claims audit"
+            )
+        if canon_target not in records_by_id or records_by_id[canon_target].get("kind") != "Claim":
+            raise ValueError(f"Claim {target!r} (resolved to {canon_target!r}) not found.")
+        target_ids = [canon_target]
+    else:
+        target_ids = sorted(
+            r["id"] for r in all_records if isinstance(r, dict) and r.get("kind") == "Claim" and isinstance(r.get("id"), str)
+        )
+
+    # Pre-check inline claim checks and tex_files \cbcheck for pipelines
+    inline_problems_by_claim: dict[str, list[str]] = {}
+    tex_results_all: list[claims_mod.TexCheckResult] = []
+    if is_pipeline:
+        for prob in check_mod.check_claims(manifest, base, allow_untracked=allow_untracked):
+            if prob.table.startswith("claims."):
+                cname = prob.table.split(".", 1)[1]
+                cid = str(AssetRef(kind="claim", name=cname).in_pipeline(root_id))
+                inline_problems_by_claim.setdefault(cid, []).append(prob.message)
+        tex_patterns = (project or {}).get("tex_files") or []
+        if tex_patterns:
+            try:
+                tex_files = expand_project_globs(tex_patterns, base, field="tex_files", source=str(base / "chartbook.toml"))
+                if tex_files:
+                    tex_results_all = claims_mod.check_tex_files(tex_files, base, follow_inputs=True)
+            except ValueError as err:
+                inline_problems_by_claim.setdefault("*", []).append(str(err))
+
+    # Build parent adjacency map across all known records + provenance
+    parents_map: dict[str, list[str]] = {}
+    for aid in list(records_by_id):
+        parents_map[aid] = _extract_parents(aid, records_by_id, provenance_by_id)
+
+    # Active policy resolution
+    from chartbook.diagnostics import get_active_policy
+
+    active_policy = policy if policy is not None else get_active_policy(manifest)
+    if (active_policy.get("dependencies") or {}).get("reviews") == "adopt":
+        adopted, unread = reviews_mod.adopted_reviews(base, records_by_id, store=store)
+        for line in unread:
+            warnings.warn(line, UserWarning, stacklevel=2)
+        for review in adopted:
+            reviews_by_asset.setdefault(review.asset, []).append(review.to_record())
+
+    claim_reports: list[ClaimAuditReport] = []
+    for cid in target_ids:
+        rec = records_by_id[cid]
+        # Walk transitive upstream cone (BFS, visited set, DEEPEST cap)
+        cone_order: list[str] = []
+        visited: set[str] = {cid}
+        queue: deque[tuple[str, int]] = deque([(p, 1) for p in parents_map.get(cid, ())])
+        while queue:
+            node, depth = queue.popleft()
+            if node in visited or depth > DEEPEST:
+                continue
+            visited.add(node)
+            cone_order.append(node)
+            for p in _extract_parents(node, records_by_id, provenance_by_id):
+                if p not in visited:
+                    queue.append((p, depth + 1))
+
+        # Check unprovenanced mode="claims" upstream claims
+        unprovenanced_list: list[str] = []
+        cone_summaries: list[AssetReviewSummary] = []
+        open_holes: list[str] = []
+        cone_claim_ids: list[str] = []
+
+        own_summary = _summarize_reviews(cid, rec, reviews_by_asset)
+        if own_summary.open_hole:
+            open_holes.append(cid)
+
+        for aid in cone_order:
+            arec = records_by_id.get(aid)
+            owner_pipe = (arec or {}).get("pipeline") or aid.rpartition(":")[0]
+            kind = (arec or {}).get("kind") or _guess_kind(aid)
+            is_unprov = (
+                kind == "Claim"
+                and owner_pipe in claims_only_deps
+                and not ((arec or {}).get("provenance") or provenance_by_id.get(aid))
+            )
+            if is_unprov:
+                unprovenanced_list.append(aid)
+            asum = _summarize_reviews(aid, arec, reviews_by_asset, unprovenanced=is_unprov)
+            cone_summaries.append(asum)
+            if kind == "Claim":
+                cone_claim_ids.append(aid)
+                if asum.open_hole:
+                    open_holes.append(aid)
+
+        # Shared-source minimal LCA detection across cone claims
+        shared = _detect_shared_sources(cid, [cid, *cone_claim_ids], parents_map)
+
+        # Inline & TeX errors targeting this claim
+        c_inline_errs = list(inline_problems_by_claim.get(cid, ()))
+        c_tex_total = 0
+        c_tex_errs: list[str] = []
+        for tr in tex_results_all:
+            try:
+                tref = parse_asset_ref(tr.hit.raw_ref, kind="claim")
+                t_canon = (
+                    str(AssetRef(kind="claim", name=tref.name).in_pipeline(root_id))
+                    if tref.is_local
+                    else reviews_mod.canonical_asset_id(
+                        str(AssetRef(scope=tref.scope, pipeline=tref.pipeline, kind="claim", name=tref.name)),
+                        root_id,
+                        manifest.get("dependencies") if is_pipeline else None,
+                    )
+                )
+            except ValueError:
+                t_canon = ""
+            if t_canon == cid:
+                c_tex_total += 1
+                if not tr.ok:
+                    c_tex_errs.append(f"{tr.hit.file.name}:{tr.hit.line}: {tr.message}")
+
+        # Verifiers (static check always; execute ONLY for local pipeline claims when --run-verifiers is passed)
+        verifier_runs: list[VerifierRun] = []
+        raw_verifiers = rec.get("verified_by") or []
+        is_local_claim = is_pipeline and rec.get("pipeline") == root_id
+        for vspec in raw_verifiers:
+            if not isinstance(vspec, Mapping):
+                continue
+            tool, label = verifier_label(vspec)
+            note = str(vspec.get("note") or "")
+            if not is_local_claim:
+                verifier_runs.append(
+                    VerifierRun(
+                        tool=tool,
+                        target=label,
+                        status="skipped",
+                        message="remote/dependency verifiers are never executed.",
+                        note=note,
+                    )
+                )
+            elif run_verifiers:
+                verifier_runs.append(run_verifier(vspec, base))
+            else:
+                serr = check_verifier_static(vspec, base)
+                verifier_runs.append(
+                    VerifierRun(
+                        tool=tool,
+                        target=label,
+                        status="static_ok" if serr is None else "static_error",
+                        message=serr or "",
+                        note=note,
+                    )
+                )
+
+        # License checks across claim + entire cone
+        lic_issues = _check_cone_licenses(
+            [cid, *cone_order],
+            records_by_id,
+            provenance_by_id,
+            within_days=within_days,
+            today=today,
+        )
+
+        claim_reports.append(
+            ClaimAuditReport(
+                claim_id=cid,
+                name=str(rec.get("name") or cid),
+                spec_hash=rec.get("spec_hash"),
+                content_hash=rec.get("content_hash"),
+                inline_ok=not c_inline_errs,
+                inline_errors=c_inline_errs,
+                tex_checks_total=c_tex_total,
+                tex_errors=c_tex_errs,
+                lock_errors=list(lock_errors_global),
+                own_reviews=own_summary,
+                cone_assets=cone_summaries,
+                open_holes=open_holes,
+                shared_sources=shared,
+                unprovenanced_upstream=unprovenanced_list,
+                verifiers=verifier_runs,
+                license_issues=lic_issues,
+            )
+        )
+
+    # Evaluate declarative [policy.reviews] and [policy.units]
+    listed_ids = {r.get("id") for r in all_records if isinstance(r, dict)}
+    policy_violations = evaluate_review_policies(
+        [*all_records, *(r for aid, r in records_by_id.items() if aid not in listed_ids)],
+        active_policy,
+        reviews_by_asset=reviews_by_asset,
+    )
+
+    # Opt-in chartbook.auditors plugins
+    report_warnings: list[str] = []
+    plugin_results: list[AuditorResult] = []
+    requested_auditors: list[str] = []
+    merged_opts: dict[str, dict[str, str]] = {}
+
+    if allow_auto_auditors:
+        try:
+            auto_names, auto_opts = config.configured_auditors()
+        except ValueError as err:
+            auto_names, auto_opts = [], {}
+            report_warnings.append(f"Ignoring malformed [auditors] in settings.toml: {err}")
+        if auto_names:
+            trust_level = None if config.untrusted_source() else config.trust_of(base)
+            if trust_level is None:
+                msg = (
+                    f"Skipping auto-enabled settings.toml auditor(s) ({', '.join(auto_names)}) "
+                    f"on untrusted folder {base}. Run `chartbook trust` or pass --auditor explicitly."
+                )
+                report_warnings.append(msg)
+                warnings.warn(msg, UserWarning, stacklevel=2)
+            else:
+                for aname in auto_names:
+                    if aname not in requested_auditors:
+                        requested_auditors.append(aname)
+                for aname, opts in auto_opts.items():
+                    merged_opts[aname] = dict(opts)
+
+    for aname in auditors:
+        if aname not in requested_auditors:
+            requested_auditors.append(aname)
+    for aname, opts in (auditor_options or {}).items():
+        merged_opts.setdefault(aname, {}).update({str(k): str(v) for k, v in opts.items()})
+
+    is_trusted = (not config.untrusted_source()) and (config.trust_of(base) == "run")
+    for aname in requested_auditors:
+        plugin = load_auditor(aname)
+        # Always pass a deep copy of the index so plugins remain strictly read-only
+        res = plugin.audit(
+            copy.deepcopy(built_index),
+            base,
+            target=target_ids[0] if target is not None else None,
+            options=merged_opts.get(aname) or {},
+            trusted=is_trusted,
+        )
+        plugin_results.append(res)
+
+    return AuditReport(
+        root=root_id,
+        claims=claim_reports,
+        policy_violations=policy_violations,
+        plugin_results=plugin_results,
+        warnings=report_warnings,
+    )
+
+
+def impact_analysis(
+    project_dir: Union[str, Path],
+    asset_ref: str,
+) -> ImpactReport:
+    """Compute reverse downstream blast radius of *asset_ref* across derived_from, inputs, cb: links, and \\cbcheck.
+
+    Uses a ``visited`` set and ``DEEPEST = 64`` cap so cyclic ``cb:`` links
+    between notes/claims always terminate safely.
+    """
+    base = Path(project_dir).resolve()
+    manifest = load_manifest(base)
+    project = manifest["project"]
+    root_id = project["id"]
+    is_pipeline = project.get("type") == "pipeline"
+
+    built_index = index.build_index(manifest)
+    all_records = built_index.get("records", [])
+    records_by_id = {
+        r["id"]: r for r in all_records if isinstance(r, dict) and isinstance(r.get("id"), str) and r.get("kind") != "Review"
+    }
+
+    canon_source = reviews_mod.canonical_asset_id(
+        asset_ref,
+        root_id,
+        manifest.get("dependencies") if is_pipeline else None,
+        where="claims audit --impact",
+    )
+
+    # Build reverse edges: parent_id -> list[(child_id, relation)]
+    rev_edges: dict[str, list[tuple[str, str]]] = {}
+
+    def _add_edge(src: str, dst: str, rel: str) -> None:
+        rev_edges.setdefault(src, []).append((dst, rel))
+
+    for rec in all_records:
+        if not isinstance(rec, dict) or rec.get("kind") == "Review":
+            continue
+        rid = rec.get("id")
+        if not isinstance(rid, str):
+            continue
+        for inp in rec.get("inputs") or ():
+            if isinstance(inp, str):
+                rel = "derived_from" if rec.get("kind") == "Claim" else "inputs"
+                _add_edge(inp, rid, rel)
+        for linked in rec.get("links_out") or ():
+            if isinstance(linked, str):
+                # Strip #part so links to a claim part still trace back to the whole claim
+                whole = linked.split("#", 1)[0]
+                _add_edge(whole, rid, "cb_link")
+        prov = rec.get("provenance")
+        if isinstance(prov, Mapping):
+            for pitem in prov.get("inputs") or ():
+                if isinstance(pitem, Mapping) and isinstance(pitem.get("ref"), str):
+                    _add_edge(pitem["ref"].strip(), rid, "provenance")
+
+    if is_pipeline:
+        pinned_recs, _, _ = _load_pinned_claim_records(base, manifest)
+        for pid, prec in pinned_recs.items():
+            for inp in prec.get("inputs") or ():
+                if isinstance(inp, str):
+                    _add_edge(inp, pid, "derived_from")
+            prov = prec.get("provenance")
+            if isinstance(prov, Mapping):
+                for pitem in prov.get("inputs") or ():
+                    if isinstance(pitem, Mapping) and isinstance(pitem.get("ref"), str):
+                        _add_edge(pitem["ref"].strip(), pid, "provenance")
+
+    # BFS reverse traversal with visited set and DEEPEST cap
+    visited: set[str] = {canon_source}
+    impacted_assets: list[dict[str, Any]] = []
+    impacted_claims: list[str] = []
+    depth_capped = False
+    queue: deque[tuple[str, int]] = deque([(canon_source, 0)])
+
+    while queue:
+        current, depth = queue.popleft()
+        if depth >= DEEPEST:
+            if rev_edges.get(current):
+                depth_capped = True
+            continue
+        for child, rel in sorted(rev_edges.get(current, ()), key=lambda x: (x[0], x[1])):
+            if child in visited:
+                continue
+            visited.add(child)
+            crec = records_by_id.get(child) or {}
+            ckind = str(crec.get("kind") or _guess_kind(child))
+            impacted_assets.append(
+                {"id": child, "kind": ckind, "via": rel, "depth": depth + 1}
+            )
+            if ckind == "Claim":
+                impacted_claims.append(child)
+            queue.append((child, depth + 1))
+
+    # Scan configured [project] tex_files for \cbcheck hits referencing source or any impacted claim
+    impacted_tex: list[dict[str, Any]] = []
+    if is_pipeline:
+        tex_patterns = (project or {}).get("tex_files") or []
+        if tex_patterns:
+            try:
+                tex_files = expand_project_globs(tex_patterns, base, field="tex_files", source=str(base / "chartbook.toml"))
+            except ValueError:
+                tex_files = []
+            if tex_files:
+                watched = {canon_source, *impacted_claims}
+                for hit in claims_mod.scan_tex_cbchecks(tex_files, root_dir=base, follow_inputs=True):
+                    try:
+                        href = parse_asset_ref(hit.raw_ref, kind="claim")
+                        whole_ref = AssetRef(
+                            registry=href.registry,
+                            scope=href.scope,
+                            pipeline=href.pipeline,
+                            kind="claim",
+                            name=href.name,
+                        )
+                        h_canon = (
+                            str(whole_ref.in_pipeline(root_id))
+                            if whole_ref.is_local
+                            else reviews_mod.canonical_asset_id(
+                                str(whole_ref), root_id, manifest.get("dependencies")
+                            )
+                        )
+                    except ValueError:
+                        continue
+                    if h_canon in watched:
+                        try:
+                            rel_tex = hit.file.resolve().relative_to(base).as_posix()
+                        except ValueError:
+                            rel_tex = str(hit.file)
+                        impacted_tex.append(
+                            {
+                                "file": rel_tex,
+                                "line": hit.line,
+                                "written": hit.written,
+                                "ref": hit.raw_ref,
+                                "claim": h_canon,
+                            }
+                        )
+
+    return ImpactReport(
+        source=canon_source,
+        impacted_assets=impacted_assets,
+        impacted_claims=sorted(impacted_claims),
+        impacted_tex=impacted_tex,
+        depth_capped=depth_capped,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Terminal formatting
+# ---------------------------------------------------------------------------
+
+
+def _short_hash(h: Optional[str]) -> str:
+    if not h:
+        return "none"
+    body = h.split(":", 1)[1] if ":" in h else h
+    return f"{body[:8]}…"
+
+
+def _format_review_tags(revs: Sequence[Mapping[str, Any]]) -> str:
+    parts: list[str] = []
+    for r in revs:
+        f = r.get("fields") or {}
+        who = f.get("reviewer") or "reviewer"
+        role = f.get("role")
+        parts.append(f"{who} ({role})" if role else str(who))
+    return ", ".join(parts)
+
+
+def format_audit_report(report: AuditReport) -> str:
+    """Format an :class:`AuditReport` as crisp human-readable terminal text."""
+    lines: list[str] = []
+    if not report.claims:
+        lines.append(f"No claims declared in {report.root}.")
+    for c in report.claims:
+        lines.append(f"{c.claim_id}  (spec: {_short_hash(c.spec_hash)}  val: {_short_hash(c.content_hash)})")
+        if c.inline_ok:
+            lines.append("  Inline checks:  OK")
+        else:
+            lines.append(f"  Inline checks:  FAILED ({len(c.inline_errors)} issue(s))")
+            for err in c.inline_errors:
+                lines.append(f"    ! {err}")
+        if c.tex_checks_total or c.tex_errors:
+            if not c.tex_errors:
+                lines.append(f"  LaTeX checks:   OK ({c.tex_checks_total} \\cbcheck)")
+            else:
+                lines.append(f"  LaTeX checks:   FAILED ({len(c.tex_errors)} of {c.tex_checks_total})")
+                for err in c.tex_errors:
+                    lines.append(f"    ! {err}")
+        if c.own_reviews is not None:
+            own = c.own_reviews
+            cur_count = len(own.current_definition) + len(own.current_value)
+            if own.open_hole:
+                lines.append("  Reviews:        0 current (OPEN HOLE — unreviewed)")
+            else:
+                bits: list[str] = []
+                if own.current_definition:
+                    bits.append(f"def: {_format_review_tags(own.current_definition)}")
+                if own.current_value:
+                    bits.append(f"val: {_format_review_tags(own.current_value)}")
+                elif own.value_refreshed_since_review:
+                    bits.append("val: STALE (value refreshed since last value review)")
+                lines.append(f"  Reviews:        {cur_count} current  " + "  ".join(bits))
+        if c.cone_assets:
+            counts: dict[str, int] = {}
+            for a in c.cone_assets:
+                k = a.kind.lower()
+                counts[k] = counts.get(k, 0) + 1
+            count_str = ", ".join(f"{n} {k}{'s' if n != 1 else ''}" for k, n in sorted(counts.items()))
+            lines.append(f"  Upstream cone:  {count_str}")
+            for a in c.cone_assets:
+                mark = "!" if (a.open_hole or a.value_refreshed_since_review or a.unprovenanced) else "✓"
+                notes: list[str] = []
+                if a.current_definition:
+                    notes.append(f"def-review: {_format_review_tags(a.current_definition)}")
+                if a.current_value:
+                    notes.append(f"val-review: {_format_review_tags(a.current_value)}")
+                elif a.value_refreshed_since_review:
+                    notes.append("val-review: STALE (hash moved)")
+                if a.open_hole:
+                    notes.append("0 current reviews (OPEN HOLE)")
+                if a.unprovenanced:
+                    notes.append("unprovenanced (no provenance_path)")
+                suffix = "  " + "  ".join(notes) if notes else ""
+                lines.append(f"    {mark} {a.asset_id}{suffix}")
+        if c.shared_sources:
+            for sh in c.shared_sources:
+                lines.append(
+                    f"  Shared source:  {sh.source_id} is shared by {len(sh.shared_by)} claims ({', '.join(sh.shared_by)})"
+                )
+        if c.verifiers:
+            for v in c.verifiers:
+                mark = "✓" if v.status in ("passed", "static_ok") else "!"
+                extra = f" — {v.message}" if v.message else ""
+                lines.append(f"  Verifier:       {mark} [{v.tool}] {v.target} ({v.status}){extra}")
+        if c.license_issues:
+            for li in c.license_issues:
+                lines.append(f"  License:        ! {li.asset_id}: {li.message}")
+        else:
+            lines.append("  Licenses:       OK (0 expired)")
+        if c.lock_errors:
+            for lerr in c.lock_errors:
+                lines.append(f"  Lockfile:       ! {lerr}")
+
+    if report.policy_violations:
+        lines.append("")
+        lines.append(f"Policy: {len(report.policy_violations)} finding(s)")
+        for v in report.policy_violations:
+            lines.append(f"  [{v.severity}] {v.asset}: {v.message}")
+
+    for pr in report.plugin_results:
+        lines.append("")
+        lines.append(f"Auditor [{pr.auditor}]: {'OK' if pr.ok else 'FAILED'} — {pr.summary}")
+        for f in pr.findings:
+            prefix = f"{f.asset}: " if f.asset else ""
+            lines.append(f"  [{f.severity}] ({f.code}) {prefix}{f.message}")
+
+    for w in report.warnings:
+        lines.append(f"Warning: {w}")
+
+    return "\n".join(lines)
+
+
+def format_impact_report(report: ImpactReport) -> str:
+    """Format an :class:`ImpactReport` as concise terminal text."""
+    lines = [f"Downstream impact of {report.source}:"]
+    if not report.impacted_assets and not report.impacted_tex:
+        lines.append("  No downstream assets, claims, or LaTeX \\cbcheck references depend on it.")
+        return "\n".join(lines)
+    if report.impacted_assets:
+        lines.append(f"  Assets ({len(report.impacted_assets)}):")
+        for item in report.impacted_assets:
+            lines.append(f"    - {item['kind']} {item['id']} (via {item['via']}, depth {item['depth']})")
+    if report.impacted_tex:
+        lines.append(f"  LaTeX \\cbcheck hits ({len(report.impacted_tex)}):")
+        for hit in report.impacted_tex:
+            lines.append(f"    - {hit['file']}:{hit['line']}: \\cbcheck{{{hit['written']}}}{{{hit['ref']}}}")
+    if report.depth_capped:
+        lines.append(f"  (Traversal capped at depth {DEEPEST}.)")
+    return "\n".join(lines)

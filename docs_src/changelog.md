@@ -7,6 +7,46 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Changed — the React site is the default, and Sphinx is the `[sphinx]` extra (breaking)
+
+`pip install chartbook` no longer brings Sphinx and its themes (about 30 fewer packages), and a site with no `[site] writer` set is the React site. To keep the Sphinx site, `pip install "chartbook[sphinx]"` and set `writer = "sphinx"` under `[site]` in `~/.chartbook/settings.toml`; a build that asks for Sphinx without the extra says what to install.
+
+### Changed — a policy requires only what it writes (breaking)
+
+`[policy.required]` lists are what `chartbook run --check` fails on; a new `[policy.recommended]` lists what it warns about, and a kind left out of it keeps ChartBook's recommended fields. Before, any `[policy]` table, a review rule alone included, made every recommended field required for kinds it did not list. `[policy] mode` is gone: a policy is checked by `chartbook run --check`, and building the docs never stops on one. A `mode` still in a file is ignored, with a warning. To keep what an older policy did, list the fields under `[policy.required]`.
+
+### Added — claims: the numbers in your writing, checked against your data
+
+A `[claims.<name>]` table holds a statement and, if it has any, its values, committed in git as plain text (inline, a TOML file the build writes, or a small keyed CSV). A number in the statement linked to a value, `[4.98%](#peak)`, is checked to the precision written, after every `chartbook run` and by `chartbook run --check`; a refresh that moves it stops the build with the line to fix. In LaTeX, `\cbcheck{4.98\%}{peak_10y#peak}` is checked by `chartbook claims check-tex`, or by `run --check` for the files `[project] tex_files` lists, and `--appendix` writes a numbered list of every citation for a fact-checker. Python reads and writes claims with `chartbook.claims` (`write`, `load`, `get`, `val`, `vec`); the CLI has `chartbook ls claims` and `chartbook claims show / get / write`. `chartbook.lock` pins a dependency's claims, and a dependency with `mode = "claims"` pins only its committed claims, from git, with no build and no store, for a report that cites a pipeline whose data it cannot have. Claims have pages on the site, and a catalog shows how a claim's values changed between snapshots without reading any data. See the guide, "Checking the numbers you write".
+
+### Added — units on dataframe columns and claim values
+
+`unit = "pct"` on a `[dataframes.x.series.y]` table or a claim value: ratios (`decimal`, `pct`, `pp`, `bps`), money by currency and scale (`USD:M`), counts, durations, test statistics, each optionally per period (`pct/mo`). Conversions within a kind are exact; across kinds, between currencies, or between periods they are refused. `bounds` (`"probability"`, `"correlation"`, `"nonnegative"`) and `range = { min, max }` are tested against the built data. The old free-text `units` still loads, and `"Percent"` in it is understood as `pct`.
+
+### Added — `cb:` links between assets, and "Cited by"
+
+`[the data](cb:yields)` or `[5.0%](cb:claim/peak_10y#peak)` in a note, a site page, a write-up or a notebook's Markdown links to the asset's page on the React and Sphinx sites, and every page lists what links to it under "Cited by". A link to an asset that does not exist, here or in a dependency, fails `chartbook run --check`; a link to a claim value is checked like one in the claim itself (`?tol=`, `?as=` adjust it).
+
+### Added — reviews, and `chartbook claims audit`
+
+`chartbook review add ASSET` appends a review to a TOML file in git (`./claims/reviews/` by default), bound to the asset's current hash: `--scope value` (the default) for these numbers, `--scope definition` for the method, which a data refresh leaves current. Every field but `asset`, `target_hash` and `scope` is free-form. `chartbook claims audit` reports, for each claim, its checks, its current and stale reviews, claims upstream with no review, sources two claims share, and expired licenses; `--impact ASSET` lists what is downstream of an asset; `--run-verifiers` runs a claim's `verified_by` tests in a folder trusted to run code. `[[policy.reviews]]` says which reviews an asset needs and `[policy.units]` asks for units; `chartbook run --check` and `chartbook claims audit --check` exit 1 on a finding. A rule covers the assets a pipeline pins from its dependencies too. `[policy.dependencies] reviews = "adopt"` lets the reviews a dependency commits of its own assets count, read at the pinned commit; `chartbook review add acme/rates` vouches for a whole dependency at the commit `chartbook.lock` pins, and goes stale when the pin moves. Packages can add auditors under the `chartbook.auditors` entry point, turned on only from the command line or `~/.chartbook/settings.toml`. See the guide, "Reviews and audits".
+
+### Fixed — found reviewing claims, units and reviews before release
+
+Twelve problems an independent review of the work above found, each fixed before it was released, with a test of its own (`tests/test_claims_review_fixes.py`):
+
+- `$5 billion to [$9.9B](#a)` was read as inline math, which hid the link from the check. A closing `$` followed by a digit no longer closes math, as in pandoc.
+- A bounded value that is no number (`value = "n/a"`, a CSV's `nan` in a column with no unit) stopped the check with an error; it now fails its bound. `chartbook run` passed over any error from its checks after the build, so a check that could not run let the build through; the run now fails and says why.
+- `chartbook claims check-tex` read an `\input` against the project's folder first, where LaTeX reads it against the main file's, and passed over one that named no file. It reads as LaTeX does, and an `\input` of a path in the project that names nothing, or a `\cbcheck` with one argument, is a failure at its line. A bare name TeX may find itself (`\input{glyphtounicode}`) and a file outside the project are passed over, as before.
+- A review of a whole dependency pinned from a snapshot stayed current when the pin moved to a new snapshot of the same commit. `review add` records the snapshot (`snapshot = "…"`), and the review is of it.
+- An asset of a dependency whose key is not its ID (`rates = { id = "acme/rates" }`) could not be reviewed: the review named it one way and the index the other. Both names now mean the same asset, and a catalog shows the review on the dependency's own page.
+- `review add` wrote to `./claims/reviews/` when `[project] reviews` named other files, so the review was never read. It writes where the setting says, and refuses a `--file` the setting does not name.
+- A value review of a dataframe or a chart stayed current when its definition changed and its data did not (a column's unit). A value review records `definition_hash`, and goes stale with either, in a catalog too; the definition includes the asset's write-up, so a reworded description makes a value review stale. A review written before this has no `definition_hash` and is of the data alone.
+- Series bounds were never checked on a dataframe whose `path` is a glob.
+- `[policy.units] require_units` passed over a CSV claim's columns.
+- Free-text units such as `GBP/USD` and `USD/bbl` were refused; a known unit over something other than a time period is a label again. One that looks like a period mistyped (`pct/mnth`, `USD/annum`) is a label too, with a warning, since nothing converts it.
+- Refusing to run verifiers, the audit named `chartbook trust --level run`, which does not exist; it names `chartbook trust`.
+
 ### Added
 
 - **A second look for a pipeline's Sphinx site: `[site] theme = "report"`.** The site reads like a research note: serif text on warm paper with one navy accent, a front page set as a title page with the description as its abstract and a numbered list of contents (notebooks, charts, dataframes, models), each chart a figure between thin rules with its source under it, and tables with rules above and below and none between columns. Dark mode is a warm charcoal. Every fact the classic look shows is still there. `"classic"` stays the default and is unchanged. A Sphinx catalog keeps its one look. A theme is a folder of `chartbook/docs_src_pipeline/themes/` laid over the classic one, so more can follow.
@@ -140,7 +180,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Changed
 
 - A catalog's build reads its stores once, not twice: the check of the catalog's policy now uses the index the build made. On stores in a synced folder this saves several seconds a build.
-- `main` is a development version between releases (now `0.6.1.dev0`), so an install from `main` never reads as a release, and `pip install -U chartbook` replaces it with the release. A new project's `chartbook>=` floor stays at the last release.
+- `main` is a development version between releases (now `0.7.0.dev0`, since the claims work above makes the next release 0.7.0), so an install from `main` never reads as a release, and `pip install -U chartbook` replaces it with the release. A new project's `chartbook>=` floor stays at the last release.
 - ChartBook describes itself as package management for data science projects. The README, the documentation's home page, the package's description on PyPI, `llms.txt` and the Claude skill's description say the same thing: a project declares what it makes and what it depends on, and from that come the lockfile, the lineage, the catalog and the skill for agents. Nothing a command does has changed.
 
 ## [0.6.0] - 2026-11-30

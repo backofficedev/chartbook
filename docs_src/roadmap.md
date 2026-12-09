@@ -68,9 +68,12 @@ and increments), and a bucket has not been brought to that layout: a command tha
 and says so, and says to use a store in a folder. The bucket is as it was, and 0.5 still reads and
 writes it.
 
-## 0.7.0 (planned): the React site by default, Sphinx as an extra
+## 0.7.0 (planned): React default, dimensional units, `cb:` cross-links, and Claims
 
-Planned, not scheduled; it may move to a later version. Nothing changes until it is confirmed.
+0.7.0 carries out {design}`plan-0.7.0` (design settled 2026-12-07), lumping everything since
+0.6.0 into one release across five phased slices:
+
+### 1. The React site by default, Sphinx as an extra (Slice 0)
 
 - **Today:** a site is built with Sphinx unless the user's or the organization's settings say
   `[site] writer = "react"`, and `pip install chartbook` brings the whole Sphinx stack (Sphinx,
@@ -106,14 +109,37 @@ The steps, in order:
    line, the Sphinx syntax it still does not draw. About 58 folders still have a v1 manifest and
    build with neither writer; that is unrelated to React.
 3. **The extra and the new default, in one release (0.7.0).** Move the Sphinx packages to a
-   `sphinx` extra, make `"react"` the default of `[site] writer`, and have a build with
-   `[site] writer = "sphinx"` and no Sphinx stop with the command to install it. Settings that set a
-   Sphinx theme without a writer stop with a message saying to add `writer = "sphinx"`. Changelog, the configuration reference, the
+   `sphinx` extra (keeping `markdown-it-py`, `Jinja2`, and `pandas` in core), make `"react"` the
+   default of `[site] writer`, and have a build with `[site] writer = "sphinx"` and no Sphinx stop
+   with the command to install it. Settings that set a Sphinx theme without a writer stop with a
+   message saying to add `writer = "sphinx"`. Changelog, the configuration reference, the
    installation page and the skill's `manifest_files.md` say so. The `[sphinx]` name was an old
    alias removed earlier; it comes back as a real extra.
 
 To confirm before 0.7.0: that step 2 finds nothing that blocks, and that `chartbook init`'s
 template and the examples build with React.
+
+### 2. Dimensional units, universal `cb:` links, Claims, and reviews (Slices 1–4)
+
+- **Gradual dimensional units ({design}`units-and-types`):** optional unit and bound declarations
+  shared across `[dataframes.x.series.*]` and `[claims.*]` (`decimal`/`pct`/`bps`, scaled
+  currencies like `USD:M`/`USD:B`, per-period units without silent compounding), giving exact
+  dimensional checks without FRED-vs-CRSP unit errors.
+- **Universal `cb:` cross-linking ({design}`cross-links`):** writer-agnostic `[label](cb:<ref>)`
+  Markdown links across claim bodies, `[notes]`, `docs_src/site/*.md`, asset write-ups, and
+  notebook Markdown cells, validated by `chartbook run --check` and generating automatic **"Cited by"**
+  backlinks on every asset page.
+- **First-class Claims & `mode = "claims"` ({design}`claims`):** git-committed plain-text TOML and
+  small keyed CSV claims with co-located `{ value / values, unit }` typing, inline prose number
+  checking, the `chartbook.claims` Python/CLI front door (leaving LaTeX `tabular` formatting to
+  user scripts), `\cbcheck` `.tex` prose checking, automatic claim pinning in `chartbook.lock`,
+  lightweight `mode = "claims"` git dependencies (zero Parquet store or upstream build required),
+  and version-to-version claim diffs on catalog sites.
+- **Append-only reviews, verifiers & Layer 1 audit ({design}`reviews-and-audit`):** free-form,
+  hash-bound `[[review]]` logs (`definition` vs. `value` scope) across all asset kinds for repeated
+  human and AI-agent reviews, `verified_by` test/proof hooks, deterministic `chartbook claims audit`
+  pedigree/open-hole/shared-source/blast-radius reporting, `[policy.reviews]` gates, and the
+  opt-in `chartbook.auditors` plugin seam.
 
 ## Experimental: Databricks
 

@@ -23,7 +23,7 @@ import subprocess
 import warnings
 from datetime import datetime, timezone
 from pathlib import Path, PureWindowsPath
-from typing import Optional, Union
+from typing import Mapping, Optional, Union
 
 import tomli
 
@@ -75,6 +75,12 @@ PROJECT_DEFAULTS = {
     "enable_data_download": False,
     # Which ChartBook the project needs, as a requirement: ">=0.2.0"
     "requires_chartbook": "",
+    # Optional relative paths or globs of extra [claims.*] TOML files
+    "claims": [],
+    # Optional relative paths or globs of [[review]] TOML files (default: ./claims/reviews/*.toml)
+    "reviews": [],
+    # Optional root .tex files (or globs) scanned for \cbcheck{val}{ref}
+    "tex_files": [],
 }
 
 #: What a project's manifest no longer says: how its site looks is a setting of the user or the
@@ -83,7 +89,7 @@ PROJECT_DEFAULTS = {
 SITE_KEYS = ("writer", "theme", "accent_color")
 
 #: Entity sections that mark a manifest as pipeline-shaped.
-ENTITY_SECTIONS = ("charts", "dataframes", "notebooks", "notes", "models", "files")
+ENTITY_SECTIONS = ("charts", "dataframes", "notebooks", "notes", "models", "files", "claims")
 
 #: v1 sections whose presence identifies an unmigrated manifest.
 V1_MARKER_SECTIONS = ("config", "site", "pipeline")
@@ -865,6 +871,37 @@ def validate_series(dataframe_manifest: dict, dataframe_id: str) -> dict:
             raise ValueError(
                 f"{where}: {key!r} has a 'docs_path' that is not a string."
             )
+        # Gradual dimensional units & bounds (Slice 1, docs_src/design/units-and-types.md)
+        has_unit = "unit" in entry
+        has_units = "units" in entry
+        if has_unit and has_units:
+            raise ValueError(
+                f"{where}: {key!r} declares both 'unit' and 'units'. Use 'unit' (singular)."
+            )
+        unit_raw = entry.get("unit") if has_unit else entry.get("units")
+        parsed_unit = None
+        if unit_raw is not None:
+            from chartbook.units import UnitError, parse_unit
+
+            if not isinstance(unit_raw, str):
+                field_name = "unit" if has_unit else "units"
+                raise ValueError(f"{where}: {key!r} has a '{field_name}' that is not a string.")
+            try:
+                parsed_unit = parse_unit(unit_raw)
+            except UnitError as err:
+                raise ValueError(f"{where}: {key!r}: {err}") from err
+        if "bounds" in entry or "range" in entry:
+            from chartbook.units import UnitError, validate_bounds_spec
+
+            try:
+                validate_bounds_spec(
+                    parsed_unit,
+                    bounds=entry.get("bounds"),
+                    range_spec=entry.get("range"),
+                    where=f"{where}.{key}",
+                )
+            except UnitError as err:
+                raise ValueError(str(err)) from err
     return series
 
 
@@ -1073,7 +1110,10 @@ def validate_dataframe_location(entry: dict, dataframe_id: str, sources: dict) -
 
 
 #: The keys an entry of ``[dependencies]`` may have.
-DEPENDENCY_KEYS = ("path", "git", "rev", "id", "commit", "repository", "first_commit", "store")
+DEPENDENCY_KEYS = ("path", "git", "rev", "id", "commit", "repository", "first_commit", "store", "mode")
+
+#: Supported values for ``[dependencies.<key>] mode``.
+DEPENDENCY_MODES = ("claims",)
 
 #: A commit in full, as a snapshot records its repository's first commit
 _FULL_COMMIT = re.compile(r"[0-9a-f]{40}")
@@ -1182,6 +1222,12 @@ def validate_dependencies(dependencies, base_dir: Union[str, Path]) -> dict:
             value = entry.get(name)
             if name in entry and (not isinstance(value, str) or not value.strip()):
                 raise ValueError(f"{where}: '{name}' must be a non-empty string.")
+        if "mode" in entry and entry["mode"] not in DEPENDENCY_MODES:
+            allowed = ", ".join(repr(m) for m in DEPENDENCY_MODES)
+            raise ValueError(
+                f"{where}: unknown mode {entry['mode']!r}. Supported dependency mode(s): {allowed} "
+                f'(or omit mode for a full dependency).'
+            )
 
         if "path" in entry and "git" in entry:
             raise ValueError(
@@ -1697,6 +1743,7 @@ def _resolve_project(raw_manifest: dict, base_dir: Path, project_type: str) -> d
 
     project = dict(PROJECT_DEFAULTS)
     project.update({k: v for k, v in project_raw.items() if k in PROJECT_DEFAULTS})
+    project["_reviews_declared"] = "reviews" in project_raw
     project["type"] = project_type
     if project["scratch"]:
         from chartbook.snapshot import safe_relative
@@ -1751,6 +1798,9 @@ _PROJECT_EXAMPLES = {
     "build": "doit",
     "requires_chartbook": ">=0.5.0",
     "site_dir": "./docs_src/site/",
+    "claims": '["./claims/*.toml"]',
+    "reviews": '["./claims/reviews/*.toml"]',
+    "tex_files": '["./report.tex"]',
 }
 
 
@@ -1879,6 +1929,11 @@ def _named_paths(raw_manifest: dict) -> list:
         for key in _PROJECT_PATH_KEYS:
             if key in project:
                 named.append((f"[project] {key}", project[key]))
+        for list_key in ("claims", "reviews", "tex_files"):
+            patterns = project.get(list_key)
+            if isinstance(patterns, list):
+                for idx, pat in enumerate(patterns):
+                    named.append((f"[project] {list_key}[{idx}]", pat))
     for table in ASSET_TABLES:
         entries = raw_manifest.get(table)
         if not isinstance(entries, dict):
@@ -1978,6 +2033,7 @@ _ENTITY_KINDS = (
     ("notes", "note"),
     ("models", "model"),
     ("files", "files asset"),
+    ("claims", "claim"),
 )
 
 #: The fields of an entity table's entry that are lists of strings.
@@ -1988,6 +2044,7 @@ _ENTITY_LIST_KEYS = {
     "notes": ("tags",),
     "models": ("tags",),
     "files": ("tags", "sources", "providers", "provider_links"),
+    "claims": ("tags", "derived_from"),
 }
 
 #: A right value of each list field, for the message that refuses a wrong one.
@@ -1996,6 +2053,7 @@ _LIST_EXAMPLES = {
     "sources": '["FRED", "CRSP"]',
     "providers": '["Federal Reserve Board"]',
     "provider_links": '["https://fred.stlouisfed.org"]',
+    "derived_from": '["treasury_rates", "chart/yield_curve"]',
 }
 
 #: Where an entry's ``path`` usually is, by table, for the same messages.
@@ -2005,12 +2063,17 @@ _PATH_EXAMPLES = {
     "notebooks": "./_output/{key}.ipynb",
     "notes": "./docs_src/{key}.md",
     "files": "./_data/{key}/",
+    "claims": "./claims/data/{key}.toml",
 }
 
 #: And where the other ``*_path`` fields point.
 _OTHER_PATH_EXAMPLES = {
     "excel_path": "./_output/{key}.xlsx",
     "metrics_path": "./_output/{key}_metrics.json",
+    "body_path": "./claims/{key}.md",
+    "data_path": "./claims/data/{key}.toml",
+    "table_path": "./claims/data/{key}.csv",
+    "provenance_path": "./claims/data/{key}.provenance.toml",
 }
 
 
@@ -2198,7 +2261,7 @@ def _check_entity_fields(manifest: dict, source: str) -> None:
                 # and any other asset only when it says so: `false` says nothing
                 advice = (
                     f"A {kind} is pinned by a pipeline that depends on this one whatever lock says: take the key out."
-                    if table in ("dataframes", "models") else
+                    if table in ("dataframes", "models", "claims") else
                     f"Write lock = true to have a pipeline that depends on this one pin the {kind} in its "
                     f"chartbook.lock, or take the key out."
                 )
@@ -2238,12 +2301,31 @@ def _load_pipeline_manifest(raw_manifest):
     base_dir = raw_manifest["base_dir"]
     from chartbook.config import untrusted_source
 
+    if "auditors" in raw_manifest:
+        raise ValueError(
+            f"{Path(base_dir) / 'chartbook.toml'}: [auditors] cannot be declared in chartbook.toml. "
+            f"Configure [auditors] in your machine settings.toml or pass --auditor on the CLI."
+        )
+
     working = _a_working_folder(base_dir)
     if working:
         _refuse_backslashes(raw_manifest, Path(base_dir))
     if untrusted_source():
         _refuse_paths_outside(raw_manifest, Path(base_dir))
     manifest = raw_manifest.copy()
+
+    # Merge multi-file [project] claims globs through the singular helper before validation
+    merged_claims, claim_files = merged_claims_raw(
+        raw_manifest, Path(base_dir), source=str(Path(base_dir) / "chartbook.toml")
+    )
+    if merged_claims or "claims" in raw_manifest or claim_files:
+        manifest["claims"] = merged_claims
+    manifest["_claim_files"] = claim_files
+
+    if working:
+        _refuse_backslashes(manifest, Path(base_dir))
+    if untrusted_source():
+        _refuse_paths_outside(manifest, Path(base_dir))
 
     manifest["project"] = _resolve_project(raw_manifest, base_dir, "pipeline")
     if working:
@@ -2262,6 +2344,7 @@ def _load_pipeline_manifest(raw_manifest):
     manifest.setdefault("dataframes", {})
     manifest.setdefault("notebooks", {})
     manifest.setdefault("models", {})
+    manifest.setdefault("claims", {})
 
     # A version laid out from a snapshot in a store is built as it was: no new refusal of a name stops it
     stored_version = _as_a_stored_version_has_it(manifest, Path(base_dir))
@@ -2274,7 +2357,8 @@ def _load_pipeline_manifest(raw_manifest):
     # Models are checked in validate_models; the other kinds here, so that
     # the manifest and the index describe the same set of assets
     for table, kind in (
-        ("dataframes", "dataframe"), ("charts", "chart"), ("notebooks", "notebook"), ("notes", "note"), ("files", "files asset")
+        ("dataframes", "dataframe"), ("charts", "chart"), ("notebooks", "notebook"),
+        ("notes", "note"), ("files", "files asset"), ("claims", "claim"),
     ):
         for key in manifest.get(table) or {}:
             if not ID_COMPONENT_PATTERN.match(str(key)):
@@ -2425,51 +2509,558 @@ def _load_pipeline_manifest(raw_manifest):
 
     validate_models(manifest, base_dir)
     validate_files(manifest, base_dir)
+    validate_claims(manifest, base_dir)
 
     return manifest
 
 
-def _resolve_policy(raw_manifest: dict, source: str) -> dict:
-    """Resolve a catalog's [policy] section, filling defaults.
+def expand_project_globs(
+    patterns: list,
+    base_dir: Union[str, Path],
+    *,
+    field: str = "claims",
+    source: str = "chartbook.toml",
+) -> list[Path]:
+    """Expand a ``[project]`` list of relative file paths or globs safely in deterministic order.
 
-    :param raw_manifest: The raw parsed catalog manifest.
-    :param source: Label used in error messages.
-    :returns: Dict with ``mode`` and per-object-type ``required`` field lists.
+    Enforces ``safe_relative``, rejects backslashes, and refuses any matched
+    file or symlink escaping *base_dir*.
     """
-    from chartbook.diagnostics import DEFAULT_REQUIRED_FIELDS
+    import glob as glob_module
+
+    from chartbook.hashing import escapes
+    from chartbook.snapshot import safe_relative
+
+    base = Path(base_dir).resolve()
+    if not isinstance(patterns, list) or not all(isinstance(p, str) for p in patterns):
+        raise ValueError(f"{source}: [project] {field} must be a list of relative paths or globs.")
+
+    matched: list[Path] = []
+    seen: set[Path] = set()
+    for idx, pat in enumerate(patterns):
+        where = f"[project] {field}[{idx}]"
+        if not pat.strip():
+            raise ValueError(f"{source}: {where} cannot be empty.")
+        if "\\" in pat:
+            raise ValueError(_backslash_said(source, where, pat))
+        if safe_relative(pat) is None:
+            raise ValueError(
+                f"{source}: {where} = {pat!r} is not a plain relative path inside the pipeline folder."
+            )
+        if is_glob_pattern(pat):
+            # Prefix base_dir escaped so brackets in parent directories are literal
+            full_pat = os.path.join(glob_module.escape(str(base)), pat)
+            candidates = sorted(
+                (Path(m) for m in glob_module.glob(full_pat, recursive=True) if os.path.isfile(m)),
+                key=lambda p: p.as_posix(),
+            )
+        else:
+            cand = base / pat
+            if not cand.is_file():
+                raise ValueError(
+                    f"{source}: {where} = {pat!r} does not exist at {cand}."
+                )
+            candidates = [cand]
+        for cand in candidates:
+            if escapes(cand, base) is not None:
+                raise ValueError(
+                    f"{source}: {where} matched {cand}, which escapes the pipeline directory {base}."
+                )
+            resolved = cand.resolve()
+            if resolved not in seen:
+                seen.add(resolved)
+                matched.append(resolved)
+    return sorted(matched, key=lambda p: p.relative_to(base).as_posix())
+
+
+def merged_claims_raw(
+    raw_manifest: dict,
+    base_dir: Union[str, Path],
+    *,
+    source: str = "chartbook.toml",
+) -> tuple[dict, list[Path]]:
+    """Singular helper merging inline ``[claims.*]`` and included ``[project] claims`` TOML files.
+
+    Used identically by ``manifest.py``, ``resolve.py``, ``snapshot.py``,
+    ``lock.py``, and ``incremental.py`` so every part of ChartBook sees the
+    exact same claim set.
+    """
+    base = Path(base_dir).resolve()
+    raw_inline = raw_manifest.get("claims")
+    if raw_inline is not None and not isinstance(raw_inline, dict):
+        raise ValueError(section_that_is_no_table({"claims": raw_inline}, source))
+
+    merged: dict = {}
+    origin: dict[str, str] = {}
+    if isinstance(raw_inline, dict):
+        for name, entry in raw_inline.items():
+            merged[name] = dict(entry) if isinstance(entry, dict) else entry
+            if isinstance(merged[name], dict):
+                merged[name].setdefault("_source_file", str(base / "chartbook.toml"))
+            origin[name] = "chartbook.toml"
+
+    project = raw_manifest.get("project")
+    patterns = project.get("claims") if isinstance(project, dict) else None
+    matched_files: list[Path] = []
+    if patterns:
+        matched_files = expand_project_globs(patterns, base, field="claims", source=source)
+        for claim_file in matched_files:
+            rel_name = claim_file.relative_to(base).as_posix()
+            parsed = _parse_toml_file(claim_file)
+            bad_sections = sorted(k for k in parsed if k != "claims")
+            if bad_sections:
+                raise ValueError(
+                    f"{claim_file}: included claim manifest may only declare [claims.*] tables; "
+                    f"found disallowed top-level table(s): {', '.join(bad_sections)}."
+                )
+            inc_claims = parsed.get("claims")
+            if inc_claims is None:
+                continue
+            if not isinstance(inc_claims, dict):
+                raise ValueError(section_that_is_no_table({"claims": inc_claims}, str(claim_file)))
+            for name, entry in inc_claims.items():
+                if name in merged:
+                    raise ValueError(
+                        f"{claim_file}: duplicate claim ID {name!r} (already declared in {origin[name]})."
+                    )
+                copied = dict(entry) if isinstance(entry, dict) else entry
+                if isinstance(copied, dict):
+                    copied["_source_file"] = str(claim_file)
+                merged[name] = copied
+                origin[name] = rel_name
+    return merged, matched_files
+
+
+#: Recommended upper size for inline [claims.x.values] before emitting a gentle non-blocking tip.
+_INLINE_VALUES_TIP_KEYS = 15
+_INLINE_VALUES_TIP_LINES = 40
+
+
+def _check_claim_cycles(claims_table: Mapping[str, dict], source: str) -> None:
+    """Enforce that local ``derived_from`` links among claims form a strict DAG."""
+    graph: dict[str, list[str]] = {}
+    for cid, entry in claims_table.items():
+        deps = [
+            ref.name
+            for ref in (entry.get("_derived_from") or [])
+            if ref.is_local and ref.kind == "claim"
+        ]
+        graph[cid] = deps
+
+    state: dict[str, int] = {}  # 0=unvisited, 1=visiting, 2=done
+    path: list[str] = []
+
+    def dfs(node: str) -> None:
+        state[node] = 1
+        path.append(node)
+        for nxt in graph.get(node, ()):
+            if nxt not in graph:
+                continue
+            st = state.get(nxt, 0)
+            if st == 1:
+                idx = path.index(nxt)
+                cycle = " -> ".join(f"claim/{c}" for c in [*path[idx:], nxt])
+                raise ValueError(
+                    f"{source}: circular derived_from among claims: {cycle}. "
+                    f"Claim derivation lineage must be acyclic (a DAG)."
+                )
+            if st == 0:
+                dfs(nxt)
+        path.pop()
+        state[node] = 2
+
+    for cid in sorted(graph):
+        if state.get(cid, 0) == 0:
+            dfs(cid)
+
+
+def validate_claims(manifest: dict, base_dir: Path) -> dict:
+    """Validate a pipeline's ``[claims.<id>]`` tables (inline and from ``[project] claims``).
+
+    Enforces:
+    - Required ``body`` or ``body_path`` (mutually exclusive)
+    - At most one of ``data_path``, ``table_path``, ``values`` (mutually exclusive)
+    - ``key_col`` required with ``table_path`` (refused otherwise); optional ``units`` & ``bounds`` validated
+    - Inline ``values`` parsed & validated (with gentle non-blocking tip when long)
+    - ``derived_from`` parsed via ``parse_declared_ref`` (whole assets only, declared locally or in ``[dependencies]``, strict DAG)
+    - Optional ``verified_by`` structural check
+    """
+    from chartbook import claims as claims_mod
+    from chartbook import units as units_mod
+    from chartbook.refs import KIND_TABLES
+    from chartbook.resolve import PipelineNotFoundError, locate_pipeline, parse_declared_ref
+
+    claims_table = manifest.get("claims")
+    if not claims_table:
+        return {}
+    base = Path(base_dir)
+    default_source = str(base / "chartbook.toml")
+    dependencies = manifest.get("dependencies") or {}
+
+    declared_local: dict[str, set[str]] = {}
+    for kind, tbl in KIND_TABLES.items():
+        declared_local[kind] = set((manifest.get(tbl) or {}).keys())
+
+    for claim_id, entry in claims_table.items():
+        source = str(entry.get("_source_file") or default_source) if isinstance(entry, dict) else default_source
+        where = f"{source}: [claims.{claim_id}]"
+        if not isinstance(entry, dict):
+            raise ValueError(f"{where} must be a table with at least a 'body' or 'body_path'.")
+        if not ID_COMPONENT_PATTERN.match(claim_id):
+            raise ValueError(
+                f"{where}: {claim_id!r} is not a legal claim key. A key becomes part of an address "
+                f"('claim/<key>'), so it must match [A-Za-z0-9._-]+."
+            )
+
+        # Body: required, body vs body_path mutually exclusive
+        has_body = "body" in entry and entry["body"] is not None
+        has_body_path = "body_path" in entry and entry["body_path"] is not None
+        if has_body and has_body_path:
+            raise ValueError(f"{where} has both 'body' and 'body_path'. Only one is allowed.")
+        if not has_body and not has_body_path:
+            raise ValueError(
+                f'{where} must declare either body = "..." or body_path = "./claims/{claim_id}.md".'
+            )
+        if has_body:
+            _require_string(entry["body"], where, "body", "The 10-year yield peaked at [4.98%](#peak_yield).")
+            if not entry["body"].strip():
+                raise ValueError(f"{where}: 'body' cannot be empty.")
+        else:
+            _require_string(entry["body_path"], where, "body_path", f"./claims/{claim_id}.md")
+            if not entry["body_path"].strip():
+                raise ValueError(f"{where}: 'body_path' cannot be empty.")
+            entry["_resolved_body_path"] = Path(os.path.normpath(base / entry["body_path"]))
+
+        # Optional docs vs docs_path
+        if entry.get("docs") and entry.get("docs_path"):
+            raise ValueError(f"{where} has both 'docs' and 'docs_path'. Only one is allowed.")
+
+        # Payload format: at most one of data_path, table_path, values
+        payload_keys = [
+            k for k in ("data_path", "table_path", "values")
+            if k in entry and entry[k] is not None
+        ]
+        if len(payload_keys) > 1:
+            raise ValueError(
+                f"{where} declares {' and '.join(payload_keys)}. "
+                f"A claim may have at most one of 'data_path', 'table_path', or inline 'values'."
+            )
+
+        if "data_path" in payload_keys:
+            if not isinstance(entry["data_path"], str) or not entry["data_path"].strip():
+                raise ValueError(f"{where}: 'data_path' must be a non-empty relative path.")
+            entry["_resolved_data_path"] = Path(os.path.normpath(base / entry["data_path"]))
+            if "key_col" in entry:
+                raise ValueError(f"{where}: 'key_col' is only valid with 'table_path', not 'data_path'.")
+
+        elif "table_path" in payload_keys:
+            if not isinstance(entry["table_path"], str) or not entry["table_path"].strip():
+                raise ValueError(f"{where}: 'table_path' must be a non-empty relative path.")
+            entry["_resolved_table_path"] = Path(os.path.normpath(base / entry["table_path"]))
+            key_col = entry.get("key_col")
+            if not isinstance(key_col, str) or not key_col.strip():
+                raise ValueError(
+                    f"{where}: 'table_path' requires 'key_col' naming the unique row-key column "
+                    f'(e.g. key_col = "portfolio").'
+                )
+            if not ID_COMPONENT_PATTERN.match(key_col):
+                raise ValueError(f"{where}: key_col {key_col!r} must match [A-Za-z0-9._-]+.")
+
+        elif "values" in payload_keys:
+            if "key_col" in entry:
+                raise ValueError(f"{where}: 'key_col' is only valid with 'table_path', not inline 'values'.")
+            raw_vals = entry["values"]
+            if not isinstance(raw_vals, dict):
+                raise ValueError(f"{where}: 'values' must be a table of key = value entries.")
+            parsed_vals = claims_mod.parse_toml_payload(raw_vals, where=f"{where}.values")
+            # Gentle non-blocking tip when inline values grow long
+            n_keys = len(parsed_vals)
+            est_lines = len(claims_mod.serialize_toml_payload(parsed_vals).splitlines())
+            if n_keys > _INLINE_VALUES_TIP_KEYS or est_lines > _INLINE_VALUES_TIP_LINES:
+                warnings.warn(
+                    f"{where}: inline [claims.{claim_id}.values] has {n_keys} keys (~{est_lines} lines). "
+                    f"Tip: consider moving it to a separate data_path = \"./claims/data/{claim_id}.toml\" file "
+                    f"to keep your manifest concise.",
+                    UserWarning,
+                    stacklevel=2,
+                )
+        else:
+            if "key_col" in entry:
+                raise ValueError(f"{where}: 'key_col' requires 'table_path'.")
+
+        # Validate per-column units & bounds maps (for CSV claims)
+        parsed_col_units: dict[str, units_mod.UnitSpec] = {}
+        if "units" in entry and entry["units"] is not None:
+            if "table_path" not in payload_keys:
+                raise ValueError(
+                    f"{where}: top-level 'units' map is for 'table_path' CSV claims. "
+                    f"For TOML claims, co-locate unit inside each value: {{ value = ..., unit = ... }}."
+                )
+            if not isinstance(entry["units"], dict):
+                raise ValueError(f"{where}: 'units' must be a table mapping column names to unit strings.")
+            for col, ustr in entry["units"].items():
+                if not isinstance(ustr, str):
+                    raise ValueError(f"{where}: units.{col} must be a unit string, got {type(ustr).__name__}.")
+                try:
+                    parsed_col_units[col] = units_mod.parse_unit(ustr)
+                except units_mod.UnitError as err:
+                    raise ValueError(f"{where}: units.{col}: {err}") from err
+
+        if "bounds" in entry and entry["bounds"] is not None:
+            if "table_path" not in payload_keys:
+                raise ValueError(
+                    f"{where}: top-level 'bounds' map is for 'table_path' CSV claims. "
+                    f"For TOML claims, co-locate bounds/range inside each value."
+                )
+            if not isinstance(entry["bounds"], dict):
+                raise ValueError(f"{where}: 'bounds' must be a table mapping column names to bounds.")
+            for col, bspec in entry["bounds"].items():
+                b_str = bspec if isinstance(bspec, str) else None
+                r_dict = bspec if isinstance(bspec, dict) else None
+                if b_str is None and r_dict is None:
+                    raise ValueError(
+                        f"{where}: bounds.{col} must be a bound name string or range table {{ min = ..., max = ... }}."
+                    )
+                try:
+                    units_mod.validate_bounds_spec(
+                        parsed_col_units.get(col),
+                        bounds=b_str,
+                        range_spec=r_dict,
+                        where=f"{where}.bounds.{col}",
+                    )
+                except units_mod.UnitError as err:
+                    raise ValueError(str(err)) from err
+
+        if entry.get("provenance_path"):
+            entry["_resolved_provenance_path"] = Path(os.path.normpath(base / entry["provenance_path"]))
+
+        if "tags" in entry:
+            entry["tags"] = normalize_tags(entry["tags"], where=where)
+
+        # derived_from: objective construction lineage only (whole assets, no #part)
+        derived_from = entry.get("derived_from", [])
+        refs = []
+        for text in derived_from:
+            try:
+                reference = parse_declared_ref(text)
+            except ValueError as err:
+                raise type(err)(f"{where}: derived_from: {err}") from None
+            if reference.is_local:
+                if reference.kind == "claim" and reference.name == claim_id:
+                    raise ValueError(f"{where}: derived_from cannot reference itself ('claim/{claim_id}').")
+                if reference.name not in declared_local.get(reference.kind, set()):
+                    raise ValueError(
+                        f"{where}: derived_from names {text!r}, which is not declared in "
+                        f"[{KIND_TABLES[reference.kind]}]."
+                    )
+            else:
+                try:
+                    locate_pipeline(reference.pipeline_id, dependencies=dependencies)
+                except PipelineNotFoundError:
+                    raise ValueError(
+                        f"{where}: derived_from names {text!r}, but pipeline {reference.pipeline_id!r} "
+                        f"is not declared in [dependencies]."
+                    ) from None
+            refs.append(reference)
+        entry["_derived_from"] = refs
+
+        # Optional verified_by structural validation (executed behind chartbook trust)
+        if "verified_by" in entry and entry["verified_by"] is not None:
+            vlist = entry["verified_by"]
+            if not isinstance(vlist, list):
+                raise ValueError(f"{where}: 'verified_by' must be a list of verifier tables.")
+            lean_theorem_re = re.compile(r"^[A-Za-z_][A-Za-z0-9_'.]*\Z")
+            for v_idx, item in enumerate(vlist):
+                v_where = f"{where}: verified_by[{v_idx}]"
+                if not isinstance(item, dict):
+                    raise ValueError(f"{v_where} must be a table.")
+                tool = item.get("tool")
+                if not isinstance(tool, str) or not tool.strip():
+                    raise ValueError(f"{v_where} must have a non-empty 'tool' string.")
+                tool_name = tool.strip()
+                if "timeout" in item and item["timeout"] is not None:
+                    tval = item["timeout"]
+                    if isinstance(tval, bool) or not isinstance(tval, (int, float)) or tval <= 0:
+                        raise ValueError(f"{v_where}: 'timeout' must be a positive number of seconds.")
+                if "note" in item and item["note"] is not None and not isinstance(item["note"], str):
+                    raise ValueError(f"{v_where}: 'note' must be a string.")
+                if tool_name == "pytest":
+                    target = item.get("target")
+                    if not isinstance(target, str) or not target.strip():
+                        raise ValueError(f"{v_where}: pytest verifier requires a non-empty 'target' nodeid.")
+                elif tool_name == "lean":
+                    lfile = item.get("file")
+                    lthm = item.get("theorem")
+                    if not isinstance(lfile, str) or not lfile.strip():
+                        raise ValueError(f"{v_where}: lean verifier requires a non-empty 'file' path.")
+                    if "\\" in lfile:
+                        raise ValueError(_backslash_said(source, f"{v_where}.file", lfile))
+                    if not isinstance(lthm, str) or not lean_theorem_re.match(lthm.strip()):
+                        raise ValueError(
+                            f"{v_where}: lean verifier requires a valid 'theorem' identifier "
+                            f"(matching [A-Za-z_][A-Za-z0-9_'.]*), got {lthm!r}."
+                        )
+                elif tool_name == "command":
+                    run_cmd = item.get("run")
+                    if not isinstance(run_cmd, str) or not run_cmd.strip():
+                        raise ValueError(f"{v_where}: command verifier requires a non-empty 'run' command string.")
+                else:
+                    target = item.get("target")
+                    if not isinstance(target, str) or not target.strip():
+                        raise ValueError(f"{v_where} must have a non-empty 'target' string.")
+
+    _check_claim_cycles(claims_table, default_source)
+    return claims_table
+
+
+def _resolve_policy(raw_manifest: dict, source: str) -> dict:
+    """Resolve a [policy] section, filling defaults.
+
+    What a policy writes is all it asks: ``[policy.required]`` lists fail
+    ``chartbook run --check``, ``[policy.recommended]`` lists are warned
+    about, and a kind it leaves out of ``recommended`` keeps ChartBook's
+    recommended fields. Nothing is required that a policy does not write.
+
+    :param raw_manifest: The raw parsed manifest.
+    :param source: Label used in error messages.
+    :returns: Dict with per-kind ``required`` and ``recommended`` field lists,
+        ``dependencies``, and ``reviews`` and ``units`` where written.
+    """
+    from chartbook.diagnostics import DEFAULT_RECOMMENDED_FIELDS
 
     policy_raw = raw_manifest.get("policy", {})
     if not isinstance(policy_raw, dict):
         raise ValueError(
-            f"{source}: [policy] must be a table, with `mode` and `[policy.required]` "
-            f"under it; it is {policy_raw!r}."
+            f"{source}: [policy] must be a table, with `[policy.required]` and "
+            f"`[policy.recommended]` under it; it is {policy_raw!r}."
         )
-    mode = policy_raw.get("mode", "warn")
-    if mode not in ("warn", "strict"):
+    unknown = sorted(set(policy_raw) - {"mode", "required", "recommended", "reviews", "units", "dependencies"})
+    if unknown:
         raise ValueError(
-            f"{source}: invalid policy.mode {mode!r}. Must be 'warn' or 'strict'."
+            f"{source}: [policy] has unknown key(s) {', '.join(unknown)}. "
+            f"Allowed: required, recommended, reviews, units, dependencies."
+        )
+    if "mode" in policy_raw:
+        warnings.warn(
+            f"{source}: [policy] mode is no longer read, and can be removed. What [policy.required] lists "
+            f"fails `chartbook run --check`; what [policy.recommended] lists is warned about.",
+            UserWarning,
+            stacklevel=3,
         )
 
-    required_raw = policy_raw.get("required", {})
-    if not isinstance(required_raw, dict):
-        raise ValueError(
-            f"{source}: policy.required must be a table, `[policy.required]`, of "
-            f"field lists by kind; it is {required_raw!r}."
-        )
-    for key, fields in required_raw.items():
-        if key not in DEFAULT_REQUIRED_FIELDS:
+    def field_lists(name: str) -> dict:
+        written = policy_raw.get(name, {})
+        if not isinstance(written, dict):
             raise ValueError(
-                f"{source}: unknown policy.required key {key!r}. "
-                f"Allowed keys: {sorted(DEFAULT_REQUIRED_FIELDS)}."
+                f"{source}: policy.{name} must be a table, `[policy.{name}]`, of "
+                f"field lists by kind; it is {written!r}."
             )
-        # A list of field names, and nothing else: a string would be read
-        # as its letters, a table as its keys
-        _require_list_of_strings(fields, f"{source}: [policy.required]", key, '["name", "description"]')
-    required = {
-        object_type: list(required_raw.get(object_type, default_fields))
-        for object_type, default_fields in DEFAULT_REQUIRED_FIELDS.items()
+        for key, fields in written.items():
+            if key not in DEFAULT_RECOMMENDED_FIELDS:
+                raise ValueError(
+                    f"{source}: unknown policy.{name} key {key!r}. "
+                    f"Allowed keys: {sorted(DEFAULT_RECOMMENDED_FIELDS)}."
+                )
+            # A list of field names, and nothing else: a string would be read
+            # as its letters, a table as its keys
+            _require_list_of_strings(fields, f"{source}: [policy.{name}]", key, '["name", "description"]')
+        return written
+
+    required_raw = field_lists("required")
+    recommended_raw = field_lists("recommended")
+    required = {kind: list(required_raw.get(kind, [])) for kind in DEFAULT_RECOMMENDED_FIELDS}
+    recommended = {
+        kind: [f for f in recommended_raw.get(kind, defaults) if f not in required[kind]]
+        for kind, defaults in DEFAULT_RECOMMENDED_FIELDS.items()
     }
-    return {"mode": mode, "required": required}
+
+    dependencies_raw = policy_raw.get("dependencies", {})
+    if not isinstance(dependencies_raw, dict):
+        raise ValueError(f"{source}: [policy.dependencies] must be a table, e.g. reviews = \"adopt\".")
+    unknown_d = sorted(set(dependencies_raw) - {"reviews"})
+    if unknown_d:
+        raise ValueError(f"{source}: [policy.dependencies] has unknown key(s) {', '.join(unknown_d)}. Allowed: reviews.")
+    dep_reviews = dependencies_raw.get("reviews", "own")
+    if dep_reviews not in ("own", "adopt"):
+        raise ValueError(
+            f"{source}: [policy.dependencies] reviews is {dep_reviews!r}: write \"own\" (only reviews in this "
+            f"repository count for a dependency's assets) or \"adopt\" (the reviews the dependency commits count too)."
+        )
+    resolved: dict = {"required": required, "recommended": recommended, "dependencies": {"reviews": dep_reviews}}
+
+    if "reviews" in policy_raw:
+        from chartbook.refs import KINDS
+
+        reviews_raw = policy_raw["reviews"]
+        if not isinstance(reviews_raw, list):
+            raise ValueError(
+                f"{source}: policy.reviews must be a list of review rule tables ([[policy.reviews]])."
+            )
+        rules: list[dict] = []
+        allowed_rule_keys = frozenset({"kinds", "scope", "min_count", "match", "label"})
+        for r_idx, rule in enumerate(reviews_raw):
+            r_where = f"{source}: policy.reviews[{r_idx}]"
+            if not isinstance(rule, dict):
+                raise ValueError(f"{r_where} must be a table.")
+            unknown_keys = sorted(set(rule) - allowed_rule_keys)
+            if unknown_keys:
+                raise ValueError(
+                    f"{r_where}: unknown key(s) {', '.join(unknown_keys)}. "
+                    f"Allowed: {', '.join(sorted(allowed_rule_keys))}."
+                )
+            kinds = rule.get("kinds")
+            if not isinstance(kinds, list) or not kinds or not all(isinstance(k, str) for k in kinds):
+                raise ValueError(
+                    f"{r_where}: 'kinds' must be a non-empty list of asset kinds, e.g. [\"claim\"]."
+                )
+            bad_kinds = [k for k in kinds if k not in KINDS]
+            if bad_kinds:
+                raise ValueError(
+                    f"{r_where}: unknown asset kind(s) {bad_kinds}. Allowed: {sorted(KINDS)}."
+                )
+            scope = rule.get("scope", "value")
+            if scope not in ("value", "definition"):
+                raise ValueError(f"{r_where}: 'scope' must be 'value' or 'definition', got {scope!r}.")
+            min_count = rule.get("min_count", 1)
+            if isinstance(min_count, bool) or not isinstance(min_count, int) or min_count < 1:
+                raise ValueError(f"{r_where}: 'min_count' must be an integer >= 1, got {min_count!r}.")
+            match = rule.get("match", {})
+            if not isinstance(match, dict):
+                raise ValueError(f"{r_where}: 'match' must be a table of field constraints.")
+            normalized_rule: dict = {
+                "kinds": list(kinds),
+                "scope": scope,
+                "min_count": min_count,
+                "match": dict(match),
+            }
+            if "label" in rule:
+                if not isinstance(rule["label"], str) or not rule["label"].strip():
+                    raise ValueError(f"{r_where}: 'label' must be a non-empty string.")
+                normalized_rule["label"] = rule["label"].strip()
+            rules.append(normalized_rule)
+        resolved["reviews"] = rules
+
+    if "units" in policy_raw:
+        units_raw = policy_raw["units"]
+        if not isinstance(units_raw, dict):
+            raise ValueError(f"{source}: [policy.units] must be a table.")
+        unknown_u = sorted(set(units_raw) - {"require_units"})
+        if unknown_u:
+            raise ValueError(
+                f"{source}: [policy.units] has unknown key(s) {', '.join(unknown_u)}. Allowed: require_units."
+            )
+        req_u = units_raw.get("require_units", False)
+        if not isinstance(req_u, bool):
+            if not (
+                isinstance(req_u, list)
+                and all(isinstance(x, str) and x in ("claims", "series") for x in req_u)
+            ):
+                raise ValueError(
+                    f"{source}: [policy.units] require_units must be true/false or a list of ['claims', 'series']."
+                )
+        resolved["units"] = {"require_units": req_u}
+
+    return resolved
 
 
 #: Keys inside [pipelines] that configure the registry itself rather than
@@ -2853,6 +3444,12 @@ def _load_catalog_manifest(raw_manifest):
     manifest = raw_manifest.copy()
     base_dir = manifest["base_dir"]
     source = str(Path(base_dir) / "catalog.toml")
+
+    if "auditors" in raw_manifest:
+        raise ValueError(
+            f"{source}: [auditors] cannot be declared in a catalog manifest. "
+            f"Configure [auditors] in your machine settings.toml or pass --auditor on the CLI."
+        )
 
     from chartbook.config import untrusted_source
 

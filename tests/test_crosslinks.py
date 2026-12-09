@@ -1,0 +1,211 @@
+"""Tests for universal ``cb:<ref>`` cross-linking, backlinks, and writers (Slice 1)."""
+
+from __future__ import annotations
+
+import json
+from pathlib import Path
+
+import pytest
+
+from chartbook import check, crosslinks, index
+from chartbook.manifest import load_manifest
+from chartbook.writers.react import ReactWriter
+from chartbook.writers.sphinx import SphinxWriter
+from chartbook.writers.stored import inert_markdown
+
+
+# --- Extraction, math/code masking, MyST directive fences, query parsing -----
+
+
+def test_extract_links_handles_inline_reference_autolink_and_ignores_code_and_math():
+    md = """\
+See [the data](cb:fred), [Exhibit 1](cb:chart/ex1), and <cb:note/method>.
+Also [ref style][f].
+
+Ignore inline code `[nope](cb:missing)` and `$a[0](cb:math_fake)$`.
+
+$$
+f(x) = [x](cb:display_math_fake)
+$$
+
+```python
+x = "[nope](cb:code_fence_fake)"
+```
+
+```{math}
+y = [z](cb:myst_math_fake)
+```
+
+```{note}
+Inside a MyST note directive, [this link](cb:model/ar1) MUST be found!
+```
+
+<!-- [commented](cb:comment_fake) -->
+
+[f]: cb:fred#dgs10?as=bps&tol=0.5
+"""
+    found = crosslinks.extract_links(md)
+    hrefs = [lnk.raw_href for lnk in found]
+    assert hrefs == [
+        "cb:fred",
+        "cb:chart/ex1",
+        "cb:note/method",
+        "cb:fred#dgs10?as=bps&tol=0.5",
+        "cb:model/ar1",
+    ]
+    assert all(lnk.error is None for lnk in found)
+    # Exact line numbers
+    assert found[0].line == 1
+    assert found[3].line == 2
+    assert found[3].query == {"as": "bps", "tol": "0.5"}
+    assert found[3].ref.kind == "dataframe" and found[3].ref.part == "dgs10"
+    assert found[4].ref.kind == "model" and found[4].ref.name == "ar1"
+
+
+def test_parse_cb_href_rejects_unknown_query_and_bad_refs():
+    with pytest.raises(crosslinks.CrosslinkError, match="Unknown query parameter"):
+        crosslinks.parse_cb_href("cb:fred?foo=bar")
+    with pytest.raises(crosslinks.CrosslinkError, match="Duplicate query parameter"):
+        crosslinks.parse_cb_href("cb:fred?tol=0.1&tol=0.2")
+    with pytest.raises(crosslinks.CrosslinkError, match="Empty reference"):
+        crosslinks.parse_cb_href("cb:?tol=0.1")
+
+
+def test_untrusted_stored_inert_markdown_resolves_only_trusted_cb_links():
+    raw = "See [FRED](cb:fred), [Bad](cb:evil_missing), and [Web](https://example.org)."
+    # Without callback, cb: links degrade cleanly to plain text while web links stay
+    plain = inert_markdown(raw)
+    assert "cb:" not in plain
+    assert '<a href="https://example.org">' in plain
+    # With trusted callback, valid cb: link resolves and unknown cb: degrades to plain text
+    resolved = inert_markdown(
+        raw,
+        resolve_cb=lambda href: "../dataframes/p/fred.html" if href == "cb:fred" else None,
+    )
+    assert '<a href="../dataframes/p/fred.html">FRED</a>' in resolved
+    assert "evil_missing" not in resolved
+    assert "Bad" in resolved
+
+
+# --- Integration: check_crosslinks, index backlinks, Sphinx & React ----------
+
+
+def test_crosslinks_check_backlinks_sphinx_and_react(pipeline_project_with_notes, tmp_path):
+    project = pipeline_project_with_notes
+    # Add a note that cites dataframe_0 and chart_0 via cb: links
+    notes_dir = project / "docs_src"
+    note_file = notes_dir / "note1.md"
+    note_file.write_text(
+        "# Methodology Note\n\n"
+        "Built from [the main dataset](cb:dataframe_0) and plotted in [Chart 0](cb:chart/chart_0_0).\n"
+        "Also checks [a specific column](cb:dataframe_0#col_a) and [this note](cb:note/note1).\n",
+        encoding="utf-8",
+    )
+    # Add a site page citing note1 and dataframe_0
+    site_dir = project / "docs_src" / "site"
+    site_dir.mkdir(parents=True, exist_ok=True)
+    (site_dir / "guide.md").write_text(
+        "# Guide\n\nRead [Methodology](cb:note/note1) and [Data](cb:dataframe_0).\n",
+        encoding="utf-8",
+    )
+    # Declare series col_a on dataframe_0 so cb:dataframe_0#col_a validates cleanly
+    toml_path = project / "chartbook.toml"
+    toml_path.write_text(
+        toml_path.read_text(encoding="utf-8")
+        + "\n[dataframes.dataframe_0.series.col_a]\nname = 'Col A'\nunit = 'pct'\n",
+        encoding="utf-8",
+    )
+
+    manifest = load_manifest(project)
+    assert check.check_crosslinks(manifest, project) == []
+
+    # Build index and confirm links_out & cited_by backlinks are populated
+    built = index.build_index(manifest)
+    by_id = {r["id"]: r for r in built["records"]}
+    pid = manifest["project"]["id"]
+    df_rec = by_id[f"{pid}:dataframe_0"]
+    chart_rec = by_id[f"{pid}:chart/chart_0_0"]
+    note_rec = by_id[f"{pid}:note/note1"]
+
+    assert f"{pid}:note/note1" in df_rec["cited_by"]
+    assert f"{pid}:site/guide.md" in df_rec["cited_by"]
+    assert f"{pid}:note/note1" in chart_rec["cited_by"]
+    assert f"{pid}:site/guide.md" in note_rec["cited_by"]
+    assert f"{pid}:note/note1" not in note_rec.get("cited_by", [])  # no self-citation
+
+    # Sphinx rewriting produces relative .md paths (and raw HTML <a href="...html#part"> for #part)
+    sw = SphinxWriter(built, theme="pipeline")
+    rewritten = sw.rewrite_cb(note_file.read_text(encoding="utf-8"), "cb/note1.md", pid)
+    assert "](dataframes/notes_pipeline/dataframe_0.md)" in rewritten
+    assert "](charts/notes_pipeline.chart_0_0.md)" in rewritten
+    assert '<a href="dataframes/notes_pipeline/dataframe_0.html#col_a">a specific column</a>' in rewritten
+    cited_md = sw.cited_by_section(df_rec, sw.dataframe_page_path(df_rec))
+    assert "## Cited By" in cited_md and "note1.md" in cited_md
+
+    # ReactWriter emits cb_links route payloads, Note views, cited_by, and series_meta
+    shell_dir = tmp_path / "shell"
+    (shell_dir / "vendor").mkdir(parents=True)
+    for rel in ("index.html", "vendor/myst.js", "vendor/plotly.min.js", "vendor/widgets.js"):
+        (shell_dir / rel).write_text("ok", encoding="utf-8")
+    out_dir = tmp_path / "react_out"
+    rw = ReactWriter(built, theme="pipeline")
+    rw.write(out_dir, shell=shell_dir)
+    site_js = (out_dir / "site.js").read_text(encoding="utf-8")
+    payload = json.loads(site_js.split("window.__CHARTBOOK__=", 1)[1].rstrip(";\n"))
+    views_by_id = {v["id"]: v for v in payload["records"]}
+    assert f"{pid}:note/note1" in views_by_id
+    note_view = views_by_id[f"{pid}:note/note1"]
+    assert note_view["cb_links"]["cb:dataframe_0"]["to"] == "/p/$pipe/data/$name"
+    assert note_view["cb_links"]["cb:dataframe_0#col_a"]["search"] == {"tab": "columns", "part": "col_a"}
+    assert note_view["cb_links"]["cb:note/note1"]["to"] == "/p/$pipe/note/$name"
+    df_view = views_by_id[f"{pid}:dataframe_0"]
+    assert f"{pid}:note/note1" in df_view["cited_by"]
+    assert df_view["series_meta"]["col_a"]["unit"] == "pct"
+
+
+def test_broken_crosslinks_and_undeclared_deps_reported(pipeline_project_with_notes):
+    project = pipeline_project_with_notes
+    note_file = project / "docs_src" / "note1.md"
+    note_file.write_text(
+        "Broken [missing](cb:chart/does_not_exist) and [undeclared](cb:other_pipe:df).\n",
+        encoding="utf-8",
+    )
+    manifest = load_manifest(project)
+    problems = check.check_crosslinks(manifest, project)
+    messages = "\n".join(p.message for p in problems)
+    assert "does_not_exist" in messages
+    assert "not declared in [dependencies]" in messages
+
+
+def test_a_link_into_a_path_dependency_finds_what_it_declares(tmp_path):
+    # check looked names up by kind ("chart") in a table keyed by table ("charts"), so every
+    # cb: link into a dependency's folder was called broken; claims in [project] claims files too
+    upstream = tmp_path / "rates"
+    (upstream / "claims").mkdir(parents=True)
+    (upstream / "chartbook.toml").write_text(
+        '[project]\nid = "acme/rates"\nclaims = ["./claims/*.toml"]\n\n'
+        '[charts.curve]\npath = "./curve.html"\n\n'
+        '[claims.inline_claim]\nbody = "Inline."\n',
+        encoding="utf-8",
+    )
+    (upstream / "claims" / "more.toml").write_text('[claims.filed_claim]\nbody = "In a file."\n', encoding="utf-8")
+    report = tmp_path / "report"
+    report.mkdir()
+    (report / "README.md").write_text("# Report\n", encoding="utf-8")
+    (report / "chartbook.toml").write_text(
+        '[project]\nid = "acme/report"\n\n'
+        '[dependencies]\n"acme/rates" = { path = "../rates" }\n\n'
+        '[notes.n]\npath = "./n.md"\n',
+        encoding="utf-8",
+    )
+    note = report / "n.md"
+
+    def problems(text):
+        note.write_text(text, encoding="utf-8")
+        return [p.message for p in check.check_crosslinks(load_manifest(report), report)]
+
+    assert problems(
+        "[c](cb:acme/rates:chart/curve) [i](cb:acme/rates:claim/inline_claim) [f](cb:acme/rates:claim/filed_claim)\n"
+    ) == []
+    found = problems("[x](cb:acme/rates:chart/no_such_chart)\n")
+    assert len(found) == 1 and "chart 'no_such_chart' is not declared in dependency 'acme/rates'" in found[0]

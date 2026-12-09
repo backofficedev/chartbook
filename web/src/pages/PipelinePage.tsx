@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, BookOpen, Cpu, Database, ExternalLink, GitBranch, Terminal } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpen, Cpu, Database, ExternalLink, GitBranch, Quote, Terminal } from "lucide-react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { ago, assetsOf, byId, byKey, fmtDate, fmtDateTime, fmtInt, pipelineColor, site, type Rec } from "../data";
@@ -63,7 +63,7 @@ function SitePage({ p, page }: { p: Rec; page: string }) {
         )}
         {at < 0 && <span className="ml-1 rounded bg-surface-2 px-1.5 py-0.5 text-[11.5px]" title="index_toc.md does not list this page: it is reached by a link">not in the page list</span>}
       </div>
-      <Markdown key={page} text={p.pages[page]} links={p.page_links?.[page]} pipe={p.key} page={page} pages={p.pages} tocChildren={p.toc_children} notebooks={p.site_notebooks} />
+      <Markdown key={page} text={p.pages[page]} links={p.page_links?.[page]} cbLinks={p.page_cb_links?.[page]} pipe={p.key} page={page} pages={p.pages} tocChildren={p.toc_children} notebooks={p.site_notebooks} />
       {(before || after) && (
         <nav className="mt-12 flex gap-3 border-t border-line pt-6" aria-label="Pages">
           {before ? step(before, "prev") : <span className="flex-1" />}
@@ -97,6 +97,7 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
   const fullSite = p.snapshots?.[0]?.href as string | undefined; // only the newest: an older one would be a different version
   const charts = of("Chart");
   const data = of("Dataframe");
+  const claims = of("Claim");
   const models = of("Model");
   const nbs = of("Notebook");
   const readers = site.records.filter((r) => r.kind === "Pipeline" && (r.dependencies ?? []).some((d: any) => d.id === p.id));
@@ -172,6 +173,21 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
                   </Card>
                 </section>
               )}
+              {claims.length > 0 && (
+                <section>
+                  <SectionTitle aside={`${claims.length}`}>Claims</SectionTitle>
+                  <Card className="divide-y divide-line overflow-hidden">
+                    {claims.map((c) => {
+                      const meta = c.table
+                        ? `${fmtInt(c.table.row_count ?? c.table.rows.length)} rows`
+                        : c.values && Object.keys(c.values).length
+                          ? `${Object.keys(c.values).length} values`
+                          : "prose";
+                      return <AssetRow key={c.id} r={c} icon={Quote} meta={meta} />;
+                    })}
+                  </Card>
+                </section>
+              )}
               {models.length > 0 && (
                 <section>
                   <SectionTitle aside={`${models.length}`}>Models</SectionTitle>
@@ -200,7 +216,7 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
               </section>
             </div>
           )}
-          {tab === "readme" && (p.docs_text ? <Markdown text={p.docs_text} links={p.docs_links} pipe={p.key} /> : <Empty>This pipeline has no README.</Empty>)}
+          {tab === "readme" && (p.docs_text ? <Markdown text={p.docs_text} links={p.docs_links} cbLinks={p.cb_links} pipe={p.key} /> : <Empty>This pipeline has no README.</Empty>)}
           {tab === "pages" && (
             <Card className="p-5">
               <SiteNav p={p} />

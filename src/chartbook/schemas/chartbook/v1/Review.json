@@ -1,0 +1,85 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://backofficedev.github.io/chartbook/schemas/chartbook/v1/Review.json",
+  "title": "Review record",
+  "description": "An append-only, hash-bound, free-form review entry targeting any ChartBook asset.",
+  "type": "object",
+  "required": [
+    "kind",
+    "version",
+    "id",
+    "pipeline",
+    "asset",
+    "target_hash",
+    "scope",
+    "current",
+    "source_path",
+    "fields"
+  ],
+  "properties": {
+    "kind": {
+      "const": "Review"
+    },
+    "version": {
+      "const": "chartbook/v1"
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[^:]+:review/[0-9a-f]{16}$",
+      "description": "Deterministic single-colon review identifier: <pipeline_id>:review/<16-hex>."
+    },
+    "pipeline": {
+      "type": "string",
+      "description": "The ID of the pipeline whose review file holds this entry."
+    },
+    "asset": {
+      "type": "string",
+      "description": "Canonical address of the reviewed asset."
+    },
+    "target_hash": {
+      "type": "string",
+      "description": "Algorithm-prefixed hash (e.g. sha256:...) this review attests to."
+    },
+    "scope": {
+      "type": "string",
+      "enum": [
+        "value",
+        "definition",
+        "pipeline"
+      ],
+      "description": "Whether target_hash binds to content_hash ('value'), spec_hash ('definition'), or, for a review of a whole dependency, the commit chartbook.lock pins ('pipeline', target_hash 'commit:<sha>', or 'commit:<sha>@<snapshot>' for a dependency pinned from a snapshot)."
+    },
+    "current": {
+      "type": "boolean",
+      "description": "Whether target_hash matches the target asset's current hash at index-build time."
+    },
+    "status": {
+      "type": "string",
+      "enum": [
+        "fresh",
+        "stale",
+        "unbuilt",
+        "unmatched"
+      ],
+      "description": "Freshness classification of this review relative to the target asset."
+    },
+    "source_path": {
+      "type": "string",
+      "description": "POSIX relative path to the git-committed TOML file declaring this review."
+    },
+    "adopted": {
+      "type": "boolean",
+      "description": "Read from a dependency's own review files, under [policy.dependencies] reviews = \"adopt\"."
+    },
+    "fields": {
+      "type": "object",
+      "description": "Free-form review fields preserved verbatim (e.g. reviewer, reviewer_type, role, verdict, reviewed_at, notes).",
+      "additionalProperties": true
+    },
+    "definition_hash": {
+      "type": "string",
+      "description": "On a value review: the asset's spec_hash when it was reviewed. The review is stale when the definition has changed since, even on the same data."
+    }
+  },
+  "additionalProperties": false
+}
