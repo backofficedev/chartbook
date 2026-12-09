@@ -1829,9 +1829,15 @@ def check_series_bounds(
             if not isinstance(path, str) or not path.strip():
                 continue
             resolved = Path(os.path.normpath(os.path.join(pipeline_dir, path)))
-            if resolved.is_file():
+            # A glob (data/part-*.parquet) is read as one frame, as data.load reads it: its
+            # files' sizes together count against the threshold
+            matched = formats._files(str(resolved)) if not resolved.exists() and is_glob_pattern(path) else None
+            if matched is not None and not matched:
+                continue  # unbuilt: said by the other checks
+            if resolved.is_file() or matched:
                 try:
-                    if resolved.stat().st_size > threshold_bytes:
+                    size = sum(os.path.getsize(file) for file in matched) if matched else resolved.stat().st_size
+                    if size > threshold_bytes:
                         warnings.warn(
                             f"{display_path(toml_file, base_dir)}: [dataframes.{df_name}] "
                             f"skipping series bounds check (file exceeds {size_threshold_mb:.0f} MB).",

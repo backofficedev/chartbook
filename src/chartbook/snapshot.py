@@ -4058,21 +4058,15 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
             if same.documents is None:
                 same_docs = False
             else:
-                doc_entries = []
-                for rel in sorted(documents):
-                    if plain_name(rel) is None or _through_a_link(directory, rel):
-                        continue
-                    fp = directory / rel
-                    if fp.is_file():
-                        doc_entries.append(
-                            hashing.FileEntry(
-                                path=rel,
-                                size_bytes=fp.stat().st_size,
-                                content_hash=hashing.hash_file(fp).content_hash,
-                            )
-                        )
-                cur_doc_hash = hashing.hash_listing(doc_entries).content_hash if doc_entries else None
-                same_docs = same.documents.get("content_hash") == cur_doc_hash
+                # Which documents it keeps, not their bytes: at one commit, with everything
+                # committed, they differ only by how a checkout wrote them (CRLF in a Windows
+                # clone), and two clones taking turns would make a record each time. One that
+                # lacks a document this one keeps (a claim's file) says less
+                present = {
+                    rel for rel in documents
+                    if plain_name(rel) is not None and not _through_a_link(directory, rel) and (directory / rel).is_file()
+                }
+                same_docs = present <= set(same.documents.get("files") or ())
         says_as_much = same_docs and same.tags == snapshot.tags and says_its_rows
         lost = [
             part["content_hash"] for part in (same.index, same.documents)

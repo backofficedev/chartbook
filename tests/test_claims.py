@@ -722,7 +722,10 @@ target = "tests/test_ff.py::test_alpha"
         assert staged_content == content_h
         assert hashing.hash_directory(staged) == content_h
 
-    def test_react_and_sphinx_writers_render_claims(self, tmp_path):
+    def test_react_and_sphinx_writers_render_claims(self, tmp_path, monkeypatch):
+        from tests.test_writer_react import stand_in_shell
+
+        stand_in_shell(tmp_path, monkeypatch)  # the React shell, as CI builds none for these
         _write(
             tmp_path / "claims" / "_data" / "ff.csv",
             "portfolio,alpha\nsmall_low,-0.34\n",

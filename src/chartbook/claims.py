@@ -1573,7 +1573,7 @@ def _scan_single_tex(tex_path: Path) -> list[tuple[str, Any]]:
             j = _skip_ws_and_comments(text, cmd_end)
             target, after = _read_brace_group(text, j)
             if target is not None:
-                events.append(("input", target.strip()))
+                events.append(("input", (target.strip(), _line_at(i))))
                 i = after
                 continue
 
@@ -1654,10 +1654,11 @@ def scan_tex_cbchecks(
                 if kind == "cbcheck":
                     hits.append(payload)
                 elif kind == "input" and follow_inputs:
-                    child = _resolve_tex_include(payload, resolved, root, main_dir)
+                    target, at = payload
+                    child = _resolve_tex_include(target, resolved, root, main_dir)
                     if child is None:
-                        hits.append(TexCheckHit(file=resolved, line=0, written="", raw_ref="",
-                                                problem=f"\\input{{{payload}}} names no file inside the project, so its citations were not checked"))
+                        hits.append(TexCheckHit(file=resolved, line=at, written="", raw_ref="",
+                                                problem=f"\\input{{{target}}} names no file inside the project, so its citations were not checked"))
                     elif child not in active_stack:
                         _walk(child, root, active_stack, main_dir)
         finally:

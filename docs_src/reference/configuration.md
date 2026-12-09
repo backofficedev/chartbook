@@ -454,7 +454,7 @@ frequency = "Daily"
 docs_path = "./docs_src/series/dgs10.md"
 ```
 
-**Units and bounds.** `unit` takes a unit ChartBook converts (`pct`, `bps`, `decimal`, `USD:M`, `pct/mo`, …; the table is in {doc}`../guide/claims`), or any other text, which is kept as a label. The older `units` key is still read, and a known name in it (`"Percent"`) is understood as that unit; give one of the two, not both. `bounds` is `"probability"`, `"correlation"` or `"nonnegative"`, and `range = { min = …, max = … }` gives limits in the column's unit, either end optional. `chartbook run --check` and the check after `chartbook run` test the built data against them: missing values are skipped, and `NaN` or an infinity fails. A chart's `units` stays free text.
+**Units and bounds.** `unit` takes a unit ChartBook converts (`pct`, `bps`, `decimal`, `USD:M`, `pct/mo`, …; the table is in {doc}`../guide/claims`), or any other text, which is kept as a label. A known unit over something other than a time period (`GBP/USD`, `USD/bbl`) is a label too. The older `units` key is still read, and a known name in it (`"Percent"`) is understood as that unit; give one of the two, not both. `bounds` is `"probability"`, `"correlation"` or `"nonnegative"`, and `range = { min = …, max = … }` gives limits in the column's unit, either end optional. `chartbook run --check` and the check after `chartbook run` test the built data against them: missing values are skipped, and `NaN` or an infinity fails. A chart's `units` stays free text.
 
 The key (`dgs10`) is the series' address inside the dataframe, `treasury_rates#dgs10`, so it may only contain letters, digits, `.`, `_` and `-`. If the column already has a code-friendly name, use it as the key and leave `column` out:
 

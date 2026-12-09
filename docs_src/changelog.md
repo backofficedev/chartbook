@@ -31,6 +31,22 @@ A `[claims.<name>]` table holds a statement and, if it has any, its values, comm
 
 `chartbook review add ASSET` appends a review to a TOML file in git (`./claims/reviews/` by default), bound to the asset's current hash: `--scope value` (the default) for these numbers, `--scope definition` for the method, which a data refresh leaves current. Every field but `asset`, `target_hash` and `scope` is free-form. `chartbook claims audit` reports, for each claim, its checks, its current and stale reviews, claims upstream with no review, sources two claims share, and expired licenses; `--impact ASSET` lists what is downstream of an asset; `--run-verifiers` runs a claim's `verified_by` tests in a folder trusted to run code. `[[policy.reviews]]` says which reviews an asset needs and `[policy.units]` asks for units; `chartbook run --check` and `chartbook claims audit --check` exit 1 on a finding. A rule covers the assets a pipeline pins from its dependencies too. `[policy.dependencies] reviews = "adopt"` lets the reviews a dependency commits of its own assets count, read at the pinned commit; `chartbook review add acme/rates` vouches for a whole dependency at the commit `chartbook.lock` pins, and goes stale when the pin moves. Packages can add auditors under the `chartbook.auditors` entry point, turned on only from the command line or `~/.chartbook/settings.toml`. See the guide, "Reviews and audits".
 
+### Fixed — found reviewing claims, units and reviews before release
+
+Twelve problems an independent review of the work above found, each fixed before it was released, with a test of its own (`tests/test_claims_review_fixes.py`):
+
+- `$5 billion to [$9.9B](#a)` was read as inline math, which hid the link from the check. A closing `$` followed by a digit no longer closes math, as in pandoc.
+- A bounded value that is no number (`value = "n/a"`, a CSV's `nan` in a column with no unit) stopped the check with an error; it now fails its bound. `chartbook run` passed over any error from its checks after the build, so a check that could not run let the build through; the run now fails and says why.
+- `chartbook claims check-tex` read an `\input` against the project's folder first, where LaTeX reads it against the main file's, and passed over one that named no file. It reads as LaTeX does, and an `\input` of nothing, or a `\cbcheck` with one argument, is a failure at its line.
+- A review of a whole dependency pinned from a snapshot stayed current when the pin moved to a new snapshot of the same commit. `review add` records the snapshot (`snapshot = "…"`), and the review is of it.
+- An asset of a dependency whose key is not its ID (`rates = { id = "acme/rates" }`) could not be reviewed: the review named it one way and the index the other. Both names now mean the same asset.
+- `review add` wrote to `./claims/reviews/` when `[project] reviews` named other files, so the review was never read. It writes where the setting says, and refuses a `--file` the setting does not name.
+- A value review of a dataframe or a chart stayed current when its definition changed and its data did not (a column's unit). A value review records `definition_hash`, and goes stale with either.
+- Series bounds were never checked on a dataframe whose `path` is a glob.
+- `[policy.units] require_units` passed over a CSV claim's columns.
+- Free-text units such as `GBP/USD` and `USD/bbl` were refused; a known unit over something other than a time period is a label again.
+- Refusing to run verifiers, the audit named `chartbook trust --level run`, which does not exist; it names `chartbook trust`.
+
 ### Added
 
 - **A second look for a pipeline's Sphinx site: `[site] theme = "report"`.** The site reads like a research note: serif text on warm paper with one navy accent, a front page set as a title page with the description as its abstract and a numbered list of contents (notebooks, charts, dataframes, models), each chart a figure between thin rules with its source under it, and tables with rules above and below and none between columns. Dark mode is a warm charcoal. Every fact the classic look shows is still there. `"classic"` stays the default and is unchanged. A Sphinx catalog keeps its one look. A theme is a folder of `chartbook/docs_src_pipeline/themes/` laid over the classic one, so more can follow.

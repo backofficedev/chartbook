@@ -21,13 +21,17 @@ That appends to a TOML file you commit:
 asset = "claim/peak_10y"
 target_hash = "sha256:a7a95cdfe1296c963c8abac8bb50f03b0d86dc68ebd5f15b6d9daa0689928e94"
 scope = "value"
+definition_hash = "sha256:aab7dda1c0e4f7a2b9d3c5e8f1a4b7c0d3e6f9a2b5c8d1e4f7a0b3c6d9e2f5a8"
 reviewer = "jeremy"
 reviewer_type = "human"
 verdict = "approved"
 reviewed_at = "2026-12-08T22:00:37Z"
 ```
 
-Only `asset`, `target_hash` and `scope` mean anything to ChartBook. Every other field is yours:
+Only `asset`, `target_hash`, `scope` and `definition_hash` mean anything to ChartBook. A value
+review records the definition it saw in `definition_hash`, so it goes stale when the definition
+changes too (a column's unit, the claim's text), not only the data; one written without it is of
+the data alone. Every other field is yours:
 `reviewer`, `role`, `verdict`, `ticket`, `notes`, an agent's model name. `--set-toml score=95`
 adds a field with a TOML type. You can also write the entries by hand.
 
@@ -35,7 +39,9 @@ Reviews are never deleted. A file is only appended to, so the history of who loo
 in git. Reviews live outside the asset, so recording one never changes the asset's hash.
 
 **Where they go.** `./claims/reviews/<asset>.toml` by default, `--file` to choose. ChartBook reads
-every `./claims/reviews/*.toml`, or the files `[project] reviews = ["./reviews/*.toml"]` names.
+every `./claims/reviews/*.toml`, or the files `[project] reviews = ["./reviews/*.toml"]` names; with
+that set, `review add` writes to `./reviews/<asset>.toml`, and refuses a `--file` the setting does
+not name, since a review there would not be read.
 One file per team or per month keeps two reviewers out of each other's merge conflicts.
 
 ## Value or definition
@@ -161,13 +167,16 @@ Added review acme/report:review/3c1f… of all of acme/rates at 4f2a91c, the com
 [[review]]
 pipeline = "acme/rates"
 commit = "4f2a91c0d3e5b7a9c1e3f5a7b9d1c3e5f7a9b1d3"
+snapshot = "2026-12-08T21:14:03.512000Z"
 reviewer = "desk"
 reviewer_type = "human"
 verdict = "approved"
 ```
 
 It vouches for every asset of `acme/rates` at that commit, definitions and values, and meets any
-rule its other fields match. `chartbook pin --update` moves the pin, and the review goes stale
+rule its other fields match. For a dependency pinned from a snapshot in the store, `snapshot` says
+which one: a new snapshot of the same commit, its data built again, is another version.
+`chartbook pin --update` moves the pin, and the review goes stale
 until someone records a new one. It counts under either `reviews` setting.
 
 ## Automated checks: `verified_by`

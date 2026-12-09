@@ -275,7 +275,7 @@ def run_verifier(spec: Mapping[str, Any], project_dir: Union[str, Path]) -> Veri
     if level != "run":
         raise VerifierTrustError(
             f"Refusing to run verifiers in {base}: trust level is {level!r}, not 'run'. "
-            f"Run `chartbook trust --level run` in this folder to authorize code execution."
+            f"Run `chartbook trust` in this folder to authorize code execution."
         )
 
     static_err = check_verifier_static(spec, base)
@@ -971,6 +971,24 @@ def evaluate_review_policies(
                                     asset=f"{aid}#{k}",
                                     severity=severity,
                                     message=f"numeric claim value #{k} has no declared unit (policy.units.require_units).",
+                                )
+                            )
+                # A CSV claim (table_path): each numeric column needs a unit in its `units` table
+                table = rec.get("table")
+                if isinstance(table, Mapping):
+                    key_col = table.get("key_col")
+                    declared = table.get("units") if isinstance(table.get("units"), Mapping) else {}
+                    rows = [r for r in (table.get("rows") or []) if isinstance(r, Mapping)]
+                    for col in table.get("columns") or []:
+                        if col == key_col or declared.get(col):
+                            continue
+                        if any(isinstance(r.get(col), (int, float)) and not isinstance(r.get(col), bool) for r in rows):
+                            violations.append(
+                                PolicyViolation(
+                                    rule="policy.units",
+                                    asset=f"{aid}#{col}",
+                                    severity=severity,
+                                    message=f"numeric column {col!r} of the claim's table has no declared unit (policy.units.require_units).",
                                 )
                             )
         if req_series:

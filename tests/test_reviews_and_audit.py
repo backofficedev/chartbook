@@ -41,6 +41,7 @@ from chartbook.manifest import load_manifest
 from chartbook.store import FolderStore
 from chartbook.writers.react import ReactWriter
 from chartbook.writers.sphinx import SphinxWriter
+from tests.test_writer_react import stand_in_shell
 
 
 # ---------------------------------------------------------------------------
@@ -462,7 +463,8 @@ class TestReviews:
         with pytest.raises(ValueError, match=r"Use \[\[review\]\], not \[\[reviews\]\]"):
             reviews.load_reviews(load_manifest(proj), proj)
 
-    def test_review_snapshot_transport_catalog_propagation_and_sanitized_rendering(self, isolated_env):
+    def test_review_snapshot_transport_catalog_propagation_and_sanitized_rendering(self, isolated_env, monkeypatch):
+        stand_in_shell(isolated_env["root"], monkeypatch)  # the React shell, as CI builds none for these
         proj = _make_rich_pipeline(isolated_env["root"] / "alpha")
         store = isolated_env["store"]
         _init_git(proj, "v1")
@@ -684,7 +686,7 @@ class TestVerifiersAndTrust:
                         "values": {"val": {"value": 4, "unit": "count"}},
                         "verified_by": [
                             {"tool": "pytest", "target": "tests/test_claim_math.py::test_identity", "note": "Unit check"},
-                            {"tool": "command", "run": "python3 -c 'import sys; sys.exit(0)'", "note": "CLI smoke"},
+                            {"tool": "command", "run": "exit 0", "note": "CLI smoke"},
                         ],
                     }
                 },
@@ -1117,7 +1119,7 @@ class TestAuditorPluginSeam:
 
 
 class TestReleaseGateBenchmarks:
-    def test_benchmark_1_finm_multi_repo_report_react_and_sphinx(self, isolated_env):
+    def test_benchmark_1_finm_multi_repo_report_react_and_sphinx(self, isolated_env, monkeypatch):
         """FINM multi-repo report benchmark:
         - Upstream A (`finm/fred_public`): snapshotted public pipeline
         - Upstream B (`finm/wrds_restricted`): gitignored Parquet + committed claims + provenance,
@@ -1128,6 +1130,7 @@ class TestReleaseGateBenchmarks:
           BOTH React (default) and Sphinx, and detects stale prose + preserves definition clearance
           across a data refresh.
         """
+        stand_in_shell(isolated_env["root"], monkeypatch)  # the React shell, as CI builds none for these
         root = isolated_env["root"]
         store = isolated_env["store"]
         gcache = isolated_env["git_cache"]
@@ -1201,7 +1204,7 @@ class TestReleaseGateBenchmarks:
                         "provenance_path": "./claims/factor_alpha_prov.toml",
                         "derived_from": ["crsp_restricted"],
                         "verified_by": [
-                            {"tool": "command", "run": "python3 -c 'raise SystemExit(99)'", "note": "Remote hook"}
+                            {"tool": "command", "run": "exit 99", "note": "Remote hook"}
                         ],
                     }
                 }
@@ -1398,13 +1401,14 @@ class TestReleaseGateBenchmarks:
         assert own_rev.value_refreshed_since_review is True
         assert refreshed_audit.policy_violations == []  # definition policy still satisfied!
 
-    def test_benchmark_2_paperlib_fama_french_table6_catalog_diff_and_sites(self, isolated_env):
+    def test_benchmark_2_paperlib_fama_french_table6_catalog_diff_and_sites(self, isolated_env, monkeypatch):
         """PaperLib Fama-French (1993) Table 6 benchmark:
         - Keyed CSV claims (`published`, `replicated`, `extended`) with per-column units
         - Cross-linked prose with `pct/mo` <-> `bps/mo` dimensional unit conversion
         - Two snapshots in a catalog demonstrating zero-data-read cell-level claim diff
         - Clean React default writer + Sphinx writer rendering
         """
+        stand_in_shell(isolated_env["root"], monkeypatch)  # the React shell, as CI builds none for these
         root = isolated_env["root"]
         store = isolated_env["store"]
         proj = root / "ff1993"

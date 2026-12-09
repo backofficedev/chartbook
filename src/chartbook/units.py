@@ -268,8 +268,10 @@ def parse_unit(text: str) -> UnitSpec:
     objects. Free-text strings that do not match a built-in family become
     custom display-only units (``custom=True``).
 
-    :raises UnitError: On empty input, ambiguous ``Mbbl``, or malformed
-        per-period denominator on a built-in numerator.
+    A built-in numerator over a time period (``pct/mo``) is a rate; over
+    anything else (``GBP/USD``, ``USD/bbl``) the whole is a custom label.
+
+    :raises UnitError: On empty input or ambiguous ``Mbbl``.
     """
     if not isinstance(text, str):
         raise UnitError(f"Unit must be a string, not {type(text).__name__}.")
@@ -285,14 +287,10 @@ def parse_unit(text: str) -> UnitSpec:
         if len(parts) == 2:
             left, right = parts[0].strip(), parts[1].strip()
             num_parsed = _parse_numerator(left)
-            if num_parsed is not None:
-                period_key = right.lower()
-                if period_key not in _PERIOD_ALIASES:
-                    raise UnitError(
-                        f"Unknown time period {right!r} in unit {raw!r}. "
-                        f"Allowed periods: {', '.join(PERIODS)}."
-                    )
-                period = _PERIOD_ALIASES[period_key]
+            # Per a time period only: "GBP/USD", "USD/bbl" are labels, as any unit ChartBook
+            # does not convert is, and as they were before units were read
+            if num_parsed is not None and right.lower() in _PERIOD_ALIASES:
+                period = _PERIOD_ALIASES[right.lower()]
                 canon, dim, num, den, currency, display = num_parsed
                 return UnitSpec(
                     canonical=f"{canon}/{period}",

@@ -1,0 +1,443 @@
+"""The twelve problems the independent review of PR #320 (0.7.0: claims, units, reviews) found.
+
+Each test is named for what it holds, and its docstring says which finding it is.
+"""
+
+from __future__ import annotations
+
+import subprocess
+from pathlib import Path
+
+import polars as pl
+import pytest
+import tomli
+import tomli_w
+
+from chartbook import audit, check, claims, crosslinks, index, lock, reviews, run, snapshot, units
+from chartbook.manifest import load_manifest
+from tests.test_reviews_and_audit import isolated_env  # noqa: F401 - a fixture
+
+
+def _git(directory: Path, *args: str) -> str:
+    return subprocess.run(
+        ["git", "-c", "user.name=Test", "-c", "user.email=test@example.org", *args],
+        cwd=directory, capture_output=True, text=True, check=True, encoding="utf-8",
+    ).stdout.strip()
+
+
+def _init_git(directory: Path) -> str:
+    _git(directory, "init", "--quiet", "-b", "main")
+    _git(directory, "add", "-A")
+    _git(directory, "commit", "--quiet", "-m", "init")
+    return _git(directory, "rev-parse", "HEAD")
+
+
+def _write_toml(path: Path, data: dict) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(tomli_w.dumps(data), encoding="utf-8", newline="\n")
+
+
+def _write(path: Path, text: str) -> Path:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(text, encoding="utf-8", newline="\n")
+    return path
+
+
+def _pipeline(base: Path, table: dict) -> Path:
+    _write(base / "README.md", "# P\n")
+    _write_toml(base / "chartbook.toml", table)
+    return base
+
+
+def _records(base: Path) -> dict:
+    return {r["id"]: r for r in index.build_index(load_manifest(base))["records"]}
+
+
+# 1 ---------------------------------------------------------------------------
+
+
+def test_dollar_amounts_around_a_link_are_not_math():
+    """1: ``$5 ... [$9.9B](#a)`` is two dollar amounts; read as math, it hid the link from the check."""
+    found = crosslinks.extract_links("Revenue rose from $5 billion to [$9.9B](cb:claim/rev#a) in 2024.\n")
+    assert [link.raw_href for link in found] == ["cb:claim/rev#a"]
+    # Math is still math
+    assert crosslinks.extract_links("Let $x = [a](cb:claim/fake)$ hold.\n") == []
+
+
+# 2 ---------------------------------------------------------------------------
+
+
+def test_a_value_that_is_no_number_fails_its_bounds_and_does_not_crash():
+    """2: ``value = "n/a"`` with ``bounds = "probability"`` raised from the check."""
+    said = units.check_bounds("n/a", units.parse_unit("decimal"), bounds="probability")
+    assert said is not None and "not a finite number" in said
+
+
+def test_a_csv_nan_in_a_bounded_column_with_no_unit_fails():
+    """2: a CSV ``nan`` in a bounded column with no unit is text, and fails the bound."""
+    table = claims.parse_csv_payload("key,p\na,0.5\nb,nan\n", "key", bounds_map={"p": "probability"})
+    (said,) = table.check_bounds()
+    assert said.startswith("b/p:")
+
+
+def test_a_post_build_check_that_cannot_run_fails_the_run(tmp_path, monkeypatch):
+    """2: `chartbook run` passed over any exception from its post-build checks, so a check that crashed vouched."""
+    base = _pipeline(
+        tmp_path / "p",
+        {
+            "project": {"id": "acme/p"},
+            "dataframes": {"d": {"path": "./_data/d.parquet", "docs": "d"}},
+            "scripts": {"build": "echo made >> _data/d.parquet"},
+        },
+    )
+    (base / "_data").mkdir()
+    _init_git(base)
+
+    def _crash(*args, **kwargs):
+        raise RuntimeError("boom")
+
+    monkeypatch.setattr(check, "check_claims", _crash)
+    report = run.run(base, echo=lambda line: None)
+    assert report.exit_code == 1
+    assert report.reason == "post-build check could not run: boom"
+
+
+# 3 and 12 --------------------------------------------------------------------
+
+
+def _paper(root: Path) -> Path:
+    _pipeline(
+        root,
+        {
+            "project": {"id": "acme/paper"},
+            "claims": {"n": {"name": "N", "body": "N is [600](#n).", "values": {"n": {"value": 600}}}},
+        },
+    )
+    return root
+
+
+def test_an_input_is_read_against_the_main_files_folder(tmp_path):
+    """3: LaTeX reads ``\\input`` against the folder the main file is in; the project root was tried first."""
+    root = _paper(tmp_path / "proj")
+    # A file of the same name at the root is not the one LaTeX reads
+    _write(root / "sec1.tex", r"\cbcheck{999}{claim/n#n}")
+    _write(root / "paper" / "sec1.tex", "\\cbcheck{600}{claim/n#n}\n\\input{parts/two}\n")
+    # Inside an \input file, a path is still the main file's folder's (paper/parts/two.tex)
+    _write(root / "paper" / "parts" / "two.tex", r"\cbcheck{600}{claim/n#n}")
+    main = _write(root / "paper" / "main.tex", "\\begin{document}\n\\input{sec1}\n\\end{document}\n")
+    results = claims.check_tex_files([main], root)
+    assert [(r.hit.file.name, r.ok) for r in results] == [("sec1.tex", True), ("two.tex", True)]
+    assert results[0].hit.file.parent.name == "paper"
+
+
+def test_an_input_that_names_no_file_fails_and_says_where(tmp_path):
+    """3: an ``\\input`` of a file not there was passed over, so its citations went unchecked."""
+    root = _paper(tmp_path / "proj")
+    main = _write(root / "paper" / "main.tex", "\\begin{document}\n\n\\input{gone}\n\\end{document}\n")
+    (result,) = claims.check_tex_files([main], root)
+    assert not result.ok
+    assert result.hit.line == 3
+    assert result.message == "\\input{gone} names no file inside the project, so its citations were not checked"
+
+
+def test_a_cbcheck_with_one_argument_fails(tmp_path):
+    """12: ``\\cbcheck{5}`` with its reference left out was skipped."""
+    root = _paper(tmp_path / "proj")
+    main = _write(root / "paper" / "main.tex", "One: \\cbcheck{600} and \\cbcheck{600}{claim/n#n}.\n")
+    results = claims.check_tex_files([main], root)
+    assert [r.ok for r in results] == [False, True]
+    assert "takes two" in results[0].message
+
+
+# 4 and 5 --------------------------------------------------------------------
+
+
+_SIGN_OFF = {
+    "label": "Method signed off",
+    "kinds": ["claim"],
+    "scope": "definition",
+    "min_count": 1,
+    "match": {"reviewer_type": "human", "verdict": "approved"},
+}
+_APPROVED = {"reviewer": "lead", "reviewer_type": "human", "verdict": "approved"}
+
+
+def _rates(root: Path) -> Path:
+    rates = _pipeline(
+        root / "rates",
+        {
+            "project": {"id": "acme/rates", "name": "Rates"},
+            "claims": {"peak": {"name": "Peak", "body": "Rates peaked at [5.0%](#peak).", "data_path": "./claims/peak.toml"}},
+        },
+    )
+    _write_toml(rates / "claims" / "peak.toml", {"peak": {"value": 5.0, "unit": "pct"}})
+    return rates
+
+
+def _report(root: Path, dependency: dict) -> Path:
+    return _pipeline(
+        root / "report",
+        {
+            "project": {"id": "acme/report", "name": "Report"},
+            "dependencies": {"rates": dependency},
+            "policy": {"reviews": [_SIGN_OFF]},
+        },
+    )
+
+
+def _violations(report: Path, store) -> list[str]:
+    return [v.message for v in audit.audit_claims(report, store=store).policy_violations]
+
+
+def test_a_review_of_a_whole_dependency_is_of_its_snapshot(isolated_env):
+    """4: a dependency pinned from a snapshot: a new snapshot of the same commit (built again) is another version."""
+    root, store = isolated_env["root"], isolated_env["store"]
+    rates = _rates(root)
+    raw = tomli.loads((rates / "chartbook.toml").read_text(encoding="utf-8"))
+    raw["dataframes"] = {"curve": {"path": "./_data/curve.parquet", "docs": "Built, and not committed."}}
+    _write_toml(rates / "chartbook.toml", raw)
+    _write(rates / ".gitignore", "_data/\n")
+    (rates / "_data").mkdir()
+    pl.DataFrame({"y": [1.0]}).write_parquet(rates / "_data" / "curve.parquet")
+    _init_git(rates)
+    first = snapshot.make(rates, store=store, made_at="2026-01-01T00:00:00.000000Z").snapshot
+    report = _report(root, {"id": "acme/rates"})
+    assert not lock.pin(report, store=store).problems
+
+    entry = reviews.add_review(report, "rates", extra_fields=_APPROVED)
+    written = tomli.loads((report / "claims" / "reviews" / "rates.toml").read_text(encoding="utf-8"))["review"][0]
+    assert written["snapshot"] == reviews.pinned_snapshots(report)["rates"]
+    assert entry.target_hash.endswith("@" + written["snapshot"])
+    assert _violations(report, store) == []
+
+    # The same commit, snapshotted again with other data, and the pin moved to it
+    pl.DataFrame({"y": [2.0]}).write_parquet(rates / "_data" / "curve.parquet")
+    second = snapshot.make(rates, store=store, made_at="2026-02-01T00:00:00.000000Z").snapshot
+    assert second.commit == first.commit and second.path != first.path
+    assert not lock.update(report, store=store).problems
+    assert reviews.pinned_snapshots(report)["rates"] != written["snapshot"]
+    assert len(_violations(report, store)) == 1
+
+
+def test_a_review_of_a_whole_dependency_written_before_snapshots_holds_on_its_commit(isolated_env):
+    """4: a review with no ``snapshot`` key, as 0.7.0's first builds wrote it, is of the commit alone."""
+    root, store = isolated_env["root"], isolated_env["store"]
+    rates = _rates(root)
+    commit = _init_git(rates)
+    snapshot.make(rates, store=store)
+    report = _report(root, {"id": "acme/rates"})
+    assert not lock.pin(report, store=store).problems
+    _write_toml(report / "claims" / "reviews" / "rates.toml", {"review": [{"pipeline": "rates", "commit": commit, **_APPROVED}]})
+    assert _violations(report, store) == []
+
+
+@pytest.mark.parametrize("named", ["rates:claim/peak", "acme/rates:claim/peak"])
+def test_a_dependency_whose_key_is_not_its_id_can_be_reviewed(isolated_env, named):
+    """5: ``rates = { id = "acme/rates" }``: a review of its claim, by either name, meets the policy."""
+    root, store = isolated_env["root"], isolated_env["store"]
+    rates = _rates(root)
+    _init_git(rates)
+    snapshot.make(rates, store=store)
+    report = _report(root, {"id": "acme/rates"})
+    assert not lock.pin(report, store=store).problems
+    assert len(_violations(report, store)) == 1
+
+    entry = reviews.add_review(report, named, scope="definition", extra_fields=_APPROVED)
+    assert entry.asset == "rates:claim/peak"
+    assert entry.current
+    assert _violations(report, store) == []
+
+
+def test_canonical_asset_id_names_a_dependency_by_its_key():
+    """5: as chartbook.lock and the index name it."""
+    deps = {"fred": {"id": "finm/fred_public"}}
+    for ref in ("fred:claim/yields", "finm/fred_public:claim/yields"):
+        assert reviews.canonical_asset_id(ref, "acme/report", deps) == "fred:claim/yields"
+
+
+# 6 ---------------------------------------------------------------------------
+
+
+def _alpha(base: Path, extra_project: dict | None = None) -> Path:
+    base = _pipeline(
+        base,
+        {
+            "project": {"id": "acme/alpha", **(extra_project or {})},
+            "dataframes": {
+                "rates": {
+                    "path": "./_data/rates.parquet",
+                    "docs": "Monthly spreads.",
+                    "series": {"spread": {"unit": "bps"}},
+                }
+            },
+            "claims": {"n": {"name": "N", "body": "N is [3](#n).", "values": {"n": {"value": 3, "unit": "count"}}}},
+        },
+    )
+    (base / "_data").mkdir(exist_ok=True)
+    pl.DataFrame({"date": ["2024-01-31"], "spread": [12.5]}).write_parquet(base / "_data" / "rates.parquet")
+    return base
+
+
+def test_review_add_writes_where_project_reviews_says(tmp_path):
+    """6: with ``[project] reviews``, `review add` wrote to ./claims/reviews/, which is then not read."""
+    base = _alpha(tmp_path / "alpha", {"reviews": ["./audit/*.toml"]})
+    entry = reviews.add_review(base, "claim/n", scope="definition", extra_fields=_APPROVED)
+    assert (base / "audit" / "n.toml").is_file()
+    assert not (base / "claims" / "reviews").exists()
+    assert [e.id for e in reviews.load_reviews(load_manifest(base), base)] == [entry.id]
+
+
+def test_review_add_writes_to_the_one_file_project_reviews_names(tmp_path):
+    base = _alpha(tmp_path / "alpha", {"reviews": ["./REVIEWS.toml"]})
+    reviews.add_review(base, "claim/n", scope="definition", extra_fields=_APPROVED)
+    reviews.add_review(base, "rates", scope="value", extra_fields=_APPROVED)
+    assert len(tomli.loads((base / "REVIEWS.toml").read_text(encoding="utf-8"))["review"]) == 2
+
+
+def test_review_add_refuses_a_file_reviews_are_not_read_from(tmp_path):
+    base = _alpha(tmp_path / "alpha", {"reviews": ["./audit/*.toml"]})
+    with pytest.raises(ValueError, match="is not a file this pipeline's reviews are read from"):
+        reviews.add_review(base, "claim/n", scope="definition", file_path=base / "claims" / "reviews" / "x.toml")
+    assert not (base / "claims" / "reviews").exists()
+
+
+def test_review_add_refuses_patterns_it_cannot_write_to(tmp_path):
+    base = _alpha(tmp_path / "alpha", {"reviews": ["./*/reviews.toml"]})
+    with pytest.raises(ValueError, match="Pass --file"):
+        reviews.add_review(base, "claim/n", scope="definition")
+
+
+# 7 ---------------------------------------------------------------------------
+
+
+def test_a_value_review_goes_stale_when_the_definition_changes(tmp_path):
+    """7: a value review of a dataframe stayed fresh when its unit changed and its bytes did not."""
+    base = _alpha(tmp_path / "alpha")
+    entry = reviews.add_review(base, "rates", scope="value", extra_fields=_APPROVED)
+    assert entry.definition_hash and entry.definition_hash.startswith("sha256:")
+    assert _records(base)[entry.id]["status"] == "fresh"
+    assert _records(base)[entry.id]["definition_hash"] == entry.definition_hash
+
+    raw = tomli.loads((base / "chartbook.toml").read_text(encoding="utf-8"))
+    raw["dataframes"]["rates"]["series"]["spread"]["unit"] = "pct"
+    _write_toml(base / "chartbook.toml", raw)
+    record = _records(base)[entry.id]
+    assert (record["current"], record["status"]) == (False, "stale")
+
+
+def test_a_value_review_without_a_definition_hash_is_of_the_data_alone(tmp_path):
+    """7: a value review written before ``definition_hash`` keeps its meaning."""
+    base = _alpha(tmp_path / "alpha")
+    reviews.add_review(base, "rates", scope="value", extra_fields=_APPROVED)
+    file = base / "claims" / "reviews" / "rates.toml"
+    file.write_text(
+        "\n".join(line for line in file.read_text(encoding="utf-8").splitlines() if not line.startswith("definition_hash")) + "\n",
+        encoding="utf-8",
+    )
+    raw = tomli.loads((base / "chartbook.toml").read_text(encoding="utf-8"))
+    raw["dataframes"]["rates"]["series"]["spread"]["unit"] = "pct"
+    _write_toml(base / "chartbook.toml", raw)
+    (record,) = [r for r in _records(base).values() if r.get("kind") == "Review"]
+    assert record["status"] == "fresh" and "definition_hash" not in record
+
+
+def test_definition_hash_goes_on_a_value_review_only(tmp_path):
+    base = _alpha(tmp_path / "alpha")
+    reviews.add_review(base, "rates", scope="definition", extra_fields=_APPROVED)
+    file = base / "claims" / "reviews" / "rates.toml"
+    file.write_text(file.read_text(encoding="utf-8") + 'definition_hash = "sha256:' + "0" * 64 + '"\n', encoding="utf-8")
+    with pytest.raises(ValueError, match="'definition_hash' goes on a value review only"):
+        reviews.load_reviews(load_manifest(base), base)
+
+
+# 8 ---------------------------------------------------------------------------
+
+
+def test_series_bounds_are_checked_on_a_glob_path(tmp_path):
+    """8: a dataframe whose path is a glob had its series bounds never checked."""
+    base = _pipeline(
+        tmp_path / "p",
+        {
+            "project": {"id": "acme/p"},
+            "dataframes": {
+                "parts": {
+                    "path": "./_data/part-*.parquet",
+                    "docs": "d",
+                    "series": {"p": {"unit": "decimal", "bounds": "probability"}},
+                }
+            },
+        },
+    )
+    (base / "_data").mkdir()
+    pl.DataFrame({"p": [0.2, 0.4]}).write_parquet(base / "_data" / "part-1.parquet")
+    pl.DataFrame({"p": [0.3]}).write_parquet(base / "_data" / "part-2.parquet")
+    assert check.check_series_bounds(load_manifest(base), base) == []
+
+    pl.DataFrame({"p": [1.7]}).write_parquet(base / "_data" / "part-2.parquet")
+    (problem,) = check.check_series_bounds(load_manifest(base), base)
+    assert "probability" in problem.message
+
+
+def test_series_bounds_on_a_glob_that_matches_nothing_say_nothing(tmp_path):
+    base = _pipeline(
+        tmp_path / "p",
+        {
+            "project": {"id": "acme/p"},
+            "dataframes": {"parts": {"path": "./_data/part-*.parquet", "docs": "d", "series": {"p": {"bounds": "nonnegative"}}}},
+        },
+    )
+    assert check.check_series_bounds(load_manifest(base), base) == []
+
+
+# 9 ---------------------------------------------------------------------------
+
+
+def test_require_units_covers_a_csv_claims_columns(tmp_path):
+    """9: ``[policy.units] require_units`` passed over a ``table_path`` claim's columns."""
+    base = _pipeline(
+        tmp_path / "p",
+        {
+            "project": {"id": "acme/p"},
+            "claims": {
+                "t": {
+                    "name": "Table",
+                    "body": "Alpha is [-0.3](#S1/alpha).",
+                    "table_path": "./claims/t.csv",
+                    "key_col": "row",
+                    "units": {"alpha": "pct/mo"},
+                }
+            },
+            "policy": {"units": {"require_units": True}},
+        },
+    )
+    _write(base / "claims" / "t.csv", "row,alpha,r2,label\nS1,-0.3,0.41,small\n")
+    found = [(v.asset, v.message) for v in audit.audit_claims(base).policy_violations]
+    assert found == [("acme/p:claim/t#r2", "numeric column 'r2' of the claim's table has no declared unit (policy.units.require_units).")]
+
+
+# 10 --------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("text", ["GBP/USD", "USD/bbl", "USD:M/tonne"])
+def test_a_unit_over_something_other_than_a_period_is_a_label(text):
+    """10: free-text units like ``GBP/USD`` loaded before 0.7.0 and were refused by it."""
+    spec = units.parse_unit(text)
+    assert spec.custom and spec.display == text and spec.period is None
+
+
+def test_a_unit_over_a_period_is_still_a_rate():
+    spec = units.parse_unit("pct/mo")
+    assert not spec.custom and spec.period == "mo"
+    assert units.parse_unit("USD/yr").period == "yr"
+
+
+# 11 --------------------------------------------------------------------------
+
+
+def test_the_verifier_refusal_names_a_command_that_exists(isolated_env):
+    """11: it said `chartbook trust --level run`, and trust has no --level."""
+    base = _pipeline(isolated_env["root"] / "p", {"project": {"id": "acme/p"}})
+    with pytest.raises(audit.VerifierTrustError) as refused:
+        audit.run_verifier({"tool": "command", "run": "true"}, base)
+    assert "`chartbook trust` in this folder" in str(refused.value)
+    assert "--level" not in str(refused.value)

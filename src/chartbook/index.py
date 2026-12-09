@@ -1702,11 +1702,12 @@ def build_index(
         if isinstance(r, dict) and isinstance(r.get("id"), str) and r.get("kind") != "Review"
     }
     for rec in records:
-        if isinstance(rec, dict) and rec.get("kind") == "Review":
+        # A review of a whole dependency is of its pinned commit, said when it was read
+        if isinstance(rec, dict) and rec.get("kind") == "Review" and rec.get("scope") != reviews_mod.PIPELINE_SCOPE:
             target = all_by_id.get(rec.get("asset", ""))
             if target is not None:
                 cur, st = reviews_mod.evaluate_review_freshness(
-                    rec.get("scope", "value"), rec.get("target_hash", ""), target
+                    rec.get("scope", "value"), rec.get("target_hash", ""), target, rec.get("definition_hash")
                 )
                 rec["current"] = cur
                 rec["status"] = st

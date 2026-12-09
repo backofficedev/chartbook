@@ -1946,16 +1946,16 @@ Record append-only, hash-bound, free-form `[[review]]` entries targeting any Cha
 
 ### review add
 
-Append one hash-bound `[[review]]` entry to a git-committed review TOML file (defaulting to `./claims/reviews/<asset>.toml`) using `tomlkit` so existing comments and formatting are preserved.
+Append one hash-bound `[[review]]` entry to a git-committed review TOML file (defaulting to `./claims/reviews/<asset>.toml`, or a file `[project] reviews` names) using `tomlkit` so existing comments and formatting are preserved.
 
 ```console
 chartbook review add ASSET_REF [--scope value|definition] [--file PATH] [--set KEY=VALUE] [--set-toml KEY=TOML_LITERAL] [--project-dir PATH]
 $ chartbook review add claim/headline_alpha --scope value --set reviewer=alice --set verdict=approved
 ```
 
-`ASSET_REF` names any local or dependency asset (e.g., `claim/headline_alpha`, `chart/yield_curve`, `treasury_rates`, `model/ar1`, `acme/rates:claim/peak_10y`). Reviews bind to `content_hash` when `--scope value` (historical after a data refresh) or `spec_hash` when `--scope definition` (durable across data refreshes as long as the asset's definition and prose stay unchanged).
+`ASSET_REF` names any local or dependency asset (e.g., `claim/headline_alpha`, `chart/yield_curve`, `treasury_rates`, `model/ar1`, `acme/rates:claim/peak_10y`). Reviews bind to `content_hash` when `--scope value` (historical after a data refresh) or `spec_hash` when `--scope definition` (durable across data refreshes as long as the asset's definition and prose stay unchanged). A value review also records the asset's `spec_hash` as `definition_hash`, so a new definition of the same data makes it stale too.
 
-`ASSET_REF` may instead name one of the pipeline's `[dependencies]`, by its key or its ID. That records a review of the whole dependency at the commit `chartbook.lock` pins (`pipeline` and `commit` in the file, no `scope`), which vouches for every asset of it, definitions and values. It goes stale when `chartbook pin --update` moves the pin. A dependency that is not pinned yet is refused, and so is a name that is both a dependency and a dataframe of this pipeline (write `dataframe/NAME` or the dependency's full ID).
+`ASSET_REF` may instead name one of the pipeline's `[dependencies]`, by its key or its ID. That records a review of the whole dependency at the commit `chartbook.lock` pins (`pipeline` and `commit` in the file, and `snapshot` for a dependency pinned from one; no `scope`), which vouches for every asset of it, definitions and values. It goes stale when `chartbook pin --update` moves the pin. A dependency that is not pinned yet is refused, and so is a name that is both a dependency and a dataframe of this pipeline (write `dataframe/NAME` or the dependency's full ID).
 
 ```console
 $ chartbook review add acme/rates --set reviewer=desk --set verdict=approved
@@ -1965,7 +1965,7 @@ Added review acme/report:review/3c1f… of all of acme/rates at 4f2a91c, the com
 | Option | Effect |
 |--------|--------|
 | `--scope value\|definition` | Bind `target_hash` to the asset's `content_hash` (`value`, default) or `spec_hash` (`definition`). Not taken by a review of a whole dependency |
-| `--file PATH` | Review TOML file to append to (default: `./claims/reviews/<asset>.toml`) |
+| `--file PATH` | Review TOML file to append to (default: `./claims/reviews/<asset>.toml`, or under the folder `[project] reviews` names). Refused when `[project] reviews` does not name it |
 | `--set KEY=VALUE` | Add a free-form string field (repeatable) |
 | `--set-toml KEY=TOML_LITERAL` | Add a free-form TOML-typed field such as `score=95` or `tags=["ivv"]` (repeatable) |
 | `--project-dir PATH` | Path to the pipeline (default: the current directory) |
