@@ -756,8 +756,8 @@ class SphinxWriter:
                     rel = posixpath.relpath(self.page_path(src_rec), from_dir)
                 except KeyError:
                     rel = None
-                label = src_rec.get("name") or source_id
-                lines.append(f"- [{label}]({rel}) (`{source_id}`)" if rel else f"- `{source_id}`")
+                label = _as_text(src_rec.get("name") or source_id)  # another's name: never read as markup
+                lines.append(f"- [{label}]({rel}) ({_code(source_id)})" if rel else f"- {_code(source_id)}")
             elif ":site/" in source_id:
                 pipe_part, _, page_rel = source_id.partition(":site/")
                 if self.theme == "pipeline" and pipe_part == record.get("pipeline"):
@@ -806,7 +806,7 @@ class SphinxWriter:
                 if val is not None:
                     summary_parts.append(f"{_as_text(key)}: {_as_text(val)}")
             details = " · ".join(summary_parts) if summary_parts else "(no metadata)"
-            lines.append(f"- **[{scope} · {badge}]** `{_as_text(short_h)}` — {details}")
+            lines.append(f"- **[{scope} · {badge}]** {_code(short_h)} — {details}")
         return "\n".join(lines) + "\n"
 
     def link_to_dataframe(self, record: dict, from_kind: str = "Dataframe") -> str:
@@ -1130,7 +1130,7 @@ class SphinxWriter:
         if record.get("description"):
             lines += [_as_text(record["description"]), ""]
         if record.get("tags"):
-            lines += ["**Tags:** " + ", ".join(f"`{_as_text(t)}`" for t in record["tags"]), ""]
+            lines += ["**Tags:** " + ", ".join(f"{_code(t)}" for t in record["tags"]), ""]
         body_raw = record.get("body") or ""
         if body_raw:
             body_rewritten = self.rewrite_cb(body_raw, from_page, record["pipeline"], owner_claim=name)
@@ -1148,14 +1148,14 @@ class SphinxWriter:
                         if extra in v and v[extra] is not None:
                             details.append(f"{extra}={v[extra]}")
                     lines.append(
-                        f"| `{k}` | `{_as_text(v['value'])}` | `{_as_text(v.get('unit', ''))}` | {_as_text(', '.join(details))} |"
+                        f"| `{k}` | {_code(v['value'])} | {_code(v.get('unit', ''))} | {_as_text(', '.join(details))} |"
                     )
                 elif isinstance(v, dict) and "values" in v:
                     lines.append(
-                        f"| `{k}` | `{_as_text(v['values'])}` | `{_as_text(v.get('unit', ''))}` | vector |"
+                        f"| `{k}` | {_code(v['values'])} | {_code(v.get('unit', ''))} | vector |"
                     )
                 else:
-                    lines.append(f"| `{k}` | `{_as_text(v)}` | | |")
+                    lines.append(f"| `{k}` | {_code(v)} | | |")
             lines += [""]
 
         # Keyed CSV table
@@ -1168,7 +1168,7 @@ class SphinxWriter:
             lines.append("| " + " | ".join(hdr) + " |")
             lines.append("|" + "|".join("---" for _ in cols) + "|")
             for row in (table.get("rows") or [])[:200]:
-                lines.append("| " + " | ".join(_as_text(row.get(c, "")) for c in cols) + " |")
+                lines.append("| " + " | ".join(_as_text("" if row.get(c) is None else str(row.get(c))) for c in cols) + " |")
             lines += [""]
 
         # Extended write-up
@@ -1207,7 +1207,7 @@ class SphinxWriter:
                     else:
                         target_lbl = str(v.get("target", ""))
                     note_txt = f" — {_as_text(v['note'])}" if v.get("note") else ""
-                    lines.append(f"- `{tool}`: `{_as_text(target_lbl)}`{note_txt}")
+                    lines.append(f"- `{tool}`: {_code(target_lbl)}{note_txt}")
             lines += [""]
 
         # Hashes & provenance
@@ -2450,11 +2450,11 @@ class SphinxWriter:
                 for k in sorted(vals):
                     v = vals[k]
                     if isinstance(v, dict) and "value" in v:
-                        lines.append(f"| `{_as_text(k)}` | `{_as_text(v['value'])}` | `{_as_text(v.get('unit', ''))}` |")
+                        lines.append(f"| {_code(k)} | {_code(v['value'])} | {_code(v.get('unit', ''))} |")
                     elif isinstance(v, dict) and "values" in v:
-                        lines.append(f"| `{_as_text(k)}` | `{_as_text(v['values'])}` | `{_as_text(v.get('unit', ''))}` |")
+                        lines.append(f"| {_code(k)} | {_code(v['values'])} | {_code(v.get('unit', ''))} |")
                     else:
-                        lines.append(f"| `{_as_text(k)}` | `{_as_text(v)}` | |")
+                        lines.append(f"| {_code(k)} | {_code(v)} | |")
                 lines += [""]
             tbl = stored.get("table") if isinstance(stored.get("table"), dict) else {}
             if isinstance(tbl.get("columns"), list) and tbl["columns"]:
@@ -2462,7 +2462,7 @@ class SphinxWriter:
                 lines += ["## Table", "", "| " + " | ".join(_as_text(c) for c in cols) + " |", "|" + "|".join("---" for _ in cols) + "|"]
                 for row in (tbl.get("rows") or [])[:200]:
                     if isinstance(row, dict):
-                        lines.append("| " + " | ".join(_as_text(row.get(c, "")) for c in cols) + " |")
+                        lines.append("| " + " | ".join(_as_text("" if row.get(c) is None else str(row.get(c))) for c in cols) + " |")
                 lines += [""]
             lines += [*panel_lines, ""]
         lines += ["## Pipeline Manifest", ""]

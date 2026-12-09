@@ -732,6 +732,10 @@ def claim_bundle_files(
         if pp.is_file():
             files["provenance.toml"] = pp.read_bytes()
 
+    # A claim's files are text git keeps: with LF line endings, whatever a checkout wrote
+    # (CRLF in a Windows clone with autocrlf), so a review of the claim, or a pin of it, holds
+    # in every clone of the commit
+    files = {name: data.replace(b"\r\n", b"\n") for name, data in files.items()}
     return sorted(files.items(), key=lambda pair: pair[0])
 
 

@@ -474,7 +474,8 @@ You do not have to declare a series for it to exist. Every column except the `da
 rates = data.load("treasury_rates").select("date", "DGS10")     # polars
 path = data.path("treasury_rates")                              # or the file, for anything else
 ```
- `chartbook run --check` reports a `docs_path` that points at no file.
+
+A series' `docs_path` that points at no file is reported by `chartbook run --check`.
 
 (config-claims)=
 ## `[claims]` — Numbers and Statements Checked Against Your Prose
@@ -508,6 +509,8 @@ tags = ["Rates"]
 
 **Claims in other files.** `[project] claims = ["./claims/*.toml"]` reads `[claims.*]` tables from those files as well. Such a file holds nothing else, and a name may not be used twice.
 
+(config-notebooks)=
+## `[notebooks]` — Jupyter Notebooks
 
 `name` is inferred from the notebook's first `# Heading`; set it explicitly to override. `publishable = true` includes the notebook in `chartbook publish` output. `keep = true` keeps every version of the executed notebook in the store, as for a dataframe ({doc}`../guide/keeping-costly-outputs`).
 

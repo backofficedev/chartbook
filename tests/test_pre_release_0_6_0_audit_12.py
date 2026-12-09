@@ -27,7 +27,7 @@ class TestPass3InvariantsAndTemplateAudit12:
             encoding="utf-8",
         )
         with patch.object(config, "untrusted_source", return_value=True):
-            with pytest.raises(ValueError, match="not a plain path inside the pipeline's folder"):
+            with pytest.raises(ValueError, match="not a plain path inside the catalog's folder"):
                 manifest_mod.load_manifest(cat)
 
     def test_template_escapes_quotes_in_toml_and_uses_move_y_on_windows(self, tmp_path):

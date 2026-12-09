@@ -564,7 +564,7 @@ def index(
 
 #: The kinds whose entry carries a write-up, ``docs`` or ``docs_path``. A
 #: note is a write-up itself, and a notebook's page is the notebook.
-WRITE_UP_KINDS = ("dataframe", "chart", "model", "file")
+WRITE_UP_KINDS = ("dataframe", "chart", "model", "file", "claim")
 
 #: The most of a write-up, a README or a stored ``chartbook.toml`` that is
 #: read: anyone who can write to a shared store wrote these.

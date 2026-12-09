@@ -2032,8 +2032,12 @@ def run(
 
                 try:
                     _step_manifest = _load_manifest(step.directory)
-                except Exception:  # noqa: BLE001 - a manifest that cannot be read is said where it is read, above
+                except Exception as error:  # noqa: BLE001 - built past, as before, but never in silence
                     _step_manifest = None
+                    echo(
+                        f"{step.id}: its series bounds, cb: links and claims were not checked, "
+                        f"since {MANIFEST_NAME} does not load: {error}"
+                    )
                 try:
                     _post_problems = [] if _step_manifest is None else [
                         *_check.check_series_bounds(_step_manifest, step.directory),
@@ -2048,9 +2052,11 @@ def run(
                 if _post_problems:
                     report.failed, report.exit_code = step, 1
                     report.undeclared = its_own
-                    shown = "; ".join(p.format(step.directory) for p in _post_problems[:5])
-                    more = f" (+{len(_post_problems) - 5} more)" if len(_post_problems) > 5 else ""
-                    report.reason = f"post-build check failed: {shown}{more}"
+                    # One problem a line, each as `chartbook run --check` says it
+                    shown = [p.format(step.directory).rstrip(".") for p in _post_problems[:5]]
+                    if len(_post_problems) > 5:
+                        shown.append(f"and {len(_post_problems) - 5} more")
+                    report.reason = "post-build check failed:\n  " + ".\n  ".join(shown)
                     break
 
             left = None

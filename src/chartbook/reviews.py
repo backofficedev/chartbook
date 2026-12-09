@@ -224,6 +224,16 @@ def canonical_asset_id(
                 if isinstance(entry, Mapping) and entry.get("id") == owner:
                     owner = key
                     break
+            else:
+                # The dependency's name without its scope (rates for acme/rates), as derived_from takes it,
+                # where only one dependency goes by it
+                unscoped = [
+                    key
+                    for key, entry in deps.items()
+                    if owner and owner in (key.rpartition("/")[2], str((entry.get("id") if isinstance(entry, Mapping) else None) or key).rpartition("/")[2])
+                ]
+                if len(unscoped) == 1:
+                    owner = unscoped[0]
 
     if "/" in owner:
         scope_part, pipe_part = owner.split("/", 1)

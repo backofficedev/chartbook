@@ -78,8 +78,8 @@ for one shell or one CI job.
 
 ```toml
 [site]
-writer = "react"        # "sphinx" (default), "react" or "mkdocs" (pip install chartbook[mkdocs])
-theme = "navy"          # sphinx: "classic" (default), "report"; react: "mono" (default), "navy", "slate", "warm"
+writer = "react"        # "react" (default), "sphinx" (pip install chartbook[sphinx]) or "mkdocs" (pip install chartbook[mkdocs])
+theme = "navy"          # react: "mono" (default), "navy", "slate", "warm"; sphinx: "classic" (its default), "report"
 accent_color = "#1f6feb" # the React site's accent, a CSS hex colour; "" for the look's own
 ```
 

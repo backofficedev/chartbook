@@ -43,14 +43,18 @@ _SKIP_DIRECTIVES = frozenset({
 _COMMENT_RE = re.compile(r"<!--.*?(?:-->|\Z)", re.S)
 _FENCE_OPEN_RE = re.compile(r"^([ \t]*)(`{3,}|~{3,})([^\n]*)$")
 _INLINE_CODE_RE = re.compile(r"(`+)(?!`)([^\n]*?)\1(?!`)")
+#: A comment or a code span, whichever starts first, as CommonMark reads them: `<!--` in code opens no comment
+_COMMENT_OR_CODE_RE = re.compile(_COMMENT_RE.pattern + "|" + _INLINE_CODE_RE.pattern, re.S)
 _DISPLAY_MATH_RE = re.compile(r"(?<!\\)\$\$.*?(?<!\\)\$\$", re.S)
 # Pandoc's rule: a closing ``$`` is never followed by a digit, so ``$5 ... [$9.9B](#a)`` is two
 # dollar amounts, not math (blanking it would hide the link from the check)
 _INLINE_MATH_RE = re.compile(r"(?<!\\)(?<!\$)\$(?!\$)(?!\s)([^\n$]*?(?<!\s)(?<!\\))\$(?!\$)(?!\d)")
 
 # Span-level Markdown link patterns over the blanked mirror
+#: A link's label: brackets in it are balanced, one level deep ([the [10y] data](cb:x)), as CommonMark allows
+_LABEL = r"(?:\\.|\[(?:\\.|[^\[\]\\])*\]|[^\[\]\\])*"
 _INLINE_LINK_RE = re.compile(
-    r"(?<!!)\[(?P<label>(?:\\.|[^\]\\])*)\]\("
+    r"(?<!!)\[(?P<label>" + _LABEL + r")\]\("
     r"[ \t]*(?:<(?P<angle>[^>\n]+)>|(?P<bare>[^\s()\n]+(?:\([^\s()\n]*\)[^\s()\n]*)*))"
     r"(?:[ \t]+(?:\"[^\"]*\"|'[^']*'))?[ \t]*\)"
 )
@@ -60,8 +64,10 @@ _REF_DEF_RE = re.compile(
     re.M,
 )
 _REF_USE_RE = re.compile(
-    r"(?<!!)\[(?P<label>(?:\\.|[^\]\\])*)\]\[(?P<id>[^\]\n]*)\]"
+    r"(?<!!)\[(?P<label>" + _LABEL + r")\]\[(?P<id>[^\]\n]*)\]"
 )
+#: A shortcut reference, [id] alone, whose definition [id]: ... is elsewhere
+_REF_SHORTCUT_RE = re.compile(r"(?<![!\]\\])\[(?P<label>(?:\\.|[^\[\]\\\n])+)\](?![\[(:])")
 
 
 class CrosslinkError(ValueError):
@@ -141,9 +147,8 @@ def blank_non_prose(markdown: str) -> str:
     Newlines are preserved so character offsets and 1-based line numbers match
     the original *markdown* verbatim.
     """
-    s = _COMMENT_RE.sub(lambda m: _blank_preserving_newlines(m.group(0)), markdown)
-    s = _blank_fences(s)
-    s = _INLINE_CODE_RE.sub(lambda m: _blank_preserving_newlines(m.group(0)), s)
+    s = _blank_fences(markdown)
+    s = _COMMENT_OR_CODE_RE.sub(lambda m: _blank_preserving_newlines(m.group(0)), s)
     s = _DISPLAY_MATH_RE.sub(lambda m: _blank_preserving_newlines(m.group(0)), s)
     s = _INLINE_MATH_RE.sub(lambda m: _blank_preserving_newlines(m.group(0)), s)
     return s
@@ -236,6 +241,8 @@ def _ast_verified_hrefs(blanked: str) -> set[str]:
                 href = tok.attrGet("href")
                 if href:
                     found.add(html.unescape(href).strip())
+                    # markdown-it percent-encodes what is not ASCII, and a space: compared as written too
+                    found.add(unquote(html.unescape(href)).strip())
             if tok.children:
                 walk(tok.children)
 
@@ -312,8 +319,11 @@ def extract_links(markdown: str, *, owner_claim: Optional[str] = None) -> list[P
                 )
             )
 
-    # 2. Autolinks: <cb:...>
+    # 2. Autolinks: <cb:...>, never the <cb:...> destination of an inline link found above
+    inline_spans = [(link.start, link.end) for link in links]
     for m in _AUTOLINK_RE.finditer(blanked):
+        if any(start <= m.start() < end for start, end in inline_spans):
+            continue
         raw_href = m.group("href").strip()
         unescaped_href = html.unescape(raw_href).strip()
         if unescaped_href not in ast_hrefs and raw_href not in ast_hrefs:
@@ -369,9 +379,10 @@ def extract_links(markdown: str, *, owner_claim: Optional[str] = None) -> list[P
         ref_defs.setdefault(key, (raw_href, m.start(href_group), m.end(href_group), _line_number(markdown, m.start())))
 
     if ref_defs:
-        for m in _REF_USE_RE.finditer(blanked):
+        for m in [*_REF_USE_RE.finditer(blanked), *_REF_SHORTCUT_RE.finditer(blanked)]:
             label = markdown[m.start("label") : m.end("label")]
-            ref_id = (m.group("id").strip() or label.strip()).lower()
+            given = m.group("id").strip() if "id" in m.re.groupindex else ""
+            ref_id = (given or label.strip()).lower()
             if ref_id not in ref_defs:
                 continue
             raw_href, hs, he, _ = ref_defs[ref_id]

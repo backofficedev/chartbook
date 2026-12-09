@@ -1170,7 +1170,8 @@ def audit_claims(
             try:
                 lreport = lock.verify(base, store)
                 for prob in lreport.problems:
-                    lock_errors_global.append(prob.message)
+                    where = prob.asset or prob.dependency  # each line names what it is about, as `chartbook lock` says it
+                    lock_errors_global.append(f"{where}: {prob.message}" if where else prob.message)
             except Exception as err:  # noqa: BLE001
                 lock_errors_global.append(str(err))
 
@@ -1243,6 +1244,7 @@ def audit_claims(
             reviews_by_asset.setdefault(review.asset, []).append(review.to_record())
 
     claim_reports: list[ClaimAuditReport] = []
+    audited_ids: set[str] = set()
     for cid in target_ids:
         rec = records_by_id[cid]
         # Walk transitive upstream cone (BFS, visited set, DEEPEST cap)
@@ -1346,6 +1348,7 @@ def audit_claims(
                     )
                 )
 
+        audited_ids.update([cid, *cone_order])
         # License checks across claim + entire cone
         lic_issues = _check_cone_licenses(
             [cid, *cone_order],
@@ -1383,6 +1386,9 @@ def audit_claims(
         active_policy,
         reviews_by_asset=reviews_by_asset,
     )
+    if target is not None:
+        # An audit of one claim covers that claim and what it rests on, not the policy's findings on others
+        policy_violations = [v for v in policy_violations if not v.asset or v.asset in audited_ids]
 
     # Opt-in chartbook.auditors plugins
     report_warnings: list[str] = []
@@ -1506,6 +1512,17 @@ def impact_analysis(
                 for pitem in prov.get("inputs") or ():
                     if isinstance(pitem, Mapping) and isinstance(pitem.get("ref"), str):
                         _add_edge(pitem["ref"].strip(), pid, "provenance")
+
+    # An asset of this project that it does not declare depends on nothing: never "nothing depends on it",
+    # which a typo would be told as safe to change
+    if is_pipeline and parse_asset_ref(asset_ref).is_local and canon_source not in records_by_id and canon_source not in rev_edges:
+        import difflib
+
+        close = difflib.get_close_matches(canon_source, list(records_by_id), n=1)
+        raise ValueError(
+            f"claims audit --impact: {asset_ref!r} ({canon_source}) is not an asset {root_id} declares"
+            + (f"; did you mean {close[0]!r}?" if close else ".")
+        )
 
     # BFS reverse traversal with visited set and DEEPEST cap
     visited: set[str] = {canon_source}

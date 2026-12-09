@@ -673,6 +673,8 @@ def copy_note_pictures(index: dict, docs_build_dir: Path, skip: Iterable[str] = 
         pictures = markdown_pictures([text], Path(source), folders[record["pipeline"]], untrusted=untrusted_source())
         again = _rewritten(text, _copy_pictures(pictures, copied, folders[record["pipeline"]], size_threshold)) if pictures else text
         again = cb_writer.rewrite_cb(again, f"cb/{record['ref']['name']}.md", record["pipeline"])
+        # What links to the note, as every other page of an asset says it
+        again += cb_writer.cited_by_section(record, f"cb/{record['ref']['name']}.md")
         if again != text:
             copied.write_text(again, encoding="utf-8", newline="\n")
 

@@ -109,6 +109,43 @@ def _is_number(v: Any) -> bool:
     return isinstance(v, (int, float)) and not isinstance(v, bool)
 
 
+def _plain(v: Any) -> Any:
+    """A value as Python holds it: a numpy or polars scalar (``df["y"].max()``) or a Decimal as an int or a float.
+
+    ``np.float64`` is a float that writes itself as ``np.float64(4.98)``, which
+    is no TOML, and ``np.int64`` is no int; a ``datetime64`` becomes a date or
+    a datetime. Anything else is as given.
+    """
+    from decimal import Decimal
+
+    if isinstance(v, bool) or v is None:
+        return v
+    if isinstance(v, Decimal):
+        return int(v) if v == v.to_integral_value() and v.is_finite() else float(v)
+    module = type(v).__module__
+    if module.startswith("numpy"):
+        kind = getattr(getattr(v, "dtype", None), "kind", "")
+        if kind == "M":  # datetime64: to microseconds, which .item() gives as a datetime
+            moment = v.astype("datetime64[us]").item()
+            return moment.date() if isinstance(moment, datetime) and moment == datetime.combine(moment.date(), datetime.min.time()) and str(v.dtype) == "datetime64[D]" else moment
+        if hasattr(v, "item"):
+            return v.item()
+    if isinstance(v, float) and type(v) is not float:
+        return float(v)
+    if isinstance(v, int) and type(v) is not int:
+        return int(v)
+    return v
+
+
+def _numbers_only_under(unit_spec, value: Any, label: str) -> None:
+    """Refuse text under a unit ChartBook converts: ``"1,234"`` under ``pct`` is not a number it can check."""
+    if unit_spec is not None and not unit_spec.custom and isinstance(value, str):
+        raise ValueError(
+            f"{label} is {value!r}, text, under the unit {unit_spec.canonical!r}: a value with a unit is a number "
+            f"(write it without separators or a % sign), or leave the unit out."
+        )
+
+
 def _check_finite_if_number(v: Any, label: str) -> None:
     if _is_number(v) and not math.isfinite(float(v)):
         raise ValueError(f"{label} must be finite, got {v!r}.")
@@ -129,6 +166,10 @@ class ClaimValue:
     note: Optional[str] = None
 
     def __post_init__(self) -> None:
+        for name in ("value", "se", "p_value", "n"):
+            object.__setattr__(self, name, _plain(getattr(self, name)))
+        if self.ci is not None and isinstance(self.ci, (list, tuple)):
+            object.__setattr__(self, "ci", tuple(_plain(x) for x in self.ci))
         _check_finite_if_number(self.value, "value")
         unit_spec = None
         if self.unit is not None:
@@ -136,6 +177,7 @@ class ClaimValue:
                 raise ValueError(f"unit must be a string, got {type(self.unit).__name__}.")
             unit_spec = units.parse_unit(self.unit)
             object.__setattr__(self, "unit", unit_spec.canonical)
+        _numbers_only_under(unit_spec, self.value, "value")
         if self.bounds is not None or self.range is not None:
             units.validate_bounds_spec(unit_spec, bounds=self.bounds, range_spec=self.range, where="claim value")
         if self.se is not None:
@@ -267,6 +309,10 @@ class ClaimVector:
     def __post_init__(self) -> None:
         if isinstance(self.values, tuple):
             object.__setattr__(self, "values", list(self.values))
+        if isinstance(self.values, list):
+            object.__setattr__(self, "values", [_plain(v) for v in self.values])
+        elif isinstance(self.values, dict):
+            object.__setattr__(self, "values", {k: _plain(v) for k, v in self.values.items()})
         if not isinstance(self.values, (list, dict)):
             raise ValueError(f"ClaimVector.values must be a list or dict, got {type(self.values).__name__}.")
         unit_spec = None
@@ -286,6 +332,7 @@ class ClaimVector:
                         f"Nested structures are not allowed inside ClaimVector at key {k!r}; use table_path CSV for 2D data."
                     )
                 _check_finite_if_number(v, f"values[{k!r}]")
+                _numbers_only_under(unit_spec, v, f"values[{k!r}]")
         else:
             for idx, v in enumerate(self.values):
                 if isinstance(v, (dict, list)):
@@ -293,6 +340,7 @@ class ClaimVector:
                         f"Nested structures are not allowed inside ClaimVector at index {idx}; use table_path CSV for 2D data."
                     )
                 _check_finite_if_number(v, f"values[{idx}]")
+                _numbers_only_under(unit_spec, v, f"values[{idx}]")
         if self.note is not None and not isinstance(self.note, str):
             raise ValueError(f"note must be a string, got {type(self.note).__name__}.")
 
@@ -750,6 +798,9 @@ def _coerce_csv_cell(raw_val: str, *, is_key_col: bool, has_unit: bool) -> Any:
         return int(text)
     if _FLOAT_RE.match(text):
         return float(text)
+    if has_unit:
+        # Under a unit ChartBook converts, a cell is a number: "1,234" or "-0.34%" is text it cannot check
+        raise ValueError(f"{text!r} is text under the column's unit; write the number without separators or a % sign")
     return text
 
 
@@ -824,7 +875,7 @@ def parse_csv_payload(
                 row_dict[col] = _coerce_csv_cell(
                     cell_text,
                     is_key_col=(col == key_col),
-                    has_unit=(col in canonical_units),
+                    has_unit=(col in canonical_units and not units.parse_unit(canonical_units[col]).custom),
                 )
             except ValueError as err:
                 raise ValueError(f"{where} line {line_no}, column {col!r}: {err}") from err
@@ -870,6 +921,7 @@ def _toml_key(k: str) -> str:
 
 
 def _toml_scalar(v: Any) -> str:
+    v = _plain(v)
     if isinstance(v, bool):
         return "true" if v else "false"
     if isinstance(v, int):
@@ -1046,7 +1098,7 @@ def _dataframe_or_rows_to_csv(
     writer = csv.DictWriter(buf, fieldnames=columns, lineterminator="\n")
     writer.writeheader()
     for row in rows:
-        writer.writerow({c: ("" if row.get(c) is None else _json_scalar(row.get(c))) for c in columns})
+        writer.writerow({c: ("" if row.get(c) is None else _json_scalar(_plain(row.get(c)))) for c in columns})
     csv_text = buf.getvalue()
     # Validate parsed CSV (key uniqueness, ID pattern, units, bounds) BEFORE touching disk
     table = parse_csv_payload(
@@ -1127,7 +1179,7 @@ def load_from_location(ref_text: str, location: ClaimLocation) -> ClaimData:
     elif isinstance(entry.get("body_path"), str) and base_dir is not None:
         bp = base_dir / entry["body_path"]
         if bp.is_file():
-            body = bp.read_text(encoding="utf-8")
+            body = bp.read_text(encoding="utf-8", errors="replace")  # run --check says a body that is not UTF-8
 
     data_format = location.data_format or hashing.claim_data_format(entry)
     items: dict[str, Union[ClaimValue, ClaimVector]] = {}
@@ -1488,7 +1540,14 @@ def _parse_cbcheck_ref(raw_ref: str) -> tuple[str, dict[str, str]]:
 
 def _scan_single_tex(tex_path: Path) -> list[tuple[str, Any]]:
     """Scan one ``.tex`` file, returning ordered events ``('cbcheck', TexCheckHit)`` and ``('input', str)``."""
-    text = tex_path.read_text(encoding="utf-8")
+    raw = tex_path.read_bytes()
+    try:
+        text = raw.decode("utf-8-sig")
+    except UnicodeDecodeError:
+        # A paper in Latin-1 (\usepackage[latin1]{inputenc}): its commands and numbers are ASCII,
+        # read alike in either, so it is read, not refused
+        text = raw.decode("latin-1")
+    text = text.replace("\r\n", "\n")
     events: list[tuple[str, Any]] = []
     n = len(text)
     i = 0
@@ -1572,8 +1631,17 @@ def _scan_single_tex(tex_path: Path) -> list[tuple[str, Any]]:
         if cmd in ("input", "include"):
             j = _skip_ws_and_comments(text, cmd_end)
             target, after = _read_brace_group(text, j)
+            if target is None and cmd == "input":
+                # TeX's own form, `\input sub`: the name runs to a space or a brace
+                bare = re.match(r"[^\s{}\\%]+", text[j:])
+                if bare:
+                    target, after = bare.group(0), j + len(bare.group(0))
             if target is not None:
-                events.append(("input", (target.strip(), _line_at(i))))
+                # `\input{"sub dir/part"}`: the quotes a path with a space is written in are not of the name
+                name = target.strip()
+                if len(name) >= 2 and name[0] == name[-1] == '"':
+                    name = name[1:-1]
+                events.append(("input", (name, _line_at(i))))
                 i = after
                 continue
 
@@ -1660,7 +1728,9 @@ def scan_tex_cbchecks(
 
     def _walk(tex_file: Path, root: Path, active_stack: set[Path], main_dir: Path) -> None:
         resolved = tex_file.resolve()
-        if resolved in active_stack or not resolved.is_file():
+        # Read once: a file both listed (`tex_files = ["paper/*.tex"]`) and \input from another
+        # is one file, its citations checked and numbered once
+        if resolved in active_stack or resolved in visited or not resolved.is_file():
             return
         active_stack.add(resolved)
         visited.add(resolved)
