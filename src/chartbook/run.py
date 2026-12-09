@@ -2027,12 +2027,15 @@ def run(
                     )
                     break
                 # Post-build semantic checks (series bounds & cb: cross-links; Slice 1)
-                try:
-                    from chartbook import check as _check
-                    from chartbook.manifest import load_manifest as _load_manifest
+                from chartbook import check as _check
+                from chartbook.manifest import load_manifest as _load_manifest
 
+                try:
                     _step_manifest = _load_manifest(step.directory)
-                    _post_problems = [
+                except Exception:  # noqa: BLE001 - a manifest that cannot be read is said where it is read, above
+                    _step_manifest = None
+                try:
+                    _post_problems = [] if _step_manifest is None else [
                         *_check.check_series_bounds(_step_manifest, step.directory),
                         *_check.check_crosslinks(_step_manifest, step.directory),
                         *_check.check_claims(_step_manifest, step.directory, allow_untracked=True),
