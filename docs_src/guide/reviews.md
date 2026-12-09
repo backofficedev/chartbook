@@ -91,11 +91,6 @@ The audit also reports:
 `--impact yields` turns it around: every claim and document downstream of `yields`, which is what
 to re-check before you change it. `--json` gives the same report to a script or an agent.
 
-```{note}
-For now the audit reads the reviews of your own pipeline only. A claim from a dependency shows as
-an open hole even when its own repository holds a current review of it.
-```
-
 ## Require reviews
 
 A policy says which reviews a claim needs. The rules match the free-form fields of current
@@ -113,25 +108,67 @@ label = "A person approved the current numbers"
 ```console
 $ chartbook claims audit --check
 ...
-Policy (warn): 1 finding(s)
-  [warning] acme/rates:claim/peak_10y: A person approved the current numbers: requires >= 1 current value review(s) matching reviewer_type='human', verdict='approved', found 0.
+Policy: 1 finding(s)
+  [error] acme/rates:claim/peak_10y: A person approved the current numbers: requires >= 1 current value review(s) matching reviewer_type='human', verdict='approved', found 0.
 ```
 
 `match` checks for equal values; a list (`role = ["ivv", "lead"]`) accepts any of its entries.
 Because `reviewer_type` is just a field, an agent's `reviewer_type = "ai"` review is recorded and
 shown without counting toward a rule that asks for a person.
 
-With `[policy] mode = "warn"` (the default) findings are warnings. With `mode = "strict"`,
-`chartbook claims audit --check` exits 1 on any of them, which is the form for CI.
+A rule is a requirement: `chartbook run --check` and `chartbook claims audit --check` exit 1 on
+any finding, which is the form for CI. A rule asks for nothing else; the fields a pipeline must
+fill in are a separate list ({ref}`[policy] <config-policy>`).
 
-```{important}
-A `[policy]` table of any kind, review rules included, makes ChartBook's recommended fields
-(`maintainer`, `sources`, and so on) required for that pipeline, as described in
-{ref}`[policy] <config-policy>`. Add `[policy.required]` lists if you want fewer.
+`[policy.units] require_units = true` makes the same checks flag numeric claim values and declared
+series with no unit.
+
+## Claims from a dependency
+
+A rule covers the assets your pipeline cites from its dependencies too: every one that
+`chartbook.lock` pins. Who may vouch for them is your organization's call, and the policy says
+which of three ways it takes.
+
+**Review each one yourself.** Record a review here of the dependency's asset, as of your own:
+
+```console
+$ chartbook review add acme/rates:claim/peak_10y --scope definition --set reviewer=jeremy --set reviewer_type=human --set verdict=approved
 ```
 
-`[policy.units] require_units = true` makes the audit flag numeric claim values and declared
-series with no unit.
+This is the default (`reviews = "own"`): only reviews in this repository count.
+
+**Adopt the dependency's reviews.** When you trust the people who review the other pipeline, let
+its reviews count:
+
+```toml
+[policy.dependencies]
+reviews = "adopt"
+```
+
+The reviews are read at the commit `chartbook.lock` pins: from the dependency's repository for a
+`git` or `path` dependency (no checkout, no build), from its pinned snapshot for one in the store.
+Each is judged against the pinned asset, so a review of an older version is stale. Only a
+dependency's reviews of its own assets are adopted.
+
+**Vouch for the whole dependency.** Name the dependency instead of an asset:
+
+```console
+$ chartbook review add acme/rates --set reviewer=desk --set reviewer_type=human --set verdict=approved
+Added review acme/report:review/3c1f… of all of acme/rates at 4f2a91c, the commit chartbook.lock pins, in ./claims/reviews/rates.toml
+```
+
+```toml
+[[review]]
+pipeline = "acme/rates"
+commit = "4f2a91c0d3e5b7a9c1e3f5a7b9d1c3e5f7a9b1d3"
+reviewer = "desk"
+reviewer_type = "human"
+verdict = "approved"
+```
+
+It vouches for every asset of `acme/rates` at that commit, definitions and values, and meets any
+rule its other fields match. `chartbook pin --update` moves the pin, and the review goes stale
+until someone records a new one. It counts under either `reviews` setting.
 
 ## Automated checks: `verified_by`
 

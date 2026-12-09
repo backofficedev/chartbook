@@ -183,27 +183,40 @@ The first store is the default destination. A pipeline in one or several `pipeli
 `[pipelines."ID"]` accepts only `disabled`, `repository` and `first_commit`. One ID is one pipeline: where snapshots from several repositories claim an ID, `chartbook ls` and `chartbook catalog build` stop and print, for each of them, the line that says which the catalog shows. The same note says which one a read from no pipeline means (`data.load("acme/rates:yields")` in a script outside any pipeline, or `chartbook path`); inside a pipeline, its `[dependencies]` entry says it. A repository with a remote is named by its address (`repository = "https://github.com/acme/rates"`). One with no remote is told from another by its first commit alone, so it is named by that, in full: `first_commit = "4f2a91c…"`, which `git rev-list --max-parents=0 HEAD` prints in the pipeline's folder. Amending the first commit of a pipeline with no remote, or running `git init` in its folder anew, makes its next snapshot one of another repository, and `chartbook snapshot` says so when it makes it, with the line to write. Working-folder paths and member globs are replaced by snapshots. Use `chartbook catalog migrate` to upgrade a former catalog file. `chartbook.links.toml` beside a consumer's manifest supplies explicit local working-copy overrides; never commit it. The `.gitignore` that `chartbook init` writes lists it; in a pipeline made another way, add `/chartbook.links.toml` to its `.gitignore`.
 
 (config-policy)=
-## `[policy]` — Which Fields Are Required
+## `[policy]` — What a Pipeline Must Say
 
-The format itself is permissive; **which fields are required is a policy**, and usually your catalog's:
+The format itself is permissive. **What a pipeline must say is a policy**, and usually your
+catalog's. A policy has two lists of fields per kind of asset:
 
 ```toml
-[policy]
-mode = "warn"          # default; "strict" fails the build instead
-
-[policy.required]
-project    = ["description", "maintainer", "repo_url"]
-dataframes = ["date_col", "pull_method"]
-charts     = ["units", "frequency"]
+[policy.required]                 # missing → `chartbook run --check` fails
+project    = ["maintainer", "repo_url"]
 models     = ["name", "trained_on", "docs"]
-files      = ["description", "license", "docs"]
+
+[policy.recommended]              # missing → a warning
+charts     = ["units", "frequency"]
 ```
 
-Without a `[policy]` section, chartbook's default recommended-field lists apply, warn-only. A kind you leave out of `[policy.required]` keeps its default list. Each list is a list of field names, in brackets; `project = "description"` is refused, not read as one name (nor as its letters), and the error shows the form to write. In a list, `docs` means "a write-up", and is satisfied by either `docs` or `docs_path`. In the `project` list, `build` means the build script: `[scripts] build`, or `[project] build`, the old place, which is still read. A missing one is named `[scripts] build`.
+What a policy writes is all it asks. Nothing is required that a `[policy.required]` list does not
+name. A kind left out of `[policy.recommended]` keeps ChartBook's recommended fields
+(`maintainer`, `sources`, `units` and so on); `charts = []` turns them off for charts. Without a
+`[policy]` section nothing is required and ChartBook's recommended fields are warnings.
 
-A pipeline may have a `[policy]` section of its own. It says what that pipeline holds itself to when it is checked or built by itself. Inside a catalog, the catalog's policy applies and the pipeline's is ignored: whoever gathers the pipelines together decides what they must say.
+Each list is a list of field names, in brackets; `project = "description"` is refused, not read as
+one name (nor as its letters), and the error shows the form to write. In a list, `docs` means "a
+write-up", and is satisfied by either `docs` or `docs_path`. In the `project` list, `build` means
+the build script: `[scripts] build`, or `[project] build`, the old place, which is still read. A
+missing one is named `[scripts] build`. `[policy] mode`, from earlier versions, is no longer read;
+ChartBook warns once and ignores it.
 
-**Review and unit rules.** `[[policy.reviews]]` says which current reviews a kind of asset needs, and `[policy.units] require_units = true` asks for a unit on every numeric claim value and declared series. `chartbook claims audit --check` applies them; with `mode = "strict"` a finding exits 1. `[policy.required] claims = [...]` lists required claim fields like any other kind:
+A pipeline may have a `[policy]` section of its own. It says what that pipeline holds itself to
+when it is checked by itself. Inside a catalog, the catalog's policy applies and the pipeline's is
+ignored: whoever gathers the pipelines together decides what they must say.
+
+**Review and unit rules.** `[[policy.reviews]]` says which current reviews a kind of asset needs,
+and `[policy.units] require_units = true` asks for a unit on every numeric claim value and
+declared series. Like a required field, a rule a policy writes is a requirement: `chartbook run
+--check` and `chartbook claims audit --check` fail on any finding.
 
 ```toml
 [[policy.reviews]]
@@ -214,9 +227,26 @@ match = { reviewer_type = "human", role = ["ivv", "lead"], verdict = "approved" 
 label = "Human sign-off on the current numbers"
 ```
 
-`match` compares the free-form fields of current reviews: equal values, or any entry of a list. See {doc}`../guide/reviews`.
+`match` compares the free-form fields of current reviews: equal values, or any entry of a list. A
+rule covers the pipeline's own assets and the dependency assets `chartbook.lock` pins.
 
-To enforce a pipeline's policy in CI, run {doc}`chartbook run --check <cli>`. `chartbook run --check --policy FILE` replaces its own policy; otherwise the machine catalog's policy supplies a fallback. Catalogs compare stored metadata with their `[policy]` on the Diagnostics page. A catalog never checks working folders.
+**Reviews of a dependency.** `[policy.dependencies] reviews` says whose reviews count for a
+dependency's assets:
+
+```toml
+[policy.dependencies]
+reviews = "own"     # default: only reviews in this repository count
+# reviews = "adopt" # the reviews each dependency commits of its own assets count too
+```
+
+With `"adopt"`, a dependency's reviews are read at the commit `chartbook.lock` pins, and judged
+against the pinned assets. A review of the whole dependency (`chartbook review add acme/rates`)
+counts under either setting. See {doc}`../guide/reviews`.
+
+To enforce a pipeline's policy in CI, run {doc}`chartbook run --check <cli>`. `chartbook run
+--check --policy FILE` replaces its own policy; otherwise the machine catalog's policy supplies a
+fallback. Catalogs compare stored metadata with their `[policy]` on the Diagnostics page. A catalog
+never checks working folders, and building the docs never stops on a policy.
 
 ## `[charts]` — Chart Definitions
 
@@ -519,7 +549,7 @@ tags = ["Forecast", "Treasury"]
 | `path` | yes | The model file, or the directory that holds its files |
 | `trained_on` | no | The dataframes it was trained on. One of this pipeline's is its key in `[dataframes]`; another pipeline's is `pipeline:name` or `scope/pipeline:name` |
 | `metrics_path` | no | A JSON file of scores, written by your training code (below) |
-| `docs_path` or `docs` | no | The model's write-up: what it is for, how it was built, where not to use it. Strongly recommended: `chartbook run --check` reports a model without one unless your policy says otherwise |
+| `docs_path` or `docs` | no | The model's write-up: what it is for, how it was built, where not to use it. Recommended: `chartbook run --check` warns of a model without one, and fails when your policy requires it |
 | `keep` | no | `true` keeps every version of the model in the store, for one that cost GPU hours to train: `store gc` keeps the newest snapshot holding each, `chartbook restore` puts the newest back on disk, and a build that would train it again stops first ({doc}`../guide/keeping-costly-outputs`). The one value the key takes |
 | `name`, `description`, `tags` | no | As for dataframes and charts. You may add fields of your own |
 

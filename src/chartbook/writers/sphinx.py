@@ -1792,11 +1792,18 @@ class SphinxWriter:
 
     @staticmethod
     def _required_fields(catalog: dict) -> dict:
-        """The policy's required fields by object type: the record's, or ChartBook's defaults."""
-        from chartbook.diagnostics import DEFAULT_REQUIRED_FIELDS
+        """The fields the report looks for, by object type: the policy's required and recommended ones.
 
-        declared = (catalog.get("policy") or {}).get("required") or {}
-        return {kind: list(declared.get(kind, fields)) for kind, fields in DEFAULT_REQUIRED_FIELDS.items()}
+        A record resolved before policies had a ``recommended`` list holds
+        ChartBook's lists in ``required`` already, for each kind it left out.
+        """
+        from chartbook.diagnostics import DEFAULT_RECOMMENDED_FIELDS, default_policy, policy_fields
+
+        policy = catalog.get("policy") or {}
+        if "recommended" not in policy:
+            declared = policy.get("required") or {}
+            return {kind: list(declared.get(kind, fields)) for kind, fields in DEFAULT_RECOMMENDED_FIELDS.items()}
+        return policy_fields({**default_policy(), **policy})
 
     def _diagnostics(self, catalog: dict) -> list:
         """The diagnostics rows: each pipeline's and asset's declared fields against the policy.

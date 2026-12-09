@@ -587,7 +587,6 @@ class AuditReport:
 
     root: str
     claims: list[ClaimAuditReport] = field(default_factory=list)
-    policy_mode: str = "warn"
     policy_violations: list[PolicyViolation] = field(default_factory=list)
     plugin_results: list[AuditorResult] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
@@ -603,7 +602,6 @@ class AuditReport:
         return {
             "root": self.root,
             "ok": self.ok,
-            "policy_mode": self.policy_mode,
             "claims": [c.to_dict() for c in self.claims],
             "policy_violations": [v.to_dict() for v in self.policy_violations],
             "plugin_results": [r.to_dict() for r in self.plugin_results],
@@ -651,12 +649,19 @@ def _summarize_reviews(
         content_hash=(record or {}).get("content_hash"),
         unprovenanced=unprovenanced,
     )
-    for rev in reviews_by_asset.get(asset_id, ()):
+    owner = asset_id.rpartition(":")[0]
+    covering = [r for r in reviews_by_asset.get(owner, ()) if r.get("scope") == reviews_mod.PIPELINE_SCOPE] if owner else []
+    for rev in [*reviews_by_asset.get(asset_id, ()), *covering]:
         scope = rev.get("scope", "value")
         status = rev.get("status", "unmatched")
         current = bool(rev.get("current", False))
         if status == "unbuilt":
             summary.unbuilt.append(rev)
+        elif scope == reviews_mod.PIPELINE_SCOPE:
+            # The whole dependency, reviewed at the pinned commit: its definition and its values
+            if current:
+                summary.current_definition.append(rev)
+                summary.current_value.append(rev)
         elif scope == "definition":
             (summary.current_definition if current else summary.stale_definition).append(rev)
         else:
@@ -866,24 +871,38 @@ def _check_cone_licenses(
 def evaluate_review_policies(
     records: Sequence[Mapping[str, Any]],
     policy: Optional[Mapping[str, Any]],
+    *,
+    reviews_by_asset: Optional[Mapping[str, Sequence[Mapping[str, Any]]]] = None,
 ) -> list[PolicyViolation]:
-    """Evaluate ``[[policy.reviews]]`` and ``[policy.units]`` over *records*."""
+    """Evaluate ``[[policy.reviews]]`` and ``[policy.units]`` over *records*.
+
+    What a policy writes is required: every finding is an error. A review of
+    a whole dependency at its pinned commit counts for each of its assets.
+
+    :param reviews_by_asset: The reviews to count, by the asset they are of;
+        by default the ``Review`` records among *records*.
+    """
     if not policy:
         return []
-    mode = str(policy.get("mode") or "warn")
-    severity: Literal["error", "warning"] = "error" if mode == "strict" else "warning"
+    severity: Literal["error", "warning"] = "error"
 
-    reviews_by_asset: dict[str, list[Mapping[str, Any]]] = {}
+    by_asset: dict[str, list[Mapping[str, Any]]] = {}
     asset_records: list[Mapping[str, Any]] = []
+    seen: set[str] = set()
     for rec in records:
         if not isinstance(rec, Mapping):
             continue
         if rec.get("kind") == "Review":
             asset = rec.get("asset")
-            if isinstance(asset, str):
-                reviews_by_asset.setdefault(asset, []).append(rec)
+            if isinstance(asset, str) and reviews_by_asset is None:
+                by_asset.setdefault(asset, []).append(rec)
         elif rec.get("kind") in ("Dataframe", "Chart", "Model", "Notebook", "Note", "File", "Claim"):
-            asset_records.append(rec)
+            if str(rec.get("id")) not in seen:
+                seen.add(str(rec.get("id")))
+                asset_records.append(rec)
+    if reviews_by_asset is not None:
+        by_asset = {k: list(v) for k, v in reviews_by_asset.items()}
+    reviews_by_asset = by_asset
 
     violations: list[PolicyViolation] = []
 
@@ -899,8 +918,10 @@ def evaluate_review_policies(
             if kind_str not in kinds:
                 continue
             aid = str(rec.get("id") or "")
+            owner = aid.rpartition(":")[0]
+            covering = [r for r in reviews_by_asset.get(owner, ()) if r.get("scope") == reviews_mod.PIPELINE_SCOPE]
             matched = [
-                r for r in reviews_by_asset.get(aid, ())
+                r for r in [*reviews_by_asset.get(aid, ()), *covering]
                 if reviews_mod.match_review_rule(r, rule)
             ]
             if len(matched) < min_count:
@@ -967,6 +988,55 @@ def evaluate_review_policies(
                     )
 
     return violations
+
+
+def policy_violations(
+    manifest: Mapping[str, Any],
+    base_dir: Union[str, Path],
+    records: Sequence[Mapping[str, Any]],
+    policy: Optional[Mapping[str, Any]],
+    *,
+    store=None,
+) -> list[PolicyViolation]:
+    """A pipeline's ``[[policy.reviews]]`` and ``[policy.units]`` findings, as ``chartbook run --check`` reports them.
+
+    The rules cover the pipeline's own assets and the dependency assets its
+    ``chartbook.lock`` pins. With ``[policy.dependencies] reviews = "adopt"``,
+    the reviews each dependency commits of its own assets count too.
+
+    :param records: The pipeline's index records, its reviews among them.
+    """
+    if not policy:
+        return []
+    base = Path(base_dir).resolve()
+    listed_ids = {r.get("id") for r in records if isinstance(r, Mapping)}
+    by_id: dict[str, Mapping[str, Any]] = {
+        r["id"]: r for r in records if isinstance(r, Mapping) and isinstance(r.get("id"), str) and r.get("kind") != "Review"
+    }
+    try:
+        locked = lock.read_lock(base)
+    except lock.LockError:
+        locked = None  # `chartbook run --check` says what is wrong with the lockfile
+    if locked is not None:
+        for aid, rec in locked.assets.items():
+            if isinstance(rec, Mapping):
+                by_id.setdefault(aid, rec)
+    reviews_by_asset: dict[str, list[Mapping[str, Any]]] = {}
+    for rec in records:
+        if isinstance(rec, Mapping) and rec.get("kind") == "Review" and isinstance(rec.get("asset"), str):
+            asset = reviews_mod.as_the_lock_names_it(rec["asset"], manifest.get("dependencies"))
+            reviews_by_asset.setdefault(asset, []).append(rec)
+    if (policy.get("dependencies") or {}).get("reviews") == "adopt":
+        adopted, unread = reviews_mod.adopted_reviews(base, by_id, store=store)
+        for line in unread:
+            warnings.warn(line, UserWarning, stacklevel=2)
+        for review in adopted:
+            reviews_by_asset.setdefault(review.asset, []).append(review.to_record())
+    return evaluate_review_policies(
+        [*records, *(r for aid, r in by_id.items() if aid not in listed_ids)],
+        policy,
+        reviews_by_asset=reviews_by_asset,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -1063,7 +1133,7 @@ def audit_claims(
         if rec.get("kind") == "Review":
             aid = rec.get("asset")
             if isinstance(aid, str):
-                reviews_by_asset.setdefault(aid, []).append(rec)
+                reviews_by_asset.setdefault(reviews_mod.as_the_lock_names_it(aid, manifest.get("dependencies")), []).append(rec)
         elif isinstance(rec.get("id"), str):
             records_by_id[rec["id"]] = rec
 
@@ -1144,8 +1214,15 @@ def audit_claims(
         parents_map[aid] = _extract_parents(aid, records_by_id, provenance_by_id)
 
     # Active policy resolution
-    active_policy = policy if policy is not None else manifest.get("policy")
-    policy_mode = str((active_policy or {}).get("mode") or "warn")
+    from chartbook.diagnostics import get_active_policy
+
+    active_policy = policy if policy is not None else get_active_policy(manifest)
+    if (active_policy.get("dependencies") or {}).get("reviews") == "adopt":
+        adopted, unread = reviews_mod.adopted_reviews(base, records_by_id, store=store)
+        for line in unread:
+            warnings.warn(line, UserWarning, stacklevel=2)
+        for review in adopted:
+            reviews_by_asset.setdefault(review.asset, []).append(review.to_record())
 
     claim_reports: list[ClaimAuditReport] = []
     for cid in target_ids:
@@ -1282,7 +1359,12 @@ def audit_claims(
         )
 
     # Evaluate declarative [policy.reviews] and [policy.units]
-    policy_violations = evaluate_review_policies(all_records, active_policy)
+    listed_ids = {r.get("id") for r in all_records if isinstance(r, dict)}
+    policy_violations = evaluate_review_policies(
+        [*all_records, *(r for aid, r in records_by_id.items() if aid not in listed_ids)],
+        active_policy,
+        reviews_by_asset=reviews_by_asset,
+    )
 
     # Opt-in chartbook.auditors plugins
     report_warnings: list[str] = []
@@ -1334,7 +1416,6 @@ def audit_claims(
     return AuditReport(
         root=root_id,
         claims=claim_reports,
-        policy_mode=policy_mode,
         policy_violations=policy_violations,
         plugin_results=plugin_results,
         warnings=report_warnings,
@@ -1587,7 +1668,7 @@ def format_audit_report(report: AuditReport) -> str:
 
     if report.policy_violations:
         lines.append("")
-        lines.append(f"Policy ({report.policy_mode}): {len(report.policy_violations)} finding(s)")
+        lines.append(f"Policy: {len(report.policy_violations)} finding(s)")
         for v in report.policy_violations:
             lines.append(f"  [{v.severity}] {v.asset}: {v.message}")
 

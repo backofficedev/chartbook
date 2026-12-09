@@ -354,13 +354,14 @@ The root. Exactly one per index.
   "name": "FTSFR Catalog",
   "pipelines": ["ftsfr/fed_yield_curve", "ftsfr/crsp_treasury"],
   "policy": {
-    "mode": "warn",
-    "required": { "dataframes": ["name", "description", "sources"] }
+    "required": { "dataframes": ["name", "description", "sources"] },
+    "recommended": { "dataframes": ["providers", "tags"] },
+    "dependencies": { "reviews": "own" }
   }
 }
 ```
 
-`policy` is the catalog's resolved `[policy]`, so the keys of `required` are the manifest's:
+`policy` is the catalog's resolved `[policy]`, so the keys of `required` and `recommended` are the manifest's:
 `project`, `dataframes`, `charts`, `notebooks`. *(An earlier version of this example wrote
 `dataframe`.)*
 

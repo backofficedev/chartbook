@@ -1400,28 +1400,28 @@ def _as_named(path=None) -> Path:
 
 
 def _resolve_active_policy(manifest: dict, project_dir: Path, policy_path=None):
-    """Shared policy precedence: ``--policy`` > pipeline ``[policy]`` > default catalog ``[policy]``."""
+    """Shared policy precedence: ``--policy`` > pipeline ``[policy]`` > default catalog ``[policy]``.
+
+    :returns: The resolved policy (None for ChartBook's default), and how to name it in a message.
+    """
     from chartbook.check import read_policy
     from chartbook.config import get_default_catalog_path
     from chartbook.manifest import _read_manifest_file
 
-    policy_given = "policy" in _read_manifest_file(project_dir)
     if policy_path is not None:
-        policy, policy_given = read_policy(policy_path)
-        return policy, policy_given, f"the policy in {policy_path}"
+        return read_policy(policy_path)[0], f"the policy in {policy_path}"
     if manifest["project"]["type"] == "catalog":
-        return manifest.get("policy"), policy_given, "the catalog policy"
-    if policy_given:
-        return manifest.get("policy"), True, "the pipeline's policy"
+        return manifest.get("policy"), "the catalog policy"
+    if "policy" in _read_manifest_file(project_dir):
+        return manifest.get("policy"), "the pipeline's policy"
     machine_catalog = get_default_catalog_path()
     if machine_catalog is not None:
         try:
-            policy, policy_given = read_policy(machine_catalog)
-            label = f"the policy in {machine_catalog}" if policy_given else "the default policy"
-            return policy, policy_given, label
+            policy, given = read_policy(machine_catalog)
+            return policy, (f"the policy in {machine_catalog}" if given else "the default policy")
         except FileNotFoundError:
             pass
-    return manifest.get("policy"), False, "the default policy"
+    return manifest.get("policy"), "the default policy"
 
 
 def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False):
@@ -1486,9 +1486,7 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
             manifest = load_manifest(base_dir=named_dir)
             if manifest["project"]["type"] == "catalog":
                 raise ValueError("Catalog member checks are gone. `chartbook run --check` checks a pipeline; the catalog Diagnostics page checks snapshot metadata.")
-        # A catalog's manifest always carries a resolved policy, so whether
-        # one was written down is read from the file itself
-        resolved_policy, policy_given, policy_label = _resolve_active_policy(
+        resolved_policy, policy_label = _resolve_active_policy(
             manifest, project_dir, policy_path
         )
         if resolved_policy is not None:
@@ -1513,7 +1511,6 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
             project_dir,
             within_days=within_days,
             policy_label=policy_label,
-            policy_given=policy_given,
             not_built=not_built,
             allow_untracked=allow_untracked,
         )
@@ -7917,7 +7914,7 @@ def claims_audit(
 
     try:
         manifest = load_manifest(base_dir=base)
-        active_policy, policy_given, _ = _resolve_active_policy(manifest, base, policy_path)
+        active_policy, _ = _resolve_active_policy(manifest, base, policy_path)
     except Exception as error:  # noqa: BLE001
         raise click.ClickException(_said(error)) from None
 
@@ -7941,7 +7938,7 @@ def claims_audit(
         report = audit_mod.audit_claims(
             base,
             target=ref,
-            policy=active_policy if policy_given else None,
+            policy=active_policy,
             run_verifiers=run_verifiers,
             auditors=list(auditor_names),
             auditor_options=parsed_opts,
@@ -7972,9 +7969,8 @@ def review_group():
 @click.option(
     "--scope",
     type=click.Choice(["value", "definition"]),
-    default="value",
-    show_default=True,
-    help="Bind review to content_hash ('value') or spec_hash ('definition')",
+    default=None,
+    help="Bind review to content_hash ('value', the default) or spec_hash ('definition'); none for a whole dependency",
 )
 @click.option(
     "--file",
@@ -7999,7 +7995,11 @@ def review_group():
 )
 @click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline")
 def review_add(asset_ref, scope, file_path, set_strings, set_toml, project_dir):
-    """Append one hash-bound [[review]] entry for ASSET_REF using tomlkit."""
+    """Append one hash-bound [[review]] entry for ASSET_REF using tomlkit.
+
+    ASSET_REF names an asset, or one of the pipeline's dependencies: a review of the whole dependency at the
+    commit chartbook.lock pins, which vouches for every asset of it.
+    """
     from chartbook import reviews as reviews_mod
     from chartbook import tomlfile
 
@@ -8032,10 +8032,16 @@ def review_add(asset_ref, scope, file_path, set_strings, set_toml, project_dir):
     except Exception as error:  # noqa: BLE001
         raise click.ClickException(_said(error)) from None
 
-    click.echo(
-        f"Added {entry.scope} review {entry.id} for {entry.asset} "
-        f"({entry.target_hash[:19]}…) in {entry.source_path}"
-    )
+    if entry.scope == reviews_mod.PIPELINE_SCOPE:
+        click.echo(
+            f"Added review {entry.id} of all of {entry.asset} at {entry.target_hash.partition(':')[2][:7]}, "
+            f"the commit chartbook.lock pins, in {entry.source_path}"
+        )
+    else:
+        click.echo(
+            f"Added {entry.scope} review {entry.id} for {entry.asset} "
+            f"({entry.target_hash[:19]}…) in {entry.source_path}"
+        )
 
 
 @main.command("link")

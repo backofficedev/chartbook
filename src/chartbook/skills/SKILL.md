@@ -163,7 +163,7 @@ Projects use `chartbook.toml` with these sections (all `[project]` keys are opti
 - `[notebooks]`: Jupyter notebook references
 - `[notes]`: Additional documentation (supports universal `cb:<ref>` cross-links with automatic backlinks)
 - `[pipelines]`: Pipeline registry (catalogs only, scoped keys like `"ftsfr/crsp_treasury"`)
-- `[policy]`: Required-field policy (`[policy.required]`), review gates (`[[policy.reviews]]`), and unit rules (`[policy.units]`). `[auditors]` is allowed only in `~/.chartbook/settings.toml`, never in `chartbook.toml`
+- `[policy]`: Fields that fail the check (`[policy.required]`) or warn (`[policy.recommended]`), review gates (`[[policy.reviews]]`, covering pinned dependency assets too), whose reviews count for a dependency (`[policy.dependencies] reviews = "own" | "adopt"`), and unit rules (`[policy.units]`). `chartbook review add DEP` vouches for a whole dependency at its pinned commit. `[auditors]` is allowed only in `~/.chartbook/settings.toml`, never in `chartbook.toml`
 
 A pipeline uses `chartbook.toml`; a catalog uses `catalog.toml` with `[stores]`. An explicit `type = "pipeline"`/`"catalog"` in `[project]` is allowed; contradictions with the file structure are errors. There is no format version key.
 

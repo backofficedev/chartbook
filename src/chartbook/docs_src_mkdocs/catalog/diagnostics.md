@@ -55,24 +55,24 @@ This page provides metadata quality diagnostics for all pipelines, dataframes, a
 
 ## What This Report Contains
 
-- **Pipeline Diagnostics**: Checks for missing required fields in pipeline metadata
+- **Pipeline Diagnostics**: Checks for missing required and recommended fields in pipeline metadata
 - **Dataframe Diagnostics**: Validates dataframe documentation completeness
 - **Chart Diagnostics**: Ensures all charts have complete metadata
 
-## Required Fields by Object Type
+## Fields Checked by Object Type
 
-These lists come from the catalog's `[policy.required]` section in
-`chartbook.toml` (or chartbook's defaults when no policy is set).
+These lists come from the catalog's `[policy.required]` and `[policy.recommended]` sections
+(or ChartBook's recommended fields where the policy writes none).
 
-### Pipeline Fields ({{ pipeline_field_count }} required)
+### Pipeline Fields ({{ pipeline_field_count }} fields)
 {% for field in required_fields.project %}- `{{ field }}`{% if field == "build" %}: the build script, `[scripts] build` (or `[project] build`, the old place){% endif %}
 {% endfor %}
 
-### Dataframe Fields ({{ dataframe_field_count }} required)
+### Dataframe Fields ({{ dataframe_field_count }} fields)
 {% for field in required_fields.dataframes %}- `{{ field }}`
 {% endfor %}- `docs_path` or `docs` (exactly one)
 
-### Chart Fields ({{ chart_field_count }} required)
+### Chart Fields ({{ chart_field_count }} fields)
 {% for field in required_fields.charts %}- `{{ field }}`
 {% endfor %}- `docs_path` or `docs` (exactly one)
 

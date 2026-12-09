@@ -1348,20 +1348,18 @@ chartbook.toml: [dataframes.repo_public] path: not built yet: /work/repo/_data/r
 | `--policy PATH` | — | Take required fields, review rules, and unit rules from the `[policy]` table of this file (a catalog's `catalog.toml`, its directory, or any TOML file with a `[policy]` table) |
 | `--allow-untracked` | `false` | Allow git-untracked claim files during local drafting instead of failing the git-tracking check |
 
-**Which fields are required.** A pipeline uses its own `[policy]`, with the machine catalog's policy as a fallback. `--policy FILE` explicitly replaces it. A missing required field fails the check. Catalogs compare snapshot metadata with their policy on the Diagnostics page; `chartbook run --check` is a pipeline command.
-
-When no policy is given anywhere (no `[policy]` in the pipeline, none in the catalog it is checked in, no `--policy`, or a `--policy` file with no `[policy]` table, as a catalog that sets none), the check uses the built-in recommended-field lists, the same ones that drive the diagnostics page, as advice only: each missing field is a `warning:` line, and none of them makes the check fail. The one exception is a write-up: a dataframe or chart whose `docs_path` or `docs` is empty fails the check whatever the policy, since the format itself requires one.
+**Which fields are required.** A pipeline uses its own `[policy]`, with the machine catalog's policy as a fallback. `--policy FILE` explicitly replaces it. A field a `[policy.required]` list names fails the check when it is missing; one `[policy.recommended]` lists, or ChartBook recommends for a kind the policy leaves out, is a `warning:` line and never fails it. With no policy anywhere, nothing is required. A write-up is the one exception: a dataframe or chart whose `docs_path` or `docs` is empty fails the check whatever the policy, since the format itself requires one. Catalogs compare snapshot metadata with their policy on the Diagnostics page; `chartbook run --check` is a pipeline command.
 
 ```console
 $ chartbook run --check
-warning: chartbook.toml: [project] repo_url: recommended by the default policy, but missing or empty
-warning: chartbook.toml: [charts.repo_rates] units: recommended by the default policy, but missing or empty
+warning: chartbook.toml: [project] repo_url: recommended, but missing or empty
+warning: chartbook.toml: [charts.repo_rates] units: recommended, but missing or empty
 chartbook.toml: OK (1 pipeline(s), 1 dataframes, 1 charts, 0 notebooks)
 ```
 
-A missing build script is named `[scripts] build`. `[project] build`, the old place, is still read and counts as well, here and for a policy's `project = ["build"]`.
+The policy's `[[policy.reviews]]` and `[policy.units]` rules are checked too, and any finding fails the check: a rule covers the pipeline's own assets and the dependency assets `chartbook.lock` pins.
 
-`policy.mode` is not consulted. It decides what a *build* does about missing metadata; the check always reports it.
+A missing build script is named `[scripts] build`. `[project] build`, the old place, is still read and counts as well, here and for a policy's `project = ["build"]`.
 
 **License dates** are ISO dates (`license_expiration = "2026-12-31"`, or a bare TOML date). An empty value, `"N/A"`, `"None"` and `"Never"` mean the license does not expire. Anything else that is not a date is itself reported, because a gate that cannot read a date cannot vouch for it.
 
@@ -1955,11 +1953,18 @@ chartbook review add ASSET_REF [--scope value|definition] [--file PATH] [--set K
 $ chartbook review add claim/headline_alpha --scope value --set reviewer=alice --set verdict=approved
 ```
 
-`ASSET_REF` names any local or dependency asset (e.g., `claim/headline_alpha`, `chart/yield_curve`, `treasury_rates`, `model/ar1`). Reviews bind to `content_hash` when `--scope value` (historical after a data refresh) or `spec_hash` when `--scope definition` (durable across data refreshes as long as the asset's definition and prose stay unchanged).
+`ASSET_REF` names any local or dependency asset (e.g., `claim/headline_alpha`, `chart/yield_curve`, `treasury_rates`, `model/ar1`, `acme/rates:claim/peak_10y`). Reviews bind to `content_hash` when `--scope value` (historical after a data refresh) or `spec_hash` when `--scope definition` (durable across data refreshes as long as the asset's definition and prose stay unchanged).
+
+`ASSET_REF` may instead name one of the pipeline's `[dependencies]`, by its key or its ID. That records a review of the whole dependency at the commit `chartbook.lock` pins (`pipeline` and `commit` in the file, no `scope`), which vouches for every asset of it, definitions and values. It goes stale when `chartbook pin --update` moves the pin. A dependency that is not pinned yet is refused, and so is a name that is both a dependency and a dataframe of this pipeline (write `dataframe/NAME` or the dependency's full ID).
+
+```console
+$ chartbook review add acme/rates --set reviewer=desk --set verdict=approved
+Added review acme/report:review/3c1f… of all of acme/rates at 4f2a91c, the commit chartbook.lock pins, in ./claims/reviews/rates.toml
+```
 
 | Option | Effect |
 |--------|--------|
-| `--scope value\|definition` | Bind `target_hash` to the asset's `content_hash` (`value`, default) or `spec_hash` (`definition`) |
+| `--scope value\|definition` | Bind `target_hash` to the asset's `content_hash` (`value`, default) or `spec_hash` (`definition`). Not taken by a review of a whole dependency |
 | `--file PATH` | Review TOML file to append to (default: `./claims/reviews/<asset>.toml`) |
 | `--set KEY=VALUE` | Add a free-form string field (repeatable) |
 | `--set-toml KEY=TOML_LITERAL` | Add a free-form TOML-typed field such as `score=95` or `tags=["ivv"]` (repeatable) |

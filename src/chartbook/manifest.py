@@ -2914,46 +2914,79 @@ def validate_claims(manifest: dict, base_dir: Path) -> dict:
 
 
 def _resolve_policy(raw_manifest: dict, source: str) -> dict:
-    """Resolve a catalog's [policy] section, filling defaults.
+    """Resolve a [policy] section, filling defaults.
 
-    :param raw_manifest: The raw parsed catalog manifest.
+    What a policy writes is all it asks: ``[policy.required]`` lists fail
+    ``chartbook run --check``, ``[policy.recommended]`` lists are warned
+    about, and a kind it leaves out of ``recommended`` keeps ChartBook's
+    recommended fields. Nothing is required that a policy does not write.
+
+    :param raw_manifest: The raw parsed manifest.
     :param source: Label used in error messages.
-    :returns: Dict with ``mode`` and per-object-type ``required`` field lists.
+    :returns: Dict with per-kind ``required`` and ``recommended`` field lists,
+        ``dependencies``, and ``reviews`` and ``units`` where written.
     """
-    from chartbook.diagnostics import DEFAULT_REQUIRED_FIELDS
+    from chartbook.diagnostics import DEFAULT_RECOMMENDED_FIELDS
 
     policy_raw = raw_manifest.get("policy", {})
     if not isinstance(policy_raw, dict):
         raise ValueError(
-            f"{source}: [policy] must be a table, with `mode` and `[policy.required]` "
-            f"under it; it is {policy_raw!r}."
+            f"{source}: [policy] must be a table, with `[policy.required]` and "
+            f"`[policy.recommended]` under it; it is {policy_raw!r}."
         )
-    mode = policy_raw.get("mode", "warn")
-    if mode not in ("warn", "strict"):
+    unknown = sorted(set(policy_raw) - {"mode", "required", "recommended", "reviews", "units", "dependencies"})
+    if unknown:
         raise ValueError(
-            f"{source}: invalid policy.mode {mode!r}. Must be 'warn' or 'strict'."
+            f"{source}: [policy] has unknown key(s) {', '.join(unknown)}. "
+            f"Allowed: required, recommended, reviews, units, dependencies."
+        )
+    if "mode" in policy_raw:
+        warnings.warn(
+            f"{source}: [policy] mode is no longer read, and can be removed. What [policy.required] lists "
+            f"fails `chartbook run --check`; what [policy.recommended] lists is warned about.",
+            UserWarning,
+            stacklevel=3,
         )
 
-    required_raw = policy_raw.get("required", {})
-    if not isinstance(required_raw, dict):
-        raise ValueError(
-            f"{source}: policy.required must be a table, `[policy.required]`, of "
-            f"field lists by kind; it is {required_raw!r}."
-        )
-    for key, fields in required_raw.items():
-        if key not in DEFAULT_REQUIRED_FIELDS:
+    def field_lists(name: str) -> dict:
+        written = policy_raw.get(name, {})
+        if not isinstance(written, dict):
             raise ValueError(
-                f"{source}: unknown policy.required key {key!r}. "
-                f"Allowed keys: {sorted(DEFAULT_REQUIRED_FIELDS)}."
+                f"{source}: policy.{name} must be a table, `[policy.{name}]`, of "
+                f"field lists by kind; it is {written!r}."
             )
-        # A list of field names, and nothing else: a string would be read
-        # as its letters, a table as its keys
-        _require_list_of_strings(fields, f"{source}: [policy.required]", key, '["name", "description"]')
-    required = {
-        object_type: list(required_raw.get(object_type, default_fields))
-        for object_type, default_fields in DEFAULT_REQUIRED_FIELDS.items()
+        for key, fields in written.items():
+            if key not in DEFAULT_RECOMMENDED_FIELDS:
+                raise ValueError(
+                    f"{source}: unknown policy.{name} key {key!r}. "
+                    f"Allowed keys: {sorted(DEFAULT_RECOMMENDED_FIELDS)}."
+                )
+            # A list of field names, and nothing else: a string would be read
+            # as its letters, a table as its keys
+            _require_list_of_strings(fields, f"{source}: [policy.{name}]", key, '["name", "description"]')
+        return written
+
+    required_raw = field_lists("required")
+    recommended_raw = field_lists("recommended")
+    required = {kind: list(required_raw.get(kind, [])) for kind in DEFAULT_RECOMMENDED_FIELDS}
+    recommended = {
+        kind: [f for f in recommended_raw.get(kind, defaults) if f not in required[kind]]
+        for kind, defaults in DEFAULT_RECOMMENDED_FIELDS.items()
     }
-    resolved: dict = {"mode": mode, "required": required}
+
+    dependencies_raw = policy_raw.get("dependencies", {})
+    if not isinstance(dependencies_raw, dict):
+        raise ValueError(f"{source}: [policy.dependencies] must be a table, e.g. reviews = \"adopt\".")
+    unknown_d = sorted(set(dependencies_raw) - {"reviews"})
+    if unknown_d:
+        raise ValueError(f"{source}: [policy.dependencies] has unknown key(s) {', '.join(unknown_d)}. Allowed: reviews.")
+    dep_reviews = dependencies_raw.get("reviews", "own")
+    if dep_reviews not in ("own", "adopt"):
+        raise ValueError(
+            f"{source}: [policy.dependencies] reviews is {dep_reviews!r}: write \"own\" (only reviews in this "
+            f"repository count for a dependency's assets) or \"adopt\" (the reviews the dependency commits count too)."
+        )
+    resolved: dict = {"required": required, "recommended": recommended, "dependencies": {"reviews": dep_reviews}}
 
     if "reviews" in policy_raw:
         from chartbook.refs import KINDS

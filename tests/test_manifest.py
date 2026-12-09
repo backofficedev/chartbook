@@ -325,12 +325,13 @@ class TestLoadManifestCatalogWorkflow:
         assert manifest["pipelines"] == {}
 
     def test_catalog_gets_default_policy(self, catalog_project):
-        """A catalog without [policy] resolves to the default warn policy."""
+        """A catalog without [policy] requires nothing and recommends ChartBook's fields."""
         manifest = load_manifest(catalog_project)
 
-        assert manifest["policy"]["mode"] == "warn"
-        assert "name" in manifest["policy"]["required"]["project"]
-        assert "path" in manifest["policy"]["required"]["dataframes"]
+        assert "mode" not in manifest["policy"]
+        assert manifest["policy"]["required"]["project"] == []
+        assert "name" in manifest["policy"]["recommended"]["project"]
+        assert "path" in manifest["policy"]["recommended"]["dataframes"]
 
     def test_get_pipeline_ids_catalog(self, catalog_project):
         """Test get_pipeline_ids returns all pipeline IDs for catalog."""

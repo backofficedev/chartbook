@@ -560,8 +560,8 @@ class TestCatalog:
         assert catalog["kind"] == "Catalog"
         assert catalog["id"] == built["root"]
         assert catalog["pipelines"] == ["pipeline_a", "pipeline_b"]
-        assert catalog["policy"]["mode"] == "warn"
-        assert "dataframes" in catalog["policy"]["required"]
+        assert "mode" not in catalog["policy"]
+        assert catalog["policy"]["recommended"]["dataframes"] and catalog["policy"]["required"]["dataframes"] == []
 
     def test_has_every_pipelines_records(self, catalog_project):
         built = _build(catalog_project)

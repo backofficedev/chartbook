@@ -107,7 +107,7 @@ class TestTheCatalogsOwnPages:
         index = _built(catalog_project, monkeypatch)
         (catalog,) = [r for r in index["records"] if r["kind"] == "Catalog"]
         assert catalog["location"] == {"kind": "path", "value": catalog_project.resolve().as_posix()}
-        assert catalog["policy"]["required"]["dataframes"]  # the resolved policy, defaults filled
+        assert catalog["policy"]["recommended"]["dataframes"]  # the resolved policy, defaults filled
         writer = SphinxWriter(index, theme="catalog", docs_src_dir=catalog_project / "_docs_src")
         _same_catalog_pages(writer, catalog_project / "_docs")
         assert "cb/models.md" not in writer.catalog_page_paths()  # no pipeline declares a model
@@ -124,7 +124,7 @@ class TestTheCatalogsOwnPages:
 
         catalog = catalog_project.resolve()
         config = tomli.loads((catalog / "catalog.toml").read_text(encoding="utf-8"))
-        config["policy"] = {"mode": "warn", "required": {"charts": ["name", "units"], "models": ["name", "docs"]}}
+        config["policy"] = {"required": {"charts": ["name", "units"], "models": ["name", "docs"]}, "recommended": {"charts": [], "models": []}}
         (catalog / "catalog.toml").write_text(tomli_w.dumps(config), encoding="utf-8", newline="\n")
         add_models(catalog / "pipelines" / "pipeline_b")
         pipeline_a = tomli.loads((catalog / "pipelines" / "pipeline_a" / "chartbook.toml").read_text(encoding="utf-8"))
@@ -139,7 +139,7 @@ class TestTheCatalogsOwnPages:
         _same_pages(writer, index, catalog / "_docs")
         assert "cb/models.md" in writer.catalog_page_paths()
         page = writer.catalog_page("cb/diagnostics.md")
-        assert "### Chart Fields (2 required)" in page and "### Model Fields" not in page
+        assert "### Chart Fields (2 fields)" in page and "### Model Fields" not in page
         rows = {
             (row["Object Type"], row["Pipeline"], row["Identifier"]): row
             for row in writer._diagnostics(next(r for r in index["records"] if r["kind"] == "Catalog"))
@@ -169,7 +169,8 @@ class TestTheCatalogsOwnPages:
                 "dataframes": ["docs_path", "linked_charts", "series", "source", "path"],
                 "charts": ["dataframe", "docs_path", "docs"],
                 "models": ["metrics_path", "trained_on", "docs"],
-            }
+            },
+            "recommended": {kind: [] for kind in ("project", "dataframes", "charts", "models")},
         }
         (catalog / "catalog.toml").write_text(tomli_w.dumps(config), encoding="utf-8", newline="\n")
         add_models(catalog / "pipelines" / "pipeline_b")

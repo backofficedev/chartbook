@@ -72,9 +72,10 @@ CLAIM_FIELDS: list[str] = []
 # Mutually exclusive doc fields (exactly one required) for charts and dataframes
 DOCS_FIELDS: tuple[str, str] = ("docs_path", "docs")
 
-#: The default warn-only policy. A catalog's [policy.required] section
-#: overrides these lists per object type; see the format design doc.
-DEFAULT_REQUIRED_FIELDS: dict[str, list[str]] = {
+#: ChartBook's recommended fields, by kind: what a missing field is warned about, never
+#: failed for. A policy's [policy.recommended] replaces a kind's list; only what a
+#: policy writes in [policy.required] is required.
+DEFAULT_RECOMMENDED_FIELDS: dict[str, list[str]] = {
     "project": PROJECT_FIELDS,
     "dataframes": DATAFRAME_FIELDS,
     "charts": CHART_FIELDS,
@@ -199,8 +200,17 @@ def _build_page_link(object_type: str, identifier: str, pipeline_id: str) -> str
         return ""
 
 
+def default_policy() -> dict[str, Any]:
+    """The policy with nothing written: nothing required, ChartBook's recommended fields, own reviews only."""
+    return {
+        "required": {kind: [] for kind in DEFAULT_RECOMMENDED_FIELDS},
+        "recommended": {kind: list(fields) for kind, fields in DEFAULT_RECOMMENDED_FIELDS.items()},
+        "dependencies": {"reviews": "own"},
+    }
+
+
 def get_active_policy(manifest: dict[str, Any]) -> dict[str, Any]:
-    """Return the manifest's resolved policy, or the default warn-only policy.
+    """Return the manifest's resolved policy, or :func:`default_policy`.
 
     Catalog manifests carry a resolved ``policy`` key; standalone pipelines
     fall back to the defaults.
@@ -208,11 +218,25 @@ def get_active_policy(manifest: dict[str, Any]) -> dict[str, Any]:
     policy = manifest.get("policy")
     if policy:
         return policy
-    return {"mode": "warn", "required": dict(DEFAULT_REQUIRED_FIELDS)}
+    return default_policy()
+
+
+def policy_fields(policy: dict[str, Any], lists: Iterable[str] = ("required", "recommended")) -> dict[str, list[str]]:
+    """The fields of the named *lists* of a policy, by kind, in order and once each."""
+    found: dict[str, list[str]] = {kind: [] for kind in DEFAULT_RECOMMENDED_FIELDS}
+    for name in lists:
+        for kind, fields in (policy.get(name) or {}).items():
+            for field_name in fields:
+                if field_name not in found.setdefault(kind, []):
+                    found[kind].append(field_name)
+    return found
 
 
 def build_diagnostics(
-    manifest: dict[str, Any], skip_pipelines: Iterable[str] = (), built: Optional[dict] = None
+    manifest: dict[str, Any],
+    skip_pipelines: Iterable[str] = (),
+    built: Optional[dict] = None,
+    lists: Iterable[str] = ("required", "recommended"),
 ) -> list[DiagnosticRow]:
     """Generate diagnostics rows for all pipelines, dataframes, charts and models.
 
@@ -241,7 +265,8 @@ def build_diagnostics(
     # report does not change when a chartbook.toml is reordered
     skipped = set(skip_pipelines)
     pipeline_ids = sorted(p for p in _working_pipeline_ids(manifest) if p not in skipped)
-    required = get_active_policy(manifest)["required"]
+    # The report shows what is required and what is recommended; `chartbook run --check` asks for each list alone
+    required = policy_fields(get_active_policy(manifest), lists)
 
     for pipeline_id in pipeline_ids:
         pipeline_manifest = get_pipeline_manifest(manifest, pipeline_id)

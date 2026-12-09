@@ -197,62 +197,47 @@ def check_required_fields(
     manifest: dict,
     base_dir: Path,
     policy_label: str = "the active policy",
-    warn_only: bool = False,
 ) -> list[Problem]:
-    """Report every field the active policy requires that is missing or empty.
+    """Report every field the active policy requires that is missing or empty, and warn of recommended ones.
 
-    The policy is the manifest's resolved ``policy`` (catalogs), or the
-    default required-field lists (standalone pipelines); see
-    :func:`chartbook.diagnostics.get_active_policy`. A catalog's
-    ``policy.mode`` is not consulted: it decides what a *build* does with
-    missing metadata, whereas a check always reports it.
+    The policy is the manifest's resolved ``policy``, or ChartBook's default
+    (:func:`chartbook.diagnostics.get_active_policy`), which requires nothing
+    and recommends ChartBook's fields. A field ``[policy.required]`` lists is
+    a problem; one ``[policy.recommended]`` lists (or ChartBook recommends,
+    for a kind the policy leaves out) is a warning. A missing write-up is a
+    problem whatever the policy: the format requires one for each dataframe
+    and chart.
 
     :param policy_label: How to name the policy in messages, so a reader of
         a CI log knows who required the field.
-    :param warn_only: If True, no policy was given and the lists are the
-        default recommended ones: each missing field is a warning, not a
-        problem. A missing write-up stays a problem: the format itself
-        requires one for each dataframe and chart, whatever the policy.
 
     A missing build script is said to belong in ``[scripts] build``
     (:data:`PROJECT_FIELDS_WRITTEN_IN`), where a manifest writes it now.
     """
     write_up = " or ".join(DOCS_FIELDS)  # as the diagnostics row names it
-    problems = []
-    for row in build_diagnostics(manifest):
-        if row.metadata_complete:
-            continue
-        if row.object_type == "pipeline":
-            table = "project"
-        else:
-            table = f"{row.object_type}s.{row.identifier}"
-        toml_file = _manifest_file(manifest, row.pipeline_id, base_dir)
-        # DiagnosticRow carries the missing fields ", "-joined for the CSV
-        for field in row.missing_fields.split(", "):
-            problems.append(
-                Problem(
-                    toml_file,
-                    PROJECT_FIELDS_WRITTEN_IN.get(field, table) if table == "project" else table,
-                    field,
-                    f"required by {policy_label}, but missing or empty",
-                )
-            )
-    if warn_only:
-        kept = []
-        for problem in problems:
-            if problem.field == write_up:
-                kept.append(
-                    replace(problem, message="required by the format, but missing or empty")
-                )
+
+    def missing(lists):
+        for row in build_diagnostics(manifest, lists=lists):
+            if row.metadata_complete:
                 continue
-            warnings.warn(
-                f"{display_path(problem.file, base_dir)}: [{problem.table}] "
-                f"{problem.field}: recommended by the default policy, but "
-                f"missing or empty",
-                UserWarning,
-                stacklevel=2,
-            )
-        return kept
+            table = "project" if row.object_type == "pipeline" else f"{row.object_type}s.{row.identifier}"
+            toml_file = _manifest_file(manifest, row.pipeline_id, base_dir)
+            # DiagnosticRow carries the missing fields ", "-joined for the CSV
+            for field in row.missing_fields.split(", "):
+                yield toml_file, PROJECT_FIELDS_WRITTEN_IN.get(field, table) if table == "project" else table, field
+
+    problems = []
+    for toml_file, table, field in missing(("required",)):
+        said = "required by the format" if field == write_up else f"required by {policy_label}"
+        problems.append(Problem(toml_file, table, field, f"{said}, but missing or empty"))
+    for toml_file, table, field in missing(("recommended",)):
+        if field == write_up:
+            continue  # a problem already, above
+        warnings.warn(
+            f"{display_path(toml_file, base_dir)}: [{table}] {field}: recommended, but missing or empty",
+            UserWarning,
+            stacklevel=2,
+        )
     return problems
 
 
@@ -2484,12 +2469,7 @@ def check_claims(
     return problems
 
 
-def check_reviews_and_verifiers(
-    manifest: dict,
-    base_dir: Union[str, Path],
-    *,
-    policy_given: bool = True,
-) -> list[Problem]:
+def check_reviews_and_verifiers(manifest: dict, base_dir: Union[str, Path]) -> list[Problem]:
     """Validate ``[[review]]`` files, static ``verified_by`` paths (no execution), and review/unit policies."""
     from chartbook import audit as audit_mod
     from chartbook import index as index_mod
@@ -2517,19 +2497,14 @@ def check_reviews_and_verifiers(
     except ValueError as err:
         problems.append(Problem(toml_file, "reviews", "", str(err)))
 
-    # 3. Declarative [[policy.reviews]] and [policy.units] checks
-    policy = manifest.get("policy") if policy_given else None
-    if isinstance(policy, dict) and (policy.get("reviews") or policy.get("units")):
-        try:
-            built = index_mod.build_index(manifest)
-            violations = audit_mod.evaluate_review_policies(built.get("records", []), policy)
-        except Exception:  # noqa: BLE001
-            violations = []
-        for v in violations:
-            if v.severity == "error":
-                problems.append(Problem(toml_file, v.rule, v.asset, v.message))
-            else:
-                warnings.warn(f"{v.asset}: {v.message}", stacklevel=2)
+    # 3. Declarative [[policy.reviews]] and [policy.units] rules: what a policy writes is required
+    from chartbook.diagnostics import get_active_policy
+
+    policy = get_active_policy(manifest)
+    if policy.get("reviews") or policy.get("units"):
+        built = index_mod.build_index(manifest)
+        for v in audit_mod.policy_violations(manifest, base, built.get("records", []), policy):
+            problems.append(Problem(toml_file, v.rule, v.asset, v.message))
 
     return problems
 
@@ -2541,7 +2516,6 @@ def run_checks(
     today: Optional[date] = None,
     policy_label: str = "the active policy",
     skip_outputs: bool = False,
-    policy_given: bool = True,
     not_built: Optional[list] = None,
     allow_untracked: bool = False,
 ) -> list[Problem]:
@@ -2555,9 +2529,6 @@ def run_checks(
     :param policy_label: How to name the policy in required-field messages.
     :param skip_outputs: If True, built files (data, charts, notebooks) need
         not exist; see :func:`check_paths`.
-    :param policy_given: False when no ``[policy]`` was given anywhere: the
-        default recommended fields are then warned about, not problems; see
-        :func:`check_required_fields`.
     :param not_built: A list that each output that is not built is added
         to, and not reported: what ``chartbook run --check`` lists and
         does not count, since a checkout that has not been built is no
@@ -2572,16 +2543,14 @@ def run_checks(
     base_dir = Path(base_dir).resolve()
     problems = [
         *check_links(manifest, base_dir),
-        *check_required_fields(
-            manifest, base_dir, policy_label=policy_label, warn_only=not policy_given
-        ),
+        *check_required_fields(manifest, base_dir, policy_label=policy_label),
         *check_paths(manifest, base_dir, skip_outputs=skip_outputs, not_built=not_built),
         *check_glob_names(manifest, base_dir),
         *check_index_columns(manifest, base_dir, skip_outputs=skip_outputs and not_built is None),
         *check_series_bounds(manifest, base_dir, skip_outputs=skip_outputs and not_built is None),
         *check_crosslinks(manifest, base_dir),
         *check_claims(manifest, base_dir, allow_untracked=allow_untracked),
-        *check_reviews_and_verifiers(manifest, base_dir, policy_given=policy_given),
+        *check_reviews_and_verifiers(manifest, base_dir),
         *check_siblings(manifest, base_dir),
         *check_dependencies(manifest, base_dir),
         *check_dependency_cycles(manifest, base_dir),

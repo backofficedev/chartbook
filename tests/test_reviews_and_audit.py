@@ -17,6 +17,7 @@ from pathlib import Path
 import jsonschema
 import polars as pl
 import pytest
+import tomli
 import tomli_w
 from click.testing import CliRunner
 
@@ -537,9 +538,6 @@ class TestPolicies:
         proj = _make_rich_pipeline(isolated_env["root"] / "alpha")
         raw = (proj / "chartbook.toml").read_text(encoding="utf-8")
         policy_toml = """
-[policy]
-mode = "strict"
-
 [policy.required]
 claims = ["name", "body", "derived_from"]
 
@@ -605,7 +603,10 @@ match = { reviewer_type = "human", role = "legal", verdict = "approved" }
         assert len(claim_diag) == 1
         assert claim_diag[0].metadata_complete is True
 
-    def test_policy_units_warns_vs_strict_errors(self, isolated_env):
+    def test_policy_units_is_an_error_in_the_audit_and_the_check(self, isolated_env):
+        """A rule a policy writes is a requirement: the audit is not ok, and `chartbook run --check` fails."""
+        from chartbook.check import check_reviews_and_verifiers
+
         proj = isolated_env["root"] / "unit_proj"
         proj.mkdir()
         (proj / "README.md").write_text("# Unit Test\n", encoding="utf-8")
@@ -620,20 +621,15 @@ match = { reviewer_type = "human", role = "legal", verdict = "approved" }
                         "values": {"n": {"value": 42}},  # no unit!
                     }
                 },
-                "policy": {"mode": "warn", "units": {"require_units": True}},
+                "policy": {"units": {"require_units": True}},
             },
         )
-        rep_warn = audit.audit_claims(proj)
-        assert rep_warn.ok  # warn mode does not fail report.ok
-        assert len(rep_warn.policy_violations) == 1
-        assert rep_warn.policy_violations[0].severity == "warning"
-
-        # Switch to strict mode -> error
-        raw = (proj / "chartbook.toml").read_text(encoding="utf-8").replace('mode = "warn"', 'mode = "strict"')
-        (proj / "chartbook.toml").write_text(raw, encoding="utf-8")
-        rep_strict = audit.audit_claims(proj)
-        assert not rep_strict.ok
-        assert rep_strict.policy_violations[0].severity == "error"
+        report = audit.audit_claims(proj)
+        assert not report.ok
+        (violation,) = report.policy_violations
+        assert violation.severity == "error"
+        (problem,) = check_reviews_and_verifiers(load_manifest(proj), proj)
+        assert "no declared unit" in problem.message
 
     def test_auditors_forbidden_in_project_and_catalog_manifests(self, isolated_env):
         proj = isolated_env["root"] / "bad_auditors"
@@ -1221,6 +1217,13 @@ class TestReleaseGateBenchmarks:
                 },
             },
         )
+        # WRDS's own lead signs off on the method, in WRDS's repository
+        reviews.add_review(
+            wrds,
+            "claim/factor_alpha",
+            scope="definition",
+            extra_fields={"reviewer": "wrds-lead", "reviewer_type": "human", "verdict": "approved"},
+        )
         _init_git(wrds, "wrds v1")
 
         # --- Downstream Report Repo ---
@@ -1265,7 +1268,8 @@ class TestReleaseGateBenchmarks:
                     "wrds": {"git": str(wrds), "mode": "claims"},
                 },
                 "policy": {
-                    "mode": "strict",
+                    # The rule covers the claims pinned from dependencies too; WRDS's own reviews count
+                    "dependencies": {"reviews": "adopt"},
                     "reviews": [
                         {
                             "label": "IV&V sign-off",
@@ -1283,6 +1287,12 @@ class TestReleaseGateBenchmarks:
         pin_rep = lock.pin(report, store=store)
         assert not pin_rep.problems, pin_rep.problems
         assert not (gcache.root / "work").exists()  # zero git worktree checkout!
+
+        # FRED commits no reviews: the desk vouches for all of it, at the commit the lock pins
+        fred_review = reviews.add_review(
+            report, "fred", extra_fields={"reviewer": "finm-desk", "reviewer_type": "human", "verdict": "approved"}
+        )
+        assert fred_review.scope == "pipeline"
 
         # User Python script reads claims via claims.load() and generates LaTeX tabular fragment
         wrds_claim = claims.load("wrds:claim/factor_alpha", project_dir=report)
@@ -1549,3 +1559,166 @@ class TestReleaseGateBenchmarks:
         assert "## Table" in hub_md
         assert "## History" in hub_md
         assert "S1B1" in hub_md
+
+
+# ---------------------------------------------------------------------------
+# Reviews of a dependency's assets: own, adopted, or of the whole dependency
+# ---------------------------------------------------------------------------
+
+_SIGN_OFF = {
+    "label": "Method signed off",
+    "kinds": ["claim"],
+    "scope": "definition",
+    "min_count": 1,
+    "match": {"reviewer_type": "human", "verdict": "approved"},
+}
+_APPROVED = {"reviewer": "lead", "reviewer_type": "human", "verdict": "approved"}
+
+
+def _upstream_with_a_claim(root: Path, body: str = "Rates peaked at [5.0%](#peak).") -> Path:
+    rates = root / "rates"
+    (rates / "claims").mkdir(parents=True)
+    (rates / "README.md").write_text("# Rates\n", encoding="utf-8", newline="\n")
+    _write_toml(rates / "claims" / "peak.toml", {"peak": {"value": 5.0, "unit": "pct"}})
+    _write_toml(
+        rates / "chartbook.toml",
+        {
+            "project": {"id": "acme/rates", "name": "Rates"},
+            "claims": {"peak": {"name": "Peak", "body": body, "data_path": "./claims/peak.toml"}},
+        },
+    )
+    return rates
+
+
+def _report_on(root: Path, dependency: dict, policy: dict) -> Path:
+    report = root / "report"
+    report.mkdir()
+    (report / "README.md").write_text("# Report\n", encoding="utf-8", newline="\n")
+    _write_toml(
+        report / "chartbook.toml",
+        {
+            "project": {"id": "acme/report", "name": "Report"},
+            "dependencies": {"rates": dependency},
+            "policy": {"reviews": [_SIGN_OFF], **policy},
+        },
+    )
+    return report
+
+
+def _violations(report: Path, store) -> list[str]:
+    from chartbook.check import check_reviews_and_verifiers
+
+    found = [p.message for p in check_reviews_and_verifiers(load_manifest(report), report)]
+    assert found == [v.message for v in audit.audit_claims(report, store=store).policy_violations] or not found
+    return found
+
+
+class TestReviewsOfDependencies:
+    def test_a_rule_covers_the_claims_a_dependency_pins(self, isolated_env):
+        root, store = isolated_env["root"], isolated_env["store"]
+        rates = _upstream_with_a_claim(root)
+        _init_git(rates)
+        report = _report_on(root, {"git": str(rates), "mode": "claims"}, {})
+        assert not lock.pin(report, store=store).problems
+        (said,) = _violations(report, store)
+        assert said.startswith("Method signed off: requires >= 1 current definition review(s)")
+
+        # A review here of the pinned claim meets it
+        reviews.add_review(report, "rates:claim/peak", scope="definition", extra_fields=_APPROVED)
+        assert _violations(report, store) == []
+
+    def test_adopt_counts_the_reviews_a_dependency_commits_and_own_does_not(self, isolated_env):
+        root, store = isolated_env["root"], isolated_env["store"]
+        rates = _upstream_with_a_claim(root)
+        reviews.add_review(rates, "claim/peak", scope="definition", extra_fields=_APPROVED)
+        _init_git(rates)
+        report = _report_on(root, {"git": str(rates), "mode": "claims"}, {})
+        assert not lock.pin(report, store=store).problems
+        assert len(_violations(report, store)) == 1  # "own" is the default
+
+        raw = tomli.loads((report / "chartbook.toml").read_text(encoding="utf-8"))
+        raw["policy"]["dependencies"] = {"reviews": "adopt"}
+        _write_toml(report / "chartbook.toml", raw)
+        assert _violations(report, store) == []
+
+        # The method changes upstream with no new review: once the pin moves, the adopted review is stale
+        raw_up = tomli.loads((rates / "chartbook.toml").read_text(encoding="utf-8"))
+        raw_up["claims"]["peak"]["body"] = "Rates topped out at [5.0%](#peak)."
+        _write_toml(rates / "chartbook.toml", raw_up)
+        _commit(rates, "Reword")
+        assert _violations(report, store) == []  # still pinned at the reviewed commit
+        assert not lock.update(report, store=store).problems
+        assert len(_violations(report, store)) == 1
+
+    def test_adopt_reads_a_path_dependency_at_its_pinned_commit(self, isolated_env):
+        root, store = isolated_env["root"], isolated_env["store"]
+        rates = _upstream_with_a_claim(root)
+        reviews.add_review(rates, "claim/peak", scope="definition", extra_fields=_APPROVED)
+        _init_git(rates)
+        report = _report_on(root, {"path": "../rates", "mode": "claims"}, {"dependencies": {"reviews": "adopt"}})
+        assert not lock.pin(report, store=store).problems
+        assert _violations(report, store) == []
+
+    def test_adopt_reads_the_reviews_a_pinned_snapshot_recorded(self, isolated_env):
+        """A store dependency whose name here is not its ID: the snapshot's reviews are of the same assets."""
+        root, store = isolated_env["root"], isolated_env["store"]
+        rates = _upstream_with_a_claim(root)
+        reviews.add_review(rates, "claim/peak", scope="definition", extra_fields=_APPROVED)
+        _init_git(rates)
+        snapshot.make(rates, store=store)
+        report = _report_on(root, {"id": "acme/rates"}, {"dependencies": {"reviews": "adopt"}})
+        assert not lock.pin(report, store=store).problems
+        assert _violations(report, store) == []
+
+    def test_a_review_of_a_whole_dependency_holds_until_the_pin_moves(self, isolated_env):
+        root, store = isolated_env["root"], isolated_env["store"]
+        rates = _upstream_with_a_claim(root)
+        first = _init_git(rates)
+        report = _report_on(root, {"git": str(rates), "mode": "claims"}, {})
+        assert not lock.pin(report, store=store).problems
+
+        with pytest.raises(ValueError, match="takes no --scope"):
+            reviews.add_review(report, "rates", scope="value", extra_fields=_APPROVED)
+        entry = reviews.add_review(report, "rates", extra_fields=_APPROVED)
+        assert entry.scope == reviews.PIPELINE_SCOPE and entry.target_hash == f"commit:{first}"
+        written = tomli.loads((report / "claims" / "reviews" / "rates.toml").read_text(encoding="utf-8"))
+        assert {k: written["review"][0][k] for k in ("pipeline", "commit")} == {"pipeline": "rates", "commit": first}
+        assert _violations(report, store) == []
+
+        _write_toml(rates / "claims" / "peak.toml", {"peak": {"value": 5.1, "unit": "pct"}})
+        _commit(rates, "Refresh")
+        assert not lock.update(report, store=store).problems
+        assert len(_violations(report, store)) == 1  # of the old commit: stale
+
+    def test_a_name_that_is_both_a_dependency_and_an_asset_is_refused(self, isolated_env):
+        root, store = isolated_env["root"], isolated_env["store"]
+        rates = _upstream_with_a_claim(root)
+        _init_git(rates)
+        report = _report_on(root, {"git": str(rates), "mode": "claims"}, {})
+        raw = tomli.loads((report / "chartbook.toml").read_text(encoding="utf-8"))
+        raw["dataframes"] = {"rates": {"path": "./_data/rates.parquet", "docs": "A dataframe of the same name."}}
+        _write_toml(report / "chartbook.toml", raw)
+        assert not lock.pin(report, store=store).problems
+        with pytest.raises(ValueError, match="names both a dependency and an asset"):
+            reviews.add_review(report, "rates", extra_fields=_APPROVED)
+
+    def test_a_dependency_with_no_pin_cannot_be_reviewed_whole(self, isolated_env):
+        root = isolated_env["root"]
+        rates = _upstream_with_a_claim(root)
+        _init_git(rates)
+        report = _report_on(root, {"git": str(rates), "mode": "claims"}, {})
+        with pytest.raises(ValueError, match="Run `chartbook pin` first"):
+            reviews.add_review(report, "rates", extra_fields=_APPROVED)
+
+    def test_the_command_says_what_a_review_of_a_whole_dependency_covers(self, isolated_env):
+        root, store = isolated_env["root"], isolated_env["store"]
+        rates = _upstream_with_a_claim(root)
+        first = _init_git(rates)
+        report = _report_on(root, {"git": str(rates), "mode": "claims"}, {})
+        assert not lock.pin(report, store=store).problems
+        result = CliRunner().invoke(
+            cli_main,
+            ["review", "add", "rates", "--set", "reviewer=lead", "--set", "reviewer_type=human", "--set", "verdict=approved", "--project-dir", str(report)],
+        )
+        assert result.exit_code == 0, result.output
+        assert f"of all of rates at {first[:7]}, the commit chartbook.lock pins" in result.output

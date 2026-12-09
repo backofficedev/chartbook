@@ -44,9 +44,10 @@
       "type": "string",
       "enum": [
         "value",
-        "definition"
+        "definition",
+        "pipeline"
       ],
-      "description": "Whether target_hash binds to content_hash ('value') or spec_hash ('definition')."
+      "description": "Whether target_hash binds to content_hash ('value'), spec_hash ('definition'), or, for a review of a whole dependency, the commit chartbook.lock pins ('pipeline', target_hash 'commit:<sha>')."
     },
     "current": {
       "type": "boolean",
@@ -65,6 +66,10 @@
     "source_path": {
       "type": "string",
       "description": "POSIX relative path to the git-committed TOML file declaring this review."
+    },
+    "adopted": {
+      "type": "boolean",
+      "description": "Read from a dependency's own review files, under [policy.dependencies] reviews = \"adopt\"."
     },
     "fields": {
       "type": "object",

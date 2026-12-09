@@ -55,14 +55,37 @@
           "enum": [
             "warn",
             "strict"
-          ]
+          ],
+          "description": "Read before 0.7.0; recorded in older snapshots, and no longer read."
         },
         "required": {
           "type": "object",
+          "description": "Fields `chartbook run --check` fails for, by kind: only what a policy writes.",
           "additionalProperties": {
             "type": "array",
             "items": {
               "type": "string"
+            }
+          }
+        },
+        "recommended": {
+          "type": "object",
+          "description": "Fields warned about, by kind: the policy's, or ChartBook's for a kind it leaves out.",
+          "additionalProperties": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "dependencies": {
+          "type": "object",
+          "properties": {
+            "reviews": {
+              "enum": [
+                "own",
+                "adopt"
+              ]
             }
           }
         },

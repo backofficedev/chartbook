@@ -271,13 +271,13 @@ class TestTheFunction:
         (pipeline_project / "_output" / "charts" / "chart_0_0.html").unlink()
         manifest = load_manifest(base_dir=pipeline_project)
         gathered: list = []
-        problems = check.run_checks(manifest, pipeline_project, skip_outputs=True, policy_given=False, not_built=gathered)
+        problems = check.run_checks(manifest, pipeline_project, skip_outputs=True, not_built=gathered)
         assert [(found.table, found.field) for found in problems] == [("project", "readme")]
         assert [(found.table, found.field, found.message.split(":")[0]) for found in gathered] == [
             ("charts.chart_0_0", "path", check.NOT_BUILT_YET)
         ]
         # Asked as it always could be: outputs left out and gathered nowhere, or reported as problems
-        assert [found.table for found in check.run_checks(manifest, pipeline_project, skip_outputs=True, policy_given=False)] == ["project"]
-        assert sorted(found.table for found in check.run_checks(manifest, pipeline_project, policy_given=False)) == [
+        assert [found.table for found in check.run_checks(manifest, pipeline_project, skip_outputs=True)] == ["project"]
+        assert sorted(found.table for found in check.run_checks(manifest, pipeline_project)) == [
             "charts.chart_0_0", "project",
         ]
