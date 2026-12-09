@@ -6951,8 +6951,9 @@ def trust(path, render_only, repository, list_, forget):
     With no PATH, this folder. A folder's trust covers the folders inside
     it, so `chartbook trust ~/GitRepositories/ftsfr` trusts every pipeline
     under it. --repository trusts the folder's origin repository instead:
-    every clone of it, wherever it is. Catalogs render stored snapshots
-    and need no member trust.
+    every clone of it, wherever it is. A catalog's folder is trusted the
+    same way (its logo, favicon and pages go into its site); the snapshots it
+    renders need none, and are rendered as files from a store.
 
     Two levels. `run`, the default, lets the build script run. --render
     lets queries run and the files the manifest names be read, wherever

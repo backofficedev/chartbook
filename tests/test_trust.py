@@ -908,3 +908,10 @@ class TestACatalogsFolder:
         monkeypatch.setattr(config, "get_global_config_dir", lambda: home)
         monkeypatch.setattr(cli, "_can_ask", lambda: False)
         assert cli._require_trust_to_render(home) is False
+        # Only that folder: one inside it, one beside it with a longer name, and one reached
+        # through it by `..` are folders like any other
+        for other in (home / "shared", tmp_path / "machine2"):
+            other.mkdir()
+            (other / "catalog.toml").write_text('[project]\ntype = "catalog"\nname = "Not mine"\n', encoding="utf-8", newline="\n")
+            assert cli._require_trust_to_render(other) is True, other
+            assert cli._require_trust_to_render(home / ".." / other.relative_to(tmp_path)) is True, other
