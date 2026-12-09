@@ -261,6 +261,19 @@ def _parse_numerator(raw: str) -> Optional[tuple[str, str, int, int, Optional[st
     return None
 
 
+#: Words for a period that are not ones ChartBook reads, and a period mistyped often
+_NEAR_PERIODS = frozenset({"m", "mon", "mnth", "mnths", "annum", "annual", "annually", "yearly", "monthly",
+                           "quarterly", "weekly", "daily", "hourly", "yrs", "hrs", "mins", "secs", "wks", "qtrs"})
+
+
+def _looks_like_a_period(text: str) -> bool:
+    """Whether the right side of a unit reads like a time period mistyped (``mnth``, ``annum``), not a label (``USD``, ``bbl``)."""
+    import difflib
+
+    word = text.strip().lower()
+    return word in _NEAR_PERIODS or bool(difflib.get_close_matches(word, [a for a in _PERIOD_ALIASES if len(a) > 2], n=1, cutoff=0.75))
+
+
 def parse_unit(text: str) -> UnitSpec:
     """Parse a unit string into a canonical :class:`UnitSpec`.
 
@@ -289,6 +302,16 @@ def parse_unit(text: str) -> UnitSpec:
             num_parsed = _parse_numerator(left)
             # Per a time period only: "GBP/USD", "USD/bbl" are labels, as any unit ChartBook
             # does not convert is, and as they were before units were read
+            if num_parsed is not None and right.lower() not in _PERIOD_ALIASES and _looks_like_a_period(right):
+                import warnings
+
+                warnings.warn(
+                    f"Unit {raw!r}: {right!r} is not a time period ChartBook knows ({', '.join(PERIODS)}), "
+                    f"so the unit is kept as a label and nothing converts it. If you meant a rate, write "
+                    f"one of those, as in {left}/mo.",
+                    UserWarning,
+                    stacklevel=2,
+                )
             if num_parsed is not None and right.lower() in _PERIOD_ALIASES:
                 period = _PERIOD_ALIASES[right.lower()]
                 canon, dim, num, den, currency, display = num_parsed

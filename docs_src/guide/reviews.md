@@ -30,7 +30,7 @@ reviewed_at = "2026-12-08T22:00:37Z"
 
 Only `asset`, `target_hash`, `scope` and `definition_hash` mean anything to ChartBook. A value
 review records the definition it saw in `definition_hash`, so it goes stale when the definition
-changes too (a column's unit, the claim's text), not only the data; one written without it is of
+changes too (a column's unit, the claim's text, the asset's write-up), not only the data; one written without it is of
 the data alone. Every other field is yours:
 `reviewer`, `role`, `verdict`, `ticket`, `notes`, an agent's model name. `--set-toml score=95`
 adds a field with a TOML type. You can also write the entries by hand.
@@ -50,7 +50,7 @@ A review vouches for one of two things:
 
 | `--scope` | Vouches for | Goes stale when |
 |---|---|---|
-| `value` (default) | these exact numbers | the data changes, or the definition does |
+| `value` (default) | these exact numbers | the data changes, or the definition does (its write-up included) |
 | `definition` | the method: the claim's text, lineage, units and checks | the definition changes; a data refresh leaves it current |
 
 A coauthor who approved the method once records a `definition` review, and it survives every

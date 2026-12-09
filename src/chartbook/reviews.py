@@ -724,6 +724,7 @@ def _reviews_in_the_pinned_snapshot(dep_id, entry, records_by_id, store) -> list
                 current=current,
                 status=status,
                 adopted=True,
+                definition_hash=seen if scope == "value" else None,
             )
         )
     return found
@@ -932,7 +933,13 @@ def _default_review_file(base: Path, file_name: str) -> Path:
             return (base / relative).resolve()  # one file, named: every review goes there
         folder, _, last = relative.rpartition("/")
         if any(ch in folder for ch in "*?["):
-            continue
+            # `reviews/**/*.toml`: the folder before the first part with a glob, where it matches
+            plain = []
+            for part in folder.split("/"):
+                if any(ch in part for ch in "*?["):
+                    break
+                plain.append(part)
+            folder = "/".join(plain)
         candidate = f"{folder}/{file_name}" if folder else file_name
         if _posix_glob_match(candidate, relative):
             return (base / candidate).resolve()

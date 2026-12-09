@@ -17,6 +17,8 @@ and an asset's page is then made of the newest snapshot whose index
 describes it (``shown_from``).
 """
 from __future__ import annotations
+
+import re
 from chartbook import snapshot
 from chartbook.identity import plain_line
 from chartbook.refs import parse_asset_ref
@@ -241,6 +243,14 @@ def enrich(records, stores, notes=None):
         # Propagate sanitized Review records from this pipeline's newest indexed snapshot
         newest_indexed = next((listed for _, listed in indexes if listed), [])
         seen_review_ids = {r.get("id") for r in records if isinstance(r, dict) and r.get("kind") == "Review"}
+        # A pipeline's index names a dependency's asset by its key in [dependencies], as its lock
+        # does; the catalog names it by the dependency's ID, as its page is named
+        named_as = {d.get("key", d["id"]): d["id"] for d in pipeline.get("dependencies", [])}
+
+        def in_the_catalog(value: str) -> str:
+            owner, separator, local = value.rpartition(":")
+            return named_as.get(owner, owner) + separator + local if separator else named_as.get(value, value)
+
         for raw_rec in newest_indexed:
             if not isinstance(raw_rec, dict) or raw_rec.get("kind") != "Review":
                 continue
@@ -262,21 +272,23 @@ def enrich(records, stores, notes=None):
             fields_clean = kept_for_a_page(raw_rec.get("fields") if isinstance(raw_rec.get("fields"), dict) else {})
             if not isinstance(fields_clean, dict):
                 fields_clean = {}
-            records.append(
-                {
-                    "kind": "Review",
-                    "version": "chartbook/v1",
-                    "id": rid[:200],
-                    "pipeline": pipeline["id"],
-                    "asset": plain_line(asset, 300),
-                    "target_hash": plain_line(target_hash, 200),
-                    "scope": scope,
-                    "current": bool(raw_rec.get("current", False)),
-                    "status": raw_rec.get("status") if raw_rec.get("status") in ("fresh", "stale", "unbuilt", "unmatched") else "unmatched",
-                    "source_path": plain_line(raw_rec.get("source_path") or "", 500),
-                    "fields": fields_clean,
-                }
-            )
+            review = {
+                "kind": "Review",
+                "version": "chartbook/v1",
+                "id": rid[:200],
+                "pipeline": pipeline["id"],
+                "asset": plain_line(in_the_catalog(asset), 300),
+                "target_hash": plain_line(target_hash, 200),
+                "scope": scope,
+                "current": bool(raw_rec.get("current", False)),
+                "status": raw_rec.get("status") if raw_rec.get("status") in ("fresh", "stale", "unbuilt", "unmatched") else "unmatched",
+                "source_path": plain_line(raw_rec.get("source_path") or "", 500),
+                "fields": fields_clean,
+            }
+            seen_definition = raw_rec.get("definition_hash")
+            if scope == "value" and isinstance(seen_definition, str) and re.fullmatch(r"[a-z0-9]+:[0-9a-f]{16,128}", seen_definition):
+                review["definition_hash"] = seen_definition  # so a new definition makes it stale here too
+            records.append(review)
     result = []
     for entry in stores.entries:
         from chartbook.store import StoreUnreachableError

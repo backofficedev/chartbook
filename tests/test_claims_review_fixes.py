@@ -133,11 +133,26 @@ def test_an_input_is_read_against_the_main_files_folder(tmp_path):
 def test_an_input_that_names_no_file_fails_and_says_where(tmp_path):
     """3: an ``\\input`` of a file not there was passed over, so its citations went unchecked."""
     root = _paper(tmp_path / "proj")
-    main = _write(root / "paper" / "main.tex", "\\begin{document}\n\n\\input{gone}\n\\end{document}\n")
+    main = _write(root / "paper" / "main.tex", "\\begin{document}\n\n\\input{sections/gone}\n\\end{document}\n")
     (result,) = claims.check_tex_files([main], root)
     assert not result.ok
     assert result.hit.line == 3
-    assert result.message == "\\input{gone} names no file inside the project, so its citations were not checked"
+    assert result.message == "\\input{sections/gone} names no file inside the project, so its citations were not checked"
+    # And `chartbook run --check` says it as it is, not as a \cbcheck
+    _write_toml(root / "chartbook.toml", {**tomli.loads((root / "chartbook.toml").read_text(encoding="utf-8")), "project": {"id": "acme/paper", "tex_files": ["./paper/main.tex"]}})
+    (problem,) = [p for p in check.check_claims(load_manifest(root), root, allow_untracked=True) if "names no file" in p.message]
+    assert problem.message.startswith("\\input{sections/gone}")
+
+
+def test_an_input_tex_finds_itself_or_outside_the_project_is_not_a_fault(tmp_path):
+    """3, after review: TeX finds ``glyphtounicode`` on its own path; a file outside the project is never read."""
+    root = _paper(tmp_path / "proj")
+    _write(tmp_path / "shared" / "macros.tex", r"\cbcheck{1}{claim/n#n}")
+    main = _write(
+        root / "paper" / "main.tex",
+        "\\input{glyphtounicode}\n\\input{../../shared/macros}\n\\cbcheck{600}{claim/n#n}\n",
+    )
+    assert [r.ok for r in claims.check_tex_files([main], root)] == [True]
 
 
 def test_a_cbcheck_with_one_argument_fails(tmp_path):
@@ -441,3 +456,73 @@ def test_the_verifier_refusal_names_a_command_that_exists(isolated_env):
         audit.run_verifier({"tool": "command", "run": "true"}, base)
     assert "`chartbook trust` in this folder" in str(refused.value)
     assert "--level" not in str(refused.value)
+
+
+# After the review of these fixes ---------------------------------------------
+
+
+def _catalog(root: Path, store) -> dict:
+    _write_toml(
+        root / "catalog" / "catalog.toml",
+        {"project": {"id": "acme/cat", "name": "Cat", "type": "catalog"}, "stores": {"local": {"url": str(store.root)}}},
+    )
+    return {r["id"]: r for r in index.build_index(load_manifest(root / "catalog"))["records"]}
+
+
+def test_a_catalog_keeps_a_value_reviews_definition(isolated_env):
+    """7 in a catalog: the catalog looked at each review again without its definition_hash, and called it fresh."""
+    root, store = isolated_env["root"], isolated_env["store"]
+    base = _alpha(root / "alpha")
+    _write(base / ".gitignore", "_data/\n")
+    _init_git(base)
+    entry = reviews.add_review(base, "rates", scope="value", extra_fields=_APPROVED)
+    raw = tomli.loads((base / "chartbook.toml").read_text(encoding="utf-8"))
+    raw["dataframes"]["rates"]["series"]["spread"]["unit"] = "pct"
+    _write_toml(base / "chartbook.toml", raw)
+    _git(base, "add", "-A")
+    _git(base, "commit", "--quiet", "-m", "A review, then a new unit")
+    snapshot.make(base, store=store)
+    record = _catalog(root, store)[entry.id]
+    assert record["definition_hash"] == entry.definition_hash
+    assert (record["current"], record["status"]) == (False, "stale")
+
+
+def test_a_catalog_names_a_reviewed_dependency_asset_by_its_id(isolated_env):
+    """5 in a catalog: a review names a dependency's asset by its key; the catalog's page is by its ID."""
+    root, store = isolated_env["root"], isolated_env["store"]
+    rates = _rates(root)
+    _init_git(rates)
+    snapshot.make(rates, store=store)
+    report = _report(root, {"id": "acme/rates"})
+    raw = tomli.loads((report / "chartbook.toml").read_text(encoding="utf-8"))
+    raw["claims"] = {"own": {"name": "Own", "body": "It is [1](#n).", "values": {"n": {"value": 1, "unit": "count"}}}}
+    _write_toml(report / "chartbook.toml", raw)
+    _write(report / ".gitignore", "chartbook.lock\n")
+    assert not lock.pin(report, store=store).problems
+    entry = reviews.add_review(report, "rates:claim/peak", scope="definition", extra_fields=_APPROVED)
+    _init_git(report)
+    snapshot.make(report, store=store)
+    record = _catalog(root, store)[entry.id]
+    assert record["asset"] == "acme/rates:claim/peak"
+    assert record["current"] is True
+
+
+@pytest.mark.parametrize("text", ["pct/mnth", "USD/annum", "bps/m", "bps/yeer"])
+def test_a_mistyped_period_is_a_label_said_with_a_warning(text):
+    """10, after review: a label, as the docs say, but a period mistyped is said, since nothing converts it."""
+    with pytest.warns(UserWarning, match="is not a time period ChartBook knows"):
+        assert units.parse_unit(text).custom
+
+
+@pytest.mark.parametrize("text", ["GBP/USD", "USD/bbl", "USD/share", "EUR/JPY"])
+def test_a_label_over_something_else_is_said_nothing_of(text, recwarn):
+    units.parse_unit(text)
+    assert not [w for w in recwarn if "time period" in str(w.message)]
+
+
+def test_review_add_writes_under_a_pattern_with_a_glob_folder(tmp_path):
+    """6, after review: ``reviews/**/*.toml`` reads ``reviews/<asset>.toml``, so `review add` writes there."""
+    base = _alpha(tmp_path / "alpha", {"reviews": ["./reviews/**/*.toml"]})
+    entry = reviews.add_review(base, "claim/n", scope="definition", extra_fields=_APPROVED)
+    assert (base / "reviews" / "n.toml").is_file()
+    assert [e.id for e in reviews.load_reviews(load_manifest(base), base)] == [entry.id]

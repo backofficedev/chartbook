@@ -47,7 +47,7 @@
         "definition",
         "pipeline"
       ],
-      "description": "Whether target_hash binds to content_hash ('value'), spec_hash ('definition'), or, for a review of a whole dependency, the commit chartbook.lock pins ('pipeline', target_hash 'commit:<sha>')."
+      "description": "Whether target_hash binds to content_hash ('value'), spec_hash ('definition'), or, for a review of a whole dependency, the commit chartbook.lock pins ('pipeline', target_hash 'commit:<sha>', or 'commit:<sha>@<snapshot>' for a dependency pinned from a snapshot)."
     },
     "current": {
       "type": "boolean",

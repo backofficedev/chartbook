@@ -1804,7 +1804,7 @@ def check_series_bounds(
     import polars as pl
 
     from chartbook import formats
-    from chartbook.units import check_bounds, parse_unit
+    from chartbook.units import UnitError, check_bounds, parse_unit
 
     if skip_outputs:
         return []
@@ -1877,7 +1877,11 @@ def check_series_bounds(
                     )
                     continue
                 unit_raw = s.get("unit") if "unit" in s else s.get("units")
-                unit_spec = parse_unit(unit_raw) if isinstance(unit_raw, str) else None
+                try:
+                    unit_spec = parse_unit(unit_raw) if isinstance(unit_raw, str) else None
+                except UnitError as error:  # said at its table, not as a check that could not run
+                    problems.append(Problem(toml_file, f"dataframes.{df_name}.series.{key}", "unit", str(error)))
+                    continue
                 exprs = [
                     pl.col(col).drop_nulls().min().alias("_min"),
                     pl.col(col).drop_nulls().max().alias("_max"),
@@ -2468,7 +2472,9 @@ def check_claims(
                                 res.hit.file,
                                 "tex",
                                 f"line {res.hit.line}",
-                                f"\\cbcheck{{{res.hit.written}}}{{{res.hit.raw_ref}}}: {res.message}",
+                                # A citation that could not be read (an \input of nothing) is said as it is
+                                res.message if res.hit.problem is not None
+                                else f"\\cbcheck{{{res.hit.written}}}{{{res.hit.raw_ref}}}: {res.message}",
                             )
                         )
 

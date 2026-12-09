@@ -1633,6 +1633,21 @@ def _resolve_tex_include(target: str, current_file: Path, root_dir: Path, main_d
     return None
 
 
+def _a_project_file(target: str, main_dir: Path, root_dir: Path) -> bool:
+    """Whether an ``\\input`` that found nothing named a file of the project, so that its absence is a fault.
+
+    Not a bare name, ``\\input{glyphtounicode}``, which TeX may find on its
+    own search path; not a path outside the project, which is never read.
+    A path with a folder or a ``.tex`` ending, inside the project, is.
+    """
+    text = target.strip()
+    if not text or ("/" not in text and "\\" not in text and not text.lower().endswith(".tex")):
+        return False
+    if Path(text).is_absolute():
+        return False
+    return hashing.escapes(main_dir / text, root_dir) is None
+
+
 def scan_tex_cbchecks(
     tex_paths: Sequence[Union[str, Path]],
     *,
@@ -1657,8 +1672,9 @@ def scan_tex_cbchecks(
                     target, at = payload
                     child = _resolve_tex_include(target, resolved, root, main_dir)
                     if child is None:
-                        hits.append(TexCheckHit(file=resolved, line=at, written="", raw_ref="",
-                                                problem=f"\\input{{{target}}} names no file inside the project, so its citations were not checked"))
+                        if _a_project_file(target, main_dir, root):
+                            hits.append(TexCheckHit(file=resolved, line=at, written="", raw_ref="",
+                                                    problem=f"\\input{{{target}}} names no file inside the project, so its citations were not checked"))
                     elif child not in active_stack:
                         _walk(child, root, active_stack, main_dir)
         finally:

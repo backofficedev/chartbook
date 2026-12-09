@@ -37,14 +37,14 @@ Twelve problems an independent review of the work above found, each fixed before
 
 - `$5 billion to [$9.9B](#a)` was read as inline math, which hid the link from the check. A closing `$` followed by a digit no longer closes math, as in pandoc.
 - A bounded value that is no number (`value = "n/a"`, a CSV's `nan` in a column with no unit) stopped the check with an error; it now fails its bound. `chartbook run` passed over any error from its checks after the build, so a check that could not run let the build through; the run now fails and says why.
-- `chartbook claims check-tex` read an `\input` against the project's folder first, where LaTeX reads it against the main file's, and passed over one that named no file. It reads as LaTeX does, and an `\input` of nothing, or a `\cbcheck` with one argument, is a failure at its line.
+- `chartbook claims check-tex` read an `\input` against the project's folder first, where LaTeX reads it against the main file's, and passed over one that named no file. It reads as LaTeX does, and an `\input` of a path in the project that names nothing, or a `\cbcheck` with one argument, is a failure at its line. A bare name TeX may find itself (`\input{glyphtounicode}`) and a file outside the project are passed over, as before.
 - A review of a whole dependency pinned from a snapshot stayed current when the pin moved to a new snapshot of the same commit. `review add` records the snapshot (`snapshot = "…"`), and the review is of it.
-- An asset of a dependency whose key is not its ID (`rates = { id = "acme/rates" }`) could not be reviewed: the review named it one way and the index the other. Both names now mean the same asset.
+- An asset of a dependency whose key is not its ID (`rates = { id = "acme/rates" }`) could not be reviewed: the review named it one way and the index the other. Both names now mean the same asset, and a catalog shows the review on the dependency's own page.
 - `review add` wrote to `./claims/reviews/` when `[project] reviews` named other files, so the review was never read. It writes where the setting says, and refuses a `--file` the setting does not name.
-- A value review of a dataframe or a chart stayed current when its definition changed and its data did not (a column's unit). A value review records `definition_hash`, and goes stale with either.
+- A value review of a dataframe or a chart stayed current when its definition changed and its data did not (a column's unit). A value review records `definition_hash`, and goes stale with either, in a catalog too; the definition includes the asset's write-up, so a reworded description makes a value review stale. A review written before this has no `definition_hash` and is of the data alone.
 - Series bounds were never checked on a dataframe whose `path` is a glob.
 - `[policy.units] require_units` passed over a CSV claim's columns.
-- Free-text units such as `GBP/USD` and `USD/bbl` were refused; a known unit over something other than a time period is a label again.
+- Free-text units such as `GBP/USD` and `USD/bbl` were refused; a known unit over something other than a time period is a label again. One that looks like a period mistyped (`pct/mnth`, `USD/annum`) is a label too, with a warning, since nothing converts it.
 - Refusing to run verifiers, the audit named `chartbook trust --level run`, which does not exist; it names `chartbook trust`.
 
 ### Added
