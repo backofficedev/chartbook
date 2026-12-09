@@ -491,7 +491,11 @@ def check_bounds(
     if isinstance(value, Decimal) and not value.is_finite():
         return f"value {value} is not finite (NaN/Inf fails bound check)"
 
-    frac = _to_fraction(value)
+    try:
+        frac = _to_fraction(value)
+    except (UnitError, TypeError, ValueError) as error:
+        # A value that is no number ("n/a", a CSV's "nan") fails the bound; it never stops the check
+        return f"value {value!r} is not a finite number, so it fails its bounds ({error})"
     spec = parse_unit(unit) if isinstance(unit, str) else unit
 
     if bounds is not None:

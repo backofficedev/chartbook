@@ -75,6 +75,10 @@
       "type": "object",
       "description": "Free-form review fields preserved verbatim (e.g. reviewer, reviewer_type, role, verdict, reviewed_at, notes).",
       "additionalProperties": true
+    },
+    "definition_hash": {
+      "type": "string",
+      "description": "On a value review: the asset's spec_hash when it was reviewed. The review is stale when the definition has changed since, even on the same data."
     }
   },
   "additionalProperties": false

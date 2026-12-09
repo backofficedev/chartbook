@@ -44,7 +44,9 @@ _COMMENT_RE = re.compile(r"<!--.*?(?:-->|\Z)", re.S)
 _FENCE_OPEN_RE = re.compile(r"^([ \t]*)(`{3,}|~{3,})([^\n]*)$")
 _INLINE_CODE_RE = re.compile(r"(`+)(?!`)([^\n]*?)\1(?!`)")
 _DISPLAY_MATH_RE = re.compile(r"(?<!\\)\$\$.*?(?<!\\)\$\$", re.S)
-_INLINE_MATH_RE = re.compile(r"(?<!\\)(?<!\$)\$(?!\$)(?!\s)([^\n$]*?(?<!\s)(?<!\\))\$(?!\$)")
+# Pandoc's rule: a closing ``$`` is never followed by a digit, so ``$5 ... [$9.9B](#a)`` is two
+# dollar amounts, not math (blanking it would hide the link from the check)
+_INLINE_MATH_RE = re.compile(r"(?<!\\)(?<!\$)\$(?!\$)(?!\s)([^\n$]*?(?<!\s)(?<!\\))\$(?!\$)(?!\d)")
 
 # Span-level Markdown link patterns over the blanked mirror
 _INLINE_LINK_RE = re.compile(

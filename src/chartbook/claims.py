@@ -1387,6 +1387,9 @@ class TexCheckHit:
     written: str
     raw_ref: str
     query: dict[str, str] = field(default_factory=dict)
+    #: Set when the citation could not be read at all (a missing argument, an ``\input`` that
+    #: names no file): reported as a failure, never passed over.
+    problem: Optional[str] = None
 
 
 @dataclass(frozen=True)
@@ -1582,6 +1585,11 @@ def _scan_single_tex(tex_path: Path) -> list[tuple[str, Any]]:
             if val_text is not None:
                 j3 = _skip_ws_and_comments(text, j2)
                 ref_text, j4 = _read_brace_group(text, j3)
+                if ref_text is None:
+                    events.append(("cbcheck", TexCheckHit(file=tex_path, line=line_no, written=val_text.strip(), raw_ref="",
+                                                          problem="\\cbcheck has one argument; it takes two, {written}{claim#part}")))
+                    i = j2
+                    continue
                 if ref_text is not None:
                     ref_clean, qdict = _parse_cbcheck_ref(ref_text)
                     events.append(
@@ -1603,10 +1611,16 @@ def _scan_single_tex(tex_path: Path) -> list[tuple[str, Any]]:
     return events
 
 
-def _resolve_tex_include(target: str, current_file: Path, root_dir: Path) -> Optional[Path]:
-    """Resolve a LaTeX ``\\input`` / ``\\include`` path relative to *root_dir* or *current_file*."""
+def _resolve_tex_include(target: str, current_file: Path, root_dir: Path, main_dir: Optional[Path] = None) -> Optional[Path]:
+    """Resolve a LaTeX ``\\input`` / ``\\include`` path as LaTeX does.
+
+    LaTeX reads a path against the folder it runs in, the main file's
+    (*main_dir*); the including file's folder and *root_dir* are tried after,
+    for papers built from elsewhere. A file outside *root_dir* is never read.
+    """
     candidates = []
-    for base in (root_dir, current_file.parent):
+    bases = [b for b in (main_dir, current_file.parent, root_dir) if b is not None]
+    for base in dict.fromkeys(bases):
         p = base / target
         candidates.append(p)
         if p.suffix == "":
@@ -1629,7 +1643,7 @@ def scan_tex_cbchecks(
     hits: list[TexCheckHit] = []
     visited: set[Path] = set()
 
-    def _walk(tex_file: Path, root: Path, active_stack: set[Path]) -> None:
+    def _walk(tex_file: Path, root: Path, active_stack: set[Path], main_dir: Path) -> None:
         resolved = tex_file.resolve()
         if resolved in active_stack or not resolved.is_file():
             return
@@ -1640,16 +1654,19 @@ def scan_tex_cbchecks(
                 if kind == "cbcheck":
                     hits.append(payload)
                 elif kind == "input" and follow_inputs:
-                    child = _resolve_tex_include(payload, resolved, root)
-                    if child is not None and child not in active_stack:
-                        _walk(child, root, active_stack)
+                    child = _resolve_tex_include(payload, resolved, root, main_dir)
+                    if child is None:
+                        hits.append(TexCheckHit(file=resolved, line=0, written="", raw_ref="",
+                                                problem=f"\\input{{{payload}}} names no file inside the project, so its citations were not checked"))
+                    elif child not in active_stack:
+                        _walk(child, root, active_stack, main_dir)
         finally:
             active_stack.discard(resolved)
 
     for raw_p in tex_paths:
         p = Path(raw_p).resolve()
         r = Path(root_dir).resolve() if root_dir is not None else p.parent
-        _walk(p, r, set())
+        _walk(p, r, set(), p.parent)
     return hits
 
 
@@ -1666,6 +1683,9 @@ def check_tex_files(
     loaded_cache: dict[str, ClaimData] = {}
 
     for idx, hit in enumerate(hits, start=1):
+        if hit.problem is not None:
+            results.append(TexCheckResult(index=idx, hit=hit, ok=False, message=hit.problem))
+            continue
         # Validate query keys
         allowed_q = {"as", "tol", "scale"}
         bad_q = sorted(set(hit.query) - allowed_q)

@@ -2037,8 +2037,11 @@ def run(
                         *_check.check_crosslinks(_step_manifest, step.directory),
                         *_check.check_claims(_step_manifest, step.directory, allow_untracked=True),
                     ]
-                except Exception:  # noqa: BLE001 - manifest errors already checked elsewhere
-                    _post_problems = []
+                except Exception as error:  # noqa: BLE001 - said, never passed over: a check that could not run vouches for nothing
+                    report.failed, report.exit_code = step, 1
+                    report.undeclared = its_own
+                    report.reason = f"post-build check could not run: {error}"
+                    break
                 if _post_problems:
                     report.failed, report.exit_code = step, 1
                     report.undeclared = its_own

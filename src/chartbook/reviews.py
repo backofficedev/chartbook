@@ -47,7 +47,7 @@ REVIEW_SCOPES = ("value", "definition")
 PIPELINE_SCOPE = "pipeline"
 
 #: Fields validated by ChartBook Core (cannot be overridden via ``--set`` in ``review add``).
-RESERVED_REVIEW_KEYS = frozenset({"asset", "target_hash", "scope", "pipeline", "commit"})
+RESERVED_REVIEW_KEYS = frozenset({"asset", "target_hash", "scope", "pipeline", "commit", "snapshot", "definition_hash"})
 
 _FULL_COMMIT_RE = re.compile(r"^[0-9a-f]{40}\Z")
 
@@ -71,6 +71,9 @@ class ReviewEntry:
     status: str = "unmatched"
     #: Read from a dependency's own review files ([policy.dependencies] reviews = "adopt")
     adopted: bool = False
+    #: A value review's record of the definition it saw, so that a new definition of the same
+    #: data (a unit changed) makes it stale too
+    definition_hash: Optional[str] = None
 
     def to_record(self) -> dict[str, Any]:
         """Serialize as a ``chartbook/v1`` ``Review`` index record."""
@@ -89,6 +92,8 @@ class ReviewEntry:
         }
         if self.adopted:
             record["adopted"] = True
+        if self.definition_hash:
+            record["definition_hash"] = self.definition_hash
         return record
 
 
@@ -186,7 +191,12 @@ def canonical_asset_id(
     *,
     where: str = "review",
 ) -> str:
-    """Normalize a review's ``asset`` reference to canonical ``<pipeline_id>:<asset>`` form."""
+    """Normalize a review's ``asset`` reference to canonical ``<pipeline>:<asset>`` form.
+
+    A dependency's asset is named as ``chartbook.lock`` and the index name it:
+    by the dependency's key in ``[dependencies]``, whether the reference gave
+    that key or the dependency's pipeline ID.
+    """
     if not isinstance(asset_ref_text, str) or not asset_ref_text.strip():
         raise ValueError(f"{where}: 'asset' must be a non-empty ChartBook asset reference.")
     try:
@@ -209,9 +219,11 @@ def canonical_asset_id(
     else:
         owner = ref.pipeline_id or ""
         deps = dependencies or {}
-        if owner in deps and isinstance(deps[owner], Mapping):
-            dep_entry = deps[owner]
-            owner = str(dep_entry.get("_canonical_id") or dep_entry.get("id") or owner)
+        if owner not in deps:
+            for key, entry in deps.items():
+                if isinstance(entry, Mapping) and entry.get("id") == owner:
+                    owner = key
+                    break
 
     if "/" in owner:
         scope_part, pipe_part = owner.split("/", 1)
@@ -255,8 +267,13 @@ def evaluate_review_freshness(
     scope: str,
     target_hash: str,
     target_record: Optional[Mapping[str, Any]],
+    definition_hash: Optional[str] = None,
 ) -> tuple[bool, str]:
     """Compare a review's ``target_hash`` against *target_record* for *scope*.
+
+    A value review vouches for these numbers as defined: with a
+    *definition_hash*, it is stale when the definition has changed too, even
+    on the same data (a dataframe's content hash covers its bytes only).
 
     Returns ``(current, status)`` where ``status`` is one of:
     - ``"fresh"``: ``target_hash`` matches the current hash.
@@ -270,7 +287,12 @@ def evaluate_review_freshness(
         actual = target_record.get("content_hash")
         if not isinstance(actual, str) or not actual:
             return False, "unbuilt"
-        return (True, "fresh") if actual == target_hash else (False, "stale")
+        if actual != target_hash:
+            return False, "stale"
+        spec = target_record.get("spec_hash") or target_record.get("definition_hash")
+        if definition_hash and isinstance(spec, str) and spec and spec != definition_hash:
+            return False, "stale"
+        return True, "fresh"
     if scope == "definition":
         actual = target_record.get("spec_hash") or target_record.get("definition_hash")
         if not isinstance(actual, str) or not actual:
@@ -288,7 +310,7 @@ def canonical_dependency_id(name: str, dependencies: Optional[Mapping[str, Any]]
 
     def id_of(key: str, entry: Any) -> str:
         if isinstance(entry, Mapping):
-            return str(entry.get("_canonical_id") or entry.get("id") or key)
+            return str(entry.get("id") or key)
         return key
 
     if name in deps:
@@ -303,13 +325,13 @@ def canonical_dependency_id(name: str, dependencies: Optional[Mapping[str, Any]]
 def as_the_lock_names_it(asset_id: str, dependencies: Optional[Mapping[str, Any]]) -> str:
     """*asset_id* with a dependency's pipeline ID put back as the name ``[dependencies]`` gives it.
 
-    A review names a dependency's asset by the dependency's pipeline ID
-    (``finm/fred_public:claim/yields``); ``chartbook.lock`` and the index
-    name it by its key in ``[dependencies]`` (``fred:claim/yields``). The
-    two are the same asset when the key is not the ID.
+    ``chartbook.lock`` and the index name a dependency's asset by its key in
+    ``[dependencies]`` (``fred:claim/yields``); a review of the whole
+    dependency, or one an index recorded, may name it by the dependency's
+    pipeline ID (``finm/fred_public:claim/yields``). The two are the same.
     """
     for key, entry in (dependencies or {}).items():
-        dep_id = str(entry.get("_canonical_id") or entry.get("id") or key) if isinstance(entry, Mapping) else key
+        dep_id = str(entry.get("id") or key) if isinstance(entry, Mapping) else key
         if dep_id != key and (asset_id == dep_id or asset_id.startswith(f"{dep_id}:")):
             return key + asset_id[len(dep_id):]
     return asset_id
@@ -340,6 +362,27 @@ def pinned_commits(base_dir: Union[str, Path]) -> dict[str, str]:
     return found
 
 
+def pinned_snapshots(base_dir: Union[str, Path]) -> dict[str, str]:
+    """The snapshot ``chartbook.lock`` pins each dependency at, where it is pinned from one, under every name it goes by."""
+    from chartbook import lock
+
+    try:
+        locked = lock.read_lock(Path(base_dir))
+    except lock.LockError:
+        return {}
+    if locked is None:
+        return {}
+    found: dict[str, str] = {}
+    for entry in locked.dependencies:
+        taken = entry.get("snapshot") if isinstance(entry, Mapping) else None
+        if not (isinstance(taken, str) and taken):
+            continue
+        for name in (entry.get("id"), entry.get("pinned_from"), (entry.get("location") or {}).get("pipeline")):
+            if isinstance(name, str) and name:
+                found.setdefault(name, taken)
+    return found
+
+
 class _ReviewReader:
     """Turns the ``[[review]]`` tables of one pipeline's files into :class:`ReviewEntry` values."""
 
@@ -357,6 +400,7 @@ class _ReviewReader:
         self.records_by_id = records_by_id
         self._commits = commits
         self._commits_from = commits_from
+        self._snapshots: Optional[Mapping[str, str]] = None
         self.adopted = adopted
 
     @property
@@ -364,6 +408,12 @@ class _ReviewReader:
         if self._commits is None:
             self._commits = pinned_commits(self._commits_from) if self._commits_from is not None else {}
         return self._commits
+
+    @property
+    def snapshots(self) -> Mapping[str, str]:
+        if self._snapshots is None:
+            self._snapshots = pinned_snapshots(self._commits_from) if self._commits_from is not None else {}
+        return self._snapshots
 
     def entries(self, parsed: Mapping[str, Any], shown: str, rel_posix: str, source_path: str) -> list[ReviewEntry]:
         bad_top = sorted(k for k in parsed if k != "review")
@@ -391,6 +441,13 @@ class _ReviewReader:
                 asset_id, raw_asset, target_hash, scope = self._of_a_pipeline(item, where)
             else:
                 asset_id, raw_asset, target_hash, scope = self._of_an_asset(item, where)
+            definition_hash = item.get("definition_hash")
+            if definition_hash is not None:
+                if scope != "value" or not isinstance(definition_hash, str) or not _HASH_RE.match(definition_hash.strip()):
+                    raise ValueError(
+                        f"{where}: 'definition_hash' goes on a value review only, as an algorithm-prefixed hash; got {definition_hash!r}."
+                    )
+                definition_hash = definition_hash.strip()
             fields = normalize_review_fields(item, where=where)
 
             # Duplicate-within-file disambiguation (seq = 0, 1, ...) so identical entries never collide
@@ -412,12 +469,15 @@ class _ReviewReader:
                 seq=seq,
             )
             if scope == PIPELINE_SCOPE:
+                # Of a commit, and of the snapshot taken of it where the pin is one: a new
+                # snapshot of the same commit (data built again) is another version
                 pinned = self.commits.get(asset_id)
-                commit = target_hash.partition(":")[2]
-                current, status = (pinned == commit, "fresh" if pinned == commit else ("stale" if pinned else "unmatched"))
+                commit, _, taken = target_hash.partition(":")[2].partition("@")
+                same = pinned == commit and (not taken or self.snapshots.get(asset_id) == taken)
+                current, status = (same, "fresh" if same else ("stale" if pinned else "unmatched"))
             else:
                 target_record = self.records_by_id.get(asset_id) if self.records_by_id is not None else None
-                current, status = evaluate_review_freshness(scope, target_hash, target_record)
+                current, status = evaluate_review_freshness(scope, target_hash, target_record, definition_hash)
             found.append(
                 ReviewEntry(
                     id=review_id,
@@ -431,6 +491,7 @@ class _ReviewReader:
                     current=current,
                     status=status,
                     adopted=self.adopted,
+                    definition_hash=definition_hash,
                 )
             )
         return found
@@ -466,7 +527,11 @@ class _ReviewReader:
         commit = item.get("commit")
         if not isinstance(commit, str) or not _FULL_COMMIT_RE.match(commit.strip()):
             raise ValueError(f"{where}: 'commit' must be a full 40-character commit hash, got {commit!r}.")
-        return dep_id, name.strip(), f"commit:{commit.strip()}", PIPELINE_SCOPE
+        taken = item.get("snapshot")
+        if taken is not None and not (isinstance(taken, str) and taken.strip() and "@" not in taken):
+            raise ValueError(f"{where}: 'snapshot' must be the time of the pinned snapshot, as chartbook.lock writes it; got {taken!r}.")
+        target = f"commit:{commit.strip()}" + (f"@{taken.strip()}" if taken else "")
+        return as_the_lock_names_it(dep_id, self.dependencies), name.strip(), target, PIPELINE_SCOPE
 
 
 def load_reviews(
@@ -587,7 +652,7 @@ def _reviews_of_a_dependency(base, dep_id, entry, location, records_by_id, git_c
                 for i, review in enumerate(found):
                     if review.asset.startswith(f"{own_id}:"):
                         asset = dep_id + review.asset[len(own_id):]
-                        current, status = evaluate_review_freshness(review.scope, review.target_hash, records_by_id.get(asset))
+                        current, status = evaluate_review_freshness(review.scope, review.target_hash, records_by_id.get(asset), review.definition_hash)
                         found[i] = dataclasses.replace(review, asset=asset, current=current, status=status)
             return found
     if kind in ("store", "path"):
@@ -643,7 +708,8 @@ def _reviews_in_the_pinned_snapshot(dep_id, entry, records_by_id, store) -> list
             continue
         if upstream != dep_id and asset.startswith(f"{upstream}:"):
             asset = dep_id + asset[len(upstream):]
-        current, status = evaluate_review_freshness(scope, target_hash, records_by_id.get(asset))
+        seen = record.get("definition_hash") if isinstance(record.get("definition_hash"), str) else None
+        current, status = evaluate_review_freshness(scope, target_hash, records_by_id.get(asset), seen)
         fields = record.get("fields") if isinstance(record.get("fields"), Mapping) else {}
         found.append(
             ReviewEntry(
@@ -735,6 +801,9 @@ def add_review(
             )
         dep_id, commit = dependency
         head = [("pipeline", asset_ref.strip()), ("commit", commit)]
+        taken = pinned_snapshots(base).get(dep_id) or pinned_snapshots(base).get(asset_ref.strip())
+        if taken:
+            head.append(("snapshot", taken))
         default_name = dep_id.rpartition("/")[2]
     else:
         scope = scope or "value"
@@ -756,6 +825,8 @@ def add_review(
         local_prefix = f"{pipeline_id}:"
         stored_asset = canon_id[len(local_prefix):] if canon_id.startswith(local_prefix) else canon_id
         head = [("asset", stored_asset), ("target_hash", target_hash), ("scope", scope)]
+        if scope == "value" and spec_h:
+            head.append(("definition_hash", spec_h))
         default_name = parse_asset_ref(asset_ref).name
 
     if "reviewed_at" not in fields_in:
@@ -767,13 +838,18 @@ def add_review(
         target_file = fp.resolve() if fp.is_absolute() else (base / fp).resolve()
     else:
         safe_name = re.sub(r"[^A-Za-z0-9._-]+", "_", default_name).strip("_") or "reviews"
-        target_file = (base / DEFAULT_REVIEWS_DIR / f"{safe_name}.toml").resolve()
+        target_file = _default_review_file(base, f"{safe_name}.toml")
 
     if escapes(target_file, base) is not None:
         raise ValueError(f"Review file {target_file} escapes the pipeline directory {base}.")
     rel_posix = target_file.relative_to(base).as_posix()
     if safe_relative(rel_posix) is None:
         raise ValueError(f"Review file path {rel_posix!r} is not a safe relative path.")
+    if not _reviews_are_read_from(base, rel_posix):
+        raise ValueError(
+            f"{rel_posix} is not a file this pipeline's reviews are read from (`[project] reviews`, or "
+            f"{DEFAULT_REVIEWS_DIR}/*.toml when it is not set), so a review written there would count for nothing."
+        )
 
     target_file.parent.mkdir(parents=True, exist_ok=True)
     doc = tomlfile.parse_for_edit(target_file) if target_file.is_file() else tomlkit.document()
@@ -813,6 +889,57 @@ def add_review(
     reader = _ReviewReader(manifest["project"]["id"], manifest.get("dependencies") or {}, None, commits_from=base)
     written = reader.entries(tomlfile.read(target_file), str(target_file), rel_posix, f"./{rel_posix}")[-1]
     return dataclasses.replace(written, current=True, status="fresh")
+
+
+def _reviews_are_read_from(base: Path, rel_posix: str) -> bool:
+    """Whether a review file at *rel_posix* is one :func:`discover_review_files` reads."""
+    from chartbook.lock import _posix_glob_match
+    from chartbook.manifest import _read_manifest_file
+
+    project = _read_manifest_file(base).get("project") or {}
+    patterns = project.get("reviews") if isinstance(project, Mapping) else None
+    if not isinstance(patterns, list):
+        patterns = [f"{DEFAULT_REVIEWS_DIR}/*.toml"]
+    return any(
+        _posix_glob_match(rel_posix, relative)
+        for relative in (safe_relative(p) if isinstance(p, str) else None for p in patterns)
+        if relative
+    )
+
+
+def _default_review_file(base: Path, file_name: str) -> Path:
+    """Where ``chartbook review add`` writes with no ``--file``: a file the pipeline's reviews are read from.
+
+    ``./claims/reviews/<asset>.toml`` by default. With ``[project] reviews``,
+    the first pattern that a file of that name matches (``./reviews/*.toml``
+    gives ``./reviews/<asset>.toml``), or a pattern that names one file.
+
+    :raises ValueError: If no pattern names a file that could be written, so
+        that a review is never written where it would not be read.
+    """
+    from chartbook.lock import _posix_glob_match
+    from chartbook.manifest import _read_manifest_file
+
+    project = _read_manifest_file(base).get("project") or {}
+    patterns = project.get("reviews") if isinstance(project, Mapping) else None
+    if not isinstance(patterns, list):
+        return (base / DEFAULT_REVIEWS_DIR / file_name).resolve()
+    for pattern in patterns:
+        relative = safe_relative(pattern) if isinstance(pattern, str) else None
+        if not relative:
+            continue
+        if not any(ch in relative for ch in "*?["):
+            return (base / relative).resolve()  # one file, named: every review goes there
+        folder, _, last = relative.rpartition("/")
+        if any(ch in folder for ch in "*?["):
+            continue
+        candidate = f"{folder}/{file_name}" if folder else file_name
+        if _posix_glob_match(candidate, relative):
+            return (base / candidate).resolve()
+    raise ValueError(
+        f"[project] reviews = {patterns!r} names no file `chartbook review add` can write a review to so that it "
+        f"is read. Pass --file with a path one of the patterns matches."
+    )
 
 
 def _a_dependency_named(base: Path, asset_ref: str) -> Optional[tuple[str, str]]:
