@@ -165,8 +165,13 @@ class TestTheMove:
         old = _again(rates, 4, OLD, store)
         _again(rates, 5, NOW, store)
         before = _tree(store.root)
-        # Older than 340 days: the first alone; then the second, with the default week
-        assert _gc("--yes", "--keep-days", "340").exit_code == 0
+        # Older than a cutoff between the two, counted from today: the first alone; then the
+        # second, with the default week. (A fixed 340 took both once OLD was 340 days old.)
+        from datetime import datetime, timezone
+
+        old_age = (datetime.now(timezone.utc) - datetime.fromisoformat(OLD.replace("Z", "+00:00"))).days
+        keep_days = str(old_age + 15)  # OLDER is a month older than OLD
+        assert _gc("--yes", "--keep-days", keep_days).exit_code == 0
         middle = _tree(store.root)
         assert _gc("--yes").exit_code == 0
         assert not oldest.path.exists() and not old.path.exists() and len(_runs(store)) == 2
@@ -176,7 +181,7 @@ class TestTheMove:
         assert _tree(store.root) == middle
         second_undo = _gc("--undo")
         assert second_undo.exit_code == 0 and oldest.path.is_file(), second_undo.output
-        assert "(chartbook store gc --yes --keep-days 340)" in second_undo.output and "earlier run" not in second_undo.output
+        assert f"(chartbook store gc --yes --keep-days {keep_days})" in second_undo.output and "earlier run" not in second_undo.output
         assert _tree(store.root) == before
         nothing = _gc("--undo")
         assert nothing.exit_code == 0 and nothing.output == "Nothing to put back: the store's trash holds no run of `chartbook store gc`.\n"
