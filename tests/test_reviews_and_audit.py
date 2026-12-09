@@ -1335,7 +1335,7 @@ class TestReleaseGateBenchmarks:
         assert tex_res.exit_code == 0, tex_res.output
         assert "3 \\cbcheck citation(s) verified" in tex_res.output
         app_text = app_path.read_text(encoding="utf-8")
-        assert "executive_summary" in app_text and "factor_alpha" in app_text
+        assert r"executive\_summary" in app_text and r"factor\_alpha" in app_text
 
         # 2. Layer 1 audit passes (and remote WRDS verifier is NEVER executed — skipped!)
         audit_res = runner.invoke(

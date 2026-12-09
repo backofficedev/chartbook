@@ -871,6 +871,7 @@ def copy_site_pages(index: dict, docs_build_dir: Path, reserved: frozenset = SPH
     them, so a catalog copies none.
     """
     root = Path(docs_build_dir)
+    cb_writer = None
     for record in index.get("records", []):
         if record.get("kind") != "Pipeline":
             continue
@@ -933,15 +934,19 @@ def copy_site_pages(index: dict, docs_build_dir: Path, reserved: frozenset = SPH
             if source.suffix.lower() == ".md" and (record.get("location") or {}).get("value"):
                 _plain_site_pictures(source, destination, folder, Path(record["location"]["value"]))
             if source.suffix.lower() == ".md":
-                from chartbook.writers.sphinx import SphinxWriter
-
                 try:
                     raw_md = destination.read_text(encoding="utf-8")
-                    rewritten = SphinxWriter(index).rewrite_cb(raw_md, relative.as_posix(), record["id"])
+                except (OSError, UnicodeDecodeError):
+                    raw_md = ""
+                # Only a page with a cb: link needs the writer, which needs the full index
+                if "cb:" in raw_md:
+                    if cb_writer is None:
+                        from chartbook.writers.sphinx import SphinxWriter
+
+                        cb_writer = SphinxWriter(index)
+                    rewritten = cb_writer.rewrite_cb(raw_md, relative.as_posix(), record["id"])
                     if rewritten != raw_md:
                         destination.write_text(rewritten, encoding="utf-8", newline="\n")
-                except (OSError, UnicodeDecodeError):
-                    pass
 
 
 def _plain_site_pictures(source: Path, copied: Path, site_folder: Path, pipeline_folder: Path) -> None:

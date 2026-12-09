@@ -762,7 +762,6 @@ def _ls_tree_entries(git_prefix: list[str], commit: str, *, shown: str) -> dict[
         result = subprocess.run(
             [*git_prefix, "ls-tree", "-r", "-z", commit],
             capture_output=True,
-            text=False,
             env=_bare_git_env(),
             timeout=120,
         )
@@ -846,7 +845,6 @@ def _read_tree_blobs(
             [*git_prefix, "cat-file", "--batch"],
             input=stdin_bytes,
             capture_output=True,
-            text=False,
             env=_bare_git_env(),
             timeout=120,
         )

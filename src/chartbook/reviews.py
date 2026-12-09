@@ -493,8 +493,7 @@ def add_review(
 
     target_file.parent.mkdir(parents=True, exist_ok=True)
     if target_file.is_file():
-        existing_text = target_file.read_text(encoding="utf-8")
-        doc = tomlkit.parse(existing_text)
+        doc = tomlfile.parse_for_edit(target_file)
     else:
         doc = tomlkit.document()
 

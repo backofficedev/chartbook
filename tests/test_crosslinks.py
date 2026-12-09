@@ -175,3 +175,37 @@ def test_broken_crosslinks_and_undeclared_deps_reported(pipeline_project_with_no
     messages = "\n".join(p.message for p in problems)
     assert "does_not_exist" in messages
     assert "not declared in [dependencies]" in messages
+
+
+def test_a_link_into_a_path_dependency_finds_what_it_declares(tmp_path):
+    # check looked names up by kind ("chart") in a table keyed by table ("charts"), so every
+    # cb: link into a dependency's folder was called broken; claims in [project] claims files too
+    upstream = tmp_path / "rates"
+    (upstream / "claims").mkdir(parents=True)
+    (upstream / "chartbook.toml").write_text(
+        '[project]\nid = "acme/rates"\nclaims = ["./claims/*.toml"]\n\n'
+        '[charts.curve]\npath = "./curve.html"\n\n'
+        '[claims.inline_claim]\nbody = "Inline."\n',
+        encoding="utf-8",
+    )
+    (upstream / "claims" / "more.toml").write_text('[claims.filed_claim]\nbody = "In a file."\n', encoding="utf-8")
+    report = tmp_path / "report"
+    report.mkdir()
+    (report / "README.md").write_text("# Report\n", encoding="utf-8")
+    (report / "chartbook.toml").write_text(
+        '[project]\nid = "acme/report"\n\n'
+        '[dependencies]\n"acme/rates" = { path = "../rates" }\n\n'
+        '[notes.n]\npath = "./n.md"\n',
+        encoding="utf-8",
+    )
+    note = report / "n.md"
+
+    def problems(text):
+        note.write_text(text, encoding="utf-8")
+        return [p.message for p in check.check_crosslinks(load_manifest(report), report)]
+
+    assert problems(
+        "[c](cb:acme/rates:chart/curve) [i](cb:acme/rates:claim/inline_claim) [f](cb:acme/rates:claim/filed_claim)\n"
+    ) == []
+    found = problems("[x](cb:acme/rates:chart/no_such_chart)\n")
+    assert len(found) == 1 and "chart 'no_such_chart' is not declared in dependency 'acme/rates'" in found[0]

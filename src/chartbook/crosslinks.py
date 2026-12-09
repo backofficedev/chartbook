@@ -548,7 +548,7 @@ def extract_notebook_markdown(notebook_path: Path) -> list[tuple[int, str]]:
         data = json.loads(notebook_path.read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return []
-    cells = data.get("cells")
+    cells = data.get("cells") if isinstance(data, dict) else None
     if not isinstance(cells, list):
         return []
     out: list[tuple[int, str]] = []

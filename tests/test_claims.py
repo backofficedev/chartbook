@@ -641,7 +641,17 @@ data_path = "./claims/_data/slope.toml"
         app_file = tmp_path / "appendix.tex"
         res_tex = runner.invoke(main, ["claims", "check-tex", "paper.tex", "--appendix", str(app_file)])
         assert res_tex.exit_code == 0, res_tex.output
-        assert "claim/slope#intercept" in app_file.read_text(encoding="utf-8")
+        appendix_tex = app_file.read_text(encoding="utf-8")
+        # A .tex appendix is LaTeX a paper can \input: specials escaped, no Markdown table
+        assert r"\texttt{claim/slope\#intercept}" in appendix_tex
+        assert r"\begin{description}" in appendix_tex and "|---|" not in appendix_tex
+
+        # Any other file name gets the Markdown table
+        app_md = tmp_path / "appendix.md"
+        res_md = runner.invoke(main, ["claims", "check-tex", "paper.tex", "--appendix", str(app_md)])
+        assert res_md.exit_code == 0, res_md.output
+        assert "| 1 | OK |" in app_md.read_text(encoding="utf-8")
+        assert "claim/slope#intercept" in app_md.read_text(encoding="utf-8")
 
         # chartbook path claim/slope
         res_path = runner.invoke(main, ["path", "claim/slope"])
@@ -769,3 +779,10 @@ units = { alpha = "percent/month" }
         assert "FF Table" in md
         assert "small_low" in md
         assert "Cited By" in md or "Cited by" in md
+
+
+def test_as_unit_gives_a_float_that_prints_as_a_number():
+    # units.convert is exact (a Fraction); `chartbook claims get --as bps` printed 249071/500
+    converted = claims.ClaimValue(value=4.98142, unit="pct").as_unit("bps")
+    assert isinstance(converted, float)
+    assert str(converted) == "498.142"

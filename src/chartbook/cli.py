@@ -7797,7 +7797,9 @@ def claims_check_tex(paths, appendix, no_follow_inputs, as_json, project_dir):
     if appendix is not None:
         out = Path(appendix)
         out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text(claims_mod.render_tex_appendix(results, base_dir=base), encoding="utf-8", newline="\n")
+        # A .tex appendix is \input into the paper, so it is LaTeX; any other file gets Markdown
+        render = claims_mod.render_tex_appendix_latex if out.suffix.lower() == ".tex" else claims_mod.render_tex_appendix
+        out.write_text(render(results, base_dir=base), encoding="utf-8", newline="\n")
 
     failures = [r for r in results if not r.ok]
     if as_json:

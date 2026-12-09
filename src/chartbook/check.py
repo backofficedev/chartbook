@@ -760,6 +760,23 @@ def _quoted(key: str) -> str:
     return f'"{key}"'
 
 
+def _names_a_dependency_declares(dep_dir: Path, kind: str) -> set[str]:
+    """The names of the assets of *kind* the pipeline in *dep_dir* declares.
+
+    Claims include those in the files ``[project] claims`` names, as everywhere else.
+    """
+    from chartbook import manifest as manifest_module
+    from chartbook import tomlfile
+    from chartbook.refs import KIND_TABLES
+    from chartbook.resolve import declared_assets
+
+    names = set(declared_assets(dep_dir).get(KIND_TABLES.get(kind, ""), []))
+    if kind == "claim":
+        merged, _files = manifest_module.merged_claims_raw(tomlfile.read(dep_dir / "chartbook.toml"), dep_dir)
+        names |= set(merged)
+    return names
+
+
 def _dependency_dir(pipeline_dir: Path, key: str, entry: dict) -> Optional[Path]:
     """The directory a dependency's files are in; None if they are not here."""
     if entry.get("_store"):
@@ -2048,10 +2065,7 @@ def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
                     dep_dir = _dependency_dir(pipeline_dirs[pipeline_id], target_pipe, dep_entry)
                     if dep_dir is not None and (dep_dir / "chartbook.toml").is_file():
                         try:
-                            from chartbook.resolve import declared_assets as _dep_assets
-
-                            upstream_declared = _dep_assets(dep_dir)
-                            if qref.name not in upstream_declared.get(qref.kind, set()):
+                            if qref.name not in _names_a_dependency_declares(dep_dir, qref.kind):
                                 problems.append(
                                     Problem(
                                         source_file,
@@ -2141,6 +2155,7 @@ def _is_git_repo(directory: Path) -> bool:
             cwd=directory,
             capture_output=True,
             text=True,
+            encoding="utf-8",
             env={**_git_environment(), "GIT_OPTIONAL_LOCKS": "0"},
             check=False,
         )
