@@ -597,6 +597,7 @@ class SphinxWriter:
     readme_pictures: dict = field(init=False, default_factory=dict)
 
     def __post_init__(self):
+        self.unpublished_ids: set[str] = set(self.index.get("unpublished_ids") or ())
         self.records = {
             record["id"]: _from_the_store(record) if _is_from_the_store(record) else record
             for record in self.index.get("records", [])
@@ -632,6 +633,7 @@ class SphinxWriter:
         return {
             "Dataframe": self.dataframe_page_path,
             "Chart": self.chart_page_path,
+            "Table": self.table_page_path,
             "Model": self.model_page_path,
             "File": self.files_page_path,
             "Claim": self.claim_page_path,
@@ -656,6 +658,10 @@ class SphinxWriter:
     def chart_page_path(self, record: dict) -> str:
         """Where a chart's page is, under the pages folder."""
         return f"cb/charts/{_slug(record['pipeline'])}.{_local_name(record)}.md"
+
+    def table_page_path(self, record: dict) -> str:
+        """Where a table's page is, under the pages folder."""
+        return f"cb/tables/{_slug(record['pipeline'])}/{_local_name(record)}.md"
 
     def model_page_path(self, record: dict) -> str:
         """Where a model's page is, under the pages folder."""
@@ -686,7 +692,7 @@ class SphinxWriter:
             return self.dataframe_page_path(parent)
         return f"cb/dataframes/{_slug(record['pipeline'])}/{record['ref']['name']}.md"
 
-    def resolve_cb_url(self, link, from_page: str, pipeline_id: str) -> Optional[tuple[str, bool]]:
+    def resolve_cb_url(self, link, from_page: str, pipeline_id: str) -> Optional[tuple[Optional[str], bool]]:
         """Resolve a parsed ``ProseLink`` to ``(relative_target, as_raw_html)`` for Sphinx/MkDocs."""
         from chartbook import crosslinks
         from chartbook.refs import AssetRef
@@ -699,7 +705,10 @@ class SphinxWriter:
         qref, err = crosslinks.qualify_ref(link.ref, pipeline_id, deps, pipeline_ids)
         if err or qref is None:
             return None
-        target_rec = self.records.get(str(qref))
+        qid = str(qref)
+        if qid in self.unpublished_ids or qid.split("#", 1)[0] in self.unpublished_ids:
+            return None, False
+        target_rec = self.records.get(qid)
         part = qref.part
         if target_rec is None and part is not None:
             parent_ref = AssetRef(
@@ -733,6 +742,7 @@ class SphinxWriter:
     ) -> str:
         """Rewrite ``cb:`` links in *text* into relative Sphinx source links (zero myst.xref_missing warnings)."""
         from chartbook import crosslinks
+        from chartbook.config import stored_version_build
 
         if not text:
             return text
@@ -740,6 +750,7 @@ class SphinxWriter:
             text,
             lambda link: self.resolve_cb_url(link, from_page, pipeline_id),
             owner_claim=owner_claim,
+            require_kind=not stored_version_build(),
         )
 
     def cited_by_section(self, record: dict, from_page: str) -> str:
@@ -955,6 +966,7 @@ class SphinxWriter:
             _freshness("Chart updated", location.get("modified_at")),
             _freshness("Data updated", data_updated),
         ]
+        depends_on_inputs = self._chart_inputs(record, self.page_path(record))
         template = environment.from_string(_CHART_PAGE)
         page = template.render(
             chart_manifest,
@@ -964,6 +976,7 @@ class SphinxWriter:
             chart_id=_local_name(record),
             dataframe_id=dataframe_id,
             dataframe_manifest=dataframe_manifest,
+            depends_on_inputs=depends_on_inputs,
             link_to_dataframe_docs=link_to_dataframe_docs,
             pipeline_id=record["pipeline"],
             pipeline_manifest=pipeline_manifest,
@@ -1818,7 +1831,16 @@ class SphinxWriter:
 
         required = self._required_fields(catalog)
         rows = []
-        kinds = {"Dataframe": "dataframes", "Chart": "charts", "Model": "models", "File": "files", "Notebook": "notebooks", "Claim": "claims"}
+        kinds = {
+            "Dataframe": "dataframes",
+            "Chart": "charts",
+            "Table": "tables",
+            "Model": "models",
+            "File": "files",
+            "Notebook": "notebooks",
+            "Note": "notes",
+            "Claim": "claims",
+        }
         for pipeline_id in catalog.get("pipelines", []):
             pipeline = self.records.get(pipeline_id)
             if pipeline is None:
@@ -1840,23 +1862,21 @@ class SphinxWriter:
             pipeline_link = "./" + self.pipeline_page_path(pipeline).removeprefix("cb/").removesuffix(".md") + ".html"
             rows.append(self._row("pipeline", pipeline.get("name", pipeline_id), pipeline_id, pipeline_id, missing, pipeline_link))
             for kind, table in kinds.items():
-                if kind in ("Notebook", "Claim") and not required.get(table):
+                if kind in ("Table", "Notebook", "Note", "Claim") and not required.get(table):
                     continue
                 for record in [self.records[i] for i in pipeline.get("assets", []) if self.records.get(i, {}).get("kind") == kind]:
                     spec = self._as_declared(record)
                     missing = _collect_missing_fields(spec, required.get(table, []))
-                    if kind in ("Dataframe", "Chart") and all(
-                        _value_is_missing(spec.get(key)) for key in ("docs_path", "docs")
-                    ):
-                        missing.append("docs_path or docs")
                     name = _local_name(record)
                     slug = _slug(pipeline_id)
                     link = {
                         "Dataframe": f"./dataframes/{slug}/{name}.html",
                         "Chart": f"./charts/{slug}.{name}.html",
+                        "Table": f"./tables/{slug}/{name}.html",
                         "Model": f"./models/{slug}/{name}.html",
                         "File": f"./files/{slug}/{name}.html",
                         "Claim": f"./claims/{slug}/{name}.html",
+                        "Note": f"./notes/{slug}/{name}.html",
                         "Notebook": "",
                     }[kind]
                     rows.append(self._row(kind.lower(), _as_text(record.get("name", name)) if (record.get("location") or {}).get("kind") == "store" else record.get("name", name), name, pipeline_id, missing, link))
@@ -1892,6 +1912,8 @@ class SphinxWriter:
         if "text" in docs:
             spec["docs"] = docs["text"]
         kind = record.get("kind")
+        if record.get("inputs"):
+            spec["depends_on"] = list(record["inputs"])
         if kind == "Chart" and record.get("inputs"):
             spec["dataframe"] = record["inputs"][0]
         if kind == "Dataframe":
@@ -1982,10 +2004,39 @@ class SphinxWriter:
         """The provenance panel's facts, with each pinned input of another pipeline linked to its pinned version."""
         facts = panel(record_id, self.records, self._reversed)
         for entry in (facts or {}).get("inputs", []):
+            if entry.get("id") in self.unpublished_ids:
+                entry["link"] = ""
+                entry["unpublished"] = True
+                continue
             pin = entry.get("pin") or {}
             pinned = entry.get("cross") and entry.get("pinned")  # the lockfile pins this input, not only its pipeline
             entry["link"] = self._version_page(from_path, entry["id"], pin.get("commit"), pin.get("snapshot")) if pinned else ""
         return facts
+
+    def _chart_inputs(self, record: dict, from_path: str) -> list[dict]:
+        """All ``depends_on`` inputs of a chart for display in ``chart_entry_bottom.md``."""
+        from chartbook.refs import parse_asset_ref
+
+        items: list[dict] = []
+        from_dir = posixpath.dirname(from_path) or "."
+        for input_id in record.get("inputs") or []:
+            try:
+                parsed = parse_asset_ref(input_id, require_kind=False)
+                label = parsed.explicit_local_name if parsed.pipeline_id == record.get("pipeline") else parsed.explicit_str()
+            except ValueError:
+                label = input_id
+            if input_id in self.unpublished_ids:
+                items.append({"label": label, "link": "", "unpublished": True})
+                continue
+            other = self.records.get(input_id)
+            link = ""
+            if other is not None:
+                try:
+                    link = posixpath.relpath(self.page_path(other), from_dir)
+                except KeyError:
+                    link = ""
+            items.append({"label": label, "link": link, "unpublished": False})
+        return items
 
     def _version_page(self, from_path: str, input_id: str, commit: Optional[str], made_at: Optional[str]) -> str:
         """The link from a page to an input's page in one snapshot of its pipeline; empty if the catalog does not show it.
@@ -1996,6 +2047,8 @@ class SphinxWriter:
         an input links to its page in the snapshot's site. When that site
         could not be built, to the page there that says why.
         """
+        if input_id in self.unpublished_ids:
+            return ""
         owner, _, local = input_id.rpartition(":")
         found = self._version_site(owner, commit, made_at)
         if found is None:
@@ -2006,8 +2059,11 @@ class SphinxWriter:
             "": f"cb/dataframes/{_slug(owner)}/{asset}",
             "dataframe": f"cb/dataframes/{_slug(owner)}/{asset}",
             "chart": f"cb/charts/{_slug(owner)}.{asset}",
+            "table": f"cb/tables/{_slug(owner)}/{asset}",
             "model": f"cb/models/{_slug(owner)}/{asset}",
             "file": f"cb/files/{_slug(owner)}/{asset}",
+            "claim": f"cb/claims/{_slug(owner)}/{asset}",
+            "note": f"cb/notes/{_slug(owner)}/{asset}",
         }
         if kind not in pages or not asset or any(c in asset for c in "#@"):
             return ""
@@ -2107,6 +2163,16 @@ class SphinxWriter:
         pinned_inputs = record.get("pinned_inputs") or {}
         entries = []
         for input_id in record.get("inputs", []):
+            if input_id in self.unpublished_ids:
+                from chartbook.refs import parse_asset_ref
+
+                try:
+                    p = parse_asset_ref(input_id, require_kind=False)
+                    lbl = p.explicit_local_name if p.pipeline_id == record.get("pipeline") else p.explicit_str()
+                except ValueError:
+                    lbl = input_id
+                entries.append({"label": lbl, "name": "", "link": "", "html_link": "", "note": "unpublished"})
+                continue
             other = self.records.get(input_id)
             dependency = _dependency_for(pipeline, input_id)
             pin = {}
@@ -2209,6 +2275,16 @@ class SphinxWriter:
     def _input_dataframe(self, record: dict) -> Optional[dict]:
         """The dataframe a chart was made from: the first of its inputs that is one."""
         for input_id in record.get("inputs", []):
+            if input_id in self.unpublished_ids:
+                from chartbook.refs import parse_asset_ref
+
+                try:
+                    p = parse_asset_ref(input_id, require_kind=False)
+                    lbl = p.explicit_local_name if p.pipeline_id == record.get("pipeline") else p.explicit_str()
+                except ValueError:
+                    lbl = input_id
+                entries.append({"label": lbl, "name": "", "link": "", "html_link": "", "note": "unpublished"})
+                continue
             other = self.records.get(input_id)
             if other is not None and other.get("kind") == "Dataframe":
                 return other

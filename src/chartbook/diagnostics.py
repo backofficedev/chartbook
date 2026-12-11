@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Optional
 
+from chartbook.config import published_only_build
 from chartbook.manifest import _working_pipeline_ids, get_pipeline_manifest
 
 PROJECT_FIELDS: list[str] = [
@@ -34,7 +35,7 @@ DATAFRAME_FIELDS: list[str] = [
 CHART_FIELDS: list[str] = [
     "name",
     "description",
-    "dataframe",
+    "depends_on",
     "tags",
     "frequency",
     "observation_period",
@@ -44,13 +45,17 @@ CHART_FIELDS: list[str] = [
     "path",
 ]
 
+TABLE_FIELDS: list[str] = []
+
 NOTEBOOK_FIELDS: list[str] = []
+
+NOTE_FIELDS: list[str] = []
 
 #: "docs" means a write-up, however it is given: ``docs`` or ``docs_path``.
 MODEL_FIELDS: list[str] = [
     "name",
     "description",
-    "trained_on",
+    "depends_on",
     "docs",
     "path",
 ]
@@ -69,7 +74,7 @@ FILES_FIELDS: list[str] = [
 #: Claims carry no mandatory metadata beyond body/body_path unless policy requires them.
 CLAIM_FIELDS: list[str] = []
 
-# Mutually exclusive doc fields (exactly one required) for charts and dataframes
+# Mutually exclusive doc fields (optional unless [policy.required] asks for "docs")
 DOCS_FIELDS: tuple[str, str] = ("docs_path", "docs")
 
 #: ChartBook's recommended fields, by kind: what a missing field is warned about, never
@@ -79,7 +84,9 @@ DEFAULT_RECOMMENDED_FIELDS: dict[str, list[str]] = {
     "project": PROJECT_FIELDS,
     "dataframes": DATAFRAME_FIELDS,
     "charts": CHART_FIELDS,
+    "tables": TABLE_FIELDS,
     "notebooks": NOTEBOOK_FIELDS,
+    "notes": NOTE_FIELDS,
     "models": MODEL_FIELDS,
     "files": FILES_FIELDS,
     "claims": CLAIM_FIELDS,
@@ -186,6 +193,8 @@ def _build_page_link(object_type: str, identifier: str, pipeline_id: str) -> str
     pipeline_slug = pipeline_id.replace("/", "--")
     if object_type == "chart":
         return f"./charts/{pipeline_slug}.{identifier}.html"
+    elif object_type == "table":
+        return f"./tables/{pipeline_slug}/{identifier}.html"
     elif object_type == "dataframe":
         return f"./dataframes/{pipeline_slug}/{identifier}.html"
     elif object_type == "model":
@@ -194,6 +203,8 @@ def _build_page_link(object_type: str, identifier: str, pipeline_id: str) -> str
         return f"./files/{pipeline_slug}/{identifier}.html"
     elif object_type == "claim":
         return f"./claims/{pipeline_slug}/{identifier}.html"
+    elif object_type == "note":
+        return f"./notes/{pipeline_slug}/{identifier}.html"
     elif object_type == "pipeline":
         return f"./pipelines/{pipeline_slug}_README.html"
     else:
@@ -268,6 +279,7 @@ def build_diagnostics(
     # The report shows what is required and what is recommended; `chartbook run --check` asks for each list alone
     required = policy_fields(get_active_policy(manifest), lists)
 
+    published_only = published_only_build()
     for pipeline_id in pipeline_ids:
         pipeline_manifest = get_pipeline_manifest(manifest, pipeline_id)
         project_meta = pipeline_manifest.get("project", {})
@@ -287,12 +299,10 @@ def build_diagnostics(
 
         dataframes = pipeline_manifest.get("dataframes", {})
         for dataframe_id, dataframe_meta in sorted(dataframes.items()):
+            if published_only and dataframe_meta.get("publish") is False:
+                continue
             dataframe_missing = _collect_missing_fields(
                 dataframe_meta, required["dataframes"]
-            )
-            # Check mutually exclusive doc fields
-            dataframe_missing.extend(
-                _check_mutually_exclusive_doc_fields(dataframe_meta, DOCS_FIELDS)
             )
             diagnostics.append(
                 DiagnosticRow(
@@ -308,11 +318,9 @@ def build_diagnostics(
 
         charts = pipeline_manifest.get("charts", {})
         for chart_id, chart_meta in sorted(charts.items()):
+            if published_only and chart_meta.get("publish") is False:
+                continue
             chart_missing = _collect_missing_fields(chart_meta, required["charts"])
-            # Check mutually exclusive doc fields
-            chart_missing.extend(
-                _check_mutually_exclusive_doc_fields(chart_meta, DOCS_FIELDS)
-            )
             diagnostics.append(
                 DiagnosticRow(
                     object_type="chart",
@@ -325,7 +333,28 @@ def build_diagnostics(
                 )
             )
 
+        if required.get("tables"):
+            for table_id, table_meta in sorted(
+                (pipeline_manifest.get("tables") or {}).items()
+            ):
+                if published_only and table_meta.get("publish") is False:
+                    continue
+                table_missing = _collect_missing_fields(table_meta, required["tables"])
+                diagnostics.append(
+                    DiagnosticRow(
+                        object_type="table",
+                        object_name=table_meta.get("name", table_id),
+                        metadata_complete=len(table_missing) == 0,
+                        identifier=table_id,
+                        pipeline_id=pipeline_id,
+                        missing_fields=", ".join(table_missing),
+                        page_link=_build_page_link("table", table_id, pipeline_id),
+                    )
+                )
+
         for model_id, model_meta in sorted((pipeline_manifest.get("models") or {}).items()):
+            if published_only and model_meta.get("publish") is False:
+                continue
             model_missing = _collect_missing_fields(
                 model_meta, required.get("models", [])
             )
@@ -342,6 +371,8 @@ def build_diagnostics(
             )
 
         for files_id, files_meta in sorted((pipeline_manifest.get("files") or {}).items()):
+            if published_only and files_meta.get("publish") is False:
+                continue
             files_missing = _collect_missing_fields(files_meta, required.get("files", []))
             diagnostics.append(
                 DiagnosticRow(
@@ -359,6 +390,8 @@ def build_diagnostics(
             for claim_id, claim_meta in sorted(
                 (pipeline_manifest.get("claims") or {}).items()
             ):
+                if published_only and claim_meta.get("publish") is False:
+                    continue
                 claim_missing = _collect_missing_fields(claim_meta, required["claims"])
                 diagnostics.append(
                     DiagnosticRow(
@@ -372,10 +405,31 @@ def build_diagnostics(
                     )
                 )
 
+        if required.get("notes"):
+            for note_id, note_meta in sorted(
+                (pipeline_manifest.get("notes") or {}).items()
+            ):
+                if published_only and note_meta.get("publish") is False:
+                    continue
+                note_missing = _collect_missing_fields(note_meta, required["notes"])
+                diagnostics.append(
+                    DiagnosticRow(
+                        object_type="note",
+                        object_name=note_meta.get("name", note_id),
+                        metadata_complete=len(note_missing) == 0,
+                        identifier=note_id,
+                        pipeline_id=pipeline_id,
+                        missing_fields=", ".join(note_missing),
+                        page_link=_build_page_link("note", note_id, pipeline_id),
+                    )
+                )
+
         if required.get("notebooks"):
             for notebook_id, notebook_meta in sorted(
                 pipeline_manifest.get("notebooks", {}).items()
             ):
+                if published_only and notebook_meta.get("publish") is False:
+                    continue
                 notebook_missing = _collect_missing_fields(
                     notebook_meta, required["notebooks"]
                 )

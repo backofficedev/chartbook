@@ -1169,9 +1169,11 @@ def load_from_location(ref_text: str, location: ClaimLocation) -> ClaimData:
     if location.definition_path is not None and location.definition_path.is_file():
         definition = json.loads(location.definition_path.read_text(encoding="utf-8"))
         # Populate missing structural fields from canonical definition.json (pinned store bundles)
-        for k in ("body", "data_format", "derived_from", "key_col", "units", "bounds", "verified_by", "docs"):
+        for k in ("body", "data_format", "depends_on", "derived_from", "key_col", "units", "bounds", "verified_by", "docs"):
             if k in definition and k not in entry:
                 entry[k] = definition[k]
+        if "depends_on" not in entry and "derived_from" in entry:
+            entry["depends_on"] = entry["derived_from"]
 
     body = ""
     if isinstance(entry.get("body"), str):
@@ -1208,11 +1210,13 @@ def load_from_location(ref_text: str, location: ClaimLocation) -> ClaimData:
             where=str(location.path),
         )
     elif data_format == "inline":
-        if location.path is not None and location.path.name == "values.json" and location.path.is_file():
+        if location.path is not None and location.path.name in ("data.json", "values.json") and location.path.is_file():
             raw_vals = json.loads(location.path.read_text(encoding="utf-8"))
+        elif "data" in entry and entry["data"] is not None:
+            raw_vals = entry["data"]
         else:
             raw_vals = entry.get("values") or {}
-        items = parse_toml_payload(raw_vals, where=f"[claims.{ref_text}.values]")
+        items = parse_toml_payload(raw_vals, where=f"[claims.{ref_text}.data]")
 
     spec_hash = location.spec_hash
     content_hash = location.content_hash
@@ -1225,13 +1229,14 @@ def load_from_location(ref_text: str, location: ClaimLocation) -> ClaimData:
             pass
 
     name = str(entry.get("name") or ref_text.rsplit("/", 1)[-1].split("#", 1)[0])
+    deps = list(entry.get("depends_on") or entry.get("derived_from") or [])
     meta_dict: dict[str, Any] = {
         "ref": ref_text,
         "name": name,
         "description": entry.get("description", ""),
         "body": body,
         "data_format": data_format,
-        "derived_from": list(entry.get("derived_from") or []),
+        "depends_on": deps,
         "tags": list(entry.get("tags") or []),
         "verified_by": list(entry.get("verified_by") or []),
         "spec_hash": spec_hash,
@@ -1787,9 +1792,19 @@ def check_tex_files(
             )
             continue
         try:
-            asset = parse_asset_ref(hit.raw_ref, kind="claim")
+            asset = parse_asset_ref(hit.raw_ref, require_kind=True)
         except ValueError as err:
             results.append(TexCheckResult(index=idx, hit=hit, ok=False, message=str(err)))
+            continue
+        if asset.kind not in ("claim", "table"):
+            results.append(
+                TexCheckResult(
+                    index=idx,
+                    hit=hit,
+                    ok=False,
+                    message=f"\\cbcheck ref {hit.raw_ref!r} names a {asset.kind}; \\cbcheck only checks claim/... or table/... values.",
+                )
+            )
             continue
         if asset.part is None:
             results.append(

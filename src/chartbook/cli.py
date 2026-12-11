@@ -1290,13 +1290,24 @@ def _run_docs_build(manifest_dir, incremental, watch, watch_interval, **build_kw
 )
 @click.option("--project-dir", type=click.Path(), help="Path to project directory")
 @click.option(
+    "--allow-unpublished-links",
+    is_flag=True,
+    default=False,
+    help="Permit cb: hyperlinks to publish = false assets (live embeds remain blocked)",
+)
+@click.option(
     "--verbose",
     "-v",
     is_flag=True,
     default=False,
     help="Enable verbose output",
 )
-def publish(publish_dir: Path | str | None, project_dir: Path | str, verbose: bool):
+def publish(
+    publish_dir: Path | str | None,
+    project_dir: Path | str,
+    allow_unpublished_links: bool,
+    verbose: bool,
+):
     """Stage a pipeline's publishable files into a directory.
 
     With --publish-dir FOLDER the files are staged into FOLDER/<pipeline
@@ -1320,7 +1331,7 @@ def publish(publish_dir: Path | str | None, project_dir: Path | str, verbose: bo
 
     # Import here to keep CLI startup fast
     from chartbook.manifest import load_manifest
-    from chartbook.publish import publish_pipeline
+    from chartbook.publish import publish_pipeline, staged_asset_summary
 
     project_dir = resolve_project_dir(project_dir)
     # Publishing copies the files the manifest names: in a folder the user
@@ -1343,8 +1354,23 @@ def publish(publish_dir: Path | str | None, project_dir: Path | str, verbose: bo
             # if publish_dir is a relative path, convert it to an absolute path relative to the project directory
             if not publish_dir.is_absolute():
                 publish_dir = project_dir / Path(publish_dir)
-            staged = publish_pipeline(publish_dir=publish_dir, base_dir=project_dir, verbose=verbose)
+            staged = publish_pipeline(
+                publish_dir=publish_dir,
+                base_dir=project_dir,
+                verbose=verbose,
+                allow_unpublished_links=allow_unpublished_links,
+            )
+        summary = staged_asset_summary(manifest)
         click.echo(f"Staged {staged} file{'' if staged == 1 else 's'} into {publish_dir}.")
+        if summary:
+            parts = [f"{len(names)} {section}" for section, names in summary.items()]
+            click.echo("Staged assets: " + ", ".join(parts) + ".")
+            if summary.get("notebooks"):
+                nb_list = ", ".join(summary["notebooks"])
+                click.echo(
+                    f"Notebooks staged ({len(summary['notebooks'])}): {nb_list} "
+                    f"(set publish = false on any notebook you want to keep private)."
+                )
     except (ValueError, OSError, StoreError) as e:
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
         raise SystemExit(1)
@@ -1601,9 +1627,8 @@ def _say_trust_level(manifest, project_dir):
 @click.argument("ref")
 @click.option(
     "--kind",
-    type=click.Choice(["dataframe", "chart", "notebook", "note", "model", "file", "claim"]),
-    help="The kind of asset REF names, when REF does not say "
-    "(default: dataframe). The same as writing KIND/REF.",
+    type=click.Choice(["dataframe", "chart", "table", "notebook", "note", "model", "file", "claim"]),
+    help="The kind of asset REF names, when REF does not say. The same as writing KIND/REF.",
 )
 @click.option(
     "--project-dir",
@@ -1932,14 +1957,15 @@ def _from_the_store(manifest, kinds=("Dataframe", "Chart")):
     :returns: By pipeline ID, the assets listed and how many are not.
     """
     from chartbook import snapshot
+    from chartbook.refs import parse_asset_ref
 
     store, newest = _newest_stored(manifest)
     listed = {}
     for pipeline_id, taken in newest.items():
         _say_no_index(pipeline_id, taken, store)
-        assets = snapshot.stored_assets(taken, store) if taken is not None else []
+        assets = snapshot.stored_assets(taken, store, published_only=True) if taken is not None else []
         shown = sorted((a for a in assets if a["kind"] in kinds), key=lambda a: (kinds.index(a["kind"]), a["id"]))
-        rows = [(a["kind"], a["id"], a["name"] or "") for a in shown]
+        rows = [(a["kind"], parse_asset_ref(a["id"]).explicit_str(), a["name"] or "") for a in shown]
         listed[pipeline_id] = (rows[: snapshot.STORED_ASSETS_SHOWN], max(len(rows) - snapshot.STORED_ASSETS_SHOWN, 0))
     return listed
 
@@ -1962,6 +1988,8 @@ def _ls_records(manifest, kinds=None):
 
     records = []
 
+    is_catalog = manifest["project"]["type"] == "catalog"
+
     def declared(pipeline_id, pipeline_manifest):
         project = pipeline_manifest.get("project", {})
         records.append({
@@ -1971,13 +1999,14 @@ def _ls_records(manifest, kinds=None):
         for kind in KINDS:
             for name in sorted(pipeline_manifest.get(KIND_TABLES[kind]) or {}):
                 entry = pipeline_manifest[KIND_TABLES[kind]][name]
-                local = name if kind == "dataframe" else f"{kind}/{name}"
+                if is_catalog and isinstance(entry, dict) and entry.get("publish") is False:
+                    continue
                 records.append({
-                    "kind": kind, "id": f"{pipeline_id}:{local}", "pipeline": pipeline_id,
+                    "kind": kind, "id": f"{pipeline_id}:{kind}/{name}", "pipeline": pipeline_id,
                     "name": entry.get("name", ""), "description": entry.get("description", ""),
                 })
 
-    if manifest["project"]["type"] == "catalog":
+    if is_catalog:
         store, newest = _newest_stored(manifest)
         for pipeline_id in sorted([*manifest["pipelines"], *newest]):
             if pipeline_id in manifest["pipelines"]:
@@ -1990,9 +2019,15 @@ def _ls_records(manifest, kinds=None):
                 "kind": "pipeline", "id": pipeline_id,
                 "name": plain_line(own.get("name"), 200), "description": plain_line(own.get("description"), 2000),
             })
-            for asset in snapshot.stored_assets(taken, store) if taken is not None else []:
+            for asset in snapshot.stored_assets(taken, store, published_only=True) if taken is not None else []:
                 # stored_assets lists only IDs that parse, of the kind the record says
-                records.append({**asset, "kind": parse_asset_ref(asset["id"]).kind, "pipeline": pipeline_id})
+                parsed_ref = parse_asset_ref(asset["id"])
+                records.append({
+                    **asset,
+                    "id": parsed_ref.explicit_str(),
+                    "kind": parsed_ref.kind,
+                    "pipeline": pipeline_id,
+                })
     else:
         declared(manifest["project"]["id"], manifest)
     return [record for record in records if kinds is None or record["kind"] in kinds]
@@ -2066,14 +2101,20 @@ def ls(ctx, catalog, as_json):
                 # List dataframes under this pipeline
                 if "dataframes" in pipeline_manifest:
                     for df_id in sorted(pipeline_manifest["dataframes"].keys()):
-                        df_name = pipeline_manifest["dataframes"][df_id].get("name")
+                        entry = pipeline_manifest["dataframes"][df_id]
+                        if isinstance(entry, dict) and entry.get("publish") is False:
+                            continue
+                        df_name = entry.get("name")
                         # A snapshot with no index records no names: listed by ID alone
-                        click.echo(f"  [dataframe] {pipeline_id}:{df_id}" + (f": {df_name}" if df_name else ""))
+                        click.echo(f"  [dataframe] {pipeline_id}:dataframe/{df_id}" + (f": {df_name}" if df_name else ""))
 
                 # List charts under this pipeline
                 if "charts" in pipeline_manifest:
                     for chart_id in sorted(pipeline_manifest["charts"].keys()):
-                        chart_name = pipeline_manifest["charts"][chart_id].get("name")
+                        entry = pipeline_manifest["charts"][chart_id]
+                        if isinstance(entry, dict) and entry.get("publish") is False:
+                            continue
+                        chart_name = entry.get("name")
                         click.echo(f"  [chart] {pipeline_id}:chart/{chart_id}" + (f": {chart_name}" if chart_name else ""))
         else:
             # Single pipeline
@@ -2084,7 +2125,7 @@ def ls(ctx, catalog, as_json):
             if "dataframes" in manifest:
                 for df_id in sorted(manifest["dataframes"].keys()):
                     df_name = manifest["dataframes"][df_id].get("name", "Unknown")
-                    click.echo(f"  [dataframe] {pipeline_id}:{df_id}: {df_name}")
+                    click.echo(f"  [dataframe] {pipeline_id}:dataframe/{df_id}: {df_name}")
 
             if "charts" in manifest:
                 for chart_id in sorted(manifest["charts"].keys()):
@@ -2141,16 +2182,17 @@ def ls_dataframes(ctx, as_json):
             pipeline_manifest = manifest["pipelines"][pipeline_id]
             if "dataframes" in pipeline_manifest:
                 for df_id in sorted(pipeline_manifest["dataframes"].keys()):
-                    df_name = pipeline_manifest["dataframes"][df_id].get(
-                        "name", "Unknown"
-                    )
-                    click.echo(f"{pipeline_id}:{df_id}: {df_name}")
+                    entry = pipeline_manifest["dataframes"][df_id]
+                    if isinstance(entry, dict) and entry.get("publish") is False:
+                        continue
+                    df_name = entry.get("name", "Unknown")
+                    click.echo(f"{pipeline_id}:dataframe/{df_id}: {df_name}")
     else:
         pipeline_id = manifest["project"]["id"]
         if "dataframes" in manifest:
             for df_id in sorted(manifest["dataframes"].keys()):
                 df_name = manifest["dataframes"][df_id].get("name", "Unknown")
-                click.echo(f"{pipeline_id}:{df_id}: {df_name}")
+                click.echo(f"{pipeline_id}:dataframe/{df_id}: {df_name}")
 
 
 @ls.command("charts")
@@ -2938,7 +2980,7 @@ def data_get_docs_path(pipeline, dataframe, catalog):
 
 
 #: The options of `chartbook get-docs` that name one asset of a pipeline by its kind
-_KIND_OPTIONS = ("dataframe", "chart", "model", "file", "note")
+_KIND_OPTIONS = ("dataframe", "chart", "table", "model", "file", "note", "claim")
 
 
 def _named_by_options(options):
@@ -3004,7 +3046,7 @@ def _split_docs_id(text):
 @_kind_options
 @click.option("--path", "as_path", is_flag=True, help="Print where the write-up's file is, not its text")
 @click.option("--catalog", type=click.Path(), help="Path to catalog.toml")
-def get_docs_command(asset_id, pipeline, dataframe, chart, model, file, note, as_path, catalog):
+def get_docs_command(asset_id, pipeline, dataframe, chart, table, model, file, note, claim, as_path, catalog):
     """Print the documentation of a cataloged pipeline's asset, or with no asset its README.
 
     What a person reads on the asset's page in the catalog, for a script or
@@ -3028,7 +3070,9 @@ def get_docs_command(asset_id, pipeline, dataframe, chart, model, file, note, as
     from chartbook.assets import get_docs_page, get_docs_path
     from chartbook.store import StoreError
 
-    keyword = _named_by_options({"dataframe": dataframe, "chart": chart, "model": model, "file": file, "note": note})
+    keyword = _named_by_options(
+        {"dataframe": dataframe, "chart": chart, "table": table, "model": model, "file": file, "note": note, "claim": claim}
+    )
     if asset_id and pipeline:
         raise click.UsageError("Give the pipeline once: in the ID (yield_curve:chart/repo_rates) or with --pipeline.")
     pipeline_in_id, asset_in_id = _split_docs_id(asset_id) if asset_id else (None, None)
@@ -7663,8 +7707,8 @@ def claims_show(ref, as_json, project_dir):
         click.echo(f"Spec hash:   {data.spec_hash}")
     if data.content_hash:
         click.echo(f"Content hash:{' '}{data.content_hash}")
-    if data.meta.get("derived_from"):
-        click.echo(f"Derived from:{' '}{', '.join(data.meta['derived_from'])}")
+    if data.meta.get("depends_on"):
+        click.echo(f"Depends on:  {', '.join(data.meta['depends_on'])}")
     click.echo("")
     click.echo(data.body)
     if data.items:
@@ -7937,15 +7981,20 @@ def claims_audit(
     except Exception as error:  # noqa: BLE001
         raise click.ClickException(_said(error)) from None
 
-    # Interactive trust check for --run-verifiers matching `chartbook run`
+    # Interactive trust check for --run-verifiers matching `chartbook run` (scans all 8 merged asset kinds!)
     if run_verifiers and not config.untrusted_source() and config.trust_of(base) != "run":
         if _can_ask():
+            from chartbook.refs import KIND_TABLES
+
             cmds = []
-            for cname, entry in sorted((manifest.get("claims") or {}).items()):
-                for vspec in (entry.get("verified_by") or ()):
-                    if isinstance(vspec, dict):
-                        t, lbl = audit_mod.verifier_label(vspec)
-                        cmds.append(f"  [{t}] {lbl}")
+            for section in KIND_TABLES.values():
+                for aname, entry in sorted((manifest.get(section) or {}).items()):
+                    if not isinstance(entry, dict):
+                        continue
+                    for vspec in (entry.get("verified_by") or ()):
+                        if isinstance(vspec, dict):
+                            t, lbl = audit_mod.verifier_label(vspec)
+                            cmds.append(f"  [{t}] {lbl} ({section}.{aname})")
             if cmds:
                 click.echo(f"{base} is not yet trusted to run code. Verifiers to execute:", err=True)
                 for line in cmds:

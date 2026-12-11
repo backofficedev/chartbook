@@ -190,6 +190,7 @@ def canonical_asset_id(
     dependencies: Optional[Mapping[str, Any]] = None,
     *,
     where: str = "review",
+    require_kind: bool = False,
 ) -> str:
     """Normalize a review's ``asset`` reference to canonical ``<pipeline>:<asset>`` form.
 
@@ -200,7 +201,7 @@ def canonical_asset_id(
     if not isinstance(asset_ref_text, str) or not asset_ref_text.strip():
         raise ValueError(f"{where}: 'asset' must be a non-empty ChartBook asset reference.")
     try:
-        ref = parse_asset_ref(asset_ref_text.strip())
+        ref = parse_asset_ref(asset_ref_text.strip(), require_kind=require_kind)
     except ValueError as err:
         raise ValueError(f"{where}: invalid asset reference {asset_ref_text!r}: {err}") from err
     if ref.part is not None:
@@ -507,8 +508,17 @@ class _ReviewReader:
         return found
 
     def _of_an_asset(self, item: Mapping[str, Any], where: str) -> tuple[str, str, str, str]:
+        from chartbook.config import stored_version_build
+
         raw_asset = item.get("asset")
-        asset_id = canonical_asset_id(raw_asset, self.pipeline_id, self.dependencies, where=where)
+        require_kind = not (self.adopted or stored_version_build())
+        asset_id = canonical_asset_id(
+            raw_asset,
+            self.pipeline_id,
+            self.dependencies,
+            where=where,
+            require_kind=require_kind,
+        )
         target_hash = item.get("target_hash")
         if not isinstance(target_hash, str) or not _HASH_RE.match(target_hash.strip()):
             raise ValueError(
@@ -820,7 +830,9 @@ def add_review(
         scope = scope or "value"
         if scope not in REVIEW_SCOPES:
             raise ValueError(f"Invalid review scope {scope!r}. Must be 'value' or 'definition'.")
-        pipeline_id, canon_id, spec_h, content_h, _dependencies = _resolve_target_hashes(base, asset_ref)
+        # Enforce explicit kind/name on user-authored review targets
+        parsed_input = parse_asset_ref(asset_ref.strip(), require_kind=True)
+        pipeline_id, canon_id, spec_h, content_h, _dependencies = _resolve_target_hashes(base, parsed_input.explicit_str())
         if scope == "definition":
             if not spec_h:
                 raise ValueError(f"Asset {canon_id!r} has no spec_hash available to pin a definition review.")
@@ -832,13 +844,16 @@ def add_review(
                     f"Build the pipeline first, or use --scope definition to review its specification."
                 )
             target_hash = content_h
-        # Keep canonical ID for cross-pipeline refs; local form (e.g. claim/x or chart/y) for readability
-        local_prefix = f"{pipeline_id}:"
-        stored_asset = canon_id[len(local_prefix):] if canon_id.startswith(local_prefix) else canon_id
+        # Write explicit kind/name (local form `dataframe/x` or cross-pipeline `dep:dataframe/x`)
+        canon_ref = parse_asset_ref(canon_id, require_kind=False)
+        if canon_ref.pipeline_id == pipeline_id:
+            stored_asset = canon_ref.explicit_local_name
+        else:
+            stored_asset = canon_ref.explicit_str()
         head = [("asset", stored_asset), ("target_hash", target_hash), ("scope", scope)]
         if scope == "value" and spec_h:
             head.append(("definition_hash", spec_h))
-        default_name = parse_asset_ref(asset_ref).name
+        default_name = parsed_input.name
 
     if "reviewed_at" not in fields_in:
         fields_in["reviewed_at"] = utc_now_iso()

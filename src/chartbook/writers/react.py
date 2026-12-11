@@ -1009,6 +1009,10 @@ class ReactWriter(SphinxWriter):
         if "provider_links" in view:
             view["provider_links"] = [link for link in map(web_link, view.get("provider_links") or []) if link]
         view["from_store"] = location.get("kind") == "store"
+        if self.unpublished_ids and isinstance(record.get("inputs"), list):
+            unpub_edges = [inp for inp in record["inputs"] if inp in self.unpublished_ids]
+            if unpub_edges:
+                view["unpublished_inputs"] = unpub_edges
         view = _typed(view)
         if view["from_store"] and view.get("kind") == "Pipeline":
             # What a pipeline from the store says of itself came as Markdown that cannot be read as syntax
@@ -1034,7 +1038,10 @@ class ReactWriter(SphinxWriter):
         qref, err = crosslinks.qualify_ref(link.ref, pipeline_id, deps, pipeline_ids)
         if err or qref is None:
             return None
-        target_rec = self.records.get(str(qref))
+        qid = str(qref)
+        if qid in self.unpublished_ids or qid.split("#", 1)[0] in self.unpublished_ids:
+            return None
+        target_rec = self.records.get(qid)
         part = qref.part
         if target_rec is None and part is not None:
             parent_ref = AssetRef(
@@ -1437,22 +1444,32 @@ class ReactWriter(SphinxWriter):
                         from chartbook.writers.stored import inert_markdown
 
                         view["body"] = inert_markdown(body_text)
+                    from chartbook.config import stored_version_build
+
+                    req_kind = not (view.get("from_store") or stored_version_build())
                     body_cb = crosslinks.build_react_cb_links(
                         body_text,
                         lambda lnk, pid=pipe_id: self._resolve_cb_route(lnk, pid),
                         owner_claim=owner_claim,
+                        require_kind=req_kind,
                     )
                     if body_cb:
                         view["body_cb_links"] = body_cb
             text = self._write_up_text(record)
             if text:
+                from chartbook.config import stored_version_build
+
+                req_kind = not (view.get("from_store") or stored_version_build())
                 view["docs_text"] = text
                 folder = self._write_up_folder(record)
                 links = self._linked_files(text, folder, record, html_dir) if folder is not None else {}
                 if links:
                     view["docs_links"] = links
                 cb_map = crosslinks.build_react_cb_links(
-                    text, lambda lnk, pid=pipe_id: self._resolve_cb_route(lnk, pid), owner_claim=owner_claim
+                    text,
+                    lambda lnk, pid=pipe_id: self._resolve_cb_route(lnk, pid),
+                    owner_claim=owner_claim,
+                    require_kind=req_kind,
                 )
                 if cb_map:
                     view["cb_links"] = cb_map

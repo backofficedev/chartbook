@@ -513,10 +513,7 @@ def _declares_what_a_snapshot_holds(directory: Path) -> bool:
         raw = _read_manifest(directory)
         if section_that_is_no_table(raw, MANIFEST_NAME):
             return True  # it means to declare something: the snapshot says what is wrong with how
-        from chartbook.manifest import merged_claims_raw
-
-        merged_claims, _ = merged_claims_raw(raw, directory, source=str(directory / MANIFEST_NAME))
-        return bool(declared_files(directory)) or bool(declared_in_source(directory)) or bool(merged_claims)
+        return bool(declared_files(directory)) or bool(declared_in_source(directory)) or bool(raw.get("claims"))
     except (OSError, ValueError):
         return True  # a manifest that cannot be read is said by what reads it next
 
@@ -553,24 +550,32 @@ def what_a_build_writes(directory: Union[str, Path]) -> list[tuple[str, str, lis
         if isinstance(scores, str) and scores.strip():
             path = Path(os.path.normpath(directory / scores))
             written.append((f"model/{name}'s scores", scores, [path] if path.is_file() else []))
-    # Claim data_path, table_path, and provenance_path are git-tracked AND written by claims.write()
-    # during a build: classifying them here ensures built.py never triggers a false source-change refusal.
+    # Claim data_path and Table companion paths (data_path, preview_path) are written during a build:
+    # classifying them here ensures built.py never triggers a false source-change refusal.
     try:
-        from chartbook.manifest import merged_claims_raw
-
         raw_m = _read_manifest(directory)
-        claims_map, _ = merged_claims_raw(raw_m, directory, source=str(directory / MANIFEST_NAME))
     except (OSError, ValueError):
-        claims_map = {}
+        raw_m = {}
+    claims_map = raw_m.get("claims") or {}
     for name in sorted(claims_map) if isinstance(claims_map, dict) else ():
         centry = claims_map[name]
         if not isinstance(centry, dict):
             continue
-        for field_key in ("data_path", "table_path", "provenance_path"):
+        for field_key in ("data_path", "table_path"):
             declared_p = centry.get(field_key)
             if isinstance(declared_p, str) and declared_p.strip():
                 path = Path(os.path.normpath(directory / declared_p))
                 written.append((f"claim/{name}", declared_p, [path] if path.is_file() else []))
+    tables_map = raw_m.get("tables") or {}
+    for name in sorted(tables_map) if isinstance(tables_map, dict) else ():
+        tentry = tables_map[name]
+        if not isinstance(tentry, dict):
+            continue
+        for field_key in ("data_path", "preview_path"):
+            declared_p = tentry.get(field_key)
+            if isinstance(declared_p, str) and declared_p.strip():
+                path = Path(os.path.normpath(directory / declared_p))
+                written.append((f"table/{name}", declared_p, [path] if path.is_file() else []))
     # The file of a DuckDB source: what its tables and queries are read from, and what a snapshot writes them out of
     from chartbook.backends import MEMORY_URL, duckdb_path
     from chartbook.manifest import validate_sources
@@ -605,13 +610,16 @@ def unwritten(directory: Union[str, Path]) -> list[tuple[str, str]]:
 
 
 def _read_manifest(directory: Path) -> dict:
-    """Read a pipeline's chartbook.toml; an error in it names the file.
+    """Read a pipeline's merged chartbook.toml (+ [project] includes); an error in it names the file.
 
     Several manifests are read in one run, so "invalid statement at line 3"
     has to say whose line 3.
     """
+    from chartbook.manifest import read_merged_manifest
+
     try:
-        return _read_manifest_file(directory)
+        merged, _ = read_merged_manifest(directory)
+        return merged
     except FileNotFoundError:
         raise
     except ValueError as error:

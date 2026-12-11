@@ -19,7 +19,7 @@ ASSISTANT_FILE = "llms.txt"
 #: own, with either site tool: the list of its charts. A note's page is
 #: ``cb/<its name>.md`` too, so a note of one of these names would be
 #: written over; the manifest's check refuses one (:func:`note_names_taken`).
-PIPELINE_SITE_PAGES = ("cb/charts.md",)
+PIPELINE_SITE_PAGES = ("cb/charts.md", "cb/tables.md")
 
 
 def note_names_taken() -> tuple:

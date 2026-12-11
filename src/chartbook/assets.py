@@ -95,7 +95,7 @@ def _path(ref: Union[str, AssetRef], kind: Optional[str], start_dirs: list) -> P
     The public functions are thin shells over this one, because each must
     read *its own* caller's stack frame to find the calling file.
     """
-    asset = parse(ref, kind=kind)
+    asset = parse(ref, kind=kind, require_kind=True)
     location = resolve(asset, start_dirs=start_dirs)
     # Several files read from the store have no one path (require_single_path)
     path = require_single_path(location, f"The {asset.kind} {asset.name!r}", ref if isinstance(ref, str) else str(asset), asset.kind)
@@ -263,7 +263,7 @@ def _located(ref: Union[str, AssetRef], kind: Optional[str], start_dirs: list) -
     """A reference and where its files are; a table or a query has none."""
     from chartbook.resolve import ClaimLocation
 
-    asset = parse(ref, kind=kind)
+    asset = parse(ref, kind=kind, require_kind=True)
     location = resolve(asset, start_dirs=start_dirs)
     if isinstance(location, ClaimLocation):
         if location.data_format in ("toml", "csv") and location.path is not None:
@@ -564,7 +564,7 @@ def index(
 
 #: The kinds whose entry carries a write-up, ``docs`` or ``docs_path``. A
 #: note is a write-up itself, and a notebook's page is the notebook.
-WRITE_UP_KINDS = ("dataframe", "chart", "model", "file", "claim")
+WRITE_UP_KINDS = ("dataframe", "chart", "table", "model", "file", "claim")
 
 #: The most of a write-up, a README or a stored ``chartbook.toml`` that is
 #: read: anyone who can write to a shared store wrote these.
@@ -615,7 +615,7 @@ def _docs_info(
     from chartbook.refs import KIND_TABLES
     from chartbook.resolve import locate_in_catalog
 
-    ref = parse(asset) if asset is not None else None
+    ref = parse(asset, require_kind=True) if asset is not None else None
     if ref is not None and (ref.pipeline is not None or ref.part or ref.rev):
         raise ValueError(
             f"Reference {str(ref)!r} is more than kind/name: give the pipeline on its own, and the asset as kind/name"
@@ -647,6 +647,45 @@ def _docs_info(
             raw = tomlfile.loads(tomlfile.text_of(snapshot._read_regular_file(Path(manifest_file), WRITE_UP_LIMIT)))
         except (OSError, tomlfile.NotUtf8Error, tomli.TOMLDecodeError) as error:
             raise ValueError(f"The newest snapshot of {pipeline_key} keeps a chartbook.toml that cannot be read: {error}") from None
+
+        # Merge [project] includes (or legacy [project] claims) from the snapshot's stored documents
+        proj_section = raw.get("project") if isinstance(raw.get("project"), dict) else {}
+        include_patterns = proj_section.get("includes") or proj_section.get("claims")
+        if isinstance(include_patterns, list) and include_patterns:
+            import fnmatch
+            from chartbook.manifest import ENTITY_SECTIONS
+
+            merged_raw = dict(raw)
+            for section_name in ENTITY_SECTIONS:
+                if isinstance(merged_raw.get(section_name), dict):
+                    merged_raw[section_name] = dict(merged_raw[section_name])
+            seen_inc: set[str] = set()
+            for pat in include_patterns:
+                if not isinstance(pat, str) or not pat.strip():
+                    continue
+                norm_pat = pat.strip().removeprefix("./")
+                for rel_doc in sorted(kept):
+                    if rel_doc == "chartbook.toml" or rel_doc in seen_inc:
+                        continue
+                    if rel_doc == norm_pat or fnmatch.fnmatch(rel_doc, norm_pat):
+                        seen_inc.add(rel_doc)
+                        try:
+                            inc_data = tomlfile.loads(
+                                tomlfile.text_of(snapshot._read_regular_file(Path(kept[rel_doc]), WRITE_UP_LIMIT))
+                            )
+                        except (OSError, tomlfile.NotUtf8Error, tomli.TOMLDecodeError):
+                            continue
+                        if not isinstance(inc_data, dict):
+                            continue
+                        for section_name in ENTITY_SECTIONS:
+                            sec = inc_data.get(section_name)
+                            if isinstance(sec, dict):
+                                target_sec = merged_raw.setdefault(section_name, {})
+                                if isinstance(target_sec, dict):
+                                    for k, v in sec.items():
+                                        if k not in target_sec:
+                                            target_sec[k] = v
+            raw = merged_raw
 
         def table(key):
             # A shared store's manifest was written by anyone who can write to it
@@ -813,7 +852,7 @@ def get_docs_page(
     from chartbook.resolve import locate_in_catalog, resolve_catalog_path
     from chartbook.snapshot import _stored_records
 
-    ref = parse(asset) if asset is not None else None
+    ref = parse(asset, require_kind=True) if asset is not None else None
     if ref is None or ref.kind != "dataframe" or ref.pipeline is not None or ref.part or ref.rev:
         return get_docs(pipeline, asset, catalog_path)
     resolved = resolve_catalog_path(catalog_path)

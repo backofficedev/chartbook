@@ -67,7 +67,7 @@ SCHEMAS_DIR = Path(__file__).parent / "schemas" / "chartbook"
 
 #: The kinds of asset this module writes records for, in the order a
 #: pipeline's assets are listed.
-ASSET_KINDS = ("dataframe", "chart", "notebook", "note", "model", "file", "claim")
+ASSET_KINDS = ("dataframe", "chart", "table", "notebook", "note", "model", "file", "claim")
 
 #: The most files a record of a files asset, or of a dataframe of many
 #: parts, lists; ``file_count`` says how many there are in all.
@@ -79,7 +79,28 @@ FILES_LISTED = 1000
 #: A dataframe's ``series`` become Series records and are skipped where
 #: that happens; a chart's ``series`` is metadata (the series it shows).
 _STRUCTURAL_KEYS = frozenset(
-    {"path", "docs", "docs_path", "dataframe", "linked_charts", "source", "table", "query"}
+    {
+        "path",
+        "docs",
+        "docs_path",
+        "dataframe",
+        "linked_charts",
+        "source",
+        "table",
+        "query",
+        "depends_on",
+        "derived_from",
+        "trained_on",
+        "inputs",
+        "publish",
+        "publishable",
+        "data",
+        "values",
+        "data_path",
+        "preview_path",
+        "table_path",
+        "provenance_path",
+    }
 )
 
 #: Names a record uses for what is worked out of an asset's files. A field
@@ -923,6 +944,8 @@ def _asset_records(
     """
     ref = AssetRef(kind=kind, name=name).in_pipeline(pipeline_id)
     record = _head(kind, ref, pipeline_id, entry)
+    if entry.get("publish") is False:
+        record["publish"] = False
     facts, content = _located_facts(
         base_dir, entry.get("path"), cache, list_files=(kind == "model")
     )
@@ -971,19 +994,26 @@ def _asset_records(
         # A dataframe of many parts: each, with its rows, for its page
         record.update(_listed_files(content, resolved, rows=True))
 
+    # Unified lineage across all 8 asset kinds (depends_on -> inputs & pinned_inputs)
+    depends_refs = list(entry.get("_depends_on") or [])
+    if not depends_refs and isinstance(entry.get("depends_on"), list):
+        for raw_dep in entry["depends_on"]:
+            if isinstance(raw_dep, str) and raw_dep.strip():
+                try:
+                    depends_refs.append(parse_asset_ref(raw_dep.strip(), require_kind=False))
+                except ValueError:
+                    pass
+    if depends_refs:
+        record["inputs"] = [
+            _input_id(reference, pipeline_id, dependencies, known_pipelines)
+            for reference in depends_refs
+        ]
+        pinned = _pinned_inputs(depends_refs, dependencies, known_pipelines, locked)
+        if pinned:
+            record["pinned_inputs"] = pinned
+
     if kind == "dataframe":
-        skip = ("series", "inputs")  # series become Series records below; inputs normalized here
-        if isinstance(entry.get("inputs"), list):
-            norm_inputs = []
-            for raw_inp in entry["inputs"]:
-                if isinstance(raw_inp, str) and raw_inp.strip():
-                    try:
-                        parsed_inp = parse_asset_ref(raw_inp.strip())
-                        norm_inputs.append(_input_id(parsed_inp, pipeline_id, dependencies, known_pipelines))
-                    except ValueError:
-                        norm_inputs.append(raw_inp)
-            if norm_inputs:
-                record["inputs"] = norm_inputs
+        skip = ("series",)  # series become Series records below
         described = None
         if entry.get("table") or entry.get("query"):
             # In a source: no file, so no content hash. The definition is
@@ -1035,28 +1065,10 @@ def _asset_records(
             if span:
                 record["date_range"] = span
                 record["last_dates"] = {"min": span["first"], "max": span["last"]}  # as a table's page shows them
-    elif kind == "chart" and entry.get("dataframe"):
-        source = parse_asset_ref(entry["dataframe"], kind="dataframe")
-        if source.is_local:
-            source = source.in_pipeline(pipeline_id)
-        record["inputs"] = [str(source)]
     elif kind == "note" and entry.get("path") and "docs" not in entry:
         # A note is its own write-up
         entry = {**entry, "docs_path": entry["path"]}
     elif kind == "model":
-        # trained_on is this record's inputs; metrics_path stays as declared
-        # (where the scores come from), and metrics holds what it said
-        skip = ("trained_on",)
-        if "trained_on" in entry:
-            record["inputs"] = [
-                _input_id(reference, pipeline_id, dependencies, known_pipelines)
-                for reference in entry.get("_trained_on", [])
-            ]
-            pinned = _pinned_inputs(
-                entry.get("_trained_on", []), dependencies, known_pipelines, locked
-            )
-            if pinned:
-                record["pinned_inputs"] = pinned
         metrics = _model_metrics(base_dir, name, entry)
         if metrics is not None:
             record["metrics"] = metrics
@@ -1073,7 +1085,7 @@ def _asset_records(
     elif kind == "claim":
         from chartbook import claims as claims_mod
 
-        skip = ("body", "body_path", "data_path", "table_path", "provenance_path", "derived_from", "values")
+        skip = ("body", "body_path")
         data_format = hashing.claim_data_format(entry)
         body_text = ""
         if isinstance(entry.get("body"), str):
@@ -1121,17 +1133,6 @@ def _asset_records(
         except OSError:
             pass
 
-        # Objective construction lineage (derived_from -> inputs)
-        derived_refs = entry.get("_derived_from") or []
-        if derived_refs:
-            record["inputs"] = [
-                _input_id(reference, pipeline_id, dependencies, known_pipelines)
-                for reference in derived_refs
-            ]
-            pinned = _pinned_inputs(derived_refs, dependencies, known_pipelines, locked)
-            if pinned:
-                record["pinned_inputs"] = pinned
-
         # Embed small plain-text payload into index.json for zero-data-read catalogs & diffs
         try:
             if data_format == "toml" and payload_rel is not None:
@@ -1148,7 +1149,8 @@ def _asset_records(
                     if vals_idx is not None:
                         record["values"] = vals_idx
             elif data_format == "inline":
-                items = claims_mod.parse_toml_payload(entry.get("values") or {}, where=f"[claims.{name}.values]")
+                raw_inline = entry.get("data") if "data" in entry and entry["data"] is not None else entry.get("values") or {}
+                items = claims_mod.parse_toml_payload(raw_inline, where=f"[claims.{name}.data]")
                 cdata = claims_mod.ClaimData(
                     ref=str(ref), name=record.get("name", name), body=body_text,
                     data_format=data_format, items=items,
@@ -1171,23 +1173,12 @@ def _asset_records(
         except (OSError, ValueError):
             pass
 
-        if isinstance(entry.get("provenance_path"), str):
-            pp = base_dir / entry["provenance_path"]
-            if pp.is_file():
-                try:
-                    from chartbook import tomlfile as _tomlfile
-
-                    record["provenance"] = _jsonable(_tomlfile.read(pp))
-                except (OSError, ValueError):
-                    pass
-
     if kind != "claim" and "spec_hash" not in record:
         try:
             record["spec_hash"] = hashing.hash_asset_spec(
                 kind,
                 entry,
                 base_dir,
-                inputs=record.get("inputs"),
             )
         except OSError:
             pass
@@ -1428,7 +1419,7 @@ def _describe_from_the_store(records: list[dict], store=None) -> None:
             None,
         )
         own = snapshots.stored_pipeline_record(taken, store) if taken is not None else {}
-        stored = snapshots.stored_assets(taken, store) if taken is not None else []
+        stored = snapshots.stored_assets(taken, store, published_only=True) if taken is not None else []
         record["assets"] = [asset["id"] for asset in stored]
         from chartbook.hubs import dependency_records, metadata_present
         record["metadata_present"] = metadata_present(own)
@@ -1681,9 +1672,10 @@ def build_index(
                 if record.get("kind") == "Pipeline":
                     record["links"] = linked
     stores_info = None
+    unpublished_ids: set[str] = set()
     if project["type"] == "catalog" and manifest.get("stores") is not None:
         from chartbook.hubs import enrich
-        stores_info = enrich(records, manifest["stores"], manifest.get("pipeline_notes"))
+        stores_info = enrich(records, manifest["stores"], manifest.get("pipeline_notes"), unpublished_out=unpublished_ids)
         from chartbook import snapshot as snapshots
         found, _ = snapshots.readable_snapshots(manifest["stores"])
         by_pipeline = {}
@@ -1694,6 +1686,11 @@ def build_index(
             if record.get("kind") == "Catalog":
                 record["stores"] = stores_info
     from chartbook import crosslinks, reviews as reviews_mod
+    from chartbook.config import published_only_build
+
+    published_only = project["type"] == "catalog" or published_only_build()
+    if published_only:
+        records, unpublished_ids = _apply_published_only_projection(records, unpublished_ids)
 
     # Re-evaluate cross-pipeline Review records once all catalog/hub asset records exist
     all_by_id = {
@@ -1707,14 +1704,17 @@ def build_index(
             target = all_by_id.get(rec.get("asset", ""))
             if target is not None:
                 cur, st = reviews_mod.evaluate_review_freshness(
-                    rec.get("scope", "value"), rec.get("target_hash", ""), target, rec.get("definition_hash")
+                    rec.get("scope", "value"),
+                    rec.get("target_hash", ""),
+                    target,
+                    rec.get("spec_hash") or rec.get("definition_hash"),
                 )
                 rec["current"] = cur
                 rec["status"] = st
 
-    crosslinks.populate_backlinks(records)
+    crosslinks.populate_backlinks(records, unpublished_ids=unpublished_ids if published_only else None)
     moment = generated_at or datetime.now(timezone.utc)
-    return {
+    result = {
         "schema": SCHEMA,
         "generated_at": moment.astimezone(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "generator": {"name": "chartbook", "version": __version__},
@@ -1722,17 +1722,73 @@ def build_index(
         "records": records,
         **({"stores": stores_info} if stores_info is not None else {}),
     }
+    if published_only and unpublished_ids:
+        result["unpublished_ids"] = sorted(unpublished_ids)
+    return result
+
+
+def _apply_published_only_projection(
+    records: list[dict], extra_unpublished: Optional[set[str]] = None
+) -> tuple[list[dict], set[str]]:
+    """Strip ``publish = false`` assets, their Series, Reviews, and cross-link leaks.
+
+    Preserves ``inputs`` edges on remaining published assets so writers can render
+    muted ``<kind>/<name> (unpublished)`` pills using the returned ``unpublished_ids``.
+    """
+    unpublished: set[str] = set(extra_unpublished or ())
+    for rec in records:
+        if isinstance(rec, dict) and rec.get("publish") is False and isinstance(rec.get("id"), str):
+            unpublished.add(rec["id"])
+    if not unpublished:
+        return records, unpublished
+
+    kept: list[dict] = []
+    for rec in records:
+        if not isinstance(rec, dict):
+            continue
+        kind = rec.get("kind")
+        rid = rec.get("id")
+        if rec.get("publish") is False or (isinstance(rid, str) and rid in unpublished):
+            continue
+        if kind == "Series" and rec.get("dataframe") in unpublished:
+            continue
+        if kind == "Review":
+            target_asset = rec.get("asset")
+            if isinstance(target_asset, str) and (
+                target_asset in unpublished or target_asset.split("#", 1)[0] in unpublished
+            ):
+                continue
+        if kind == "Pipeline":
+            if isinstance(rec.get("assets"), list):
+                rec["assets"] = [a for a in rec["assets"] if a not in unpublished]
+            if isinstance(rec.get("asset_names"), dict):
+                rec["asset_names"] = {k: v for k, v in rec["asset_names"].items() if k not in unpublished}
+        for link_field in ("links_out", "cited_by"):
+            if isinstance(rec.get(link_field), list):
+                filtered = [
+                    item for item in rec[link_field]
+                    if isinstance(item, str)
+                    and item not in unpublished
+                    and item.split("#", 1)[0] not in unpublished
+                ]
+                if filtered:
+                    rec[link_field] = filtered
+                else:
+                    rec.pop(link_field, None)
+        kept.append(rec)
+    return kept, unpublished
 
 
 def published(index: dict) -> dict:
     """The index as it may leave this machine: no local absolute paths.
 
-    Drops ``resolved_path`` from every asset's ``location``, and the
-    ``value`` of a pipeline's ``location`` when it is a local directory,
-    which goes for each of its dependencies too. Everything else, hashes
-    included, is unchanged.
+    Drops ``resolved_path`` from every asset's ``location``, ``unpublished_ids``
+    (in-memory writer metadata), and the ``value`` of a pipeline's ``location``
+    when it is a local directory, which goes for each of its dependencies too.
+    Everything else, hashes included, is unchanged.
     """
     public = copy.deepcopy(index)
+    public.pop("unpublished_ids", None)
     for record in public.get("records", []):
         # What a catalog's page of an asset is made of, the stored record and its write-up's text:
         # the published index says of an asset what its own record says, and the snapshot's index has the rest

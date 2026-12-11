@@ -44,16 +44,17 @@ from chartbook.identity import (
 )
 
 #: Every kind of asset, in the singular, as it is written in a reference.
-#: The first is the default.
-KINDS = ("dataframe", "chart", "notebook", "note", "model", "file", "claim")
+#: The first is the default for legacy wire IDs.
+KINDS = ("dataframe", "chart", "table", "notebook", "note", "model", "file", "claim")
 
-#: The kind a reference names when it does not say.
+#: The kind a reference names when it does not say (wire compatibility).
 DEFAULT_KIND = "dataframe"
 
 #: The ``chartbook.toml`` table that declares assets of each kind.
 KIND_TABLES = {
     "dataframe": "dataframes",
     "chart": "charts",
+    "table": "tables",
     "notebook": "notebooks",
     "note": "notes",
     "model": "models",
@@ -173,8 +174,13 @@ class AssetRef:
 
     @property
     def local_name(self) -> str:
-        """The asset within its pipeline: ``name``, or ``kind/name``."""
+        """The asset within its pipeline (wire ID): ``name``, or ``kind/name``."""
         return self.name if self.kind == DEFAULT_KIND else f"{self.kind}/{self.name}"
+
+    @property
+    def explicit_local_name(self) -> str:
+        """The asset within its pipeline, always with explicit ``kind/name``."""
+        return f"{self.kind}/{self.name}"
 
     def in_pipeline(self, pipeline_id: str) -> "AssetRef":
         """This reference, qualified with the pipeline that declares the asset.
@@ -199,6 +205,25 @@ class AssetRef:
             scope=components[0] if len(components) == 2 else None,
             pipeline=components[-1],
         )
+
+    def explicit_str(self) -> str:
+        """The human-facing text of the reference: always includes explicit ``kind/name``.
+
+        Use this for CLI output, error messages, UI copy buttons, and writing
+        user-authored TOML files (such as ``[[review]] asset``). Use ``str()``
+        for persisted ``chartbook/v1`` wire IDs.
+        """
+        text = self.explicit_local_name
+        if self.pipeline is not None:
+            prefix = self.pipeline_id
+            if self.registry:
+                prefix = f"{self.registry}/{prefix}"
+            text = f"{prefix}:{text}"
+        if self.part:
+            text += f"#{self.part}"
+        if self.rev:
+            text += f"@{self.rev}"
+        return text
 
     def __str__(self) -> str:
         """The canonical text of the reference.
@@ -279,7 +304,10 @@ def _split_asset(text: str, original: str, has_pipeline: bool) -> tuple:
 
 
 def parse_asset_ref(
-    text: Union[str, AssetRef], kind: Optional[str] = None
+    text: Union[str, AssetRef],
+    kind: Optional[str] = None,
+    *,
+    require_kind: bool = False,
 ) -> AssetRef:
     """Parse the text of a reference to an asset.
 
@@ -287,15 +315,21 @@ def parse_asset_ref(
     *resolved* yet is a separate question, answered by
     :func:`chartbook.resolve.resolve`.
 
-    :param text: The reference, e.g. ``"treasury_rates"``,
+    :param text: The reference, e.g. ``"dataframe/treasury_rates"``,
         ``"chart/gdp"`` or ``"ftsfr/fed_yield_curve:model/forecaster@v3"``.
         An ``AssetRef`` is checked against *kind* and returned.
     :param kind: The kind the caller expects. A reference that names no kind
         takes this one; a reference that names a different kind is an error.
-        When None, a reference that names no kind is a dataframe.
+        When None and *require_kind* is False, a reference that names no kind
+        defaults to ``"dataframe"`` (for ``chartbook/v1`` wire compatibility).
+    :param require_kind: If True and *kind* is None, refuse references without
+        an explicit ``kind/`` prefix. Used on all user-authored cross-kind
+        surfaces (``depends_on``, ``cb:`` links/embeds, ``[[review]]``,
+        ``\\cbcheck``, ``assets.*`` without ``kind=``, cross-kind CLI).
     :returns: The parsed reference.
     :raises KindMismatchError: If the reference names a kind other than *kind*.
-    :raises ValueError: If the text does not follow the grammar.
+    :raises ValueError: If the text does not follow the grammar, or lacks an
+        explicit kind when *require_kind* is True and *kind* is None.
     """
     if kind is not None:
         _check_kind(kind)
@@ -367,6 +401,15 @@ def parse_asset_ref(
             f"a key of chartbook.toml, matching [A-Za-z0-9._-]+."
         )
 
+    if explicit_kind is None and kind is None and require_kind:
+        prefix = f"{pipeline_text}:" if pipeline_text is not None else ""
+        suffix = (f"#{part}" if part else "") + (f"@{rev}" if rev else "")
+        raise ValueError(
+            f"Reference {original!r} must include an explicit asset kind (e.g. "
+            f"{prefix}dataframe/{name}{suffix}, {prefix}chart/{name}{suffix}, "
+            f"{prefix}table/{name}{suffix}, or {prefix}claim/{name}{suffix}). "
+            f"The kinds are: {', '.join(KINDS)}."
+        )
     if explicit_kind is None:
         resolved_kind = kind or DEFAULT_KIND
     elif kind is not None and explicit_kind != kind:

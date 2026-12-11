@@ -1094,13 +1094,14 @@ def _load_pinned_claim_records(
                     rec_copy = dict(lrec)
                     rec_copy.setdefault("name", cdata.name)
                     rec_copy.setdefault("body", cdata.body)
-                    if cdata.meta.get("derived_from"):
-                        # Normalize upstream claim's local derived_from into its owner pipeline
+                    deps_list = cdata.meta.get("depends_on") or cdata.meta.get("derived_from") or []
+                    if deps_list:
+                        # Normalize upstream claim's local depends_on into its owner pipeline
                         owner = lrec.get("pipeline") or asset_id.rpartition(":")[0]
                         inputs_norm: list[str] = []
-                        for df_ref in cdata.meta["derived_from"]:
+                        for df_ref in deps_list:
                             try:
-                                parsed = parse_asset_ref(df_ref)
+                                parsed = parse_asset_ref(df_ref, require_kind=False)
                                 if parsed.is_local:
                                     parsed = parsed.in_pipeline(owner)
                                 inputs_norm.append(str(parsed))
@@ -1199,7 +1200,7 @@ def audit_claims(
                     )
         else:
             canon_target = reviews_mod.canonical_asset_id(
-                str(ref), root_id, manifest.get("dependencies") if is_pipeline else None, where="claims audit"
+                ref.explicit_str(), root_id, manifest.get("dependencies") if is_pipeline else None, where="claims audit"
             )
         if canon_target not in records_by_id or records_by_id[canon_target].get("kind") != "Claim":
             raise ValueError(f"Claim {target!r} (resolved to {canon_target!r}) not found.")
@@ -1575,7 +1576,7 @@ def impact_analysis(
                             str(whole_ref.in_pipeline(root_id))
                             if whole_ref.is_local
                             else reviews_mod.canonical_asset_id(
-                                str(whole_ref), root_id, manifest.get("dependencies")
+                                whole_ref.explicit_str(), root_id, manifest.get("dependencies")
                             )
                         )
                     except ValueError:

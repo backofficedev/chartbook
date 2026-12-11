@@ -4481,28 +4481,35 @@ def _read_claims_from_tree(
                 claim_origin[name] = MANIFEST_NAME
 
     project = raw.get("project") if isinstance(raw.get("project"), dict) else {}
-    patterns = project.get("claims")
+    patterns = project.get("includes") if "includes" in project else project.get("claims")
+    field_label = "includes" if "includes" in project else "claims"
     if isinstance(patterns, list) and patterns:
+        from chartbook.manifest import ENTITY_SECTIONS
+
         matched_paths: list[str] = []
         seen_paths: set[str] = set()
         for pat in patterns:
             if not isinstance(pat, str) or not pat.strip():
-                raise ValueError(f"{origin}: [project] claims contains an empty or non-string pattern")
+                raise ValueError(f"{origin}: [project] {field_label} contains an empty or non-string pattern")
             if "\\" in pat:
-                raise ValueError(f"{origin}: [project] claims pattern {pat!r} contains backslashes")
+                raise ValueError(f"{origin}: [project] {field_label} pattern {pat!r} contains backslashes")
             plain = snapshot.safe_relative(pat)
             if plain is None:
                 raise ValueError(
-                    f"{origin}: [project] claims pattern {pat!r} is not a plain relative path inside the repository"
+                    f"{origin}: [project] {field_label} pattern {pat!r} is not a plain relative path inside the repository"
                 )
             if any(ch in plain for ch in "*?["):
                 for tree_path in sorted(entries):
+                    if tree_path == MANIFEST_NAME:
+                        continue
                     if _posix_glob_match(tree_path, plain) and tree_path not in seen_paths:
                         seen_paths.add(tree_path)
                         matched_paths.append(tree_path)
             else:
+                if plain == MANIFEST_NAME:
+                    raise ValueError(f"{origin}: [project] {field_label} cannot include {MANIFEST_NAME}")
                 if plain not in entries:
-                    raise ValueError(f"{origin}: [project] claims entry {pat!r} was not found at this commit")
+                    raise ValueError(f"{origin}: [project] {field_label} entry {pat!r} was not found at this commit")
                 if plain not in seen_paths:
                     seen_paths.add(plain)
                     matched_paths.append(plain)
@@ -4512,11 +4519,11 @@ def _read_claims_from_tree(
             if blob is None:
                 continue
             parsed = tomlfile.loads(tomlfile.text_of(blob, f"{origin}:{rel_path}"))
-            bad_sections = sorted(k for k in parsed if k != "claims")
+            bad_sections = sorted(k for k in parsed if k not in ENTITY_SECTIONS)
             if bad_sections:
                 raise ValueError(
-                    f"{origin}:{rel_path}: included claim manifest may only declare [claims.*] tables; "
-                    f"found disallowed top-level table(s): {', '.join(bad_sections)}"
+                    f"{origin}:{rel_path}: included manifest may only declare asset tables "
+                    f"({', '.join(ENTITY_SECTIONS)}); found disallowed top-level table(s): {', '.join(bad_sections)}"
                 )
             inc_claims = parsed.get("claims")
             if inc_claims is None:
@@ -4536,7 +4543,7 @@ def _read_claims_from_tree(
     referenced: set[str] = set()
     outside_claims: dict[str, tuple[str, str]] = {}
     for name, c_entry in sorted(merged.items()):
-        for field_name in ("body_path", "data_path", "table_path", "provenance_path", "docs_path"):
+        for field_name in ("body_path", "data_path", "table_path", "docs_path"):
             val = c_entry.get(field_name)
             if isinstance(val, str) and val.strip():
                 plain = snapshot.safe_relative(val)
@@ -4597,7 +4604,6 @@ def _pin_claims_from_tree(
         body_text: Optional[str] = None
         docs_text: Optional[str] = None
         payload_bytes: Optional[bytes] = None
-        provenance_bytes: Optional[bytes] = None
 
         if isinstance(c_entry.get("body_path"), str) and c_entry["body_path"].strip():
             bp = snapshot.safe_relative(c_entry["body_path"])
@@ -4620,13 +4626,6 @@ def _pin_claims_from_tree(
             else:
                 payload_bytes = file_blobs[tp]
 
-        if isinstance(c_entry.get("provenance_path"), str) and c_entry["provenance_path"].strip():
-            pp = snapshot.safe_relative(c_entry["provenance_path"])
-            if pp not in file_blobs:
-                missing_parts.append(f"provenance_path: {c_entry['provenance_path']}")
-            else:
-                provenance_bytes = file_blobs[pp]
-
         if isinstance(c_entry.get("docs_path"), str) and c_entry["docs_path"].strip():
             docp = snapshot.safe_relative(c_entry["docs_path"])
             if docp in file_blobs:
@@ -4648,7 +4647,6 @@ def _pin_claims_from_tree(
             body_text=body_text,
             docs_text=docs_text,
             payload_bytes=payload_bytes,
-            provenance_bytes=provenance_bytes,
         )
 
         def _stage_and_put() -> StoredObject:
@@ -4661,7 +4659,6 @@ def _pin_claims_from_tree(
                 body_text=body_text,
                 docs_text=docs_text,
                 payload_bytes=payload_bytes,
-                provenance_bytes=provenance_bytes,
             )
             return store.put(bundle_dir, links=PIN_LINKS, base=None, key=key, place=f"{snapshot.CLAIMS_DIR}/{name}")
 
@@ -4846,7 +4843,7 @@ def _dirty_claim_files(dep_dir: Path, code: snapshot.Code, head_entries: dict[st
         if not isinstance(source_raw, dict):
             continue
         project = source_raw.get("project") if isinstance(source_raw.get("project"), dict) else {}
-        patterns = project.get("claims")
+        patterns = project.get("includes") if "includes" in project else project.get("claims")
         if isinstance(patterns, list):
             for pat in patterns:
                 if isinstance(pat, str) and pat.strip():
@@ -4857,40 +4854,39 @@ def _dirty_claim_files(dep_dir: Path, code: snapshot.Code, head_entries: dict[st
         if isinstance(inline, dict):
             for c_entry in inline.values():
                 if isinstance(c_entry, dict):
-                    for field_name in ("body_path", "data_path", "table_path", "provenance_path", "docs_path"):
+                    for field_name in ("body_path", "data_path", "table_path", "docs_path"):
                         val = c_entry.get(field_name)
                         if isinstance(val, str) and val.strip():
                             plain = snapshot.safe_relative(val)
                             if plain:
                                 claim_paths.add(plain)
     try:
-        from chartbook.manifest import merged_claims_raw
+        from chartbook.manifest import read_merged_manifest_with_files
 
-        w_raw = _safe_read_raw(dep_dir)
-        if isinstance(w_raw, dict):
-            w_merged, w_files = merged_claims_raw(w_raw, dep_dir, source=str(dep_dir / MANIFEST_NAME))
-            base = dep_dir.resolve()
-            for wf in w_files:
-                with contextlib.suppress(ValueError):
-                    claim_paths.add(wf.resolve().relative_to(base).as_posix())
-            for c_entry in w_merged.values():
-                if isinstance(c_entry, dict):
-                    for field_name in ("body_path", "data_path", "table_path", "provenance_path", "docs_path"):
-                        val = c_entry.get(field_name)
-                        if isinstance(val, str) and val.strip():
-                            plain = snapshot.safe_relative(val)
-                            if plain:
-                                claim_paths.add(plain)
+        w_merged_all, _, w_files, _ = read_merged_manifest_with_files(dep_dir)
+        base = dep_dir.resolve()
+        for wf in w_files:
+            with contextlib.suppress(ValueError):
+                claim_paths.add(wf.resolve().relative_to(base).as_posix())
+        w_claims = w_merged_all.get("claims") if isinstance(w_merged_all.get("claims"), dict) else {}
+        for c_entry in w_claims.values():
+            if isinstance(c_entry, dict):
+                for field_name in ("body_path", "data_path", "table_path", "docs_path"):
+                    val = c_entry.get(field_name)
+                    if isinstance(val, str) and val.strip():
+                        plain = snapshot.safe_relative(val)
+                        if plain:
+                            claim_paths.add(plain)
     except (OSError, ValueError):
         pass
 
-    # Also inspect HEAD included claim manifests so deleting/editing referenced payloads is caught
+    # Also inspect HEAD included manifests so deleting/editing referenced payloads is caught
     if claim_globs:
         from chartbook.gitcache import read_blobs_in_repo
 
         head_claim_files = [
             p for p in sorted(head_entries)
-            if any(_posix_glob_match(p, g) for g in claim_globs)
+            if p != MANIFEST_NAME and any(_posix_glob_match(p, g) for g in claim_globs)
         ]
         if head_claim_files:
             with contextlib.suppress(GitError, ValueError, OSError):
@@ -4903,7 +4899,7 @@ def _dirty_claim_files(dep_dir: Path, code: snapshot.Code, head_entries: dict[st
                     if isinstance(parsed.get("claims"), dict):
                         for c_entry in parsed["claims"].values():
                             if isinstance(c_entry, dict):
-                                for field_name in ("body_path", "data_path", "table_path", "provenance_path", "docs_path"):
+                                for field_name in ("body_path", "data_path", "table_path", "docs_path"):
                                     val = c_entry.get(field_name)
                                     if isinstance(val, str) and val.strip():
                                         plain = snapshot.safe_relative(val)
@@ -5123,7 +5119,9 @@ def _sync_dependency(
     # How the owner said to read each dataframe, which its record keeps;
     # and what it marks `lock = true`
     try:
-        raw = _read_manifest_file(Path(directory))
+        from chartbook.manifest import read_merged_manifest
+
+        raw, _ = read_merged_manifest(Path(directory))
     except (OSError, ValueError):
         raw = {}
     entries = raw.get("dataframes")
@@ -5173,12 +5171,7 @@ def _sync_dependency(
 
     # First-class [claims.*] in a regular git dependency: stage canonical bundles too
     if claim_staging is not None and directory is not None:
-        from chartbook.manifest import merged_claims_raw
-
-        try:
-            merged_claims, _ = merged_claims_raw(raw, Path(directory), source=str(Path(directory) / MANIFEST_NAME))
-        except (OSError, ValueError):
-            merged_claims = {}
+        merged_claims = raw.get("claims") if isinstance(raw.get("claims"), dict) else {}
         of = report.pipelines.get(key)
         for name in sorted(merged_claims):
             c_entry = merged_claims[name]
@@ -5193,7 +5186,7 @@ def _sync_dependency(
             old = (before or {}).get("content_hash")
             escaped = None
             missing_parts = []
-            for field_name in ("body_path", "data_path", "table_path", "provenance_path", "docs_path"):
+            for field_name in ("body_path", "data_path", "table_path", "docs_path"):
                 rel = c_entry.get(field_name)
                 if not isinstance(rel, str) or not rel.strip():
                     continue

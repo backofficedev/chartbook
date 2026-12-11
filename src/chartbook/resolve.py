@@ -75,17 +75,18 @@ from chartbook.refs import DEFAULT_KIND, KIND_TABLES, AssetRef, parse_asset_ref
 MANIFEST_NAME = "chartbook.toml"
 
 #: The kinds of asset a manifest can declare, and so the kinds that resolve.
-RESOLVABLE_KINDS = ("dataframe", "chart", "notebook", "note", "model", "file", "claim")
+RESOLVABLE_KINDS = ("dataframe", "chart", "table", "notebook", "note", "model", "file", "claim")
 
 #: The manifest tables those kinds are declared in. Each table is its own
 #: namespace: ``[dataframes.gdp]`` and ``[charts.gdp]`` are two assets,
-#: ``gdp`` and ``chart/gdp``.
+#: ``dataframe/gdp`` and ``chart/gdp``.
 ASSET_TABLES = tuple(KIND_TABLES[kind] for kind in RESOLVABLE_KINDS)
 
 #: An example ``path`` per table, used when telling someone what to add.
 _EXAMPLE_PATHS = {
     "dataframes": "./_data/{name}.parquet",
     "charts": "./_output/{name}.html",
+    "tables": "./_output/{name}.tex",
     "notebooks": "./_output/{name}.ipynb",
     "notes": "./docs_src/{name}.md",
     "models": "./_models/{name}.joblib",
@@ -553,36 +554,13 @@ def _file_stamp(path: Path) -> tuple[str, int, int]:
 
 
 def _read_raw_manifest(manifest_path: Path) -> dict:
-    """Parse a chartbook.toml (merging ``[project] claims``), reusing the last parse while unchanged."""
-    from chartbook.manifest import expand_project_globs, merged_claims_raw
+    """Parse a chartbook.toml (merging ``[project] includes``), reusing the cached merged read while unchanged."""
+    if manifest_path.name == MANIFEST_NAME:
+        from chartbook.manifest import read_merged_manifest
 
-    stat = manifest_path.stat()
-    base_stamp = (stat.st_mtime_ns, stat.st_size)
-    cached = _raw_manifest_cache.get(manifest_path)
-    if cached is not None:
-        cached_stamp, cached_raw = cached
-        if cached_stamp[0] == base_stamp:
-            patterns = (cached_raw.get("project") or {}).get("claims") if isinstance(cached_raw.get("project"), dict) else None
-            if not patterns:
-                return cached_raw
-            try:
-                now_files = expand_project_globs(
-                    patterns, manifest_path.parent, field="claims", source=str(manifest_path)
-                )
-                now_stamps = tuple(_file_stamp(p) for p in now_files)
-                if now_stamps == cached_stamp[1]:
-                    return cached_raw
-            except (OSError, ValueError):
-                pass
-    raw = tomlfile.read(manifest_path)
-    extra_stamps: tuple = ()
-    project = raw.get("project")
-    if isinstance(project, dict) and project.get("claims"):
-        merged, matched_files = merged_claims_raw(raw, manifest_path.parent, source=str(manifest_path))
-        raw = {**raw, "claims": merged}
-        extra_stamps = tuple(_file_stamp(p) for p in matched_files)
-    _raw_manifest_cache[manifest_path] = ((base_stamp, extra_stamps), raw)
-    return raw
+        merged, _ = read_merged_manifest(manifest_path.parent)
+        return merged
+    return tomlfile.read(manifest_path)
 
 
 def declared_assets(manifest_dir: Union[str, Path]) -> dict[str, list[str]]:
@@ -664,7 +642,11 @@ def declared_in_source(manifest_dir: Union[str, Path]) -> list[tuple[AssetRef, d
 
 
 def parse_declared_ref(
-    ref: Union[str, AssetRef], kind: Optional[str] = None, resolving: bool = False
+    ref: Union[str, AssetRef],
+    kind: Optional[str] = None,
+    resolving: bool = False,
+    *,
+    require_kind: bool = False,
 ) -> AssetRef:
     """Parse a reference of a form that is supported today.
 
@@ -701,7 +683,7 @@ def parse_declared_ref(
     :raises ValueError: If it does not follow the grammar, or names a kind
         other than *kind*.
     """
-    asset = parse_asset_ref(ref, kind=kind)
+    asset = parse_asset_ref(ref, kind=kind, require_kind=require_kind)
     if asset.rev is not None:
         without = dataclasses.replace(asset, rev=None)
         if not resolving:
@@ -753,6 +735,12 @@ def parse_declared_ref(
                 f"Reference {str(asset)!r} addresses a data part of a claim. Use "
                 f"chartbook.claims.get({str(asset)!r}) or "
                 f"chartbook.claims.load({str(without)!r})[{asset.part.split('/', 1)[0]!r}]."
+            )
+        if asset.kind == "table":
+            raise UnsupportedReferenceError(
+                f"Reference {str(asset)!r} addresses a data part of a table. Use "
+                f"chartbook.tables.get({str(asset)!r}) or "
+                f"chartbook.tables.load({str(without)!r})[{asset.part.split('/', 1)[0]!r}]."
             )
         raise UnsupportedReferenceError(
             f"Reference {str(asset)!r} addresses a part of a {asset.kind} with "
@@ -1406,8 +1394,11 @@ def _held(
         defn_path = inside.get("definition.json")
         prov_path = inside.get("provenance.toml")
         data_format = record["location"].get("data_format") or "prose"
-        payload_name = {"toml": "data.toml", "csv": "table.csv", "inline": "values.json"}.get(data_format)
-        payload_path = inside.get(payload_name) if payload_name else None
+        if data_format == "inline":
+            payload_path = inside.get("data.json") or inside.get("values.json")
+        else:
+            payload_name = {"toml": "data.toml", "csv": "table.csv"}.get(data_format)
+            payload_path = inside.get(payload_name) if payload_name else None
         return ClaimLocation(
             data_format=data_format,
             path=payload_path,
@@ -1981,7 +1972,7 @@ def resolve(
         folder = listed.get("pipelines", {}).get(key, {}).get("pipeline_base_dir")
     except (KeyError, OSError, ValueError) as error:
         why_not = error  # the store may still have it
-    base_ref = AssetRef(name=str(ref).strip())
+    base_ref = parse_asset_ref(str(ref).strip(), kind="dataframe")
     try:
         asset = base_ref.in_pipeline((_own_id(Path(folder)) if folder else None) or key)
     except ValueError:
