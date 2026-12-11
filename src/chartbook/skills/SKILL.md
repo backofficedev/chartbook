@@ -163,7 +163,7 @@ Projects use `chartbook.toml` with these sections (all `[project]` keys are opti
 - `[sources]`: Named database connections (DuckDB; Databricks, experimental) that a dataframe's `table` or `query` is read from
 - `[charts]`: Chart definitions with metadata
 - `[dataframes]`: Data source definitions with governance info and optional `[dataframes.<id>.series.<col>]` dimensional units
-- `[claims]`: Finished empirical assertions, summary numbers, vectors, and small keyed CSV tables committed as plain text in git (inline in `chartbook.toml` or split across `./claims/*.toml` via `[project] claims`); append-only hash-bound `[[review]]` logs live in `./claims/reviews/*.toml` (or `[project] reviews`)
+- `[claims]`: Finished empirical assertions, summary numbers, vectors, and small keyed CSV tables committed as plain text in git (inline in `chartbook.toml` or split across `./claims/*.toml` via `[project] claims`); append-only hash-bound `[[review]]` logs live in `./reviews/*.toml` (or `[project] reviews`)
 - `[notebooks]`: Jupyter notebook references
 - `[notes]`: Additional documentation (supports universal `cb:<ref>` cross-links with automatic backlinks)
 - `[pipelines]`: Pipeline registry (catalogs only, scoped keys like `"ftsfr/crsp_treasury"`)

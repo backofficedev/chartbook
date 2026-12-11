@@ -375,7 +375,7 @@ class TestReviews:
 
     def test_duplicate_review_entries_disambiguated_by_seq_and_comment_preservation(self, isolated_env):
         proj = _make_rich_pipeline(isolated_env["root"] / "alpha")
-        rev_file = proj / "claims" / "reviews" / "custom.toml"
+        rev_file = proj / "reviews" / "custom.toml"
         rev_file.parent.mkdir(parents=True, exist_ok=True)
         rev_file.write_text("# Preserve this header comment!\n", encoding="utf-8", newline="\n")
 
@@ -494,7 +494,7 @@ class TestReviews:
         claim_hash_after = rep2.snapshot.assets["claim/headline"]["content_hash"]
         assert claim_hash_after == claim_hash_before
         doc_files = (rep2.snapshot.documents or {}).get("files") or []
-        assert any("claims/reviews/" in doc for doc in doc_files)
+        assert any(doc.startswith("reviews/") for doc in doc_files)
 
         # Catalog build via index.build_index() enriches hubs and propagates sanitized Review records
         cat_dir = isolated_env["root"] / "catalog"
@@ -935,7 +935,6 @@ class TestLayer1PedigreeAudit:
         assert parsed["source"] == "acme/impact:base_df"
         assert "acme/impact:claim/headline" in parsed["impacted_claims"]
 
-    @pytest.mark.xfail(strict=True, reason="Slice 2: audit reads upstream via git/path/store, not provenance_path (spec §7)")
 
     def test_expired_license_detected_in_local_dataframe_and_upstream_provenance(self, isolated_env):
         """0.7.0: provenance_path is gone; an upstream's license is read through depends_on (spec §7)."""
@@ -1128,7 +1127,6 @@ class TestAuditorPluginSeam:
 
 
 class TestReleaseGateBenchmarks:
-    @pytest.mark.xfail(strict=True, reason="Slice 2: audit reads upstream via git/path/store, not provenance_path (spec §7)")
     def test_benchmark_1_finm_multi_repo_report_react_and_sphinx(self, isolated_env, monkeypatch):
         """FINM multi-repo report benchmark:
         - Upstream A (`finm/fred_public`): snapshotted public pipeline
@@ -1397,7 +1395,6 @@ class TestReleaseGateBenchmarks:
         assert own_rev.value_refreshed_since_review is True
         assert refreshed_audit.policy_violations == []  # definition policy still satisfied!
 
-    @pytest.mark.xfail(strict=True, reason="Slice 2: Table diffs and chartbook.tables API (spec §3.3, §3.6)")
 
     def test_benchmark_2_paperlib_fama_french_table6_catalog_diff_and_sites(self, isolated_env, monkeypatch):
         """PaperLib Fama-French (1993) Table 6 benchmark:
@@ -1662,7 +1659,7 @@ class TestReviewsOfDependencies:
             reviews.add_review(report, "rates", scope="value", extra_fields=_APPROVED)
         entry = reviews.add_review(report, "rates", extra_fields=_APPROVED)
         assert entry.scope == reviews.PIPELINE_SCOPE and entry.target_hash == f"commit:{first}"
-        written = tomli.loads((report / "claims" / "reviews" / "rates.toml").read_text(encoding="utf-8"))
+        written = tomli.loads((report / "reviews" / "rates.toml").read_text(encoding="utf-8"))
         assert {k: written["review"][0][k] for k in ("pipeline", "commit")} == {"pipeline": "rates", "commit": first}
         assert _violations(report, store) == []
 

@@ -312,7 +312,6 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
             seen_definition = raw_rec.get("spec_hash") or raw_rec.get("definition_hash")
             if scope == "value" and isinstance(seen_definition, str) and re.fullmatch(r"[a-z0-9]+:[0-9a-f]{16,128}", seen_definition):
                 review["spec_hash"] = seen_definition
-                review["definition_hash"] = seen_definition  # backward compat for readers expecting definition_hash
             records.append(review)
     result = []
     for entry in stores.entries:

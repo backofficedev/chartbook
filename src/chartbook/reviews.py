@@ -3,7 +3,7 @@
 Implements Sections 2 and 6 of ``docs_src/design/reviews-and-audit.md``:
 
 - Reviews live in separate git-committed TOML files outside any asset's hashed
-  bytes (default ``./claims/reviews/*.toml``, customizable via ``[project] reviews``).
+  bytes (default ``./reviews/*.toml``, customizable via ``[project] reviews``).
 - ChartBook Core validates only three fields: ``asset``, ``target_hash``, and
   optional ``scope`` (``"value"`` default or ``"definition"``). Every other key
   is 100% free-form TOML, preserved verbatim in ``index.json`` and sanitized
@@ -38,7 +38,7 @@ from chartbook.replacing import replace_when_let
 from chartbook.snapshot import safe_relative
 
 #: Default directory scanned for ``*.toml`` review files when ``[project] reviews`` is omitted.
-DEFAULT_REVIEWS_DIR = "claims/reviews"
+DEFAULT_REVIEWS_DIR = "reviews"
 
 #: Valid review scope values.
 REVIEW_SCOPES = ("value", "definition")
@@ -47,7 +47,7 @@ REVIEW_SCOPES = ("value", "definition")
 PIPELINE_SCOPE = "pipeline"
 
 #: Fields validated by ChartBook Core (cannot be overridden via ``--set`` in ``review add``).
-RESERVED_REVIEW_KEYS = frozenset({"asset", "target_hash", "scope", "pipeline", "commit", "snapshot", "definition_hash"})
+RESERVED_REVIEW_KEYS = frozenset({"asset", "target_hash", "scope", "pipeline", "commit", "snapshot", "spec_hash", "definition_hash"})
 
 _FULL_COMMIT_RE = re.compile(r"^[0-9a-f]{40}\Z")
 
@@ -72,8 +72,8 @@ class ReviewEntry:
     #: Read from a dependency's own review files ([policy.dependencies] reviews = "adopt")
     adopted: bool = False
     #: A value review's record of the definition it saw, so that a new definition of the same
-    #: data (a unit changed) makes it stale too
-    definition_hash: Optional[str] = None
+    #: data (a unit changed) makes it stale too (``spec_hash`` in its file; 0.6 wrote ``definition_hash``)
+    spec_hash: Optional[str] = None
 
     def to_record(self) -> dict[str, Any]:
         """Serialize as a ``chartbook/v1`` ``Review`` index record."""
@@ -92,8 +92,8 @@ class ReviewEntry:
         }
         if self.adopted:
             record["adopted"] = True
-        if self.definition_hash:
-            record["definition_hash"] = self.definition_hash
+        if self.spec_hash:
+            record["spec_hash"] = self.spec_hash
         return record
 
 
@@ -155,7 +155,7 @@ def discover_review_files(
 
     - When ``[project] reviews`` is declared, expands those globs/paths safely
       via :func:`chartbook.manifest.expand_project_globs`.
-    - When ``[project] reviews`` is omitted, discovers ``./claims/reviews/*.toml``
+    - When ``[project] reviews`` is omitted, discovers ``./reviews/*.toml``
       if that directory exists.
     """
     from chartbook.manifest import expand_project_globs
@@ -452,11 +452,13 @@ class _ReviewReader:
                 asset_id, raw_asset, target_hash, scope = self._of_a_pipeline(item, where)
             else:
                 asset_id, raw_asset, target_hash, scope = self._of_an_asset(item, where)
-            definition_hash = item.get("definition_hash")
+            # The definition a value review saw: `spec_hash`, which 0.6 wrote as `definition_hash`
+            seen_key = "spec_hash" if "spec_hash" in item else "definition_hash"
+            definition_hash = item.get(seen_key)
             if definition_hash is not None:
                 if scope != "value" or not isinstance(definition_hash, str) or not _HASH_RE.match(definition_hash.strip()):
                     raise ValueError(
-                        f"{where}: 'definition_hash' goes on a value review only, as an algorithm-prefixed hash; got {definition_hash!r}."
+                        f"{where}: '{seen_key}' goes on a value review only, as an algorithm-prefixed hash; got {definition_hash!r}."
                     )
                 definition_hash = definition_hash.strip()
             fields = normalize_review_fields(item, where=where)
@@ -502,7 +504,7 @@ class _ReviewReader:
                     current=current,
                     status=status,
                     adopted=self.adopted,
-                    definition_hash=definition_hash,
+                    spec_hash=definition_hash,
                 )
             )
         return found
@@ -605,7 +607,7 @@ def adopted_reviews(
 
     For ``[policy.dependencies] reviews = "adopt"``. A dependency in a
     repository (``git``) or a folder (``path``) is read from git at the pinned
-    commit, from its own ``[project] reviews`` files (or ``claims/reviews/*.toml``);
+    commit, from its own ``[project] reviews`` files (or ``reviews/*.toml``);
     one pinned from the store, from the reviews its pinned snapshot recorded.
     Each review is judged against the pinned record in *records_by_id*, so a
     review of another version than the one pinned is not current. Reviews of
@@ -672,7 +674,7 @@ def _reviews_of_a_dependency(base, dep_id, entry, location, records_by_id, git_c
                 for i, review in enumerate(found):
                     if review.asset.startswith(f"{own_id}:"):
                         asset = dep_id + review.asset[len(own_id):]
-                        current, status = evaluate_review_freshness(review.scope, review.target_hash, records_by_id.get(asset), review.definition_hash)
+                        current, status = evaluate_review_freshness(review.scope, review.target_hash, records_by_id.get(asset), review.spec_hash)
                         found[i] = dataclasses.replace(review, asset=asset, current=current, status=status)
             return found
     if kind in ("store", "path"):
@@ -728,7 +730,7 @@ def _reviews_in_the_pinned_snapshot(dep_id, entry, records_by_id, store) -> list
             continue
         if upstream != dep_id and asset.startswith(f"{upstream}:"):
             asset = dep_id + asset[len(upstream):]
-        seen = record.get("definition_hash") if isinstance(record.get("definition_hash"), str) else None
+        seen = next((record[k] for k in ("spec_hash", "definition_hash") if isinstance(record.get(k), str)), None)  # 0.6 said definition_hash
         current, status = evaluate_review_freshness(scope, target_hash, records_by_id.get(asset), seen)
         fields = record.get("fields") if isinstance(record.get("fields"), Mapping) else {}
         found.append(
@@ -744,7 +746,7 @@ def _reviews_in_the_pinned_snapshot(dep_id, entry, records_by_id, store) -> list
                 current=current,
                 status=status,
                 adopted=True,
-                definition_hash=seen if scope == "value" else None,
+                spec_hash=seen if scope == "value" else None,
             )
         )
     return found
@@ -852,7 +854,7 @@ def add_review(
             stored_asset = canon_ref.explicit_str()
         head = [("asset", stored_asset), ("target_hash", target_hash), ("scope", scope)]
         if scope == "value" and spec_h:
-            head.append(("definition_hash", spec_h))
+            head.append(("spec_hash", spec_h))
         default_name = parsed_input.name
 
     if "reviewed_at" not in fields_in:
@@ -936,7 +938,7 @@ def _reviews_are_read_from(base: Path, rel_posix: str) -> bool:
 def _default_review_file(base: Path, file_name: str) -> Path:
     """Where ``chartbook review add`` writes with no ``--file``: a file the pipeline's reviews are read from.
 
-    ``./claims/reviews/<asset>.toml`` by default. With ``[project] reviews``,
+    ``./reviews/<asset>.toml`` by default. With ``[project] reviews``,
     the first pattern that a file of that name matches (``./reviews/*.toml``
     gives ``./reviews/<asset>.toml``), or a pattern that names one file.
 

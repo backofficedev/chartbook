@@ -111,6 +111,10 @@ chartbook claims get <ref>#<part> [--as U]   # Print a single #part value with o
 chartbook claims write <name> --set k=v      # Atomically write canonical TOML/CSV claim data (--from-json PATH)
 chartbook claims check-tex [PATHS...]        # Verify \cbcheck{val}{ref} LaTeX citations (--appendix PATH)
 chartbook claims audit [REF] [--check]       # Layer 1 deterministic pedigree audit (--impact REF, --run-verifiers, --auditor NAME, --policy PATH, --json)
+chartbook ls tables         # List declared tables with tier and data format (--project-dir, --json)
+chartbook tables show <ref>                  # Show a table's tier, files, hashes, and values or rows (--json)
+chartbook tables get <ref>#<part> [--as U]   # Print one cell (#row/column) or value (#group/value) of a table
+chartbook tables write <name> --set k=v      # Atomically write a table's .toml or keyed .csv data (--from-json PATH)
 chartbook review add <asset> --scope value   # Append a hash-bound, free-form [[review]] entry (--scope value|definition, --set k=v, --set-toml k=lit, --file PATH)
 chartbook get-docs <pipeline>                # A pipeline's README
 chartbook get-docs <pipeline>:<dataframe>    # A dataframe's page: sources, license, rows, dates, write-up, columns and types
@@ -155,11 +159,11 @@ Projects use `chartbook.toml` with these sections (all `[project]` keys are opti
 - `[scripts]`: Named commands, one string each; `build` is what `chartbook run` runs
 - `[models]`: Trained models (`path`, `trained_on`, `metrics_path`, a write-up), with `[models.<id>.aliases]` for labelled versions
 - `[files]`: Files that are not tables, whatever is inside (gzipped JSON lines, text, HTML, PDFs, images, arrays, a SQLite file, a vendor's zip): `path` (a file, a folder or a glob) and a dataframe's governance fields (`description`, a write-up, `sources`, `providers`, `license`, `restrictions`, `tags`, `keep`). Addressed `file/<name>`
-- `[dependencies]`: Other pipelines this one reads from, by ID: `"acme/rates" = {}` (its snapshots in the store), `{ path = "../x" }` (a folder, for two pipelines in one repository) or `{ git = "…" }` (a repository). Add `mode = "claims"` to pin committed plain-text claims directly from a bare git repo or store without running upstream builds or reading restricted data
+- `[dependencies]`: Other pipelines this one reads from, by ID: `"acme/rates" = {}` (its snapshots in the store), `{ path = "../x" }` (a folder, for two pipelines in one repository) or `{ git = "…" }` (a repository). Add `mode = "results"` to pin committed plain-text claims directly from a bare git repo or store without running upstream builds or reading restricted data
 - `[sources]`: Named database connections (DuckDB; Databricks, experimental) that a dataframe's `table` or `query` is read from
 - `[charts]`: Chart definitions with metadata
 - `[dataframes]`: Data source definitions with governance info and optional `[dataframes.<id>.series.<col>]` dimensional units
-- `[claims]`: Finished empirical assertions, summary numbers, vectors, and small keyed CSV tables committed as plain text in git (inline in `chartbook.toml` or split across `./claims/*.toml` via `[project] claims`); append-only hash-bound `[[review]]` logs live in `./claims/reviews/*.toml` (or `[project] reviews`)
+- `[claims]`: Finished empirical assertions, summary numbers, vectors, and small keyed CSV tables committed as plain text in git (inline in `chartbook.toml` or split across `./claims/*.toml` via `[project] claims`); append-only hash-bound `[[review]]` logs live in `./reviews/*.toml` (or `[project] reviews`)
 - `[notebooks]`: Jupyter notebook references
 - `[notes]`: Additional documentation (supports universal `cb:<ref>` cross-links with automatic backlinks)
 - `[pipelines]`: Pipeline registry (catalogs only, scoped keys like `"ftsfr/crsp_treasury"`)

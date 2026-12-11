@@ -8237,7 +8237,7 @@ def review_group():
     "file_path",
     type=click.Path(dir_okay=False),
     default=None,
-    help="Review TOML file to append to (default: ./claims/reviews/<asset>.toml)",
+    help="Review TOML file to append to (default: ./reviews/<asset>.toml)",
 )
 @click.option(
     "--set",

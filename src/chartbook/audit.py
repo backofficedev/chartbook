@@ -33,7 +33,7 @@ import warnings
 from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Literal, Mapping, Optional, Protocol, Sequence, Union, runtime_checkable
+from typing import Any, Iterable, Literal, Mapping, Optional, Protocol, Sequence, Union, runtime_checkable
 
 from chartbook import check as check_mod
 from chartbook import claims as claims_mod
@@ -896,7 +896,7 @@ def evaluate_review_policies(
             asset = rec.get("asset")
             if isinstance(asset, str) and reviews_by_asset is None:
                 by_asset.setdefault(asset, []).append(rec)
-        elif rec.get("kind") in ("Dataframe", "Chart", "Model", "Notebook", "Note", "File", "Claim"):
+        elif rec.get("kind") in ("Dataframe", "Chart", "Table", "Model", "Notebook", "Note", "File", "Claim"):
             if str(rec.get("id")) not in seen:
                 seen.add(str(rec.get("id")))
                 asset_records.append(rec)
@@ -944,15 +944,20 @@ def evaluate_review_policies(
     if units_policy:
         req_u = units_policy.get("require_units", False)
         req_claims = req_u is True or (isinstance(req_u, list) and "claims" in req_u)
+        req_tables = req_u is True or (isinstance(req_u, list) and "tables" in req_u)
         req_series = req_u is True or (isinstance(req_u, list) and "series" in req_u)
-        if req_claims:
+        valued = {kind for kind, wanted in (("Claim", req_claims), ("Table", req_tables)) if wanted}
+        if valued:
+            from chartbook.indexdiff import _leaves
+
             for rec in asset_records:
-                if rec.get("kind") != "Claim":
+                if rec.get("kind") not in valued:
                     continue
+                noun = str(rec["kind"]).lower()
                 aid = str(rec.get("id") or "")
                 vals = rec.get("values")
                 if isinstance(vals, Mapping):
-                    for k, item in sorted(vals.items()):
+                    for k, item in sorted(_leaves(dict(vals)).items()):
                         if isinstance(item, Mapping):
                             if item.get("unit"):
                                 continue
@@ -970,17 +975,17 @@ def evaluate_review_policies(
                                     rule="policy.units",
                                     asset=f"{aid}#{k}",
                                     severity=severity,
-                                    message=f"numeric claim value #{k} has no declared unit (policy.units.require_units).",
+                                    message=f"numeric {noun} value #{k} has no declared unit (policy.units.require_units).",
                                 )
                             )
-                # A CSV claim (table_path): each numeric column needs a unit in its `units` table
+                # A keyed CSV: each numeric column needs a unit in its `units` table
                 table = rec.get("table")
                 if isinstance(table, Mapping):
-                    key_col = table.get("key_col")
+                    key_cols = set(table.get("key_cols") or [table.get("key_col")])
                     declared = table.get("units") if isinstance(table.get("units"), Mapping) else {}
                     rows = [r for r in (table.get("rows") or []) if isinstance(r, Mapping)]
                     for col in table.get("columns") or []:
-                        if col == key_col or declared.get(col):
+                        if col in key_cols or declared.get(col):
                             continue
                         if any(isinstance(r.get(col), (int, float)) and not isinstance(r.get(col), bool) for r in rows):
                             violations.append(
@@ -988,7 +993,7 @@ def evaluate_review_policies(
                                     rule="policy.units",
                                     asset=f"{aid}#{col}",
                                     severity=severity,
-                                    message=f"numeric column {col!r} of the claim's table has no declared unit (policy.units.require_units).",
+                                    message=f"numeric column {col!r} of the {noun}'s table has no declared unit (policy.units.require_units).",
                                 )
                             )
         if req_series:
@@ -1120,6 +1125,112 @@ def _load_pinned_claim_records(
     return pinned_records, provenance_by_id, claims_only_deps
 
 
+#: The fields of an upstream asset's entry that an audit reads: its license and what it was made from.
+UPSTREAM_FIELDS = ("license_expiration", "license", "depends_on", "verified_by", "name")
+
+
+def _upstream_records(project_dir: Path, manifest: Mapping[str, Any], wanted: Iterable[str], store=None) -> dict[str, dict[str, Any]]:
+    """The records of other pipelines' assets an audit's cone reaches, read from where each dependency is.
+
+    For each dependency, in order: the index of the snapshot its lockfile
+    entry names (or your own build of that commit), as the store holds it;
+    else its folder (a ``path`` dependency) at its working state; else its
+    repository at the commit the lockfile pins (a ``git`` dependency), read
+    from the bare clone with no checkout. Nothing is built and nothing is
+    trusted to run. An asset none of them describes is left out: the audit
+    says what it can of it from the lockfile alone.
+    """
+    from chartbook import snapshot as snapshot_mod
+    from chartbook.manifest import read_merged_manifest, validate_dependencies
+    from chartbook.refs import KIND_TABLES
+
+    by_dependency: dict[str, list[AssetRef]] = {}
+    for asset_id in wanted:
+        try:
+            ref = parse_asset_ref(asset_id)
+        except ValueError:
+            continue
+        if not ref.is_local:
+            by_dependency.setdefault(ref.pipeline_id, []).append(ref)
+    if not by_dependency:
+        return {}
+    dependencies = manifest.get("dependencies") or {}
+    if not all(isinstance(d, Mapping) and ("_resolved_path" in d or "path" not in d) for d in dependencies.values()):
+        try:
+            dependencies = validate_dependencies(dependencies, project_dir)  # a raw manifest's
+        except ValueError:
+            return {}
+    try:
+        locked = lock.read_lock(project_dir)
+    except lock.LockError:
+        locked = None
+    entries = {e.get("id"): e for e in (locked.dependencies if locked else []) if isinstance(e, dict)}
+    found: dict[str, dict[str, Any]] = {}
+
+    def from_entries(refs: list[AssetRef], raw: Mapping[str, Any]) -> None:
+        for ref in refs:
+            table = raw.get(KIND_TABLES.get(ref.kind, ""))
+            entry = table.get(ref.name) if isinstance(table, Mapping) else None
+            if isinstance(entry, Mapping):
+                record = {"id": str(ref), "kind": ref.kind.capitalize(), "pipeline": ref.pipeline_id}
+                record.update({k: entry[k] for k in UPSTREAM_FIELDS if k in entry})
+                if isinstance(entry.get("depends_on"), list):
+                    record["inputs"] = [
+                        str(parse_asset_ref(d).in_pipeline(ref.pipeline_id)) if parse_asset_ref(d).is_local else d
+                        for d in entry["depends_on"] if isinstance(d, str)
+                    ]
+                found[str(ref)] = record
+
+    for key, refs in by_dependency.items():
+        declared = dependencies.get(key) or {}
+        entry = entries.get(key) or {}
+        # 1. The snapshot the lockfile names, by its index
+        if entry.get("snapshot"):
+            try:
+                from chartbook.multi_store import with_dependencies
+
+                held = with_dependencies(project_dir) if store is None else store
+                for taken in lock.read_from(entry, snapshot_mod.readable_snapshots(held)[0]):
+                    records, _ = snapshot_mod.stored_index(taken, held)
+                    by_ref = {
+                        ((r.get("ref") or {}).get("kind"), (r.get("ref") or {}).get("name")): r
+                        for r in records if isinstance(r, dict) and isinstance(r.get("ref"), dict)
+                    }
+                    for ref in refs:
+                        own = by_ref.get((ref.kind, ref.name))
+                        if own is not None:
+                            found[str(ref)] = {**own, "id": str(ref)}
+                    break
+            except Exception:  # noqa: BLE001 - a store that cannot be read says nothing here; `pin --check` says why
+                pass
+        missing = [ref for ref in refs if str(ref) not in found]
+        if not missing:
+            continue
+        # 2. Its folder, as it is
+        if declared.get("_resolved_path"):
+            try:
+                raw, _ = read_merged_manifest(Path(declared["_resolved_path"]))
+                from_entries(missing, raw)
+            except (OSError, ValueError):
+                pass
+            continue
+        # 3. Its repository, at the commit the lockfile pins
+        location = entry.get("location") if isinstance(entry.get("location"), Mapping) else {}
+        if location.get("kind") == "git" and isinstance(location.get("url"), str) and isinstance(location.get("commit"), str):
+            try:
+                from chartbook import tomlfile
+                from chartbook.gitcache import default_git_cache, local_url
+
+                cache = default_git_cache()
+                url = local_url(location["url"], project_dir)
+                blobs = cache.read_blobs(url, location["commit"], ["chartbook.toml"])
+                if "chartbook.toml" in blobs:
+                    from_entries(missing, tomlfile.loads(tomlfile.text_of(blobs["chartbook.toml"], "chartbook.toml")))
+            except Exception:  # noqa: BLE001 - a clone that is not fetched says nothing here
+                pass
+    return found
+
+
 def audit_claims(
     project_dir: Union[str, Path] = ".",
     *,
@@ -1228,6 +1339,20 @@ def audit_claims(
             except ValueError as err:
                 inline_problems_by_claim.setdefault("*", []).append(str(err))
 
+    # Other pipelines' assets the claims reach and nothing here describes: read from where each dependency is
+    if is_pipeline:
+        reached: set[str] = set()
+        frontier = [p for aid in list(records_by_id) for p in _extract_parents(aid, records_by_id, provenance_by_id)]
+        for _ in range(DEEPEST):
+            unknown = {aid for aid in frontier if aid not in records_by_id and aid not in reached}
+            if not unknown:
+                break
+            reached |= unknown
+            upstream = _upstream_records(base, manifest, unknown, store=store)
+            for aid, urec in upstream.items():
+                records_by_id.setdefault(aid, urec)
+            frontier = [p for aid in upstream for p in _extract_parents(aid, records_by_id, provenance_by_id)]
+
     # Build parent adjacency map across all known records + provenance
     parents_map: dict[str, list[str]] = {}
     for aid in list(records_by_id):
@@ -1276,10 +1401,11 @@ def audit_claims(
             arec = records_by_id.get(aid)
             owner_pipe = (arec or {}).get("pipeline") or aid.rpartition(":")[0]
             kind = (arec or {}).get("kind") or _guess_kind(aid)
+            # A results-mode claim says what it was made from by its own depends_on, pinned with it
             is_unprov = (
                 kind == "Claim"
                 and owner_pipe in claims_only_deps
-                and not ((arec or {}).get("provenance") or provenance_by_id.get(aid))
+                and not ((arec or {}).get("provenance") or provenance_by_id.get(aid) or (arec or {}).get("inputs"))
             )
             if is_unprov:
                 unprovenanced_list.append(aid)

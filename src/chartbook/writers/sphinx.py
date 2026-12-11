@@ -2516,11 +2516,13 @@ class SphinxWriter:
                 ),
                 "",
             ]
-        elif kind == "Claim":
-            body_text = inert_markdown(stored.get("body"), resolve_cb=_resolve_stored_cb)
+        elif kind in ("Claim", "Table"):
+            from chartbook.indexdiff import _leaves
+
+            body_text = inert_markdown(stored.get("body"), resolve_cb=_resolve_stored_cb) if kind == "Claim" else ""
             if body_text:
                 lines += [body_text, ""]
-            vals = stored.get("values") if isinstance(stored.get("values"), dict) else {}
+            vals = _leaves(stored["values"]) if isinstance(stored.get("values"), dict) else {}  # a group's values by their path
             if vals:
                 lines += ["## Values", "", "| Key | Value | Unit |", "|---|---|---|"]
                 for k in sorted(vals):
@@ -3064,9 +3066,9 @@ def _local_name(record: dict) -> str:
 
 
 #: A record's kind as a route of a site the React writer built names it
-REACT_SEGMENT = {"Dataframe": "data", "Chart": "chart", "Model": "model", "Notebook": "notebook", "Note": "note", "File": "file", "Claim": "claim"}
+REACT_SEGMENT = {"Dataframe": "data", "Chart": "chart", "Table": "table", "Model": "model", "Notebook": "notebook", "Note": "note", "File": "file", "Claim": "claim"}
 #: An input's kind, as its ID says it, as such a route names it
-_REACT_SEGMENT = {"": "data", "dataframe": "data", "chart": "chart", "model": "model", "notebook": "notebook", "note": "note", "file": "file", "claim": "claim"}
+_REACT_SEGMENT = {"": "data", "dataframe": "data", "chart": "chart", "table": "table", "model": "model", "notebook": "notebook", "note": "note", "file": "file", "claim": "claim"}
 
 
 def react_route(record: dict) -> str:

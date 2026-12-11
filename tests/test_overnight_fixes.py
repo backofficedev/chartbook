@@ -264,10 +264,10 @@ def test_impact_on_an_asset_that_is_not_declared_is_refused(tmp_path):
 def test_a_review_file_is_no_source_of_the_build(tmp_path):
     """Recording a review made `chartbook snapshot` ask for the build again."""
     base = _pipeline(tmp_path, {})
-    _write(base / "claims" / "reviews" / "peak.toml", "[[review]]\n")
+    _write(base / "reviews" / "peak.toml", "[[review]]\n")
     _write(base / "src" / "make.py", "print(1)\n")
     _git(base, "init", "--quiet", "-b", "main")
     sources = built.source_files(base)
     assert sources is not None
     assert "src/make.py" in sources and "chartbook.toml" in sources
-    assert "claims/reviews/peak.toml" not in sources
+    assert "reviews/peak.toml" not in sources

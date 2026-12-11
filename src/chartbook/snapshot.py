@@ -4819,7 +4819,7 @@ def document_paths(
             if isinstance(entry, dict) and isinstance(entry.get("docs_path"), str):
                 explicit.add(entry["docs_path"].strip())
 
-    # Include discovered review TOML files (default ./claims/reviews/*.toml or [project] reviews)
+    # Include discovered review TOML files (default ./reviews/*.toml or [project] reviews)
     try:
         from chartbook.reviews import discover_review_files
 

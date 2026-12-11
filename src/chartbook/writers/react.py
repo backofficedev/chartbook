@@ -825,7 +825,7 @@ def _typed(view: dict) -> dict:
     drawing. Each field is kept as it should be or left out.
     """
     for key in _TEXT:
-        if key == "units" and view.get("kind") == "Claim":
+        if key == "units" and view.get("kind") in ("Claim", "Table"):
             # On CSV Claim records, units is a per-column map[str, str], not free-text string
             if key in view:
                 raw_u = view[key]
@@ -915,7 +915,7 @@ _SEGMENT = REACT_SEGMENT
 _STORED_FIELDS = (
     "frequency", "units", "observation_period", "release_lag", "release_timing", "sources", "providers",
     "provider_links", "pull_method", "date_col", "glimpse", "metrics", "file_count", "extensions",
-    "body", "spec_hash", "values", "table", "key_col", "bounds", "verified_by", "provenance",
+    "body", "spec_hash", "values", "table", "key_col", "key_cols", "tier", "data_format", "bounds", "verified_by", "provenance",
 )
 #: The fields of any record the pages show.
 _SHOWN_FIELDS = (
@@ -925,7 +925,7 @@ _SHOWN_FIELDS = (
     "provider_links", "pull_method", "metrics", "stale_inputs", "trained_with", "trained_from", "inputs_now",
     "pinned_inputs", "maintainer", "contributors", "os_compatibility", "repo_url", "site_url", "code_changed_at",
     "scripts", "dependencies", "file_count", "extensions", "files", "series", "links_out", "cited_by",
-    "body", "values", "table", "key_col", "bounds", "verified_by", "provenance",
+    "body", "values", "table", "key_col", "key_cols", "tier", "data_format", "bounds", "verified_by", "provenance",
 )
 
 #: A store pipeline's words that sphinx._from_the_store writes as Markdown text, and the shell shows as plain text.
@@ -1428,7 +1428,7 @@ class ReactWriter(SphinxWriter):
 
         for record in self.records.values():
             kind = record.get("kind")
-            if kind not in ("Pipeline", "Dataframe", "Chart", "Model", "Notebook", "Note", "File", "Claim"):
+            if kind not in ("Pipeline", "Dataframe", "Chart", "Table", "Model", "Notebook", "Note", "File", "Claim"):
                 continue
             view = self._view(record)
             if record["id"] in reviews_by_asset:

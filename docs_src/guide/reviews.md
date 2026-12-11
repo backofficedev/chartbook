@@ -11,7 +11,7 @@ files.
 
 ```console
 $ chartbook review add claim/peak_10y --set reviewer=jeremy --set reviewer_type=human --set verdict=approved
-Added value review acme/rates:review/75e0ed6b8057911d for acme/rates:claim/peak_10y (sha256:a7a95cdfe129…) in ./claims/reviews/peak_10y.toml
+Added value review acme/rates:review/75e0ed6b8057911d for acme/rates:claim/peak_10y (sha256:a7a95cdfe129…) in ./reviews/peak_10y.toml
 ```
 
 That appends to a TOML file you commit:
@@ -38,8 +38,8 @@ adds a field with a TOML type. You can also write the entries by hand.
 Reviews are never deleted. A file is only appended to, so the history of who looked at what stays
 in git. Reviews live outside the asset, so recording one never changes the asset's hash.
 
-**Where they go.** `./claims/reviews/<asset>.toml` by default, `--file` to choose. ChartBook reads
-every `./claims/reviews/*.toml`, or the files `[project] reviews = ["./reviews/*.toml"]` names; with
+**Where they go.** `./reviews/<asset>.toml` by default, `--file` to choose. ChartBook reads
+every `./reviews/*.toml`, or the files `[project] reviews = ["./reviews/*.toml"]` names; with
 that set, `review add` writes to `./reviews/<asset>.toml`, and refuses a `--file` the setting does
 not name, since a review there would not be read.
 One file per team or per month keeps two reviewers out of each other's merge conflicts.
@@ -160,7 +160,7 @@ dependency's reviews of its own assets are adopted.
 
 ```console
 $ chartbook review add acme/rates --set reviewer=desk --set reviewer_type=human --set verdict=approved
-Added review acme/report:review/3c1f… of all of acme/rates at 4f2a91c, the commit chartbook.lock pins, in ./claims/reviews/rates.toml
+Added review acme/report:review/3c1f… of all of acme/rates at 4f2a91c, the commit chartbook.lock pins, in ./reviews/rates.toml
 ```
 
 ```toml
