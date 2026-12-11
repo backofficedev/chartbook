@@ -4,7 +4,7 @@
 // things the writer read from the files they name.
 import { localDate } from "./text";
 
-export type Kind = "Catalog" | "Pipeline" | "Dataframe" | "Chart" | "Model" | "Notebook" | "Note" | "File" | "Claim";
+export type Kind = "Catalog" | "Pipeline" | "Dataframe" | "Chart" | "Model" | "Notebook" | "Note" | "File" | "Claim" | "Table";
 
 export interface CbLink {
   to: string;
@@ -12,6 +12,39 @@ export interface CbLink {
   search?: Record<string, string>;
   part?: string;
   tooltip?: string;
+}
+
+/** An embed's route (a CbLink) with the record it draws, and whether it stands alone in its paragraph. */
+export interface CbEmbed extends CbLink {
+  id: string;
+  kind: Kind;
+  block: boolean;
+}
+
+/** chartbook.texir's table: rows of cells, each cell runs of text, math or a superscript. */
+export interface TexRun {
+  t: "text" | "math" | "sup";
+  v: string;
+}
+export interface TexCell {
+  runs: TexRun[];
+  colspan?: number;
+  rowspan?: number;
+  align?: "l" | "c" | "r";
+  check?: string;
+  tip?: string;
+}
+export interface TexRow {
+  section: "head" | "body" | "foot";
+  rule?: "top" | "mid" | "bottom" | "line" | "partial";
+  cells: TexCell[];
+}
+export interface TexTable {
+  caption?: TexRun[];
+  columns: ("l" | "c" | "r")[];
+  rows: TexRow[];
+  bottom_rule?: boolean;
+  notes?: TexRun[][];
 }
 
 export interface Snapshot {
@@ -75,6 +108,16 @@ export interface Rec {
   docs_links?: Record<string, string>;
   /** Resolved internal cb: cross-links for this write-up */
   cb_links?: Record<string, CbLink>;
+  /** Each `![caption](cb:...)` of the write-up the site has a record of: drawn in place when `block` */
+  cb_embeds?: Record<string, CbEmbed>;
+  /** The same, of a claim's body */
+  body_cb_embeds?: Record<string, CbEmbed>;
+  /** The same, per pipeline site page */
+  page_cb_embeds?: Record<string, Record<string, CbEmbed>>;
+  /** A table's .tex file, read by chartbook.texir: drawn here, never as TeX */
+  tex?: TexTable;
+  /** How a chart's or table's copied file is shown */
+  file_kind?: "html" | "image" | "pdf";
   /** Resolved internal cb: cross-links per pipeline site page */
   page_cb_links?: Record<string, Record<string, CbLink>>;
   /** Assets or site pages linking to this record via cb: links */
@@ -160,6 +203,7 @@ export const notebooks = ofKind("Notebook");
 export const notes = ofKind("Note");
 export const fileAssets = ofKind("File");
 export const claims = ofKind("Claim");
+export const tables = ofKind("Table");
 
 export const siteName = site.name || (site.mode === "catalog" ? site.catalog?.name : pipelines[0]?.name) || "ChartBook";
 
@@ -175,7 +219,7 @@ export const shortName = (id: string) => id.split(":").pop()!.split("/").pop()!;
 /** A pipeline's name in a route: its ID with "/" as "--", as the writer and the versions folder name it. */
 export const pipeKey = (id: string) => id.split(":")[0].split("/").join("--");
 
-const SEGMENT: Record<string, string> = { Chart: "chart", Dataframe: "data", Model: "model", Notebook: "notebook", Note: "note", File: "file", Claim: "claim" };
+const SEGMENT: Record<string, string> = { Chart: "chart", Dataframe: "data", Model: "model", Notebook: "notebook", Note: "note", File: "file", Claim: "claim", Table: "table" };
 
 /** The route of a record's page. */
 export function linkOf(r: Rec): { to: string; params: Record<string, string> } {
@@ -294,5 +338,15 @@ export function fmtBytes(n?: number) {
   return `${n < 10 && i ? n.toFixed(1) : Math.round(n)} ${u[i]}`;
 }
 export const fmtInt = (n?: number) => (n == null ? "" : n.toLocaleString("en-US"));
+
+/** What a table is drawn from, in a word: its .tex, its file, its values or its rows. */
+export function tableMeta(t: Rec): string {
+  if (t.tex) return `${t.tex.rows.length} rows · .tex`;
+  if (t.table) return `${fmtInt(t.table.row_count ?? t.table.rows.length)} rows`;
+  if (t.values && Object.keys(t.values).length) return `${Object.keys(t.values).length} values`;
+  const ext = (t.location?.path ?? "").split(".").pop();
+  return ext ? `.${ext}` : "";
+}
+
 export const shortHash = (h?: string) => (h ? h.replace("sha256:", "").slice(0, 10) : "");
 export const titleCase = (s: string) => s.replace(/_/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());

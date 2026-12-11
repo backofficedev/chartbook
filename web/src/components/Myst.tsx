@@ -9,7 +9,8 @@ import { isRemote, safeUrl, sanitizeHtml } from "../safe";
 import { glued, glueMarkdown, glueText, isWebEntry, notebookRoute, pageTitle, plainText, resolveEntry, toctreeEntries, type Glued, type SiteNotebook } from "../sitePages";
 import { CodeBlock, cx } from "./ui";
 import { ScriptedHtml } from "./Frame";
-import { site, type CbLink } from "../data";
+import { site, type CbEmbed, type CbLink } from "../data";
+import { CbEmbedView } from "./Embeds";
 
 /** Scroll to an anchor on this page. The URL's hash is the router's, so anchors cannot use it. */
 function Anchor({ id, className, children, title }: { id?: string; className?: string; children: ReactNode; title?: string }) {
@@ -49,6 +50,8 @@ export interface WriteUpLinks {
   glue?: Record<string, Glued>;
   /** Resolved internal cb: cross-links emitted by ReactWriter into site.js */
   cbLinks?: Record<string, CbLink>;
+  /** Each `![caption](cb:...)` the writer resolved: drawn in place when it stands alone in its paragraph */
+  cbEmbeds?: Record<string, CbEmbed>;
 }
 export const LinksContext = createContext<WriteUpLinks>({});
 
@@ -134,7 +137,7 @@ const BLOCKISH = new Set(["div", "section", "figure", "p", "center", "details", 
 
 /** A link's text; a link written with none (a {doc} role's) shows where it goes. */
 function LinkText({ n }: { n: MystNode }) {
-  return n.children?.length ? <Kids n={n} /> : <>{n.url}</>;
+  return n.children?.length ? <InlineKids n={n} /> : <>{n.url}</>;
 }
 
 type TocItem = { page?: string; notebook?: string; url?: string; missing?: string; title: string };
@@ -250,28 +253,53 @@ function GlueBlock({ n, glue }: { n: MystNode; glue?: Record<string, Glued> }) {
   );
 }
 
+/** The embed a picture names, by its URL as written: only the map's own keys. */
+function embedOf(n: MystNode, embeds?: Record<string, CbEmbed>): CbEmbed | undefined {
+  if (!embeds) return undefined;
+  for (const u of [n.urlSource, n.url])
+    if (typeof u === "string" && Object.prototype.hasOwnProperty.call(embeds, u)) return embeds[u];
+  return undefined;
+}
+
+/** Whether a node is inside a paragraph, heading, table cell or link: a cb: picture there is a link, never drawn. */
+const InlineContext = createContext(false);
+
+function InlineKids({ n }: { n: MystNode }) {
+  return (
+    <InlineContext.Provider value={true}>
+      <Kids n={n} />
+    </InlineContext.Provider>
+  );
+}
+
 function Kids({ n }: { n: MystNode }) {
   return <>{(n.children ?? []).map((c, i) => <Node key={i} n={c} />)}</>;
 }
 
 function Node({ n }: { n: MystNode }): ReactNode {
-  const { links, pipe, page, pages, glue, notebooks, cbLinks } = useContext(LinksContext);
+  const { links, pipe, page, pages, glue, notebooks, cbLinks, cbEmbeds } = useContext(LinksContext);
+  const inline = useContext(InlineContext);
   switch (n.type) {
     case "root":
     case "block":
       return <Kids n={n} />;
     case "text":
       return n.value;
-    case "paragraph":
-      return <p>{<Kids n={n} />}</p>;
+    case "paragraph": {
+      // a cb: picture alone in its paragraph: the asset, drawn in place (not inside a <p>)
+      const only = n.children?.length === 1 && n.children[0].type === "image" ? n.children[0] : undefined;
+      const embed = only ? embedOf(only, cbEmbeds) : undefined;
+      if (only && embed?.block) return <CbEmbedView embed={embed} alt={only.alt ?? ""} />;
+      return <p>{<InlineKids n={n} />}</p>;
+    }
     case "heading": {
       const id = n.html_id ?? n.identifier;
-      return createElement(`h${Math.min(6, n.depth ?? 2)}`, { id }, <Kids n={n} />);
+      return createElement(`h${Math.min(6, n.depth ?? 2)}`, { id }, <InlineKids n={n} />);
     }
     case "emphasis":
-      return <em><Kids n={n} /></em>;
+      return <em><InlineKids n={n} /></em>;
     case "strong":
-      return <strong><Kids n={n} /></strong>;
+      return <strong><InlineKids n={n} /></strong>;
     case "underline":
       return <u><Kids n={n} /></u>;
     case "delete":
@@ -378,9 +406,14 @@ function Node({ n }: { n: MystNode }): ReactNode {
     case "tableRow":
       return <tr><Kids n={n} /></tr>;
     case "tableCell":
-      return createElement(n.header ? "th" : "td", { style: n.align ? { textAlign: n.align } : undefined }, <Kids n={n} />);
+      return createElement(n.header ? "th" : "td", { style: n.align ? { textAlign: n.align } : undefined }, <InlineKids n={n} />);
     case "image":
       {
+        // a cb: picture anywhere else (in a sentence, a table, past the page's limit): a link to the asset, its alt the words
+        // (MyST lifts a picture alone in its paragraph out of it: one met outside inline content stands alone)
+        const embed = embedOf(n, cbEmbeds);
+        if (embed) return <CbEmbedView embed={embed} alt={n.alt ?? ""} inline={inline} />;
+        if (typeof n.url === "string" && /^cb:/i.test(n.url)) return <em>{n.alt || n.url}</em>;
         const to = linked(n.url, n, links);
         const src = to !== undefined && !to.startsWith("page:") ? to : safeUrl(n.url);
         // a site laid out from a store fetches nothing from elsewhere: a picture at a web address is said by its words

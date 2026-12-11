@@ -1,7 +1,7 @@
 // Run with `npm test` (Node's own runner; Node 24 reads TypeScript as it is).
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { closesOnly, opensOnly, parseMyst, type MystNode } from "../src/myst.ts";
+import { closesOnly, opensOnly, parseMyst, renderMath, type MystNode } from "../src/myst.ts";
 
 const strip = (n: MystNode): any => {
   const { position, ...rest } = n;
@@ -120,4 +120,26 @@ test("a link to a name an object has of its own (constructor, __proto__) is a li
     const tree = parseMyst(`see [x](${name}) and <a href="${name}">y</a>`);
     assert.ok(text(tree).includes("see"), name);
   }
+});
+
+test("a cb: picture keeps its URL as written, alone in its paragraph or in a sentence", () => {
+  // MyST lifts a picture alone in its paragraph out of it: components/Myst.tsx draws one met outside inline content
+  const [alone] = blocks("![Yields](cb:chart/yields)");
+  assert.equal(alone.type, "image");
+  const img = alone;
+  assert.ok([img.url, img.urlSource].includes("cb:chart/yields"));
+  assert.equal(img.alt, "Yields");
+  const [inline] = blocks("See ![the fit](cb:claim/fit#beta) here.");
+  const second = find(inline, "image")!;
+  assert.ok([second.url, second.urlSource].includes("cb:claim/fit#beta"));
+});
+
+test("a table's math is KaTeX with no links and no thrown error", () => {
+  assert.match(renderMath("\\beta_1"), /katex/);
+  assert.doesNotMatch(renderMath("\\href{javascript:alert(1)}{x}"), /<a\b|href=/);
+  assert.doesNotMatch(renderMath("\\url{https://example.com}"), /<a\b/);
+  // an error is the formula's own text, in KaTeX's error colour, not an exception
+  assert.doesNotThrow(() => renderMath("\\frac{"));
+  // its own text is escaped
+  assert.doesNotMatch(renderMath("\\text{<img src=x onerror=alert(1)>}"), /<img/);
 });

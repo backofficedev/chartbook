@@ -957,3 +957,70 @@ def well_formed(value: object) -> bool:
 def plain_text(runs: list[dict]) -> str:
     """The runs as plain text, math as its TeX: for a search index or a page with no math."""
     return "".join(run["v"] if run["t"] != "math" else f"${run['v']}$" for run in runs)
+
+
+# --- as HTML, for Sphinx and MkDocs ------------------------------------------
+
+
+def _runs_html(runs: list[dict]) -> str:
+    import html
+
+    out = []
+    for run in runs:
+        text = html.escape(run["v"], quote=True)
+        if run["t"] == "math":
+            # MathJax reads it where it is loaded (Sphinx); elsewhere it shows as its TeX
+            out.append(f'<span class="math notranslate nohighlight">\\({text}\\)</span>')
+        elif run["t"] == "sup":
+            out.append(f"<sup>{text}</sup>")
+        else:
+            out.append(text.replace("\n", "<br>"))
+    return "".join(out)
+
+
+def to_html(ir: dict) -> str:
+    """An IR (only one :func:`well_formed` passes) as one block of HTML: a table, every text escaped, with no blank line in it.
+
+    Math is a ``\\(...\\)`` span MathJax draws; a ``\\cbcheck`` cell's tip is its
+    ``title``. Nothing but the IR's own text is written, so a store's IR is
+    as safe to show as one built here.
+    """
+    import html
+
+    if not well_formed(ir):
+        return ""
+    aligns = ir["columns"]
+    parts = ['<div class="cb-tex-table" style="overflow-x:auto"><table class="cb-tex docutils">']
+    if ir.get("caption"):
+        parts.append(f"<caption>{_runs_html(ir['caption'])}</caption>")
+    head = [row for row in ir["rows"] if row["section"] == "head"]
+    body = [row for row in ir["rows"] if row["section"] != "head"]
+    for tag, rows in (("thead", head), ("tbody", body)):
+        if not rows:
+            continue
+        parts.append(f"<{tag}>")
+        for row in rows:
+            rule = row.get("rule")
+            style = ' style="border-top:1px solid currentColor"' if rule in ("top", "mid", "bottom", "line") else ""
+            parts.append(f"<tr{style}>")
+            col = 0
+            for cell in row["cells"]:
+                cell_tag = "th" if tag == "thead" else "td"
+                attrs = []
+                if cell.get("colspan", 1) > 1:
+                    attrs.append(f'colspan="{cell["colspan"]}"')
+                if cell.get("rowspan", 1) > 1:
+                    attrs.append(f'rowspan="{cell["rowspan"]}"')
+                align = cell.get("align") or (aligns[col] if col < len(aligns) else "l")
+                attrs.append(f'style="text-align:{ {"l": "left", "c": "center", "r": "right"}[align] }"')
+                if cell.get("tip"):
+                    attrs.append(f'title="{html.escape(cell["tip"], quote=True)}"')
+                parts.append(f"<{cell_tag} {' '.join(attrs)}>{_runs_html(cell['runs'])}</{cell_tag}>")
+                col += cell.get("colspan", 1)
+            parts.append("</tr>")
+        parts.append(f"</{tag}>")
+    parts.append("</table>")
+    if ir.get("notes"):
+        parts.append('<div class="cb-tex-notes">' + "".join(f"<p>{_runs_html(n)}</p>" for n in ir["notes"]) + "</div>")
+    parts.append("</div>")
+    return "".join(parts)

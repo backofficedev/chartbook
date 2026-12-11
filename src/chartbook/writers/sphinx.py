@@ -746,12 +746,97 @@ class SphinxWriter:
 
         if not text:
             return text
-        return crosslinks.rewrite_sphinx_links(
+        text = crosslinks.rewrite_sphinx_links(
             text,
             lambda link: self.resolve_cb_url(link, from_page, pipeline_id),
             owner_claim=owner_claim,
             require_kind=not stored_version_build(),
         )
+        return crosslinks.rewrite_embeds(
+            text,
+            lambda embed, block: self._embed(embed, block, from_page, pipeline_id),
+            require_kind=not stored_version_build(),
+        )
+
+    #: The most values or rows an embedded claim or structured table shows; its page has the rest
+    EMBED_ROWS = 20
+
+    def _embed(self, embed, block: bool, from_page: str, pipeline_id: str) -> Optional[str]:
+        """What ``![caption](cb:...)`` becomes on a page: the asset drawn in place, or a link to its page, or its caption.
+
+        In place (a picture alone on its line): a chart in a sandboxed frame,
+        a ``.tex`` table from its IR, a structured table's or a claim's values;
+        under it the caption, linked to the asset's page. In a sentence, or an
+        asset with nothing to draw here, a link; an asset this site does not
+        have, the caption as words.
+        """
+        import html as html_mod
+
+        from chartbook import crosslinks
+
+        caption = embed.caption.strip()
+        link = crosslinks.ProseLink(
+            label=caption, raw_href=embed.raw_href, ref_text=embed.ref_text, ref=embed.ref, query=embed.query,
+            line=embed.line, start=0, end=0, href_start=0, href_end=0,
+        )
+        resolved = self.resolve_cb_url(link, from_page, pipeline_id)
+        words = _as_text(caption or embed.ref_text)
+        if resolved is None or resolved[0] is None:
+            return f"*{words}*"
+        target, as_html = resolved
+        page_href = target if as_html else re.sub(r"\.(?:md|ipynb)$", ".html", target)
+        drawn = self._embed_block(embed, from_page, pipeline_id) if block else None
+        if drawn is None:
+            return f'<a href="{html_mod.escape(page_href, quote=True)}">{html_mod.escape(caption or embed.ref_text)}</a>'
+        shown_caption = html_mod.escape(caption or embed.ref_text)
+        return (
+            f'<figure class="cb-embed">{drawn}<figcaption><a href="{html_mod.escape(page_href, quote=True)}">'
+            f"{shown_caption}</a></figcaption></figure>"
+        )
+
+    def _embed_block(self, embed, from_page: str, pipeline_id: str) -> Optional[str]:
+        """The HTML of an asset drawn in place (:meth:`_embed`); None when it has nothing to draw here."""
+        import html as html_mod
+
+        from chartbook import crosslinks, texir
+        from chartbook.indexdiff import _leaves
+
+        pipeline_ids = {r["id"] for r in self.records.values() if r.get("kind") == "Pipeline"}
+        pipe_rec = self.records.get(pipeline_id) or {}
+        deps = {d["id"]: d for d in (pipe_rec.get("dependencies") or []) if isinstance(d, dict) and d.get("id")}
+        qref, err = crosslinks.qualify_ref(embed.ref, pipeline_id, deps, pipeline_ids)
+        if err or qref is None:
+            return None
+        record = self.records.get(str(qref).split("#", 1)[0])
+        if record is None:
+            return None
+        kind = record.get("kind")
+        location = record.get("location") or {}
+        from_dir = posixpath.dirname(from_page) or "."
+        if kind == "Chart" and location.get("kind") == "file" and location.get("resolved_path"):
+            src = posixpath.relpath(f"_static/{_slug(record['pipeline'])}/{_local_name(record)}.html", from_dir)
+            return f'<iframe src="{html_mod.escape(src, quote=True)}" height="460px" width="100%" sandbox="allow-scripts"></iframe>'
+        if kind == "Table" and texir.well_formed(record.get("tex")):
+            return texir.to_html(record["tex"])
+        values = record.get("values") if isinstance(record.get("values"), dict) else None
+        if kind in ("Table", "Claim") and values:
+            rows = list(_leaves(values).items())[: self.EMBED_ROWS]
+            cells = "".join(
+                f"<tr><th>{html_mod.escape(part)}</th><td>{html_mod.escape(str(leaf.get('value') if isinstance(leaf, dict) else leaf))}"
+                f"{(' ' + html_mod.escape(str(leaf['unit']))) if isinstance(leaf, dict) and leaf.get('unit') else ''}</td></tr>"
+                for part, leaf in rows
+            )
+            return f'<table class="cb-embed-values docutils"><tbody>{cells}</tbody></table>'
+        table = record.get("table") if isinstance(record.get("table"), dict) else None
+        if kind in ("Table", "Claim") and table and isinstance(table.get("columns"), list):
+            columns = [c for c in table["columns"] if isinstance(c, str)]
+            head = "".join(f"<th>{html_mod.escape(c)}</th>" for c in columns)
+            body = "".join(
+                "<tr>" + "".join(f"<td>{html_mod.escape(str(row.get(c, '')))}</td>" for c in columns) + "</tr>"
+                for row in (table.get("rows") or [])[: self.EMBED_ROWS] if isinstance(row, dict)
+            )
+            return f'<table class="cb-embed-rows docutils"><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>'
+        return None
 
     def cited_by_section(self, record: dict, from_page: str) -> str:
         """Render a 'Cited By' Markdown section when other pages or claims link to *record*."""
@@ -2430,8 +2515,9 @@ class SphinxWriter:
         def _resolve_stored_cb(href: str) -> Optional[str]:
             from chartbook import crosslinks
 
-            parsed = crosslinks.parse_cb_href(href)
-            if parsed is None or parsed.error:
+            owner = _local_name(record) if record.get("kind") == "Claim" else None
+            parsed = crosslinks.link_from_href(href, owner_claim=owner, require_kind=False)
+            if parsed is None:
                 return None
             resolved = self.resolve_cb_url(parsed, from_path, record["pipeline"])
             if resolved is None:

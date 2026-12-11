@@ -232,3 +232,46 @@ export function CodeBlock({ code, lang = "python", title, className }: { code: s
 export function Empty({ children }: { children: ReactNode }) {
   return <div className="rounded-xl border border-dashed border-line-strong px-6 py-10 text-center text-[14px] text-ink-3">{children}</div>;
 }
+
+/** A long list a page at a time: the page's items, and the pager under them (10 / 25 / 50 / All, Prev and Next). */
+export function usePaged<T>(items: T[], first: number) {
+  const [size, setSize] = useState(first);
+  const [page, setPage] = useState(0);
+  const per = size > 0 ? size : items.length || 1;
+  const pages = Math.max(1, Math.ceil(items.length / per));
+  const at = Math.min(page, pages - 1);
+  const shown = items.slice(at * per, at * per + per);
+  const pager =
+    items.length > Math.min(first, 10) ? (
+      <div className="mt-3 flex flex-wrap items-center gap-3 px-1 text-[12.5px] text-ink-3">
+        <span className="tnum">
+          {at * per + 1}–{Math.min(items.length, at * per + per)} of {items.length}
+        </span>
+        <span className="flex gap-1">
+          {[10, 25, 50, 0].map((n) => (
+            <button
+              key={n}
+              onClick={() => {
+                setSize(n);
+                setPage(0);
+              }}
+              className={cx("rounded-md px-2 py-0.5", size === n ? "bg-surface-2 font-medium text-ink" : "hover:bg-surface-2")}
+            >
+              {n || "All"}
+            </button>
+          ))}
+        </span>
+        {pages > 1 && (
+          <span className="ml-auto flex gap-1">
+            <button disabled={at === 0} onClick={() => setPage(at - 1)} className="rounded-md px-2 py-0.5 hover:bg-surface-2 disabled:opacity-40">
+              Prev
+            </button>
+            <button disabled={at >= pages - 1} onClick={() => setPage(at + 1)} className="rounded-md px-2 py-0.5 hover:bg-surface-2 disabled:opacity-40">
+              Next
+            </button>
+          </span>
+        )}
+      </div>
+    ) : null;
+  return { shown, pager, reset: () => setPage(0) };
+}

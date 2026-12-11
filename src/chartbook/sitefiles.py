@@ -176,10 +176,19 @@ def download_link(record: dict) -> dict:
 
 
 def copy_files(plan: Iterable[tuple[Path, Path]]) -> None:
-    """Copy each file to where the plan says, making the folders on the way."""
+    """Copy each file to where the plan says, making the folders on the way.
+
+    An ``.html`` chart or table in a site laid out from a store is copied with
+    the frame policy first in it (:mod:`chartbook.framepolicy`).
+    """
+    from chartbook import framepolicy
+
     for source, destination in plan:
         destination.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(source, destination)
+        if framepolicy.needs_policy(destination):
+            framepolicy.copy_with_policy(source, destination)
+        else:
+            shutil.copyfile(source, destination)
 
 
 #: What a chart, notebook or dataframe that is not built yet shows in its

@@ -266,7 +266,7 @@ export function NotebookPage({ pipe, name }: { pipe: string; name: string }) {
       )}
       <Widgets.Provider value={widgets}>
         {/* the pictures its markdown names by a relative path (../assets/a.png), copied into the site */}
-        <LinksContext.Provider value={{ links: r.docs_links, pipe: pipelineOf(r)?.key, glue }}>
+        <LinksContext.Provider value={{ links: r.docs_links, pipe: pipelineOf(r)?.key, glue, cbLinks: r.cb_links, cbEmbeds: r.cb_embeds }}>
           <div className="mx-auto max-w-[860px] space-y-6">
             {blocks && cells?.map((c, i) => (c.t === "md" ? <MystTree key={i} node={blocks[i]} className="text-[15.5px]" /> : <CodeCell key={i} c={c} />))}
           </div>

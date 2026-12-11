@@ -1,9 +1,10 @@
-import { BookOpen, CheckCircle2, Cpu, FolderOpen, Quote, Search } from "lucide-react";
+import { BookOpen, CheckCircle2, Cpu, FolderOpen, Quote, Search, Table2 } from "lucide-react";
 import { useMemo, useState } from "react";
-import { byId, byKey, charts, claims, dataframes, fileAssets, fmtBytes, fmtDate, fmtInt, models, notebooks, pipelineColor, pipelineOf, pipelines, site, titleCase, type DiagnosticRow } from "../data";
+import { byId, byKey, charts, claims, dataframes, fileAssets, fmtBytes, fmtDate, fmtInt, models, notebooks, notes, pipelineColor, pipelineOf, pipelines, site, tableMeta, tables, titleCase, type DiagnosticRow, type Rec } from "../data";
 import { ChartCard, Lineage } from "../components/parts";
-import { Badge, Card, cx, Empty, PageHeader, RecLink, SectionTitle, Stat } from "../components/ui";
+import { Badge, Card, cx, Empty, PageHeader, RecLink, SectionTitle, Stat, usePaged } from "../components/ui";
 import { PipelineGrid } from "./Home";
+import { decodeReferences } from "../search";
 
 function Chip({ on, onClick, children, dot }: { on: boolean; onClick: () => void; children: React.ReactNode; dot?: string }) {
   return (
@@ -224,6 +225,62 @@ export function FilesPage() {
   );
 }
 
+export function NotesPage() {
+  return (
+    <>
+      <PageHeader title="Notes" description={`${notes.length} note${notes.length === 1 ? "" : "s"}: write-ups that cite and embed the charts, tables and claims they discuss.`} />
+      {notes.length ? (
+        <Card className="divide-y divide-line overflow-hidden">
+          {notes.map((n) => (
+            <RecLink key={n.id} r={n} className="group flex items-center gap-4 px-5 py-4 hover:bg-surface-2">
+              <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface-2">
+                <BookOpen className="size-4 text-ink-2" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[14px] font-medium text-ink group-hover:underline">{n.name}</span>
+                <span className="block truncate text-[12.5px] text-ink-3">{n.description}</span>
+              </span>
+              {site.mode === "catalog" && pipelineOf(n) && <span className="hidden truncate text-[12.5px] text-ink-3 md:block">{pipelineOf(n)!.name}</span>}
+            </RecLink>
+          ))}
+        </Card>
+      ) : (
+        <Empty>No notes yet.</Empty>
+      )}
+    </>
+  );
+}
+
+export function TablesPage() {
+  return (
+    <>
+      <PageHeader
+        title="Tables"
+        description={`${tables.length} table${tables.length === 1 ? "" : "s"}${site.mode === "catalog" ? ` across ${pipelines.length} pipelines` : ""}: results as the paper shows them, each value checked where it is cited.`}
+      />
+      {tables.length ? (
+        <Card className="divide-y divide-line overflow-hidden">
+          {tables.map((t) => (
+            <RecLink key={t.id} r={t} className="group flex items-center gap-4 px-5 py-4 hover:bg-surface-2">
+              <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface-2">
+                <Table2 className="size-4 text-ink-2" />
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[14px] font-medium text-ink group-hover:underline">{t.name}</span>
+                <span className="block truncate text-[12.5px] text-ink-3">{t.description}</span>
+              </span>
+              {site.mode === "catalog" && pipelineOf(t) && <span className="hidden truncate text-[12.5px] text-ink-3 md:block">{pipelineOf(t)!.name}</span>}
+              <span className="tnum hidden text-[12.5px] text-ink-3 sm:block">{tableMeta(t)}</span>
+            </RecLink>
+          ))}
+        </Card>
+      ) : (
+        <Empty>No tables yet.</Empty>
+      )}
+    </>
+  );
+}
+
 export function ClaimsPage() {
   const [pipe, setPipe] = useState<string | null>(null);
   const [tag, setTag] = useState<string | null>(null);
@@ -233,12 +290,14 @@ export function ClaimsPage() {
     for (const c of claims) for (const t of c.tags ?? []) n.set(t, (n.get(t) ?? 0) + 1);
     return [...n.entries()].sort((a, b) => b[1] - a[1]).map(([t]) => t);
   }, []);
-  const shown = claims.filter(
+  // every claim is filtered first, then paged; a store's body is read as the page shows it ("150&#44;000" is "150,000")
+  const matching = claims.filter(
     (c) =>
       (!pipe || c.pipeline === pipe) &&
       (!tag || (c.tags ?? []).includes(tag)) &&
-      (!q || `${c.name} ${c.description ?? ""} ${c.body ?? ""} ${c.id}`.toLowerCase().includes(q.toLowerCase())),
+      (!q || decodeReferences(`${c.name} ${c.description ?? ""} ${c.body ?? ""} ${c.id}`).toLowerCase().includes(q.toLowerCase())),
   );
+  const { shown, pager } = usePaged(matching, 25);
   return (
     <>
       <PageHeader
@@ -314,6 +373,7 @@ export function ClaimsPage() {
       ) : (
         <Empty>No claim matches these filters.</Empty>
       )}
+      {pager}
     </>
   );
 }

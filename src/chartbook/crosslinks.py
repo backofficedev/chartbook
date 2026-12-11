@@ -664,6 +664,121 @@ def build_react_cb_links(
     return table
 
 
+#: The most block embeds one page draws; the rest are links
+MAX_EMBEDS_PER_PAGE = 50
+
+
+def link_from_href(href: str, *, owner_claim: Optional[str] = None, require_kind: bool = True) -> Optional[ProseLink]:
+    """A ``cb:`` (or a claim's own ``#key``) href as a :class:`ProseLink` a writer resolves; None when it is no such link or is malformed."""
+    try:
+        parsed = parse_cb_href(href, owner_claim=owner_claim, require_kind=require_kind)
+    except CrosslinkError:
+        return None
+    if parsed is None:
+        return None
+    ref, query, ref_text, is_local = parsed
+    return ProseLink(
+        label="", raw_href=href, ref_text=ref_text, ref=ref, query=query, line=1, start=0, end=0,
+        href_start=0, href_end=0, is_local_shorthand=is_local,
+    )
+
+
+def canonical_cb(href: str, pipeline_id: str, dependencies=None, known_pipeline_ids=None, *, owner_claim: Optional[str] = None,
+                 require_kind: bool = True) -> Optional[str]:
+    """*href* as ChartBook writes it, fully qualified (``cb:acme/p:claim/x#part``); None when it is not a link that parses."""
+    link = link_from_href(href, owner_claim=owner_claim, require_kind=require_kind)
+    if link is None or link.ref is None:
+        return None
+    qref, err = qualify_ref(link.ref, pipeline_id, dependencies, known_pipeline_ids)
+    if err or qref is None:
+        return None
+    query = "&".join(f"{k}={v}" for k, v in sorted(link.query.items()))
+    return f"{CB_SCHEME}{qref}" + (f"?{query}" if query else "")
+
+
+_EMBED_RE = re.compile(r"!\[([^\]\n]*)\]\((cb:[^)\s]+)\)")
+
+
+def rewrite_embeds(
+    markdown: str,
+    render: Callable[[ProseEmbed, bool], Optional[str]],
+    *,
+    require_kind: bool = True,
+) -> str:
+    """Replace each ``![caption](cb:...)`` in *markdown* with what *render* gives for it.
+
+    *render* takes the embed and whether it is drawn in place: a picture
+    alone on its line, among the first :data:`MAX_EMBEDS_PER_PAGE` of the
+    page. It returns the text to put there (a block of HTML with no blank
+    line, or a Markdown link), or None to leave it as written. Code, math
+    and comments are never touched (:func:`blank_non_prose`).
+    """
+    if not markdown or CB_SCHEME not in markdown:
+        return markdown
+    blanked = blank_non_prose(markdown)
+    edits: list[tuple[int, int, str]] = []
+    drawn = 0
+    for m in _EMBED_RE.finditer(blanked):
+        line_start = blanked.rfind("\n", 0, m.start()) + 1
+        line_end = blanked.find("\n", m.end())
+        line_end = len(blanked) if line_end == -1 else line_end
+        alone = not blanked[line_start:m.start()].strip() and not blanked[m.end():line_end].strip()
+        before = blanked[:line_start].rstrip(" \t")
+        after = blanked[line_end:]
+        alone = alone and (not before or before.endswith("\n\n") or before.endswith("\n") and not before[:-1].split("\n")[-1].strip())
+        alone = alone and (not after.strip() or after.startswith("\n\n") or after.lstrip(" \t").startswith("\n\n") or after == "\n")
+        caption, href = markdown[m.start(1):m.end(1)], markdown[m.start(2):m.end(2)]
+        try:
+            parsed = parse_cb_href(href, require_kind=require_kind)
+        except CrosslinkError:
+            continue
+        if parsed is None:
+            continue
+        ref, query, ref_text, _ = parsed
+        block = alone and drawn < MAX_EMBEDS_PER_PAGE
+        drawn += block
+        embed = ProseEmbed(caption=caption, raw_href=href, ref_text=ref_text, ref=ref, query=query,
+                           line=markdown.count("\n", 0, m.start()) + 1, is_block=block)
+        replacement = render(embed, block)
+        if replacement is not None:
+            edits.append((m.start(), m.end(), replacement))
+    for start, end, replacement in reversed(edits):
+        markdown = markdown[:start] + replacement + markdown[end:]
+    return markdown
+
+
+def build_react_cb_embeds(
+    markdown: str,
+    resolve_route: Callable[[ProseLink], Optional[dict[str, Any]]],
+    *,
+    require_kind: bool = True,
+) -> dict[str, dict[str, Any]]:
+    """A ``cb_embeds`` map for ``site.js``: each ``![caption](cb:...)`` href the site has a record of, to its route and record.
+
+    Each payload is the link's route (:func:`build_react_cb_links`) with
+    ``block``: whether the picture stands alone in its paragraph, the first
+    :data:`MAX_EMBEDS_PER_PAGE` of which a page draws in place. Any other
+    (in a sentence, a heading, a table, or past that many) is a link.
+    """
+    embeds = extract_embeds(markdown, require_kind=require_kind)
+    table: dict[str, dict[str, Any]] = {}
+    drawn = 0
+    for emb in embeds:
+        if emb.error or emb.ref is None or emb.raw_href in table:
+            continue
+        link = ProseLink(
+            label=emb.caption, raw_href=emb.raw_href, ref_text=emb.ref_text, ref=emb.ref, query=emb.query, line=emb.line,
+            start=0, end=0, href_start=0, href_end=0,
+        )
+        payload = resolve_route(link)
+        if payload is None:
+            continue
+        block = emb.is_block and drawn < MAX_EMBEDS_PER_PAGE
+        drawn += block
+        table[emb.raw_href] = {**payload, "block": block}
+    return table
+
+
 def extract_notebook_markdown(notebook_path: Path) -> list[tuple[int, str]]:
     """Return ``(1-based cell index, source text)`` for every Markdown cell of an ``.ipynb``."""
     try:
