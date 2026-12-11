@@ -4,7 +4,7 @@ import json
 import os
 from pathlib import Path
 from chartbook import snapshot
-from chartbook.store import BuiltOnGoneError, PathTooLongError, StoreError, _any_length
+from chartbook.store import BuiltOnGoneError, PathTooLongError, StoreError, _any_length, snapshot_parts
 
 
 class NotWholeThere(StoreError):
@@ -91,9 +91,8 @@ def copy_snapshot(taken, source, target, complete=False, whole=None, decides=Fal
         if (held.pipeline, held.commit, held.made_at) == (taken.pipeline, taken.commit, taken.made_at):
             def logical(value):
                 raw = value.to_document()
-                for part in [*raw.get("records", []), raw.get("index"), raw.get("documents")]:
-                    if isinstance(part, dict):
-                        part.pop("stored", None)
+                for part in snapshot_parts(raw):
+                    part.pop("stored", None)
                 return raw
             if logical(held) != logical(taken):
                 raise StoreError(f"Conflicting snapshot in target: {taken.pipeline} at {taken.commit}")
@@ -121,9 +120,8 @@ def copy_snapshot(taken, source, target, complete=False, whole=None, decides=Fal
         **({"builds_on": on} if on is not None else {}), **({"undecided": True} if by_rule else {}),
     )
     try:
-        parts = list(document.get("records", [])) + [document.get("documents"), document.get("index")]
-        for part in parts:
-            if not isinstance(part, dict) or not part.get("content_hash"):
+        for part in snapshot_parts(document):
+            if not part.get("content_hash"):
                 continue
             stored = part.get("stored")
             if not isinstance(stored, dict):

@@ -222,7 +222,7 @@ class TestEverySnapshotIsComplete:
         for entry in entries:
             assert entry["kept_in"] == folder.name and "kept_as" not in entry
             assert folder.joinpath(*entry["path"].split("/")).stat().st_size == entry["size_bytes"]
-        assert json.loads(Path(taken.path).read_text(encoding="utf-8"))["schema"] == "chartbook/snapshot/v2"
+        assert json.loads(Path(taken.path).read_text(encoding="utf-8"))["schema"] == "chartbook/snapshot/v3"
         for content_hash in taken.hashes():
             kept = store.files(content_hash)
             assert kept.in_place() and all(file.location.is_relative_to(folder) for file in kept.files)

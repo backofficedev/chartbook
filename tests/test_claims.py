@@ -25,7 +25,8 @@ import jsonschema
 import pytest
 from click.testing import CliRunner
 
-from chartbook import assets, claims, hashing, index, manifest, resolve, run
+from chartbook import assets, claims, hashing, index, manifest, resolve, run, tables
+from chartbook.manifest import load_manifest
 from chartbook.check import check_claims, run_checks
 from chartbook.cli import main
 from chartbook.resolve import UnsupportedReferenceError
@@ -328,8 +329,9 @@ description = "data_description_value"
             claims.write("claim/collision", {"x": 1}, project_dir=tmp_path)
 
     def test_keyed_csv_table_fama_french_fixture(self, tmp_path):
+        # A keyed CSV is a [tables.*] asset in 0.7.0; a claim cites its cells
         _write(
-            tmp_path / "claims" / "_data" / "ff_table6.csv",
+            tmp_path / "tables" / "ff_table6.csv",
             "portfolio,alpha,t_stat,r2\n"
             "small_low,-0.34,-2.85,0.91\n"
             "big_high,0.12,1.10,0.88\n",
@@ -340,52 +342,65 @@ description = "data_description_value"
 [project]
 id = "acme/paperlib"
 
-[claims.ff_table6]
+[tables.ff_table6]
 name = "Fama-French Table 6"
-body = "Small-low alpha is [-0.34%/mo](#small_low/alpha) with R2 of [0.91](#small_low/r2)."
-table_path = "./claims/_data/ff_table6.csv"
+path = "./tables/ff_table6.csv"
 key_col = "portfolio"
 units = { alpha = "percent/month", r2 = "ratio" }
 bounds = { r2 = "probability" }
 """,
         )
-        loaded = claims.load("claim/ff_table6", project_dir=tmp_path)
-        assert isinstance(loaded, claims.ClaimData)
-        assert isinstance(loaded.table, claims.ClaimTable)
+        loaded = tables.load("table/ff_table6", project_dir=tmp_path)
+        assert isinstance(loaded.table, tables.TableFrame)
         cell = loaded["small_low/alpha"]
         assert isinstance(cell, claims.ClaimValue)
         assert cell.value == pytest.approx(-0.34)
         assert cell.unit == "pct/mo"
         assert cell.as_unit("bp/month") == pytest.approx(-34.0)
 
-        assert claims.get("claim/ff_table6#small_low/alpha", as_unit="bp/month", project_dir=tmp_path) == pytest.approx(-34.0)
-        assert claims.get("claim/ff_table6#big_high/t_stat", project_dir=tmp_path).value == pytest.approx(1.10)
+        assert tables.get("table/ff_table6#small_low/alpha", as_unit="bp/month", project_dir=tmp_path) == pytest.approx(-34.0)
+        assert tables.get("table/ff_table6#big_high/t_stat", project_dir=tmp_path).value == pytest.approx(1.10)
 
         df = loaded.to_dataframe()
         assert df.height == 2
         assert list(df.columns) == ["portfolio", "alpha", "t_stat", "r2"]
 
-        # assets.path returns the CSV file for table_path claims
-        assert assets.path("claim/ff_table6", project_dir=tmp_path) == (tmp_path / "claims" / "_data" / "ff_table6.csv").resolve()
+        assert tables.path("table/ff_table6", project_dir=tmp_path) == (tmp_path / "tables" / "ff_table6.csv").resolve()
 
-    def test_csv_guardrail_warning_over_5000_cells(self, tmp_path):
-        rows = ["k,v"] + [f"r{i},{i}" for i in range(2600)]
-        _write(tmp_path / "claims" / "big.csv", "\n".join(rows) + "\n")
+    def test_a_claim_refuses_table_path(self, tmp_path):
+        _write(tmp_path / "claims" / "t.csv", "k,v\nr,1\n")
         _write(
             tmp_path / "chartbook.toml",
             """
 [project]
 id = "acme/paperlib"
 
-[claims.big_table]
-body = "Large table."
-table_path = "./claims/big.csv"
+[claims.old]
+body = "Old."
+table_path = "./claims/t.csv"
+key_col = "k"
+""",
+        )
+        with pytest.raises(ValueError, match=r"\[tables\.old\]"):
+            load_manifest(tmp_path)
+
+    def test_csv_guardrail_warning_over_5000_cells(self, tmp_path):
+        rows = ["k,v"] + [f"r{i},{i}" for i in range(2600)]
+        _write(tmp_path / "tables" / "big.csv", "\n".join(rows) + "\n")
+        _write(
+            tmp_path / "chartbook.toml",
+            """
+[project]
+id = "acme/paperlib"
+
+[tables.big_table]
+path = "./tables/big.csv"
 key_col = "k"
 """,
         )
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            tbl = claims.load("claim/big_table", project_dir=tmp_path)
+            tbl = tables.load("table/big_table", project_dir=tmp_path)
         assert len(tbl) == 2600
         assert any("5,000" in str(w.message) or "dataframe" in str(w.message).lower() for w in caught)
 

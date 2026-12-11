@@ -1,4 +1,4 @@
-"""Tests for Slice 3: claim locking, ``mode = "claims"`` dependencies, claims-only
+"""Tests for Slice 3: claim locking, ``mode = "results"`` dependencies, claims-only
 snapshots, provenance stamps, and zero-data-read claim catalog diffs.
 """
 
@@ -13,7 +13,7 @@ import jsonschema
 import pytest
 import tomli_w
 
-from chartbook import claims, data, hubs, index, indexdiff, lineage, lock, run, snapshot
+from chartbook import claims, data, hubs, index, indexdiff, lineage, lock, run, snapshot, tables
 from chartbook.errors import AssetNotPinnedError
 from chartbook.gitcache import GitCache, GitError
 from chartbook.manifest import load_manifest
@@ -159,14 +159,12 @@ def finm_upstream(work):
 
 
 def _lock_schema() -> dict:
-    schema_path = Path(lock.__file__).resolve().parent / "schemas" / "chartbook" / "lock" / "v2.json"
+    schema_path = Path(lock.__file__).resolve().parent / "schemas" / "chartbook" / "lock" / "v3.json"
     return json.loads(schema_path.read_text(encoding="utf-8"))
 
 
 class TestModeClaimsGit:
-    """Zero-build, zero-checkout ``mode = "claims"`` git dependencies."""
-
-    @pytest.mark.xfail(strict=True, reason="Slice 2: mode = results pins structured tables (spec §5)")
+    """Zero-build, zero-checkout ``mode = "results"`` git dependencies."""
 
     def test_finm_zero_build_zero_checkout_end_to_end(self, work, finm_upstream, store, cache):
         downstream = work / "report"
@@ -175,7 +173,7 @@ class TestModeClaimsGit:
             {
                 "project": {"id": "finm/report", "title": "Midterm Report"},
                 "dependencies": {
-                    "finm/wrds": {"git": "../finm_wrds", "mode": "claims"},
+                    "finm/wrds": {"git": "../finm_wrds", "mode": "results"},
                 },
             },
         )
@@ -199,14 +197,14 @@ class TestModeClaimsGit:
             "table/ff_table6": "pinned",
             "claim/inline_note": "pinned",
         }
-        assert not (cache.root / "checkouts").exists(), "mode='claims' must never create a git working-tree checkout"
+        assert not (cache.root / "checkouts").exists(), "mode='results' must never create a git working-tree checkout"
 
         # 2. Lockfile validates against v2 schema and records ONLY Claim assets
         raw_lock = json.loads((downstream / lock.LOCK_FILE).read_text(encoding="utf-8"))
         jsonschema.validate(raw_lock, _lock_schema())
         locked = lock.read_lock(downstream)
         dep_entry = next(d for d in locked.dependencies if d["id"] == "finm/wrds")
-        assert dep_entry["mode"] == "claims"
+        assert dep_entry["mode"] == "results"
         assert all(a["kind"] in ("Claim", "Table") for a in locked.assets.values())
         assert all("wrds_crsp" not in aid for aid in locked.assets)
 
@@ -222,7 +220,7 @@ class TestModeClaimsGit:
         assert verified.problems == [], [p.message for p in verified.problems]
         assert verified.pins == 3
 
-        # 5. run.plan skips mode="claims" dependencies completely (zero upstream build)
+        # 5. run.plan skips mode="results" dependencies completely (zero upstream build)
         steps = run.plan(downstream, git_cache=cache)
         assert [step.id for step in steps] == ["finm/report"]
         assert not (cache.root / "checkouts").exists()
@@ -234,7 +232,7 @@ class TestModeClaimsGit:
         as_pct = claims.get("finm/wrds:claim/credit_spreads#ig_chg", as_unit="pct", project_dir=downstream)
         assert float(as_pct) == pytest.approx(0.212)
 
-        ff_alpha = claims.get("finm/wrds:table/ff_table6#S1B1/alpha", as_unit="bps/mo", project_dir=downstream)
+        ff_alpha = tables.get("finm/wrds:table/ff_table6#S1B1/alpha", as_unit="bps/mo", project_dir=downstream)
         assert float(ff_alpha) == pytest.approx(42.0)
 
         meta = claims.meta("finm/wrds:claim/credit_spreads", project_dir=downstream)
@@ -246,16 +244,16 @@ class TestModeClaimsGit:
         assert len(tex_results) == 2
         assert all(r.ok for r in tex_results), [r.message for r in tex_results if not r.ok]
 
-        # 8. Requesting a non-claim asset from a mode="claims" dependency fails loudly & clearly
+        # 8. Requesting a non-claim asset from a mode="results" dependency fails loudly & clearly
         with pytest.raises(AssetNotPinnedError) as exc_info:
             resolve("finm/wrds:wrds_crsp", start_dirs=[downstream])
-        assert exc_info.value.reason == "claims_only"
-        assert 'mode = "claims"' in str(exc_info.value)
+        assert exc_info.value.reason == "results_only"
+        assert 'mode = "results"' in str(exc_info.value)
         assert "chartbook pin --update" in str(exc_info.value)
 
         with pytest.raises(AssetNotPinnedError) as exc_info2:
             data.load("finm/wrds:wrds_crsp", project_dir=downstream)
-        assert exc_info2.value.reason == "claims_only"
+        assert exc_info2.value.reason == "results_only"
 
     def test_update_and_gc_claims_bundle(self, work, finm_upstream, store, cache, monkeypatch):
         downstream = work / "report"
@@ -263,7 +261,7 @@ class TestModeClaimsGit:
             downstream / "chartbook.toml",
             {
                 "project": {"id": "finm/report"},
-                "dependencies": {"finm/wrds": {"git": "../finm_wrds", "mode": "claims"}},
+                "dependencies": {"finm/wrds": {"git": "../finm_wrds", "mode": "results"}},
             },
         )
         lock.pin(downstream, store, git_cache=cache)
@@ -317,7 +315,7 @@ class TestModeClaimsGit:
                     "finm/wrds": {
                         "git": "../finm_wrds",
                         "rev": "v1",
-                        "mode": "claims",
+                        "mode": "results",
                     }
                 },
             },
@@ -362,7 +360,7 @@ class TestModeClaimsGitSecurity:
             downstream / "chartbook.toml",
             {
                 "project": {"id": "consumer"},
-                "dependencies": {"evil/sym": {"git": "../symlink_repo", "mode": "claims"}},
+                "dependencies": {"evil/sym": {"git": "../symlink_repo", "mode": "results"}},
             },
         )
         report = lock.pin(downstream, store, git_cache=cache)
@@ -406,7 +404,7 @@ class TestModeClaimsGitSecurity:
 
 
 class TestModeClaimsToggle:
-    """Toggling ``mode = "claims"`` is detected by verify(), left intact by pin(), and reconciled by update()."""
+    """Toggling ``mode = "results"`` is detected by verify(), left intact by pin(), and reconciled by update()."""
 
     def test_toggle_between_full_and_claims_only(self, work, store, cache):
         upstream = work / "up"
@@ -441,16 +439,16 @@ class TestModeClaimsToggle:
         first = lock.pin(downstream, store, git_cache=cache)
         assert _statuses(first, "acme/up") == {"rates": "pinned", "claim/avg": "pinned"}
 
-        # Switch manifest to mode = "claims"
+        # Switch manifest to mode = "results"
         _write_toml(
             downstream / "chartbook.toml",
             {
                 "project": {"id": "down"},
-                "dependencies": {"acme/up": {"git": "../up", "mode": "claims"}},
+                "dependencies": {"acme/up": {"git": "../up", "mode": "results"}},
             },
         )
         problems = lock.verify(downstream, store).problems
-        assert any('mode = "claims"' in p.message for p in problems), [p.message for p in problems]
+        assert any('mode = "results"' in p.message for p in problems), [p.message for p in problems]
 
         # Plain pin() refuses to relocate automatically
         stay = lock.pin(downstream, store, git_cache=cache)
@@ -464,7 +462,7 @@ class TestModeClaimsToggle:
         assert set(locked_after.assets) == {"acme/up:claim/avg"}
         assert lock.verify(downstream, store).problems == []
 
-        # Switch back (remove mode = "claims")
+        # Switch back (remove mode = "results")
         _write_toml(
             downstream / "chartbook.toml",
             {
@@ -482,9 +480,7 @@ class TestModeClaimsToggle:
 
 
 class TestModeClaimsPathAndStore:
-    """Local ``path`` and store-by-ID ``mode = "claims"`` dependencies."""
-
-    @pytest.mark.xfail(strict=True, reason="Slice 2: mode = results pins structured tables (spec §5)")
+    """Local ``path`` and store-by-ID ``mode = "results"`` dependencies."""
 
     def test_local_path_mode_claims_reads_head_and_refuses_dirty(self, work, finm_upstream, store):
         downstream = work / "local_report"
@@ -493,7 +489,7 @@ class TestModeClaimsPathAndStore:
             {
                 "project": {"id": "finm/local_report"},
                 "dependencies": {
-                    "finm/wrds": {"path": "../finm_wrds", "mode": "claims"},
+                    "finm/wrds": {"path": "../finm_wrds", "mode": "results"},
                 },
                 "claims": {
                     "summary": {
@@ -568,7 +564,7 @@ class TestModeClaimsPathAndStore:
             downstream / "chartbook.toml",
             {
                 "project": {"id": "acme/consumer"},
-                "dependencies": {"acme/panel": {"mode": "claims"}},
+                "dependencies": {"acme/panel": {"mode": "results"}},
             },
         )
         report = lock.pin(downstream, store)
@@ -646,8 +642,6 @@ class TestClaimsOnlySnapshotAndMaterialize:
 
 class TestClaimIndexDiff:
     """Zero-data-read catalog & index diffs distinguish spec_hash vs values and print numeric/cell deltas."""
-
-    @pytest.mark.xfail(strict=True, reason="Slice 2: indexdiff cell/row diffs for Table (spec §3.3)")
 
     def test_paperlib_value_refresh_vs_definition_edit(self, work, store):
         project = work / "paperlib_ff"
@@ -779,5 +773,5 @@ class TestClaimIndexDiff:
         assert len(claim_hub["snapshots"]) == 2
         newest_snap = claim_hub["snapshots"][0]
         assert newest_snap["changed"] is True
-        assert any("values changed" in word for word in newest_snap["words"])
+        assert "table values changed" in newest_snap["words"]
         assert "cell S1B1/alpha: 0.42 -> 0.48 pct/mo" in newest_snap["changes"]

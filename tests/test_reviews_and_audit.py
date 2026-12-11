@@ -1133,7 +1133,7 @@ class TestReleaseGateBenchmarks:
         """FINM multi-repo report benchmark:
         - Upstream A (`finm/fred_public`): snapshotted public pipeline
         - Upstream B (`finm/wrds_restricted`): gitignored Parquet + committed claims (lineage by depends_on),
-          depended on via `mode = "claims"` git dep with ZERO checkout & ZERO build
+          depended on via `mode = "results"` git dep with ZERO checkout & ZERO build
         - Downstream (`finm/quarterly_report`): combines claims, generates a LaTeX `tabular` file via
           a Python script calling `claims.load()`, verifies `report.tex` with `\\cbcheck` + `--appendix`,
           records human + AI append-only reviews, passes `claims audit --check`, renders cleanly in
@@ -1178,7 +1178,7 @@ class TestReleaseGateBenchmarks:
         _init_git(fred, "fred v1")
         snapshot.make(fred, store=store)
 
-        # --- Upstream B: Restricted WRDS-like repo (gitignored Parquet, NO snapshot, mode="claims") ---
+        # --- Upstream B: Restricted WRDS-like repo (gitignored Parquet, NO snapshot, mode="results") ---
         wrds = root / "wrds_restricted"
         wrds.mkdir()
         (wrds / ".gitignore").write_text("/_data/\n", encoding="utf-8")
@@ -1210,7 +1210,7 @@ class TestReleaseGateBenchmarks:
             wrds / "chartbook.toml",
             {
                 "project": {"id": "finm/wrds_restricted", "name": "WRDS Restricted", "includes": ["./claims/factors.toml"]},
-                "scripts": {"build": "exit 99"},  # MUST NEVER RUN under mode="claims"!
+                "scripts": {"build": "exit 99"},  # MUST NEVER RUN under mode="results"!
                 "dataframes": {
                     "crsp_restricted": {"path": "./_data/crsp_restricted.parquet", "docs": "Restricted CRSP."}
                 },
@@ -1264,7 +1264,7 @@ class TestReleaseGateBenchmarks:
                 },
                 "dependencies": {
                     "fred": {"id": "finm/fred_public"},
-                    "wrds": {"git": str(wrds), "mode": "claims"},
+                    "wrds": {"git": str(wrds), "mode": "results"},
                 },
                 "policy": {
                     # The rule covers the claims pinned from dependencies too; WRDS's own reviews count
@@ -1599,7 +1599,7 @@ class TestReviewsOfDependencies:
         root, store = isolated_env["root"], isolated_env["store"]
         rates = _upstream_with_a_claim(root)
         _init_git(rates)
-        report = _report_on(root, {"git": str(rates), "mode": "claims"}, {})
+        report = _report_on(root, {"git": str(rates), "mode": "results"}, {})
         assert not lock.pin(report, store=store).problems
         (said,) = _violations(report, store)
         assert said.startswith("Method signed off: requires >= 1 current definition review(s)")
@@ -1613,7 +1613,7 @@ class TestReviewsOfDependencies:
         rates = _upstream_with_a_claim(root)
         reviews.add_review(rates, "claim/peak", scope="definition", extra_fields=_APPROVED)
         _init_git(rates)
-        report = _report_on(root, {"git": str(rates), "mode": "claims"}, {})
+        report = _report_on(root, {"git": str(rates), "mode": "results"}, {})
         assert not lock.pin(report, store=store).problems
         assert len(_violations(report, store)) == 1  # "own" is the default
 
@@ -1636,7 +1636,7 @@ class TestReviewsOfDependencies:
         rates = _upstream_with_a_claim(root)
         reviews.add_review(rates, "claim/peak", scope="definition", extra_fields=_APPROVED)
         _init_git(rates)
-        report = _report_on(root, {"path": "../rates", "mode": "claims"}, {"dependencies": {"reviews": "adopt"}})
+        report = _report_on(root, {"path": "../rates", "mode": "results"}, {"dependencies": {"reviews": "adopt"}})
         assert not lock.pin(report, store=store).problems
         assert _violations(report, store) == []
 
@@ -1655,7 +1655,7 @@ class TestReviewsOfDependencies:
         root, store = isolated_env["root"], isolated_env["store"]
         rates = _upstream_with_a_claim(root)
         first = _init_git(rates)
-        report = _report_on(root, {"git": str(rates), "mode": "claims"}, {})
+        report = _report_on(root, {"git": str(rates), "mode": "results"}, {})
         assert not lock.pin(report, store=store).problems
 
         with pytest.raises(ValueError, match="takes no --scope"):
@@ -1675,7 +1675,7 @@ class TestReviewsOfDependencies:
         root, store = isolated_env["root"], isolated_env["store"]
         rates = _upstream_with_a_claim(root)
         _init_git(rates)
-        report = _report_on(root, {"git": str(rates), "mode": "claims"}, {})
+        report = _report_on(root, {"git": str(rates), "mode": "results"}, {})
         raw = tomli.loads((report / "chartbook.toml").read_text(encoding="utf-8"))
         raw["dataframes"] = {"rates": {"path": "./_data/rates.parquet", "docs": "A dataframe of the same name."}}
         _write_toml(report / "chartbook.toml", raw)
@@ -1687,7 +1687,7 @@ class TestReviewsOfDependencies:
         root = isolated_env["root"]
         rates = _upstream_with_a_claim(root)
         _init_git(rates)
-        report = _report_on(root, {"git": str(rates), "mode": "claims"}, {})
+        report = _report_on(root, {"git": str(rates), "mode": "results"}, {})
         with pytest.raises(ValueError, match="Run `chartbook pin` first"):
             reviews.add_review(report, "rates", extra_fields=_APPROVED)
 
@@ -1695,7 +1695,7 @@ class TestReviewsOfDependencies:
         root, store = isolated_env["root"], isolated_env["store"]
         rates = _upstream_with_a_claim(root)
         first = _init_git(rates)
-        report = _report_on(root, {"git": str(rates), "mode": "claims"}, {})
+        report = _report_on(root, {"git": str(rates), "mode": "results"}, {})
         assert not lock.pin(report, store=store).problems
         result = CliRunner().invoke(
             cli_main,

@@ -2404,6 +2404,42 @@ def _increments_bytes_of(document: dict) -> int:
     return count if isinstance(count, int) and not isinstance(count, bool) and count > 0 else 0
 
 
+#: The snapshot versions whose records the store follows. v3 (ChartBook 0.7) adds companions to a record
+#: (:data:`COMPANIONS`): a 0.6 store reads a v3 record as one of another version, and so never sweeps a companion's files.
+SNAPSHOT_SCHEMAS = ("chartbook/snapshot/v1", "chartbook/snapshot/v2", "chartbook/snapshot/v3")
+
+#: The parts a ``chartbook/snapshot/v3`` record keeps beside its asset's own object: a structured
+#: ``[tables.*]``'s display file and its preview, each ``{"path", "content_hash", "size_bytes", "stored"}``.
+#: Of a snapshot only: a lockfile never copies them.
+COMPANIONS = ("display", "preview")
+
+
+def record_companions(record: dict) -> list[tuple[str, dict]]:
+    """The companions a record carries (:data:`COMPANIONS`), each ``(its name, its part)``."""
+    if not isinstance(record, dict):
+        return []
+    return [(name, record[name]) for name in COMPANIONS if isinstance(record.get(name), dict)]
+
+
+def snapshot_parts(document: dict) -> list[dict]:
+    """Every part of a snapshot's record that names an object the store keeps: each asset's record, each record's companions, the index and the documents.
+
+    The one walk of a record's parts: what the store keeps, verifies, moves,
+    copies and sweeps is what this gives. The parts are the document's own
+    dictionaries, so a caller may change them in place (pop ``stored``).
+    """
+    parts: list[dict] = []
+    records = document.get("records") if isinstance(document, dict) else None
+    for record in records if isinstance(records, list) else ():
+        if isinstance(record, dict):
+            parts.append(record)
+            parts.extend(part for _, part in record_companions(record))
+    for name in ("index", "documents"):
+        if isinstance(document, dict) and isinstance(document.get(name), dict):
+            parts.append(document[name])
+    return parts
+
+
 def read_kept_record(path: Path) -> KeptRecord:
     """What the store reads of one snapshot's record (:class:`KeptRecord`), once while it is unchanged."""
     stamp = _record_stamp(path)
@@ -2414,7 +2450,7 @@ def read_kept_record(path: Path) -> KeptRecord:
     try:
         with open(_any_length(path), encoding="utf-8") as f:
             document = json.load(f)
-        if document.get("schema") not in ("chartbook/snapshot/v1", "chartbook/snapshot/v2"):
+        if document.get("schema") not in SNAPSHOT_SCHEMAS:
             raise ValueError("a record of another version")  # its dictionary is not this version's to follow
         code = document["code"]
         commit = code["commit"]
@@ -2426,13 +2462,7 @@ def read_kept_record(path: Path) -> KeptRecord:
         if not all(isinstance(value, str) for value in (pipeline, made_at, subdirectory)):
             raise ValueError("not a record")
         made_by = document.get("made_by", "snapshot")
-        parts = []
-        for record in document.get("records") or []:
-            if isinstance(record, dict):
-                parts.append(record)
-        for name in ("index", "documents"):
-            if isinstance(document.get(name), dict):
-                parts.append(document[name])
+        parts = snapshot_parts(document)
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         found = KeptRecord(path, readable=False, stamp=stamp or ())
         _read_records[str(path)] = found

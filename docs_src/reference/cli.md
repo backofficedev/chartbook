@@ -494,6 +494,19 @@ chartbook ls claims [OPTIONS]
 | `--project-dir PATH` | Path to the pipeline (default: the current directory) |
 | `--json` | Emit structured JSON with `id`, `name`, `data_format`, `spec_hash`, `content_hash`, and `tags` |
 
+### ls tables
+
+List the declared `[tables.*]` entries in a pipeline with their ID, tier, data format (`display`, `csv`, `toml`, or `inline`), display name, and content hash prefix. A display-only table (tier 1) has no structured data and no bundle hash.
+
+```console
+chartbook ls tables [OPTIONS]
+```
+
+| Option | Effect |
+|--------|--------|
+| `--project-dir PATH` | Path to the pipeline (default: the current directory) |
+| `--json` | Emit structured JSON with `id`, `name`, `tier`, `data_format`, `key_cols`, `spec_hash`, `content_hash`, and `tags` |
+
 ### ls stores
 
 ```console
@@ -1844,6 +1857,59 @@ chartbook store move PIPELINE --to NAME [OPTIONS]
 ```
 
 Copy every snapshot to `--to NAME`, checking hashes and copying retention and origin notes before removing source snapshots. Once the copies are verified, the moved pipeline's files are removed from each source, as `store gc` would, and no other pipeline's folder is looked in; a source that refuses a removal is reported after routing, saying the snapshots moved and which files stayed. Two names for one store (a folder in another letter case, or reached through a link) are refused before anything is touched. So is a move while another store of the catalog cannot be reached (a drive that is not mounted): that store may hold snapshots of the pipeline, its newest among them, so the command names it, moves nothing and leaves the routing as it was, in a dry run too; mount it and move again, or take a store that is gone for good out of the catalog with `chartbook store remove NAME`. The same holds for the catalog's first store where its folder is missing and it is no store yet to be made (as `chartbook pin --update` tells it: seen on this machine before, sent pipelines by the catalog, or in a folder that is missing too); the message says to make the folder if the store is in fact a new one. A move into a store that cannot be reached is refused, and so is one into the first store where its folder is missing and this machine has seen it there before; a first store that was never made is made by the move, as by a snapshot. `--dry-run` reports the count and bytes: each snapshot once, and each object's bytes once, however many of the stores hold a copy. `--keep` keeps the source copies; `--no-route` leaves catalog routing unchanged. Otherwise future snapshots are routed to the destination: the catalog is read, and seen to be a file that can be rewritten, before anything is copied (one that is read-only, or is not TOML that can be edited, moves nothing, in a dry run too), and it is rewritten once the copies are verified and before anything is removed, so that a catalog that cannot be written after all leaves every snapshot where it came from, and a second move finds the copies in the destination. Previously resolved paths may disappear; resolve them again. A move to the store that holds every snapshot already says there is nothing to move, and leaves the catalog as it is unless it sends the pipeline's next snapshots elsewhere, when it is routed to that store.
+
+(chartbook-tables)=
+## chartbook tables
+
+Read and write the structured data behind declared `[tables.*]` assets. A table's display file (`.tex`, `.html`, `.png`, …) is your script's; these commands work on what it says: a keyed `.csv` (tier 2), a `.toml` of values and groups (tier 2), or the `data_path` or inline `data` beside a display file (tier 3).
+
+### tables show
+
+Display a table's tier, files, hashes, and its values (with groups) or its rows.
+
+```console
+chartbook tables show REF [--json] [--project-dir PATH]
+$ chartbook tables show table/returns
+```
+
+`REF` names a local table (`table/name`) or a dependency's (`dep:table/name`). A display-only table has no data to show: `chartbook ls tables` lists it.
+
+| Option | Effect |
+|--------|--------|
+| `--json` | Output structured JSON including metadata, `values`, and `table` |
+| `--project-dir PATH` | Path to the pipeline (default: the current directory) |
+
+### tables get
+
+Print one cell or value of a table, for a shell script, Make, R or Stata.
+
+```console
+chartbook tables get REF [--as UNIT] [--json] [--project-dir PATH]
+$ chartbook tables get table/returns#S1/B1/alpha --as bp
+```
+
+`REF` addresses a cell of a keyed CSV by its row key and column (`table/x#row/column`; a composite `key_cols` key is its columns' values joined by `/`), or a value of a `.toml` table by its group path (`table/x#ols/beta`).
+
+| Option | Effect |
+|--------|--------|
+| `--as UNIT` | Convert the numeric value to a dimensionally compatible unit (e.g., `bps`, `pct`, `USD:B`) |
+| `--json` | Output structured JSON with value, unit, and optional uncertainty fields |
+| `--project-dir PATH` | Path to the pipeline (default: the current directory) |
+
+### tables write
+
+Atomically write a table's structured data to its declared `.toml` or keyed `.csv`. ChartBook never edits `chartbook.toml`: a display-only table, or one with inline `data`, is refused with what to declare.
+
+```console
+chartbook tables write NAME [--set KEY=VALUE] [--from-json PATH] [--project-dir PATH]
+$ chartbook tables write t2 --set n_obs=240
+```
+
+| Option | Effect |
+|--------|--------|
+| `--set KEY=VALUE` | Set a top-level entry of a `.toml` table (repeatable; VALUE may be JSON; mutually exclusive with `--from-json`) |
+| `--from-json PATH` | Read payload from a JSON file (an object for a `.toml` table, a list of row objects for a keyed `.csv`) |
+| `--project-dir PATH` | Path to the pipeline (default: the current directory) |
 
 (chartbook-claims)=
 ## chartbook claims

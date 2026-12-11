@@ -2412,6 +2412,20 @@ def check_claims(
                         )
                         problems.append(Problem(t_src_toml, f"tables.{tname}", field_name, detail))
 
+        # 1c. A structured table's data must read: the strict leaf predicate, key columns, bounds
+        for tname, tentry in sorted((pm.get("tables") or {}).items()):
+            if not isinstance(tentry, dict) or not claims_mod.hashing.table_is_structured(tentry):
+                continue
+            from chartbook import tables as tables_mod
+
+            t_src_toml = Path(source_map.get(("tables", tname)) or toml_file)
+            try:
+                tables_mod.load(f"table/{tname}", project_dir=pipeline_dir)
+            except FileNotFoundError:
+                continue  # not built yet, or check_paths says so
+            except (ValueError, KeyError, TypeError) as error:
+                problems.append(Problem(t_src_toml, f"tables.{tname}", "data", str(error).strip("'\"")))
+
         # 2. Validate each declared claim's files, payload, bounds, and cache loaded ClaimData
         for name, entry in sorted(claims_table.items()):
             if not isinstance(entry, dict):

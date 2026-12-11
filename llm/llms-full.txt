@@ -1129,7 +1129,7 @@ Writes follow catalog routing; reads search every store. Dependency entries may 
 
 ## Claims, Units, Cross-Links, Reviews, and Pedigree Auditing
 
-Claims (`[claims.*]`) are first-class git-committed plain-text empirical assertions (prose, inline/TOML scalars & vectors, or keyed CSV tables) with dimensional units (`chartbook.units`), universal `cb:<ref>` cross-links with automatic backlinks (`chartbook.crosslinks`), zero-checkout `mode = "claims"` dependencies, append-only hash-bound free-form `[[review]]` logs (`chartbook.reviews`), and Layer 1 deterministic pedigree auditing (`chartbook.audit`).
+Claims (`[claims.*]`) are first-class git-committed plain-text empirical assertions (prose, inline/TOML scalars & vectors, or keyed CSV tables) with dimensional units (`chartbook.units`), universal `cb:<ref>` cross-links with automatic backlinks (`chartbook.crosslinks`), zero-checkout `mode = "results"` dependencies, append-only hash-bound free-form `[[review]]` logs (`chartbook.reviews`), and Layer 1 deterministic pedigree auditing (`chartbook.audit`).
 
 ```console
 chartbook ls claims [--project-dir PATH] [--json]
@@ -1138,6 +1138,10 @@ chartbook claims get REF [--as UNIT] [--json] [--project-dir PATH]
 chartbook claims write NAME [--set KEY=VALUE] [--from-json PATH] [--project-dir PATH]
 chartbook claims check-tex [PATHS...] [--appendix PATH] [--no-follow-inputs] [--json] [--project-dir PATH]
 chartbook claims audit [REF] [--impact ASSET_REF] [--run-verifiers] [--auditor NAME] [--auditor-opt AUDITOR.KEY=VALUE] [--policy PATH] [--check] [--allow-untracked] [--json] [--project-dir PATH]
+chartbook ls tables [--project-dir PATH] [--json]
+chartbook tables show REF [--json] [--project-dir PATH]
+chartbook tables get REF [--as UNIT] [--json] [--project-dir PATH]
+chartbook tables write NAME [--set KEY=VALUE] [--from-json PATH] [--project-dir PATH]
 chartbook review add ASSET_REF [--scope value|definition] [--file PATH] [--set KEY=VALUE] [--set-toml KEY=TOML_LITERAL] [--project-dir PATH]
 ```
 

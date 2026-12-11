@@ -772,7 +772,7 @@ RECORDED_FACTS = (
     "content_hash", "size_bytes", "files", "file_count", "extensions", "columns", "row_count",
     "date_range", "glimpse", "last_dates", "preview", "definition_hash", "spec_hash",
     "links_out", "cited_by", "body", "values", "table", "key_col", "units", "bounds",
-    "verified_by", "provenance",
+    "verified_by", "provenance", "key_cols", "tier", "data_format", "data_path", "preview_path",
 )
 
 
@@ -832,6 +832,14 @@ def _well_formed(key: str, value: object) -> bool:
         return text(value, 200_000)
     if key == "key_col":
         return text(value, 200)
+    if key == "key_cols":
+        return isinstance(value, list) and 0 < len(value) <= 50 and all(text(v, 200) for v in value)
+    if key == "tier":
+        return value in (1, 2, 3)
+    if key == "data_format":
+        return value in ("csv", "toml", "inline", "display")
+    if key in ("data_path", "preview_path"):
+        return path_inside(value)
     if key in ("links_out", "cited_by"):
         return isinstance(value, list) and all(text(v, 512) for v in value)
     if key in ("values", "table", "units", "bounds", "provenance"):
@@ -1173,6 +1181,9 @@ def _asset_records(
         except (OSError, ValueError):
             pass
 
+    if kind == "table":
+        _table_facts(record, entry, base_dir, ref, name)
+
     if kind != "claim" and "spec_hash" not in record:
         try:
             record["spec_hash"] = hashing.hash_asset_spec(
@@ -1184,6 +1195,65 @@ def _asset_records(
             pass
 
     return [_finish(record, entry, skip=skip, base_dir=base_dir, cache=cache), *series]
+
+
+def _table_facts(record: dict, entry: dict, base_dir: Path, ref: AssetRef, name: str) -> None:
+    """What a ``[tables.*]`` record says beyond its display file: its tier, and a structured table's data and hashes.
+
+    A Tier 1 table is the file it is. A structured one (Tier 2 and 3) is
+    hashed as its bundle (:func:`chartbook.hashing.hash_table`), so its
+    ``content_hash`` is its snapshot's, and its data is embedded as a
+    claim's is, so a catalog shows and diffs it without reading a file.
+    """
+    from chartbook import claims as claims_mod
+
+    data_format = hashing.table_data_format(entry)
+    tier = 1 if data_format == "display" else (2 if hashing.table_data_file(entry) == entry.get("path") else 3)
+    record["tier"] = tier
+    record["data_format"] = data_format
+    if tier == 1:
+        return
+    key_cols = entry.get("key_cols") or ([entry["key_col"]] if isinstance(entry.get("key_col"), str) else None)
+    if key_cols:
+        record["key_cols"] = list(key_cols)
+    data_file = hashing.table_data_file(entry)
+    if data_file is not None and tier == 3:
+        record["data_path"] = data_file
+    if isinstance(entry.get("preview_path"), str) and entry["preview_path"].strip():
+        record["preview_path"] = entry["preview_path"]
+    try:
+        spec_hash, bundle = hashing.hash_table(entry, base_dir)
+    except OSError:
+        return
+    record["spec_hash"] = spec_hash
+    if data_file is None or (base_dir / data_file).is_file():
+        record["content_hash"] = bundle.content_hash
+        record["size_bytes"] = bundle.size_bytes
+    else:
+        for key in ("content_hash", "size_bytes"):
+            record.pop(key, None)
+    try:
+        if data_format == "csv" and key_cols and data_file is not None and (base_dir / data_file).is_file():
+            table = claims_mod.parse_csv_payload(
+                base_dir / data_file, key_cols, units_map=entry.get("units"), bounds_map=entry.get("bounds"),
+                where=str(base_dir / data_file), warn_size=False,
+            )
+            record["table"] = table.to_index_dict()
+        elif data_format in ("toml", "inline"):
+            if data_format == "toml":
+                if data_file is None or not (base_dir / data_file).is_file():
+                    return
+                from chartbook import tomlfile as _tomlfile
+
+                raw = _tomlfile.read(base_dir / data_file)
+            else:
+                raw = entry.get("data") or {}
+            items = claims_mod.parse_toml_payload(raw, where=f"[tables.{name}]")
+            values = claims_mod.ClaimData(ref=str(ref), name=name, body="", data_format=data_format, items=items).values_for_index()
+            if values is not None:
+                record["values"] = values
+    except (OSError, ValueError):
+        pass  # `chartbook run --check` says what is wrong with the data
 
 
 def _model_staleness(base_dir: Path, name: str, entry: dict):

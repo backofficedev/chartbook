@@ -158,10 +158,11 @@ class TestTheIndexCarriesWhatAPageIsMadeOf:
     def test_a_stored_record_is_kept_as_plain_json_of_bounded_size(self):
         from chartbook import hubs
 
-        deep = {"a": {"b": {"c": {"d": {"e": {"f": {"g": "too deep"}}}}}}}
+        # Deep enough for a table's values three groups down (record > values > 3 groups > leaf > vector), no deeper
+        deep = {"a": {"b": {"c": {"d": {"e": {"f": {"g": {"h": {"i": {"j": {"k": "too deep"}}}}}}}}}}}
         kept = hubs.kept_for_a_page({"text": "x" * 50_000, "n": float("nan"), "o": object(), 3: "not a name", **deep})
         assert len(kept["text"]) == hubs.STORED_TEXT and kept["n"] is None and kept["o"] is None and 3 not in kept
-        assert kept["a"]["b"]["c"]["d"]["e"]["f"] is None
+        assert kept["a"]["b"]["c"]["d"]["e"]["f"]["g"]["h"]["i"]["j"] is None
 
     def test_a_write_up_is_read_from_the_snapshots_documents(self, tmp_path, monkeypatch):
         folder = pipeline(tmp_path)

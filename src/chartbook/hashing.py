@@ -793,6 +793,150 @@ def claim_bundle_files(
     return sorted(files.items(), key=lambda pair: pair[0])
 
 
+#: Where a ``[tables.*]`` entry's structured data is staged in its bundle, by format.
+TABLE_BUNDLE_DATA_FILES = {"csv": "data.csv", "toml": "data.toml", "inline": "data.json"}
+
+
+def table_data_format(entry: dict) -> str:
+    """The structured format of a ``[tables.*]`` entry: ``csv``, ``toml``, ``inline``, or ``display`` (Tier 1).
+
+    Tier 2 says it by its ``path``'s ending, Tier 3 by its ``data_path``'s, or
+    inline ``data``. A Tier 1 table is a display file alone (``.tex``,
+    ``.html``, ``.png``...) and has no structured data.
+    """
+    path = entry.get("path")
+    if isinstance(path, str):
+        ending = Path(path).suffix.lower()
+        if ending in (".csv", ".toml"):
+            return ending[1:]
+    data_path = entry.get("data_path")
+    if isinstance(data_path, str) and data_path.strip():
+        return "csv" if Path(data_path).suffix.lower() == ".csv" else "toml"
+    if "data" in entry and entry["data"] is not None:
+        return "inline"
+    return "display"
+
+
+def table_is_structured(entry: dict) -> bool:
+    """Whether a ``[tables.*]`` entry is Tier 2 or Tier 3: kept as a ``table_bundle``, not as a display file."""
+    return table_data_format(entry) != "display"
+
+
+def table_data_file(entry: dict) -> Optional[str]:
+    """The declared (relative) file holding a structured table's data: Tier 2 ``path``, Tier 3 ``data_path``; else None."""
+    fmt = table_data_format(entry)
+    if fmt in ("csv", "toml"):
+        path = entry.get("path")
+        if isinstance(path, str) and Path(path).suffix.lower() == f".{fmt}":
+            return path
+        data_path = entry.get("data_path")
+        return data_path if isinstance(data_path, str) and data_path.strip() else None
+    return None
+
+
+def table_definition_dict(entry: dict, base_dir: Optional[Union[str, Path]] = None, *, docs_text: Optional[str] = None) -> dict:
+    """The canonical ``definition.json`` of a structured table (spec §3.2).
+
+    What its data means, not the data: normalized ``key_cols`` (a ``key_col``
+    is a list of one), ``data_format``, sorted explicit ``depends_on``,
+    ``units``, ``bounds``, ``verified_by``, its declared metadata and its
+    resolved write-up. Never ``publish``/``keep``/``lock``, inline ``data`` or
+    any path (display, preview, data), so a redrawn display or a moved file
+    leaves it, and a ``scope = "definition"`` review of it, unchanged.
+    """
+    spec = asset_spec_dict("table", entry, base_dir, docs_text=docs_text)
+    spec.pop("key_col", None)
+    key_cols = entry.get("key_cols")
+    if key_cols is None and isinstance(entry.get("key_col"), str):
+        key_cols = [entry["key_col"]]
+    if isinstance(key_cols, (list, tuple)) and key_cols:
+        spec["key_cols"] = [str(column) for column in key_cols]
+    else:
+        spec.pop("key_cols", None)
+    spec["data_format"] = table_data_format(entry)
+    return spec
+
+
+def table_bundle_files(
+    entry: dict,
+    base_dir: Optional[Union[str, Path]] = None,
+    *,
+    docs_text: Optional[str] = None,
+    payload_bytes: Optional[bytes] = None,
+) -> list[tuple[str, bytes]]:
+    """Sorted ``(relative_name, bytes)`` of a structured table's bundle: ``definition.json`` and its ``data.*``.
+
+    Only deterministic, git-tracked structured bytes: never the display file
+    or the preview, whose renders may differ from build to build (spec §3.2).
+    Line endings are LF, whatever a checkout wrote.
+    """
+    base = Path(base_dir) if base_dir is not None else None
+    definition = table_definition_dict(entry, base, docs_text=docs_text)
+    files: dict[str, bytes] = {
+        "definition.json": (json.dumps(definition, sort_keys=True, ensure_ascii=False, separators=(",", ":")) + "\n").encode("utf-8"),
+    }
+    fmt = definition["data_format"]
+    name = TABLE_BUNDLE_DATA_FILES.get(fmt)
+    if name is not None:
+        if payload_bytes is not None:
+            files[name] = payload_bytes
+        elif fmt == "inline":
+            files[name] = (
+                json.dumps(_json_canonical(entry.get("data") or {}), sort_keys=True, ensure_ascii=False, separators=(",", ":")) + "\n"
+            ).encode("utf-8")
+        elif base is not None:
+            declared = table_data_file(entry)
+            if declared is not None and (base / declared).is_file():
+                files[name] = (base / declared).read_bytes()
+    files = {name: data.replace(b"\r\n", b"\n") for name, data in files.items()}
+    return sorted(files.items(), key=lambda pair: pair[0])
+
+
+def _bundle_hashes(bundle: list[tuple[str, bytes]]) -> tuple[str, ContentHash, list["FileEntry"]]:
+    entries: list[FileEntry] = []
+    spec_hash = ""
+    for rel_name, raw_bytes in bundle:
+        digest = format_hash(hashlib.sha256(raw_bytes).hexdigest())
+        if rel_name == "definition.json":
+            spec_hash = digest
+        entries.append(FileEntry(path=rel_name, size_bytes=len(raw_bytes), content_hash=digest))
+    return spec_hash, hash_listing(entries), entries
+
+
+def hash_table(
+    entry: dict,
+    base_dir: Optional[Union[str, Path]] = None,
+    *,
+    docs_text: Optional[str] = None,
+    payload_bytes: Optional[bytes] = None,
+) -> tuple[str, ContentHash]:
+    """``(spec_hash, content_hash)`` of a structured table, as :func:`stage_table_bundle` would stage it."""
+    spec_hash, content, _ = _bundle_hashes(table_bundle_files(entry, base_dir, docs_text=docs_text, payload_bytes=payload_bytes))
+    return spec_hash, content
+
+
+def stage_table_bundle(
+    entry: dict,
+    base_dir: Optional[Union[str, Path]],
+    dest_dir: Union[str, Path],
+    *,
+    docs_text: Optional[str] = None,
+    payload_bytes: Optional[bytes] = None,
+) -> tuple[str, ContentHash]:
+    """Write a structured table's bundle into *dest_dir*; return ``(spec_hash, content_hash)``.
+
+    ``content_hash`` equals :func:`hash_directory` of *dest_dir*, the same in
+    a snapshot, a full pin and a bare-git ``mode = "results"`` pin.
+    """
+    dest = Path(dest_dir)
+    dest.mkdir(parents=True, exist_ok=True)
+    bundle = table_bundle_files(entry, base_dir, docs_text=docs_text, payload_bytes=payload_bytes)
+    for rel_name, raw_bytes in bundle:
+        (dest / rel_name).write_bytes(raw_bytes)
+    spec_hash, content, _ = _bundle_hashes(bundle)
+    return spec_hash, content
+
+
 def hash_claim(
     entry: dict,
     base_dir: Optional[Union[str, Path]] = None,

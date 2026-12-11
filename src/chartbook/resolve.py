@@ -176,6 +176,53 @@ class FileLocation(Location):
     newer: int = dataclasses.field(default=0, compare=False)
 
 
+@dataclass(frozen=True)
+class TableBundleLocation(FileLocation):
+    """Where a ``[tables.*]`` asset is: its display file (*path*) and its structured data.
+
+    A :class:`FileLocation` so ``assets.path("table/x")`` gives its file as
+    for any exhibit. *path* is the table's own ``path``: the display file
+    (Tier 1 and 3), or the CSV/TOML itself (Tier 2). For a table pinned
+    from the store as a ``table_bundle``, *path* is its data file in the
+    bundle, since the display file is not part of the bundle.
+
+    Attributes:
+        tier: 1, 2 or 3 (``docs_src/design/tables-and-unified-grammar-0.7.0.md`` §3.1).
+        data_format: ``csv``, ``toml``, ``inline`` or ``display`` (Tier 1).
+        data_path: The structured data file: locally the Tier 2 ``path`` or
+            Tier 3 ``data_path``; in the store, the bundle's ``data.*``.
+            None for Tier 1, and for inline data read locally.
+        definition_path: ``definition.json`` in a pinned bundle; None locally.
+        preview_path: A declared ``preview_path``, locally.
+        entry: The manifest entry (locally) or the stored record.
+        spec_hash: The bundle's ``definition.json`` hash, when pinned.
+        key_cols: The CSV key columns, ``key_col`` given as a list of one.
+    """
+
+    tier: int = dataclasses.field(default=1, compare=False)
+    data_format: str = dataclasses.field(default="display", compare=False)
+    data_path: Optional[Path] = dataclasses.field(default=None, compare=False)
+    definition_path: Optional[Path] = dataclasses.field(default=None, compare=False)
+    preview_path: Optional[Path] = dataclasses.field(default=None, compare=False)
+    entry: Mapping = dataclasses.field(default_factory=dict, compare=False)
+    spec_hash: Optional[str] = dataclasses.field(default=None, compare=False)
+    key_cols: tuple = dataclasses.field(default=(), compare=False)
+
+
+def _table_tier(data_format: str, entry: Mapping) -> int:
+    if data_format == "display":
+        return 1
+    path = entry.get("path") if isinstance(entry.get("path"), str) else ""
+    return 2 if Path(path).suffix.lower() in (".csv", ".toml") else 3
+
+
+def _key_cols_of(entry: Mapping) -> tuple:
+    key_cols = entry.get("key_cols")
+    if key_cols is None and isinstance(entry.get("key_col"), str):
+        key_cols = [entry["key_col"]]
+    return tuple(str(c) for c in key_cols) if isinstance(key_cols, (list, tuple)) else ()
+
+
 def nothing_to_read(location: "Location") -> Optional[str]:
     """Why a parquet read of *location* has nothing to open, or None.
 
@@ -913,13 +960,14 @@ def _resolve_pinned(asset: AssetRef, manifest_dir: Path) -> Location:
 
     entry = next((e for e in locked.dependencies if e.get("id") == dependency.id), None) if locked else None
     declared_dep = dependencies.get(dependency.id) or {}
-    if (declared_dep.get("mode") == "claims" or (entry or {}).get("mode") == "claims") and pinned.kind != "claim":
+    results_mode = declared_dep.get("mode") == "results" or (entry or {}).get("mode") == "results"
+    if results_mode and pinned.kind not in ("claim", "table"):
         raise AssetNotPinnedError(
             asset_id,
-            "claims_only",
+            "results_only",
             f"{asset_id!r} cannot be read from {dependency.id!r}: [dependencies] declares "
-            f'{dependency.id!r} with mode = "claims", which pins only claims (not {KIND_TABLES[pinned.kind]}). '
-            f'Remove mode = "claims" from [dependencies] in {manifest_path} and run '
+            f'{dependency.id!r} with mode = "results", which pins only claims and tables (not {KIND_TABLES[pinned.kind]}). '
+            f'Remove mode = "results" from [dependencies] in {manifest_path} and run '
             f"`chartbook pin --update {dependency.id}` to pin a full snapshot.",
         )
     # Pinned with nothing of it in the lockfile: one whose assets are all
@@ -958,7 +1006,16 @@ def _resolve_pinned(asset: AssetRef, manifest_dir: Path) -> Location:
 
         if not _with(manifest_dir).has(record["content_hash"], locks.pinned_pipeline(entry)):
             record = None
-    if record is None and pinned.kind not in locks.LOCKED_KINDS and locks.from_a_snapshot(entry):
+    if record is None and results_mode and pinned.kind == "table":
+        raise AssetNotPinnedError(
+            asset_id,
+            "results_only",
+            f"{asset_id!r} is not pinned: [dependencies] declares {dependency.id!r} with mode = \"results\", which "
+            f"pins a table with structured data (a .csv or .toml), and a display-only table only when its owner marks "
+            f"it lock = true. Remove mode = \"results\" from [dependencies] in {manifest_path} and run "
+            f"`chartbook pin --update {dependency.id}` to pin a full snapshot.",
+        )
+    if record is None and not results_mode and pinned.kind not in locks.LOCKED_KINDS and locks.from_a_snapshot(entry):
         # A chart, a notebook, a note or a plain file of a dependency pinned
         # from a snapshot is in the lockfile only when its owner says
         # `lock = true`: read from the snapshot it names. (One pinned from
@@ -1365,7 +1422,7 @@ def read_name(record: dict) -> Optional[str]:
     from chartbook.store import declared_name as _declared_name
     from chartbook.utils import is_glob_pattern as _is_glob
 
-    if record["location"].get("kind") == "claim":
+    if record["location"].get("kind") in ("claim", "table_bundle"):
         return None
     if record["location"].get("kind") in ("table", "query"):
         return materialized_name(record)
@@ -1425,6 +1482,24 @@ def _held(
             content_hash=content_hash,
             spec_hash=record.get("spec_hash"),
             inside=inside,
+        )
+    if record["location"].get("kind") == "table_bundle":
+        from chartbook.hashing import TABLE_BUNDLE_DATA_FILES
+
+        inside = {file.relative: file.location for file in kept.files}
+        data_format = record["location"].get("data_format") or "display"
+        data_file = inside.get(TABLE_BUNDLE_DATA_FILES.get(data_format, ""))
+        return TableBundleLocation(
+            data_file if data_file is not None else inside.get("definition.json"),
+            content_hash=content_hash,
+            inside=inside,
+            tier=3 if record["location"].get("display_path") else 2,
+            data_format=data_format,
+            data_path=data_file,
+            definition_path=inside.get("definition.json"),
+            entry=record,
+            spec_hash=record.get("spec_hash"),
+            key_cols=tuple(str(c) for c in record["location"].get("key_cols") or ()),
         )
     if record["location"].get("kind") in ("table", "query"):
         # Written out as parquet when the snapshot was made
@@ -1829,6 +1904,24 @@ def _resolve_local(asset: AssetRef, manifest_dir: Path) -> Location:
     from chartbook.formats import declared
 
     reading = declared(entry) if table == "dataframes" else {}
+    if table == "tables":
+        from chartbook import hashing as _hashing
+
+        data_format = _hashing.table_data_format(entry)
+        data_file = _hashing.table_data_file(entry)
+        preview = entry.get("preview_path")
+        for field_name, value in (("data_path", entry.get("data_path")), ("preview_path", preview)):
+            if isinstance(value, str):
+                _refuse_a_backslash(value, f"[tables.{name}] {field_name}", manifest_dir)
+        return TableBundleLocation(
+            Path(os.path.normpath(manifest_dir / declared_path)),
+            tier=_table_tier(data_format, entry),
+            data_format=data_format,
+            data_path=Path(os.path.normpath(manifest_dir / data_file)) if data_file else None,
+            preview_path=Path(os.path.normpath(manifest_dir / preview)) if isinstance(preview, str) and preview.strip() else None,
+            entry=entry,
+            key_cols=_key_cols_of(entry),
+        )
     return FileLocation(Path(os.path.normpath(manifest_dir / declared_path)), **reading)
 
 
@@ -1896,6 +1989,52 @@ def _resolve_in_catalog(
     from chartbook.formats import declared
 
     return FileLocation(Path(resolved), **declared(entry))
+
+
+def pinned_companion(asset: AssetRef, which: str, start_dirs: Iterable[Union[str, Path]] = ()) -> Optional[Path]:
+    """A pinned structured table's display file or preview (``which``), from the snapshot the lockfile names; None where none is to hand.
+
+    A companion is of a snapshot only (``chartbook/snapshot/v3``): the
+    lockfile pins the table's bundle, and its display file is read from the
+    snapshot that pin came from, or your own build of that commit, where it
+    holds the same bundle. A dependency pinned from git in ``mode =
+    "results"`` names no snapshot, and has none.
+    """
+    from chartbook import lock as locks
+    from chartbook.manifest import validate_dependencies
+    from chartbook.multi_store import with_dependencies
+    from chartbook.store import StoreError
+
+    manifest_dir = find_manifest_dir(*start_dirs)
+    raw = _read_raw_manifest(manifest_dir / MANIFEST_NAME)
+    try:
+        dependencies = validate_dependencies(raw.get("dependencies") or {}, manifest_dir)
+        dependency = locate_pipeline(asset.pipeline_id, dependencies=dependencies)
+    except (ValueError, PipelineNotFoundError):
+        return None
+    locked = _read_lock(manifest_dir)
+    entry = next((e for e in locked.dependencies if e.get("id") == dependency.id), None) if locked else None
+    record = locked.assets_of(dependency.id).get(str(asset.in_pipeline(dependency.id))) if locked else None
+    if not isinstance(entry, dict) or not isinstance(record, dict) or not record.get("content_hash"):
+        return None
+    store = with_dependencies(manifest_dir)
+    for taken in locks.read_from(entry, _snapshots_in(store), _folder_of(dependency)):
+        held = taken.assets.get(f"table/{asset.name}") or {}
+        part = held.get(which)
+        if held.get("content_hash") != record["content_hash"] or not isinstance(part, dict):
+            continue
+        from chartbook.snapshot import safe_relative
+
+        plain = safe_relative(part.get("path"))
+        if plain is None or not isinstance(part.get("content_hash"), str):
+            continue
+        try:
+            kept = store.files(part["content_hash"], taken.pipeline, name=Path(plain).name, snapshot=(taken.commit, taken.made_at))
+        except (StoreError, ValueError):
+            continue
+        if kept.files:
+            return Path(kept.files[0].location)
+    return None
 
 
 def resolve(

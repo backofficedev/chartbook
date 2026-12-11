@@ -89,7 +89,7 @@ The audit also reports:
 - **Open holes:** a claim with no current review, here or upstream.
 - **Shared sources:** two claims in the cone that trace back to the same dataset, so they are not
   independent evidence.
-- **Unprovenanced** claims from a `mode = "claims"` dependency that commit no `provenance_path`
+- **Unprovenanced** claims from a `mode = "results"` dependency that commit no `provenance_path`
   record of the data they came from.
 - **Expired licenses** on any data in the cone.
 

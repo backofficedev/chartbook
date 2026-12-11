@@ -17,6 +17,7 @@ chartbook
 ../apidocs/chartbook/chartbook.models
 ../apidocs/chartbook/chartbook.files
 ../apidocs/chartbook/chartbook.claims
+../apidocs/chartbook/chartbook.tables
 ../apidocs/chartbook/chartbook.units
 ../apidocs/chartbook/chartbook.crosslinks
 ../apidocs/chartbook/chartbook.reviews

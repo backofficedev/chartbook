@@ -1113,7 +1113,7 @@ def validate_dataframe_location(entry: dict, dataframe_id: str, sources: dict) -
 DEPENDENCY_KEYS = ("path", "git", "rev", "id", "commit", "repository", "first_commit", "store", "mode")
 
 #: Supported values for ``[dependencies.<key>] mode``.
-DEPENDENCY_MODES = ("claims",)
+DEPENDENCY_MODES = ("results",)
 
 #: A commit in full, as a snapshot records its repository's first commit
 _FULL_COMMIT = re.compile(r"[0-9a-f]{40}")
@@ -1222,6 +1222,11 @@ def validate_dependencies(dependencies, base_dir: Union[str, Path]) -> dict:
             value = entry.get(name)
             if name in entry and (not isinstance(value, str) or not value.strip()):
                 raise ValueError(f"{where}: '{name}' must be a non-empty string.")
+        if entry.get("mode") == "claims":
+            raise ValueError(
+                f'{where}: mode = "claims" was renamed to mode = "results" in ChartBook 0.7.0: it pins claims and '
+                f'structured tables. Write mode = "results".'
+            )
         if "mode" in entry and entry["mode"] not in DEPENDENCY_MODES:
             allowed = ", ".join(repr(m) for m in DEPENDENCY_MODES)
             raise ValueError(

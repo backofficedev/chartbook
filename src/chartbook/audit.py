@@ -8,7 +8,7 @@ Implements Sections 3, 4, 5, and 7 of ``docs_src/design/reviews-and-audit.md``:
   2. Upstream hash & lockfile integrity (including ``provenance_path`` stamps).
   3. Append-only review coverage, stale value reviews, and open holes.
   4. Shared-source provenance detection (minimal LCA shared ancestors in DAGs)
-     and ``unprovenanced`` flags on ``mode = "claims"`` dependencies without stamps.
+     and ``unprovenanced`` flags on ``mode = "results"`` dependencies without stamps.
   5. Downstream blast-radius impact (``--impact``) with cycle-safe ``visited``
      set and ``DEEPEST = 64`` traversal cap.
   6. Automated verifier execution (``verified_by``) strictly gated behind
@@ -1079,7 +1079,7 @@ def _load_pinned_claim_records(
         return pinned_records, provenance_by_id, claims_only_deps
 
     for dep in locked.dependencies:
-        if dep.get("mode") == "claims" and isinstance(dep.get("id"), str):
+        if dep.get("mode") == "results" and isinstance(dep.get("id"), str):
             claims_only_deps.add(dep["id"])
 
     for asset_id, lrec in locked.assets.items():
@@ -1262,7 +1262,7 @@ def audit_claims(
                 if p not in visited:
                     queue.append((p, depth + 1))
 
-        # Check unprovenanced mode="claims" upstream claims
+        # Check unprovenanced mode="results" upstream claims
         unprovenanced_list: list[str] = []
         cone_summaries: list[AssetReviewSummary] = []
         open_holes: list[str] = []

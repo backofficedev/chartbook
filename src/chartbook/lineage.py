@@ -276,11 +276,11 @@ class _Walker:
         }
         if location.get("kind") == "git":
             node.kind = "git"
-            if entry.get("mode") == "claims":
+            if entry.get("mode") == "results":
                 node.hashes = {r["content_hash"] for r in hashed.values()}
             return node
-        if entry.get("mode") == "claims" and not node.made_at:
-            node.kind = "claims"
+        if entry.get("mode") == "results" and not node.made_at:
+            node.kind = "results"
             node.hashes = {r["content_hash"] for r in hashed.values()}
             return node
         if not hashed and not lock.names_a_snapshot(entry):
@@ -324,8 +324,8 @@ class _Walker:
         if location.get("kind") == "git":
             node.kind = "git"
             return node
-        if entry.get("mode") == "claims" and not node.made_at:
-            node.kind = "claims"
+        if entry.get("mode") == "results" and not node.made_at:
+            node.kind = "results"
             return node
         pipeline = lock.pinned_pipeline(entry)
         expected = entry.get("pinned_hash")
@@ -363,7 +363,7 @@ class _Walker:
                 node.stands_in = True
                 return self._up(node, yours, depth)
         matching = []
-        claims_only = entry.get("mode") == "claims"
+        claims_only = entry.get("mode") == "results"
         for taken in at:
             made, labels = self._pinned_hash(taken, key, expected, claims_only=claims_only)
             if made == expected:
@@ -450,8 +450,8 @@ class _Walker:
 
         When a label's version is named by more than one object (anyone who
         can write to the store can add one), each reading is tried, and the
-        one that gives *expected* is taken. With *claims_only*, only ``Claim``
-        records are hashed (matching ``mode = "claims"`` dependencies).
+        one that gives *expected* is taken. With *claims_only*, only what a
+        ``mode = "results"`` pin holds is hashed (:func:`chartbook.lock.in_results_mode`).
         """
         import itertools
 
@@ -460,12 +460,8 @@ class _Walker:
             record = snapshot.renamed(taken.assets[name], key)
             every[record["id"]] = record
         if claims_only:
-            claim_records = {
-                asset_id: record
-                for asset_id, record in every.items()
-                if record.get("kind") == "Claim" or (record.get("ref") or {}).get("kind") == "claim"
-            }
-            return lock.pinned_hash(claim_records.values()), frozenset()
+            results = {asset_id: record for asset_id, record in every.items() if lock.in_results_mode(record)}
+            return lock.pinned_hash(results.values()), frozenset()
         labelled = self._label_records(taken, key)
         choices = [[(label_id, record) for record in options] for label_id, options in sorted(labelled.items())]
         # As a lockfile holds it now, the assets code reads

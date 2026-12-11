@@ -141,7 +141,7 @@ class TestMaking:
         taken = snapshot.make(maker).snapshot
         document = json.loads(taken.path.read_text(encoding="utf-8"))
         assert list(document) == ["schema", "root", "code", "made_at", "built_with", "first_commit", "index", "documents", "records"]
-        assert document["schema"] == "chartbook/snapshot/v2"
+        assert document["schema"] == "chartbook/snapshot/v3"
         assert document["code"] == {"commit": taken.commit, "subdirectory": "maker"}
         assert [record["id"] for record in document["records"]] == [
             "acme/maker:chart/curve",

@@ -26,7 +26,7 @@ from chartbook.refs import parse_asset_ref
 #: How much of a stored record a catalog's page is given: whoever can write to the store chose its size
 STORED_TEXT = 20_000
 STORED_ITEMS = 2_000
-STORED_DEPTH = 6
+STORED_DEPTH = 10
 #: Past this a number a record gives is no size, count or score: JSON allows any, and formatting one is not free
 BIGGEST = 2**63
 #: The longest write-up a catalog's page shows, in characters; a longer one is cut there

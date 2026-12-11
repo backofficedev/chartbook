@@ -210,7 +210,7 @@ its claims alone:
 
 ```toml
 [dependencies]
-"acme/rates" = { git = "https://github.com/acme/rates", rev = "a1b2c3d", mode = "claims" }
+"acme/rates" = { git = "https://github.com/acme/rates", rev = "a1b2c3d", mode = "results" }
 ```
 
 `chartbook pin` reads the committed claim files from that commit, with no build, no store and no
@@ -221,8 +221,8 @@ Long rates peaked at [5.0%](cb:acme/rates:claim/peak_10y#peak?tol=0.05).
 ```
 
 is checked like a local link, and `\cbcheck{5.02\%}{acme/rates:peak_10y#peak}` works in LaTeX.
-Asking such a dependency for a dataframe fails with a message saying to drop `mode = "claims"`.
-`{ path = "../rates", mode = "claims" }` does the same for a folder, reading its last commit.
+Asking such a dependency for a dataframe fails with a message saying to drop `mode = "results"`.
+`{ path = "../rates", mode = "results" }` does the same for a folder, reading its last commit.
 
 ## Splitting claims across files
 

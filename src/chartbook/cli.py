@@ -4243,6 +4243,9 @@ def _lineage_line(node) -> str:
     if node.kind == "git":
         at = f" at {node.commit[:7]}" if node.commit else ""
         return f"{node.label}: pinned from its git clone{at}; not walked further"
+    if node.kind == "results":
+        at = f" at {node.commit[:7]}" if node.commit else ""
+        return f"{node.label}: claims and tables pinned from git{at} (mode = \"results\"); not walked further"
     if node.kind == "no_snapshot":
         return f"{node.label}: its pin names no snapshot"
     if node.kind == "nothing":
@@ -7821,6 +7824,195 @@ def claims_write(name, sets, from_json, project_dir):
                 else:
                     payload[key] = given
         written_path = claims_mod.write(name, payload, project_dir=base)
+    except Exception as error:  # noqa: BLE001
+        raise click.ClickException(_said(error)) from None
+    click.echo(f"Wrote {written_path}")
+
+
+@ls.command("tables")
+@_json_option
+@click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline (default: current directory)")
+@click.pass_context
+def ls_tables(ctx, as_json, project_dir):
+    """List declared tables in this pipeline with ID, tier, format, and hashes."""
+    from chartbook import hashing
+    from chartbook.manifest import load_manifest
+
+    base = resolve_project_dir(project_dir)
+    try:
+        manifest = load_manifest(base_dir=base)
+    except (FileNotFoundError, ValueError, OSError) as error:
+        raise click.ClickException(_said(error)) from None
+
+    pipe_id = manifest["project"]["id"]
+    tables_map = manifest.get("tables") or {}
+    rows = []
+    for tid in sorted(tables_map):
+        entry = tables_map[tid]
+        fmt = hashing.table_data_format(entry)
+        spec_hash = chash = None
+        if fmt != "display":
+            try:
+                spec_hash, content = hashing.hash_table(entry, base)
+                chash = content.content_hash
+            except (OSError, ValueError):
+                pass
+        rows.append(
+            {
+                "id": f"{pipe_id}:table/{tid}",
+                "name": entry.get("name") or tid,
+                "tier": entry.get("_tier"),
+                "data_format": fmt,
+                "key_cols": list(entry.get("key_cols") or ([entry["key_col"]] if entry.get("key_col") else [])),
+                "spec_hash": spec_hash,
+                "content_hash": chash,
+                "tags": entry.get("tags") or [],
+            }
+        )
+    if as_json or ctx.obj.get("json"):
+        _echo_json(rows)
+        return
+    if not rows:
+        click.echo("No tables declared.")
+        return
+    for row in rows:
+        short = "display only" if row["data_format"] == "display" else (row["content_hash"] or "not built")[:19]
+        click.echo(f"{row['id']}  [tier {row['tier']}, {row['data_format']}]  {row['name']}  ({short})")
+
+
+@main.group("tables")
+def tables_group():
+    """Inspect, read and write the structured data of declared tables."""
+
+
+def _echo_claim_items(items, indent: str = "  ") -> None:
+    from chartbook import claims as claims_mod
+
+    for k in sorted(items):
+        item = items[k]
+        if isinstance(item, claims_mod.ClaimGroup):
+            click.echo(f"{indent}[{k}]")
+            _echo_claim_items(item, indent + "  ")
+        elif isinstance(item, claims_mod.ClaimValue):
+            u = f" {item.unit}" if item.unit else ""
+            extras = [f"{label}={v}" for label, v in (("se", item.se), ("p", item.p_value), ("n", item.n)) if v is not None]
+            click.echo(f"{indent}{k} = {item.value}{u}" + (f" ({', '.join(extras)})" if extras else ""))
+        else:
+            u = f" [{item.unit}]" if item.unit else ""
+            click.echo(f"{indent}{k}{u} = {item.values}")
+
+
+@tables_group.command("show")
+@click.argument("ref")
+@click.option("--json", "as_json", is_flag=True, help="Output structured JSON")
+@click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline")
+def tables_show(ref, as_json, project_dir):
+    """Display a table's tier, files, hashes, and its values or rows."""
+    from chartbook import tables as tables_mod
+
+    base = resolve_project_dir(project_dir)
+    try:
+        data = tables_mod.load(ref, project_dir=base)
+    except Exception as error:  # noqa: BLE001
+        raise click.ClickException(_said(error)) from None
+    payload = {
+        **data.meta,
+        "display_path": str(data.display_path) if data.display_path else None,
+        "values": data.values_for_index(),
+        "table": data.table.to_index_dict() if data.table is not None else None,
+    }
+    if as_json:
+        _echo_json(payload)
+        return
+    click.echo(f"{data.ref} — {data.name}")
+    if data.meta.get("description"):
+        click.echo(f"Description: {data.meta['description']}")
+    click.echo(f"Tier:        {data.tier} ({data.data_format})")
+    if data.display_path:
+        click.echo(f"Display:     {data.display_path}")
+    if data.meta.get("data_path"):
+        click.echo(f"Data:        {data.meta['data_path']}")
+    if data.spec_hash:
+        click.echo(f"Spec hash:   {data.spec_hash}")
+    if data.content_hash:
+        click.echo(f"Content hash: {data.content_hash}")
+    if data.meta.get("depends_on"):
+        click.echo(f"Depends on:  {', '.join(data.meta['depends_on'])}")
+    if data.items:
+        click.echo("")
+        click.echo("Values:")
+        _echo_claim_items(data.items)
+    elif data.table is not None:
+        click.echo("")
+        click.echo(f"Rows ({len(data.table)}, keyed by {', '.join(data.table.key_cols)}):")
+        click.echo("  " + " | ".join(data.table.columns))
+        for rkey in data.table.keys()[:25]:
+            row = data.table.rows_by_key[rkey]
+            click.echo("  " + " | ".join(str(row.get(c, "")) for c in data.table.columns))
+        if len(data.table) > 25:
+            click.echo(f"  ... ({len(data.table) - 25} more rows)")
+
+
+@tables_group.command("get")
+@click.argument("ref")
+@click.option("--as", "as_unit", default=None, help="Convert value to this unit (e.g. bps, pct, USD:B)")
+@click.option("--json", "as_json", is_flag=True, help="Output structured JSON")
+@click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline")
+def tables_get(ref, as_unit, as_json, project_dir):
+    """Print one cell or value of a table, by table/x#row/column or table/x#group/value."""
+    from chartbook import claims as claims_mod
+    from chartbook import tables as tables_mod
+
+    base = resolve_project_dir(project_dir)
+    try:
+        cv = tables_mod.get(ref, project_dir=base)
+        if not isinstance(cv, claims_mod.ClaimValue):
+            raise ValueError(f"{ref!r} is not one value. Name a cell (#row/column) or a value (#group/value).")
+        if as_unit is not None:
+            converted = cv.as_unit(as_unit)
+            if as_json:
+                _echo_json({"ref": ref, "value": converted, "unit": as_unit, "source_value": cv.value, "source_unit": cv.unit})
+            else:
+                click.echo(str(converted))
+            return
+    except Exception as error:  # noqa: BLE001
+        raise click.ClickException(_said(error)) from None
+    if as_json:
+        _echo_json({"ref": ref, **cv.to_dict()})
+    else:
+        click.echo(str(cv.value))
+
+
+@tables_group.command("write")
+@click.argument("name")
+@click.option("--set", "sets", multiple=True, metavar="KEY=VALUE", help="Set a key=value entry of a .toml table (repeatable)")
+@click.option("--from-json", "from_json", type=click.Path(exists=True, dir_okay=False), default=None, help="Read payload from a JSON file (a mapping for .toml tables, a list of row dicts for a keyed .csv)")
+@click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline")
+def tables_write(name, sets, from_json, project_dir):
+    """Atomically write a table's structured data to its declared .toml or .csv."""
+    import json as _json
+
+    from chartbook import tables as tables_mod
+
+    if not sets and from_json is None:
+        raise click.UsageError("Provide --from-json PATH or at least one --set KEY=VALUE.")
+    if sets and from_json is not None:
+        raise click.UsageError("Use either --from-json or --set, not both.")
+    base = resolve_project_dir(project_dir)
+    try:
+        if from_json is not None:
+            payload = _json.loads(Path(from_json).read_text(encoding="utf-8"))
+        else:
+            try:
+                payload = dict(tables_mod.load(name, project_dir=base).items)
+            except (FileNotFoundError, KeyError, ValueError):
+                payload = {}
+            for item in sets:
+                if "=" not in item:
+                    raise ValueError(f"--set expects KEY=VALUE, got {item!r}.")
+                k, v = item.split("=", 1)
+                payload[k.strip()] = _parse_cli_set_value(v)
+        written_path = tables_mod.write(name, payload, project_dir=base)
     except Exception as error:  # noqa: BLE001
         raise click.ClickException(_said(error)) from None
     click.echo(f"Wrote {written_path}")
