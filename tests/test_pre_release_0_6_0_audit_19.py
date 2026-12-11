@@ -147,7 +147,7 @@ class TestAudit19ANoteIsNotDroppedForAPinAStoreDoesNotShow:
             if command == "pin":
                 _run("pin")  # it says the other pipeline is not in the stores, and that is all it may do
             elif command == "path":
-                assert _run("path", "proda:dataframe_0").exit_code == 0
+                assert _run("path", "proda:dataframe/dataframe_0").exit_code == 0
             else:
                 from chartbook import data
 
@@ -483,7 +483,7 @@ class TestAudit19ANoteStaysWhileAPinIsShownNowhere:
         monkeypatch.chdir(consumer)
         lockfile.write_bytes(at_second)  # git pull
         with _NotShown(second.path, how):
-            assert _run("path", "proda:dataframe_0").exit_code == 0
+            assert _run("path", "proda:dataframe/dataframe_0").exit_code == 0
             assert _note_in(team, lockfile), "the note went from the team store while the pin it holds now is shown nowhere"
         assert _pinned(consumer, "acme/prodb") == (second.commit, second.made_at)
         cleared = _run("store", "gc", "--yes")
@@ -600,7 +600,7 @@ class TestAudit19TheFirstStoreCanBeAwayToo:
         """A read notes its lockfile in the first store, which made the folder: not while that store is away."""
         there = pinned_in_the_first_store_which_goes_away
         monkeypatch.chdir(there["consumer"])
-        read = _run("path", "other:dataframe_0")
+        read = _run("path", "other:dataframe/dataframe_0")
         assert read.exit_code == 0, read.output
         assert not there["first"].exists(), "a read made the first store's folder anew where its drive is not mounted"
         # And its note is where it can be written, for gc there to go by
@@ -973,7 +973,7 @@ class TestAudit19APinShownOnlyByAStoreThatMayOnlyBeReadKeepsTheNote:
         monkeypatch.chdir(consumer)
         lockfile.write_bytes(at_second)  # git pull
         with _NotShown(second_in_team.path, "not there"):  # team's sync has not brought it yet; class's has
-            assert _run("path", "proda:dataframe_0").exit_code == 0
+            assert _run("path", "proda:dataframe/dataframe_0").exit_code == 0
             assert _note_in(team, lockfile), "the note left the team store, kept by a store where no note can be written"
         cleared = _run("store", "gc", "--yes", "--store", "team")
         assert cleared.exit_code == 0, cleared.output

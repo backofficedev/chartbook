@@ -210,11 +210,11 @@ class TestAssetsFiles:
         """#135: a consumer reads a large dataset a file at a time without expanding its glob."""
         project = pipeline_project.resolve()
         _panel(project)
-        found = assets.files("panel", project_dir=project)
+        found = assets.files("dataframe/panel", project_dir=project)
         assert [p.relative_to(project / "_data" / "panel").as_posix() for p in found] == [
             "year=2024/part-0.parquet", "year=2025/part-0.parquet",
         ]
-        assert assets.files("dataframe_0", project_dir=project) == [project / "_data" / "test_pipeline" / "dataframe_0.parquet"]
+        assert assets.files("dataframe/dataframe_0", project_dir=project) == [project / "_data" / "test_pipeline" / "dataframe_0.parquet"]
 
     def test_nothing_there_is_an_error(self, project):
         _edit_toml(project, lambda config: config["files"].update(gone={"path": "./_data/gone/*.txt"}))
@@ -256,7 +256,7 @@ class TestAssetsIndex:
     def test_works_for_a_dataframe(self, pipeline_project):
         project = pipeline_project.resolve()
         _panel(project)
-        assert assets.index("panel", project_dir=project).collect()["year"].to_list() == ["2024", "2025"]
+        assert assets.index("dataframe/panel", project_dir=project).collect()["year"].to_list() == ["2024", "2025"]
 
 
 class TestPreview:

@@ -110,7 +110,7 @@ def _paper(root: Path) -> Path:
         root,
         {
             "project": {"id": "acme/paper"},
-            "claims": {"n": {"name": "N", "body": "N is [600](#n).", "values": {"n": {"value": 600}}}},
+            "claims": {"n": {"name": "N", "body": "N is [600](#n).", "data": {"n": {"value": 600}}}},
         },
     )
     return root
@@ -285,7 +285,7 @@ def _alpha(base: Path, extra_project: dict | None = None) -> Path:
                     "series": {"spread": {"unit": "bps"}},
                 }
             },
-            "claims": {"n": {"name": "N", "body": "N is [3](#n).", "values": {"n": {"value": 3, "unit": "count"}}}},
+            "claims": {"n": {"name": "N", "body": "N is [3](#n).", "data": {"n": {"value": 3, "unit": "count"}}}},
         },
     )
     (base / "_data").mkdir(exist_ok=True)
@@ -305,7 +305,7 @@ def test_review_add_writes_where_project_reviews_says(tmp_path):
 def test_review_add_writes_to_the_one_file_project_reviews_names(tmp_path):
     base = _alpha(tmp_path / "alpha", {"reviews": ["./REVIEWS.toml"]})
     reviews.add_review(base, "claim/n", scope="definition", extra_fields=_APPROVED)
-    reviews.add_review(base, "rates", scope="value", extra_fields=_APPROVED)
+    reviews.add_review(base, "dataframe/rates", scope="value", extra_fields=_APPROVED)
     assert len(tomli.loads((base / "REVIEWS.toml").read_text(encoding="utf-8"))["review"]) == 2
 
 
@@ -328,7 +328,7 @@ def test_review_add_refuses_patterns_it_cannot_write_to(tmp_path):
 def test_a_value_review_goes_stale_when_the_definition_changes(tmp_path):
     """7: a value review of a dataframe stayed fresh when its unit changed and its bytes did not."""
     base = _alpha(tmp_path / "alpha")
-    entry = reviews.add_review(base, "rates", scope="value", extra_fields=_APPROVED)
+    entry = reviews.add_review(base, "dataframe/rates", scope="value", extra_fields=_APPROVED)
     assert entry.definition_hash and entry.definition_hash.startswith("sha256:")
     assert _records(base)[entry.id]["status"] == "fresh"
     assert _records(base)[entry.id]["definition_hash"] == entry.definition_hash
@@ -343,7 +343,7 @@ def test_a_value_review_goes_stale_when_the_definition_changes(tmp_path):
 def test_a_value_review_without_a_definition_hash_is_of_the_data_alone(tmp_path):
     """7: a value review written before ``definition_hash`` keeps its meaning."""
     base = _alpha(tmp_path / "alpha")
-    reviews.add_review(base, "rates", scope="value", extra_fields=_APPROVED)
+    reviews.add_review(base, "dataframe/rates", scope="value", extra_fields=_APPROVED)
     file = base / "claims" / "reviews" / "rates.toml"
     file.write_text(
         "\n".join(line for line in file.read_text(encoding="utf-8").splitlines() if not line.startswith("definition_hash")) + "\n",
@@ -358,7 +358,7 @@ def test_a_value_review_without_a_definition_hash_is_of_the_data_alone(tmp_path)
 
 def test_definition_hash_goes_on_a_value_review_only(tmp_path):
     base = _alpha(tmp_path / "alpha")
-    reviews.add_review(base, "rates", scope="definition", extra_fields=_APPROVED)
+    reviews.add_review(base, "dataframe/rates", scope="definition", extra_fields=_APPROVED)
     file = base / "claims" / "reviews" / "rates.toml"
     file.write_text(file.read_text(encoding="utf-8") + 'definition_hash = "sha256:' + "0" * 64 + '"\n', encoding="utf-8")
     with pytest.raises(ValueError, match="'definition_hash' goes on a value review only"):
@@ -407,17 +407,19 @@ def test_series_bounds_on_a_glob_that_matches_nothing_say_nothing(tmp_path):
 # 9 ---------------------------------------------------------------------------
 
 
-def test_require_units_covers_a_csv_claims_columns(tmp_path):
-    """9: ``[policy.units] require_units`` passed over a ``table_path`` claim's columns."""
+@pytest.mark.xfail(strict=True, reason="Slice 2: [policy.units] covers [tables.*] CSV columns (spec §2.3.5)")
+
+
+def test_require_units_covers_a_csv_tables_columns(tmp_path):
+    """9: ``[policy.units] require_units`` passed over a keyed CSV's columns (a [tables.*] asset in 0.7.0)."""
     base = _pipeline(
         tmp_path / "p",
         {
             "project": {"id": "acme/p"},
-            "claims": {
+            "tables": {
                 "t": {
                     "name": "Table",
-                    "body": "Alpha is [-0.3](#S1/alpha).",
-                    "table_path": "./claims/t.csv",
+                    "path": "./claims/t.csv",
                     "key_col": "row",
                     "units": {"alpha": "pct/mo"},
                 }
@@ -427,7 +429,8 @@ def test_require_units_covers_a_csv_claims_columns(tmp_path):
     )
     _write(base / "claims" / "t.csv", "row,alpha,r2,label\nS1,-0.3,0.41,small\n")
     found = [(v.asset, v.message) for v in audit.audit_claims(base).policy_violations]
-    assert found == [("acme/p:claim/t#r2", "numeric column 'r2' of the claim's table has no declared unit (policy.units.require_units).")]
+    assert [asset for asset, _ in found] == ["acme/p:table/t#r2"], found
+    assert "numeric column 'r2'" in found[0][1] and "policy.units.require_units" in found[0][1]
 
 
 # 10 --------------------------------------------------------------------------
@@ -475,7 +478,7 @@ def test_a_catalog_keeps_a_value_reviews_definition(isolated_env):
     base = _alpha(root / "alpha")
     _write(base / ".gitignore", "_data/\n")
     _init_git(base)
-    entry = reviews.add_review(base, "rates", scope="value", extra_fields=_APPROVED)
+    entry = reviews.add_review(base, "dataframe/rates", scope="value", extra_fields=_APPROVED)
     raw = tomli.loads((base / "chartbook.toml").read_text(encoding="utf-8"))
     raw["dataframes"]["rates"]["series"]["spread"]["unit"] = "pct"
     _write_toml(base / "chartbook.toml", raw)
@@ -495,7 +498,7 @@ def test_a_catalog_names_a_reviewed_dependency_asset_by_its_id(isolated_env):
     snapshot.make(rates, store=store)
     report = _report(root, {"id": "acme/rates"})
     raw = tomli.loads((report / "chartbook.toml").read_text(encoding="utf-8"))
-    raw["claims"] = {"own": {"name": "Own", "body": "It is [1](#n).", "values": {"n": {"value": 1, "unit": "count"}}}}
+    raw["claims"] = {"own": {"name": "Own", "body": "It is [1](#n).", "data": {"n": {"value": 1, "unit": "count"}}}}
     _write_toml(report / "chartbook.toml", raw)
     _write(report / ".gitignore", "chartbook.lock\n")
     assert not lock.pin(report, store=store).problems

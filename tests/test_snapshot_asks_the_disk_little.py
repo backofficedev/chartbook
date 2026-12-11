@@ -64,7 +64,7 @@ MANIFEST = {
         "daily": {"path": "./_data/parts/**/*.parquet", "date_col": "ds", "docs": "One file a day."},
         "codes": {"path": "./_data/codes.parquet", "docs": "Codes."},
     },
-    "charts": {"curve": {"path": "./_output/curve.html", "dataframe": "codes", "docs": "The curve."}},
+    "charts": {"curve": {"path": "./_output/curve.html", "depends_on": ["dataframe/codes"], "docs": "The curve."}},
 }
 
 
@@ -1650,7 +1650,7 @@ class TestAPinMetByABuildOfYours:
         assert stood.snapshot.made_at == good.snapshot.made_at, (
             f"the pin is said to be met by the build made {stood.snapshot.made_at}, whose table has a value of 2025-12-10 that the pin does not"
         )
-        read = pl.read_parquet(assets.path("acme/rates:treasury", project_dir=report))
+        read = pl.read_parquet(assets.path("acme/rates:dataframe/treasury", project_dir=report))
         pinned = _yields(40)
         assert read.filter(pl.col("ds") <= date(2026, 1, 9)).sort(["ds", "unique_id"]).equals(pinned.sort(["ds", "unique_id"]).select(read.columns))
 

@@ -470,7 +470,7 @@ def trained(tmp_path):
     a, b = root / "pipelines" / "pipeline_a", root / "pipelines" / "pipeline_b"
     manifest = tomli.loads((b / "chartbook.toml").read_text(encoding="utf-8"))
     manifest["dependencies"] = {"pipeline_a": {"path": "../pipeline_a"}}
-    manifest["models"] = {"m": {"path": "./_models/m.json", "trained_on": ["pipeline_a:dataframe_0"], "docs": "A model."}}
+    manifest["models"] = {"m": {"path": "./_models/m.json", "depends_on": ["pipeline_a:dataframe/dataframe_0"], "docs": "A model."}}
     (b / "chartbook.toml").write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
     (b / "_models").mkdir()
     (b / "_models" / "m.json").write_text("{}", encoding="utf-8", newline="\n")
@@ -593,7 +593,7 @@ class TestWhatTheLinksReviewFound:
         (a / "chartbook.toml").write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
         pl.DataFrame({"x": [1]}).write_parquet(a / "_data" / "extra.parquet")
         model = tomli.loads((b / "chartbook.toml").read_text(encoding="utf-8"))
-        model["models"]["m"]["trained_on"].append("pipeline_a:extra")
+        model["models"]["m"]["depends_on"].append("pipeline_a:dataframe/extra")
         (b / "chartbook.toml").write_text(tomli_w.dumps(model), encoding="utf-8", newline="\n")
         _commit(root.parent, "An input that is not pinned")
         snapshot.make(a)
@@ -642,7 +642,7 @@ def _trained_catalog(tmp_path, key: str = "pipeline_a"):
     a, b = root / "pipelines" / "pipeline_a", root / "pipelines" / "pipeline_b"
     manifest = tomli.loads((b / "chartbook.toml").read_text(encoding="utf-8"))
     manifest["dependencies"] = {key: {"path": "../pipeline_a"}}
-    manifest["models"] = {"m": {"path": "./_models/m.json", "trained_on": [f"{key}:dataframe_0"], "docs": "A model."}}
+    manifest["models"] = {"m": {"path": "./_models/m.json", "depends_on": [f"{key}:dataframe/dataframe_0"], "docs": "A model."}}
     (b / "chartbook.toml").write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
     (b / "_models").mkdir()
     (b / "_models" / "m.json").write_text("{}", encoding="utf-8", newline="\n")
@@ -831,9 +831,9 @@ class TestAPipelineFromTheStoreAlone:
         tree = CliRunner().invoke(main, ["ls", "--catalog", str(root)])
         assert tree.exit_code == 0, tree.output
         assert "[pipeline] pipeline_c: (stored snapshots)" in tree.output
-        assert "  [dataframe] pipeline_c:dataframe_0: Dataframe 0\n  [chart] pipeline_c:chart/chart_0_0: Chart 0-0" in tree.output
+        assert "  [dataframe] pipeline_c:dataframe/dataframe_0: Dataframe 0\n  [chart] pipeline_c:chart/chart_0_0: Chart 0-0" in tree.output
         flat = CliRunner().invoke(main, ["ls", "--catalog", str(root), "dataframes"])
-        assert "pipeline_c:dataframe_0: Dataframe 0" in flat.output
+        assert "pipeline_c:dataframe/dataframe_0: Dataframe 0" in flat.output
         assert "pipeline_c:chart/chart_0_0: Chart 0-0" in CliRunner().invoke(main, ["ls", "--catalog", str(root), "charts"]).output
 
 
@@ -841,14 +841,14 @@ class TestAPipelineFromTheStoreAlone:
         """Found by a new-user test: `first_pipeline/rates` reads as a scoped pipeline ID."""
         root, first, second = catalog
         tree = CliRunner().invoke(main, ["ls", "--catalog", str(root)]).output
-        assert "  [dataframe] pipeline_a:dataframe_0: Dataframe 0" in tree
+        assert "  [dataframe] pipeline_a:dataframe/dataframe_0: Dataframe 0" in tree
         assert "  [chart] pipeline_a:chart/chart_0_0: Chart 0-0" in tree
         assert "pipeline_a/" not in tree
-        assert "pipeline_b:dataframe_0: Dataframe 0" in CliRunner().invoke(main, ["ls", "--catalog", str(root), "dataframes"]).output
+        assert "pipeline_b:dataframe/dataframe_0: Dataframe 0" in CliRunner().invoke(main, ["ls", "--catalog", str(root), "dataframes"]).output
         charts = CliRunner().invoke(main, ["ls", "--catalog", str(root), "charts"]).output
         assert "pipeline_b:chart/chart_0_0: Chart 0-0" in charts and "pipeline_b/" not in charts
         single = CliRunner().invoke(main, ["ls", "--catalog", str(root / "pipelines" / "pipeline_a")]).output
-        assert "  [dataframe] pipeline_a:dataframe_0: Dataframe 0" in single
+        assert "  [dataframe] pipeline_a:dataframe/dataframe_0: Dataframe 0" in single
 
     def test_ls_json_is_a_record_per_pipeline_and_asset(self, catalog, tmp_path, monkeypatch):
         """`chartbook ls --json`, for a script or an agent: a pipeline known from the store alone is described by its snapshot's index."""
@@ -865,7 +865,7 @@ class TestAPipelineFromTheStoreAlone:
             "kind": "chart", "id": "pipeline_c:chart/chart_0_0", "pipeline": "pipeline_c",
             "name": "Chart 0-0", "description": "Description for chart 0-0",
         }
-        assert by_id["pipeline_c:dataframe_0"]["kind"] == "dataframe"
+        assert by_id["pipeline_c:dataframe/dataframe_0"]["kind"] == "dataframe"
         # A listing takes the flag too, before or after its name
         charts = json.loads(CliRunner().invoke(main, ["ls", "--catalog", str(root), "charts", "--json"]).output)
         assert charts and {record["kind"] for record in charts} == {"chart"}
@@ -886,7 +886,7 @@ class TestAPipelineFromTheStoreAlone:
         records = json.loads(CliRunner().invoke(main, ["ls", "--catalog", str(folder), "--json"]).output)
         assert records[0] == {"kind": "pipeline", "id": "pipeline_a", "name": "Pipeline PIPELINE_A", "description": "Description for Pipeline PIPELINE_A"}
         assert {"kind": "model", "id": "pipeline_a:model/forecaster", "pipeline": "pipeline_a", "name": "Forecaster", "description": ""} in records
-        assert "pipeline_a:dataframe_0" in {record["id"] for record in records}
+        assert "pipeline_a:dataframe/dataframe_0" in {record["id"] for record in records}
 
 
 def _elsewhere_with(tmp_path, asset_name: str = "", **project) -> "snapshot.Snapshot":
@@ -1063,7 +1063,7 @@ class TestWhatTheStoreOnlyReviewFound:
             assert "D ‹script›alert(8)‹/script›" in html.unescape(page.read_text(encoding="utf-8")), page
             assert "\x1b" not in page.read_text(encoding="utf-8")
         listed = CliRunner().invoke(main, ["ls", "--catalog", str(root)]).output
-        assert "[dataframe] pipeline_c:dataframe_0: D <script>alert(8)</script>" in listed and "\x1b" not in listed
+        assert "[dataframe] pipeline_c:dataframe/dataframe_0: D <script>alert(8)</script>" in listed and "\x1b" not in listed
 
     def test_a_web_address_is_a_link(self, catalog, tmp_path, monkeypatch):
         root, first, second = catalog

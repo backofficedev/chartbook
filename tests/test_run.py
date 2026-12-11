@@ -406,7 +406,7 @@ def reader(work):
     reader = _pipeline(
         work / "reader",
         # Stops if the path cannot be had, which `cat $(…)` would not
-        {"build": f'mkdir -p _output\nfrom=$({chartbook} path upstream:x)\ncat "$from" > _output/read.txt'},
+        {"build": f'mkdir -p _output\nfrom=$({chartbook} path upstream:dataframe/x)\ncat "$from" > _output/read.txt'},
         {"upstream": {"path": "../upstream"}},
     )
     _commit(work)
@@ -745,7 +745,7 @@ class TestGitDependencies:
         return _pipeline(
             work / "downstream",
             {
-                "build": f'mkdir -p _output\nfrom=$({chartbook} path upstream:built)\n'
+                "build": f'mkdir -p _output\nfrom=$({chartbook} path upstream:dataframe/built)\n'
                 'cat "$from" > _output/read.txt',
                 "test": LOG,
             },
@@ -867,7 +867,7 @@ class TestGitDependencies:
         locked = lock.read_lock(downstream)
         assert locked.assets["acme/upstream:built"]["content_hash"].startswith("sha256:")
         path = subprocess.run(
-            [str(Path(sys.executable).with_name("chartbook")), "path", "upstream:built"],
+            [str(Path(sys.executable).with_name("chartbook")), "path", "upstream:dataframe/built"],
             cwd=downstream,
             capture_output=True,
             text=True, encoding="utf-8", errors="replace"

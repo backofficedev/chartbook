@@ -170,7 +170,7 @@ docs_path = "./docs_src/dataframes/repo_public.md"
 [charts.policy_rates]
 name = "The Fed's Policy Rates"
 description = "The fed funds target range, the effective fed funds rate and SOFR"
-dataframe = "fred"
+depends_on = ["dataframe/fred"]
 tags = ["Policy Rates"]
 frequency = "Daily"
 units = "Percent"
@@ -185,7 +185,7 @@ docs = "Made by `src/chart_fred.py`. The effective rate trades inside the target
 [charts.treasury_yields]
 name = "Zero-Coupon Treasury Yields"
 description = "2-, 10- and 30-year zero-coupon yields from the Fed's fitted curve"
-dataframe = "fed_yield_curve"
+depends_on = ["dataframe/fed_yield_curve"]
 tags = ["Treasuries", "Yield Curve"]
 frequency = "Daily"
 units = "Percent"
@@ -200,7 +200,7 @@ docs = "Made by `src/chart_fed_yield_curve.py`. When the 2-year is above the 10-
 [charts.repo_reference_rates]
 name = "Repo Reference Rates"
 description = "The Broad and Tri-Party General Collateral Rates, and the tri-party overnight average"
-dataframe = "ofr_repo"
+depends_on = ["dataframe/ofr_repo"]
 tags = ["Short Term Funding", "Repo"]
 frequency = "Daily"
 units = "Percent"
@@ -215,7 +215,7 @@ docs = "Made by `src/chart_ofr.py`."
 [charts.sp500]
 name = "The S&P 500 Index"
 description = "The S&P 500's level"
-dataframe = "bloomberg"
+depends_on = ["dataframe/bloomberg"]
 tags = ["Equities"]
 frequency = "Daily"
 units = "Index level"
@@ -230,7 +230,7 @@ docs = "Made by `src/chart_bloomberg.py`."
 [charts.crsp_value_weighted]
 name = "Growth of $1 in the CRSP Value-Weighted Index"
 description = "A dollar invested in the CRSP value-weighted index, dividends reinvested"
-dataframe = "crsp_index"
+depends_on = ["dataframe/crsp_index"]
 tags = ["Equities", "Returns"]
 frequency = "Monthly"
 units = "Dollars"
@@ -245,7 +245,7 @@ docs = "Made by `src/chart_crsp_stock.py`, compounding `vwretd` from the first m
 [charts.fama_french_factors]
 name = "Growth of $1 in the Fama-French Factors"
 description = "A dollar in each of the market, size and value factors, compounded monthly"
-dataframe = "fama_french_factors"
+depends_on = ["dataframe/fama_french_factors"]
 tags = ["Equities", "Factors"]
 frequency = "Monthly"
 units = "Dollars"
@@ -260,7 +260,7 @@ docs = "Made by `src/chart_crsp_compustat.py`. The factors are long-short return
 [charts.repo_rates]
 name = "Repo Rates"
 description = "SOFR, the Effective Funds Rate, and the Fed's Target Range"
-dataframe = "repo_public"
+depends_on = ["dataframe/repo_public"]
 tags = ["Short Term Funding", "Repo"]
 start_date = "2/29/2012"
 frequency = "Daily"

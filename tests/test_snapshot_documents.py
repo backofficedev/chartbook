@@ -25,9 +25,9 @@ MANIFEST = {
         "treasury": {"path": "./_data/treasury.parquet", "docs_path": "./docs_src/treasury.md"},
         "by_year": {"path": "./_data/by_year/**/*.parquet", "docs": "Partitioned by year."},
     },
-    "charts": {"curve": {"path": "./_output/curve.html", "dataframe": "treasury", "docs": "The curve."}},
+    "charts": {"curve": {"path": "./_output/curve.html", "depends_on": ["dataframe/treasury"], "docs": "The curve."}},
     "notes": {"method": {"path": "./docs_src/method.md"}},
-    "models": {"ar1": {"path": "./_models/ar1", "trained_on": ["treasury"], "docs": "A model."}},
+    "models": {"ar1": {"path": "./_models/ar1", "depends_on": ["dataframe/treasury"], "docs": "A model."}},
 }
 
 
@@ -86,23 +86,23 @@ class TestTheIndexOfTheVersion:
         assert again.hashes() == taken.hashes() == taken.asset_hashes() | {taken.index["content_hash"], taken.documents["content_hash"]}
 
     def test_a_manifest_a_docs_build_refuses_still_snapshots(self, pipeline):
-        broken = dict(MANIFEST, charts={"curve": {"path": "./_output/curve.html", "docs": "No dataframe."}})
+        broken = dict(MANIFEST, charts={"curve": {"path": "./_output/curve.html", "docs": "Of a dataframe not declared.", "depends_on": ["dataframe/nope"]}})
         (pipeline / "chartbook.toml").write_text(tomli_w.dumps(broken), encoding="utf-8", newline="\n")
-        _git(pipeline, "commit", "--quiet", "-am", "A chart with no dataframe")
+        _git(pipeline, "commit", "--quiet", "-am", "A chart of a dataframe not declared")
         report = snapshot.make(pipeline)
         assert report.made and report.snapshot.index is None
-        assert "has no 'dataframe' key" in report.index_skipped and not report.index_skipped.endswith(".")
+        assert "depends_on names 'dataframe/nope'" in report.index_skipped and not report.index_skipped.endswith(".")
         assert report.snapshot.documents is not None  # read from the manifest's text
         assert report.snapshot.content()["treasury"]
 
     def test_the_command_says_when_the_index_is_not_recorded(self, pipeline, monkeypatch):
-        broken = dict(MANIFEST, charts={"curve": {"path": "./_output/curve.html", "docs": "No dataframe."}})
+        broken = dict(MANIFEST, charts={"curve": {"path": "./_output/curve.html", "docs": "Of a dataframe not declared.", "depends_on": ["dataframe/nope"]}})
         (pipeline / "chartbook.toml").write_text(tomli_w.dumps(broken), encoding="utf-8", newline="\n")
-        _git(pipeline, "commit", "--quiet", "-am", "A chart with no dataframe")
+        _git(pipeline, "commit", "--quiet", "-am", "A chart of a dataframe not declared")
         monkeypatch.chdir(pipeline)
         result = CliRunner().invoke(main, ["snapshot", "--as-is"])
         assert result.exit_code == 0, result.output
-        assert "  index not recorded: Chart 'curve' has no 'dataframe' key" in result.output
+        assert "  index not recorded: " in result.output and "[charts.curve]: depends_on names 'dataframe/nope'" in result.output
 
     def test_a_snapshot_made_before_documents_is_made_again(self, pipeline):
         first = snapshot.make(pipeline).snapshot

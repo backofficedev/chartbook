@@ -19,12 +19,17 @@ ASSISTANT_FILE = "llms.txt"
 #: own, with either site tool: the list of its charts. A note's page is
 #: ``cb/<its name>.md`` too, so a note of one of these names would be
 #: written over; the manifest's check refuses one (:func:`note_names_taken`).
-PIPELINE_SITE_PAGES = ("cb/charts.md", "cb/tables.md")
+PIPELINE_SITE_PAGES = ("cb/charts.md",)
+
+#: Page names under ``cb/`` held back for the site's own hubs even before a
+#: writer renders one (the tables hub), so a note never takes the name.
+RESERVED_PAGE_NAMES = ("tables",)
 
 
 def note_names_taken() -> tuple:
-    """The names a note cannot have, since its page would be one of the site's own (:data:`PIPELINE_SITE_PAGES`)."""
-    return tuple(sorted(page.removeprefix("cb/").removesuffix(".md") for page in PIPELINE_SITE_PAGES))
+    """The names a note cannot have, since its page would be one of the site's own (:data:`PIPELINE_SITE_PAGES`, :data:`RESERVED_PAGE_NAMES`)."""
+    own = {page.removeprefix("cb/").removesuffix(".md") for page in PIPELINE_SITE_PAGES}
+    return tuple(sorted(own | set(RESERVED_PAGE_NAMES)))
 
 
 def writer_class(name: str):

@@ -3365,7 +3365,8 @@ def validate_depends_on(
                             continue
                         raise ValueError(
                             f"{where}: depends_on names {text!r}, but pipeline {reference.pipeline_id!r} "
-                            f"is not declared in [dependencies]."
+                            f"is not declared in [dependencies]. Say where that pipeline is: add "
+                            f'"{reference.pipeline_id}" = {{ path = "../{reference.pipeline}" }} under [dependencies].'
                         ) from None
                     except KeyError as err:
                         raise ValueError(f"{where}: depends_on: {err.args[0]}") from None

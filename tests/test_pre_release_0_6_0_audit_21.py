@@ -373,7 +373,7 @@ class TestAudit21ANewestSnapshotWithNoIndexHoldsWhatItHolds:
         _a_newest_snapshot_with_no_index(tmp_path, monkeypatch)
         result = CliRunner().invoke(main, ["ls"])
         assert result.exit_code == 0, result.output
-        assert "[dataframe] acme/upstream:dataframe_0" in result.output and "[chart] acme/upstream:chart/chart_0_0" in result.output
+        assert "[dataframe] acme/upstream:dataframe/dataframe_0" in result.output and "[chart] acme/upstream:chart/chart_0_0" in result.output
         note = " ".join(result.output.split())
         assert "Note: the index of the newest snapshot of acme/upstream" in note
         assert "was not recorded when the snapshot was made, so its assets are listed by ID" in note
@@ -383,7 +383,7 @@ class TestAudit21ANewestSnapshotWithNoIndexHoldsWhatItHolds:
             apart = CliRunner()
         listed = apart.invoke(main, ["ls", "--json"])
         assert listed.exit_code == 0, listed.output
-        assert {"acme/upstream:dataframe_0", "acme/upstream:chart/chart_0_0"} <= {r["id"] for r in json.loads(listed.stdout)}
+        assert {"acme/upstream:dataframe/dataframe_0", "acme/upstream:chart/chart_0_0"} <= {r["id"] for r in json.loads(listed.stdout)}
         assert "Note: the index of the newest snapshot" in listed.stderr
 
 
@@ -435,7 +435,7 @@ class TestAudit21ANoteIsNotNamedAsOneOfTheSitesOwnPages:
             load_manifest(project)
         said = str(refused.value)
         assert f"[notes.{name}]" in said and "cb/charts.md is a page the site writes itself" in said
-        assert "[notes.about_charts]" in said and "The names taken are: charts." in said
+        assert "[notes.about_charts]" in said and "The names taken are: charts, tables." in said
         result = CliRunner().invoke(main, ["docs", "build", "--project-dir", str(project)])
         assert result.exit_code != 0 and "cb/charts.md is a page the site writes itself" in " ".join(result.output.split())
 
@@ -467,7 +467,7 @@ class TestAudit21ANoteIsNotNamedAsOneOfTheSitesOwnPages:
         assert notes <= written
         # What is directly under cb/ and is no note is the site's own, and is what a note cannot be named
         assert {f"cb/{name}" for name in written - notes} == set(PIPELINE_SITE_PAGES)
-        assert note_names_taken() == ("charts",)
+        assert note_names_taken() == ("charts", "tables")
         for name in ("models", "dataframes", "versions"):
             assert f"NOTE-ABOUT-{name.upper()}" in (project / "docs" / "cb" / f"{name}.html").read_text(encoding="utf-8")
 
@@ -648,7 +648,7 @@ class TestAudit21TwoRepositoriesWithNoRemoteUnderOneId:
             path.write_text(text + f'\n[pipelines."acme/upstream"]\nfirst_commit = "{chosen.first_commit}"\n', encoding="utf-8", newline="\n")
             listed = CliRunner().invoke(main, ["ls"])
             assert listed.exit_code == 0, listed.output
-            assert "[dataframe] acme/upstream:dataframe_0" in listed.output
+            assert "[dataframe] acme/upstream:dataframe/dataframe_0" in listed.output
             built = index.build_index(load_manifest(path.parent))
             own = next(r for r in built["records"] if r["kind"] == "Pipeline")
             assert [entry["commit"] for entry in own["snapshots"]] == [chosen.commit]

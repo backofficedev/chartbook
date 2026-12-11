@@ -958,7 +958,7 @@ class TestWhatWasDeclared:
                 # A table in a source has no file of its own: not asked of a build
                 "in_source": {"source": "local", "table": "t", "docs": "d"},
             },
-            "charts": {"curve": {"path": "./_output/curve.html", "dataframe": "table", "docs": "d"}},
+            "charts": {"curve": {"path": "./_output/curve.html", "depends_on": ["dataframe/table"], "docs": "d"}},
             "notebooks": {"analysis": {"path": "./_output/analysis.html", "name": "Analysis", "docs": "d"}},
             "models": {"ar1": {"path": "./_models/ar1.joblib", "metrics_path": "./_models/ar1.json"}},
             "files": {"raw": {"path": "./_data/raw.txt", "docs": "d"}},

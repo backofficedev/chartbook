@@ -83,7 +83,7 @@ def maker(work):
         {
             "project": {"id": "acme/maker"},
             "dataframes": {"rates": {"path": "./_data/rates.parquet", "docs": "d"}},
-            "charts": {"curve": {"path": "./_output/curve.html", "dataframe": "rates", "docs": "d", "lock": True}},
+            "charts": {"curve": {"path": "./_output/curve.html", "depends_on": ["dataframe/rates"], "docs": "d", "lock": True}},
         },
     )
     _build(directory)
@@ -654,7 +654,7 @@ class TestPinning:
             {
                 "project": {"id": "acme/maker"},
                 "dataframes": {"yields": {"path": "./_data/rates.parquet", "docs": "d"}},
-                "charts": {"curve": {"path": "./_output/curve.html", "dataframe": "yields", "docs": "d", "lock": True}},
+                "charts": {"curve": {"path": "./_output/curve.html", "depends_on": ["dataframe/yields"], "docs": "d", "lock": True}},
             },
         )
         _commit(work)

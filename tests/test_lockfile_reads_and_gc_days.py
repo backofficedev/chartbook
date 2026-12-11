@@ -74,7 +74,7 @@ class TestAnAssetRecordThatIsNotOneChartBookWrote:
             lock._lock_from_document(_document(**{field_name: "x"}), "chartbook.lock")
 
     @pytest.mark.parametrize("field_name", ["ref", "location"])
-    @pytest.mark.parametrize("arguments", [["pin", "--check"], ["pin"], ["path", "rates:treasury"]])
+    @pytest.mark.parametrize("arguments", [["pin", "--check"], ["pin"], ["path", "rates:dataframe/treasury"]])
     def test_no_command_ends_in_a_traceback(self, store, tmp_path, monkeypatch, field_name, arguments):
         """Was an AttributeError out of `pin`, `pin --check`, `path` (and `store gc`, through the lockfile's note)."""
         folder = _forecast(tmp_path.resolve() / "forecast", json.dumps(_document(**{field_name: "x"})))

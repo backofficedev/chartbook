@@ -81,7 +81,7 @@ def rates(work, store):
         tomli_w.dumps({
             "project": {"id": "acme/rates"},
             "dataframes": {"treasury": {"path": "./_data/treasury.parquet", "docs": "d"}},
-            "charts": {"curve": {"path": "./_output/curve.html", "dataframe": "treasury", "docs": "d"}},
+            "charts": {"curve": {"path": "./_output/curve.html", "depends_on": ["dataframe/treasury"], "docs": "d"}},
         }),
         encoding="utf-8", newline="\n",
     )
@@ -382,7 +382,7 @@ class TestThePathOfAPinnedFile:
         kept = _where(store, second, "treasury", "treasury.parquet")
         assert second.path != first.path and kept.is_file() and (kept != before) is complete
         assert data.path("acme/rates:treasury", project_dir=reader) == before
-        result = CliRunner().invoke(main, ["path", "acme/rates:treasury", "--project-dir", str(reader)])
+        result = CliRunner().invoke(main, ["path", "acme/rates:dataframe/treasury", "--project-dir", str(reader)])
         assert result.exit_code == 0 and result.output.splitlines() == [str(before)]
 
     def test_another_snapshots_copy_is_read_where_the_pinned_one_has_lost_its_own(self, rates, reader, store):
@@ -416,7 +416,7 @@ class TestThePathOfAPinnedFile:
                 "treasury": {"path": "./_data/treasury.parquet", "docs": "d"},
                 "parts": {"path": "./_data/parts", "docs": "d"},
             },
-            "charts": {"curve": {"path": "./_output/curve.html", "dataframe": "treasury", "docs": "d"}},
+            "charts": {"curve": {"path": "./_output/curve.html", "depends_on": ["dataframe/treasury"], "docs": "d"}},
         }
         (rates / "chartbook.toml").write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
         _git(rates, "add", "-A")
@@ -437,7 +437,7 @@ class TestThePathOfAPinnedFile:
         assert [Path(path) for path in data.files("acme/rates:parts", project_dir=reader)] == [
             own / "_data" / "parts" / "year=2020" / "part-0.parquet", own / "_data" / "parts" / "year=2021" / "part-0.parquet",
         ]
-        said = CliRunner().invoke(main, ["path", "acme/rates:treasury", "--project-dir", str(reader)])
+        said = CliRunner().invoke(main, ["path", "acme/rates:dataframe/treasury", "--project-dir", str(reader)])
         assert said.output.splitlines() == [str(own / "_data" / "treasury.parquet")]
         assert data.load("acme/rates:parts", project_dir=reader).collect().shape[0] == 3
 
@@ -511,7 +511,10 @@ class TestThePathOfAPinnedFile:
             encoding="utf-8", newline="\n",
         )
         (folder / ".gitignore").write_text("/_output/\n", encoding="utf-8", newline="\n")
-        (folder / "_output" / "m.json").write_text('{"weights": [1, 2, 3]}\n', encoding="utf-8", newline="\n")
+        # The model is large next to what each snapshot writes anew (the drawn chart, and the version's index),
+        # so the redraws below add up to less than a complete snapshot
+        weights = ", ".join(str(n) for n in range(5000))
+        (folder / "_output" / "m.json").write_text(f'{{"weights": [{weights}]}}\n', encoding="utf-8", newline="\n")
         (folder / "_output" / "curve.html").write_text("<p>one</p>\n", encoding="utf-8", newline="\n")
         _git(folder, "init", "--quiet", "-b", "main")
         _git(folder, "add", "-A")
@@ -715,7 +718,7 @@ class TestStoreLs:
             tomli_w.dumps({
                 "project": {"id": "acme/rates"},
                 "dataframes": {"treasury": {"path": "./_data/treasury.parquet", "docs": "d"}},
-                "charts": {"curve": {"path": "./_output/curve.html", "dataframe": "treasury", "docs": "d"}},
+                "charts": {"curve": {"path": "./_output/curve.html", "depends_on": ["dataframe/treasury"], "docs": "d"}},
                 "files": {"output": {"path": "./_output", "docs": "d"}, "tables": {"path": "./_output/tables", "docs": "d"}},
             }),
             encoding="utf-8", newline="\n",
@@ -842,7 +845,7 @@ class TestAStoreOf05IsReadAsItIs:
             tomli_w.dumps({
                 "project": {"id": "acme/twins"},
                 "dataframes": {"zeta": {"path": "./_data/zeta.csv", "docs": "d"}},
-                "charts": {"alpha": {"path": "./_data/alpha.html", "dataframe": "zeta", "docs": "d"}},
+                "charts": {"alpha": {"path": "./_data/alpha.html", "depends_on": ["dataframe/zeta"], "docs": "d"}},
             }),
             encoding="utf-8", newline="\n",
         )
@@ -962,7 +965,7 @@ class TestAStoreOf05IsReadAsItIs:
                     "again": {"path": "./_data/again.parquet", "docs": "d"},
                     "treasury": {"path": "./_data/treasury.parquet", "docs": "d"},
                 },
-                "charts": {"curve": {"path": "./_output/curve.html", "dataframe": "treasury", "docs": "d"}},
+                "charts": {"curve": {"path": "./_output/curve.html", "depends_on": ["dataframe/treasury"], "docs": "d"}},
             }),
             encoding="utf-8", newline="\n",
         )
@@ -1610,7 +1613,7 @@ class TestAFolderWithBothLayoutsInIt:
         for arguments in (
             ["store", "verify"], ["store", "info"], ["store", "ls"], ["store", "gc", "--dry-run"],
             ["pin", "--project-dir", str(reader)], ["snapshot", "--as-is", "--project-dir", str(rates)],
-            ["path", "acme/rates:treasury", "--project-dir", str(reader)], ["lineage", "--project-dir", str(reader)],
+            ["path", "acme/rates:dataframe/treasury", "--project-dir", str(reader)], ["lineage", "--project-dir", str(reader)],
             ["store", "export", "acme/rates", "--to", str(work / "out")],  # (`restore` here has nothing to restore, and asks the store nothing)
         ):
             result = CliRunner().invoke(main, arguments)

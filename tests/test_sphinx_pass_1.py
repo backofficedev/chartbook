@@ -59,7 +59,7 @@ def test_a_chart_whose_path_is_a_folder_is_refused_by_the_check_and_the_build(pi
 def test_a_notebook_that_is_no_notebook_is_named(pipeline_project, monkeypatch, text, said):
     (pipeline_project / "nbs").mkdir()
     (pipeline_project / "nbs" / "bad.ipynb").write_text(text, encoding="utf-8")
-    _edit(pipeline_project, lambda t: t.update(notebooks={"x": {"path": "./nbs/bad.ipynb", "docs": "d"}}))
+    _edit(pipeline_project, lambda t: t.update(notebooks={"x": {"path": "./nbs/bad.ipynb"}}))
     load_manifest(pipeline_project)  # every command loads the manifest: it reads past a notebook it cannot title
     built = _build(pipeline_project, monkeypatch)
     assert built.exit_code != 0
@@ -98,7 +98,7 @@ def test_the_pictures_a_file_shows_are_read_once_while_it_is_unchanged(pipeline_
                 "cells": [{"cell_type": "markdown", "id": "m", "metadata": {}, "source": "# N\n"}]}
     (pipeline_project / "_output").mkdir(exist_ok=True)
     (pipeline_project / "_output" / "nb.ipynb").write_text(json.dumps(notebook), encoding="utf-8")
-    _edit(pipeline_project, lambda t: t.update(notebooks={"nb": {"path": "./_output/nb.ipynb", "docs": "d"}}))
+    _edit(pipeline_project, lambda t: t.update(notebooks={"nb": {"path": "./_output/nb.ipynb"}}))
     manifest = load_manifest(pipeline_project)
     pipeline = manifest["pipelines"][next(iter(manifest["pipelines"]))] if "pipelines" in manifest else manifest
     reads = []
@@ -122,7 +122,7 @@ def test_a_picture_a_write_up_or_notebook_shows_is_an_input_of_the_pages(pipelin
         key = next(iter(table["dataframes"]))
         table["dataframes"][key].pop("docs_path", None)
         table["dataframes"][key]["docs"] = "A table. ![](_output/plot.png)"
-        table["notebooks"] = {"nb": {"path": "./_output/nb.ipynb", "docs": "d"}}
+        table["notebooks"] = {"nb": {"path": "./_output/nb.ipynb"}}
     _edit(pipeline_project, change)
     manifest = load_manifest(pipeline_project)
     pipeline = manifest["pipelines"][next(iter(manifest["pipelines"]))] if "pipelines" in manifest else manifest

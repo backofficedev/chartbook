@@ -608,7 +608,7 @@ MANIFEST = {
     "project": {"id": "acme/rates"},
     "scripts": {"build": "echo built"},
     "dataframes": {"treasury": {"path": "./_data/treasury.parquet", "docs": "d"}},
-    "charts": {"curve": {"path": "./_output/curve.html", "dataframe": "treasury", "docs": "d"}},
+    "charts": {"curve": {"path": "./_output/curve.html", "depends_on": ["dataframe/treasury"], "docs": "d"}},
 }
 
 
@@ -1068,7 +1068,7 @@ class TestAFileThatFitsUnderSnapshotsByOneCharacter:
     def test_chartbook_snapshot_of_a_pipeline_whose_chart_fits_by_one_character(self, rates, store, monkeypatch):
         """As a person meets it: `chartbook snapshot` worked yesterday, the chart was drawn again, and today it works too."""
         long_name = "_output/" + "c" * 44 + ".html"
-        manifest = {**MANIFEST, "charts": {"curve": {"path": f"./{long_name}", "dataframe": "treasury", "docs": "d"}}}
+        manifest = {**MANIFEST, "charts": {"curve": {"path": f"./{long_name}", "depends_on": ["dataframe/treasury"], "docs": "d"}}}
         (rates / "chartbook.toml").write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
         (rates / "_output" / "curve.html").unlink()
         _table(rates, 5000)  # the table is most of it
@@ -1359,7 +1359,7 @@ def _history() -> pl.DataFrame:
 STEADY = {
     "project": {"id": "acme/rates"},
     "dataframes": {"history": {"path": "./_data/history.parquet", "docs": "d"}},
-    "charts": {"curve": {"path": "./_output/curve.html", "dataframe": "history", "docs": "d"}},
+    "charts": {"curve": {"path": "./_output/curve.html", "depends_on": ["dataframe/history"], "docs": "d"}},
     "files": {"raw": {"path": "./_data/raw"}},
 }
 

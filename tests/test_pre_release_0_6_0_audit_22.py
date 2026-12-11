@@ -416,7 +416,7 @@ class TestTwoNamesThatOnlyLetterCaseTellsApart:
     @pytest.mark.parametrize("table, kind, entry", [
         ("dataframes", "dataframe", {"path": "./_data/{}.parquet", "docs": "d"}),
         ("charts", "chart", {"path": "./_output/{}.html", "docs": "d"}),
-        ("notebooks", "notebook", {"path": "./src/{}.ipynb", "docs": "d"}),
+        ("notebooks", "notebook", {"path": "./src/{}.ipynb"}),
         ("notes", "note", {"path": "./docs_src/{}.md"}),
         ("models", "model", {"path": "./_models/{}.pkl", "docs": "d"}),
         ("files", "files asset", {"path": "./_data/{}.zip", "docs": "d"}),
@@ -440,7 +440,7 @@ class TestTwoNamesThatOnlyLetterCaseTellsApart:
         raw = {
             "project": {"id": "acme/rates"},
             "dataframes": {"rates": {"path": "./_data/a.parquet", "docs": "d"}, "rates_2": {"path": "./_data/b.parquet", "docs": "d"}},
-            "charts": {"Rates": {"path": "./_output/a.html", "dataframe": "rates", "docs": "d"}},
+            "charts": {"Rates": {"path": "./_output/a.html", "depends_on": ["dataframe/rates"], "docs": "d"}},
             "notes": {"RATES": {"path": "./docs_src/a.md"}},
         }
         assert names_only_case_tells_apart(raw, "chartbook.toml") is None

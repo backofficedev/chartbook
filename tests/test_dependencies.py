@@ -59,14 +59,14 @@ def _depend(project_dir: Path, **dependencies) -> None:
     _edit_toml(project_dir, lambda config: config.update(dependencies=table))
 
 
-def _add_model(project_dir: Path, trained_on: list) -> None:
+def _add_model(project_dir: Path, depends_on: list) -> None:
     """Give a pipeline one model, trained on the given references."""
     (project_dir / "_models").mkdir(exist_ok=True)
     (project_dir / "_models" / "m.json").write_text("{}", encoding="utf-8", newline="\n")
     _edit_toml(
         project_dir,
         lambda config: config.update(
-            models={"m": {"path": "./_models/m.json", "trained_on": trained_on}}
+            models={"m": {"path": "./_models/m.json", "depends_on": depends_on}}
         ),
     )
 
@@ -413,15 +413,15 @@ class TestTrainedOnADependency:
     def test_an_undeclared_pipeline_does_not_load(self, two_pipelines):
         """It was a warning until references to other pipelines resolved."""
         downstream, _ = two_pipelines
-        _add_model(downstream, ["acme/rates:dataframe_0"])
+        _add_model(downstream, ["acme/rates:dataframe/dataframe_0"])
         with pytest.raises(ValueError) as e:
             load_manifest(downstream)
         message = str(e.value)
-        assert "[models.m]: trained_on names 'acme/rates:dataframe_0'" in message
-        assert "which [dependencies] does not declare" in message
+        assert "[models.m]: depends_on names 'acme/rates:dataframe/dataframe_0'" in message
+        assert "is not declared in [dependencies]" in message
         assert '"acme/rates" = { path = "../rates" }' in message
 
-    @pytest.mark.parametrize("reference", ["rates:dataframe_0", "acme/rates:dataframe_0"])
+    @pytest.mark.parametrize("reference", ["rates:dataframe/dataframe_0", "acme/rates:dataframe/dataframe_0"])
     def test_a_declared_pipeline_loads_quietly(self, two_pipelines, recwarn, reference):
         downstream, _ = two_pipelines
         _depend(downstream, acme__rates={"path": "../rates"})
@@ -431,17 +431,17 @@ class TestTrainedOnADependency:
 
     def test_this_pipelines_own_dataframe_needs_no_dependency(self, two_pipelines, recwarn):
         downstream, _ = two_pipelines
-        _add_model(downstream, ["dataframe_0"])
+        _add_model(downstream, ["dataframe/dataframe_0"])
         load_manifest(downstream)
         assert not [w for w in recwarn if "[dependencies]" in str(w.message)]
 
     def test_a_name_that_fits_two_dependencies_is_refused(self, two_pipelines):
         downstream, _ = two_pipelines
         _depend(downstream, a__rates={"path": "../rates"}, b__rates={"path": "../other"})
-        _add_model(downstream, ["rates:dataframe_0"])
+        _add_model(downstream, ["rates:dataframe/dataframe_0"])
         with pytest.raises(ValueError) as e:
             load_manifest(downstream)
-        assert "[models.m]: trained_on:" in str(e.value)
+        assert "[models.m]: depends_on:" in str(e.value)
         assert "ambiguous in [dependencies]" in str(e.value)
 
     def test_declaring_is_not_pinning(self, two_pipelines, monkeypatch):
@@ -575,7 +575,7 @@ class TestInTheIndex:
         """``rates`` in a reference is the pipeline declared as ``acme/rates``."""
         downstream, _ = two_pipelines
         _depend(downstream, acme__rates={"path": "../rates"})
-        _add_model(downstream, ["dataframe_0", "rates:dataframe_0"])
+        _add_model(downstream, ["dataframe/dataframe_0", "rates:dataframe/dataframe_0"])
         built = index.build_index(load_manifest(downstream))
         assert self._model_record(built)["inputs"] == [
             "downstream:dataframe_0",
@@ -586,7 +586,7 @@ class TestInTheIndex:
     def test_a_build_writes_it_beside_the_site(self, two_pipelines, monkeypatch):
         downstream, _ = two_pipelines
         _depend(downstream, acme__rates={"path": "../rates"})
-        _add_model(downstream, ["rates:dataframe_0"])
+        _add_model(downstream, ["rates:dataframe/dataframe_0"])
         monkeypatch.chdir(downstream)
         result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f"])
         assert result.exit_code == 0, result.output
@@ -726,14 +726,14 @@ class TestCheck:
         """Outside any catalog: the dependency says where to look."""
         downstream, _ = two_pipelines
         _depend(downstream, acme__rates={"path": "../rates"})
-        _add_model(downstream, ["rates:no_such_table", "rates:dataframe_0"])
+        _add_model(downstream, ["rates:dataframe/no_such_table", "rates:dataframe/dataframe_0"])
         (problem,) = [
             p
             for p in run_checks(load_manifest(downstream), downstream)
-            if p.field == "trained_on" and "does not declare" in p.message
+            if p.field == "depends_on" and "does not declare" in p.message
         ]
         assert problem.table == "models.m"
-        assert "'rates:no_such_table'" in problem.message
+        assert "'rates:dataframe/no_such_table'" in problem.message
         assert "the pipeline 'acme/rates' does not declare" in problem.message
         assert "Its dataframes are: dataframe_0" in problem.message
 
@@ -742,7 +742,7 @@ class TestCheck:
     ):
         downstream, _ = two_pipelines
         _depend(downstream, rates={"path": "../not_cloned_yet"})
-        _add_model(downstream, ["rates:dataframe_0"])
+        _add_model(downstream, ["rates:dataframe/dataframe_0"])
         problems = run_checks(load_manifest(downstream), downstream)
         assert [p.table for p in problems if "not_cloned_yet" in p.message] == [
             "dependencies.rates"
@@ -752,9 +752,9 @@ class TestCheck:
     def test_training_data_in_a_git_dependency_is_not_checked(self, two_pipelines):
         downstream, _ = two_pipelines
         _depend(downstream, rates={"git": "https://example.org/acme/rates"})
-        _add_model(downstream, ["rates:anything"])
+        _add_model(downstream, ["rates:dataframe/anything"])
         problems = run_checks(load_manifest(downstream), downstream)
-        assert not [p for p in problems if p.field == "trained_on"]
+        assert not [p for p in problems if p.field == "depends_on"]
 
 
 
@@ -791,11 +791,11 @@ class TestCheckCommand:
 
     def test_an_undeclared_pipeline_fails(self, two_pipelines, monkeypatch):
         downstream, _ = two_pipelines
-        _add_model(downstream, ["rates:dataframe_0"])
+        _add_model(downstream, ["rates:dataframe/dataframe_0"])
         result = self._check(downstream, monkeypatch)
         assert result.exit_code == 1
-        assert result.output.startswith("Error: [models.m]: trained_on names")
-        assert "which [dependencies] does not declare" in result.output
+        assert "[models.m]: depends_on names" in result.output
+        assert "is not declared in [dependencies]" in result.output
 
     def test_a_git_dependency_is_a_warning(self, two_pipelines, monkeypatch):
         downstream, _ = two_pipelines
@@ -829,7 +829,7 @@ class TestPages:
         _edit_toml(catalog, scope)
         pipeline_a = catalog / "pipelines" / "pipeline_a"
         _depend(pipeline_a, upstream={"path": "../pipeline_b"})
-        _add_model(pipeline_a, ["upstream:dataframe_0"])
+        _add_model(pipeline_a, ["upstream:dataframe/dataframe_0"])
 
         from tests.test_model_versions import _git
         from chartbook import snapshot, lock

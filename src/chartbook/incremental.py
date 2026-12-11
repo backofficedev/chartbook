@@ -695,7 +695,7 @@ def remove_own(directory: Path, keep: Iterable[str] = (), ignore_errors: bool = 
 # So each row of the tables below asks for something only a build writes.
 
 #: The pages ChartBook writes under ``cb/``, in a site and in the tree it is built from (0.0.12 and later)
-_OUR_PAGES = ("charts", "tables", "dataframes", "pipelines", "notebooks", "notes", "models", "files", "claims", "download_chart", "download_dataframe", "diagnostics")
+_OUR_PAGES = ("charts", "tables", "dataframes", "pipelines", "notebooks", "models", "files", "download_chart", "download_dataframe", "diagnostics")
 #: The page templates every version's theme has had in its ``_templates/``, since 0.0.1
 _OUR_TEMPLATES = ("chart_entry_top.md", "chart_entry_bottom.md", "dataframe_manifest.md", "pipeline_manifest.md", "dataframe_entry_top.md")
 #: The scripts the themes have had in their ``_static/``

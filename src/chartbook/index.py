@@ -1003,7 +1003,7 @@ def _asset_records(
                     depends_refs.append(parse_asset_ref(raw_dep.strip(), require_kind=False))
                 except ValueError:
                     pass
-    if depends_refs:
+    if depends_refs or isinstance(entry.get("depends_on"), list):
         record["inputs"] = [
             _input_id(reference, pipeline_id, dependencies, known_pipelines)
             for reference in depends_refs

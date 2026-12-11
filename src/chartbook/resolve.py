@@ -541,8 +541,8 @@ def find_manifest_dir(*starts: Union[str, Path]) -> Path:
     raise ManifestNotFoundError(start_dirs)
 
 
-# Parsed manifests keyed by path, with the (mtime, size) of chartbook.toml and
-# any matched [project] claims files they were read at. A dodo.py typically
+# Parsed manifests keyed by path, with the (mtime, size) of chartbook.toml
+# they were read at. A dodo.py typically
 # calls path() once per target, so one file is otherwise parsed dozens of times
 # in a single evaluation.
 _raw_manifest_cache: dict[Path, tuple[tuple, dict]] = {}
@@ -554,13 +554,29 @@ def _file_stamp(path: Path) -> tuple[str, int, int]:
 
 
 def _read_raw_manifest(manifest_path: Path) -> dict:
-    """Parse a chartbook.toml (merging ``[project] includes``), reusing the cached merged read while unchanged."""
-    if manifest_path.name == MANIFEST_NAME:
+    """Parse a chartbook.toml, merging ``[project] includes`` when it has any.
+
+    A manifest without includes is the raw TOML, cached while the file is
+    unchanged, so what this reads of an old catalog or a malformed
+    ``[project]`` is left for the caller to judge (an old catalog is no
+    pipeline). One with includes goes through
+    :func:`chartbook.manifest.read_merged_manifest`, which keeps its own
+    cache and checks the included files' stamps.
+    """
+    stamp = _file_stamp(manifest_path)
+    cached = _raw_manifest_cache.get(manifest_path)
+    if cached is not None and cached[0] == stamp:
+        raw = cached[1]
+    else:
+        raw = tomlfile.read(manifest_path)
+        _raw_manifest_cache[manifest_path] = (stamp, raw)
+    project = raw.get("project")
+    if manifest_path.name == MANIFEST_NAME and isinstance(project, dict) and (project.get("includes") or project.get("claims")):
         from chartbook.manifest import read_merged_manifest
 
         merged, _ = read_merged_manifest(manifest_path.parent)
         return merged
-    return tomlfile.read(manifest_path)
+    return raw
 
 
 def declared_assets(manifest_dir: Union[str, Path]) -> dict[str, list[str]]:

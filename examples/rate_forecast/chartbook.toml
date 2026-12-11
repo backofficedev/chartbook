@@ -26,10 +26,10 @@ build = "doit"
 name = "10-Year Rate AR(1)"
 description = "Predicts tomorrow's 10-year zero-coupon Treasury yield from today's."
 path = "./_models/rate_forecast.json"
-# Another pipeline's dataframe: the pipeline's name, a colon, the dataframe's.
+# Another pipeline's dataframe: the pipeline's name, a colon, then kind/name.
 # The scope ("backofficedev/") may be left off, since only one dependency is
 # called yield_curve.
-trained_on = ["yield_curve:fed_yield_curve"]
+depends_on = ["yield_curve:dataframe/fed_yield_curve"]
 metrics_path = "./_output/rate_forecast_metrics.json"
 docs_path = "./docs_src/models/rate_forecast.md"
 tags = [

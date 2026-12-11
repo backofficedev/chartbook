@@ -127,7 +127,7 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
         from chartbook import indexdiff
         for taken, listed in indexes:
             for record in listed:
-                if not isinstance(record, dict) or record.get("kind") not in _HUB_KINDS:
+                if not isinstance(record, dict) or not isinstance(record.get("kind"), str) or record.get("kind") not in _HUB_KINDS:
                     continue
                 try:
                     ref = parse_asset_ref(record.get("id", ""))
@@ -160,7 +160,7 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
             # In the newest snapshot by that snapshot's own record, which it has with or without an index
             current = asset_id in newest_records or asset_id in held[0]
             latest = newest_records.get(asset_id) or history[0][1]
-            if latest.get("kind") not in _HUB_KINDS:
+            if not isinstance(latest.get("kind"), str) or latest.get("kind") not in _HUB_KINDS:
                 continue
             if latest.get("publish") is False:
                 unpublished_here.add(asset_id)
