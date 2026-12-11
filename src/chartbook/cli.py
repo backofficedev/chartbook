@@ -7880,6 +7880,37 @@ def ls_tables(ctx, as_json, project_dir):
         click.echo(f"{row['id']}  [tier {row['tier']}, {row['data_format']}]  {row['name']}  ({short})")
 
 
+@main.group("export")
+def export_group():
+    """Write a pipeline's values and exhibits in a form another tool reads."""
+
+
+@export_group.command("tex")
+@click.argument("output", type=click.Path(dir_okay=False))
+@click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline")
+@click.option(
+    "--relative-to", type=click.Path(file_okay=False), default=None,
+    help="The folder the paper is compiled from (default: the first tex_files file's, else OUTPUT's)",
+)
+def export_tex_cmd(output, project_dir, relative_to):
+    """Write OUTPUT, a .tex file of \\cbval, \\cbtable and \\cbchart macros a paper \\inputs.
+
+    \b
+    \\cbval{claim/fit}{r2}     a claim's or a table's value, expandable (works in \\num{...})
+    \\cbtable{returns}        a table: \\input of its .tex, or \\includegraphics of its .pdf/.png
+    \\cbchart[width=\\linewidth]{yields}   a chart's .pdf/.png (or its preview_path)
+    """
+    from chartbook.export_tex import export_tex
+
+    try:
+        report = export_tex(Path(project_dir) if project_dir else Path.cwd(), output, relative_to=relative_to)
+    except (ValueError, OSError) as err:
+        raise click.ClickException(str(err)) from None
+    for warning in report.warnings:
+        click.echo(f"Warning: {warning}", err=True)
+    click.echo(f"Wrote {report.output}: {report.values} value(s), {report.exhibits} exhibit(s).")
+
+
 @main.group("tables")
 def tables_group():
     """Inspect, read and write the structured data of declared tables."""
@@ -8087,41 +8118,8 @@ def claims_check_tex(paths, appendix, no_follow_inputs, as_json, project_dir):
         raise SystemExit(1)
 
 
-@claims_group.command("audit")
-@click.argument("ref", required=False, default=None)
-@click.option(
-    "--impact",
-    "impact_ref",
-    default=None,
-    metavar="ASSET_REF",
-    help="Traverse reverse downstream blast radius (derived_from, inputs, cb: links, \\cbcheck) from ASSET_REF",
-)
-@click.option(
-    "--run-verifiers",
-    is_flag=True,
-    default=False,
-    help="Execute local verified_by test/proof hooks (requires trust level 'run')",
-)
-@click.option(
-    "--auditor",
-    "auditor_names",
-    multiple=True,
-    metavar="NAME",
-    help="Run an installed chartbook.auditors plugin by name (repeatable)",
-)
-@click.option(
-    "--auditor-opt",
-    "auditor_opts",
-    multiple=True,
-    metavar="AUDITOR.KEY=VALUE",
-    help="Pass KEY=VALUE option to an auditor plugin (use AUDITOR.KEY=VALUE or KEY=VALUE)",
-)
-@click.option("--policy", "policy_path", type=click.Path(exists=True, dir_okay=False), default=None, help="Override [policy] from a TOML file")
-@click.option("--check", "check_mode", is_flag=True, default=False, help="Exit 1 when any audit or strict policy check fails")
-@click.option("--allow-untracked", is_flag=True, default=False, help="Allow git-untracked claim files during local drafting")
-@click.option("--json", "as_json", is_flag=True, default=False, help="Output structured JSON report")
-@click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline or catalog")
-def claims_audit(
+def _audit_command(
+    every_kind,
     ref,
     impact_ref,
     run_verifiers,
@@ -8133,7 +8131,7 @@ def claims_audit(
     as_json,
     project_dir,
 ):
-    """Run Layer 1 deterministic pedigree audit over claims (or compute --impact blast radius)."""
+    """The body of ``chartbook audit`` (any kind) and ``chartbook claims audit`` (claims)."""
     from chartbook import audit as audit_mod
     from chartbook import config
     from chartbook.manifest import load_manifest
@@ -8195,7 +8193,7 @@ def claims_audit(
                     config.record_trust(base, "run", id=manifest["project"].get("id"))
 
     try:
-        report = audit_mod.audit_claims(
+        report = (audit_mod.audit_assets if every_kind else audit_mod.audit_claims)(
             base,
             target=ref,
             policy=active_policy,
@@ -8217,6 +8215,110 @@ def claims_audit(
 
     if check_mode and not report.ok:
         raise SystemExit(1)
+
+
+@claims_group.command("audit")
+@click.argument("ref", required=False, default=None)
+@click.option(
+    "--impact",
+    "impact_ref",
+    default=None,
+    metavar="ASSET_REF",
+    help="Traverse reverse downstream blast radius (derived_from, inputs, cb: links, \\cbcheck) from ASSET_REF",
+)
+@click.option(
+    "--run-verifiers",
+    is_flag=True,
+    default=False,
+    help="Execute local verified_by test/proof hooks (requires trust level 'run')",
+)
+@click.option(
+    "--auditor",
+    "auditor_names",
+    multiple=True,
+    metavar="NAME",
+    help="Run an installed chartbook.auditors plugin by name (repeatable)",
+)
+@click.option(
+    "--auditor-opt",
+    "auditor_opts",
+    multiple=True,
+    metavar="AUDITOR.KEY=VALUE",
+    help="Pass KEY=VALUE option to an auditor plugin (use AUDITOR.KEY=VALUE or KEY=VALUE)",
+)
+@click.option("--policy", "policy_path", type=click.Path(exists=True, dir_okay=False), default=None, help="Override [policy] from a TOML file")
+@click.option("--check", "check_mode", is_flag=True, default=False, help="Exit 1 when any audit or strict policy check fails")
+@click.option("--allow-untracked", is_flag=True, default=False, help="Allow git-untracked claim files during local drafting")
+@click.option("--json", "as_json", is_flag=True, default=False, help="Output structured JSON report")
+@click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline or catalog")
+def claims_audit(
+    ref,
+    impact_ref,
+    run_verifiers,
+    auditor_names,
+    auditor_opts,
+    policy_path,
+    check_mode,
+    allow_untracked,
+    as_json,
+    project_dir,
+):
+    """Run Layer 1 deterministic pedigree audit over claims (or compute --impact blast radius)."""
+    _audit_command(False, ref, impact_ref, run_verifiers, auditor_names, auditor_opts, policy_path, check_mode, allow_untracked, as_json, project_dir)
+
+
+@main.command("audit")
+@click.argument("ref", required=False, default=None, metavar="[KIND/NAME]")
+@click.option(
+    "--impact",
+    "impact_ref",
+    default=None,
+    metavar="ASSET_REF",
+    help="Traverse reverse downstream blast radius (derived_from, inputs, cb: links, \\cbcheck) from ASSET_REF",
+)
+@click.option(
+    "--run-verifiers",
+    is_flag=True,
+    default=False,
+    help="Execute local verified_by test/proof hooks (requires trust level 'run')",
+)
+@click.option(
+    "--auditor",
+    "auditor_names",
+    multiple=True,
+    metavar="NAME",
+    help="Run an installed chartbook.auditors plugin by name (repeatable)",
+)
+@click.option(
+    "--auditor-opt",
+    "auditor_opts",
+    multiple=True,
+    metavar="AUDITOR.KEY=VALUE",
+    help="Pass KEY=VALUE option to an auditor plugin (use AUDITOR.KEY=VALUE or KEY=VALUE)",
+)
+@click.option("--policy", "policy_path", type=click.Path(exists=True, dir_okay=False), default=None, help="Override [policy] from a TOML file")
+@click.option("--check", "check_mode", is_flag=True, default=False, help="Exit 1 when any audit or strict policy check fails")
+@click.option("--allow-untracked", is_flag=True, default=False, help="Allow git-untracked claim files during local drafting")
+@click.option("--json", "as_json", is_flag=True, default=False, help="Output structured JSON report")
+@click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline or catalog")
+def audit_cmd(
+    ref,
+    impact_ref,
+    run_verifiers,
+    auditor_names,
+    auditor_opts,
+    policy_path,
+    check_mode,
+    allow_untracked,
+    as_json,
+    project_dir,
+):
+    """Audit one asset's pedigree (claim/x, table/y, dataframe/z, ...), or every claim and table.
+
+    Checks reviews, licenses, verifiers, \\cbcheck citations and policies across
+    what the asset rests on; --impact lists what rests on it instead.
+    """
+    _audit_command(True, ref, impact_ref, run_verifiers, auditor_names, auditor_opts, policy_path, check_mode, allow_untracked, as_json, project_dir)
 
 
 @main.group("review")

@@ -63,6 +63,7 @@ __all__ = [
     "TexCheckHit",
     "TexCheckResult",
     "check_tex_files",
+    "tex_scan_paths",
     "get",
     "load",
     "meta",
@@ -1569,10 +1570,20 @@ class TexCheckResult:
     stored_value: Any = None
     stored_unit: Optional[str] = None
     content_hash: Optional[str] = None
+    #: What is worth saying of a check that holds (:attr:`chartbook.units.MatchResult.warnings`)
+    warnings: tuple[str, ...] = ()
 
 
 _VERBATIM_ENVS = frozenset({"verbatim", "verbatim*", "lstlisting", "minted", "comment"})
-_DEF_MACROS = frozenset({"newcommand", "renewcommand", "providecommand", "def", "edef", "gdef", "xdef"})
+_DEF_MACROS = frozenset({
+    "newcommand", "renewcommand", "providecommand", "def", "edef", "gdef", "xdef", "DeclareRobustCommand",
+    "NewDocumentCommand", "RenewDocumentCommand", "ProvideDocumentCommand", "DeclareDocumentCommand",
+})
+#: xparse's definitions, whose argument spec is a group of its own: \NewDocumentCommand{\foo}{m m}{body}
+_XPARSE_MACROS = frozenset({"NewDocumentCommand", "RenewDocumentCommand", "ProvideDocumentCommand", "DeclareDocumentCommand"})
+_BARE_INPUT_RE = re.compile(r"[^\s{}\\%]+")
+_CONTROL_RE = re.compile(r"\\([A-Za-z@]+)\*?")
+_NAME_ONLY_RE = re.compile(r"\\[A-Za-z@]+")
 _INPUT_MACRO_RE = re.compile(r"\\(input|include)\s*\{([^}]+)\}")
 
 
@@ -1642,7 +1653,8 @@ def _parse_cbcheck_ref(raw_ref: str) -> tuple[str, dict[str, str]]:
     """Split ``ref[?as=...&tol=...&scale=...]`` into ``(ref_str, query_dict)``."""
     from urllib.parse import parse_qsl
 
-    ref_part = raw_ref.strip()
+    # Written in a .tex file, # and _ are escaped where tabularx, \caption and beamer need them: \# and \_
+    ref_part = raw_ref.strip().replace("\\#", "#").replace("\\_", "_")
     query: dict[str, str] = {}
     if "?" in ref_part:
         ref_part, qstr = ref_part.split("?", 1)
@@ -1665,8 +1677,12 @@ def _scan_single_tex(tex_path: Path) -> list[tuple[str, Any]]:
     n = len(text)
     i = 0
 
+    import bisect
+
+    line_starts = [m.end() for m in re.finditer("\n", text)]
+
     def _line_at(idx: int) -> int:
-        return text.count("\n", 0, idx) + 1
+        return bisect.bisect_right(line_starts, idx) + 1
 
     while i < n:
         ch = text[i]
@@ -1683,7 +1699,7 @@ def _scan_single_tex(tex_path: Path) -> list[tuple[str, Any]]:
             i += 2
             continue
         # Read control sequence name
-        m = re.match(r"\\([A-Za-z@]+)\*?", text[i:])
+        m = _CONTROL_RE.match(text, i)
         if not m:
             i += 2
             continue
@@ -1726,8 +1742,10 @@ def _scan_single_tex(tex_path: Path) -> list[tuple[str, Any]]:
             if j < n and text[j] == "{":
                 _, j = _read_brace_group(text, j)
             elif j < n and text[j] == "\\":
-                m2 = re.match(r"\\[A-Za-z@]+", text[j:])
-                j = j + len(m2.group(0)) if m2 else j + 1
+                m2 = _NAME_ONLY_RE.match(text, j)
+                j = m2.end() if m2 else j + 1
+            if cmd in _XPARSE_MACROS:
+                _, j = _read_brace_group(text, _skip_ws_and_comments(text, j))
             while True:
                 j = _skip_ws_and_comments(text, j)
                 if j < n and text[j] == "[":
@@ -1746,9 +1764,9 @@ def _scan_single_tex(tex_path: Path) -> list[tuple[str, Any]]:
             target, after = _read_brace_group(text, j)
             if target is None and cmd == "input":
                 # TeX's own form, `\input sub`: the name runs to a space or a brace
-                bare = re.match(r"[^\s{}\\%]+", text[j:])
+                bare = _BARE_INPUT_RE.match(text, j)
                 if bare:
-                    target, after = bare.group(0), j + len(bare.group(0))
+                    target, after = bare.group(0), bare.end()
             if target is not None:
                 # `\input{"sub dir/part"}`: the quotes a path with a space is written in are not of the name
                 name = target.strip()
@@ -1870,6 +1888,35 @@ def scan_tex_cbchecks(
     return hits
 
 
+def tex_scan_paths(manifest: Mapping[str, Any], base_dir: Union[str, Path], *, source: Optional[str] = None) -> list[Path]:
+    """The ``.tex`` files whose ``\\cbcheck`` citations a pipeline checks, in reading order.
+
+    ``[project] tex_files`` first, then each ``[tables.*]`` whose display file
+    is a ``.tex`` file, so a paper that ``\\input``s a table reads it where the
+    paper does (a file is read once, :func:`scan_tex_cbchecks`). A table not
+    yet built, as a git-ignored output is before ``chartbook run``, is left
+    out here: ``chartbook run --check`` says it is missing.
+
+    Raises ValueError when a ``tex_files`` pattern is refused.
+    """
+    from chartbook.manifest import expand_project_globs
+
+    base = Path(base_dir).resolve()
+    patterns = (manifest.get("project") or {}).get("tex_files") or []
+    paths: list[Path] = []
+    if patterns:
+        paths.extend(
+            Path(p) for p in expand_project_globs(patterns, base, field="tex_files", source=source or str(base / "chartbook.toml"))
+        )
+    for entry in (manifest.get("tables") or {}).values():
+        display = entry.get("path") if isinstance(entry, Mapping) else None
+        if isinstance(display, str) and display.lower().endswith(".tex"):
+            path = (base / display).resolve()
+            if path.is_file() and hashing.escapes(path, base) is None:
+                paths.append(path)
+    return list(dict.fromkeys(p.resolve() for p in paths))
+
+
 def check_tex_files(
     tex_paths: Sequence[Union[str, Path]],
     project_dir: Union[str, Path],
@@ -1967,13 +2014,29 @@ def check_tex_files(
             )
             continue
 
+        written, starred = units.strip_tex_decorations(hit.written)
+        # A standard error in parentheses, as a regression table prints it under its estimate: (0.083).
+        # Only of a `/se` part, never negative: elsewhere parentheses are an accounting negative, refused
+        normalized = units._normalize_latex_value(written)
+        paren = re.fullmatch(r"\(\s*([^()]*?)\s*\)", normalized)
+        if (
+            paren is not None and asset.part.endswith("/se")
+            and isinstance(cv.value, (int, float)) and not isinstance(cv.value, bool) and cv.value >= 0
+        ):
+            written = paren.group(1)
         match = units.check_prose_match(
             cv.value,
-            hit.written,
+            written,
             stored_unit=cv.unit,
             query=hit.query or None,
             latex=True,
         )
+        warned = list(match.warnings)
+        if starred and cv.p_value is not None and float(cv.p_value) > 0.10:
+            warned.append(
+                f"{hit.raw_ref!r} is written with significance stars, and its p-value is {cv.p_value}: "
+                f"past 0.10, where a table puts none."
+            )
         results.append(
             TexCheckResult(
                 index=idx,
@@ -1984,6 +2047,7 @@ def check_tex_files(
                 stored_value=cv.value,
                 stored_unit=cv.unit,
                 content_hash=claim_data.content_hash,
+                warnings=tuple(warned),
             )
         )
 

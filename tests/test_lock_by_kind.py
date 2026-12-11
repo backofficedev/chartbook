@@ -178,7 +178,7 @@ class TestWhatAPinHolds:
 
     def test_dataframes_and_models_and_what_its_owner_locks(self, pinned):
         document = _document(pinned)
-        assert document["schema"] == "chartbook/lock/v2" == lock.SCHEMA
+        assert document["schema"] == "chartbook/lock/v3" == lock.SCHEMA
         assert {record["id"] for record in document["records"][1:]} == IN
         by_id = {record["id"]: record for record in document["records"][1:]}
         assert by_id["acme/rates:file/parameters"]["lock"] is True
@@ -598,9 +598,9 @@ class TestALockfileOfVersion1:
 
     def test_a_later_version_is_refused(self, pinned):
         document = _document(pinned)
-        document["schema"] = "chartbook/lock/v3"
+        document["schema"] = "chartbook/lock/v4"
         (pinned / lock.LOCK_FILE).write_text(json.dumps(document), encoding="utf-8", newline="\n")
-        with pytest.raises(lock.LockError, match="reads 'chartbook/lock/v2'"):
+        with pytest.raises(lock.LockError, match="reads 'chartbook/lock/v3'"):
             lock.read_lock(pinned)
 
     def test_lineage_still_matches_a_snapshot_made_from_one(self, pinned, store, work):

@@ -1245,7 +1245,65 @@ def audit_claims(
     today: Optional[_dt.date] = None,
     allow_untracked: bool = True,
 ) -> AuditReport:
-    """Run Layer 1 deterministic pedigree audit over one claim or an entire pipeline/catalog."""
+    """Run Layer 1 deterministic pedigree audit over one claim or every claim of a pipeline/catalog.
+
+    A target is a claim's name or reference (``headline``, ``claim/headline``);
+    :func:`audit_assets` audits any kind.
+    """
+    return _audit(
+        project_dir, target=target, target_kind="claim", kinds=("Claim",), policy=policy, run_verifiers=run_verifiers,
+        auditors=auditors, auditor_options=auditor_options, allow_auto_auditors=allow_auto_auditors, store=store,
+        within_days=within_days, today=today, allow_untracked=allow_untracked,
+    )
+
+
+def audit_assets(
+    project_dir: Union[str, Path] = ".",
+    *,
+    target: Optional[str] = None,
+    policy: Optional[dict[str, Any]] = None,
+    run_verifiers: bool = False,
+    auditors: Sequence[str] = (),
+    auditor_options: Optional[Mapping[str, Mapping[str, str]]] = None,
+    allow_auto_auditors: bool = True,
+    store=None,
+    within_days: int = check_mod.DEFAULT_WITHIN_DAYS,
+    today: Optional[_dt.date] = None,
+    allow_untracked: bool = True,
+) -> AuditReport:
+    """Run the Layer 1 audit over one asset of any kind, or every claim and table of a pipeline/catalog.
+
+    A target names its kind: ``claim/headline``, ``table/returns``,
+    ``dataframe/rates``, ``acme/rates:claim/spread``.
+    """
+    return _audit(
+        project_dir, target=target, target_kind=None, kinds=("Claim", "Table"), policy=policy, run_verifiers=run_verifiers,
+        auditors=auditors, auditor_options=auditor_options, allow_auto_auditors=allow_auto_auditors, store=store,
+        within_days=within_days, today=today, allow_untracked=allow_untracked,
+    )
+
+
+def _record_kind(kind: str) -> str:
+    """A reference's kind as a record says it: ``claim`` is ``Claim``."""
+    return kind[:1].upper() + kind[1:]
+
+
+def _audit(
+    project_dir: Union[str, Path],
+    *,
+    target: Optional[str],
+    target_kind: Optional[str],
+    kinds: tuple[str, ...],
+    policy: Optional[dict[str, Any]],
+    run_verifiers: bool,
+    auditors: Sequence[str],
+    auditor_options: Optional[Mapping[str, Mapping[str, str]]],
+    allow_auto_auditors: bool,
+    store,
+    within_days: int,
+    today: Optional[_dt.date],
+    allow_untracked: bool,
+) -> AuditReport:
     base = Path(project_dir).resolve()
     manifest = load_manifest(base)
     project = manifest["project"]
@@ -1289,9 +1347,10 @@ def audit_claims(
 
     # Resolve target claim(s)
     if target is not None:
-        ref = parse_asset_ref(target, kind="claim")
+        ref = parse_asset_ref(target, kind=target_kind) if target_kind else parse_asset_ref(target, require_kind=True)
+        noun = _record_kind(ref.kind)
         if ref.part is not None:
-            raise ValueError(f"Audit target {target!r} must name a whole claim (no '#{ref.part}').")
+            raise ValueError(f"Audit target {target!r} must name a whole {ref.kind} (no '#{ref.part}').")
         if ref.is_local:
             if is_pipeline:
                 canon_target = str(ref.in_pipeline(root_id))
@@ -1299,26 +1358,26 @@ def audit_claims(
                 matches = [
                     r["id"]
                     for r in all_records
-                    if r.get("kind") == "Claim" and (r.get("ref") or {}).get("name") == ref.name
+                    if r.get("kind") == noun and (r.get("ref") or {}).get("name") == ref.name
                 ]
                 if len(matches) == 1:
                     canon_target = matches[0]
                 elif not matches:
-                    raise ValueError(f"Claim {target!r} not found in catalog {root_id!r}.")
+                    raise ValueError(f"{noun} {target!r} not found in catalog {root_id!r}.")
                 else:
                     raise ValueError(
-                        f"Claim {target!r} is ambiguous across pipelines: {', '.join(sorted(matches))}."
+                        f"{noun} {target!r} is ambiguous across pipelines: {', '.join(sorted(matches))}."
                     )
         else:
             canon_target = reviews_mod.canonical_asset_id(
                 ref.explicit_str(), root_id, manifest.get("dependencies") if is_pipeline else None, where="claims audit"
             )
-        if canon_target not in records_by_id or records_by_id[canon_target].get("kind") != "Claim":
-            raise ValueError(f"Claim {target!r} (resolved to {canon_target!r}) not found.")
+        if canon_target not in records_by_id or records_by_id[canon_target].get("kind") != noun:
+            raise ValueError(f"{noun} {target!r} (resolved to {canon_target!r}) not found.")
         target_ids = [canon_target]
     else:
         target_ids = sorted(
-            r["id"] for r in all_records if isinstance(r, dict) and r.get("kind") == "Claim" and isinstance(r.get("id"), str)
+            r["id"] for r in all_records if isinstance(r, dict) and r.get("kind") in kinds and isinstance(r.get("id"), str)
         )
 
     # Pre-check inline claim checks and tex_files \cbcheck for pipelines
@@ -1330,14 +1389,12 @@ def audit_claims(
                 cname = prob.table.split(".", 1)[1]
                 cid = str(AssetRef(kind="claim", name=cname).in_pipeline(root_id))
                 inline_problems_by_claim.setdefault(cid, []).append(prob.message)
-        tex_patterns = (project or {}).get("tex_files") or []
-        if tex_patterns:
-            try:
-                tex_files = expand_project_globs(tex_patterns, base, field="tex_files", source=str(base / "chartbook.toml"))
-                if tex_files:
-                    tex_results_all = claims_mod.check_tex_files(tex_files, base, follow_inputs=True)
-            except ValueError as err:
-                inline_problems_by_claim.setdefault("*", []).append(str(err))
+        try:
+            tex_files = claims_mod.tex_scan_paths(manifest, base)
+            if tex_files:
+                tex_results_all = claims_mod.check_tex_files(tex_files, base, follow_inputs=True)
+        except ValueError as err:
+            inline_problems_by_claim.setdefault("*", []).append(str(err))
 
     # Other pipelines' assets the claims reach and nothing here describes: read from where each dependency is
     if is_pipeline:
@@ -1425,12 +1482,12 @@ def audit_claims(
         c_tex_errs: list[str] = []
         for tr in tex_results_all:
             try:
-                tref = parse_asset_ref(tr.hit.raw_ref, kind="claim")
+                tref = parse_asset_ref(tr.hit.raw_ref, require_kind=True)
                 t_canon = (
-                    str(AssetRef(kind="claim", name=tref.name).in_pipeline(root_id))
+                    str(AssetRef(kind=tref.kind, name=tref.name).in_pipeline(root_id))
                     if tref.is_local
                     else reviews_mod.canonical_asset_id(
-                        str(AssetRef(scope=tref.scope, pipeline=tref.pipeline, kind="claim", name=tref.name)),
+                        str(AssetRef(scope=tref.scope, pipeline=tref.pipeline, kind=tref.kind, name=tref.name)),
                         root_id,
                         manifest.get("dependencies") if is_pipeline else None,
                     )
@@ -1680,47 +1737,52 @@ def impact_analysis(
     # Scan configured [project] tex_files for \cbcheck hits referencing source or any impacted claim
     impacted_tex: list[dict[str, Any]] = []
     if is_pipeline:
-        tex_patterns = (project or {}).get("tex_files") or []
-        if tex_patterns:
-            try:
-                tex_files = expand_project_globs(tex_patterns, base, field="tex_files", source=str(base / "chartbook.toml"))
-            except ValueError:
-                tex_files = []
-            if tex_files:
-                watched = {canon_source, *impacted_claims}
-                for hit in claims_mod.scan_tex_cbchecks(tex_files, root_dir=base, follow_inputs=True):
-                    try:
-                        href = parse_asset_ref(hit.raw_ref, kind="claim")
-                        whole_ref = AssetRef(
-                            registry=href.registry,
-                            scope=href.scope,
-                            pipeline=href.pipeline,
-                            kind="claim",
-                            name=href.name,
-                        )
-                        h_canon = (
-                            str(whole_ref.in_pipeline(root_id))
-                            if whole_ref.is_local
-                            else reviews_mod.canonical_asset_id(
-                                whole_ref.explicit_str(), root_id, manifest.get("dependencies")
-                            )
-                        )
-                    except ValueError:
+        try:
+            tex_files = claims_mod.tex_scan_paths(manifest, base)
+        except ValueError:
+            tex_files = []
+        if tex_files:
+            # A \cbcheck cites a claim or a table: either one reached is a citation to look at again
+            # (a table only citing what changed is not changed by it: its own cells are not watched then)
+            watched = {
+                canon_source, *impacted_claims,
+                *(a["id"] for a in impacted_assets if a.get("kind") == "Table" and a.get("via") != "cb_link"),
+            }
+            for hit in claims_mod.scan_tex_cbchecks(tex_files, root_dir=base, follow_inputs=True):
+                try:
+                    href = parse_asset_ref(hit.raw_ref, require_kind=True)
+                    if href.kind not in ("claim", "table"):
                         continue
-                    if h_canon in watched:
-                        try:
-                            rel_tex = hit.file.resolve().relative_to(base).as_posix()
-                        except ValueError:
-                            rel_tex = str(hit.file)
-                        impacted_tex.append(
-                            {
-                                "file": rel_tex,
-                                "line": hit.line,
-                                "written": hit.written,
-                                "ref": hit.raw_ref,
-                                "claim": h_canon,
-                            }
+                    whole_ref = AssetRef(
+                        registry=href.registry,
+                        scope=href.scope,
+                        pipeline=href.pipeline,
+                        kind=href.kind,
+                        name=href.name,
+                    )
+                    h_canon = (
+                        str(whole_ref.in_pipeline(root_id))
+                        if whole_ref.is_local
+                        else reviews_mod.canonical_asset_id(
+                            whole_ref.explicit_str(), root_id, manifest.get("dependencies")
                         )
+                    )
+                except ValueError:
+                    continue
+                if h_canon in watched:
+                    try:
+                        rel_tex = hit.file.resolve().relative_to(base).as_posix()
+                    except ValueError:
+                        rel_tex = str(hit.file)
+                    impacted_tex.append(
+                        {
+                            "file": rel_tex,
+                            "line": hit.line,
+                            "written": hit.written,
+                            "ref": hit.raw_ref,
+                            "claim": h_canon,
+                        }
+                    )
 
     return ImpactReport(
         source=canon_source,

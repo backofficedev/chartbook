@@ -1,0 +1,156 @@
+"""``chartbook export tex``: values as expandable ``\\cbval``, exhibits by paths relative to the paper (spec §4.2)."""
+
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+from click.testing import CliRunner
+
+from chartbook.cli import main
+from chartbook.export_tex import export_tex, render_value
+
+MANIFEST = """\
+[project]
+id = "acme/paper"
+tex_files = ["paper/main.tex"]
+
+[claims.fit]
+body = "The fit."
+data_path = "./claims/fit.toml"
+
+[tables.t2]
+path = "./_output/t2.tex"
+data_path = "./tables/t2.toml"
+
+[tables.page]
+path = "./_output/page.html"
+
+[charts.yields]
+path = "./_output/yields.html"
+preview_path = "./_output/yields.png"
+"""
+
+def _png() -> bytes:
+    """A one-pixel PNG, each chunk with its CRC."""
+    import struct
+    import zlib
+
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return struct.pack(">I", len(data)) + kind + data + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+
+    header = struct.pack(">IIBBBBB", 1, 1, 8, 2, 0, 0, 0)
+    return b"\x89PNG\r\n\x1a\n" + chunk(b"IHDR", header) + chunk(b"IDAT", zlib.compress(b"\x00\xff\xff\xff")) + chunk(b"IEND", b"")
+
+
+def _paper(folder: Path) -> Path:
+    for sub in ("claims", "tables", "_output", "paper"):
+        (folder / sub).mkdir(parents=True, exist_ok=True)
+    (folder / "chartbook.toml").write_text(MANIFEST, encoding="utf-8", newline="\n")
+    (folder / "README.md").write_text("# paper\n", encoding="utf-8", newline="\n")
+    (folder / "claims" / "fit.toml").write_text(
+        'r2 = 0.31\nlabel = "Fama_French & #1 100%"\nbeta = { value = 0.42, se = 0.08, p_value = 0.001, ci = [0.26, 0.58] }\n',
+        encoding="utf-8", newline="\n",
+    )
+    (folder / "tables" / "t2.toml").write_text("[ols]\nn = 1200\n", encoding="utf-8", newline="\n")
+    (folder / "_output" / "t2.tex").write_text("\\begin{tabular}{lc}a & \\cbval{table/t2}{ols/n} \\\\\n\\end{tabular}\n", encoding="utf-8")
+    (folder / "_output" / "page.html").write_text("<table></table>\n", encoding="utf-8")
+    (folder / "_output" / "yields.html").write_text("<div></div>\n", encoding="utf-8")
+    (folder / "_output" / "yields.png").write_bytes(_png())
+    (folder / "paper" / "main.tex").write_text("\\cbval{claim/fit}{r2}\n", encoding="utf-8")
+    return folder
+
+
+@pytest.fixture
+def paper(tmp_path):
+    return _paper(tmp_path / "paper")
+
+
+def test_render_value():
+    assert render_value(0.42) == "0.42" and render_value(1200) == "1200" and render_value(True) == "true"
+    assert render_value("a_b & #1 50%") == r"a\_b \& \#1 50\%"
+    assert render_value([1, 2]) is None and render_value(None) is None
+
+
+def test_every_value_and_exhibit_is_written(paper):
+    report = export_tex(paper, paper / "paper" / "chartbook-values.tex")
+    text = report.output.read_text(encoding="utf-8")
+    assert report.relative_to == paper / "paper" and not report.warnings[1:]
+    for asset, part, value in [
+        ("claim/fit", "r2", "0.31"), ("claim/fit", "beta", "0.42"), ("claim/fit", "beta/se", "0.08"),
+        ("claim/fit", "beta/ci/1", "0.58"), ("table/t2", "ols/n", "1200"),
+        ("claim/fit", "label", r"Fama\_French \& \#1 100\%"),
+    ]:
+        assert "\\csname cb@val@\\detokenize{" + asset + "}@\\detokenize{" + part + "}\\endcsname{" + value + "}" in text
+    assert r"\input{../_output/t2.tex}" in text
+    assert r"\includegraphics[#1]{../_output/yields.png}" in text
+    # An HTML table with no preview stops the paper where it is used, and is said now
+    assert r"\PackageError{chartbook}{table/page:" in text
+    assert any(w.startswith("table/page:") for w in report.warnings)
+    assert report.values == 8 and report.exhibits == 2
+    assert text.rstrip().endswith(r"\cbexportrestoreat")
+
+
+def test_the_paths_are_relative_to_what_it_is_told(paper, tmp_path):
+    report = export_tex(paper, tmp_path / "out" / "v.tex", relative_to=paper)
+    assert r"\input{_output/t2.tex}" in report.output.read_text(encoding="utf-8")
+    assert not any("relative to" in w for w in report.warnings)
+
+
+def test_an_export_beside_another_folder_than_the_papers_says_so(paper, tmp_path):
+    report = export_tex(paper, tmp_path / "elsewhere" / "v.tex")
+    assert any("relative to" in w and "--relative-to" in w for w in report.warnings)
+
+
+def test_the_command(paper, monkeypatch):
+    monkeypatch.chdir(paper)
+    result = CliRunner().invoke(main, ["export", "tex", "paper/values.tex"])
+    assert result.exit_code == 0, result.output
+    assert "value(s), 2 exhibit(s)." in result.output
+    assert (paper / "paper" / "values.tex").is_file()
+
+
+DOCUMENT = r"""\documentclass{article}
+\usepackage[T1]{fontenc}
+\usepackage[french]{babel}
+\usepackage{underscore}
+\usepackage{graphicx}
+\usepackage{siunitx}
+\input{values.tex}
+\begin{document}
+\typeout{CB-R2=\cbval{claim/fit}{r2}}
+\typeout{CB-SE=\cbval{claim/fit}{beta/se}}
+\typeout{CB-N=\cbval{table/t2}{ols/n}}
+R\textsuperscript{2} is \num{\cbval{claim/fit}{r2}}; \cbval{claim/fit}{label}.
+\cbtable{t2}
+\cbchart[width=1cm]{yields}
+\end{document}
+"""
+
+
+@pytest.mark.skipif(shutil.which("pdflatex") is None, reason="pdflatex is not installed")
+def test_a_paper_compiles_with_it(paper):
+    export_tex(paper, paper / "paper" / "values.tex")
+    (paper / "paper" / "main.tex").write_text(DOCUMENT, encoding="utf-8")
+    run = subprocess.run(
+        ["pdflatex", "-interaction=nonstopmode", "-halt-on-error", "main.tex"],
+        cwd=paper / "paper", capture_output=True, text=True, timeout=180,
+    )
+    log = (paper / "paper" / "main.log").read_text(encoding="utf-8", errors="replace")
+    assert run.returncode == 0, log[-3000:]
+    # \typeout expands fully: \cbval is expandable, under babel's active ':' and underscore's active '_'
+    assert "CB-R2=0.31" in log and "CB-SE=0.08" in log and "CB-N=1200" in log
+
+
+@pytest.mark.skipif(shutil.which("pdflatex") is None, reason="pdflatex is not installed")
+def test_an_unknown_name_stops_the_paper(paper):
+    export_tex(paper, paper / "paper" / "values.tex")
+    (paper / "paper" / "main.tex").write_text(
+        "\\documentclass{article}\n\\input{values.tex}\n\\begin{document}\n\\cbval{claim/fit}{nope}\n\\end{document}\n", encoding="utf-8"
+    )
+    run = subprocess.run(
+        ["pdflatex", "-interaction=nonstopmode", "-halt-on-error", "main.tex"],
+        cwd=paper / "paper", capture_output=True, text=True, timeout=180,
+    )
+    assert run.returncode != 0
+    assert "No value nope of claim/fit in the export" in (paper / "paper" / "main.log").read_text(encoding="utf-8", errors="replace")

@@ -772,7 +772,7 @@ RECORDED_FACTS = (
     "content_hash", "size_bytes", "files", "file_count", "extensions", "columns", "row_count",
     "date_range", "glimpse", "last_dates", "preview", "definition_hash", "spec_hash",
     "links_out", "cited_by", "body", "values", "table", "key_col", "units", "bounds",
-    "verified_by", "provenance", "key_cols", "tier", "data_format", "data_path", "preview_path",
+    "verified_by", "provenance", "key_cols", "tier", "data_format", "data_path", "preview_path", "tex",
 )
 
 
@@ -836,6 +836,10 @@ def _well_formed(key: str, value: object) -> bool:
         return isinstance(value, list) and 0 < len(value) <= 50 and all(text(v, 200) for v in value)
     if key == "tier":
         return value in (1, 2, 3)
+    if key == "tex":
+        from chartbook import texir
+
+        return texir.well_formed(value)
     if key == "data_format":
         return value in ("csv", "toml", "inline", "display")
     if key in ("data_path", "preview_path"):
@@ -1211,6 +1215,7 @@ def _table_facts(record: dict, entry: dict, base_dir: Path, ref: AssetRef, name:
     tier = 1 if data_format == "display" else (2 if hashing.table_data_file(entry) == entry.get("path") else 3)
     record["tier"] = tier
     record["data_format"] = data_format
+    _tex_facts(record, entry, base_dir)
     if tier == 1:
         return
     key_cols = entry.get("key_cols") or ([entry["key_col"]] if isinstance(entry.get("key_col"), str) else None)
@@ -1254,6 +1259,51 @@ def _table_facts(record: dict, entry: dict, base_dir: Path, ref: AssetRef, name:
                 record["values"] = values
     except (OSError, ValueError):
         pass  # `chartbook run --check` says what is wrong with the data
+
+
+def _tex_facts(record: dict, entry: dict, base_dir: Path) -> None:
+    """A ``.tex`` table read into the IR a page draws without TeX (:mod:`chartbook.texir`), each ``\\cbcheck`` cell given a tip.
+
+    The tip says what the checked value is and whether the number written
+    matches it, as ``chartbook run --check`` would. A file past the IR's
+    bounds, or with no table in it, is recorded with no IR: its page shows
+    the file as it shows any other.
+    """
+    from chartbook import texir
+
+    display = entry.get("path")
+    if not isinstance(display, str) or not display.lower().endswith(".tex"):
+        return
+    path = base_dir / display
+    if not path.is_file():
+        return
+    try:
+        ir = texir.read(path)
+    except (OSError, texir.TexTableError):
+        return
+    checked = [cell for row in ir["rows"] for cell in row["cells"] if "check" in cell]
+    if checked:
+        try:
+            from chartbook import claims as claims_mod
+
+            results = claims_mod.check_tex_files([path], base_dir, follow_inputs=False)
+        except Exception:  # noqa: BLE001 - a tip is a help; `chartbook run --check` says what is wrong
+            results = []
+        by_ref: dict[str, object] = {}
+        for result in results:
+            by_ref.setdefault(texir.unescape_ref(result.hit.raw_ref), result)
+        for cell in checked:
+            result = by_ref.get(cell["check"])
+            if result is None:
+                continue
+            if result.resolved_ref is not None and result.stored_value is not None:
+                unit = f" {result.stored_unit}" if result.stored_unit else ""
+                said = f"{result.resolved_ref} = {result.stored_value}{unit}"
+                tip = f"{said} (checked)" if result.ok else f"{said}: {result.message}"
+            else:
+                tip = result.message
+            cell["tip"] = tip[: texir.MAX_TIP]
+    record["tex"] = ir
 
 
 def _model_staleness(base_dir: Path, name: str, entry: dict):

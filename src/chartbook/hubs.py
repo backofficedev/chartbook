@@ -205,6 +205,15 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
                 hub["snapshots"].append(entry)
             # What the page is made of: the record as the newest snapshot that has the asset holds it, and its write-up
             hub["stored"] = kept_for_a_page(latest)
+            # A .tex table's IR, drawn as it is: only of the closed shape chartbook.texir makes, or not at all
+            from chartbook import texir
+
+            if isinstance(hub["stored"], dict):
+                hub["stored"].pop("tex", None)
+            if texir.well_formed(latest.get("tex")):
+                hub["tex"] = latest["tex"]
+                if isinstance(hub["stored"], dict):
+                    hub["stored"]["tex"] = latest["tex"]
             if isinstance(latest.get("columns"), list):
                 hub["column_count"] = len(latest["columns"])  # all of them: a page lists the first, and says how many more
             write_up = _write_up(latest, history[0][0], stores)

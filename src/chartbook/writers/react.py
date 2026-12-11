@@ -916,6 +916,7 @@ _STORED_FIELDS = (
     "frequency", "units", "observation_period", "release_lag", "release_timing", "sources", "providers",
     "provider_links", "pull_method", "date_col", "glimpse", "metrics", "file_count", "extensions",
     "body", "spec_hash", "values", "table", "key_col", "key_cols", "tier", "data_format", "bounds", "verified_by", "provenance",
+    "tex",
 )
 #: The fields of any record the pages show.
 _SHOWN_FIELDS = (
@@ -926,6 +927,7 @@ _SHOWN_FIELDS = (
     "pinned_inputs", "maintainer", "contributors", "os_compatibility", "repo_url", "site_url", "code_changed_at",
     "scripts", "dependencies", "file_count", "extensions", "files", "series", "links_out", "cited_by",
     "body", "values", "table", "key_col", "key_cols", "tier", "data_format", "bounds", "verified_by", "provenance",
+    "tex",
 )
 
 #: A store pipeline's words that sphinx._from_the_store writes as Markdown text, and the shell shows as plain text.

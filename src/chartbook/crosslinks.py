@@ -761,6 +761,44 @@ def collect_record_prose(record: dict, base_dir: Optional[Path] = None) -> list[
     return entries
 
 
+def _tex_table_links(r, rid, base_dir, pipe_id, deps, pipeline_ids, unpub, outgoing, cited_by) -> bool:
+    """Add a ``.tex`` table's ``\\cbcheck`` citations to *outgoing* and *cited_by*; whether its file was read."""
+    from chartbook import claims as claims_mod
+
+    location = r.get("location") if isinstance(r.get("location"), dict) else {}
+    rel = location.get("path")
+    if not isinstance(rel, str) or not rel.lower().endswith(".tex"):
+        return False
+    path = Path(base_dir) / rel
+    if not path.is_file():
+        return False
+    try:
+        hits = claims_mod.scan_tex_cbchecks([path], root_dir=base_dir, follow_inputs=False)
+    except (OSError, ValueError):
+        return False
+    for hit in hits:
+        if hit.problem is not None or not hit.raw_ref:
+            continue
+        try:
+            ref = parse_asset_ref(hit.raw_ref, require_kind=True)
+        except ValueError:
+            continue
+        if ref.kind not in ("claim", "table"):
+            continue
+        qref, err = qualify_ref(ref, pipe_id, deps, pipeline_ids)
+        if err or qref is None:
+            continue
+        target_id = str(qref)
+        parent_ref = str(AssetRef(registry=qref.registry, scope=qref.scope, pipeline=qref.pipeline, kind=qref.kind, name=qref.name))
+        if parent_ref == rid or target_id in unpub or parent_ref in unpub:
+            continue
+        outgoing.add(target_id)
+        cited_by.setdefault(target_id, set()).add(rid)
+        if qref.part is not None:
+            cited_by.setdefault(parent_ref, set()).add(rid)
+    return True
+
+
 def populate_backlinks(
     records: list[dict],
     *,
@@ -861,6 +899,11 @@ def populate_backlinks(
                         name=qref.name,
                     )
                     cited_by.setdefault(str(parent_ref), set()).add(source_id)
+
+        # A .tex table's \cbcheck citations: its own file only (an \input is the paper's to cite),
+        # and none of itself, as a table that checks its own cells cites nothing by it
+        if kind == "Table" and base_dir is not None:
+            scanned_any = _tex_table_links(r, rid, base_dir, pipe_id, deps, pipeline_ids, unpub, outgoing, cited_by) or scanned_any
 
         if outgoing:
             r["links_out"] = sorted(outgoing)

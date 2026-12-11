@@ -1858,6 +1858,61 @@ chartbook store move PIPELINE --to NAME [OPTIONS]
 
 Copy every snapshot to `--to NAME`, checking hashes and copying retention and origin notes before removing source snapshots. Once the copies are verified, the moved pipeline's files are removed from each source, as `store gc` would, and no other pipeline's folder is looked in; a source that refuses a removal is reported after routing, saying the snapshots moved and which files stayed. Two names for one store (a folder in another letter case, or reached through a link) are refused before anything is touched. So is a move while another store of the catalog cannot be reached (a drive that is not mounted): that store may hold snapshots of the pipeline, its newest among them, so the command names it, moves nothing and leaves the routing as it was, in a dry run too; mount it and move again, or take a store that is gone for good out of the catalog with `chartbook store remove NAME`. The same holds for the catalog's first store where its folder is missing and it is no store yet to be made (as `chartbook pin --update` tells it: seen on this machine before, sent pipelines by the catalog, or in a folder that is missing too); the message says to make the folder if the store is in fact a new one. A move into a store that cannot be reached is refused, and so is one into the first store where its folder is missing and this machine has seen it there before; a first store that was never made is made by the move, as by a snapshot. `--dry-run` reports the count and bytes: each snapshot once, and each object's bytes once, however many of the stores hold a copy. `--keep` keeps the source copies; `--no-route` leaves catalog routing unchanged. Otherwise future snapshots are routed to the destination: the catalog is read, and seen to be a file that can be rewritten, before anything is copied (one that is read-only, or is not TOML that can be edited, moves nothing, in a dry run too), and it is rewritten once the copies are verified and before anything is removed, so that a catalog that cannot be written after all leaves every snapshot where it came from, and a second move finds the copies in the destination. Previously resolved paths may disappear; resolve them again. A move to the store that holds every snapshot already says there is nothing to move, and leaves the catalog as it is unless it sends the pipeline's next snapshots elsewhere, when it is routed to that store.
 
+(chartbook-audit)=
+## chartbook audit
+
+Run the Layer 1 deterministic pedigree audit over one asset of any kind, or over every claim and table of a pipeline (or compute the reverse blast radius of a change with `--impact`).
+
+```console
+chartbook audit [KIND/NAME] [--impact ASSET_REF] [--run-verifiers] [--auditor NAME] [--auditor-opt AUDITOR.KEY=VALUE] [--policy PATH] [--check] [--allow-untracked] [--json] [--project-dir PATH]
+$ chartbook audit table/returns --check
+$ chartbook audit --impact dataframe/crsp_monthly
+```
+
+`KIND/NAME` names its kind (`claim/headline`, `table/returns`, `dataframe/rates`, `acme/rates:claim/spread`); with none, every claim and table is audited. The checks are those of [`chartbook claims audit`](#claims-audit): inline prose and `\cbcheck` verifications (in `[project] tex_files` and in `.tex` tables), upstream lock/hash integrity, review freshness and `[policy.reviews]`, shared sources, verifiers and expired licenses, across what the asset rests on.
+
+| Option | Effect |
+|--------|--------|
+| `--impact ASSET_REF` | List what rests on `ASSET_REF` instead (`derived_from`, `inputs`, `cb:` links, and the `\cbcheck` citations of claims and tables) |
+| `--run-verifiers` | Execute local `verified_by` hooks; requires folder trust level `run` |
+| `--auditor NAME` | Run an installed `chartbook.auditors` plugin by entry-point name (repeatable) |
+| `--auditor-opt AUDITOR.KEY=VALUE` | Pass a `KEY=VALUE` option to a named auditor plugin (repeatable) |
+| `--policy PATH` | Override `[policy]` from a TOML file |
+| `--check` | Exit `1` if any audit check or strict policy rule fails |
+| `--allow-untracked` | Allow git-untracked claim files during local drafting |
+| `--json` | Output the structured audit or impact report as JSON |
+| `--project-dir PATH` | Path to the pipeline or catalog (default: the current directory) |
+
+(chartbook-export)=
+## chartbook export
+
+Write a pipeline's values and exhibits in a form another tool reads.
+
+### export tex
+
+Write `OUTPUT`, a `.tex` file of macros a paper `\input`s: no TeX Live is needed to write it, and the paper's own TeX reads it.
+
+```console
+chartbook export tex OUTPUT [--relative-to DIR] [--project-dir PATH]
+$ chartbook export tex paper/chartbook-values.tex
+```
+
+```latex
+\input{chartbook-values.tex}
+The slope is \num{\cbval{claim/fit}{beta}} (s.e.\ \cbval{claim/fit}{beta/se}).
+\cbtable{returns}
+\cbchart[width=\linewidth]{yields}
+```
+
+- `\cbval{ASSET}{PART}` expands to a value of a claim or a structured table: a number as written, or text with LaTeX's special characters escaped. It is purely expandable, so it works inside `\num{...}`, `tabularx`, `\caption`, `\footnote` and `beamer`, and it reads its arguments with `\detokenize`, so `babel`'s active `:` and the `underscore` package's active `_` do not change the name. A name the file does not hold stops the build with a `\PackageError`.
+- Values are every claim and structured table of the pipeline, under `claim/NAME` and `table/NAME`, and every one of another pipeline that the paper cites (by `\cbval` or `\cbcheck`), under the name it is cited by, read from the lockfile's pins.
+- `\cbtable[OPTS]{NAME}` and `\cbchart[OPTS]{NAME}` include an exhibit: `\input` of a `.tex` file, or `\includegraphics[OPTS]` (load `graphicx`) of a `.pdf`, `.png`, `.eps` or `.jpg`, the exhibit's `preview_path` where its own file is not one of those. An HTML-only exhibit stops the build with a `\PackageError` saying to give it a `preview_path`, and the command warns of it.
+
+| Option | Effect |
+|--------|--------|
+| `--relative-to DIR` | The folder the paper is compiled from, which exhibit paths are written against (default: the first `[project] tex_files` file's folder, else `OUTPUT`'s; the command warns when these differ) |
+| `--project-dir PATH` | Path to the pipeline (default: the current directory) |
+
 (chartbook-tables)=
 ## chartbook tables
 

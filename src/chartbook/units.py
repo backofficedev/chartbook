@@ -598,6 +598,35 @@ class MatchResult:
     ok: bool
     message: str = ""
     expected_display: Optional[str] = None
+    #: What is worth saying of a match that holds, such as stars on a value whose p-value is past 0.10
+    warnings: tuple[str, ...] = ()
+
+
+#: What a regression table puts after a number: significance stars, daggers and a table note's mark.
+#: ``^{...}`` is one only when it holds nothing else, so ``10^{-3}`` keeps its power.
+_TEX_DECORATION_RE = re.compile(
+    r"(?:\\(?:sym|tnote|textsuperscript)\s*\{[^{}]*\}"
+    r"|\$?\s*\{?\}?\^\s*\{?\s*(?:\*|\\ast|\\star|\\dagger|\\ddagger|†|‡|\s)+\}?\s*\$?"
+    r"|\\(?:ast|star|dagger|ddagger)(?![A-Za-z])|\*|†|‡|\$\s*\$|\{\s*\})\s*$"
+)
+_STARS_RE = re.compile(r"\*|\\ast|\\star|\\sym\s*\{\s*\*")
+
+
+def strip_tex_decorations(raw: str) -> tuple[str, bool]:
+    """*raw* with the significance stars, daggers and note marks after its number taken off, and whether stars were.
+
+    Taken off one at a time from the end, as many as there are:
+    ``-0.421\\sym{***}``, ``0.421$^{***}$``, ``0.421\\tnote{a}``, ``0.421**``.
+    """
+    s = raw.rstrip()
+    stars = False
+    for _ in range(32):
+        m = _TEX_DECORATION_RE.search(s)
+        if m is None or m.start() == 0:
+            break
+        stars = stars or bool(_STARS_RE.search(m.group(0)))
+        s = s[: m.start()].rstrip()
+    return s, stars
 
 
 def _normalize_latex_value(raw: str) -> str:
@@ -608,6 +637,8 @@ def _normalize_latex_value(raw: str) -> str:
     # Digit groups as LaTeX writes them: 14\,200 (a thin space), 14{,}200 (a comma in math)
     s = re.sub(r"(?<=\d)\\[,;:!](?=\d)", "", s)
     s = s.replace("{,}", ",")
+    # siunitx's options are not the number: \num[round-precision=3]{0.421}
+    s = re.sub(r"\\(num|tablenum)\s*\[[^\]]*\]", r"\\\1", s)
     # Unwrap formatting / unit wrappers like \mathbf{...}, \textbf{...}, \text{...}, \num{...}
     for _ in range(3):
         updated = re.sub(
@@ -621,6 +652,10 @@ def _normalize_latex_value(raw: str) -> str:
     s = s.replace(r"\%", "%").replace(r"\$", "$").replace(r"\,", " ").replace("~", " ")
     s = re.sub(r"\\(?:approx|sim)\b", "~", s)
     s = s.replace("--", "-")
+    # The braces siunitx's S columns read a cell's text in: {0.421}, {(0.083)}, {-}0.421
+    s = re.sub(r"(?<!\\)[{}]", "", s)
+    # A decimal written with no leading zero, as regression tables do: .421, -.421, (.083)
+    s = re.sub(r"(?<![\d.])\.(?=\d)", "0.", s)
     return re.sub(r"\s+", " ", s).strip()
 
 

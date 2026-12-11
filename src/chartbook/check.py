@@ -2661,29 +2661,25 @@ def check_claims(
                                 nb_file, f"notebooks.{name}", f"cell[{cell_idx}]", cell_text, pipeline_id, pipeline_dir
                             )
 
-        # 4. Configured [project] tex_files \cbcheck verification
-        tex_patterns = (pm.get("project") or {}).get("tex_files") or []
-        if tex_patterns:
-            try:
-                tex_files = expand_project_globs(
-                    tex_patterns, pipeline_dir, field="tex_files", source=str(toml_file)
-                )
-            except ValueError as err:
-                problems.append(Problem(toml_file, "project", "tex_files", str(err)))
-                tex_files = []
-            if tex_files:
-                for res in claims_mod.check_tex_files(tex_files, pipeline_dir, follow_inputs=True):
-                    if not res.ok:
-                        problems.append(
-                            Problem(
-                                res.hit.file,
-                                "tex",
-                                f"line {res.hit.line}",
-                                # A citation that could not be read (an \input of nothing) is said as it is
-                                res.message if res.hit.problem is not None
-                                else f"\\cbcheck{{{res.hit.written}}}{{{res.hit.raw_ref}}}: {res.message}",
-                            )
+        # 4. \cbcheck verification in [project] tex_files and in .tex tables, in reading order
+        try:
+            tex_files = claims_mod.tex_scan_paths(pm, pipeline_dir, source=str(toml_file))
+        except ValueError as err:
+            problems.append(Problem(toml_file, "project", "tex_files", str(err)))
+            tex_files = []
+        if tex_files:
+            for res in claims_mod.check_tex_files(tex_files, pipeline_dir, follow_inputs=True):
+                if not res.ok:
+                    problems.append(
+                        Problem(
+                            res.hit.file,
+                            "tex",
+                            f"line {res.hit.line}",
+                            # A citation that could not be read (an \input of nothing) is said as it is
+                            res.message if res.hit.problem is not None
+                            else f"\\cbcheck{{{res.hit.written}}}{{{res.hit.raw_ref}}}: {res.message}",
                         )
+                    )
 
     return problems
 
