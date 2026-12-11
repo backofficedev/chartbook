@@ -399,3 +399,42 @@ class TestAuditOfAnyKind:
         assert impact.exit_code == 0, impact.output
         cited = json.loads(impact.output)["impacted_tex"]
         assert [(c["file"], c["ref"]) for c in cited] == [("_output/t2.tex", "claim/fit#r2")]
+
+
+class TestWhatTheSecurityReviewFound:
+    """Found by the security review of 0.7.0 (2026-12-11)."""
+
+    def test_math_that_makes_a_link_or_a_style_is_text(self):
+        ir = texir.parse(r"\begin{tabular}{cc} $\href{javascript:alert(1)}{x}$ & $\style{position:fixed}{y}$ \\ $\beta$ & x \\ \end{tabular}")
+        first, second = ir["rows"][0]["cells"]
+        assert first["runs"][0]["t"] == "text" and second["runs"][0]["t"] == "text"
+        assert ir["rows"][1]["cells"][0]["runs"] == [{"t": "math", "v": r"\beta"}]
+        assert "mathjax_ignore" in texir.to_html(ir) and "\\(\\href" not in texir.to_html(ir)
+
+    def test_a_stored_ir_with_such_math_is_refused(self):
+        for tex in (r"\href{javascript:x}{y}", r"\cssId{a}{b}", r"\htmlClass{a}{b}", r"\def\x{y}", r"\unicode{x41}"):
+            ir = {"columns": ["c"], "rows": [{"section": "body", "cells": [{"runs": [{"t": "math", "v": tex}]}]}]}
+            assert not texir.well_formed(ir), tex
+
+    @pytest.mark.parametrize("unit", ["\\\\[", "\\multirow[", "\\(", "$"])
+    def test_the_time_stays_linear(self, unit):
+        import time
+
+        text = "\\begin{tabular}{c}{" + unit * (100_000 // len(unit)) + "\\end{tabular}"
+        start = time.perf_counter()
+        try:
+            texir.parse(text)
+        except texir.TexTableError:
+            pass
+        assert time.perf_counter() - start < 5
+
+    def test_reading_stars_takes_no_time(self):
+        import time
+
+        from chartbook.units import strip_tex_decorations
+
+        start = time.perf_counter()
+        for n in (50, 150, 199, 5000):
+            strip_tex_decorations("1^" + " " * n + "x")
+            strip_tex_decorations("1$^{" + "* " * (n // 2))
+        assert time.perf_counter() - start < 1

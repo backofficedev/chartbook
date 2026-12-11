@@ -13,6 +13,11 @@ looks only at the start of the file for the policy it put there (after a
 byte-order mark), never for the words ``Content-Security-Policy`` anywhere,
 which a file can write to be passed over. A second policy the file gives
 itself is only more strict: a browser holds a page to every one it gives.
+
+The policy lets a frame's own inline scripts run, which a chart needs. So the
+prefix also holds a script of ChartBook's, first of all: where the file is
+opened other than in a sandboxed frame, where its origin is the site's, it
+writes ``<plaintext>`` and the rest of the file is text, never run.
 """
 
 from __future__ import annotations
@@ -25,7 +30,13 @@ UNTRUSTED_IFRAME_POLICY = (
 )
 #: ChartBook's own mark, put before the policy, so a copy that has it is known by its first bytes
 MARKER = "<!-- chartbook: frame policy -->"
-META = f'{MARKER}<meta http-equiv="Content-Security-Policy" content="{UNTRUSTED_IFRAME_POLICY}">'
+#: Run before anything of the file's own: opened anywhere but in a sandboxed frame (a page of its own, a link's
+#: new tab, a frame that shares the site's origin), the rest of the file is made text no browser runs
+DEFUSE = (
+    '<script>if(self===top||self.origin!=="null"){document.write('
+    '"<p>This file is shown only on its page of the site.</p><plaintext hidden>")}</script>'
+)
+META = f'{MARKER}<meta http-equiv="Content-Security-Policy" content="{UNTRUSTED_IFRAME_POLICY}">{DEFUSE}'
 _BOM = b"\xef\xbb\xbf"
 _PREFIX = META.encode("utf-8")
 

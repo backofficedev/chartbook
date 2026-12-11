@@ -133,7 +133,7 @@ build = "doit"
 [charts.monthly_sales]
 name = "Monthly Sales Overview"
 description = "Total sales by month with YoY comparison"
-dataframe = "sales_data"
+depends_on = ["dataframe/sales_data"]
 tags = ["Sales", "Monthly", "Revenue"]
 frequency = "Monthly"
 observation_period = "Month-end"
@@ -238,10 +238,10 @@ holding that pipeline's `chartbook.toml`, for two pipelines in one repository.
 `git` is a repository URL, optionally with `rev`. Never `path` and `git` both.
 
 - `chartbook run --check` reports a `path` that is missing, has no `chartbook.toml`, is
-  a catalog, or is the pipeline itself, and a model whose `trained_on` names a
-  dataframe the dependency does not declare.
+  a catalog, or is the pipeline itself, and a `depends_on` that names an
+  asset the dependency does not declare.
 - `index.json` lists them under `dependencies` in the pipeline's record.
-- A model's `trained_on = ["fed_yield_curve:treasury_rates"]` must name a
+- A `depends_on = ["fed_yield_curve:dataframe/treasury_rates"]` must name a
   declared dependency (the scope may be left off when unambiguous). If it does
   not, the manifest does not load, and the error shows the line to add.
 - A `path` dependency is read through **snapshots**, never through its folder
@@ -420,7 +420,7 @@ docs = "Detailed documentation about this dataset, its columns, and usage."
 [charts.my_chart]
 name = "My Chart"
 description = "Brief description"
-dataframe = "my_data"
+depends_on = ["dataframe/my_data"]
 path = "./_output/my_chart.html"
 docs_path = "./docs_src/charts/my_chart.md"
 ```
@@ -428,8 +428,8 @@ docs_path = "./docs_src/charts/my_chart.md"
 ### Notebooks
 
 The notebook name is automatically inferred from the first `# Heading` in the
-notebook. Set `name` explicitly to override. Set `publishable = false` to
-exclude a notebook from publishing.
+notebook. Set `name` explicitly to override. Set `publish = false` (on any
+asset) to keep it out of `chartbook publish` and shared catalogs.
 
 ```toml
 [notebooks.my_notebook]

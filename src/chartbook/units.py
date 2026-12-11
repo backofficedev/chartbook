@@ -606,9 +606,11 @@ class MatchResult:
 #: ``^{...}`` is one only when it holds nothing else, so ``10^{-3}`` keeps its power.
 _TEX_DECORATION_RE = re.compile(
     r"(?:\\(?:sym|tnote|textsuperscript)\s*\{[^{}]*\}"
-    r"|\$?\s*\{?\}?\^\s*\{?\s*(?:\*|\\ast|\\star|\\dagger|\\ddagger|†|‡|\s)+\}?\s*\$?"
+    r"|\$?\s*\{?\}?\^\s*\{?\s*(?:(?:\*|\\ast|\\star|\\dagger|\\ddagger|†|‡)\s*)+\}?\$?"
     r"|\\(?:ast|star|dagger|ddagger)(?![A-Za-z])|\*|†|‡|\$\s*\$|\{\s*\})\s*$"
 )
+#: The longest written value whose decorations are read: past it, the text is matched as it is
+MAX_DECORATED = 200
 _STARS_RE = re.compile(r"\*|\\ast|\\star|\\sym\s*\{\s*\*")
 
 
@@ -620,6 +622,8 @@ def strip_tex_decorations(raw: str) -> tuple[str, bool]:
     """
     s = raw.rstrip()
     stars = False
+    if len(s) > MAX_DECORATED:
+        return s, False  # no number written in a table is this long: read as it is
     for _ in range(32):
         m = _TEX_DECORATION_RE.search(s)
         if m is None or m.start() == 0:

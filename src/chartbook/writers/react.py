@@ -1673,7 +1673,12 @@ class ReactWriter(SphinxWriter):
             there = target.stat()
         except OSError:
             there = None
-        key = json.dumps(["copy", target.as_posix()])
+        from chartbook import framepolicy
+
+        # whether the copy must start with the frame policy is part of what it is: a site built from a store
+        # over one built from a folder copies again
+        policy = not keep_time and framepolicy.needs_policy(target)
+        key = json.dumps(["copy", target.as_posix(), *(["policy"] if policy else [])])
         if there is not None and stamp is not None:
             if keep_time and there.st_size == stamp[1] and there.st_mtime_ns == stamp[2]:
                 return
@@ -1685,9 +1690,7 @@ class ReactWriter(SphinxWriter):
             # On a disk that ignores case the file there is spelled otherwise (a.png, now A.png): replaced, so that
             # the site has the name its pages link
             target.unlink()
-        from chartbook import framepolicy
-
-        if not keep_time and framepolicy.needs_policy(target):
+        if policy:
             # an .html exhibit from a store, with the frame policy first in it: remembered by the size written
             framepolicy.copy_with_policy(source, target)
         else:
@@ -1952,10 +1955,14 @@ class ReactWriter(SphinxWriter):
         """A table's display file (or its preview), copied into the site where the shell shows it.
 
         A ``.tex`` table is drawn from its IR (``tex``, :mod:`chartbook.texir`),
-        and a structured one from its values or rows, with no file. A table of
-        a version from the store shows what its index recorded: no file of it
-        is opened as a page of this site.
+        and a structured one from its values or rows, with no file. In a site
+        built from a store, an ``.html`` table is copied with the frame policy
+        first in it (:mod:`chartbook.framepolicy`), and an ``.svg`` one is not
+        copied at all: a picture's file can hold a script that would run in the
+        site's origin when the file is opened by its address.
         """
+        from chartbook.config import untrusted_source
+
         location = record.get("location") or {}
         if location.get("kind") != "file":
             return
@@ -1969,6 +1976,8 @@ class ReactWriter(SphinxWriter):
             path = Path(found)
             shown = self._TABLE_FILES.get(path.suffix.lower())
             if shown is None or not path.is_file():
+                continue
+            if path.suffix.lower() == ".svg" and untrusted_source():
                 continue
             if path.stat().st_size > MAX_DATA_BYTES:
                 view["too_large"] = path.stat().st_size

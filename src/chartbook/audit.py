@@ -1634,7 +1634,7 @@ def impact_analysis(
     project_dir: Union[str, Path],
     asset_ref: str,
 ) -> ImpactReport:
-    """Compute reverse downstream blast radius of *asset_ref* across derived_from, inputs, cb: links, and \\cbcheck.
+    """Compute reverse downstream blast radius of *asset_ref* across depends_on, cb: links, and \\cbcheck.
 
     Uses a ``visited`` set and ``DEEPEST = 64`` cap so cyclic ``cb:`` links
     between notes/claims always terminate safely.
@@ -1868,7 +1868,7 @@ def format_audit_report(report: AuditReport) -> str:
                 if a.open_hole:
                     notes.append("0 current reviews (OPEN HOLE)")
                 if a.unprovenanced:
-                    notes.append("unprovenanced (no provenance_path)")
+                    notes.append("unprovenanced (no depends_on)")
                 suffix = "  " + "  ".join(notes) if notes else ""
                 lines.append(f"    {mark} {a.asset_id}{suffix}")
         if c.shared_sources:

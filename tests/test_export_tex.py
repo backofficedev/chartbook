@@ -154,3 +154,8 @@ def test_an_unknown_name_stops_the_paper(paper):
     )
     assert run.returncode != 0
     assert "No value nope of claim/fit in the export" in (paper / "paper" / "main.log").read_text(encoding="utf-8", errors="replace")
+
+
+def test_a_control_character_in_a_value_is_a_space():
+    """Found by the security review: a lone carriage return ended TeX's line inside a \\def, and broke the paper."""
+    assert render_value("a\rb\fc\x0bd") == "a b c d"

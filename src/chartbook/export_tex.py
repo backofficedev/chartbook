@@ -56,7 +56,8 @@ class ExportReport:
 def _latex_text(text: str) -> str:
     """*text* as LaTeX writes it: each character LaTeX gives a meaning escaped, ``#`` as ``\\#`` inside a macro body."""
     out = []
-    for ch in text.replace("\r\n", " ").replace("\n", " "):
+    # every line or page break and other control character is a space: one would end TeX's line inside a \def
+    for ch in "".join(" " if ord(c) < 32 or c in "\x7f\x85  " else c for c in text.replace("\r\n", " ")):
         if ch == "\\":
             out.append(r"\textbackslash{}")
         elif ch in "&%$#_{}":

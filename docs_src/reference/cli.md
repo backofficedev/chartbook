@@ -30,6 +30,12 @@ Every command has a section below. These are the ones reached for most after tho
 | `chartbook publish` | Stage a pipeline's publishable files into a directory |
 | `chartbook catalog init/disable/enable/build/open` | Manage a catalog and its site; the first command that needs the catalog makes it |
 | `chartbook ls [pipelines\|dataframes\|charts] [--json]` | List cataloged objects |
+| `chartbook ls claims` / `chartbook ls tables` | List this pipeline's claims or tables |
+| `chartbook claims show/get/write/check-tex` | Read, write and check claims |
+| `chartbook tables show/get/write` | Read and write a table's data |
+| `chartbook audit [KIND/NAME]` | Audit claims, tables or any asset: checks, reviews, what it rests on |
+| `chartbook export tex OUTPUT` | Write a pipeline's values and exhibits as LaTeX macros |
+| `chartbook review add ASSET` | Record a review of an asset, in a file you commit |
 | `chartbook get-docs` | Print a dataframe's page, any other cataloged asset's write-up, or a pipeline's README |
 | `chartbook data get-path/get-docs/get-docs-path` | Look up a dataframe's file or write-up |
 | `chartbook create-data-glimpses` | Summarize every dataframe the manifest declares |
@@ -464,19 +470,19 @@ $ chartbook ls
 Catalog: /data/my-catalog/catalog.toml
 
 [pipeline] acme/yield_curve: (stored snapshots)
-  [dataframe] acme/yield_curve:repo_public: Repo Public Data
+  [dataframe] acme/yield_curve:dataframe/repo_public: Repo Public Data
   [chart] acme/yield_curve:chart/yield_spread: Yield Spread Chart
 ```
 
-Each asset is written as its reference, `pipeline:name`. A catalog shows pipelines from its stores, so each is listed as `(stored snapshots)`, with the dataframes and charts its newest snapshot lists; `--json` gives each pipeline's name. Where that snapshot has no index (`chartbook snapshot` said `index not recorded`, or a synced folder has not delivered it), its assets are listed all the same, by ID and with no names, from the snapshot's own record, and a note on stderr says so.
+Each asset is written as its reference, `pipeline:kind/name`. A catalog shows pipelines from its stores, so each is listed as `(stored snapshots)`, with the dataframes and charts its newest snapshot lists; `--json` gives each pipeline's name. Where that snapshot has no index (`chartbook snapshot` said `index not recorded`, or a synced folder has not delivered it), its assets are listed all the same, by ID and with no names, from the snapshot's own record, and a note on stderr says so.
 
-`--json` prints the listing as JSON, for a script or an agent: a list with one record per pipeline and per asset, of every kind (models, files assets, notes and notebooks too, which the tree leaves out), none cut off. Each record has `kind` (`pipeline`, `dataframe`, `chart`, `model`, `file`, `note`, `notebook`), `id`, `name` and `description`, and an asset's has its `pipeline`. The `id` is what {ref}`chartbook get-docs <chartbook-get-docs>` and `data.load` take. Each listing takes `--json` as well, and `chartbook ls --json charts` is `chartbook ls charts --json`.
+`--json` prints the listing as JSON, for a script or an agent: a list with one record per pipeline and per asset, of every kind (models, files assets, notes and notebooks too, which the tree leaves out), none cut off. Each record has `kind` (`pipeline`, `dataframe`, `chart`, `table`, `model`, `file`, `note`, `notebook`, `claim`), `id`, `name` and `description`, and an asset's has its `pipeline`. The `id` is what {ref}`chartbook get-docs <chartbook-get-docs>` and `data.load` take. Each listing takes `--json` as well, and `chartbook ls --json charts` is `chartbook ls charts --json`.
 
 ```console
 $ chartbook ls --json
 [
   {"kind": "pipeline", "id": "acme/yield_curve", "name": "Yield Curve Analysis", "description": "..."},
-  {"kind": "dataframe", "id": "acme/yield_curve:repo_public", "pipeline": "acme/yield_curve", "name": "Repo Public Data", "description": "..."},
+  {"kind": "dataframe", "id": "acme/yield_curve:dataframe/repo_public", "pipeline": "acme/yield_curve", "name": "Repo Public Data", "description": "..."},
   ...
 ]
 ```
@@ -855,14 +861,14 @@ ftsfr/fed_yield_curve: 3 pinned, 1 not built. Its 2 charts and 1 notebook are no
 Wrote chartbook.lock.
 ```
 
-**What is in the lockfile, by kind.** A dataframe and a model, always: they are what code reads. A chart, a notebook, a note or a plain file only when its owner's `chartbook.toml` says `lock = true` on it ({ref}`configuration <lock-true>`). Each of those is drawn from the data, and drawn anew by every build: a Plotly chart has a random id in its page, and an executed notebook the time of each cell, so no rebuild gives the same bytes and a pin of them could never be met by anyone who builds the other pipeline themselves. They are still read, `assets.path("fed_yield_curve:chart/curve")`, from the snapshot the lockfile names, when the store has that snapshot, and otherwise from your own newest snapshot of that pipeline at that commit that holds it, with nothing checked. A pipeline that makes only charts is pinned by its entry in the lockfile, which names its snapshot. All of this is for a dependency pinned from a snapshot; one that is a `git` repository is pinned whole, every kind of asset, since its bytes are its commit's and the same for everyone.
+**What is in the lockfile, by kind.** A dataframe, a model, a claim and a table with data (a `.csv`, a `.toml` or `data`), always: they are what code reads. A chart, a display-only table, a notebook, a note or a plain file only when its owner's `chartbook.toml` says `lock = true` on it ({ref}`configuration <lock-true>`). Each of those is drawn from the data, and drawn anew by every build: a Plotly chart has a random id in its page, and an executed notebook the time of each cell, so no rebuild gives the same bytes and a pin of them could never be met by anyone who builds the other pipeline themselves. They are still read, `assets.path("fed_yield_curve:chart/curve")`, from the snapshot the lockfile names, when the store has that snapshot, and otherwise from your own newest snapshot of that pipeline at that commit that holds it, with nothing checked. A pipeline that makes only charts is pinned by its entry in the lockfile, which names its snapshot. All of this is for a dependency pinned from a snapshot; one that is a `git` repository is pinned whole, every kind of asset, since its bytes are its commit's and the same for everyone.
 
 **Commit `chartbook.lock`.** It is source. A change to what the project depends on then shows up in a diff, and someone who clones the project sees which data it was built against. It holds no path from your machine, so pinning twice with nothing changed leaves the file as it was.
 
-**A lockfile, and the ChartBook that reads it.** The lockfile is `chartbook/lock/v2`, which began with ChartBook 0.6.0. One written before is still read, and is written again once, by the first `pin`, `pin --update` or `run`, which says so; no pin moves. An earlier ChartBook cannot read version 2, and says only which version it reads. So where `chartbook.toml` says which ChartBook the pipeline needs, `chartbook pin`, `pin --update` and `add` raise that line when they leave a version 2 lockfile beside it (`requires_chartbook = ">=0.5.0"` becomes `">=0.6.0"`, and `">=0.5,<0.7"` becomes `">=0.6.0,<0.7"`), and an earlier ChartBook is then told what to install:
+**A lockfile, and the ChartBook that reads it.** The lockfile is `chartbook/lock/v3`, which began with ChartBook 0.7.0. One written before (version 1 or 2) is still read, and is written again once, by the first `pin`, `pin --update` or `run`, which says so; no pin moves, and a version 2 entry's `mode = "claims"` is read as `mode = "results"`. An earlier ChartBook cannot read version 3, and says only which version it reads. So where `chartbook.toml` says which ChartBook the pipeline needs, `chartbook pin`, `pin --update` and `add` raise that line when they leave a version 3 lockfile beside it (`requires_chartbook = ">=0.6.0"` becomes `">=0.7.0"`), and an earlier ChartBook is then told what to install:
 
 ```console
-chartbook.toml: requires_chartbook is now ">=0.6.0" (it was ">=0.5.0"). chartbook.lock is of a version that began with ChartBook 0.6.0, and an earlier one cannot read it: with this line it is told to upgrade, and how. Commit the manifest with the lockfile.
+chartbook.toml: requires_chartbook is now ">=0.7.0" (it was ">=0.6.0"). chartbook.lock is of a version that began with ChartBook 0.7.0, and an earlier one cannot read it: with this line it is told to upgrade, and how. Commit the manifest with the lockfile.
 ```
 
 The line is rewritten in place: comments, order, quotes and line endings stay, and the file is whole or as it was (its new text is written beside it and moved over it). A manifest without the key says nothing of versions, and is left without it. So is one whose lockfile git ignores while it does not ignore the manifest: the project is shared through git with its lockfile left out, and that lockfile reaches no one else. What cannot be written so (an inline `project = { … }`, a string over several lines, a file made read-only, or one with a second name) is left, and the command says what to write there and why it did not. `pin --check` writes nothing, this included, and `chartbook run --check` fails on a version 2 lockfile under a line that admits an earlier ChartBook.
@@ -870,7 +876,7 @@ The line is rewritten in place: comments, order, quotes and line endings stay, a
 A build and a read never write a manifest. `chartbook run`, and a first read that pins, say which command does (`chartbook pin --project-dir FOLDER`, where the manifest is in another folder than the command), each time, until it has been run; where that command could not write the line either, they say what to write:
 
 ```console
-chartbook.toml: requires_chartbook = ">=0.5.0" admits a ChartBook that cannot read chartbook.lock, which is of a version that began with 0.6.0: such a one says only which version it reads. `chartbook pin` raises the line to ">=0.6.0", and it is then told to upgrade, and how.
+chartbook.toml: requires_chartbook = ">=0.6.0" admits a ChartBook that cannot read chartbook.lock, which is of a version that began with 0.7.0: such a one says only which version it reads. `chartbook pin` raises the line to ">=0.7.0", and it is then told to upgrade, and how.
 ```
 
 **A pin from a snapshot that an earlier ChartBook made** records no rows, since none were hashed before 0.6.0, and is met by the same file only. `pin` and `pin --update` say so when they write the lockfile, and what gives pins a rebuild can meet:
@@ -1338,7 +1344,7 @@ The CI gate: {ref}`chartbook run <chartbook-run>` told to run nothing. It checks
 
 - **a missing required field** — a field the policy requires that is absent or empty (with no policy given, the recommended fields are only warnings; see below);
 - **a broken path** — a `docs_path`, a note's `path`, `readme`, `logo` or `favicon` pointing at a file that does not exist: what is kept in the repository. (An output that is not built is listed, and is no problem: below.) Or an asset's `path` that names a file or folder with `[`, `?` or `*` in its name (`./_data/[raw]`), which a reader would take for a pattern: rename it;
-- **a dependency that cannot be found** — an entry of {ref}`[dependencies] <dependencies>` whose `path` is not a directory with a pipeline's `chartbook.toml` in it, or a model's `trained_on` naming a dataframe that the other pipeline does not declare. A `path` whose folder is not on this machine, and that `chartbook.lock` pins with every pin in the store, is a warning instead (another machine's folder: the pipeline builds here with `run --frozen`), and either way the message gives the entry that names it by its ID;
+- **a dependency that cannot be found** — an entry of {ref}`[dependencies] <dependencies>` whose `path` is not a directory with a pipeline's `chartbook.toml` in it, or a `depends_on` naming an asset that the other pipeline does not declare. A `path` whose folder is not on this machine, and that `chartbook.lock` pins with every pin in the store, is a warning instead (another machine's folder: the pipeline builds here with `run --frozen`), and either way the message gives the entry that names it by its ID;
 - **an expiring license** — a dataframe whose `license_expiration` has passed, or falls within `--within` days;
 - **a name the site does not take** — a `[project]` `name`, `maintainer` or `copyright` that `chartbook docs build` would stop on, since each is written into the site's configuration ({doc}`configuration`), with the build's own hint;
 - **a build tool's task that says `chartbook build`, which is gone** — in the pipeline's `dodo.py`, `Makefile` or `justfile` (the file of the tool its build command runs), as a pipeline written before 0.4.0 has to render its site; reported on the `build` field, since that task now fails (the command was removed in 0.4.0): the command that renders the site is `chartbook docs build -f`.
@@ -1394,14 +1400,14 @@ Nothing is built yet: `chartbook run` builds it.
 - run: chartbook run --check
 ```
 
-**Dependencies.** For each `path` in `[dependencies]`, the check looks for a pipeline there and reads its `chartbook.toml`, nothing more. So a pipeline that depends on `../fed_yield_curve` needs that directory checked out wherever the check runs. A `git` dependency is looked at where `chartbook pin` has fetched it, at the commit `chartbook.lock` names. The check never uses the network: if the dependency has not been fetched on this machine, it says so in a `warning:` line and does not fail. A dependency named by its ID, or a `path` dependency that is there, with no pin in `chartbook.lock` yet draws a `warning:` line too: `chartbook pin` pins its newest snapshot, as the first read of it does, and so does `chartbook run` (the build). A fresh clone is in that state on purpose, and {ref}`pin --check <chartbook-pin>` and `run --frozen` are the gates that fail on it. A `trained_on` that names a pipeline `[dependencies]` does not declare stops the manifest loading, so `check` fails on it.
+**Dependencies.** For each `path` in `[dependencies]`, the check looks for a pipeline there and reads its `chartbook.toml`, nothing more. So a pipeline that depends on `../fed_yield_curve` needs that directory checked out wherever the check runs. A `git` dependency is looked at where `chartbook pin` has fetched it, at the commit `chartbook.lock` names. The check never uses the network: if the dependency has not been fetched on this machine, it says so in a `warning:` line and does not fail. A dependency named by its ID, or a `path` dependency that is there, with no pin in `chartbook.lock` yet draws a `warning:` line too: `chartbook pin` pins its newest snapshot, as the first read of it does, and so does `chartbook run` (the build). A fresh clone is in that state on purpose, and {ref}`pin --check <chartbook-pin>` and `run --frozen` are the gates that fail on it. A `depends_on` that names a pipeline `[dependencies]` does not declare stops the manifest loading, so `check` fails on it.
 
 **IDs that changed.** A pipeline's ID can change, when it gets a git remote or a `[project] id` ({ref}`Pipeline Identity <pipeline-identity>`), and its snapshots are then made under the new one. The check warns, naming what to write, when a catalog's `[pipelines]` key is not what the pipeline in that folder calls itself now (the catalog shows only the snapshots made under the key), and when a dependency named by its ID, with no `commit`, is a pipeline whose folders on this machine all call themselves something else now (the dependency stays at the last snapshot made under the old ID). Its folders are the catalog's own under that ID and those a store on this disk notes its newest snapshots were made in, each only if it is a checkout of the repository those snapshots record; a store at a URL is not read, since the check uses no network, and then nothing is said. It also warns when a pipeline's `[project] repo_url` and its git remote name two repositories, since its ID is then `repo_url`'s, and says what it would be without it.
 
 ```console
 $ chartbook run --check
 chartbook.toml: [dependencies."ftsfr/fed_yield_curve"] path: directory not found: /work/fed_yield_curve
-chartbook.toml: [models.rate_forecaster] trained_on: 'crsp:ratingz' names a dataframe that the pipeline 'ftsfr/crsp' does not declare. Its dataframes are: ratings, returns
+chartbook.toml: [models.rate_forecaster] depends_on: 'crsp:dataframe/ratingz' names a dataframe that the pipeline 'ftsfr/crsp' does not declare. Its dataframes are: ratings, returns
 ```
 
 **One file of a set.** A dataframe whose `path` names one file, beside files named the same but for a number or a date, draws a warning that gives the glob that names them all:
@@ -1423,7 +1429,7 @@ Where more than one run differs (`transcripts_2026_q4` beside the other quarters
 
 The check reads metadata and looks at whether files exist. Of a data file it opens only a built parquet file's own description of its columns, for the warning below of the column pandas makes of an index; it reads no rows, so it says nothing about row counts, nulls or schemas.
 
-**A lockfile the manifest does not ask enough for** is a problem. `chartbook.lock` in the version this ChartBook writes cannot be read by one from before 0.6.0, which says only which version it reads; given a `requires_chartbook` it does not meet, it says what to install. `chartbook pin` raises that line when it writes such a lockfile. A manifest that was put back, or merged from a branch that had not moved, or left by a `chartbook run` (which writes no manifest), is caught here: `[project] requires_chartbook: ">=0.5.0" admits a ChartBook that cannot read chartbook.lock …. Write ">=0.6.0" (\`chartbook pin\` does)`, where the command is named only if it can rewrite the line. A manifest without the key is not held to any version, nor is one whose lockfile git ignores and whose manifest it does not.
+**A lockfile the manifest does not ask enough for** is a problem. `chartbook.lock` in the version this ChartBook writes cannot be read by one from before 0.7.0, which says only which version it reads; given a `requires_chartbook` it does not meet, it says what to install. `chartbook pin` raises that line when it writes such a lockfile. A manifest that was put back, or merged from a branch that had not moved, or left by a `chartbook run` (which writes no manifest), is caught here: `[project] requires_chartbook: ">=0.6.0" admits a ChartBook that cannot read chartbook.lock …. Write ">=0.7.0" (\`chartbook pin\` does)`, where the command is named only if it can rewrite the line. A manifest without the key is not held to any version, nor is one whose lockfile git ignores and whose manifest it does not.
 
 **Warnings, not problems.** Nothing said with `warning:` fails the command. Besides those about IDs that changed (above), these are: a recommended field that is missing when no policy is given, a task that says `chartbook build`, which is gone, in a pipeline with no build command (the warning gives `chartbook docs build -f` in its place), a `git` dependency that has not been fetched here, a `path` dependency whose folder is not on this machine and whose pins are all in the store, a `path` dependency in another git repository than the pipeline's own, or in none (it works on this machine only, and the message gives the entry that names it by its ID), a dependency that has no pin yet, a `chartbook.lock` this version cannot read (no dependency is then said to be unpinned on its account), a model label whose version is not on this machine (it may be in the store of the machine that made it), a model that is out of date, trained on inputs that have since moved (`chartbook run` retrains it), a dataframe's path that names one file of a set (above), and a dataframe whose file has the column pandas makes of an index with no name, `__index_level_0__`: where it holds row positions, they shift when a pull has more rows, and no rebuild then has the rows a pin of it names (`to_parquet(index=False)` drops it; `reset_index()` keeps it as a column with a name).
 
@@ -1873,7 +1879,7 @@ $ chartbook audit --impact dataframe/crsp_monthly
 
 | Option | Effect |
 |--------|--------|
-| `--impact ASSET_REF` | List what rests on `ASSET_REF` instead (`derived_from`, `inputs`, `cb:` links, and the `\cbcheck` citations of claims and tables) |
+| `--impact ASSET_REF` | List what rests on `ASSET_REF` instead (`depends_on`, `cb:` links, and the `\cbcheck` citations of claims and tables) |
 | `--run-verifiers` | Execute local `verified_by` hooks; requires folder trust level `run` |
 | `--auditor NAME` | Run an installed `chartbook.auditors` plugin by entry-point name (repeatable) |
 | `--auditor-opt AUDITOR.KEY=VALUE` | Pass a `KEY=VALUE` option to a named auditor plugin (repeatable) |
@@ -1969,11 +1975,11 @@ $ chartbook tables write t2 --set n_obs=240
 (chartbook-claims)=
 ## chartbook claims
 
-Inspect, read, write, verify, and audit declared `[claims.*]` assets: finished empirical assertions, summary statistics, vectors, and small keyed tables committed as plain text in git.
+Inspect, read, write, verify, and audit declared `[claims.*]` assets: finished empirical assertions, summary statistics and vectors committed as plain text in git. A keyed CSV is a table: [`chartbook tables`](#chartbook-tables).
 
 ### claims show
 
-Display a claim's prose body, metadata, structured values or keyed CSV table, `derived_from` lineage, and `spec_hash` / `content_hash`.
+Display a claim's prose body, metadata, structured values, `depends_on` lineage, and `spec_hash` / `content_hash`.
 
 ```console
 chartbook claims show REF [--json] [--project-dir PATH]
@@ -1996,7 +2002,7 @@ chartbook claims get REF [--as UNIT] [--json] [--project-dir PATH]
 $ chartbook claims get claim/headline_alpha#alpha_bps --as pct
 ```
 
-`REF` is a strict data-only `#part` address (`claim/name#key`, `claim/name#vec/element`, or `claim/name#row_key/column`). For complex LaTeX tables (`tabular` environments), prefer calling `chartbook.claims.load()` from a Python script so formatting stays separate from structured claim data.
+`REF` is a strict data-only `#part` address (`claim/name#key`, `claim/name#vec/element`, or `claim/name#group/key`).
 
 | Option | Effect |
 |--------|--------|
@@ -2006,7 +2012,7 @@ $ chartbook claims get claim/headline_alpha#alpha_bps --as pct
 
 ### claims write
 
-Atomically write canonical TOML or CSV data to a claim's declared `data_path` or `table_path`.
+Atomically write canonical TOML data to a claim's declared `data_path`.
 
 ```console
 chartbook claims write NAME [--set KEY=VALUE] [--from-json PATH] [--project-dir PATH]
@@ -2018,12 +2024,12 @@ $ chartbook claims write headline_alpha --set alpha=0.42
 | Option | Effect |
 |--------|--------|
 | `--set KEY=VALUE` | Set a scalar/JSON entry for a TOML claim (repeatable; mutually exclusive with `--from-json`) |
-| `--from-json PATH` | Read payload from a JSON file (object for TOML claims, list of row objects for CSV claims) |
+| `--from-json PATH` | Read payload from a JSON file (an object of keys to values) |
 | `--project-dir PATH` | Path to the pipeline (default: the current directory) |
 
 ### claims check-tex
 
-Verify every `\cbcheck{written}{ref}` citation in one or more LaTeX `.tex` files against declared claims, with balanced-brace parsing, unit conversion, and rounding-aware tolerance.
+Verify every `\cbcheck{written}{ref}` citation in one or more LaTeX `.tex` files against declared claims and tables, with balanced-brace parsing, unit conversion, and rounding-aware tolerance. `ref` names its kind: `claim/peak_10y#peak`, `table/table6#S1B1/alpha`, `acme/rates:claim/peak_10y#peak`.
 
 ```console
 chartbook claims check-tex [PATHS...] [--appendix PATH] [--no-follow-inputs] [--json] [--project-dir PATH]
@@ -2041,18 +2047,18 @@ When `paths` are omitted, files matching `[project] tex_files` in `chartbook.tom
 
 ### claims audit
 
-Run the Layer 1 deterministic pedigree audit over a pipeline's claims (or compute reverse blast-radius impact from any asset).
+Run the Layer 1 deterministic pedigree audit over a pipeline's claims (or compute reverse blast-radius impact from any asset). [`chartbook audit`](#chartbook-audit) is the same audit over claims, tables or any one asset.
 
 ```console
 chartbook claims audit [REF] [--impact ASSET_REF] [--run-verifiers] [--auditor NAME] [--auditor-opt AUDITOR.KEY=VALUE] [--policy PATH] [--check] [--allow-untracked] [--json] [--project-dir PATH]
 $ chartbook claims audit claim/headline_alpha --check
 ```
 
-With optional `ref`, audits the transitive `derived_from` cone rooted at that claim; otherwise audits every claim in the pipeline. Deterministic checks cover inline prose and `.tex` verifications, upstream lock/hash integrity, hash-bound review freshness and policy compliance (`[[policy.reviews]]`), minimal lowest-common-ancestor shared-source detection in diamond DAGs, and expired licenses.
+With optional `ref`, audits the transitive `depends_on` cone rooted at that claim; otherwise audits every claim in the pipeline. Deterministic checks cover inline prose and `.tex` verifications, upstream lock/hash integrity, hash-bound review freshness and policy compliance (`[[policy.reviews]]`), minimal lowest-common-ancestor shared-source detection in diamond DAGs, and expired licenses.
 
 | Option | Effect |
 |--------|--------|
-| `--impact ASSET_REF` | Traverse reverse downstream blast radius (`derived_from`, chart/model `inputs`, `cb:` prose links, and `\cbcheck` citations) from `ASSET_REF` |
+| `--impact ASSET_REF` | Traverse reverse downstream blast radius (`depends_on`, `cb:` prose links, and `\cbcheck` citations) from `ASSET_REF` |
 | `--run-verifiers` | Execute local `verified_by` hooks (`pytest`, `lean`, `command`). Strictly requires folder trust level `run`; remote dependency hooks are never executed |
 | `--auditor NAME` | Run an installed `chartbook.auditors` plugin by entry-point name (repeatable) |
 | `--auditor-opt AUDITOR.KEY=VALUE` | Pass a `KEY=VALUE` option to a named auditor plugin (repeatable) |
@@ -2065,30 +2071,30 @@ With optional `ref`, audits the transitive `derived_from` cone rooted at that cl
 (chartbook-review)=
 ## chartbook review
 
-Record append-only, hash-bound, free-form `[[review]]` entries targeting any ChartBook asset (claims, dataframes, charts, models, notebooks, notes, or files).
+Record append-only, hash-bound, free-form `[[review]]` entries targeting any ChartBook asset (claims, tables, dataframes, charts, models, notebooks, notes, or files).
 
 ### review add
 
-Append one hash-bound `[[review]]` entry to a git-committed review TOML file (defaulting to `./claims/reviews/<asset>.toml`, or a file `[project] reviews` names) using `tomlkit` so existing comments and formatting are preserved.
+Append one hash-bound `[[review]]` entry to a git-committed review TOML file (defaulting to `./reviews/<asset>.toml`, or a file `[project] reviews` names) using `tomlkit` so existing comments and formatting are preserved.
 
 ```console
 chartbook review add ASSET_REF [--scope value|definition] [--file PATH] [--set KEY=VALUE] [--set-toml KEY=TOML_LITERAL] [--project-dir PATH]
 $ chartbook review add claim/headline_alpha --scope value --set reviewer=alice --set verdict=approved
 ```
 
-`ASSET_REF` names any local or dependency asset (e.g., `claim/headline_alpha`, `chart/yield_curve`, `treasury_rates`, `model/ar1`, `acme/rates:claim/peak_10y`). Reviews bind to `content_hash` when `--scope value` (historical after a data refresh) or `spec_hash` when `--scope definition` (durable across data refreshes as long as the asset's definition and prose stay unchanged). A value review also records the asset's `spec_hash` as `definition_hash`, so a new definition of the same data makes it stale too.
+`ASSET_REF` names any local or dependency asset, with its kind (e.g., `claim/headline_alpha`, `chart/yield_curve`, `dataframe/treasury_rates`, `table/returns`, `model/ar1`, `acme/rates:claim/peak_10y`). Reviews bind to `content_hash` when `--scope value` (historical after a data refresh) or `spec_hash` when `--scope definition` (durable across data refreshes as long as the asset's definition and prose stay unchanged). A value review also records the asset's `spec_hash`, so a new definition of the same data makes it stale too. A review file from ChartBook 0.6 that says `definition_hash` instead is read the same.
 
 `ASSET_REF` may instead name one of the pipeline's `[dependencies]`, by its key or its ID. That records a review of the whole dependency at the commit `chartbook.lock` pins (`pipeline` and `commit` in the file, and `snapshot` for a dependency pinned from one; no `scope`), which vouches for every asset of it, definitions and values. It goes stale when `chartbook pin --update` moves the pin. A dependency that is not pinned yet is refused, and so is a name that is both a dependency and a dataframe of this pipeline (write `dataframe/NAME` or the dependency's full ID).
 
 ```console
 $ chartbook review add acme/rates --set reviewer=desk --set verdict=approved
-Added review acme/report:review/3c1f… of all of acme/rates at 4f2a91c, the commit chartbook.lock pins, in ./claims/reviews/rates.toml
+Added review acme/report:review/3c1f… of all of acme/rates at 4f2a91c, the commit chartbook.lock pins, in ./reviews/rates.toml
 ```
 
 | Option | Effect |
 |--------|--------|
 | `--scope value\|definition` | Bind `target_hash` to the asset's `content_hash` (`value`, default) or `spec_hash` (`definition`). Not taken by a review of a whole dependency |
-| `--file PATH` | Review TOML file to append to (default: `./claims/reviews/<asset>.toml`, or under the folder `[project] reviews` names). Refused when `[project] reviews` does not name it |
+| `--file PATH` | Review TOML file to append to (default: `./reviews/<asset>.toml`, or under the folder `[project] reviews` names). Refused when `[project] reviews` does not name it |
 | `--set KEY=VALUE` | Add a free-form string field (repeatable) |
 | `--set-toml KEY=TOML_LITERAL` | Add a free-form TOML-typed field such as `score=95` or `tags=["ivv"]` (repeatable) |
 | `--project-dir PATH` | Path to the pipeline (default: the current directory) |

@@ -7787,10 +7787,10 @@ def _parse_cli_set_value(raw: str):
 @claims_group.command("write")
 @click.argument("name")
 @click.option("--set", "sets", multiple=True, metavar="KEY=VALUE", help="Set a key=value entry (repeatable; VALUE may be JSON or plain text)")
-@click.option("--from-json", "from_json", type=click.Path(exists=True, dir_okay=False), default=None, help="Read payload from a JSON file (dict for TOML claims, list of row dicts for CSV claims)")
+@click.option("--from-json", "from_json", type=click.Path(exists=True, dir_okay=False), default=None, help="Read payload from a JSON file (a dict of the values)")
 @click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline")
 def claims_write(name, sets, from_json, project_dir):
-    """Atomically write canonical TOML or CSV data to a claim's declared data_path/table_path."""
+    """Atomically write canonical TOML data to a claim's declared data_path."""
     import json as _json
 
     from chartbook import claims as claims_mod
@@ -8224,7 +8224,7 @@ def _audit_command(
     "impact_ref",
     default=None,
     metavar="ASSET_REF",
-    help="Traverse reverse downstream blast radius (derived_from, inputs, cb: links, \\cbcheck) from ASSET_REF",
+    help="Traverse reverse downstream blast radius (depends_on, cb: links, \\cbcheck) from ASSET_REF",
 )
 @click.option(
     "--run-verifiers",
@@ -8274,7 +8274,7 @@ def claims_audit(
     "impact_ref",
     default=None,
     metavar="ASSET_REF",
-    help="Traverse reverse downstream blast radius (derived_from, inputs, cb: links, \\cbcheck) from ASSET_REF",
+    help="Traverse reverse downstream blast radius (depends_on, cb: links, \\cbcheck) from ASSET_REF",
 )
 @click.option(
     "--run-verifiers",

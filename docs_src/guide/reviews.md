@@ -4,8 +4,8 @@ Someone checked a claim's numbers. A coauthor approved the method. A fact-checki
 over the prose. A **review** records each of these in git, tied to the exact version of the
 asset it looked at, so a sign-off goes stale on its own when the asset changes.
 
-Reviews work on any asset: claims ({doc}`claims`), dataframes, charts, models, notebooks, notes and
-files.
+Reviews work on any asset: claims ({doc}`claims`), tables ({doc}`tables`), dataframes, charts,
+models, notebooks, notes and files.
 
 ## Record a review
 
@@ -21,19 +21,21 @@ That appends to a TOML file you commit:
 asset = "claim/peak_10y"
 target_hash = "sha256:a7a95cdfe1296c963c8abac8bb50f03b0d86dc68ebd5f15b6d9daa0689928e94"
 scope = "value"
-definition_hash = "sha256:aab7dda1c0e4f7a2b9d3c5e8f1a4b7c0d3e6f9a2b5c8d1e4f7a0b3c6d9e2f5a8"
+spec_hash = "sha256:aab7dda1c0e4f7a2b9d3c5e8f1a4b7c0d3e6f9a2b5c8d1e4f7a0b3c6d9e2f5a8"
 reviewer = "jeremy"
 reviewer_type = "human"
 verdict = "approved"
 reviewed_at = "2026-12-08T22:00:37Z"
 ```
 
-Only `asset`, `target_hash`, `scope` and `definition_hash` mean anything to ChartBook. A value
-review records the definition it saw in `definition_hash`, so it goes stale when the definition
+Only `asset`, `target_hash`, `scope` and `spec_hash` mean anything to ChartBook. A value
+review records the definition it saw in `spec_hash`, so it goes stale when the definition
 changes too (a column's unit, the claim's text, the asset's write-up), not only the data; one written without it is of
 the data alone. Every other field is yours:
 `reviewer`, `role`, `verdict`, `ticket`, `notes`, an agent's model name. `--set-toml score=95`
-adds a field with a TOML type. You can also write the entries by hand.
+adds a field with a TOML type. You can also write the entries by hand; `asset` names its kind
+(`claim/peak_10y`, `dataframe/yields`). A file written by ChartBook 0.6 says `definition_hash`
+where it now says `spec_hash`, and is read the same.
 
 Reviews are never deleted. A file is only appended to, so the history of who looked at what stays
 in git. Reviews live outside the asset, so recording one never changes the asset's hash.
@@ -58,11 +60,11 @@ monthly refresh. Clearing this month's numbers for publication is a `value` revi
 
 ## Audit
 
-`chartbook claims audit` reports, for each claim: whether its linked numbers match, which reviews
-are current, and everything upstream of it.
+`chartbook audit` reports, for each claim and table: whether its linked numbers match, which
+reviews are current, and everything upstream of it.
 
 ```console
-$ chartbook claims audit
+$ chartbook audit
 acme/rates:claim/peak_10y  (spec: aab7dda1…  val: a7a95cdf…)
   Inline checks:  OK
   Reviews:        2 current  def: jeremy  val: factcheck-agent
@@ -74,7 +76,7 @@ acme/rates:claim/peak_10y  (spec: aab7dda1…  val: a7a95cdf…)
 After the data is refreshed, the value review goes stale and the definition review holds:
 
 ```console
-$ chartbook claims audit
+$ chartbook audit
 acme/rates:claim/peak_10y  (spec: aab7dda1…  val: 6b7c7d54…)
   Inline checks:  FAILED (1 issue(s))
     ! line 1: [4.98%](#peak): Value mismatch: prose wrote '4.98%', expected 5.02 pct (exact 5.0213 pct, stored 5.0213 pct).
@@ -89,13 +91,15 @@ The audit also reports:
 - **Open holes:** a claim with no current review, here or upstream.
 - **Shared sources:** two claims in the cone that trace back to the same dataset, so they are not
   independent evidence.
-- **Unprovenanced** claims from a `mode = "results"` dependency that commit no `provenance_path`
-  record of the data they came from.
+- **Unprovenanced** claims from a `mode = "results"` dependency that say nothing of what they
+  were made from (no `depends_on`).
 - **Expired licenses** on any data in the cone.
 
-`chartbook claims audit claim/peak_10y` audits one claim and what it rests on.
-`--impact yields` turns it around: every claim and document downstream of `yields`, which is what
-to re-check before you change it. `--json` gives the same report to a script or an agent.
+`chartbook audit claim/peak_10y` audits one asset and what it rests on; the target names its
+kind, and may be any kind (`table/table6`, `dataframe/yields`). `--impact dataframe/yields` turns
+it around: everything downstream of `yields`, which is what to re-check before you change it.
+`--json` gives the same report to a script or an agent. `chartbook claims audit` is the same
+audit over claims alone.
 
 ## Require reviews
 
@@ -112,7 +116,7 @@ label = "A person approved the current numbers"
 ```
 
 ```console
-$ chartbook claims audit --check
+$ chartbook audit --check
 ...
 Policy: 1 finding(s)
   [error] acme/rates:claim/peak_10y: A person approved the current numbers: requires >= 1 current value review(s) matching reviewer_type='human', verdict='approved', found 0.
@@ -122,12 +126,12 @@ Policy: 1 finding(s)
 Because `reviewer_type` is just a field, an agent's `reviewer_type = "ai"` review is recorded and
 shown without counting toward a rule that asks for a person.
 
-A rule is a requirement: `chartbook run --check` and `chartbook claims audit --check` exit 1 on
+A rule is a requirement: `chartbook run --check` and `chartbook audit --check` exit 1 on
 any finding, which is the form for CI. A rule asks for nothing else; the fields a pipeline must
 fill in are a separate list ({ref}`[policy] <config-policy>`).
 
-`[policy.units] require_units = true` makes the same checks flag numeric claim values and declared
-series with no unit.
+`[policy.units] require_units = true` makes the same checks flag numeric claim and table values
+and declared series with no unit; a list, `require_units = ["claims", "tables"]`, picks which.
 
 ## Claims from a dependency
 
@@ -193,7 +197,8 @@ verified_by = [
 ]
 ```
 
-`chartbook run --check` only checks that the files exist. `chartbook claims audit --run-verifiers`
+Any kind of asset takes `verified_by`. `chartbook run --check` only checks that the files exist.
+`chartbook audit --run-verifiers`
 runs them, and only in a folder trusted to run code ({doc}`../reference/cli`, `chartbook trust`).
 Checks a dependency declares are never run. `{ tool = "lean", file = ..., theorem = ... }` checks
 a Lean proof and fails on one that uses `sorry`.
@@ -201,7 +206,7 @@ a Lean proof and fails on one that uses `sorry`.
 ## Auditors of your own
 
 A package can add an auditor under the `chartbook.auditors` entry point. Run it with
-`chartbook claims audit --auditor NAME`, or turn it on for your machine in
+`chartbook audit --auditor NAME`, or turn it on for your machine in
 `~/.chartbook/settings.toml`:
 
 ```toml

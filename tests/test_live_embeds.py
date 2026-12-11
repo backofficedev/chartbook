@@ -236,3 +236,65 @@ def test_a_sphinx_page_whose_only_math_is_a_tex_tables_loads_mathjax(tmp_path, m
     # and only where it is needed: a page with no math loads none
     others = [p for p in (folder / "docs").rglob("*.html") if p.name != "index.html" and "_static" not in p.parts]
     assert any("mathjax" not in p.read_text(encoding="utf-8").lower() for p in others)
+
+
+# ---- found by the security review of 0.7.0 (2026-12-11) ------------------------------------
+
+
+def test_the_policy_makes_the_file_inert_outside_a_sandboxed_frame():
+    """A store's chart opened by its address, or framed without a sandbox, ran its scripts in the site's origin."""
+    once = framepolicy.with_policy(b"<script>steal()</script>")
+    head = once.split(b"\n", 1)[0].decode("utf-8")
+    assert head.endswith(framepolicy.DEFUSE) and "<plaintext hidden>" in framepolicy.DEFUSE
+    assert 'self===top||self.origin!=="null"' in framepolicy.DEFUSE
+
+
+def test_sphinx_frames_a_chart_in_a_sandbox(tmp_path, monkeypatch):
+    import pytest
+
+    pytest.importorskip("sphinx")
+    from tests.test_writer_mkdocs import _set_writer
+
+    folder = _paper(tmp_path)
+    _set_writer(folder, "sphinx")
+    monkeypatch.chdir(folder)
+    result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f"])
+    assert result.exit_code == 0, result.output
+    frames = [line for page in (folder / "docs").rglob("*.html") if "_static" not in page.parts
+              for line in page.read_text(encoding="utf-8").splitlines() if "<iframe" in line]
+    assert frames and all('sandbox="allow-scripts"' in line for line in frames)
+
+
+def test_a_store_built_site_copies_no_svg_table(tmp_path, monkeypatch):
+    from tests.test_writer_mkdocs import _set_writer
+    from tests.test_writer_react import _site, stand_in_shell
+
+    folder = _paper(tmp_path)
+    (folder / "_output" / "page.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>', encoding="utf-8")
+    raw = (folder / "chartbook.toml").read_text(encoding="utf-8")
+    (folder / "chartbook.toml").write_text(raw + '\n[tables.page]\npath = "./_output/page.svg"\n', encoding="utf-8", newline="\n")
+    stand_in_shell(tmp_path, monkeypatch)
+    _set_writer(folder, "react")
+    monkeypatch.chdir(folder)
+    monkeypatch.setenv("CHARTBOOK_UNTRUSTED_SOURCE", "1")
+    assert CliRunner().invoke(main, ["docs", "build", "./docs", "-f"]).exit_code == 0
+    table = {r["id"]: r for r in _site(folder / "docs")["records"]}["acme/paper:table/page"]
+    assert "file" not in table
+    assert not list((folder / "docs").rglob("page.svg"))
+
+
+def test_a_site_built_again_from_a_store_gives_its_copies_the_policy(tmp_path, monkeypatch):
+    """The copy memo did not know a copy without the policy from one with it."""
+    from tests.test_writer_mkdocs import _set_writer
+    from tests.test_writer_react import stand_in_shell
+
+    folder = _paper(tmp_path)
+    stand_in_shell(tmp_path, monkeypatch)
+    _set_writer(folder, "react")
+    monkeypatch.chdir(folder)
+    assert CliRunner().invoke(main, ["docs", "build", "./docs", "-f"]).exit_code == 0
+    monkeypatch.setenv("CHARTBOOK_UNTRUSTED_SOURCE", "1")
+    result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f"])
+    assert result.exit_code == 0, result.output
+    copies = list((folder / "docs").rglob("yields*.html"))
+    assert copies and all(c.read_bytes().startswith(framepolicy.META.encode("utf-8")) for c in copies)

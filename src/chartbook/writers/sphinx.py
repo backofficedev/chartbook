@@ -2358,18 +2358,10 @@ class SphinxWriter:
         return shown
 
     def _input_dataframe(self, record: dict) -> Optional[dict]:
-        """The dataframe a chart was made from: the first of its inputs that is one."""
+        """The dataframe a chart was made from: the first of its inputs that is one, and published."""
         for input_id in record.get("inputs", []):
             if input_id in self.unpublished_ids:
-                from chartbook.refs import parse_asset_ref
-
-                try:
-                    p = parse_asset_ref(input_id, require_kind=False)
-                    lbl = p.explicit_local_name if p.pipeline_id == record.get("pipeline") else p.explicit_str()
-                except ValueError:
-                    lbl = input_id
-                entries.append({"label": lbl, "name": "", "link": "", "html_link": "", "note": "unpublished"})
-                continue
+                continue  # an unpublished input is never this page's dataframe
             other = self.records.get(input_id)
             if other is not None and other.get("kind") == "Dataframe":
                 return other

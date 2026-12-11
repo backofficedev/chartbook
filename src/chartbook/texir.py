@@ -52,6 +52,13 @@ SECTIONS = ("head", "body", "foot")
 RULES = ("top", "mid", "bottom", "line", "partial")
 ALIGNS = ("l", "c", "r")
 RUN_TYPES = ("text", "math", "sup")
+#: Commands a math renderer (MathJax's autoloaded extensions, KaTeX with trust) turns into a link, a style,
+#: an attribute or a definition: math holding one is never given to a renderer, and is shown as its text
+UNSAFE_MATH_RE = re.compile(
+    r"\\(?:href|url|style|class|cssId|data|unicode|require|html[A-Za-z]*|includegraphics|mmlToken|mathtip|"
+    r"texttip|toggle|bbox|def|gdef|edef|xdef|let|newcommand|renewcommand|providecommand|newenvironment|"
+    r"renewenvironment|DeclareMathOperator)(?![A-Za-z])"
+)
 
 _ENVS = ("tabular", "tabular*", "tabularx", "longtable")
 _BEGIN_RE = re.compile(r"\\begin\s*\{(tabular\*?|tabularx|longtable)\}")
@@ -120,6 +127,10 @@ def _group(text: str, i: int) -> tuple[Optional[str], int]:
     raise TexTableError("a brace is not closed")
 
 
+#: The longest optional argument read, in characters
+MAX_OPTIONAL = 256
+
+
 def _optional(text: str, i: int, open_: str = "[", close: str = "]") -> tuple[Optional[str], int]:
     """The inside of an optional ``[...]`` (or ``(...)``) at *i*, braces inside skipped; ``(None, i)`` when there is none."""
     j = _skip_ws(text, i)
@@ -128,7 +139,10 @@ def _optional(text: str, i: int, open_: str = "[", close: str = "]") -> tuple[Op
         return None, i
     depth = 0
     k = j + 1
-    while k < n:
+    # an optional argument is short (``[2pt]``, ``[t]``, ``[round-precision=2]``): one never closed is not
+    # looked for to the end of the file, row after row, which would make the time quadratic
+    end = min(n, k + MAX_OPTIONAL)
+    while k < end:
         ch = text[k]
         if ch == "\\":
             k += 2
@@ -300,18 +314,29 @@ def _inline(text: str, cell: _Cell, depth: int, kind: str = "text") -> None:
     if depth > MAX_DEPTH:
         raise TexTableError(f"commands nest deeper than {MAX_DEPTH}")
     i, n = 0, len(text)
+    # Where a search found nothing, nothing is found from there on: never searched again, so the time stays linear
+    missing: dict[str, int] = {}
+
+    def find(needle: str, start: int) -> int:
+        if start >= missing.get(needle, n + 1):
+            return -1
+        at = text.find(needle, start)
+        if at == -1:
+            missing[needle] = start
+        return at
+
     while i < n:
         ch = text[i]
         if ch == "$":
-            end = text.find("$", i + 1)
+            end = find("$", i + 1)
             while end != -1 and text[end - 1] == "\\":
-                end = text.find("$", end + 1)
+                end = find("$", end + 1)
             if end == -1:
                 cell.add(kind, "$")
                 i += 1
                 continue
             if end == i + 1:  # $$...$$
-                close = text.find("$$", i + 2)
+                close = find("$$", i + 2)
                 if close == -1:
                     i += 2
                     continue
@@ -324,7 +349,7 @@ def _inline(text: str, cell: _Cell, depth: int, kind: str = "text") -> None:
         if ch == "\\":
             nxt = text[i + 1:i + 2]
             if nxt in ("(", "["):
-                close = text.find("\\" + (")" if nxt == "(" else "]"), i + 2)
+                close = find("\\" + (")" if nxt == "(" else "]"), i + 2)
                 if close == -1:
                     i += 2
                     continue
@@ -397,7 +422,9 @@ def _math(tex: str, cell: _Cell, kind: str) -> None:
     if star:
         cell.add("sup", _SYMBOLS.get(star.group(1).lstrip("\\"), star.group(1)))
         return
-    if body:
+    if body and UNSAFE_MATH_RE.search(body):
+        cell.add(kind, f"${body}$")  # its source, as text: no renderer reads it
+    elif body:
         cell.add("math", body[:MAX_RUN_TEXT])
 
 
@@ -902,6 +929,7 @@ def _runs_ok(value: object) -> bool:
         and all(
             isinstance(run, dict) and set(run) == {"t", "v"} and run["t"] in RUN_TYPES
             and isinstance(run["v"], str) and len(run["v"]) <= MAX_RUN_TEXT
+            and not (run["t"] == "math" and UNSAFE_MATH_RE.search(run["v"]))
             for run in value
         )
     )
@@ -990,7 +1018,7 @@ def to_html(ir: dict) -> str:
     if not well_formed(ir):
         return ""
     aligns = ir["columns"]
-    parts = ['<div class="cb-tex-table" style="overflow-x:auto"><table class="cb-tex docutils">']
+    parts = ['<div class="cb-tex-table mathjax_ignore tex2jax_ignore" style="overflow-x:auto"><table class="cb-tex docutils">']
     if ir.get("caption"):
         parts.append(f"<caption>{_runs_html(ir['caption'])}</caption>")
     head = [row for row in ir["rows"] if row["section"] == "head"]

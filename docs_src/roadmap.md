@@ -68,7 +68,7 @@ and increments), and a bucket has not been brought to that layout: a command tha
 and says so, and says to use a store in a folder. The bucket is as it was, and 0.5 still reads and
 writes it.
 
-## 0.7.0 (planned): React default, dimensional units, `cb:` cross-links, and Claims
+## 0.7.0 (planned): React default, units, `cb:` links, claims, tables and one asset grammar
 
 0.7.0 carries out {design}`plan-0.7.0` (design settled 2026-12-07), lumping everything since
 0.6.0 into one release across five phased slices:
@@ -129,17 +129,21 @@ template and the examples build with React.
   Markdown links across claim bodies, `[notes]`, `docs_src/site/*.md`, asset write-ups, and
   notebook Markdown cells, validated by `chartbook run --check` and generating automatic **"Cited by"**
   backlinks on every asset page.
-- **First-class Claims & `mode = "claims"` ({design}`claims`):** git-committed plain-text TOML and
-  small keyed CSV claims with co-located `{ value / values, unit }` typing, inline prose number
+- **First-class Claims & `mode = "results"` ({design}`claims`):** git-committed plain-text TOML with co-located `{ value / values, unit }` typing, inline prose number
   checking, the `chartbook.claims` Python/CLI front door (leaving LaTeX `tabular` formatting to
   user scripts), `\cbcheck` `.tex` prose checking, automatic claim pinning in `chartbook.lock`,
-  lightweight `mode = "claims"` git dependencies (zero Parquet store or upstream build required),
+  lightweight `mode = "results"` git dependencies (zero Parquet store or upstream build required),
   and version-to-version claim diffs on catalog sites.
 - **Append-only reviews, verifiers & Layer 1 audit ({design}`reviews-and-audit`):** free-form,
   hash-bound `[[review]]` logs (`definition` vs. `value` scope) across all asset kinds for repeated
   human and AI-agent reviews, `verified_by` test/proof hooks, deterministic `chartbook claims audit`
   pedigree/open-hole/shared-source/blast-radius reporting, `[policy.reviews]` gates, and the
   opt-in `chartbook.auditors` plugin seam.
+- **Tables, live notes and one grammar ({design}`tables-and-unified-grammar-0.7.0`):** a
+  `[tables.*]` asset in three tiers, `.tex` tables drawn with no TeX installed, `\cbcheck` read
+  as regression packages write numbers, `![caption](cb:...)` live embeds, `chartbook export tex`,
+  top-level `chartbook audit`, and `depends_on`, `publish` and `[project] includes` on every kind.
+  Built on the 0.7.0 branch (2026-12-11).
 
 ## Experimental: Databricks
 

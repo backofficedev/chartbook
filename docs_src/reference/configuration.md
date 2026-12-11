@@ -10,10 +10,12 @@ A **pipeline** manifest has one metadata table plus entity sections:
 [project]          # Project metadata (all fields optional)
 [charts]           # Chart definitions
 [dataframes]       # Dataframe definitions
+[tables]           # Tables: a display file, its data, or both
 [notebooks]        # Jupyter notebook references
 [notes]            # Additional documentation notes
 [models]           # Trained models
 [files]            # Files that are not tables: archives, text, PDFs, images
+[claims]           # Statements and numbers checked against your prose
 [dependencies]     # Other pipelines this one reads from
 ```
 
@@ -61,8 +63,8 @@ Every field is optional. Types and defaults:
 | `site_dir` | path | `"./docs_src/site/"` when that directory exists |
 | `scratch` | path inside the pipeline: where `data.scratch()` puts throwaway files, which are not assets and ignore themselves in git. Not at or inside a declared dataset, files asset or model, nor where a glob's folders reach (`./_data/**/*.parquet` reaches `_data/_scratch`), whose files it would join and go to the store with; and not holding one, which deleting the scratch folder would delete. Such a value is refused, and so is `data.scratch()` when the default would be there (name one outside, e.g. `"./_scratch"`) | `"./_data/_scratch"` |
 | `enable_data_download` | bool | `false` |
-| `claims` | list of paths or globs: more files of `[claims.*]` tables ({ref}`[claims] <config-claims>`) | `[]` |
-| `reviews` | list of paths or globs: the review files to read ({doc}`../guide/reviews`) | `["./claims/reviews/*.toml"]` when that folder exists |
+| `includes` | list of paths or globs: more files of asset tables, of any kind (`[claims.*]`, `[tables.*]`, `[charts.*]`, …). Paths inside them are relative to the pipeline's folder. An included file holds asset tables only (no `[project]`, no `[[review]]`, no `includes` of its own), and a name may not be declared twice. `claims = [...]`, its name before 0.7.0, is refused with a message to rename it | `[]` |
+| `reviews` | list of paths or globs: the review files to read ({doc}`../guide/reviews`) | `["./reviews/*.toml"]` when that folder exists |
 | `tex_files` | list of paths or globs: LaTeX files whose `\cbcheck` citations `chartbook run --check` checks, in this order ({doc}`../guide/claims`) | `[]` |
 
 Each field has the one type the table gives, and a value of another type is refused by `chartbook run --check` and `chartbook docs build` (a `catalog build` leaves that version's site out, with a warning): the error names the file, the table and the key, says what the value is, and shows the form to write. Nothing is guessed. A build (`chartbook run`) and a read do not check it, and a snapshot of such a manifest is made with its bytes and documents but records no index, and says so (`index not recorded: …`); what this page says "does not load" below is refused in the same places. A list is written in brackets even with one item: `contributors = "Alice Smith"` is refused, not read as a list of one (it would otherwise be read letter by letter); write `contributors = ["Alice Smith"]`. The same holds in every table below: `path`, every `*_path` and `docs` are strings, and `tags`, `sources`, `providers` and `provider_links` are lists of strings.
@@ -191,7 +193,7 @@ catalog's. A policy has two lists of fields per kind of asset:
 ```toml
 [policy.required]                 # missing → `chartbook run --check` fails
 project    = ["maintainer", "repo_url"]
-models     = ["name", "trained_on", "docs"]
+models     = ["name", "depends_on", "docs"]
 
 [policy.recommended]              # missing → a warning
 charts     = ["units", "frequency"]
@@ -214,9 +216,10 @@ when it is checked by itself. Inside a catalog, the catalog's policy applies and
 ignored: whoever gathers the pipelines together decides what they must say.
 
 **Review and unit rules.** `[[policy.reviews]]` says which current reviews a kind of asset needs,
-and `[policy.units] require_units = true` asks for a unit on every numeric claim value and
-declared series. Like a required field, a rule a policy writes is a requirement: `chartbook run
---check` and `chartbook claims audit --check` fail on any finding.
+and `[policy.units] require_units = true` asks for a unit on every numeric claim and table value
+and declared series (a list, `["claims", "tables", "series"]`, picks which). Like a required field,
+a rule a policy writes is a requirement: `chartbook run --check` and `chartbook audit --check` fail
+on any finding.
 
 ```toml
 [[policy.reviews]]
@@ -248,13 +251,31 @@ To enforce a pipeline's policy in CI, run {doc}`chartbook run --check <cli>`. `c
 fallback. Catalogs compare stored metadata with their `[policy]` on the Diagnostics page. A catalog
 never checks working folders, and building the docs never stops on a policy.
 
+(config-universal)=
+## Keys Every Asset Takes
+
+Every kind of asset, `[dataframes]`, `[charts]`, `[tables]`, `[notebooks]`, `[notes]`, `[models]`, `[files]` and `[claims]`, takes these keys:
+
+| Key | Type | Default | Meaning |
+|---|---|---|---|
+| `name` | string | left out (a notebook's is its first heading) | Display title |
+| `description` | string | left out | One line |
+| `tags` | list of strings | `[]` | For filtering and grouping |
+| `depends_on` | list of references | `[]` | What the asset was made from. Each reference names its kind: `"dataframe/yields"`, `"chart/curve"`, `"claim/peak_10y"`, or `"acme/rates:dataframe/yields"` for an asset of a pipeline in {ref}`[dependencies] <dependencies>`. Whole assets only, no `#part`; a local name must be declared, and a cycle is an error |
+| `verified_by` | list of tables | `[]` | Tests that back the asset: `{ tool = "pytest", target = "…" }`, `{ tool = "command", run = "…" }`, `{ tool = "lean", file = "…", theorem = "…" }` ({doc}`../guide/reviews`) |
+| `publish` | `true` or `false` | `true` | `false` leaves the asset out of `chartbook publish` and of a catalog's site. It is still snapshotted, so your own pipelines can read it, and it is on the pipeline's own site. A published page that draws it with `![...](cb:...)` fails `chartbook run --check` |
+| `keep` | `true` | left out | Keep every version in the store ({doc}`../guide/keeping-costly-outputs`) |
+| `lock` | `true` | left out | A pipeline that depends on this one pins it in its `chartbook.lock` ({ref}`lock = true <lock-true>`) |
+
+Keys from before 0.7.0 are refused in a working folder, each with the line to write instead: `dataframe` on a chart, `trained_on` on a model, `inputs` on a dataframe and `derived_from` on a claim are all `depends_on` (`dataframe = "yields"` becomes `depends_on = ["dataframe/yields"]`), and a notebook's `publishable` is `publish`. A snapshot made by an earlier ChartBook is still read.
+
 ## `[charts]` — Chart Definitions
 
 ```toml
 [charts.revenue_trend]
 name = "Revenue Trend Analysis"
 description = "Monthly revenue trends with seasonal adjustments"
-dataframe = "revenue_data"           # links to a [dataframes.*] entry
+depends_on = ["dataframe/revenue_data"]   # what it is drawn from
 tags = ["Revenue", "Financial", "Monthly"]
 frequency = "Monthly"
 observation_period = "Month-end"
@@ -276,12 +297,12 @@ excel_path = "./excel/revenue_trend.xlsx"    # optional Excel version
 docs_path = "./docs_src/charts/revenue_trend.md"
 ```
 
-Each chart needs a `dataframe` key naming one of the pipeline's `[dataframes]`, the data it draws, and exactly one of `docs_path` (a markdown file) or `docs` (inline markdown, usually a multi-line string).
+A chart's `depends_on` names the data it draws (see {ref}`config-universal`), and one of `docs_path` (a markdown file) or `docs` (inline markdown, usually a multi-line string) gives its write-up; not both.
 
-`keep = true` says every version of the chart is kept in the store; it is the one value the key takes, and it is left out otherwise. The same key goes on any dataframe, notebook, note, model or files asset: {doc}`../guide/keeping-costly-outputs`.
+`keep = true` says every version of the chart is kept in the store; it is the one value the key takes, and it is left out otherwise. The same key goes on an asset of any kind: {doc}`../guide/keeping-costly-outputs`.
 
 (lock-true)=
-`lock = true` says a pipeline that depends on this one pins the chart in its `chartbook.lock`. It is the one value the key takes, and it is left out otherwise. A dataframe and a model are in a lockfile whatever the key says, since they are what code reads. A chart, a notebook, a note or a files asset is in it only with the key: each is drawn from the data, and drawn anew by every build, so a pin of its bytes can be met only by someone who shares a store with whoever pinned it. Without the key it is read from the snapshot the lockfile names, and not pinned ({ref}`chartbook pin <chartbook-pin>`). (A pipeline that depends on this one as a `git` repository pins every asset of it, with the key or without.) Use it for a file that is an input and not an output, a spreadsheet of parameters kept by hand, say:
+`lock = true` says a pipeline that depends on this one pins the chart in its `chartbook.lock`. It is the one value the key takes, and it is left out otherwise. A dataframe, a model, a claim and a table with data (a `.csv`, a `.toml` or `data`) are in a lockfile whatever the key says, since they are what code reads. A chart, a display-only table, a notebook, a note or a files asset is in it only with the key: each is drawn from the data, and drawn anew by every build, so a pin of its bytes can be met only by someone who shares a store with whoever pinned it. Without the key it is read from the snapshot the lockfile names, and not pinned ({ref}`chartbook pin <chartbook-pin>`). (A pipeline that depends on this one as a `git` repository pins every asset of it, with the key or without.) Use it for a file that is an input and not an output, a spreadsheet of parameters kept by hand, say:
 
 ```toml
 [files.parameters]
@@ -486,7 +507,7 @@ A claim is a statement, with optional values, committed in git as plain text. Li
 [claims.peak_10y]
 name = "The 10-year yield's peak"
 body = "The 10-year yield peaked at [4.98%](#peak) on [October 19, 2023](#peak_date)."
-derived_from = ["yields"]
+depends_on = ["dataframe/yields"]
 data_path = "./claims/data/peak_10y.toml"
 tags = ["Rates"]
 ```
@@ -494,31 +515,75 @@ tags = ["Rates"]
 | Field | Meaning |
 |---|---|
 | `body` or `body_path` | The statement, in Markdown with `$…$` math; `#key` links name the claim's own values and `cb:` links any asset. Required; one of the two |
-| `name`, `description`, `tags`, `docs`/`docs_path` | As for other assets |
-| `derived_from` | What the claim was made from: dataframes, charts, models, notebooks, files, other claims, here or in a dependency. Whole assets, no `#part`; no cycles |
+| `name`, `description`, `tags`, `depends_on`, `verified_by`, `publish`, `docs`/`docs_path` | As for every asset ({ref}`config-universal`). `depends_on` is what the claim was made from: dataframes, charts, tables, models, notebooks, files, other claims, here or in a dependency |
 | `data_path` | A TOML file of the claim's values, which `claims.write` or `chartbook claims write` writes |
-| `table_path` and `key_col` | A small CSV of the claim's values, and the column whose values name its rows |
-| `units`, `bounds` | With `table_path`: a unit and a bound for each column, e.g. `units = { alpha = "pct/mo", r2 = "decimal" }` |
-| `values` | A `[claims.<name>.values]` table, for a few fixed values written in place |
-| `verified_by` | Tests that back the claim: `{ tool = "pytest", target = "…" }`, `{ tool = "command", run = "…" }`, `{ tool = "lean", file = "…", theorem = "…" }` ({doc}`../guide/reviews`) |
-| `provenance_path` | A committed TOML record of the data the values came from, for pipelines that depend on this one's claims alone |
+| `data` | A `[claims.<name>.data]` table, for a few fixed values written in place |
 
-`data_path`, `table_path` and `values` exclude one another; a claim with none is a statement only. Every file a claim names must be tracked by git: `chartbook run --check` fails otherwise, unless given `--allow-untracked`.
+`data_path` and `data` exclude one another; a claim with neither is a statement only. Every file a claim names must be tracked by git: `chartbook run --check` fails otherwise, unless given `--allow-untracked`. A keyed CSV is a table, not a claim: `table_path`, `key_col` and `key_cols` on a claim are refused with a message to declare `[tables.<name>]` instead ({ref}`config-tables`). From before 0.7.0, `values` (now `data`) and `provenance_path` (removed: what a claim came from is its `depends_on`) are refused too.
 
-**Values in TOML.** A plain value (`n_obs = 14200`, `peak_date = 2023-10-19`), a value with a unit and, if you like, its statistics (`alpha = { value = -0.0034, unit = "decimal", se = 0.0014, p_value = 0.016, n = 348 }`), or a vector (`irf = { values = [0.0, -0.12], unit = "pct" }`, or `values` as a table of labels). `#alpha/se`, `#irf/1` and `#curve/10y` address one entry; `#S1B1/alpha` addresses one cell of a CSV. A `#part` always names a value, never a field like `name` or `body`.
+**Values in TOML.** A plain value (`n_obs = 14200`, `peak_date = 2023-10-19`), a value with a unit and, if you like, its statistics (`alpha = { value = -0.0034, unit = "decimal", se = 0.0014, p_value = 0.016, n = 348 }`), or a vector (`irf = { values = [0.0, -0.12], unit = "pct" }`, or `values` as a table of labels). A value's table takes `value`, `unit`, `se`, `ci`, `p_value`, `n`, `bounds`, `range` and `note`, and any other key is refused. Values can be grouped, `[ols]` holding `beta = …`. `#alpha/se`, `#irf/1`, `#curve/10y` and `#ols/beta` address one entry. A `#part` always names a value, never a field like `name` or `body`.
 
-**Claims in other files.** `[project] claims = ["./claims/*.toml"]` reads `[claims.*]` tables from those files as well. Such a file holds nothing else, and a name may not be used twice.
+**Claims in other files.** `[project] includes = ["./claims/*.toml"]` reads `[claims.*]` tables, and asset tables of any other kind, from those files as well. A name may not be used twice.
+
+(config-tables)=
+## `[tables]` — Tables in a Paper or a Report
+
+A table is an exhibit your own script writes, its numbers, or both. ChartBook does not lay a table out. What an entry declares decides which of three it is:
+
+```toml
+# A display file only: .tex, .html, .md, .png, .svg or .pdf
+[tables.summary]
+path = "./_output/summary.tex"
+preview_path = "./_output/summary.png"
+
+# The data is the table: a keyed .csv, or a .toml of values
+[tables.table6]
+path = "./tables/table6.csv"
+key_col = "portfolio"
+units = { alpha = "pct/mo", t_alpha = "stat", r2 = "decimal" }
+
+# A display file, and the data behind it
+[tables.returns]
+path = "./_output/returns.tex"
+data_path = "./tables/returns.toml"
+depends_on = ["dataframe/crsp_monthly"]
+```
+
+| Field | Meaning |
+|---|---|
+| `path` | Required. A display file (`.tex`, `.html`, `.htm`, `.md`, `.png`, `.svg`, `.pdf`), or a `.csv` or `.toml` of the table's data |
+| `preview_path` | A picture of the table, for a page or a LaTeX file that cannot show `path` |
+| `data_path` or `data` | Beside a display file: a `.toml` or `.csv` of its numbers, or a `[tables.<name>.data]` table written in place. Not with a `path` that is already a `.csv` or `.toml` |
+| `key_col` or `key_cols` | A CSV's key: the column whose values name its rows, or a list of columns that do together. One is required on a CSV table, and neither is taken on any other |
+| `units`, `bounds` | A CSV's unit and bound for each column, e.g. `units = { alpha = "pct/mo", r2 = "decimal" }`. In a `.toml`, each value carries its own (`{ value = 0.42, unit = "pct" }`) |
+| `name`, `description`, `tags`, `depends_on`, `verified_by`, `publish`, `keep`, `lock`, `docs`/`docs_path` | As for every asset ({ref}`config-universal`) |
+
+A table's data files, a `.csv` or `.toml` `path` and a `data_path`, must be tracked by git, as a claim's are; `--allow-untracked` lets you draft. A CSV's key cells are letters, digits, `.`, `_` and `-`. `table/table6#S1B1/alpha` is one cell (with `key_cols`, the row key is the key cells joined by `/`); `table/returns#ols/beta` is one value of a `.toml`. `\cbcheck` in LaTeX checks a table's cell as it checks a claim's value, and `chartbook run --check` reads the `\cbcheck` citations in a `.tex` table as it does those in `[project] tex_files`.
+
+A table with data is pinned by a pipeline that depends on this one, and by a `mode = "results"` dependency; a display-only table follows a chart's rule (`lock = true`).
+
+```python
+from chartbook import tables
+
+tables.load("table/table6")["S1B1/alpha"].value
+tables.get("table/table6#S1B1/alpha", as_unit="bps/mo")
+tables.path("table/returns")           # the display file
+tables.data_path("table/returns")      # the data file
+tables.write("returns", {"n_obs": 240})
+```
+
+The guide is {doc}`../guide/tables`; the commands are `chartbook ls tables` and `chartbook tables show/get/write` ({doc}`cli`).
 
 (config-notebooks)=
 ## `[notebooks]` — Jupyter Notebooks
 
-`name` is inferred from the notebook's first `# Heading`; set it explicitly to override. `publishable = true` includes the notebook in `chartbook publish` output. `keep = true` keeps every version of the executed notebook in the store, as for a dataframe ({doc}`../guide/keeping-costly-outputs`).
+`name` is inferred from the notebook's first `# Heading`; set it explicitly to override. A notebook is in `chartbook publish` output unless it says `publish = false`, as any asset ({ref}`config-universal`); `publishable`, its key before 0.7.0, is refused with a message. `keep = true` keeps every version of the executed notebook in the store, as for a dataframe ({doc}`../guide/keeping-costly-outputs`).
 
 ```toml
 [notebooks.exploratory_analysis]
 description = "Initial exploration of revenue patterns and anomalies"
 path = "_output/01_exploratory_analysis.ipynb"
-publishable = true
+publish = false
 ```
 
 ## `[notes]` — Additional Documentation
@@ -541,7 +606,7 @@ A model is a file, or a directory of files, that the pipeline's own code produce
 name = "Rate Forecaster"
 description = "Forecasts the 10-year Treasury yield one month ahead."
 path = "./_models/rate_forecaster.joblib"
-trained_on = ["treasury_rates"]
+depends_on = ["dataframe/treasury_rates"]
 metrics_path = "./_output/rate_forecaster_metrics.json"
 docs_path = "./docs_src/models/rate_forecaster.md"
 tags = ["Forecast", "Treasury"]
@@ -550,7 +615,7 @@ tags = ["Forecast", "Treasury"]
 | Field | Required | Meaning |
 |---|---|---|
 | `path` | yes | The model file, or the directory that holds its files |
-| `trained_on` | no | The dataframes it was trained on. One of this pipeline's is its key in `[dataframes]`; another pipeline's is `pipeline:name` or `scope/pipeline:name` |
+| `depends_on` | no | What it was trained on, each with its kind: one of this pipeline's dataframes is `dataframe/name`; another pipeline's is `pipeline:dataframe/name` or `scope/pipeline:dataframe/name` ({ref}`config-universal`). `trained_on`, its key before 0.7.0, is refused with the line to write |
 | `metrics_path` | no | A JSON file of scores, written by your training code (below) |
 | `docs_path` or `docs` | no | The model's write-up: what it is for, how it was built, where not to use it. Recommended: `chartbook run --check` warns of a model without one, and fails when your policy requires it |
 | `keep` | no | `true` keeps every version of the model in the store, for one that cost GPU hours to train: `store gc` keeps the newest snapshot holding each, `chartbook restore` puts the newest back on disk, and a build that would train it again stops first ({doc}`../guide/keeping-costly-outputs`). The one value the key takes |
@@ -585,7 +650,7 @@ There is no `models.load()`: loading is one line of your own code, and keeping i
 **Training data in another pipeline.** A model is often trained on data another pipeline produces. Say so:
 
 ```toml
-trained_on = ["ftsfr/fed_yield_curve:treasury_rates", "local_features"]
+depends_on = ["ftsfr/fed_yield_curve:dataframe/treasury_rates", "dataframe/local_features"]
 ```
 
 Then say where that pipeline is, in {ref}`[dependencies] <dependencies>`:
@@ -618,7 +683,7 @@ The model's record in `index.json` then says which bytes that was, under `pinned
 
 `pinned_inputs` says what `chartbook.lock` pins, which is what your training code is handed. It is not yet a record of what one particular training run read; that comes with build records.
 
-**What you get.** A page for the model with its write-up, a table of its scores, links to the dataframes it was trained on, and its files if it is a directory. A `Model` record in `index.json` with its content hash. And `chartbook run --check` reports a missing write-up, a metrics file that is not a flat object, and (by default) a model with no `name`, `description`, `trained_on` or write-up. A model file or a metrics file that is not built is listed as `not built yet` and is no problem there: training produces them, and `chartbook run` fails where its build did not.
+**What you get.** A page for the model with its write-up, a table of its scores, links to the dataframes it was trained on, and its files if it is a directory. A `Model` record in `index.json` with its content hash. And `chartbook run --check` reports a missing write-up, a metrics file that is not a flat object, and (by default) a model with no `name`, `description`, `depends_on` or write-up. A model file or a metrics file that is not built is listed as `not built yet` and is no problem there: training produces them, and `chartbook run` fails where its build did not.
 
 A model in another pipeline is read the same way as its data: `models.path("forecasting:rate_forecaster")` is the pinned copy of a declared dependency's model.
 
@@ -753,7 +818,7 @@ The **key** is the name this pipeline knows the other one by. It is a pipeline I
 | `first_commit` | With neither `path` nor `git`: the same for a repository with no remote, which only its first commit tells from another: that commit in full (40 hex digits), as `git rev-list --max-parents=0 HEAD` prints it there, and as `chartbook pin` prints it when it asks which is meant. Not with `repository` |
 | `path` | A directory holding the other pipeline's `chartbook.toml`. Relative to this pipeline's root, or absolute |
 | `git` | A git repository holding it. Any host: an `https://` or `ssh://` URL, `git@host:owner/name`, or a path on disk (relative to this pipeline's root) |
-| `mode` | `"claims"`, with `git` or `path`: pin only the dependency's committed claims, read from git at that commit, with no build, no store and no trust asked. Any other asset of it is refused, with a message. See {doc}`../guide/claims` |
+| `mode` | `"results"`, with `git` or `path`: pin only the dependency's committed claims and tables with data (a `.csv`, a `.toml` or `data`), read from git at that commit, with no build, no store and no trust asked. Any other asset of it is refused, with a message. `"claims"`, its name before 0.7.0, is refused with a message to write `"results"`. See {doc}`../guide/claims` |
 | `rev` | With `git`: the branch, tag or commit to use. Optional; without it, the repository's default branch. With neither `path` nor `git`: a branch or tag of the pipeline's repository (the one `repository` names, or on `[resolve] default_host`); pin asks the repository what commit it is, and takes the newest snapshot of that repository at or before it, or, with none, the repository at that commit. Not with `commit` |
 
 An entry has `path` or `git`, not both, or neither. Named by its ID alone, "newest" means the snapshot made last, by its owner's clock, on any branch; one dated after now (more than ten minutes ahead of this machine's clock) is never taken.
@@ -767,7 +832,7 @@ An entry has `path` or `git`, not both, or neither. Named by its ID alone, "newe
 **What it does today.**
 
 - `chartbook run --check` reports a `path` that is not there, has no `chartbook.toml`, is a catalog, or is the pipeline's own directory. It warns when a `path` is in another git repository than the pipeline's own, since that works on this machine only, and shows the line that names it by its ID instead. Two pipelines in one repository are the place for a `path`. A `path` whose folder is not on this machine (a clone on another machine, say) is only a warning when `chartbook.lock` pins it from there and a store that is a folder has every pin whole, or the store is a bucket, which a check does not ask: the pipeline builds there with `chartbook run --frozen`, and the warning shows the line that names it by its ID, which `chartbook pin --update` needs on a machine without the folder. Otherwise it is a problem, with the same line.
-- `chartbook run --check` reports training data that a dependency does not declare (`trained_on = ["fed_yield_curve:no_such_table"]`).
+- `chartbook run --check` reports a `depends_on` that names an asset a dependency does not declare (`depends_on = ["fed_yield_curve:dataframe/no_such_table"]`).
 - `index.json` lists them, under `dependencies` in the pipeline's record.
 - A model's training data in another pipeline is written by the dependency's name, so `fed_yield_curve:treasury_rates` becomes `ftsfr/fed_yield_curve:treasury_rates`.
 
@@ -1035,10 +1100,11 @@ default_host = "github.com"          # acme/rates is https://github.com/acme/rat
 
 chartbook validates the manifest when running commands. Common errors:
 
-- Both or neither of `docs_path` / `docs` provided
+- Both `docs_path` and `docs` provided
 - A field of another type than its own: a `path`, `docs_path` or `docs` that is not a string; `tags`, `contributors`, `sources`, `providers`, `provider_links` or `os_compatibility` written as a bare string rather than a list; a `[policy.required]` list that is not a list of names; a `[notes.<id>]` with no `path`. The error names the file, the table and the key, and shows what to write
 - A file that is not valid TOML, named, a catalog member's included
-- A chart's `dataframe` key referencing a missing dataframe
+- A `depends_on` that names an asset not declared, names no kind (`"yields"` for `"dataframe/yields"`), or makes a cycle
+- A key from before 0.7.0: `dataframe`, `trained_on`, `inputs`, `derived_from`, `publishable`, `provenance_path`, a claim's `values`, `table_path` or `key_col`, `[project] claims`, or `mode = "claims"`. Each message says what to write instead
 - Two names of one kind that differ only in the case of their letters, `[dataframes.Rates]` beside `[dataframes.rates]` (charts, notebooks, notes, models and files assets alike): a name is a file's in a snapshot and a page's in a site, and macOS and Windows tell no letter case apart. `chartbook snapshot` and `chartbook run --snapshot` refuse the pair too, on every system. Rename one
 - Explicit `type` contradicting the file's structure
 - Referenced files that don't exist (run `chartbook run --check`, or `chartbook docs build`)
