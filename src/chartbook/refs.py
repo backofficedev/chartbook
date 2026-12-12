@@ -405,10 +405,10 @@ def parse_asset_ref(
         prefix = f"{pipeline_text}:" if pipeline_text is not None else ""
         suffix = (f"#{part}" if part else "") + (f"@{rev}" if rev else "")
         raise ValueError(
-            f"Reference {original!r} must include an explicit asset kind (e.g. "
-            f"{prefix}dataframe/{name}{suffix}, {prefix}chart/{name}{suffix}, "
-            f"{prefix}table/{name}{suffix}, or {prefix}claim/{name}{suffix}). "
-            f"The kinds are: {', '.join(KINDS)}."
+            f"Reference {original!r} must include an explicit asset kind: write "
+            f"'{prefix}dataframe/{name}{suffix}' for a dataframe (or "
+            f"{prefix}chart/{name}{suffix}, {prefix}table/{name}{suffix}, "
+            f"{prefix}claim/{name}{suffix}, ...). The kinds are: {', '.join(KINDS)}."
         )
     if explicit_kind is None:
         resolved_kind = kind or DEFAULT_KIND

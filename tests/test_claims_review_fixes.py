@@ -130,18 +130,24 @@ def test_an_input_is_read_against_the_main_files_folder(tmp_path):
     assert results[0].hit.file.parent.name == "paper"
 
 
-def test_an_input_that_names_no_file_fails_and_says_where(tmp_path):
-    """3: an ``\\input`` of a file not there was passed over, so its citations went unchecked."""
+def test_an_input_that_names_no_file_is_a_note_and_says_where(tmp_path):
+    """3, round 3: an ``\\input`` of a file not there yet (an export a fresh clone has not written) fails nothing.
+
+    It is said, with its line and the command that writes it, and its citations are unchecked.
+    """
     root = _paper(tmp_path / "proj")
     main = _write(root / "paper" / "main.tex", "\\begin{document}\n\n\\input{sections/gone}\n\\end{document}\n")
-    (result,) = claims.check_tex_files([main], root)
-    assert not result.ok
-    assert result.hit.line == 3
-    assert result.message == "\\input{sections/gone} names no file inside the project, so its citations were not checked"
-    # And `chartbook run --check` says it as it is, not as a \cbcheck
+    notes: list = []
+    assert claims.check_tex_files([main], root, notes=notes) == []
+    (note,) = notes
+    assert note.line == 3
+    assert note.message.startswith("\\input{sections/gone} names paper/sections/gone.tex, which is not there yet")
+    assert "`chartbook export tex paper/sections/gone.tex`" in note.message
+    # And `chartbook run --check` warns of it, with no problem
     _write_toml(root / "chartbook.toml", {**tomli.loads((root / "chartbook.toml").read_text(encoding="utf-8")), "project": {"id": "acme/paper", "tex_files": ["./paper/main.tex"]}})
-    (problem,) = [p for p in check.check_claims(load_manifest(root), root, allow_untracked=True) if "names no file" in p.message]
-    assert problem.message.startswith("\\input{sections/gone}")
+    with pytest.warns(UserWarning, match="not there yet"):
+        problems = check.check_claims(load_manifest(root), root, allow_untracked=True)
+    assert not [p for p in problems if "gone" in p.message]
 
 
 def test_an_input_tex_finds_itself_or_outside_the_project_is_not_a_fault(tmp_path):

@@ -1302,7 +1302,7 @@ def _tex_facts(record: dict, entry: dict, base_dir: Path) -> None:
                 tip = f"{said} (checked)" if result.ok else f"{said}: {result.message}"
             else:
                 tip = result.message
-            cell["tip"] = tip[: texir.MAX_TIP]
+            cell["tip"] = texir.no_line_ends(tip)[: texir.MAX_TIP]
     record["tex"] = ir
 
 

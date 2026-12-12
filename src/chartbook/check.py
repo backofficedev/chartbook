@@ -1073,9 +1073,14 @@ def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
                     stacklevel=2,
                 )
             if pinned is not None and key not in pinned:
+                # A results dependency is pinned from its last commit, with no snapshot
+                what = (
+                    'pins its claims and tables with data from its last commit (mode = "results")'
+                    if entry.get("mode") == "results" else "pins its newest snapshot"
+                )
                 warnings.warn(
-                    f"{toml_file}: [{table}] path: not pinned yet. `chartbook pin` pins its newest "
-                    f"snapshot, as the first read of it does, and so does `chartbook run` (the build).",
+                    f"{toml_file}: [{table}] path: not pinned yet. `chartbook pin` {what}, "
+                    f"as the first read of it does, and so does `chartbook run` (the build).",
                     UserWarning,
                     stacklevel=2,
                 )
@@ -2118,6 +2123,12 @@ def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
                     )
                     return
                 if is_embed and source_publish and (qref.kind, qref.name) in unpublished_by_pipe.get(target_pipe, set()):
+                    # Only real fixes: an asset's page can be marked publish = false; the README and a site page cannot
+                    section_of_source, _, _ = table.partition(".")
+                    or_unpublish = (
+                        f"mark [{table}] publish = false, "
+                        if section_of_source in KIND_TABLES.values() and "." in table else ""
+                    )
                     problems.append(
                         Problem(
                             source_file,
@@ -2125,7 +2136,7 @@ def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
                             field,
                             f"line {line}: cannot live-embed unpublished asset '{qref.kind}/{qref.name}' "
                             f"(publish = false) from a publishable surface. Set publish = true on "
-                            f"[{KIND_TABLES[qref.kind]}.{qref.name}], mark [{table}] publish = false, "
+                            f"[{KIND_TABLES[qref.kind]}.{qref.name}], {or_unpublish}"
                             f"or replace the embed with a plain link.",
                         )
                     )
@@ -2405,6 +2416,9 @@ def check_claims(
                     t_fields.append(("data_path", tentry["data_path"]))
                 elif isinstance(tentry.get("path"), str) and tentry["path"].strip().lower().endswith((".csv", ".toml")):
                     t_fields.append(("path", tentry["path"]))
+                # A write-up is pinned with the table from git: a dependant's pin refuses one not in the commit
+                if isinstance(tentry.get("docs_path"), str) and tentry["docs_path"].strip():
+                    t_fields.append(("docs_path", tentry["docs_path"]))
                 for field_name, declared in t_fields:
                     fp = Path(os.path.normpath(pipeline_dir / declared))
                     if not fp.is_file():
@@ -2412,7 +2426,9 @@ def check_claims(
                     status = _git_claim_file_status(pipeline_dir, fp)
                     if status != "tracked":
                         detail = (
-                            f"{declared} is gitignored; structured table data must be committed raw as plain text in git."
+                            (f"{declared} is gitignored; a table's write-up must be committed in git, since a pipeline "
+                             f"that pins this one reads it from the commit." if field_name == "docs_path"
+                             else f"{declared} is gitignored; structured table data must be committed raw as plain text in git.")
                             if status == "ignored"
                             else f"{declared} is not tracked by git (`git add` it, or pass --allow-untracked while drafting)."
                         )
@@ -2459,6 +2475,19 @@ def check_claims(
                             else f"{declared} is not tracked by git (`git add` it, or pass --allow-untracked while drafting)."
                         )
                         problems.append(Problem(src_toml, table_label, path_field, detail))
+            # Its write-up, read from the commit by a dependant's pin: tracked too (a missing one is check_paths')
+            docs_declared = entry.get("docs_path")
+            if in_git and not allow_untracked and isinstance(docs_declared, str) and docs_declared.strip():
+                fp = Path(os.path.normpath(pipeline_dir / docs_declared))
+                status = _git_claim_file_status(pipeline_dir, fp) if fp.is_file() else "tracked"
+                if status != "tracked":
+                    detail = (
+                        f"{docs_declared} is gitignored; a claim's write-up must be committed in git, since a "
+                        f"pipeline that pins this one reads it from the commit."
+                        if status == "ignored"
+                        else f"{docs_declared} is not tracked by git (`git add` it, or pass --allow-untracked while drafting)."
+                    )
+                    problems.append(Problem(src_toml, table_label, "docs_path", detail))
 
             # Load & validate payload + bounds
             data_format = claims_mod.hashing.claim_data_format(entry)
@@ -2674,7 +2703,16 @@ def check_claims(
             problems.append(Problem(toml_file, "project", "tex_files", str(err)))
             tex_files = []
         if tex_files:
-            for res in claims_mod.check_tex_files(tex_files, pipeline_dir, follow_inputs=True):
+            tex_notes: list = []
+            tex_results = claims_mod.check_tex_files(tex_files, pipeline_dir, follow_inputs=True, notes=tex_notes)
+            # An \input not read (an export not written yet, a file outside the project) is no failure: said
+            for note in tex_notes if tex_warnings else ():
+                warnings.warn(
+                    f"{display_path(note.file, base_dir)}: line {note.line}: {note.message}",
+                    UserWarning,
+                    stacklevel=2,
+                )
+            for res in tex_results:
                 # What is worth saying of a citation that holds (stars past p = 0.10) is a warning
                 for said in res.warnings if tex_warnings else ():
                     warnings.warn(
@@ -2707,6 +2745,11 @@ def check_reviews_and_verifiers(manifest: dict, base_dir: Union[str, Path]) -> l
     problems: list[Problem] = []
     base = Path(base_dir).resolve()
     toml_file = base / "chartbook.toml"
+
+    # 0. Reviews left where ChartBook read them before 0.7.0 count for nothing: said, with how to move them
+    left_behind = reviews_mod.unread_old_reviews(manifest, base)
+    if left_behind:
+        warnings.warn(left_behind, UserWarning, stacklevel=2)
 
     # 1. Static verified_by file existence check across all 8 asset kinds (never executes code)
     from chartbook.refs import KIND_TABLES

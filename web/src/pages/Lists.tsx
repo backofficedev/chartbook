@@ -5,6 +5,7 @@ import { ChartCard, Lineage } from "../components/parts";
 import { Badge, Card, cx, Empty, PageHeader, RecLink, SectionTitle, Stat, usePaged } from "../components/ui";
 import { PipelineGrid } from "./Home";
 import { decodeReferences } from "../search";
+import { titleOf } from "../exhibit";
 
 function Chip({ on, onClick, children, dot }: { on: boolean; onClick: () => void; children: React.ReactNode; dot?: string }) {
   return (
@@ -266,7 +267,7 @@ export function TablesPage() {
                 <Table2 className="size-4 text-ink-2" />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[14px] font-medium text-ink group-hover:underline">{t.name}</span>
+                <span className="block truncate text-[14px] font-medium text-ink group-hover:underline">{titleOf(t)}</span>
                 <span className="block truncate text-[12.5px] text-ink-3">{t.description}</span>
               </span>
               {site.mode === "catalog" && pipelineOf(t) && <span className="hidden truncate text-[12.5px] text-ink-3 md:block">{pipelineOf(t)!.name}</span>}
@@ -355,7 +356,7 @@ export function ClaimsPage() {
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="flex flex-wrap items-center gap-2">
-                    <span className="truncate text-[14.5px] font-medium text-ink group-hover:underline">{c.name}</span>
+                    <span className="truncate text-[14.5px] font-medium text-ink group-hover:underline">{titleOf(c)}</span>
                     <Badge tone="neutral">{meta}</Badge>
                   </span>
                   {preview && <span className="mt-1 line-clamp-2 block text-[13px] text-ink-3">{preview}</span>}

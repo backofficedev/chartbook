@@ -297,3 +297,23 @@ units = "Percent"
     )
     with pytest.raises(ValueError, match="both 'unit' and 'units'"):
         load_manifest(pipeline_project)
+
+
+def test_a_long_written_value_is_refused_quickly():
+    """Round 3 review, 2026-12-12: ``\\cbcheck{(111...}`` reached the accounting-parentheses pattern on every build, quadratic."""
+    import time
+
+    from chartbook import units
+
+    started = time.monotonic()
+    for text in ("(" + "1" * 512 * 1024, "(" + " " * 512 * 1024 + "1", "(1" + " " * 512 * 1024):
+        assert parse_prose_value(text).kind == "mixed"
+        assert parse_prose_value(text, latex=True).kind == "mixed"
+        units._ACCOUNTING_PARENS_RE.match(text)
+    assert time.monotonic() - started < 1
+    # long words with no digit are still prose; the pattern still says what it said
+    assert parse_prose_value("word " * 200).kind == "prose"
+    assert "Accounting parentheses" in parse_prose_value("(0.14%)").error
+    assert "Accounting parentheses" in parse_prose_value("($ 1,200.5 bn)").error
+    assert "Accounting parentheses" in parse_prose_value("(- 3)").error
+    assert parse_prose_value("0.14%").kind == "numeric"

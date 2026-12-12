@@ -34,8 +34,8 @@ changes too (a column's unit, the claim's text, the asset's write-up), not only 
 the data alone. Every other field is yours:
 `reviewer`, `role`, `verdict`, `ticket`, `notes`, an agent's model name. `--set-toml score=95`
 adds a field with a TOML type. You can also write the entries by hand; `asset` names its kind
-(`claim/peak_10y`, `dataframe/yields`). A file written by ChartBook 0.6 says `definition_hash`
-where it now says `spec_hash`, and is read the same.
+(`claim/peak_10y`, `dataframe/yields`). A file written by an earlier development version says
+`definition_hash` where it now says `spec_hash`, and is read the same.
 
 Reviews are never deleted. A file is only appended to, so the history of who looked at what stays
 in git. Reviews live outside the asset, so recording one never changes the asset's hash.
@@ -45,6 +45,9 @@ every `./reviews/*.toml`, or the files `[project] reviews = ["./reviews/*.toml"]
 that set, `review add` writes to `./reviews/<asset>.toml`, and refuses a `--file` the setting does
 not name, since a review there would not be read.
 One file per team or per month keeps two reviewers out of each other's merge conflicts.
+Review files left in `./claims/reviews/`, where development versions before 0.7.0 kept them, are
+not read: `chartbook run --check` and `chartbook audit` warn of them and give the line that moves
+them (`git mv claims/reviews/*.toml reviews/`).
 
 ## Value or definition
 

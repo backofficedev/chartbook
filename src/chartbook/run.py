@@ -280,12 +280,23 @@ def kept_missing(directory: Union[str, Path], store: Optional[Store] = None) -> 
     from chartbook.resolve import declared_files
 
     directory = Path(directory).resolve()
-    marked = snapshots.keeps_of(_read_manifest(directory))
+    raw = _read_manifest(directory)
+    marked = snapshots.keeps_of(raw)
     if not marked:
         return []
     declared = {str(local): (path, absolute) for local, path, absolute in declared_files(directory)}
     missing = []
+    # A structured table is its data file, display file and preview: missing where any of them is, and stopped for
+    # only where `chartbook restore` would put every missing one back (snapshots.restorable_table)
+    parts_missing = {}
     for name in sorted(marked):
+        table_entry = snapshots.structured_table_entry(raw, name)
+        if table_entry is not None:
+            gone = snapshots.missing_table_parts(directory, table_entry)
+            if gone:
+                parts_missing[name] = gone
+                missing.append(name)
+            continue
         if name not in declared:
             continue  # a table or a query: nothing on disk to miss
         found = hashing.find_files(declared[name][1])
@@ -300,6 +311,11 @@ def kept_missing(directory: Union[str, Path], store: Optional[Store] = None) -> 
         return []
     held = []
     for name in missing:
+        if name in parts_missing:
+            holder = snapshots.restorable_table(history, store, name, parts_missing[name])
+            if holder is not None:
+                held.append((name, ", ".join(declared for _, declared in parts_missing[name]), holder))
+            continue
         # The one `chartbook restore` would use, by the same rule: a version
         # whose bytes are not in the store is nothing to put back, so the
         # build is not stopped for it
@@ -1592,7 +1608,10 @@ def run(
             f"--upstream builds what `{BUILD_SCRIPT}` pins, and `chartbook run {script}` pins nothing."
         )
     # Under --frozen a git dependency is neither fetched nor built: what is
-    # pinned of it has to be in the store already, and verify() checks that
+    # pinned of it has to be in the store already, and verify() checks that.
+    # A mode = "results" one is the exception: its claims and tables are its
+    # committed files, read from git at the commit pinned where the store
+    # lacks them (lock.fill_results_from_git). No pin moves
     steps = plan(here, git_cache, git=building and not frozen, force=force, store=store, upstream=upstream)
     upstreams = [step for step in steps if step.source == "upstream"]
     for step in upstreams:
@@ -2047,11 +2066,19 @@ def run(
                         f"since {MANIFEST_NAME} does not load: {error}"
                     )
                 try:
-                    _post_problems = [] if _step_manifest is None else [
-                        *_check.check_series_bounds(_step_manifest, step.directory),
-                        *_check.check_crosslinks(_step_manifest, step.directory),
-                        *_check.check_claims(_step_manifest, step.directory, allow_untracked=True),
-                    ]
+                    import warnings as _warnings
+
+                    # A check's warnings (an \input the export has yet to write, stars past p = 0.10) are said in
+                    # the run's own words, one a line, not in Python's warning format
+                    with _warnings.catch_warnings(record=True) as _said:
+                        _warnings.simplefilter("always")
+                        _post_problems = [] if _step_manifest is None else [
+                            *_check.check_series_bounds(_step_manifest, step.directory),
+                            *_check.check_crosslinks(_step_manifest, step.directory),
+                            *_check.check_claims(_step_manifest, step.directory, allow_untracked=True),
+                        ]
+                    for _one in dict.fromkeys(str(w.message) for w in _said):
+                        echo(f"{step.id}: warning: {_one}")
                 except Exception as error:  # noqa: BLE001 - said, never passed over: a check that could not run vouches for nothing
                     report.failed, report.exit_code = step, 1
                     report.undeclared = its_own

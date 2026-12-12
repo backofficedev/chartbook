@@ -5,6 +5,7 @@ import { useState } from "react";
 import { ago, assetsOf, byId, fmtBytes, fmtDate, fmtDateTime, fmtInt, linkOf, pipeKey, pipelineColor, pipelineOf, recordAt, shortHash, usedBy, type Kind, type Rec, type ReviewRecord } from "../data";
 import { Markdown } from "../components/Myst";
 import { ExhibitFile, TexTable } from "../components/Embeds";
+import { titleOf } from "../exhibit";
 import { ChartCard, Coverage, Lineage, Snapshots } from "../components/parts";
 import { Plot } from "../components/Plot";
 import { Spark } from "../components/Thumb";
@@ -979,7 +980,7 @@ export function ClaimPage({ pipe, name }: { pipe: string; name: string }) {
   return (
     <>
       <AssetCrumbs r={r} />
-      <PageHeader eyebrow={<Eyebrow r={r} />} title={r.name} description={r.description} aside={<Freshness r={r} />}>
+      <PageHeader eyebrow={<Eyebrow r={r} />} title={titleOf(r)} description={r.description} aside={<Freshness r={r} />}>
         <Badge tone="accent" icon={<Quote className="size-3" />}>
           {formatLabel}
         </Badge>
@@ -1149,7 +1150,7 @@ export function TablePage({ pipe, name }: { pipe: string; name: string }) {
   return (
     <>
       <AssetCrumbs r={r} />
-      <PageHeader eyebrow={<Eyebrow r={r} />} title={r.name} description={r.description} aside={<Freshness r={r} />}>
+      <PageHeader eyebrow={<Eyebrow r={r} />} title={titleOf(r)} description={r.description} aside={<Freshness r={r} />}>
         {typeof r.tier === "number" && TIER_LABEL[r.tier] && <Badge tone="accent">{TIER_LABEL[r.tier]}</Badge>}
         {(r.tags ?? []).map((t) => (
           <Tag key={t}>{t}</Tag>

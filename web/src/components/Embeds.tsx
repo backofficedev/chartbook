@@ -4,7 +4,8 @@
 // IR, a chart or HTML table only in a sandboxed frame.
 import { Link } from "@tanstack/react-router";
 import { createElement, type ReactNode } from "react";
-import { byId, type CbEmbed, type Rec, type TexRun, type TexTable as TexIR } from "../data";
+import { byId, site, type CbEmbed, type Rec, type TexRun, type TexTable as TexIR } from "../data";
+import { pdfShown, titleOf } from "../exhibit";
 import { useMyst } from "../mystLoader";
 import { Plot } from "./Plot";
 import { cx } from "./ui";
@@ -207,12 +208,26 @@ function RowsTable({ table }: { table: NonNullable<Rec["table"]> }) {
   );
 }
 
-/** A table's or chart's own file: an HTML one in a sandboxed frame (never same-origin), a picture as a picture, a PDF in a frame. */
+/**
+ * A table's or chart's own file: an HTML one in a sandboxed frame (never same-origin), a picture as a picture. A PDF
+ * is framed with no sandbox in the user's own site (Chrome shows none in a sandboxed frame), and is a link in a site
+ * laid out from a store (pdfShown).
+ */
 export function ExhibitFile({ r, height = 460 }: { r: Rec; height?: number }) {
   if (!r.file) return null;
-  if (r.file_kind === "image") return <img src={r.file} alt={r.name} className="mx-auto max-w-full rounded-lg" />;
-  if (r.file_kind === "pdf") return <iframe src={r.file} title={r.name} sandbox="" style={{ height }} className="w-full rounded-lg bg-white" />;
-  return <iframe src={r.file} title={r.name} sandbox="allow-scripts" style={{ height }} className="w-full rounded-lg bg-white" />;
+  const title = titleOf(r);
+  if (r.file_kind === "image") return <img src={r.file} alt={title} className="mx-auto max-w-full rounded-lg" />;
+  if (r.file_kind === "pdf") {
+    if (pdfShown(site.untrusted, r.from_store) === "link") {
+      return (
+        <a href={r.file} target="_blank" rel="noopener noreferrer" className="text-[13px] text-accent underline">
+          Open the PDF of {title}
+        </a>
+      );
+    }
+    return <iframe src={r.file} title={title} style={{ height }} className="w-full rounded-lg bg-white" />;
+  }
+  return <iframe src={r.file} title={title} sandbox="allow-scripts" style={{ height }} className="w-full rounded-lg bg-white" />;
 }
 
 /** What a record draws in an embed; null when it has nothing to draw, and the embed is its caption, a link. */
@@ -233,7 +248,7 @@ function drawn(r: Rec): ReactNode {
 function Caption({ embed, alt, r }: { embed: CbEmbed; alt: string; r?: Rec }) {
   return (
     <Link to={embed.to as any} params={embed.params as any} search={embed.search as any} title={embed.tooltip}>
-      {alt || r?.name || embed.id}
+      {alt || (r ? titleOf(r) : embed.id)}
     </Link>
   );
 }

@@ -736,7 +736,11 @@ def _try_parse_date(s: str) -> tuple[Optional[ParsedDate], Optional[str]]:
 
 
 # Numeric literal pattern with optional approximate marker, sign, currency, number, scale/unit
-_ACCOUNTING_PARENS_RE = re.compile(r"^\(\s*[+\-−$€£¥]?\s*\d[\d,]*(?:\.\d+)?\s*[^)]*\)$")
+# Linear: a digit, then anything up to the closing parenthesis. (Written as ``\d[\d,]*(?:\.\d+)?\s*[^)]*``
+# it matched the same texts, and backtracked over each digit run twice: a written ``(111...`` of 500 KB took minutes.)
+_ACCOUNTING_PARENS_RE = re.compile(r"^\(\s*(?:[+\-−$€£¥]\s*)?\d[^)]*\)$")
+#: The longest label with a digit in it read as a value: a longer one is never a number someone wrote, and is refused unread
+MAX_VALUE_CHARS = 256
 _NUMERIC_LABEL_RE = re.compile(
     r"^(?P<approx>[~≈]\s*)?"
     r"(?:(?P<sign1>[+\-−])\s*)?"
@@ -757,6 +761,11 @@ def parse_prose_value(label: str, *, latex: bool = False) -> ParsedLabel:
     - ``"mixed"``: digits mixed with prose words, accounting parentheses, ambiguous
       currency/dates, etc. — always treated as a validation error.
     """
+    if len(label) > MAX_VALUE_CHARS and any(ch.isdigit() for ch in label):  # long words with no digit stay prose
+        return ParsedLabel(
+            kind="mixed", raw=label[:MAX_VALUE_CHARS] + "…",
+            error=f"The written value is {len(label)} characters long, more than the {MAX_VALUE_CHARS} a number may be.",
+        )
     text = _normalize_latex_value(label) if latex else label.strip()
     if not text:
         return ParsedLabel(kind="mixed", raw=label, error="Empty link label.")

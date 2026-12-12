@@ -873,7 +873,7 @@ class TestAHeldObjectIsReadInsideItself:
             raise StoreError("'acme/evil:x': its record's path, '_data/*/../../x/*.parquet', is not plain after its wildcard.")
 
         monkeypatch.setattr(assets_module, "path", refused)
-        result = CliRunner().invoke(main, ["path", "acme/evil:x", "--project-dir", str(tmp_path)])
+        result = CliRunner().invoke(main, ["path", "acme/evil:dataframe/x", "--project-dir", str(tmp_path)])
         assert result.exit_code == 1
         assert "Error: " in result.output and "not plain after its wildcard" in result.output
         assert "Traceback" not in result.output

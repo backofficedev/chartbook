@@ -1017,6 +1017,13 @@ class ReactWriter(SphinxWriter):
             if unpub_edges:
                 view["unpublished_inputs"] = unpub_edges
         view = _typed(view)
+        if (
+            view.get("kind") in REACT_SEGMENT and isinstance((record.get("ref") or {}).get("name"), str)
+            and not (_is_text(view.get("name")) and view["name"].strip())
+        ):
+            # An asset whose entry gives no name (a table or claim often has none) is shown by its key, never untitled;
+            # the index keeps only what the entry said, as the policy's rules read it
+            view["name"] = _local_name(record)
         if view["from_store"] and view.get("kind") == "Pipeline":
             # What a pipeline from the store says of itself came as Markdown that cannot be read as syntax
             # (sphinx._from_the_store: punctuation as &#NN;); the shell draws these as text, which React escapes

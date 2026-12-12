@@ -530,11 +530,14 @@ class ClaimAuditReport:
     unprovenanced_upstream: list[str] = field(default_factory=list)
     verifiers: list[VerifierRun] = field(default_factory=list)
     license_issues: list[LicenseIssue] = field(default_factory=list)
+    #: Upstream assets a ``depends_on`` names that nothing describes: not declared, or not readable
+    unresolved_upstream: list[str] = field(default_factory=list)
 
     @property
     def ok(self) -> bool:
         return (
             self.inline_ok
+            and not self.unresolved_upstream
             and not self.tex_errors
             and not self.lock_errors
             and not any(v.status in ("failed", "static_error") for v in self.verifiers)
@@ -560,6 +563,7 @@ class ClaimAuditReport:
             "unprovenanced_upstream": list(self.unprovenanced_upstream),
             "verifiers": [v.to_dict() for v in self.verifiers],
             "license_issues": [li.to_dict() for li in self.license_issues],
+            "unresolved_upstream": list(self.unresolved_upstream),
         }
 
 
@@ -682,6 +686,7 @@ def _guess_kind(asset_id: str) -> str:
     prefix = part.split("/", 1)[0]
     return {
         "claim": "Claim",
+        "table": "Table",
         "chart": "Chart",
         "model": "Model",
         "notebook": "Notebook",
@@ -722,6 +727,30 @@ def _extract_parents(
                     seen.add(ref_id)
                     parents.append(ref_id)
     return parents
+
+
+def _shown(asset_id: str) -> str:
+    """An asset ID as people read it: with its kind (``rates:dataframe/yields``)."""
+    try:
+        return parse_asset_ref(asset_id).explicit_str()
+    except ValueError:
+        return asset_id
+
+
+def _unresolved_said(asset_id: str, nodes: Sequence[str], parents_map: Mapping[str, list[str]]) -> str:
+    """What to say of an upstream asset a ``depends_on`` names and nothing describes."""
+    named_by = [_shown(n) for n in nodes if asset_id in parents_map.get(n, ())]
+    by = f" (in the depends_on of {', '.join(named_by)})" if named_by else ""
+    try:
+        ref = parse_asset_ref(asset_id)
+    except ValueError:
+        ref = None
+    if ref is not None and not ref.is_local:
+        return (
+            f"{_shown(asset_id)}{by}: {ref.pipeline_id} declares no {ref.kind} {ref.name!r} at its pin, its folder or "
+            f"its repository, or it could not be read. Correct the name, or run `chartbook pin --update {ref.pipeline}`."
+        )
+    return f"{_shown(asset_id)}{by}: not declared in this pipeline."
 
 
 def _compute_ancestors(
@@ -1370,10 +1399,11 @@ def _audit(
                     )
         else:
             canon_target = reviews_mod.canonical_asset_id(
-                ref.explicit_str(), root_id, manifest.get("dependencies") if is_pipeline else None, where="claims audit"
+                ref.explicit_str(), root_id, manifest.get("dependencies") if is_pipeline else None,
+                where="chartbook claims audit" if tuple(kinds) == ("Claim",) else "chartbook audit",
             )
         if canon_target not in records_by_id or records_by_id[canon_target].get("kind") != noun:
-            raise ValueError(f"{noun} {target!r} (resolved to {canon_target!r}) not found.")
+            raise ValueError(f"{noun} {target!r} (resolved to {_shown(canon_target)!r}) not found.")
         target_ids = [canon_target]
     else:
         target_ids = sorted(
@@ -1458,8 +1488,12 @@ def _audit(
         if own_summary.open_hole:
             open_holes.append(cid)
 
+        unresolved: list[str] = []
         for aid in cone_order:
             arec = records_by_id.get(aid)
+            if arec is None and is_pipeline:
+                # Named by a depends_on, and described by nothing: not declared there, or not readable
+                unresolved.append(_unresolved_said(aid, [cid, *cone_order], parents_map))
             owner_pipe = (arec or {}).get("pipeline") or aid.rpartition(":")[0]
             kind = (arec or {}).get("kind") or _guess_kind(aid)
             # A results-mode claim says what it was made from by its own depends_on, pinned with it
@@ -1566,6 +1600,7 @@ def _audit(
                 unprovenanced_upstream=unprovenanced_list,
                 verifiers=verifier_runs,
                 license_issues=lic_issues,
+                unresolved_upstream=unresolved,
             )
         )
 
@@ -1582,6 +1617,10 @@ def _audit(
 
     # Opt-in chartbook.auditors plugins
     report_warnings: list[str] = list(tex_warned)
+    if is_pipeline:
+        left_behind = reviews_mod.unread_old_reviews(manifest, base)
+        if left_behind:
+            report_warnings.append(left_behind)
     plugin_results: list[AuditorResult] = []
     requested_auditors: list[str] = []
     merged_opts: dict[str, dict[str, str]] = {}
@@ -1639,11 +1678,16 @@ def _audit(
 def impact_analysis(
     project_dir: Union[str, Path],
     asset_ref: str,
+    *,
+    command: str = "chartbook audit --impact",
 ) -> ImpactReport:
     """Compute reverse downstream blast radius of *asset_ref* across depends_on, cb: links, and \\cbcheck.
 
     Uses a ``visited`` set and ``DEEPEST = 64`` cap so cyclic ``cb:`` links
     between notes/claims always terminate safely.
+
+    :param command: The command as typed, which an error names
+        (``chartbook audit --impact`` or ``chartbook claims audit --impact``).
     """
     base = Path(project_dir).resolve()
     manifest = load_manifest(base)
@@ -1657,11 +1701,13 @@ def impact_analysis(
         r["id"]: r for r in all_records if isinstance(r, dict) and isinstance(r.get("id"), str) and r.get("kind") != "Review"
     }
 
+    # A cross-kind command: the reference names its kind (design §2.1)
+    parse_asset_ref(asset_ref, require_kind=True)
     canon_source = reviews_mod.canonical_asset_id(
         asset_ref,
         root_id,
         manifest.get("dependencies") if is_pipeline else None,
-        where="claims audit --impact",
+        where=command,
     )
 
     # Build reverse edges: parent_id -> list[(child_id, relation)]
@@ -1678,8 +1724,7 @@ def impact_analysis(
             continue
         for inp in rec.get("inputs") or ():
             if isinstance(inp, str):
-                rel = "derived_from" if rec.get("kind") == "Claim" else "inputs"
-                _add_edge(inp, rid, rel)
+                _add_edge(inp, rid, "depends_on")
         for linked in rec.get("links_out") or ():
             if isinstance(linked, str):
                 # Strip #part so links to a claim part still trace back to the whole claim
@@ -1696,7 +1741,7 @@ def impact_analysis(
         for pid, prec in pinned_recs.items():
             for inp in prec.get("inputs") or ():
                 if isinstance(inp, str):
-                    _add_edge(inp, pid, "derived_from")
+                    _add_edge(inp, pid, "depends_on")
             prov = prec.get("provenance")
             if isinstance(prov, Mapping):
                 for pitem in prov.get("inputs") or ():
@@ -1709,9 +1754,16 @@ def impact_analysis(
         import difflib
 
         close = difflib.get_close_matches(canon_source, list(records_by_id), n=1)
+        # Suggested as it is typed here: a local reference that names its kind (dataframe/yields)
+        suggestion = None
+        if close:
+            try:
+                suggestion = parse_asset_ref(close[0]).explicit_local_name
+            except ValueError:
+                suggestion = None
         raise ValueError(
-            f"claims audit --impact: {asset_ref!r} ({canon_source}) is not an asset {root_id} declares"
-            + (f"; did you mean {close[0]!r}?" if close else ".")
+            f"{command}: {asset_ref!r} ({_shown(canon_source)}) is not an asset {root_id} declares"
+            + (f"; did you mean {suggestion!r}?" if suggestion else ".")
         )
 
     # BFS reverse traversal with visited set and DEEPEST cap
@@ -1827,7 +1879,7 @@ def format_audit_report(report: AuditReport) -> str:
     if not report.claims:
         lines.append(f"No claims declared in {report.root}.")
     for c in report.claims:
-        lines.append(f"{c.claim_id}  (spec: {_short_hash(c.spec_hash)}  val: {_short_hash(c.content_hash)})")
+        lines.append(f"{_shown(c.claim_id)}  (spec: {_short_hash(c.spec_hash)}  val: {_short_hash(c.content_hash)})")
         if c.inline_ok:
             lines.append("  Inline checks:  OK")
         else:
@@ -1863,8 +1915,11 @@ def format_audit_report(report: AuditReport) -> str:
             count_str = ", ".join(f"{n} {k}{'s' if n != 1 else ''}" for k, n in sorted(counts.items()))
             lines.append(f"  Upstream cone:  {count_str}")
             for a in c.cone_assets:
-                mark = "!" if (a.open_hole or a.value_refreshed_since_review or a.unprovenanced) else "✓"
+                missing = any(said.startswith(f"{_shown(a.asset_id)} ") or said.startswith(f"{_shown(a.asset_id)}:") for said in c.unresolved_upstream)
+                mark = "!" if (missing or a.open_hole or a.value_refreshed_since_review or a.unprovenanced) else "✓"
                 notes: list[str] = []
+                if missing:
+                    notes.append("NOT FOUND upstream")
                 if a.current_definition:
                     notes.append(f"def-review: {_format_review_tags(a.current_definition)}")
                 if a.current_value:
@@ -1876,7 +1931,7 @@ def format_audit_report(report: AuditReport) -> str:
                 if a.unprovenanced:
                     notes.append("unprovenanced (no depends_on)")
                 suffix = "  " + "  ".join(notes) if notes else ""
-                lines.append(f"    {mark} {a.asset_id}{suffix}")
+                lines.append(f"    {mark} {_shown(a.asset_id)}{suffix}")
         if c.shared_sources:
             for sh in c.shared_sources:
                 lines.append(
@@ -1895,6 +1950,8 @@ def format_audit_report(report: AuditReport) -> str:
         if c.lock_errors:
             for lerr in c.lock_errors:
                 lines.append(f"  Lockfile:       ! {lerr}")
+        for said in c.unresolved_upstream:
+            lines.append(f"  Upstream:       ! {said}")
 
     if report.policy_violations:
         lines.append("")
@@ -1917,14 +1974,14 @@ def format_audit_report(report: AuditReport) -> str:
 
 def format_impact_report(report: ImpactReport) -> str:
     """Format an :class:`ImpactReport` as concise terminal text."""
-    lines = [f"Downstream impact of {report.source}:"]
+    lines = [f"Downstream impact of {_shown(report.source)}:"]
     if not report.impacted_assets and not report.impacted_tex:
         lines.append("  No downstream assets, claims, or LaTeX \\cbcheck references depend on it.")
         return "\n".join(lines)
     if report.impacted_assets:
         lines.append(f"  Assets ({len(report.impacted_assets)}):")
         for item in report.impacted_assets:
-            lines.append(f"    - {item['kind']} {item['id']} (via {item['via']}, depth {item['depth']})")
+            lines.append(f"    - {item['kind']} {_shown(item['id'])} (via {item['via']}, depth {item['depth']})")
     if report.impacted_tex:
         lines.append(f"  LaTeX \\cbcheck hits ({len(report.impacted_tex)}):")
         for hit in report.impacted_tex:

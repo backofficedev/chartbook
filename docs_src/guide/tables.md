@@ -53,7 +53,12 @@ from chartbook import tables
 tables.write("t2", {"ols": {"beta": tables.val(fit.params["x"], se=fit.bse["x"], p_value=fit.pvalues["x"])}})
 ```
 
-and reads it back, here or in another pipeline, with `tables.load("t2")`, `tables.get("table/t2#ols/beta")`
+`tables.write` writes a `.toml` data file (`data_path`, or a `.toml` `path`), or a `.csv` keyed by
+one `key_col`. A `.csv` keyed by several `key_cols` is refused: write that file with your own
+script (`df.write_csv(tables.path("summary"))` for a table whose `path` is the `.csv`), or keep
+the table's data in a `.toml` file instead.
+
+It reads it back, here or in another pipeline, with `tables.load("t2")`, `tables.get("table/t2#ols/beta")`
 or `tables.path("t2")` for the display file. On the command line: `chartbook ls tables`,
 `chartbook tables show t2`, `chartbook tables get table/t2#ols/beta`, `chartbook tables write`.
 
@@ -157,8 +162,21 @@ A `.tex` table that checks its numbers with `\cbcheck` compiles as it is: the ex
 `\cbcheck{value}{ref}` inside `\cbtable` to print the value, unless the paper defines it itself
 (before or after it inputs the export).
 
-The file is a build output: run the export after `chartbook run`, and commit it or not, as you
-do other outputs. Nothing about it needs TeX installed until you compile the paper.
+The file is a build output, made by the build: end the build script with the export, so that
+`chartbook run` writes it after the values it holds.
+
+```python
+# the last step of src/build.py, or a task at the end of dodo.py
+import subprocess
+subprocess.run(["chartbook", "export", "tex", "paper/chartbook-values.tex"], check=True)
+```
+
+Commit it or let git ignore it, as you do other outputs. Where the paper is in `[project] tex_files`
+and the file is not there yet (a fresh clone, with the export ignored by git), `chartbook run --check`
+fails nothing for it: it warns that `\input{chartbook-values.tex}` names a file not there yet, that
+the citations in it are unchecked, and names the export command that writes it. An `\input` of a
+file outside the project is never read, and warned of the same way. Nothing about the export needs
+TeX installed until you compile the paper.
 
 ## Auditing a table
 

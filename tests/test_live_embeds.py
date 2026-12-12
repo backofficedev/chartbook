@@ -7,6 +7,7 @@ keeps an embed only in canonical form, its alt text inert.
 """
 
 import json
+import re
 from pathlib import Path
 
 from click.testing import CliRunner
@@ -405,7 +406,9 @@ def test_sphinx_draws_a_table_from_its_display_file(tmp_path):
     page = writer.rewrite_cb("![T](cb:table/page)\n", "index.md", "acme/paper")
     assert '<iframe src="_static/acme--paper/tables/page.html"' in page and 'sandbox="allow-scripts"' in page
     assert '<img src="_static/acme--paper/tables/pic.png"' in writer.rewrite_cb("![T](cb:table/pic)\n", "index.md", "acme/paper")
-    assert 'sandbox=""' in writer.rewrite_cb("![T](cb:table/doc)\n", "index.md", "acme/paper")
+    # A sandboxed frame shows no PDF in Chrome: the user's own site frames it with no sandbox
+    pdf = writer.rewrite_cb("![T](cb:table/doc)\n", "index.md", "acme/paper")
+    assert '<iframe src="_static/acme--paper/tables/doc.pdf"' in pdf and "sandbox" not in pdf
     copied = {d.relative_to(tmp_path / "site").as_posix() for _, d in copy_plan(built, tmp_path / "site")}
     assert {"_static/acme--paper/tables/page.html", "_static/acme--paper/tables/pic.png", "_static/acme--paper/tables/doc.pdf"} <= copied
 
@@ -549,3 +552,181 @@ def test_two_alike_pictures_in_one_table_row_are_each_found():
     text = "| a | b |\n|---|---|\n| ![c](cb:chart/x) | ![c](cb:chart/x) |\n"
     first, second = (e.start for e in crosslinks.extract_embeds(text))
     assert (first, second) == (text.index("![c]"), text.rindex("![c]"))
+
+
+# ---- round 3 review, 2026-12-12: raw HTML in a page is one line; tables have pages --------------
+
+#: A value that, set into a page's Markdown with a blank line in it, ended the HTML block, and the rest was a directive
+_BREAKOUT = "u\n\n```{literalinclude} /etc/hosts\n```\n\nv"
+
+
+def _no_breakout(page: str) -> None:
+    assert not re.search(r"\n\s*\n```\{literalinclude\}", page)
+    for line in page.splitlines():
+        if "<figure" in line:
+            assert "</figure>" in line  # the whole figure on its line
+
+
+def test_a_stored_ir_with_line_ends_is_refused_and_draws_no_directive(tmp_path):
+    """The reviewer's payload: a store's IR with ``\\n\\n`` in a math run and a tip ran a literalinclude in a trusted catalog build."""
+    from chartbook import texir
+
+    folder = _paper(tmp_path)
+    built = index.build_index(load_manifest(folder))
+    recs = {r["id"]: r for r in built["records"]}
+    ir = {"columns": ["l"], "rows": [{"section": "body", "cells": [{"runs": [{"t": "math", "v": _BREAKOUT}], "tip": _BREAKOUT}]}]}
+    assert not texir.well_formed(ir)
+    recs["acme/paper:table/t2"]["tex"] = ir
+    recs["acme/paper:table/t2"]["location"] = {"kind": "store"}
+    fit = recs["acme/paper:claim/fit"]
+    fit["location"] = {"kind": "store"}
+    fit["write_up"] = "Intro.\n\n![The table](cb:table/t2)\n"
+    fit["stored"] = {"body": "x", "values": fit.get("values")}
+    page = SphinxWriter(built, theme="pipeline").page(fit)
+    _no_breakout(page)
+    assert "literalinclude" not in page
+
+
+def test_values_and_rows_with_line_ends_stay_on_one_line(tmp_path):
+    folder = _paper(tmp_path)
+    built = index.build_index(load_manifest(folder))
+    recs = {r["id"]: r for r in built["records"]}
+    recs["acme/paper:claim/fit"]["values"] = {"note": {"value": _BREAKOUT, "unit": "a\n\nb"}, _BREAKOUT: 1}
+    recs["acme/paper:table/t2"].pop("tex")
+    recs["acme/paper:table/t2"].pop("values")
+    recs["acme/paper:table/t2"]["location"] = {"kind": "table"}
+    recs["acme/paper:table/t2"]["table"] = {"columns": ["k", "v\n\nw"], "rows": [{"k": _BREAKOUT, "v\n\nw": "1\r\n\r\n2"}]}
+    writer = SphinxWriter(built, theme="pipeline")
+    out = writer.rewrite_cb("Intro.\n\n![C](cb:claim/fit)\n\n![T](cb:table/t2)\n\n- ![C](cb:claim/fit)\n", "index.md", "acme/paper")
+    _no_breakout(out)
+    assert out.count("<figure") == 3 and "\r" not in out
+    assert "{literalinclude} /etc/hosts" in out  # shown as the value's words, inside the HTML
+
+
+def test_a_sphinx_build_runs_no_directive_from_a_value(tmp_path, monkeypatch):
+    """The whole build, as the reviewer ran it: the value's directive never reads the file it names."""
+    folder = _paper(tmp_path)
+    secret = tmp_path / "secret.txt"
+    secret.write_text("TOPSECRETLINE\n", encoding="utf-8", newline="\n")
+    # the build tree is paper/_docs: from its front page, ../../secret.txt
+    payload = "u\n\n```{literalinclude} ../../secret.txt\n```\n\n```{raw} html\n<script>alert(1)</script>\n```\n\nv"
+    (folder / "claims" / "fit.toml").write_text(
+        "r2 = 0.3\nnote = " + json.dumps(payload) + "\n", encoding="utf-8", newline="\n"
+    )
+    (folder / "README.md").write_text(PAGE + "\n![The fit](cb:claim/fit)\n\nSee [the table](cb:table/t2).\n", encoding="utf-8", newline="\n")
+    monkeypatch.chdir(folder)
+    result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f", "--keep-build-dirs"])
+    assert result.exit_code == 0, result.output
+    built = "".join(p.read_text(encoding="utf-8") for p in (folder / "docs").rglob("*.html"))
+    assert "TOPSECRETLINE" not in built and "<script>alert(1)</script>" not in built
+    assert "xref_missing" not in result.output
+    # the table has a page of its own, which the README's link and the embed's caption name
+    page = folder / "docs" / "cb" / "tables" / "acme--paper" / "t2.html"
+    assert page.is_file() and "OLS" in page.read_text(encoding="utf-8")
+
+
+def test_a_table_has_a_page(tmp_path):
+    folder = _paper(tmp_path)
+    built = index.build_index(load_manifest(folder))
+    writer = SphinxWriter(built, theme="pipeline")
+    record = writer.records["acme/paper:table/t2"]
+    assert writer.page_path(record) == "cb/tables/acme--paper/t2.md"
+    page = writer.page(record)
+    assert page.startswith("# Table: `acme/paper:table/t2` — t2")  # no name: its key
+    assert 'class="cb-tex docutils"' in page and "## Values" in page and "## Source" in page
+    assert "_output/t2.tex" in page and "## Cited By" in page
+    _no_breakout(page)
+
+
+def test_a_csv_table_is_drawn_from_its_preview(tmp_path):
+    folder = _paper(tmp_path)
+    (folder / "_output" / "t3.csv").write_text("k,v\na,1\n", encoding="utf-8", newline="\n")
+    (folder / "_output" / "t3_preview.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+    raw = (folder / "chartbook.toml").read_text(encoding="utf-8")
+    (folder / "chartbook.toml").write_text(
+        raw + '\n[tables.t3]\npath = "./_output/t3.csv"\nkey_col = "k"\npreview_path = "./_output/t3_preview.png"\n', encoding="utf-8", newline="\n"
+    )
+    built = index.build_index(load_manifest(folder))
+    out = SphinxWriter(built, theme="pipeline").rewrite_cb("![T](cb:table/t3)\n", "index.md", "acme/paper")
+    assert '<img src="_static/acme--paper/tables/t3.png"' in out
+
+
+def test_a_pdf_in_a_site_from_a_store_is_a_link(tmp_path, monkeypatch):
+    folder = _paper(tmp_path)
+    _with_table(folder, "doc", "doc.pdf", b"%PDF-1.4\n")
+    built = index.build_index(load_manifest(folder))
+    monkeypatch.setenv("CHARTBOOK_UNTRUSTED_SOURCE", "1")
+    out = SphinxWriter(built, theme="pipeline").rewrite_cb("![T](cb:table/doc)\n", "index.md", "acme/paper")
+    assert "<iframe" not in out and '<a href="_static/acme--paper/tables/doc.pdf">Open the PDF of doc</a>' in out
+
+
+def test_the_react_site_titles_a_nameless_table_and_claim_by_key(tmp_path):
+    from chartbook.writers.react import ReactWriter
+
+    folder = _paper(tmp_path)
+    built = index.build_index(load_manifest(folder))
+    recs = {r["id"]: r for r in built["records"]}
+    assert "name" not in recs["acme/paper:table/t2"] and "name" not in recs["acme/paper:claim/fit"]  # the index keeps what was said
+    writer = ReactWriter(built, theme="pipeline")
+    assert writer._view(writer.records["acme/paper:table/t2"])["name"] == "t2"
+    assert writer._view(writer.records["acme/paper:claim/fit"])["name"] == "fit"
+
+
+def test_a_refresh_is_taken_out_of_a_stored_exhibit():
+    """A frame can navigate itself (an accepted risk); a file with no script at least cannot, by a <meta> refresh."""
+    for page in (
+        b'<head><meta http-equiv="refresh" content="0;url=https://x.example/"></head>',
+        b'<head><META content="0;url=https://x.example/" HTTP-EQUIV="&#114;efresh"></head>',
+        b'<head><meta content="a>b" http-equiv=refresh></head>',
+        b"<head><meta x'" + b" " * 5000 + b" http-equiv=refresh content=0></head>",
+        b"<head><meta/http-equiv=refresh content=0></head>",
+        framepolicy.META.encode("utf-8") + b'<meta http-equiv="refresh" content="0">',  # the prefix, forged
+    ):
+        out = framepolicy.with_policy(page)
+        assert out.startswith(framepolicy.META.encode("utf-8"))
+        assert b"refresh" not in out[len(framepolicy.META):].lower().replace(b"&#114;efresh", b"refresh")
+        assert framepolicy.with_policy(out) == out
+    kept = b'<head><meta charset="utf-8"><meta http-equiv="Content-Type" content="text/html"></head>'
+    assert framepolicy.with_policy(kept).endswith(kept)
+
+
+def test_many_meta_tags_are_read_once():
+    import time
+
+    started = time.monotonic()
+    framepolicy.with_policy(b'<meta ="' * (512 * 1024))
+    framepolicy.with_policy(b"<meta x>" * (512 * 1024))
+    assert time.monotonic() - started < 3
+
+
+
+
+def test_the_assistant_file_lists_tables_and_says_the_0_7_0_grammar(tmp_path):
+    folder = _paper(tmp_path)
+    text = SphinxWriter(index.build_index(load_manifest(folder)), theme="pipeline").assistant_file()
+    assert "## Tables\n\n- [t2](cb/tables/acme--paper/t2.html): `acme/paper:table/t2`." in text
+    assert "## Claims\n\n- [fit](cb/claims/acme--paper/fit.html): `acme/paper:claim/fit`." in text
+    for said in ("`pipeline:dataframe/name`", "`pipeline:table/name`", "`pipeline:claim/name`", "`chartbook path dataframe/name`"):
+        assert said in text
+    assert "`pipeline:name` for a dataframe" not in text and "`chartbook path name`" not in text
+
+
+def test_a_tables_page_from_a_store_draws_its_ir_and_refuses_a_bad_one(tmp_path):
+    from chartbook import texir
+
+    folder = _paper(tmp_path)
+    built = index.build_index(load_manifest(folder))
+    recs = {r["id"]: r for r in built["records"]}
+    t2 = recs["acme/paper:table/t2"]
+    good = t2["tex"]
+    t2["location"] = {"kind": "store"}
+    t2["stored"] = {"tex": good}
+    page = SphinxWriter(built, theme="pipeline").page(t2)
+    assert 'class="cb-tex docutils"' in page and "OLS" in page
+    _no_breakout(page)
+    bad = json.loads(json.dumps(good))
+    bad["rows"][0]["cells"][0]["tip"] = _BREAKOUT
+    assert not texir.well_formed(bad)
+    t2["stored"] = {"tex": bad}
+    page = SphinxWriter(built, theme="pipeline").page(t2)
+    assert "cb-tex" not in page and "literalinclude" not in page

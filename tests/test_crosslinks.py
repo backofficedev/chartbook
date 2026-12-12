@@ -209,3 +209,41 @@ def test_a_link_into_a_path_dependency_finds_what_it_declares(tmp_path):
     ) == []
     found = problems("[x](cb:acme/rates:chart/no_such_chart)\n")
     assert len(found) == 1 and "chart 'no_such_chart' is not declared in dependency 'acme/rates'" in found[0]
+
+
+# ---- round 3 review, 2026-12-12: no quadratic or recursive reading -------------------------------
+
+
+def test_many_pictures_on_one_line_are_read_once():
+    import time
+
+    text = "![a](cb:chart/x) " * (200_000 // 17)
+    started = time.monotonic()
+    embeds = crosslinks.extract_embeds(text)
+    assert time.monotonic() - started < 1
+    assert len(embeds) == 200_000 // 17 and all(e.prefix == "" and not e.is_block for e in embeds)
+
+
+def test_a_block_in_a_quote_still_has_its_prefix():
+    (embed,) = crosslinks.extract_embeds("> ![a](cb:chart/x)\n")
+    assert embed.is_block and embed.prefix == "> "
+
+
+def test_deeply_nested_directives_are_read_without_recursion():
+    text = ":::{note}\n" * 2000 + "See [x](cb:chart/x).\n"
+    (link,) = crosslinks.extract_links(text)
+    assert link.ref_text == "chart/x"
+    # a code fence inside a directive is still code, at any depth
+    nested = "::::{note}\n:::{tip}\n[w](cb:chart/w)\n```\n[y](cb:chart/y)\n```\n:::\n::::\n[z](cb:chart/z)\n"
+    assert [l.ref_text for l in crosslinks.extract_links(nested)] == ["chart/w", "chart/z"]
+    assert len(crosslinks.blank_non_prose(nested)) == len(nested)
+
+
+def test_many_fences_left_open_are_read_once():
+    import time
+
+    started = time.monotonic()
+    crosslinks.blank_non_prose(":::{note}\n" * 50_000)
+    crosslinks.blank_non_prose("```\n" * 50_000)
+    crosslinks.blank_non_prose("````\n```\n" * 25_000)
+    assert time.monotonic() - started < 2

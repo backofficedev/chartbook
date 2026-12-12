@@ -588,7 +588,14 @@ def hash_path(
 
 
 def _normalize_text(text: str) -> str:
-    """Normalize line endings to LF so hashes match across macOS, Linux, and Windows."""
+    """Normalize line endings to LF, and drop a leading byte-order mark, so hashes match across macOS, Linux, and Windows.
+
+    A file an editor began with a byte-order mark is the same text read from
+    the working tree (a snapshot, the index) as read from git (a pin, which
+    decodes it with :func:`chartbook.tomlfile.text_of`).
+    """
+    if text.startswith("\ufeff"):
+        text = text[1:]
     return text.replace("\r\n", "\n").replace("\r", "\n")
 
 

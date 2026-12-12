@@ -268,6 +268,23 @@ model with where its page is, so that a command-line agent finds its way without
 5. **A development build**, later if wanted: a folder with gaps rendered with its assets marked
    not built and its notebooks unexecuted.
 
+## Accepted risks
+
+- *2026-12-12.* **A framed exhibit from a store can navigate its own frame.** An `.html` chart
+  or table from a store runs its scripts in a frame sandboxed with `allow-scripts` alone, under
+  the frame policy (`chartbook.framepolicy`): it reaches nothing outside itself, and the site's
+  page, its data and the viewer's storage are out of its reach. But a script that sets
+  `location`, or a `<meta http-equiv="refresh">`, sends the frame itself to a web address of the
+  store writer's choosing, and that request tells them who opened the page, and when. A
+  content-security policy says what a page may load, not where its frame may go, and the
+  sandbox keeps only the site's own page where it is. Charts need their scripts, so
+  `allow-scripts` stays and the script way stays open. What is done: the policy copy takes out
+  each `<meta>` refresh, its value read as a browser reads it, so a file with no script cannot
+  do it; a PDF from a store is linked, never framed. Whoever can write a store can already put
+  any file in front of the people who read its catalog; this lets them know when one is opened.
+  The React writer's widget frames, which do remove a frame that leaves its document, are in
+  {doc}`react-writer`.
+
 ## What this does not decide
 
 How a version is named on a page (the commit's start and the date is the proposal); whether a

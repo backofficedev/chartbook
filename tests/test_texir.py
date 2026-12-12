@@ -539,3 +539,50 @@ class TestWhatTheSecurityReviewFound:
             strip_tex_decorations("1^" + " " * n + "x")
             strip_tex_decorations("1$^{" + "* " * (n // 2))
         assert time.perf_counter() - start < 1
+
+
+class TestNoLineEndsInPageHtml:
+    """Round 3 review, 2026-12-12: the HTML is set into a page's Markdown, where a blank line in a value ended it."""
+
+    BREAKOUT = "u\n\n```{raw} html\n:file: ../../x.html\n```\n\nv"
+
+    def _ir(self, **cell):
+        return {"columns": ["l"], "rows": [{"section": "body", "cells": [{"runs": [{"t": "text", "v": "x"}], **cell}]}]}
+
+    def test_a_stored_ir_with_a_line_end_outside_a_text_run_is_refused(self):
+        assert not texir.well_formed(self._ir(runs=[{"t": "math", "v": self.BREAKOUT}]))
+        assert not texir.well_formed(self._ir(runs=[{"t": "sup", "v": "*\n*"}]))
+        assert not texir.well_formed(self._ir(tip=self.BREAKOUT))
+        assert not texir.well_formed(self._ir(check="claim/x\n#r2"))
+        assert not texir.well_formed(self._ir(runs=[{"t": "text", "v": "a\rb"}]))
+        assert not texir.well_formed(self._ir(runs=[{"t": "text", "v": "a\x00b"}]))
+        assert not texir.well_formed(self._ir(runs=[{"t": "text", "v": "a\u2028b"}]))
+        # a text run's line break is its own: drawn as <br>
+        ok = self._ir(runs=[{"t": "text", "v": "a\n\nb"}])
+        assert texir.well_formed(ok)
+        out = texir.to_html(ok)
+        assert "\n" not in out and "a<br><br>b" in out
+
+    def test_parse_writes_no_line_end_in_math_or_a_ref(self):
+        ir = texir.parse("\\begin{tabular}{l}\n$a\n\n+ b$ & \\cbcheck{1}{claim/x\n\\#r2} \\\\\n\\end{tabular}\n")
+        assert texir.well_formed(ir)
+        cells = ir["rows"][0]["cells"]
+        assert cells[0]["runs"] == [{"t": "math", "v": "a + b"}]
+        assert "\n" not in cells[1]["check"]
+        assert "\n" not in texir.to_html(ir)
+
+    def test_the_html_has_no_line_end_whatever_it_is_given(self):
+        for text in ("a\n\nb", "a\r\n\r\nb"):
+            out = texir._runs_html([{"t": "math", "v": text}, {"t": "sup", "v": text}, {"t": "text", "v": text}])
+            assert "\n" not in out and "\r" not in out
+
+
+def test_a_long_written_check_in_a_tables_tex_builds_quickly(tmp_path):
+    """Round 3 review, 2026-12-12: ``\\cbcheck{(111...}`` is read on every build (index._tex_facts); it took minutes."""
+    tex = "\\begin{tabular}{lc}\nR2 & \\cbcheck{(" + "1" * 500_000 + "}{claim/fit\\#r2} \\\\\n\\end{tabular}\n"  # within MAX_BYTES
+    folder = _pipeline(tmp_path / "paper", tex)
+    started = time.monotonic()
+    record = _records(folder)["acme/paper:table/t2"]
+    assert time.monotonic() - started < 3
+    assert texir.well_formed(record["tex"])
+    assert "more than the 256 a number may be" in record["tex"]["rows"][0]["cells"][1]["tip"]

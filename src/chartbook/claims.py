@@ -62,6 +62,7 @@ __all__ = [
     "ClaimVector",
     "TexCheckHit",
     "TexCheckResult",
+    "TexNote",
     "check_tex_files",
     "tex_scan_paths",
     "get",
@@ -694,8 +695,10 @@ class ClaimData:
             rest = rest[1:]
         if isinstance(item, ClaimVector):
             if not rest:
+                path = "/".join(walked)
                 raise KeyError(
-                    f"Key {head!r} on claim {self.ref!r} is a vector; address an element such as '#{head}/0' or '#{head}/<label>'."
+                    f"Key {path!r} on {self._noun.lower()} {self.ref!r} is a vector; address an element such as "
+                    f"'#{path}/0' or '#{path}/<label>'."
                 )
             if len(rest) != 1:
                 raise KeyError(f"Vector element '#{part}' has extra trailing segments after {rest[0]!r}.")
@@ -1590,6 +1593,9 @@ _XPARSE_MACROS = frozenset({"NewDocumentCommand", "RenewDocumentCommand", "Provi
 _BARE_INPUT_RE = re.compile(r"[^\s{}\\%]+")
 _CONTROL_RE = re.compile(r"\\([A-Za-z@]+)\*?")
 _NAME_ONLY_RE = re.compile(r"\\[A-Za-z@]+")
+#: The name and the body of a \cbtable's definition in `chartbook export tex`'s file
+_EXPORT_TABLE_NAME_RE = re.compile(r"\s*cb@table@\\detokenize\{([^{}]*)\}\s*")
+_EXPORT_TABLE_INPUT_RE = re.compile(r"\s*\\input\{([^{}]*)\}\s*")
 _INPUT_MACRO_RE = re.compile(r"\\(input|include)\s*\{([^}]+)\}")
 
 
@@ -1738,10 +1744,28 @@ def _scan_single_tex(tex_path: Path) -> list[tuple[str, Any]]:
         if cmd in _DEF_MACROS:
             j = _skip_ws_and_comments(text, cmd_end)
             if cmd == "def" or cmd.endswith("def"):
-                # Skip until first balanced {...} body
+                # The name: one control sequence, or \csname ... \endcsname, whose braces are not the body's
+                name_text = None
+                if text.startswith("\\csname", j):
+                    end_cs = text.find("\\endcsname", j)
+                    if end_cs == -1:
+                        i = n
+                        continue
+                    name_text = text[j + len("\\csname"):end_cs]
+                    j = end_cs + len("\\endcsname")
+                else:
+                    m2 = _NAME_ONLY_RE.match(text, j)
+                    j = m2.end() if m2 else j + 1
+                # The parameter text holds no brace: the body is the first balanced {...}
                 while j < n and text[j] != "{":
                     j += 1
-                _, after = _read_brace_group(text, j)
+                body, after = _read_brace_group(text, j)
+                # `chartbook export tex` defines each \cbtable as an \input of the table's file: noted, and
+                # followed where the paper uses \cbtable, not here where the export defines it
+                table_name = _EXPORT_TABLE_NAME_RE.fullmatch(name_text) if name_text is not None else None
+                table_input = _EXPORT_TABLE_INPUT_RE.fullmatch(body) if body is not None else None
+                if table_name and table_input:
+                    events.append(("cbtable_def", (table_name.group(1), table_input.group(1).strip())))
                 i = after
                 continue
             # \newcommand[*]{\foo}[n][default]{body}
@@ -1779,6 +1803,18 @@ def _scan_single_tex(tex_path: Path) -> list[tuple[str, Any]]:
                 if len(name) >= 2 and name[0] == name[-1] == '"':
                     name = name[1:-1]
                 events.append(("input", (name, _line_at(i))))
+                i = after
+                continue
+
+        # \cbtable[opts]{name}: the table's file is read here, in the paper's order
+        if cmd == "cbtable":
+            j = _skip_ws_and_comments(text, cmd_end)
+            if j < n and text[j] == "[":
+                close_b = text.find("]", j + 1)
+                j = n if close_b == -1 else _skip_ws_and_comments(text, close_b + 1)
+            table_text, after = _read_brace_group(text, j)
+            if table_text is not None:
+                events.append(("cbtable", (table_text.strip(), _line_at(i))))
                 i = after
                 continue
 
@@ -1853,15 +1889,69 @@ def _a_project_file(target: str, main_dir: Path, root_dir: Path) -> bool:
     return hashing.escapes(main_dir / text, root_dir) is None
 
 
+@dataclass(frozen=True)
+class TexNote:
+    """Something worth saying of a paper's ``\\input`` that is no failure: a file not made yet, one outside the project.
+
+    Its citations are unchecked, and the note says why and what to do.
+    """
+
+    file: Path
+    line: int
+    message: str
+
+
+def _unread_input_note(target: str, including: Path, line: int, main_dir: Path, root_dir: Path) -> Optional[TexNote]:
+    """The note for an ``\\input`` that found no file to read; None for a name TeX finds on its own path.
+
+    A file of the project not made yet (``chartbook-values.tex`` before
+    ``chartbook export tex`` writes it, as in a fresh clone where the export
+    is git-ignored) is said with the command that writes it. A file outside
+    the project is never read, and said as such.
+    """
+    text = target.strip()
+    if not text:
+        return None
+    if _a_project_file(target, main_dir, root_dir):
+        written = main_dir / text
+        if written.suffix == "":
+            written = written.with_suffix(".tex")
+        try:
+            shown = written.resolve().relative_to(root_dir.resolve()).as_posix()
+        except ValueError:
+            shown = text
+        return TexNote(
+            including, line,
+            f"\\input{{{target}}} names {shown}, which is not there yet, so its citations are unchecked. "
+            f"If it is the export of this pipeline's values, write it with `chartbook export tex {shown}` "
+            f"(at the end of the build script, so `chartbook run` makes it).",
+        )
+    if ("/" in text or "\\" in text or text.lower().endswith(".tex")) and (
+        Path(text).is_absolute() or hashing.escapes(main_dir / text, root_dir) is not None
+    ):
+        return TexNote(
+            including, line,
+            f"\\input{{{target}}} names a file outside the project, which is never read, so its citations are unchecked.",
+        )
+    return None
+
+
 def scan_tex_cbchecks(
     tex_paths: Sequence[Union[str, Path]],
     *,
     root_dir: Optional[Union[str, Path]] = None,
     follow_inputs: bool = True,
+    notes: Optional[list] = None,
 ) -> list[TexCheckHit]:
-    """Scan one or more ``.tex`` files in document reading order for ``\\cbcheck{val}{ref}`` macros."""
+    """Scan one or more ``.tex`` files in document reading order for ``\\cbcheck{val}{ref}`` macros.
+
+    :param notes: A list to append a :class:`TexNote` to for each ``\\input`` that found
+        no file to read and is no failure (a file not made yet, one outside the project).
+    """
     hits: list[TexCheckHit] = []
     visited: set[Path] = set()
+    # What `chartbook export tex` says each \cbtable inputs, by the table's name
+    table_inputs: dict[str, str] = {}
 
     def _walk(tex_file: Path, root: Path, active_stack: set[Path], main_dir: Path) -> None:
         resolved = tex_file.resolve()
@@ -1879,10 +1969,20 @@ def scan_tex_cbchecks(
                     target, at = payload
                     child = _resolve_tex_include(target, resolved, root, main_dir)
                     if child is None:
-                        if _a_project_file(target, main_dir, root):
-                            hits.append(TexCheckHit(file=resolved, line=at, written="", raw_ref="",
-                                                    problem=f"\\input{{{target}}} names no file inside the project, so its citations were not checked"))
+                        # Not a failure: an export not written yet (a fresh clone), or a file outside the project
+                        note = _unread_input_note(target, resolved, at, main_dir, root)
+                        if note is not None and notes is not None:
+                            notes.append(note)
                     elif child not in active_stack:
+                        _walk(child, root, active_stack, main_dir)
+                elif kind == "cbtable_def":
+                    table_inputs[payload[0]] = payload[1]
+                elif kind == "cbtable" and follow_inputs:
+                    # Where the paper uses the table, its citations are read; another pipeline's file in
+                    # the store is outside the project, and is not
+                    target = table_inputs.get(payload[0])
+                    child = _resolve_tex_include(target, resolved, root, main_dir) if target else None
+                    if child is not None and child not in active_stack:
                         _walk(child, root, active_stack, main_dir)
         finally:
             active_stack.discard(resolved)
@@ -1928,10 +2028,14 @@ def check_tex_files(
     project_dir: Union[str, Path],
     *,
     follow_inputs: bool = True,
+    notes: Optional[list] = None,
 ) -> list[TexCheckResult]:
-    """Verify every ``\\cbcheck{val}{ref}`` across *tex_paths* against resolved claims."""
+    """Verify every ``\\cbcheck{val}{ref}`` across *tex_paths* against resolved claims.
+
+    :param notes: As for :func:`scan_tex_cbchecks`: what is said of an ``\\input`` not read.
+    """
     base_dir = Path(project_dir).resolve()
-    hits = scan_tex_cbchecks(tex_paths, root_dir=base_dir, follow_inputs=follow_inputs)
+    hits = scan_tex_cbchecks(tex_paths, root_dir=base_dir, follow_inputs=follow_inputs, notes=notes)
     results: list[TexCheckResult] = []
     loaded_cache: dict[str, ClaimData] = {}
 

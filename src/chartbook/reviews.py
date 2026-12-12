@@ -184,6 +184,45 @@ def discover_review_files(
     return found
 
 
+#: Where reviews were read from before 0.7.0 (in development, never released): ``claims/reviews/*.toml``
+OLD_REVIEWS_DIR = "claims/reviews"
+
+
+def unread_old_reviews(raw_manifest: Mapping[str, Any], base_dir: Union[str, Path]) -> Optional[str]:
+    """A warning when ``claims/reviews/`` holds review files this pipeline does not read; None when it does not.
+
+    Reviews were read from ``./claims/reviews/`` before 0.7.0 and from
+    ``./reviews/`` (or ``[project] reviews``) since. A file left in the
+    old folder counts for nothing, silently: said, with how to move it.
+    """
+    base = Path(base_dir).resolve()
+    old = base / OLD_REVIEWS_DIR
+    if not old.is_dir() or escapes(old, base) is not None:
+        return None
+    holding = []
+    for candidate in sorted(old.glob("*.toml"), key=lambda p: p.name):
+        try:
+            if candidate.is_file() and "review" in tomlfile.read(candidate):
+                holding.append(candidate.resolve())
+        except (OSError, ValueError):
+            continue
+    if not holding:
+        return None
+    try:
+        read = {p.resolve() for p in discover_review_files(raw_manifest, base)}
+    except ValueError:
+        read = set()
+    unread = [p for p in holding if p not in read]
+    if not unread:
+        return None
+    names = ", ".join(p.relative_to(base).as_posix() for p in unread[:3]) + (f" and {len(unread) - 3} more" if len(unread) > 3 else "")
+    return (
+        f"{names}: {'a review file' if len(unread) == 1 else f'{len(unread)} review files'} in {OLD_REVIEWS_DIR}/, "
+        f"which this pipeline does not read: reviews are read from ./{DEFAULT_REVIEWS_DIR}/*.toml (or [project] reviews). "
+        f"Move {'it' if len(unread) == 1 else 'them'}: `mkdir -p {DEFAULT_REVIEWS_DIR} && git mv {OLD_REVIEWS_DIR}/*.toml {DEFAULT_REVIEWS_DIR}/`."
+    )
+
+
 def canonical_asset_id(
     asset_ref_text: str,
     pipeline_id: str,
@@ -331,6 +370,44 @@ def canonical_dependency_id(name: str, dependencies: Optional[Mapping[str, Any]]
         return name
     unscoped = [i for i in ids if i.rpartition("/")[2] == name]
     return unscoped[0] if len(unscoped) == 1 else None
+
+
+def with_pinned_ids(dependencies: Optional[Mapping[str, Any]], base_dir: Union[str, Path]) -> dict[str, Any]:
+    """*dependencies* with each one's pipeline ID filled in where ``[dependencies]`` does not say it.
+
+    A ``{ id = "acme/rates" }`` dependency says its ID; a ``{ path = "../rates" }``
+    or a ``git`` one does not, and is named by it all the same
+    (``acme/rates:claim/peak``, ``chartbook review add acme/rates``). The
+    ID is the one ``chartbook.lock`` records it was pinned from, else the
+    one its folder's ``chartbook.toml`` declares. The copy is for naming
+    alone: nothing is resolved by it.
+    """
+    from chartbook import lock
+
+    found: dict[str, Any] = {key: (dict(entry) if isinstance(entry, Mapping) else entry) for key, entry in (dependencies or {}).items()}
+    lacking = [key for key, entry in found.items() if isinstance(entry, dict) and not entry.get("id")]
+    if not lacking:
+        return found
+    pinned: dict[str, str] = {}
+    try:
+        locked = lock.read_lock(Path(base_dir))
+    except (lock.LockError, OSError, ValueError):
+        locked = None
+    for entry in (locked.dependencies if locked is not None else ()):
+        if isinstance(entry, Mapping) and isinstance(entry.get("id"), str) and isinstance(entry.get("pinned_from"), str):
+            pinned[entry["id"]] = entry["pinned_from"]
+    for key in lacking:
+        entry = found[key]
+        dep_id = pinned.get(key)
+        if not dep_id and entry.get("_resolved_path"):
+            try:
+                project = tomlfile.read(Path(entry["_resolved_path"]) / "chartbook.toml").get("project")
+                dep_id = project.get("id") if isinstance(project, Mapping) and isinstance(project.get("id"), str) else None
+            except (OSError, ValueError):
+                dep_id = None
+        if dep_id and dep_id != key:
+            entry["id"] = dep_id
+    return found
 
 
 def as_the_lock_names_it(asset_id: str, dependencies: Optional[Mapping[str, Any]]) -> str:
@@ -583,6 +660,7 @@ def load_reviews(
 
         pipeline_id = derive_pipeline_id(dict(project), base)
     dependencies = manifest.get("dependencies") if isinstance(manifest.get("dependencies"), Mapping) else {}
+    dependencies = with_pinned_ids(dependencies, base)
     reader = _ReviewReader(pipeline_id, dependencies, records_by_id, commits=commits, commits_from=base)
 
     entries: list[ReviewEntry] = []
@@ -762,7 +840,8 @@ def _resolve_target_hashes(
 
     manifest = load_manifest(project_dir)
     pipeline_id = manifest["project"]["id"]
-    dependencies = manifest.get("dependencies") or {}
+    # A dependency is named by its key or by its pipeline ID, a path dependency's too
+    dependencies = with_pinned_ids(manifest.get("dependencies") or {}, project_dir)
     canon_id = canonical_asset_id(asset_ref, pipeline_id, dependencies, where="review add")
 
     built = index.build_index(manifest)
@@ -914,7 +993,7 @@ def add_review(
     from chartbook.manifest import load_manifest
 
     manifest = load_manifest(base)
-    reader = _ReviewReader(manifest["project"]["id"], manifest.get("dependencies") or {}, None, commits_from=base)
+    reader = _ReviewReader(manifest["project"]["id"], with_pinned_ids(manifest.get("dependencies") or {}, base), None, commits_from=base)
     written = reader.entries(tomlfile.read(target_file), str(target_file), rel_posix, f"./{rel_posix}")[-1]
     return dataclasses.replace(written, current=True, status="fresh")
 
@@ -988,7 +1067,7 @@ def _a_dependency_named(base: Path, asset_ref: str) -> Optional[tuple[str, str]]
     if not isinstance(asset_ref, str) or ":" in asset_ref or "#" in asset_ref:
         return None
     manifest = load_manifest(base)
-    dep_id = canonical_dependency_id(asset_ref, manifest.get("dependencies") or {})
+    dep_id = canonical_dependency_id(asset_ref, with_pinned_ids(manifest.get("dependencies") or {}, base))
     if dep_id is None:
         return None
     try:
