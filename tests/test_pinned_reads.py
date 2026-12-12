@@ -256,7 +256,7 @@ class TestPath:
             runner = CliRunner(mix_stderr=False)
         except TypeError:  # a click that keeps the two streams apart always
             runner = CliRunner()
-        result = runner.invoke(main, ["path", "acme/rates:treasury", "--project-dir", str(report)])
+        result = runner.invoke(main, ["path", "acme/rates:dataframe/treasury", "--project-dir", str(report)])
         assert result.exit_code == 0, result.output
         # On stderr, so that what a script takes from stdout is the path alone
         assert "has 16 rows after 2026-01-09" in result.stderr and "has 16 rows" not in result.stdout

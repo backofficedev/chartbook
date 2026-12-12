@@ -26,7 +26,7 @@ from chartbook.refs import parse_asset_ref
 #: How much of a stored record a catalog's page is given: whoever can write to the store chose its size
 STORED_TEXT = 20_000
 STORED_ITEMS = 2_000
-STORED_DEPTH = 6
+STORED_DEPTH = 10
 #: Past this a number a record gives is no size, count or score: JSON allows any, and formatting one is not free
 BIGGEST = 2**63
 #: The longest write-up a catalog's page shows, in characters; a longer one is cut there
@@ -63,7 +63,11 @@ def _write_up(record: dict, taken, stores) -> str:
     docs = record.get("docs") if isinstance(record.get("docs"), dict) else {}
     text = docs.get("text")
     if not isinstance(text, str) or not text.strip():
-        text = snapshot.stored_document(taken, stores, docs.get("path"), WRITE_UP_LIMIT * 4) if isinstance(docs.get("path"), str) else None
+        doc_path = docs.get("path")
+        if not isinstance(doc_path, str) and record.get("kind") == "Note":
+            loc = record.get("location") if isinstance(record.get("location"), dict) else {}
+            doc_path = loc.get("path") if isinstance(loc.get("path"), str) else None
+        text = snapshot.stored_document(taken, stores, doc_path, WRITE_UP_LIMIT * 4) if isinstance(doc_path, str) else None
     return text[:WRITE_UP_LIMIT] if isinstance(text, str) else ""
 
 
@@ -82,7 +86,18 @@ def _facts(record: dict) -> dict:
     return facts
 
 
-def enrich(records, stores, notes=None):
+_HUB_KINDS = {
+    "Dataframe": "dataframe",
+    "Chart": "chart",
+    "Table": "table",
+    "Model": "model",
+    "File": "file",
+    "Claim": "claim",
+    "Note": "note",
+}
+
+
+def enrich(records, stores, notes=None, *, unpublished_out=None):
     found, unreadable = snapshot.readable_snapshots(stores)
     whole = read_whole(stores, unreadable)
     pipelines = [r for r in records if r.get("kind") == "Pipeline"]
@@ -112,7 +127,7 @@ def enrich(records, stores, notes=None):
         from chartbook import indexdiff
         for taken, listed in indexes:
             for record in listed:
-                if not isinstance(record, dict) or record.get("kind") not in ("Dataframe", "Chart", "Model", "File", "Claim"):
+                if not isinstance(record, dict) or not isinstance(record.get("kind"), str) or record.get("kind") not in _HUB_KINDS:
                     continue
                 try:
                     ref = parse_asset_ref(record.get("id", ""))
@@ -120,7 +135,7 @@ def enrich(records, stores, notes=None):
                     continue
                 if ref.pipeline_id != pipeline["id"] or ref.rev or ref.part or ref.registry:
                     continue
-                expected = {"Dataframe": "dataframe", "Chart": "chart", "Model": "model", "File": "file", "Claim": "claim"}[record["kind"]]
+                expected = _HUB_KINDS[record["kind"]]
                 if ref.kind != expected:
                     continue
                 assets.setdefault(record["id"], []).append((taken, record, listed))
@@ -140,11 +155,17 @@ def enrich(records, stores, notes=None):
                 listing["changes"] = len(found_diff.added) + len(found_diff.removed) + len(found_diff.changed)
             except (ValueError, TypeError, AttributeError, KeyError, RecursionError):
                 pass  # not said: a record that cannot be compared is not called unchanged
+        unpublished_here: set[str] = set()
         for asset_id, history in assets.items():
             # In the newest snapshot by that snapshot's own record, which it has with or without an index
             current = asset_id in newest_records or asset_id in held[0]
             latest = newest_records.get(asset_id) or history[0][1]
-            if latest.get("kind") not in ("Dataframe", "Chart", "Model", "File", "Claim"):
+            if not isinstance(latest.get("kind"), str) or latest.get("kind") not in _HUB_KINDS:
+                continue
+            if latest.get("publish") is False:
+                unpublished_here.add(asset_id)
+                if unpublished_out is not None:
+                    unpublished_out.add(asset_id)
                 continue
             ref = parse_asset_ref(asset_id)
             hub = {"kind": latest["kind"], "version": "chartbook/v1", "id": asset_id, "pipeline": pipeline["id"],
@@ -184,6 +205,15 @@ def enrich(records, stores, notes=None):
                 hub["snapshots"].append(entry)
             # What the page is made of: the record as the newest snapshot that has the asset holds it, and its write-up
             hub["stored"] = kept_for_a_page(latest)
+            # A .tex table's IR, drawn as it is: only of the closed shape chartbook.texir makes, or not at all
+            from chartbook import texir
+
+            if isinstance(hub["stored"], dict):
+                hub["stored"].pop("tex", None)
+            if texir.well_formed(latest.get("tex")):
+                hub["tex"] = latest["tex"]
+                if isinstance(hub["stored"], dict):
+                    hub["stored"]["tex"] = latest["tex"]
             if isinstance(latest.get("columns"), list):
                 hub["column_count"] = len(latest["columns"])  # all of them: a page lists the first, and says how many more
             write_up = _write_up(latest, history[0][0], stores)
@@ -268,6 +298,9 @@ def enrich(records, stores, notes=None):
                 or scope not in ("value", "definition")
             ):
                 continue
+            resolved_asset = plain_line(in_the_catalog(asset), 300)
+            if resolved_asset.split("#", 1)[0] in unpublished_here:
+                continue
             seen_review_ids.add(rid)
             fields_clean = kept_for_a_page(raw_rec.get("fields") if isinstance(raw_rec.get("fields"), dict) else {})
             if not isinstance(fields_clean, dict):
@@ -277,7 +310,7 @@ def enrich(records, stores, notes=None):
                 "version": "chartbook/v1",
                 "id": rid[:200],
                 "pipeline": pipeline["id"],
-                "asset": plain_line(in_the_catalog(asset), 300),
+                "asset": resolved_asset,
                 "target_hash": plain_line(target_hash, 200),
                 "scope": scope,
                 "current": bool(raw_rec.get("current", False)),
@@ -285,9 +318,9 @@ def enrich(records, stores, notes=None):
                 "source_path": plain_line(raw_rec.get("source_path") or "", 500),
                 "fields": fields_clean,
             }
-            seen_definition = raw_rec.get("definition_hash")
+            seen_definition = raw_rec.get("spec_hash") or raw_rec.get("definition_hash")
             if scope == "value" and isinstance(seen_definition, str) and re.fullmatch(r"[a-z0-9]+:[0-9a-f]{16,128}", seen_definition):
-                review["definition_hash"] = seen_definition  # so a new definition makes it stale here too
+                review["spec_hash"] = seen_definition
             records.append(review)
     result = []
     for entry in stores.entries:
@@ -455,5 +488,5 @@ def metadata_present(record):
         if docs.get("path"):
             present.add("readme")
     if record.get("inputs"):
-        present.update(("dataframe", "trained_on"))
+        present.update(("depends_on", "dataframe", "trained_on"))
     return sorted(present)

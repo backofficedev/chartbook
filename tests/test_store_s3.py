@@ -1574,3 +1574,30 @@ class TestWhatAnObjectLacks:
         folder = _pipeline(work, {"_data/x.parquet": b"x"})
         _, put = _snapshot(store, folder, {"x": "_data/x.parquet"})
         assert not store.lacks(put["x"].content_hash, ["twin.parquet"])  # a record names each of its files
+
+
+class TestAPinOfAnotherCommit:
+    """``holds_whole`` with a commit counts only a snapshot of that commit, as a folder store does.
+
+    A pin moved to a new commit whose table and display bytes are unchanged
+    must keep its pin snapshot: a display file is read only from a
+    snapshot of the commit pinned (:func:`chartbook.resolve.pinned_companion`).
+    """
+
+    def test_only_a_snapshot_of_that_commit_counts(self, store, work):
+        folder = _pipeline(work, {"_data/rates.parquet": b"rates-1", "_tables/t.html": b"<table></table>"})
+        _, put = _snapshot(store, folder, {"rates": "_data/rates.parquet", "shown": "_tables/t.html"}, made_by="pin")
+        wanted = {stored.content_hash for stored in put.values()}
+        assert store.holds_whole("acme/rates", wanted)
+        assert store.holds_whole("acme/rates", wanted, commit=COMMIT)
+        assert not store.holds_whole("acme/rates", wanted, commit=LATER)
+        assert not store.holds_whole("acme/other", wanted, commit=COMMIT)
+
+    def test_one_snapshot_must_name_them_all(self, store, work):
+        folder = _pipeline(work, {"_data/a.parquet": b"a", "_data/b.parquet": b"b"})
+        _, first = _snapshot(store, folder, {"a": "_data/a.parquet"})
+        _, second = _snapshot(store, folder, {"b": "_data/b.parquet"}, commit=LATER, made_at=SECOND)
+        both = {first["a"].content_hash, second["b"].content_hash}
+        assert not store.holds_whole("acme/rates", both, commit=COMMIT)
+        assert not store.holds_whole("acme/rates", both, commit=LATER)
+        assert store.holds_whole("acme/rates", set(), commit=LATER)

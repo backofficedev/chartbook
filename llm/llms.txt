@@ -28,7 +28,7 @@ Four everyday commands cover 95% of ChartBook (plus two one-time helpers):
 
 ## Guides
 
-- [Documenting a Pipeline](docs_src/guide/documenting-a-pipeline.md): Describe charts, dataframes, notebooks, notes, models and files in `chartbook.toml`; `[files]` for files that are not tables (archives, text, PDFs, images, arrays)
+- [Documenting a Pipeline](docs_src/guide/documenting-a-pipeline.md): Describe charts, dataframes, tables, notebooks, notes, models, files and claims in `chartbook.toml`; `[files]` for files that are not tables (archives, text, PDFs, images, arrays)
 - [Depending on Another Pipeline](docs_src/guide/depending-on-pipelines.md): snapshots, pins and the lockfile; `chartbook snapshot` (them), `chartbook pin` / `pin --update` (you); never read another pipeline's folder; `--frozen` in CI; model versions and labels
 - [Keeping Costly Outputs](docs_src/guide/keeping-costly-outputs.md): `keep = true` on an output that cost money or compute (a paid API run's output, a trained model): every version stays in the store, `chartbook restore` puts it back, `chartbook run` stops before remaking it (`--remake`); the doit recipe
 - [Reading and Writing Data](docs_src/guide/reading-and-writing-data.md): write your outputs by name (`data.path("x")` makes the folder; a folder dataset is written with `partition_by`); read any pipeline's data with `data.load()` / `data.sql()`; another pipeline's folder or glob has files and no path (`NoSinglePathError`): `data.files()`, `assets.gathered()` for a loader that takes a directory; `data.scratch()` and `[project] scratch` for throwaway files
@@ -36,7 +36,7 @@ Four everyday commands cover 95% of ChartBook (plus two one-time helpers):
 - [Reading From a Databricks Warehouse](docs_src/guide/reading-a-warehouse.md) (experimental): `[sources.x] backend = "databricks"` after `pip install chartbook[databricks]`; `DATABRICKS_HOST` + `DATABRICKS_TOKEN`; a token goes only to the host the machine names; lazy reads; a Databricks Free Edition walk-through
 - [Plotting](docs_src/guide/plotting.md): One call produces interactive HTML plus static PNG/PDF
 - [Writing a Plotting Backend](docs_src/guide/plotting-backends.md): The `PlottingBackend` contract, the `chartbook_plotting` entry-point group, and a complete example
-- [How the Build Works](docs_src/guide/how-the-build-works.md): resolve (the index) → write (a writer: pages from the index and the files it names; Sphinx by default, MkDocs with `[site] writer = "mkdocs"` in the settings and `pip install chartbook[mkdocs]`) → build (the site tool); incremental builds (Sphinx); template overrides in the project root
+- [How the Build Works](docs_src/guide/how-the-build-works.md): resolve (the index) → write (a writer: pages from the index and the files it names; the React shell by default; Sphinx with `[site] writer = "sphinx"` and `pip install chartbook[sphinx]`, MkDocs with `[site] writer = "mkdocs"` and `pip install chartbook[mkdocs]`) → build (the site tool); incremental builds (Sphinx); template overrides in the project root
 
 - [Roadmap](docs_src/roadmap.md): what works now (one machine, a store in a shared or synced folder), what is experimental (Databricks), what is next (Delta pins, Snowflake, other warehouses, a database as the store, an MCP server)
 
@@ -102,11 +102,17 @@ chartbook catalog open       # Open the catalog site in the browser. At a termin
 chartbook ls                 # List all pipelines, dataframes, charts
 chartbook ls dataframes      # List dataframes only
 chartbook ls claims          # List declared [claims.*] in this pipeline (--project-dir, --json)
-chartbook claims show <ref>                  # Show a claim's body, values/table, derived_from, and hashes (--json)
+chartbook claims show <ref>                  # Show a claim's body, values, depends_on, and hashes (--json)
 chartbook claims get <ref>#<part> [--as U]   # Print a single #part value with optional dimensional unit conversion
-chartbook claims write <name> --set k=v      # Atomically write canonical TOML/CSV claim data (--from-json PATH)
+chartbook claims write <name> --set k=v      # Atomically write a claim's TOML data_path (--from-json PATH)
 chartbook claims check-tex [PATHS...]        # Verify \cbcheck{val}{ref} LaTeX citations (--appendix PATH)
-chartbook claims audit [REF] [--check]       # Layer 1 deterministic pedigree audit (--impact REF, --run-verifiers, --auditor NAME, --policy PATH, --json)
+chartbook claims audit [REF] [--check]       # `chartbook audit` over claims alone (--impact REF, --run-verifiers, --auditor NAME, --policy PATH, --json)
+chartbook ls tables          # List declared [tables.*] with tier and data format (--project-dir, --json)
+chartbook tables show <ref>                  # Show a table's tier, files, hashes, and values or rows (--json)
+chartbook tables get <ref>#<part> [--as U]   # Print one cell (#row/column) or value (#group/value) of a table
+chartbook tables write <name> --set k=v      # Atomically write a table's .toml or keyed .csv data (--from-json PATH)
+chartbook audit [KIND/NAME] [--check]        # Audit any asset (table/x, claim/y, ...) or every claim and table (--impact REF, --json)
+chartbook export tex <out.tex>               # Write \cbval{claim/x}{part}, \cbtable{name}, \cbchart{name} macros for a paper (--relative-to DIR)
 chartbook review add <asset> --scope value   # Append a hash-bound, free-form [[review]] entry (--scope value|definition, --set k=v, --set-toml k=lit, --file PATH)
 chartbook data get-path --pipeline <id> --dataframe <id>   # Get parquet path
 chartbook data get-docs --pipeline <id> --dataframe <id>   # Print docs content
@@ -133,11 +139,16 @@ docs = assets.get_docs("markets", "chart/volume")                       # any as
 from chartbook import claims
 c = claims.load("claim/headline_alpha")                                 # local or pinned dep:claim/name
 v = claims.get("claim/headline_alpha#alpha_bps").as_unit("pct")         # strict #part lookup + dimensional unit conversion
+
+from chartbook import tables
+t = tables.load("table/returns")                                        # a [tables.*] asset's data: keyed CSV rows or TOML values
+x = tables.get("table/returns#SMALL/alpha", as_unit="bps")              # one cell (#row/column) or value (#group/value)
+p = tables.path("table/returns")                                        # its display file (.tex, .html, ...)
 ```
 
 ## Minimal Configuration Example
 
-All `[project]` keys are optional (an empty `chartbook.toml` is a valid pipeline manifest). Project type is inferred: a `[pipelines]` registry table means catalog, otherwise pipeline. Each chart and dataframe needs exactly one of `docs_path` (external markdown file) or `docs` (inline markdown).
+All `[project]` keys are optional (an empty `chartbook.toml` is a valid pipeline manifest). Project type is inferred: a `[pipelines]` registry table means catalog, otherwise pipeline. A write-up is one of `docs_path` (external markdown file) or `docs` (inline markdown), not both. Every kind of asset says what it was made from with `depends_on`, each reference naming its kind (`"dataframe/my_data"`, `"dep:dataframe/x"`), and takes `publish = false` to stay out of `chartbook publish` and shared catalogs. `[project] includes = ["./claims/*.toml"]` reads asset tables from more files.
 
 ```toml
 [project]
@@ -148,7 +159,7 @@ maintainer = "Your Name"
 [charts.my_chart]
 name = "My Chart"
 description = "Chart description"
-dataframe = "my_data"
+depends_on = ["dataframe/my_data"]
 path = "./_output/chart.html"
 docs_path = "./docs_src/charts/chart.md"
 

@@ -176,15 +176,15 @@ like.
 `chartbook path` is `data.path` for Make, a shell, R or Stata, and `--files` is `data.files`:
 
 ```console
-$ chartbook path repo_public
+$ chartbook path dataframe/repo_public
 /work/rates/_data/repo_public.parquet
-$ chartbook path news_headlines:articles --files
+$ chartbook path news_headlines:dataframe/articles --files
 /Users/x/Google Drive/chartbook-store/snapshots/news_headlines/2026-06-01T120000Z_e5f6a7b8c9d0/_data/articles/year=2023/part-0.parquet
 /Users/x/Google Drive/chartbook-store/snapshots/news_headlines/2026-06-01T120000Z_e5f6a7b8c9d0/_data/articles/year=2024/part-0.parquet
 ```
 
 ```makefile
-MERGED := $(shell chartbook path merged_rates)
+MERGED := $(shell chartbook path dataframe/merged_rates)
 ```
 
 ## Where next

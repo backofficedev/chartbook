@@ -21,7 +21,7 @@ docs = "Overnight repo rates and volumes, daily, from 2018."
 
 [charts.repo_rates]
 name = "Repo Rates"
-dataframe = "repo_public"
+depends_on = ["dataframe/repo_public"]
 path = "./_output/repo_rates.html"
 docs_path = "./docs_src/charts/repo_rates.md"
 ```
@@ -107,7 +107,7 @@ sources = ["FRED"]
 docs_path = "./docs_src/dataframes/repo_public.md"
 ```
 
-Exactly one of `docs_path` (a Markdown file) or `docs` (inline Markdown) supplies the write-up. The
+One of `docs_path` (a Markdown file) or `docs` (inline Markdown) supplies the write-up; not both. The
 ending says the format, parquet, CSV, JSON lines or Arrow IPC, unless `format` says otherwise.
 
 A dataset of many files is a folder, which polars writes with `partition_by` and reads with its
@@ -140,8 +140,8 @@ governance-minded catalogs; the reference lists them. A column can be documented
 ## Charts
 
 A chart is an HTML file and an entry. The HTML usually comes from {doc}`plotting`, but any HTML
-works: ChartBook embeds it in an iframe. `dataframe` names the entry that feeds it, which is an
-error to leave dangling. The page assembles the chart, your write-up and the spec tables, and says
+works: ChartBook embeds it in an iframe. `depends_on` names what feeds it, each with its kind
+(`dataframe/repo_public`); naming an entry that is not declared is an error. The page assembles the chart, your write-up and the spec tables, and says
 under its title how fresh it is: "Chart updated 2 days ago · Data updated 2 days ago".
 
 ## Notebooks
@@ -153,14 +153,15 @@ docs = "Exploratory analysis of curve-fitting residuals."
 ```
 
 Notebooks render as pages, pre-executed; ChartBook does not run them. The title is the notebook's
-first heading unless `name` says otherwise.
+first heading unless `name` says otherwise. A notebook, like any asset, is in `chartbook publish`
+unless it says `publish = false`.
 
 ## Models
 
 ```toml
 [models.rate_forecaster]
 path = "./_models/rate_forecaster.joblib"
-trained_on = ["treasury_rates"]
+depends_on = ["dataframe/treasury_rates"]
 metrics_path = "./_output/rate_forecaster_metrics.json"
 docs_path = "./docs_src/models/rate_forecaster.md"
 ```
@@ -187,11 +188,39 @@ The page lists how many files there are and of which types, the first of them wi
 and a short preview of one. `assets.files("file/earnings_releases")` gives the files to your code,
 sorted; `assets.index(...)` a table of them to choose from before opening any.
 
+## Tables
+
+A table in a paper or a report, `.tex`, `.html`, `.md`, an image or a PDF, is declared under
+`[tables]`; a small `.csv` or `.toml` of the numbers can be the table itself, or sit beside the
+display file as `data_path`. See {doc}`tables`.
+
+```toml
+[tables.returns]
+path = "./_output/returns.tex"
+depends_on = ["dataframe/repo_public"]
+```
+
 ## Notes and your own pages
 
 `[notes]` entries add standalone Markdown documents. Any Markdown in `docs_src/site/` merges into
 the site as it is. Both are MyST Markdown: regular Markdown plus admonitions, math and
-cross-references.
+cross-references. A line that is only a picture of a `cb:` link, `![Repo rates](cb:chart/repo_rates)`,
+draws that chart, table or claim in place.
+
+## Lineage and the keys every asset takes
+
+Every kind of asset says what it was made from with `depends_on`, a list of references that each
+name a kind: `["dataframe/repo_public", "chart/repo_rates"]`, or
+`"ftsfr/fed_yield_curve:dataframe/treasury_rates"` for an asset of a pipeline in
+`[dependencies]`. A cycle is an error. Every kind also takes `name`, `description`, `tags`,
+`verified_by`, `publish = false` (left out of `chartbook publish` and of the catalog's site, though
+still snapshotted for your own pipelines), `keep = true` and `lock = true`.
+
+Assets can be declared in other files too: `[project] includes = ["./manifests/*.toml"]` reads
+the asset tables in those files (`[claims.*]`, `[tables.*]`, any kind), with their paths relative
+to the pipeline's folder. Keep these files apart from data: a table's `.toml` data file or a
+claim's `data_path` holds values, not asset tables, and a glob that matches one stops every
+command, with a message saying to narrow it.
 
 ## Checking your work
 

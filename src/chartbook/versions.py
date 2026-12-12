@@ -376,7 +376,12 @@ def render(taken, store=None, timeout: float = BUILD_TIMEOUT) -> Rendered:
         (:func:`version_name`, :func:`slug`).
     """
     from chartbook import snapshot as snapshots
-    from chartbook.config import STORED_VERSION_ENV_VAR, UNTRUSTED_ENV_VAR, site_look_environment
+    from chartbook.config import (
+        PUBLISHED_ONLY_ENV_VAR,
+        STORED_VERSION_ENV_VAR,
+        UNTRUSTED_ENV_VAR,
+        site_look_environment,
+    )
 
     kept = _kept(taken)
     why = _why_done(kept)
@@ -410,7 +415,7 @@ def render(taken, store=None, timeout: float = BUILD_TIMEOUT) -> Rendered:
             folder = Path(scratch) / slug(taken.pipeline).split("--")[-1]
             try:
                 # Its documents, charts, notebooks and notes; the data is shown from the snapshot's index
-                laid = snapshots.materialize(taken, folder, store, data=False)
+                laid = snapshots.materialize(taken, folder, store, data=False, published_only=True)
             except snapshots.StoreNotReadyError as error:
                 # Not all in the store yet, a sync not finished perhaps: tried again next time
                 why = f"it is not all in the store yet: {_one_line(error)}"
@@ -429,7 +434,13 @@ def render(taken, store=None, timeout: float = BUILD_TIMEOUT) -> Rendered:
                         timeout=timeout,
                         # The look is the builder's, as every site of the catalog's is: its settings, said to
                         # the build, whose own manifest's lines of a look (an old snapshot's) are passed over
-                        env={**_without_credentials(os.environ), **site_look_environment(), UNTRUSTED_ENV_VAR: "1", STORED_VERSION_ENV_VAR: "1"},
+                        env={
+                            **_without_credentials(os.environ),
+                            **site_look_environment(),
+                            UNTRUSTED_ENV_VAR: "1",
+                            STORED_VERSION_ENV_VAR: "1",
+                            PUBLISHED_ONLY_ENV_VAR: "1",
+                        },
                         encoding="utf-8", errors="replace"
                     )
                 except subprocess.TimeoutExpired:

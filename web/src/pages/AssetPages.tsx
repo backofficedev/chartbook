@@ -4,6 +4,10 @@ import { AlertTriangle, ArrowRight, BookOpen, CheckCircle2, Database, Download, 
 import { useState } from "react";
 import { ago, assetsOf, byId, fmtBytes, fmtDate, fmtDateTime, fmtInt, linkOf, pipeKey, pipelineColor, pipelineOf, recordAt, shortHash, usedBy, type Kind, type Rec, type ReviewRecord } from "../data";
 import { Markdown } from "../components/Myst";
+import { tableDisplay } from "../components/Embeds";
+import { cellText, fmtNum, keyColumns, partHit, rowKey, shownColumns, valueRows } from "../claimValues";
+import { reviewStatusLabel } from "../snapshotWords";
+import { hasSourceTab, titleOf } from "../exhibit";
 import { ChartCard, Coverage, Lineage, Snapshots } from "../components/parts";
 import { Plot } from "../components/Plot";
 import { Spark } from "../components/Thumb";
@@ -14,9 +18,10 @@ const KIND_LIST: Record<string, [string, string]> = {
   Dataframe: ["Data", "/data"],
   Model: ["Models", "/models"],
   Notebook: ["Notebooks", "/notebooks"],
-  Note: ["Notes", "/"],
+  Note: ["Notes", "/notes"],
   File: ["Files", "/files"],
   Claim: ["Claims", "/claims"],
+  Table: ["Tables", "/tables"],
 };
 
 export function useRecord(pipe: string, name: string, kind: Kind) {
@@ -136,7 +141,7 @@ function ReviewTimeline({ reviews }: { reviews?: ReviewRecord[] }) {
             ([k, v]) => !["reviewer", "role", "verdict", "reviewed_at", "reviewer_type", "notes"].includes(k) && v != null,
           );
           const statusTone = rev.current ? "good" : rev.status === "unbuilt" ? "neutral" : "warn";
-          const statusLabel = rev.current ? "current" : rev.status === "unbuilt" ? "unbuilt" : "historical";
+          const statusLabel = reviewStatusLabel(rev);
           return (
             <div key={rev.id} className="rounded-xl border border-line bg-surface p-3.5 shadow-card">
               <div className="flex flex-wrap items-center gap-1.5">
@@ -222,7 +227,7 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
           {r.docs_text ? (
             <>
               <SectionTitle>About this chart</SectionTitle>
-              <Markdown text={r.docs_text} links={r.docs_links} cbLinks={r.cb_links} pipe={pipelineOf(r)?.key} />
+              <Markdown text={r.docs_text} links={r.docs_links} cbLinks={r.cb_links} cbEmbeds={r.cb_embeds} pipe={pipelineOf(r)?.key} />
             </>
           ) : (
             <Empty>No write-up for this chart yet.</Empty>
@@ -375,7 +380,7 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
             {r.docs_text && (
               <section>
                 <SectionTitle>About this data</SectionTitle>
-                <Markdown text={r.docs_text} links={r.docs_links} cbLinks={r.cb_links} pipe={pipelineOf(r)?.key} />
+                <Markdown text={r.docs_text} links={r.docs_links} cbLinks={r.cb_links} cbEmbeds={r.cb_embeds} pipe={pipelineOf(r)?.key} />
               </section>
             )}
             {feeds.length > 0 && (
@@ -605,7 +610,7 @@ export function ModelPage({ pipe, name }: { pipe: string; name: string }) {
           {r.docs_text && (
             <section>
               <SectionTitle>About this model</SectionTitle>
-              <Markdown text={r.docs_text} links={r.docs_links} cbLinks={r.cb_links} pipe={pipelineOf(r)?.key} />
+              <Markdown text={r.docs_text} links={r.docs_links} cbLinks={r.cb_links} cbEmbeds={r.cb_embeds} pipe={pipelineOf(r)?.key} />
             </section>
           )}
           {r.model_file && (
@@ -688,7 +693,7 @@ export function FilePage({ pipe, name }: { pipe: string; name: string }) {
           {r.docs_text && (
             <section>
               <SectionTitle>About these files</SectionTitle>
-              <Markdown text={r.docs_text} links={r.docs_links} cbLinks={r.cb_links} pipe={pipelineOf(r)?.key} />
+              <Markdown text={r.docs_text} links={r.docs_links} cbLinks={r.cb_links} cbEmbeds={r.cb_embeds} pipe={pipelineOf(r)?.key} />
             </section>
           )}
           {files.length > 0 && (
@@ -795,7 +800,7 @@ export function NotePage({ pipe, name }: { pipe: string; name: string }) {
       </PageHeader>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-12 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0 space-y-10">
-          {r.docs_text && <Markdown text={r.docs_text} links={r.docs_links} cbLinks={r.cb_links} pipe={pipelineOf(r)?.key} />}
+          {r.docs_text && <Markdown text={r.docs_text} links={r.docs_links} cbLinks={r.cb_links} cbEmbeds={r.cb_embeds} pipe={pipelineOf(r)?.key} />}
         </div>
         <aside className="space-y-10">
           <PipelineSide r={r} />
@@ -813,21 +818,10 @@ export function NotePage({ pipe, name }: { pipe: string; name: string }) {
 
 // ---- claim -----------------------------------------------------------------------
 
-function fmtClaimNum(v: unknown): string {
-  if (v == null) return "—";
-  if (typeof v === "boolean") return v ? "true" : "false";
-  if (typeof v === "number") {
-    if (Number.isInteger(v)) return v.toLocaleString("en-US");
-    if (Math.abs(v) > 0 && Math.abs(v) < 1e-4) return v.toPrecision(4);
-    return String(v);
-  }
-  return String(v);
-}
-
 function ClaimValuesTable({ values, activePart }: { values: Record<string, any>; activePart?: string }) {
-  const entries = Object.entries(values);
-  if (!entries.length) return null;
-  const activeKey = activePart?.split("/")[0];
+  // a group ([ols] beta = {value, se, p_value}) is flattened by "/", as an embed shows it: each estimate one row
+  const rows = valueRows(values);
+  if (!rows.length) return null;
   return (
     <Card className="overflow-hidden">
       <div className="overflow-x-auto scrollbar-thin">
@@ -841,55 +835,31 @@ function ClaimValuesTable({ values, activePart }: { values: Record<string, any>;
             </tr>
           </thead>
           <tbody className="divide-y divide-line">
-            {entries.map(([key, entry]) => {
-              const isHighlighted = activeKey === key;
-              const isEstimate = entry && typeof entry === "object" && !Array.isArray(entry) && "value" in entry;
-              const isVector = entry && typeof entry === "object" && !Array.isArray(entry) && "values" in entry;
-              const unit = (isEstimate || isVector) && typeof entry.unit === "string" ? entry.unit : "";
-              let valueNode: React.ReactNode;
-              const details: string[] = [];
-              if (isEstimate) {
-                valueNode = <span className="tnum font-mono font-medium text-ink">{fmtClaimNum(entry.value)}</span>;
-                if (entry.se != null) details.push(`SE ${fmtClaimNum(entry.se)}`);
-                if (Array.isArray(entry.ci) && entry.ci.length === 2) details.push(`CI [${fmtClaimNum(entry.ci[0])}, ${fmtClaimNum(entry.ci[1])}]`);
-                if (entry.p_value != null) details.push(`p = ${fmtClaimNum(entry.p_value)}`);
-                if (entry.n != null) details.push(`n = ${fmtClaimNum(entry.n)}`);
-                if (entry.bounds) details.push(`bounds ${entry.bounds}`);
-              } else if (isVector) {
-                const vec = entry.values;
-                if (Array.isArray(vec)) {
-                  valueNode = <span className="tnum font-mono text-[12.5px] text-ink">[{vec.map(fmtClaimNum).join(", ")}]</span>;
-                } else if (vec && typeof vec === "object") {
-                  valueNode = (
-                    <div className="flex flex-wrap gap-1.5">
-                      {Object.entries(vec).map(([label, val]) => (
-                        <span
-                          key={label}
-                          className={cx(
-                            "tnum inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[12px]",
-                            activePart === `${key}/${label}` ? "border-accent bg-accent-soft text-accent-ink" : "border-line bg-surface-2 text-ink",
-                          )}
-                        >
-                          <span className="text-ink-3">{label}:</span> {fmtClaimNum(val)}
-                        </span>
-                      ))}
-                    </div>
-                  );
-                } else {
-                  valueNode = <span className="font-mono text-ink">{fmtClaimNum(vec)}</span>;
-                }
-                if (entry.bounds) details.push(`bounds ${entry.bounds}`);
-              } else if (Array.isArray(entry)) {
-                valueNode = <span className="tnum font-mono text-[12.5px] text-ink">[{entry.map(fmtClaimNum).join(", ")}]</span>;
-              } else {
-                valueNode = <span className="tnum font-mono font-medium text-ink">{fmtClaimNum(entry)}</span>;
-              }
+            {rows.map((row) => {
+              const isHighlighted = !!activePart && (activePart === row.part || activePart.startsWith(`${row.part}/`) || row.part.startsWith(`${activePart}/`));
+              const valueNode = row.labelled ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {row.labelled.map(([label, val]) => (
+                    <span
+                      key={label}
+                      className={cx(
+                        "tnum inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[12px]",
+                        activePart === `${row.part}/${label}` ? "border-accent bg-accent-soft text-accent-ink" : "border-line bg-surface-2 text-ink",
+                      )}
+                    >
+                      <span className="text-ink-3">{label}:</span> {val}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <span className="tnum font-mono font-medium text-ink">{row.value}</span>
+              );
               return (
-                <tr key={key} id={`claim-part-${key}`} className={cx("hover:bg-surface-2/60", isHighlighted && "bg-accent-soft/40")}>
-                  <td className="whitespace-nowrap px-5 py-2.5 font-mono text-[12.5px] text-ink">#{key}</td>
+                <tr key={row.part} id={`claim-part-${row.part}`} className={cx("hover:bg-surface-2/60", isHighlighted && "bg-accent-soft/40")}>
+                  <td className="whitespace-nowrap px-5 py-2.5 font-mono text-[12.5px] text-ink">#{row.part}</td>
                   <td className="px-3 py-2.5">{valueNode}</td>
-                  <td className="whitespace-nowrap px-3 py-2.5 font-mono text-[12px] text-ink-2">{unit}</td>
-                  <td className="px-5 py-2.5 text-[12.5px] text-ink-3">{details.join(" · ")}</td>
+                  <td className="whitespace-nowrap px-3 py-2.5 font-mono text-[12px] text-ink-2">{row.unit}</td>
+                  <td className="px-5 py-2.5 text-[12.5px] text-ink-3">{row.details.join(" · ")}</td>
                 </tr>
               );
             })}
@@ -901,18 +871,25 @@ function ClaimValuesTable({ values, activePart }: { values: Record<string, any>;
 }
 
 function ClaimCsvTable({ table, activePart }: { table: NonNullable<Rec["table"]>; activePart?: string }) {
-  const cols = table.columns ?? [];
   const rows = table.rows ?? [];
+  // the columns the rows hold: the index may keep fewer than the table has (columns_truncated)
+  const cols = shownColumns(table.columns, rows);
+  const allCols = typeof table.column_count === "number" && table.column_count > cols.length ? table.column_count : undefined;
   const units = table.units ?? {};
   const bounds = table.bounds ?? {};
-  const keyCol = table.key_col;
-  const [activeRowKey, activeCol] = activePart ? activePart.split("/") : [undefined, undefined];
+  const keyCols = keyColumns(table);
   if (!cols.length) return null;
   return (
     <Card className="overflow-hidden">
-      {table.row_count != null && table.row_count > rows.length && (
+      {((table.row_count != null && table.row_count > rows.length) || table.columns_truncated || allCols) && (
         <div className="border-b border-line px-5 py-2.5 text-[12.5px] text-ink-3">
-          Showing {rows.length} of {fmtInt(table.row_count)} rows · keyed by <code className="font-mono">{keyCol}</code>
+          {table.row_count != null && table.row_count > rows.length ? `Showing ${rows.length} of ${fmtInt(table.row_count)} rows` : `${fmtInt(rows.length)} rows`}
+          {(table.columns_truncated || allCols) && ` · the first ${cols.length}${allCols ? ` of ${fmtInt(allCols)}` : ""} columns`}
+          {keyCols.length > 0 && (
+            <>
+              {" "}· keyed by <code className="font-mono">{keyCols.join(", ")}</code>
+            </>
+          )}
         </div>
       )}
       <div className="overflow-x-auto scrollbar-thin">
@@ -920,7 +897,7 @@ function ClaimCsvTable({ table, activePart }: { table: NonNullable<Rec["table"]>
           <thead>
             <tr className="border-b border-line text-left text-[12px] font-medium text-ink-3">
               {cols.map((col) => (
-                <th key={col} className={cx("whitespace-nowrap px-4 py-2.5 font-mono font-medium", col === keyCol ? "text-left text-ink" : "text-right")}>
+                <th key={col} className={cx("whitespace-nowrap px-4 py-2.5 font-mono font-medium", keyCols.includes(col) ? "text-left text-ink" : "text-right")}>
                   <div>{col}</div>
                   {(units[col] || bounds[col]) && (
                     <div className="mt-0.5 text-[11px] font-normal text-ink-3">
@@ -935,22 +912,22 @@ function ClaimCsvTable({ table, activePart }: { table: NonNullable<Rec["table"]>
           </thead>
           <tbody className="divide-y divide-line">
             {rows.map((row, idx) => {
-              const rkey = String(row[keyCol] ?? idx);
-              const rowHit = activeRowKey === rkey;
+              const rkey = keyCols.length ? rowKey(row, keyCols) : String(idx);
+              const rowHit = partHit(activePart, rkey, "").row;
               return (
-                <tr key={rkey} className={cx("hover:bg-surface-2/60", rowHit && !activeCol && "bg-accent-soft/40")}>
+                <tr key={`${idx}:${rkey}`} id={keyCols.length ? `claim-part-${rkey}` : undefined} className={cx("hover:bg-surface-2/60", rowHit && "bg-accent-soft/40")}>
                   {cols.map((col) => {
-                    const cellHit = rowHit && activeCol === col;
+                    const cellHit = partHit(activePart, rkey, col).cell;
                     return (
                       <td
                         key={col}
                         className={cx(
                           "whitespace-nowrap px-4 py-2 font-mono",
-                          col === keyCol ? "text-left font-medium text-ink" : "text-right text-ink-2",
+                          keyCols.includes(col) ? "text-left font-medium text-ink" : "text-right text-ink-2",
                           cellHit && "bg-accent-soft font-semibold text-accent-ink",
                         )}
                       >
-                        {fmtClaimNum(row[col])}
+                        {fmtNum(row?.[col])}
                       </td>
                     );
                   })}
@@ -977,7 +954,7 @@ export function ClaimPage({ pipe, name }: { pipe: string; name: string }) {
   return (
     <>
       <AssetCrumbs r={r} />
-      <PageHeader eyebrow={<Eyebrow r={r} />} title={r.name} description={r.description} aside={<Freshness r={r} />}>
+      <PageHeader eyebrow={<Eyebrow r={r} />} title={titleOf(r)} description={r.description} aside={<Freshness r={r} />}>
         <Badge tone="accent" icon={<Quote className="size-3" />}>
           {formatLabel}
         </Badge>
@@ -992,7 +969,7 @@ export function ClaimPage({ pipe, name }: { pipe: string; name: string }) {
             <section>
               <SectionTitle>Claim</SectionTitle>
               <Card className="p-6">
-                <Markdown text={r.body} cbLinks={r.body_cb_links} pipe={pipelineOf(r)?.key} />
+                <Markdown text={r.body} cbLinks={r.body_cb_links} cbEmbeds={r.body_cb_embeds} pipe={pipelineOf(r)?.key} />
               </Card>
             </section>
           )}
@@ -1014,7 +991,8 @@ export function ClaimPage({ pipe, name }: { pipe: string; name: string }) {
           {r.docs_text && (
             <section>
               <SectionTitle>Notes</SectionTitle>
-              <Markdown text={r.docs_text} links={r.docs_links} cbLinks={r.cb_links} pipe={pipelineOf(r)?.key} />
+              {/* the claim above it is on the same page: the two draw so many embeds in all */}
+              <Markdown text={r.docs_text} links={r.docs_links} cbLinks={r.cb_links} cbEmbeds={r.cb_embeds} pipe={pipelineOf(r)?.key} earlier={r.body ? [{ text: r.body, cbEmbeds: r.body_cb_embeds }] : undefined} />
             </section>
           )}
 
@@ -1101,6 +1079,133 @@ export function ClaimPage({ pipe, name }: { pipe: string; name: string }) {
 
           <CitedBy r={r} />
 
+          <div>
+            <SectionTitle>Snapshots</SectionTitle>
+            <Snapshots snaps={r.snapshots} />
+          </div>
+        </aside>
+      </div>
+    </>
+  );
+}
+
+// ---- table -----------------------------------------------------------------------
+
+const TIER_LABEL: Record<number, string> = { 1: "Display file", 2: "Data", 3: "Display file and data" };
+
+type TableTab = "table" | "data" | "source";
+
+export function TablePage({ pipe, name }: { pipe: string; name: string }) {
+  const r = useRecord(pipe, name, "Table");
+  const search = useSearch({ strict: false }) as { part?: unknown; tab?: unknown };
+  const activePart = typeof search?.part === "string" ? search.part : undefined;
+  const asked = typeof search?.tab === "string" ? (search.tab as TableTab) : undefined;
+  const [chosen, setTab] = useState<TableTab | undefined>(undefined);
+  if (!r) return <Empty>No table is called “{name}”.</Empty>;
+  const inputs = (r.inputs ?? []).map((i) => ({ id: i, rec: byId.get(i) }));
+  const hasValues = !!r.values && typeof r.values === "object" && Object.keys(r.values).length > 0;
+  const hasData = hasValues || !!r.table;
+  // drawn from its IR, its own file, its Markdown, or its preview (tableDisplay); the Source tab is the display file's
+  const display = tableDisplay(r, 520);
+  const data = (
+    <div className="space-y-8">
+      {hasValues && <ClaimValuesTable values={r.values!} activePart={activePart} />}
+      {r.table && <ClaimCsvTable table={r.table} activePart={activePart} />}
+    </div>
+  );
+  // Tier 1 shows its file; tier 2 its data as the table; tier 3 both, its data a tab of its own
+  const tabs: { id: TableTab; label: string }[] = [
+    { id: "table", label: "Table" },
+    ...(display && hasData ? [{ id: "data" as TableTab, label: "Data" }] : []),
+    // the display file's kind, never its preview's: a .tex table with a picture preview keeps its Source
+    ...(hasSourceTab(r) ? [{ id: "source" as TableTab, label: "Source" }] : []),
+  ];
+  // an explicit ?tab= wins; a ?part= opens the tab that has the part
+  const fallback: TableTab = activePart && display && hasData ? "data" : "table";
+  const tab = [chosen, asked, fallback].find((x): x is TableTab => !!x && tabs.some((tt) => tt.id === x))!;
+  return (
+    <>
+      <AssetCrumbs r={r} />
+      <PageHeader eyebrow={<Eyebrow r={r} />} title={titleOf(r)} description={r.description} aside={<Freshness r={r} />}>
+        {typeof r.tier === "number" && TIER_LABEL[r.tier] && <Badge tone="accent">{TIER_LABEL[r.tier]}</Badge>}
+        {(r.tags ?? []).map((t) => (
+          <Tag key={t}>{t}</Tag>
+        ))}
+      </PageHeader>
+
+      {tabs.length > 1 && <Tabs value={tab} onChange={setTab} tabs={tabs} />}
+      <div className="mb-12">
+        {tab === "table" &&
+          (display ? (
+            <Card className="p-4 sm:p-6">{display}</Card>
+          ) : hasData ? (
+            data
+          ) : (
+            <Empty>{r.too_large ? "This table's file is too large to show here." : "Nothing of this table was recorded to show."}</Empty>
+          ))}
+        {tab === "data" && data}
+        {tab === "source" && (
+          <div className="space-y-6">
+            <KV
+              rows={[
+                ["Display file", r.location?.path && <span className="font-mono text-[12.5px]">{r.location.path.replace(/^\.\//, "")}</span>],
+                ["Data file", typeof r.data_path === "string" && <span className="font-mono text-[12.5px]">{r.data_path.replace(/^\.\//, "")}</span>],
+                ["Preview", typeof r.preview_path === "string" && <span className="font-mono text-[12.5px]">{r.preview_path.replace(/^\.\//, "")}</span>],
+                ["Format", r.location?.data_format],
+              ]}
+            />
+            {r.file && !r.from_store && (
+              // a file from the store (HTML, SVG) is never opened as a page of this site: only in the sandboxed frame
+              <a href={r.file} target="_blank" rel="noreferrer" className="text-[13px] underline decoration-line-strong underline-offset-2 hover:text-ink">
+                The table as made
+              </a>
+            )}
+            {hasData && <CodeBlock lang="python" code={`from chartbook import tables\n\nt = tables.load("${r.id}")`} />}
+          </div>
+        )}
+      </div>
+
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-12 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="min-w-0 space-y-10">
+          {r.docs_text ? (
+            <section>
+              <SectionTitle>About this table</SectionTitle>
+              <Markdown text={r.docs_text} links={r.docs_links} cbLinks={r.cb_links} cbEmbeds={r.cb_embeds} pipe={pipelineOf(r)?.key} />
+            </section>
+          ) : (
+            <Empty>No write-up for this table yet.</Empty>
+          )}
+        </div>
+        <aside className="space-y-10">
+          <PipelineSide r={r} />
+          {inputs.length > 0 && (
+            <div>
+              <SectionTitle>Derived from</SectionTitle>
+              <div className="space-y-2">
+                {inputs.map(({ id, rec }) =>
+                  rec ? (
+                    <RecLink key={id} r={rec} className="group flex items-center gap-3 rounded-xl border border-line bg-surface p-3.5 shadow-card hover:border-line-strong">
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[13.5px] font-medium text-ink">{rec.name}</span>
+                        <span className="block truncate font-mono text-[11.5px] text-ink-3">{rec.kind} · {id}</span>
+                      </span>
+                      <ArrowRight className="size-4 shrink-0 text-ink-3 transition group-hover:translate-x-0.5" />
+                    </RecLink>
+                  ) : (
+                    <div key={id} className="rounded-xl border border-line bg-surface p-3 font-mono text-[12px] text-ink-2">
+                      {id}
+                    </div>
+                  ),
+                )}
+              </div>
+            </div>
+          )}
+          <ReviewTimeline reviews={r.reviews} />
+          <div>
+            <SectionTitle>File</SectionTitle>
+            <Fingerprint r={r} />
+          </div>
+          <CitedBy r={r} />
           <div>
             <SectionTitle>Snapshots</SectionTitle>
             <Snapshots snaps={r.snapshots} />

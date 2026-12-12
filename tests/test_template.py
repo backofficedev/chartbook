@@ -474,7 +474,7 @@ def test_each_source_gives_a_dataframe_and_a_chart(template_dir, temp_dir, sourc
     assert list(manifest["dataframes"]) == [dataframe]
     assert list(manifest["charts"]) == [chart]
     assert manifest["dataframes"][dataframe]["path"] == f"./_data/{data_file}"
-    assert manifest["charts"][chart]["dataframe"] == dataframe
+    assert manifest["charts"][chart]["depends_on"] == [f"dataframe/{dataframe}"]
     assert manifest["charts"][chart]["path"] == f"./_output/{chart}.html"
 
     # The chart's script reads the dataframe by its name and saves the chart the manifest names

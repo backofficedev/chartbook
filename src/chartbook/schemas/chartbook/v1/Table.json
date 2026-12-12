@@ -1,0 +1,224 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://backofficedev.github.io/chartbook/schemas/chartbook/v1/Table.json",
+  "title": "Table record",
+  "description": "A table that a pipeline declares in [tables]: a display exhibit (Tier 1), structured data (Tier 2), or both (Tier 3). A structured table's content_hash and spec_hash are its bundle's (definition.json and data.*), never its display file's. Other fields the manifest declares for it are carried as they are.",
+  "type": "object",
+  "required": [
+    "kind",
+    "version",
+    "id",
+    "ref",
+    "pipeline"
+  ],
+  "properties": {
+    "kind": {
+      "const": "Table"
+    },
+    "version": {
+      "const": "chartbook/v1"
+    },
+    "id": {
+      "type": "string",
+      "description": "The asset's fully qualified address."
+    },
+    "ref": {
+      "type": "object",
+      "description": "The record's address as named fields: the same address as `id`, with nothing to parse.",
+      "required": [
+        "kind",
+        "name"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "registry": {
+          "type": "string"
+        },
+        "scope": {
+          "type": "string"
+        },
+        "pipeline": {
+          "type": "string"
+        },
+        "kind": {
+          "const": "table"
+        },
+        "name": {
+          "type": "string"
+        },
+        "part": {
+          "type": "string"
+        }
+      }
+    },
+    "pipeline": {
+      "type": "string",
+      "description": "The ID of the pipeline that declares the asset."
+    },
+    "name": {
+      "type": "string"
+    },
+    "description": {
+      "type": "string"
+    },
+    "location": {
+      "type": "object",
+      "description": "Where the table is. In an index, its display file (kind file, or store in a catalog); in a snapshot, a structured table is its bundle (kind table_bundle) and a display-only table its file.",
+      "required": [
+        "kind"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kind": {
+          "enum": [
+            "file",
+            "store",
+            "table_bundle"
+          ]
+        },
+        "path": {
+          "type": "string",
+          "description": "As declared in chartbook.toml, relative to the pipeline's root. May be a glob."
+        },
+        "resolved_path": {
+          "type": "string",
+          "description": "Absolute path on the machine that built the index. Absent from a published index."
+        },
+        "modified_at": {
+          "type": "string",
+          "description": "When the file, or the newest file the glob names, was last written, in UTC. Absent when not built."
+        },
+        "data_format": {
+          "type": "string",
+          "description": "How its structured data is kept: csv, toml, inline, or display (Tier 1)."
+        },
+        "data_path": {
+          "type": "string",
+          "description": "The structured data file, relative to the pipeline's root: the Tier 2 path, or the Tier 3 data_path."
+        },
+        "display_path": {
+          "type": "string",
+          "description": "A Tier 3 table's display file, relative to the pipeline's root."
+        },
+        "preview_path": {
+          "type": "string",
+          "description": "Its preview image, relative to the pipeline's root."
+        },
+        "key_cols": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "minItems": 1
+        }
+      }
+    },
+    "content_hash": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+:[0-9a-f]+$",
+      "description": "Hash of the asset's content. Absent when its file has not been built."
+    },
+    "spec_hash": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+:[0-9a-f]+$",
+      "description": "Canonical SHA-256 hash of the asset's declared specification and documentation, independent of runtime output bytes."
+    },
+    "size_bytes": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "inputs": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "IDs of the assets this one was made from."
+    },
+    "keep": {
+      "type": "boolean",
+      "const": true,
+      "description": "The manifest marks this asset `keep = true`: every version of its bytes is kept in the store (`store gc` keeps, for each, the newest snapshot holding it), and `chartbook restore` puts it back on disk. Present only when it does."
+    },
+    "lock": {
+      "type": "boolean",
+      "const": true,
+      "description": "The manifest marks this asset `lock = true`: a pipeline that depends on this one pins it in its `chartbook.lock`. A dataframe or a model is pinned there whatever this says; a chart, a notebook, a note or a file only with it, since every build draws one anew. Present only when it does."
+    },
+    "tags": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "docs": {
+      "type": "object",
+      "description": "The write-up: the file it is in, or the text itself when it was written inline.",
+      "minProperties": 1,
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "rendered": {
+          "type": "string"
+        },
+        "content_hash": {
+          "type": "string",
+          "pattern": "^[a-z0-9]+:[0-9a-f]+$",
+          "description": "The hash of the write-up's text, so a build says which text it showed. Write-ups are not pinned; the commit holds them."
+        }
+      }
+    },
+    "snapshots": {
+      "type": "array",
+      "description": "Catalog hub versions, newest first, with presence and consecutive-index changes."
+    },
+    "tier": {
+      "enum": [
+        1,
+        2,
+        3
+      ],
+      "description": "1: a display file alone; 2: path is the CSV or TOML data; 3: a display file and data_path or inline data."
+    },
+    "data_format": {
+      "enum": [
+        "csv",
+        "toml",
+        "inline",
+        "display"
+      ]
+    },
+    "key_cols": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "minItems": 1,
+      "description": "A keyed CSV's key columns (key_col is a list of one). A row's key is its key cells joined by '/'."
+    },
+    "data_path": {
+      "type": "string"
+    },
+    "preview_path": {
+      "type": "string"
+    },
+    "table": {
+      "type": "object",
+      "description": "A keyed CSV's rows, bounded, for zero-data-read pages and diffs."
+    },
+    "values": {
+      "type": "object",
+      "description": "A TOML or inline table's values and groups, for zero-data-read pages and diffs."
+    },
+    "publish": {
+      "type": "boolean",
+      "const": false,
+      "description": "Present, false, only when the manifest says publish = false."
+    }
+  },
+  "additionalProperties": true
+}

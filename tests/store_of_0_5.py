@@ -142,6 +142,8 @@ def _keep_each_file_once(pipeline: Path) -> None:
         if not record.is_file():
             continue
         document = json.loads(record.read_text(encoding="utf-8"))
+        if document.get("schema") == "chartbook/snapshot/v3":
+            document["schema"] = "chartbook/snapshot/v2"  # 0.5's: this one adds only a table's companions, none here
         for part in _in_put_order(document):
             for entry in part["stored"].get("files") or []:
                 where = (entry.get("kept_in", folder.name), entry.get("kept_as", entry["path"]))

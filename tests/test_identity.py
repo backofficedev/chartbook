@@ -206,6 +206,7 @@ class TestPublishIsNotOverloaded:
             "publish_dir",
             "project_dir",
             "verbose",
+            "allow_unpublished_links",
         }
 
     def test_publish_help_describes_staging_to_a_directory(self):

@@ -2,7 +2,10 @@
 Copy publishable files to a publish directory.
 """
 
+import json
+import re
 import os
+import shutil
 import time
 from pathlib import Path
 
@@ -247,54 +250,65 @@ def get_pipeline_publishing_plan(manifest, publish_dir):
         pipeline_manifest = get_pipeline_manifest(manifest, pipeline_id)
         pipeline_base_dir = Path(pipeline_manifest["pipeline_base_dir"])
 
-        # Add README and chartbook.toml files, and the site's logo and favicon
+        # Add README, chartbook.toml, logo, favicon, and site_dir pages
         _add_file_to_plan(
             pipeline_base_dir, pipeline_manifest["project"]["readme"]
         )
         _add_file_to_plan(pipeline_base_dir, "chartbook.toml")
         for key in ("logo", "favicon"):
             _add_file_to_plan(pipeline_base_dir, pipeline_manifest["project"].get(key))
+        site_dir = pipeline_manifest["project"].get("_resolved_site_dir")
+        if site_dir and Path(site_dir).is_dir():
+            _add_file_to_plan(pipeline_base_dir, str(Path(site_dir)))
 
-        # Process dataframes
-        for dataframe_id in pipeline_manifest["dataframes"]:
-            dataframe_manifest = pipeline_manifest["dataframes"][dataframe_id]
-
-            _add_file_to_plan(
-                pipeline_base_dir, dataframe_manifest.get("path")
-            )
-            # Only copy doc file if using path mode (not inline string)
+        # Process dataframes (publish != false)
+        for dataframe_id, dataframe_manifest in (pipeline_manifest.get("dataframes") or {}).items():
+            if not isinstance(dataframe_manifest, dict) or dataframe_manifest.get("publish") is False:
+                continue
+            for key in ("path", "excel_path"):
+                _add_file_to_plan(pipeline_base_dir, dataframe_manifest.get(key))
             if dataframe_manifest.get("_doc_mode") == "path":
-                _add_file_to_plan(
-                    pipeline_base_dir, dataframe_manifest.get("docs_path")
-                )
+                _add_file_to_plan(pipeline_base_dir, dataframe_manifest.get("docs_path"))
             for series in (dataframe_manifest.get("series") or {}).values():
                 if isinstance(series, dict):
                     _add_file_to_plan(pipeline_base_dir, series.get("docs_path"))
 
-        # Process charts
-        for chart_id in pipeline_manifest["charts"]:
-            chart_manifest = pipeline_manifest["charts"][chart_id]
-
-            _add_file_to_plan(pipeline_base_dir, chart_manifest.get("path"))
-            # Only copy doc file if using path mode (not inline string)
+        # Process charts (publish != false)
+        for chart_id, chart_manifest in (pipeline_manifest.get("charts") or {}).items():
+            if not isinstance(chart_manifest, dict) or chart_manifest.get("publish") is False:
+                continue
+            for key in ("path", "excel_path"):
+                _add_file_to_plan(pipeline_base_dir, chart_manifest.get(key))
             if chart_manifest.get("_doc_mode") == "path":
-                _add_file_to_plan(
-                    pipeline_base_dir, chart_manifest.get("docs_path")
-                )
+                _add_file_to_plan(pipeline_base_dir, chart_manifest.get("docs_path"))
 
-        # Process notebooks
-        for notebook_id in pipeline_manifest["notebooks"]:
-            notebook_manifest = pipeline_manifest["notebooks"][notebook_id]
-            if notebook_manifest.get("publishable") is True:
-                _add_file_to_plan(pipeline_base_dir, notebook_manifest["path"])
+        # Process tables (publish != false)
+        for table_id, table_manifest in (pipeline_manifest.get("tables") or {}).items():
+            if not isinstance(table_manifest, dict) or table_manifest.get("publish") is False:
+                continue
+            for key in ("path", "data_path", "preview_path"):
+                _add_file_to_plan(pipeline_base_dir, table_manifest.get(key))
+            if table_manifest.get("_doc_mode") == "path":
+                _add_file_to_plan(pipeline_base_dir, table_manifest.get("docs_path"))
 
-        # Notes, models and files assets, with their write-ups and a model's
-        # scores: the staged chartbook.toml names them, so its check and its
-        # docs build find each
+        # Process notebooks (publish != false)
+        for notebook_id, notebook_manifest in (pipeline_manifest.get("notebooks") or {}).items():
+            if not isinstance(notebook_manifest, dict) or notebook_manifest.get("publish") is False:
+                continue
+            _add_file_to_plan(pipeline_base_dir, notebook_manifest.get("path"))
+
+        # Notes, models, files, and claims (publish != false)
         for note_manifest in (pipeline_manifest.get("notes") or {}).values():
-            _add_file_to_plan(pipeline_base_dir, note_manifest.get("path"))
-        for section, keys in (("models", ("path", "metrics_path", "docs_path")), ("files", ("path", "docs_path"))):
+            if isinstance(note_manifest, dict) and note_manifest.get("publish") is not False:
+                _add_file_to_plan(pipeline_base_dir, note_manifest.get("path"))
+        for section, keys in (
+            ("models", ("path", "metrics_path", "docs_path")),
+            ("files", ("path", "docs_path")),
+            ("claims", ("body_path", "data_path", "table_path", "docs_path")),
+        ):
             for entry in (pipeline_manifest.get(section) or {}).values():
+                if not isinstance(entry, dict) or entry.get("publish") is False:
+                    continue
                 for key in keys:
                     _add_file_to_plan(pipeline_base_dir, entry.get(key))
 
@@ -336,10 +350,9 @@ def copy_publishable_pipeline_files(manifest, base_dir, publish_dir, verbose=Fal
 
 
 def unbuilt_outputs(manifest) -> list:
-    """The dataframes and charts a pipeline declares by a path that names no file yet, as ``[dataframes.name]``.
+    """The publishable outputs a pipeline declares by a path that names no file yet, as ``[section.name]``.
 
-    A publish of them staged a folder whose ``chartbook.toml`` names files
-    it does not hold, and said nothing.
+    Skips assets marked ``publish = false``.
     """
     from chartbook import hashing
 
@@ -347,8 +360,10 @@ def unbuilt_outputs(manifest) -> list:
     for pipeline_id in _working_pipeline_ids(manifest):
         pipeline_manifest = get_pipeline_manifest(manifest, pipeline_id)
         base_dir = Path(pipeline_manifest["pipeline_base_dir"])
-        for table in ("dataframes", "charts"):
+        for table in ("dataframes", "charts", "tables"):
             for name, entry in (pipeline_manifest.get(table) or {}).items():
+                if not isinstance(entry, dict) or entry.get("publish") is False:
+                    continue
                 declared = entry.get("path")
                 if not declared:
                     continue  # a table or query in a source: nothing to stage
@@ -358,44 +373,336 @@ def unbuilt_outputs(manifest) -> list:
     return missing
 
 
-def revise_published_chartbook_toml(publish_dir: Path, base_dir: Path):
+def _omitted_local_assets(manifest: dict) -> set[tuple[str, str]]:
+    """Return ``{(kind, name)}`` for all assets marked ``publish = false`` in *manifest*."""
+    from chartbook.refs import KIND_TABLES
+
+    omitted: set[tuple[str, str]] = set()
+    for kind, table in KIND_TABLES.items():
+        for name, entry in (manifest.get(table) or {}).items():
+            if isinstance(entry, dict) and entry.get("publish") is False:
+                omitted.add((kind, name))
+    return omitted
+
+
+def _check_publish_crossrefs(
+    manifest: dict,
+    base_dir: Path,
+    *,
+    allow_unpublished_links: bool = False,
+) -> None:
+    """Refuse live embeds of ``publish = false`` assets (always) and ``cb:`` links to them unless allowed."""
+    from chartbook import crosslinks
+    from chartbook.refs import KIND_TABLES
+
+    omitted = _omitted_local_assets(manifest)
+    if not omitted:
+        return
+
+    embed_errors: list[str] = []
+    link_errors: list[str] = []
+
+    def _scan(label: str, text: str, *, owner_claim: str | None = None) -> None:
+        for emb in crosslinks.extract_embeds(text, require_kind=True):
+            if emb.ref is not None and emb.ref.is_local and (emb.ref.kind, emb.ref.name) in omitted:
+                embed_errors.append(
+                    f"{label} (line {emb.line}): live-embeds unpublished asset '{emb.ref.kind}/{emb.ref.name}' (publish = false)"
+                )
+        if not allow_unpublished_links:
+            for link in crosslinks.extract_links(text, owner_claim=owner_claim, require_kind=True):
+                if link.ref is not None and link.ref.is_local and (link.ref.kind, link.ref.name) in omitted:
+                    link_errors.append(
+                        f"{label} (line {link.line}): links to unpublished asset '{link.ref.kind}/{link.ref.name}' (publish = false)"
+                    )
+
+    project = manifest.get("project") or {}
+    readme = project.get("readme")
+    if isinstance(readme, str) and readme.strip():
+        rp = (base_dir / readme).resolve()
+        if rp.is_file():
+            try:
+                _scan(readme, rp.read_text(encoding="utf-8"))
+            except (OSError, UnicodeDecodeError):
+                pass
+    site_dir = project.get("_resolved_site_dir")
+    if site_dir and Path(site_dir).is_dir():
+        for md_file in sorted(Path(site_dir).rglob("*.md")):
+            if md_file.is_file():
+                try:
+                    _scan(md_file.relative_to(base_dir).as_posix(), md_file.read_text(encoding="utf-8"))
+                except (OSError, UnicodeDecodeError, ValueError):
+                    pass
+    for section in KIND_TABLES.values():
+        for name, entry in (manifest.get(section) or {}).items():
+            if not isinstance(entry, dict) or entry.get("publish") is False:
+                continue
+            owner = name if section == "claims" else None
+            if section == "claims":
+                if isinstance(entry.get("body"), str) and entry["body"]:
+                    _scan(f"[claims.{name}] body", entry["body"], owner_claim=owner)
+                elif isinstance(entry.get("body_path"), str) and entry["body_path"].strip():
+                    bp = (base_dir / entry["body_path"]).resolve()
+                    if bp.is_file():
+                        try:
+                            _scan(entry["body_path"], bp.read_text(encoding="utf-8"), owner_claim=owner)
+                        except (OSError, UnicodeDecodeError):
+                            pass
+            if isinstance(entry.get("docs"), str) and entry["docs"]:
+                _scan(f"[{section}.{name}] docs", entry["docs"], owner_claim=owner)
+            elif isinstance(entry.get("docs_path"), str) and entry["docs_path"].strip():
+                dp = (base_dir / entry["docs_path"]).resolve()
+                if dp.is_file():
+                    try:
+                        _scan(entry["docs_path"], dp.read_text(encoding="utf-8"), owner_claim=owner)
+                    except (OSError, UnicodeDecodeError):
+                        pass
+            if section == "notes" and isinstance(entry.get("path"), str) and entry["path"].strip():
+                np = (base_dir / entry["path"]).resolve()
+                if np.is_file():
+                    try:
+                        _scan(entry["path"], np.read_text(encoding="utf-8"))
+                    except (OSError, UnicodeDecodeError):
+                        pass
+            elif section == "notebooks" and isinstance(entry.get("path"), str) and entry["path"].strip():
+                nb = (base_dir / entry["path"]).resolve()
+                if nb.is_file():
+                    for cell_idx, cell_text in crosslinks.extract_notebook_markdown(nb):
+                        _scan(f"{entry['path']}#cell-{cell_idx}", cell_text)
+
+    if embed_errors:
+        detail = "\n  - ".join(embed_errors)
+        raise ValueError(
+            "Cannot publish: publishable pages live-embed assets marked publish = false:\n"
+            f"  - {detail}\n"
+            "Set publish = true on the embedded asset, mark the embedding page publish = false, "
+            "or replace the embed with a plain link."
+        )
+    if link_errors:
+        detail = "\n  - ".join(link_errors)
+        raise ValueError(
+            "Cannot publish: publishable pages link to assets marked publish = false:\n"
+            f"  - {detail}\n"
+            "Pass --allow-unpublished-links to stage anyway (the staged files then give those links as their text alone), "
+            "or update the links / publish flags."
+        )
+
+
+def _stage_filtered_reviews(manifest: dict, base_dir: Path, publish_dir: Path) -> None:
+    """Copy review files into *publish_dir*, stripping reviews targeting omitted ``publish = false`` assets."""
+    from chartbook import reviews as reviews_mod
+    from chartbook import tomlfile
+    from chartbook.refs import parse_asset_ref
+
+    omitted = _omitted_local_assets(manifest)
+    review_files = reviews_mod.discover_review_files(manifest, base_dir)
+    if not review_files:
+        return
+    base_resolved = base_dir.resolve()
+    for rf in review_files:
+        try:
+            rel = rf.resolve().relative_to(base_resolved)
+        except ValueError:
+            continue
+        dest = publish_dir / rel
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        if not omitted:
+            shutil.copy2(rf, dest)
+            continue
+        try:
+            raw = tomlfile.read(rf)
+        except (OSError, ValueError):
+            continue
+        items = raw.get("review")
+        if not isinstance(items, list):
+            continue
+        kept_items = []
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            asset_str = item.get("asset")
+            drop = False
+            if isinstance(asset_str, str) and asset_str.strip():
+                try:
+                    parsed = parse_asset_ref(asset_str.strip(), require_kind=False)
+                    if parsed.is_local and (parsed.kind, parsed.name) in omitted:
+                        drop = True
+                except ValueError:
+                    pass
+            if not drop:
+                kept_items.append(item)
+        if kept_items:
+            dest.write_text(tomli_w.dumps({"review": kept_items}), encoding="utf-8", newline="\n")
+
+
+def _degrade_unpublished_links(text: str, omitted: set, *, owner_claim=None, own_id=None) -> str:
+    """*text* with each ``cb:`` link to a ``publish = false`` asset set as its label alone, and their reference definitions taken out.
+
+    What ``--allow-unpublished-links`` promises: the staged files name no
+    asset that is not staged. An embed of one never gets here (refused).
+    """
+    from chartbook import crosslinks
+
+    if not omitted or crosslinks.CB_SCHEME not in text:
+        return text
+
+    def unpublished(ref) -> bool:
+        # cb:claim/x and cb:<this pipeline's ID>:claim/x name the same asset
+        mine = ref is not None and (ref.is_local or (own_id is not None and ref.pipeline_id == own_id))
+        return mine and (ref.kind, ref.name) in omitted
+
+    # Inline and reference links first, while each reference's definition is there to be read
+    # (an autolink is left to the last pass: as plain text it would be the asset's name)
+    text = crosslinks.rewrite_sphinx_links(
+        text,
+        lambda link: (None, False) if link.style != "autolink" and unpublished(link.ref) else None,
+        owner_claim=owner_claim,
+        require_kind=True,
+    )
+    # A reference link's definition, `[s]: cb:claim/secret`, names the asset still: its line goes
+    blanked = crosslinks.blank_non_prose(text)
+    cuts = []
+    for found in crosslinks._REF_DEF_RE.finditer(blanked):
+        href = text[found.start("angle"):found.end("angle")] if found.group("angle") else text[found.start("bare"):found.end("bare")]
+        link = crosslinks.link_from_href(href.strip(), owner_claim=owner_claim)
+        if link is not None and unpublished(link.ref):
+            end = text.find("\n", found.end())
+            cuts.append((found.start(), len(text) if end == -1 else end + 1))
+    for start, end in reversed(cuts):
+        text = text[:start] + text[end:]
+    # Last, an autolink standing alone, <cb:claim/secret>: it is its own label, so it would leave the name, and it
+    # says less. One that is a link's destination, [x](<cb:...>), or a definition's, [s]: <cb:...>, is left as it is
+    blanked = crosslinks.blank_non_prose(text)
+    definitions = {found.start("angle") - 1 for found in crosslinks._REF_DEF_RE.finditer(blanked) if found.group("angle")}
+    for found in reversed(list(re.finditer(r"<(cb:[^<>\s]+)>", blanked))):
+        if found.start() in definitions or re.search(r"\]\([ \t]*$", blanked[:found.start()]):
+            continue
+        link = crosslinks.link_from_href(text[found.start(1):found.end(1)], owner_claim=owner_claim)
+        if link is not None and unpublished(link.ref):
+            text = text[:found.start()] + "an unpublished asset" + text[found.end():]
+    return text
+
+
+def _degrade_staged_links(manifest: dict, publish_dir: Path) -> None:
+    """With ``--allow-unpublished-links``: the staged Markdown and notebooks link to no ``publish = false`` asset, by name or otherwise."""
+    omitted = _omitted_local_assets(manifest)
+    if not omitted:
+        return
+    own_id = (manifest.get("project") or {}).get("id")
+    for staged in sorted(p for p in Path(publish_dir).rglob("*") if p.is_file()):
+        suffix = staged.suffix.lower()
+        try:
+            if suffix in (".md", ".markdown"):
+                text = staged.read_text(encoding="utf-8")
+                after = _degrade_unpublished_links(text, omitted, own_id=own_id)
+                if after != text:
+                    staged.write_text(after, encoding="utf-8", newline="")
+            elif suffix == ".ipynb":
+                notebook = json.loads(staged.read_text(encoding="utf-8"))
+                changed = False
+                for cell in notebook.get("cells") or []:
+                    if not isinstance(cell, dict) or cell.get("cell_type") != "markdown":
+                        continue
+                    source = cell.get("source")
+                    text = "".join(source) if isinstance(source, list) else source if isinstance(source, str) else None
+                    if text is None:
+                        continue
+                    after = _degrade_unpublished_links(text, omitted, own_id=own_id)
+                    if after != text:
+                        cell["source"] = after.splitlines(keepends=True) if isinstance(source, list) else after
+                        changed = True
+                if changed:
+                    staged.write_text(json.dumps(notebook, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+        except (OSError, UnicodeDecodeError, ValueError):
+            continue
+
+
+def staged_asset_summary(manifest: dict) -> dict[str, list[str]]:
+    """Return ``{section: [published_asset_names]}`` for all 8 asset kinds."""
+    from chartbook.refs import KIND_TABLES
+
+    summary: dict[str, list[str]] = {}
+    for section in KIND_TABLES.values():
+        names = sorted(
+            name
+            for name, entry in (manifest.get(section) or {}).items()
+            if isinstance(entry, dict) and entry.get("publish") is not False
+        )
+        if names:
+            summary[section] = names
+    return summary
+
+
+def revise_published_chartbook_toml(publish_dir: Path, base_dir: Path, *, degrade_links: bool = False):
     """Revise the chartbook.toml file in the publish directory.
 
-    Only keep notebooks with publishable == True, and no ``site_url``
-    that the loader filled in with a file on this machine's disk.
-
-    :param publish_dir: The directory where the revised chartbook.toml file will be saved.
-    :type publish_dir: Path
-    :param base_dir: The base directory where the original chartbook.toml file is located:
-        the project's, never the working directory's.
-    :type base_dir: Path
+    Drops ``publish = false`` assets across all 8 kinds, strips ``[project] includes``,
+    ``verified_by`` (uncopied tests/proofs), omitted local ``depends_on`` edges, and
+    loader-filled ``file://`` ``site_url`` values.
     """
+    from chartbook.manifest import _read_manifest_file
+    from chartbook.refs import KIND_TABLES, parse_asset_ref
+
     manifest = load_manifest(base_dir=base_dir)
-    notebooks = manifest.get("notebooks", {})
-    revised_notebooks = {
-        notebook_id: notebook_manifest
-        for notebook_id, notebook_manifest in notebooks.items()
-        if notebook_manifest.get("publishable") is True
-    }
-    manifest["notebooks"] = revised_notebooks
+    omitted = _omitted_local_assets(manifest)
+
+    for section in KIND_TABLES.values():
+        entries = manifest.get(section)
+        if not isinstance(entries, dict):
+            continue
+        revised: dict = {}
+        for asset_id, entry in entries.items():
+            if not isinstance(entry, dict) or entry.get("publish") is False:
+                continue
+            clean = dict(entry)
+            clean.pop("verified_by", None)
+            clean.pop("publish", None)
+            if degrade_links:
+                # An inline write-up names no asset that is not staged (--allow-unpublished-links)
+                for field in ("docs", "body"):
+                    if isinstance(clean.get(field), str):
+                        clean[field] = _degrade_unpublished_links(
+                            clean[field], omitted, owner_claim=asset_id if section == "claims" else None,
+                            own_id=(manifest.get("project") or {}).get("id"),
+                        )
+            deps = clean.get("depends_on")
+            if isinstance(deps, list) and omitted:
+                kept_deps = []
+                for dep_text in deps:
+                    if not isinstance(dep_text, str):
+                        continue
+                    try:
+                        parsed = parse_asset_ref(dep_text.strip(), require_kind=False)
+                    except ValueError:
+                        kept_deps.append(dep_text)
+                        continue
+                    if parsed.is_local and (parsed.kind, parsed.name) in omitted:
+                        continue
+                    kept_deps.append(dep_text)
+                if kept_deps:
+                    clean["depends_on"] = kept_deps
+                else:
+                    clean.pop("depends_on", None)
+            revised[asset_id] = clean
+        manifest[section] = revised
 
     # A site address the manifest does not give is filled in by the loader with the site on this
     # machine's disk (file:///Users/...): no address of the pipeline's, and a path of the publisher's
     # home that the staged file would carry to whoever is given it. One the owner wrote is theirs,
     # a file address too (a site on a file server): only the loader's fill is taken out
-    from chartbook.manifest import _read_manifest_file
-
     try:
         written = _read_manifest_file(base_dir).get("project")
     except (OSError, ValueError):
         written = None
     written = written.get("site_url") if isinstance(written, dict) else None
     project = manifest.get("project")
-    if isinstance(project, dict) and not (isinstance(written, str) and written.strip()):
-        if str(project.get("site_url", "")).lower().startswith("file:"):
-            project["site_url"] = ""
+    if isinstance(project, dict):
+        project.pop("includes", None)
+        project.pop("claims", None)
+        if not (isinstance(written, str) and written.strip()):
+            if str(project.get("site_url", "")).lower().startswith("file:"):
+                project["site_url"] = ""
 
-    # Strip loader-derived keys so the published file is a clean v2 manifest,
+    # Strip loader-derived keys so the published file is a clean flattened manifest,
     # then convert Path objects to strings for TOML serialization
     manifest_for_toml = convert_paths_to_strings(strip_internal_keys(manifest))
 
@@ -404,7 +711,13 @@ def revise_published_chartbook_toml(publish_dir: Path, base_dir: Path):
         tomli_w.dump(manifest_for_toml, f)
 
 
-def publish_pipeline(publish_dir: Path, base_dir: Path, verbose=False):
+def publish_pipeline(
+    publish_dir: Path,
+    base_dir: Path,
+    verbose=False,
+    *,
+    allow_unpublished_links: bool = False,
+):
     """Publish a pipeline to a publish directory.
 
     :param publish_dir: The directory where the pipeline will be published.
@@ -413,6 +726,8 @@ def publish_pipeline(publish_dir: Path, base_dir: Path, verbose=False):
     :type base_dir: Path
     :param verbose: Whether to print messages about the publishing process. Defaults to False.
     :type verbose: bool
+    :param allow_unpublished_links: If True, permit ``cb:`` hyperlinks to ``publish = false``
+        assets (live embeds of ``publish = false`` assets remain hard-blocked).
     """
     manifest = load_manifest(base_dir=base_dir)
     if manifest["project"]["type"] != "pipeline":
@@ -424,6 +739,7 @@ def publish_pipeline(publish_dir: Path, base_dir: Path, verbose=False):
             f"{base_dir} has not built what its chartbook.toml declares: {shown} names no file yet, so the "
             f"staged folder would name files it does not hold. Run `chartbook run` first, then publish."
         )
+    _check_publish_crossrefs(manifest, Path(base_dir), allow_unpublished_links=allow_unpublished_links)
     staged_before = refuse_a_publish_dir_in_the_way(publish_dir, base_dir)
     publish_dir = Path(publish_dir)
     # A folder an earlier publish staged into is emptied, so nothing that is
@@ -449,7 +765,10 @@ def publish_pipeline(publish_dir: Path, base_dir: Path, verbose=False):
         publish_dir.mkdir(parents=True, exist_ok=True)
         (publish_dir / PUBLISH_MARK).write_text(PUBLISH_MARK_TEXT, encoding="utf-8", newline="\n")
     staged = copy_publishable_pipeline_files(manifest, base_dir, publish_dir, verbose=verbose)
-    revise_published_chartbook_toml(publish_dir, base_dir=base_dir)
+    _stage_filtered_reviews(manifest, Path(base_dir), publish_dir)
+    revise_published_chartbook_toml(publish_dir, base_dir=base_dir, degrade_links=allow_unpublished_links)
+    if allow_unpublished_links:
+        _degrade_staged_links(manifest, publish_dir)
     return staged
 
 

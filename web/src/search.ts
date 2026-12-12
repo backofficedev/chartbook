@@ -114,3 +114,9 @@ export function search(records: Rec[], query: string, limit = 12): (Rec & { _sni
     .slice(0, limit)
     .map(([n, r]) => (n === 5 ? { ...r, _snippet: snippet(r, q) } : r));
 }
+
+/** Whether a record's words hold what a list page's filter box says: its title, name, description and ID, as the page shows them. */
+export function matchesFilter(r: { id: string; name?: string; description?: string; title?: string }, q: string): boolean {
+  if (!q) return true;
+  return decodeReferences(`${r.title ?? ""} ${r.name ?? ""} ${r.description ?? ""} ${r.id}`).toLowerCase().includes(q.toLowerCase());
+}

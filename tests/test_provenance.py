@@ -196,7 +196,7 @@ class TestIncrementalBuildsKeepThePanelsCurrent:
 
         def model(config):
             config["dependencies"] = {"acme/pipeline_b": {"path": "../pipeline_b"}}
-            config["models"] = {"m": {"path": "./_models/m.json", "trained_on": ["acme/pipeline_b:dataframe_0"], "docs": "A model."}}
+            config["models"] = {"m": {"path": "./_models/m.json", "depends_on": ["acme/pipeline_b:dataframe/dataframe_0"], "docs": "A model."}}
 
         _edit_toml(a / "chartbook.toml", model)
         return catalog

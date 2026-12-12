@@ -317,6 +317,7 @@ guide/starting-a-project
 guide/reading-and-writing-data
 guide/keeping-costly-outputs
 guide/claims
+guide/tables
 guide/reviews
 guide/plotting
 guide/reading-a-warehouse

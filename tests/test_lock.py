@@ -131,7 +131,7 @@ def rates(work):
             "charts": {
                 "curve": {
                     "path": "./_output/curve.html",
-                    "dataframe": "treasury",
+                    "depends_on": ["dataframe/treasury"],
                     "docs": "d",
                     "lock": True,
                 }
@@ -363,7 +363,7 @@ class TestPin:
         listing = f"{HELLO.split(':')[1]}  acme/rates:treasury\n"
         overall = "sha256:" + hashlib.sha256(listing.encode()).hexdigest()
         assert json.loads((downstream / LOCK_FILE).read_text(encoding="utf-8")) == {
-            "schema": "chartbook/lock/v2",
+            "schema": "chartbook/lock/v3",
             "root": "downstream",
             "records": [
                 {
@@ -817,7 +817,7 @@ class TestReadingAndWriting:
         (work / LOCK_FILE).write_text(
             '{"schema": "chartbook/lock/v9", "root": "x", "records": []}', encoding="utf-8", newline="\n"
         )
-        with pytest.raises(LockError, match="reads 'chartbook/lock/v2'"):
+        with pytest.raises(LockError, match="reads 'chartbook/lock/v3'"):
             lock.read_lock(work)
 
     def test_write_lock_leaves_an_identical_file_alone(self, work):

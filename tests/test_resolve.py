@@ -375,13 +375,13 @@ class TestResolveLocal:
     def test_does_not_need_a_fully_valid_manifest(self, project):
         """Resolving reads the raw file, so unrelated mistakes do not break it.
 
-        ``load_manifest`` rejects a chart with no ``dataframe`` key; a
-        ``dodo.py`` asking for an unrelated path must still get it.
+        ``load_manifest`` rejects a chart that depends on an undeclared
+        dataframe; a ``dodo.py`` asking for an unrelated path must still get it.
         """
         from chartbook.manifest import load_manifest
 
         def edit(config):
-            del config["charts"]["chart_0_0"]["dataframe"]
+            config["charts"]["chart_0_0"]["depends_on"] = ["dataframe/not_declared"]
 
         _edit_toml(project, edit)
         with pytest.raises(ValueError):
@@ -443,7 +443,7 @@ class TestAssetsPath:
         assert result == project / "_output" / "charts" / "chart_0_0.html"
 
     def test_every_kind(self, project):
-        assert assets.path("dataframe_0", project_dir=project) == (
+        assert assets.path("dataframe/dataframe_0", project_dir=project) == (
             project / "_data" / "notes_pipeline" / "dataframe_0.parquet"
         )
         assert assets.path("note/note1", project_dir=project) == (
@@ -460,9 +460,19 @@ class TestAssetsPath:
             project / "_output" / "charts" / "chart_0_0.html"
         )
 
-    def test_a_bare_name_is_a_dataframe(self, project):
-        with pytest.raises(AssetNotDeclaredError, match="declared as a chart"):
+    def test_a_bare_name_must_say_its_kind(self, project):
+        """0.7.0: a cross-kind reference names its kind; a bare name is refused."""
+        with pytest.raises(ValueError, match="must include an explicit asset kind"):
             assets.path("chart_0_0", project_dir=project)
+        with pytest.raises(ValueError, match="must include an explicit asset kind"):
+            assets.path("dataframe_0", project_dir=project)
+
+    def test_a_bare_name_with_a_kind_is_that_kind(self, project):
+        assert assets.path("dataframe_0", kind="dataframe", project_dir=project) == (
+            project / "_data" / "notes_pipeline" / "dataframe_0.parquet"
+        )
+        with pytest.raises(AssetNotDeclaredError, match="declared as a chart"):
+            assets.path("chart_0_0", kind="dataframe", project_dir=project)
 
     def test_kind_must_agree(self, project):
         with pytest.raises(assets.KindMismatchError):
@@ -485,7 +495,7 @@ class TestAssetsPath:
         import chartbook
 
         assert chartbook.assets is assets
-        assert assets.KINDS == ("dataframe", "chart", "notebook", "note", "model", "file", "claim")
+        assert assets.KINDS == ("dataframe", "chart", "table", "notebook", "note", "model", "file", "claim")
 
     def test_raises_for_a_location_that_is_not_a_file(self, project, monkeypatch):
         class TableLocation(Location):
@@ -493,7 +503,7 @@ class TestAssetsPath:
 
         monkeypatch.setattr(assets, "resolve", lambda *a, **k: TableLocation())
         with pytest.raises(TypeError, match="table-backed, so it has no file path"):
-            assets.path("dataframe_0", project_dir=project)
+            assets.path("dataframe/dataframe_0", project_dir=project)
 
 
 class TestDataPath:
@@ -516,7 +526,7 @@ class TestDataPath:
             "dataframe_0", kind="dataframe", project_dir=project
         )
         assert data.path("dataframe/dataframe_0", project_dir=project) == assets.path(
-            "dataframe_0", project_dir=project
+            "dataframe/dataframe_0", project_dir=project
         )
 
     def test_calling_file_wins_over_cwd(self, tmp_path, monkeypatch):
@@ -633,7 +643,7 @@ class TestPathCommand:
 
     def test_prints_only_the_path(self, project, monkeypatch):
         monkeypatch.chdir(project)
-        result = self._invoke("dataframe_0")
+        result = self._invoke("dataframe/dataframe_0")
         assert result.exit_code == 0, result.output
         expected = project / "_data" / "notes_pipeline" / "dataframe_0.parquet"
         assert result.stdout == f"{expected}\n"
@@ -641,11 +651,11 @@ class TestPathCommand:
 
     def test_matches_assets_path(self, project, monkeypatch):
         monkeypatch.chdir(project / "src")
-        for ref in ("dataframe_0", "chart/chart_0_0", "note/note1"):
+        for ref in ("dataframe/dataframe_0", "chart/chart_0_0", "note/note1"):
             result = self._invoke(ref)
             assert result.exit_code == 0, result.output
             assert result.stdout.strip() == str(assets.path(ref, project_dir=project))
-        assert self._invoke("dataframe_0").stdout.strip() == str(
+        assert self._invoke("dataframe_0", "--kind", "dataframe").stdout.strip() == str(
             data.path("dataframe_0", project_dir=project)
         )
 
@@ -667,9 +677,17 @@ class TestPathCommand:
         monkeypatch.chdir(project)
         assert self._invoke("chart_0_0", "--kind", "charts").exit_code == 2
 
+    def test_a_bare_name_without_kind_is_refused(self, project, monkeypatch):
+        monkeypatch.chdir(project)
+        result = self._invoke("dataframe_0")
+        assert result.exit_code == 1
+        assert result.stdout == ""
+        assert "must include an explicit asset kind" in result.stderr
+        assert "dataframe/dataframe_0" in result.stderr
+
     def test_a_chart_asked_for_as_a_dataframe(self, project, monkeypatch):
         monkeypatch.chdir(project)
-        result = self._invoke("chart_0_0")
+        result = self._invoke("chart_0_0", "--kind", "dataframe")
         assert result.exit_code == 1
         assert result.stdout == ""
         assert "refer to it as 'chart/chart_0_0'" in result.stderr
@@ -703,7 +721,7 @@ class TestPathCommand:
         self, project, monkeypatch
     ):
         monkeypatch.chdir(project)
-        result = self._invoke("merged_rates")
+        result = self._invoke("dataframe/merged_rates")
         assert result.exit_code == 1
         assert result.stdout == ""
         assert "Error: No dataframe named 'merged_rates' is declared" in result.stderr
@@ -713,7 +731,7 @@ class TestPathCommand:
         self, project, monkeypatch
     ):
         monkeypatch.chdir(project)
-        result = self._invoke("other_pipeline:dataframe_0")
+        result = self._invoke("other_pipeline:dataframe/dataframe_0")
         assert result.exit_code == 1
         assert result.stdout == ""
         assert "which is not declared in [dependencies]" in result.stderr
@@ -721,7 +739,7 @@ class TestPathCommand:
 
     def test_outside_any_project(self, tmp_path, monkeypatch):
         monkeypatch.chdir(tmp_path)
-        result = self._invoke("dataframe_0")
+        result = self._invoke("dataframe/dataframe_0")
         assert result.exit_code == 1
         assert "No chartbook.toml found" in result.stderr
 
@@ -855,7 +873,7 @@ class TestAHeldObjectIsReadInsideItself:
             raise StoreError("'acme/evil:x': its record's path, '_data/*/../../x/*.parquet', is not plain after its wildcard.")
 
         monkeypatch.setattr(assets_module, "path", refused)
-        result = CliRunner().invoke(main, ["path", "acme/evil:x", "--project-dir", str(tmp_path)])
+        result = CliRunner().invoke(main, ["path", "acme/evil:dataframe/x", "--project-dir", str(tmp_path)])
         assert result.exit_code == 1
         assert "Error: " in result.output and "not plain after its wildcard" in result.output
         assert "Traceback" not in result.output

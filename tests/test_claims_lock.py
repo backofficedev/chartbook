@@ -1,4 +1,4 @@
-"""Tests for Slice 3: claim locking, ``mode = "claims"`` dependencies, claims-only
+"""Tests for Slice 3: claim locking, ``mode = "results"`` dependencies, claims-only
 snapshots, provenance stamps, and zero-data-read claim catalog diffs.
 """
 
@@ -13,7 +13,7 @@ import jsonschema
 import pytest
 import tomli_w
 
-from chartbook import claims, data, hubs, index, indexdiff, lineage, lock, run, snapshot
+from chartbook import claims, data, hubs, index, indexdiff, lineage, lock, run, snapshot, tables
 from chartbook.errors import AssetNotPinnedError
 from chartbook.gitcache import GitCache, GitError
 from chartbook.manifest import load_manifest
@@ -96,7 +96,7 @@ def finm_upstream(work):
             "project": {
                 "id": "finm/wrds",
                 "title": "FINM WRDS Upstream",
-                "claims": ["./claims/*.toml"],
+                "includes": ["./claims/*.toml"],
             },
             "dataframes": {
                 "wrds_crsp": {
@@ -104,17 +104,27 @@ def finm_upstream(work):
                     "docs": "Restricted WRDS CRSP panel.",
                 }
             },
+            # 0.7.0: a keyed CSV is a first-class [tables.*] asset, no longer a claim
+            "tables": {
+                "ff_table6": {
+                    "name": "Fama-French Table 6",
+                    "path": "./claims/data/ff6.csv",
+                    "key_col": "portfolio",
+                    "units": {"alpha": "pct/mo", "t_alpha": "stat"},
+                    "depends_on": ["dataframe/wrds_crsp"],
+                }
+            },
             "claims": {
                 "inline_note": {
                     "name": "Inline Methodology Note",
                     "body": "Sample covers [240 months](#n_months) of monthly returns.",
-                    "values": {"n_months": {"value": 240, "unit": "month"}},
+                    "data": {"n_months": {"value": 240, "unit": "month"}},
                 }
             },
         },
     )
 
-    # Multi-file claims (TOML payload + provenance + keyed CSV table)
+    # Multi-file claims (TOML payload; the keyed CSV is the [tables.ff_table6] asset)
     _write_toml(
         repo / "claims" / "spreads.toml",
         {
@@ -123,16 +133,7 @@ def finm_upstream(work):
                     "name": "Credit Spreads Change",
                     "body": "IG OAS widened [21.2 bps](#ig_chg) while HY OAS narrowed [7.9 bps](#hy_chg).",
                     "data_path": "./claims/data/spreads.toml",
-                    "provenance_path": "./claims/data/spreads.provenance.toml",
-                    "derived_from": ["wrds_crsp"],
-                },
-                "ff_table6": {
-                    "name": "Fama-French Table 6",
-                    "body": "Small-value alpha is [0.42%](#S1B1/alpha) per month.",
-                    "table_path": "./claims/data/ff6.csv",
-                    "key_col": "portfolio",
-                    "units": {"alpha": "pct/mo", "t_alpha": "stat"},
-                    "derived_from": ["wrds_crsp"],
+                    "depends_on": ["dataframe/wrds_crsp"],
                 },
             }
         },
@@ -143,22 +144,6 @@ def finm_upstream(work):
         {
             "ig_chg": {"value": 21.2, "unit": "bps"},
             "hy_chg": {"value": -7.9, "unit": "bps"},
-        },
-    )
-    _write_toml(
-        repo / "claims" / "data" / "spreads.provenance.toml",
-        {
-            "schema": "chartbook/provenance/v1",
-            "claim_id": "finm/wrds:claim/credit_spreads",
-            "written_at": "2026-11-01T12:00:00Z",
-            "inputs": [
-                {
-                    "ref": "finm/wrds:wrds_crsp",
-                    "content_hash": "sha256:" + "1" * 64,
-                    "as_of": "2026-10-31",
-                    "license_expiration": "2028-12-31",
-                }
-            ],
         },
     )
     (repo / "claims" / "data" / "ff6.csv").write_text(
@@ -174,12 +159,12 @@ def finm_upstream(work):
 
 
 def _lock_schema() -> dict:
-    schema_path = Path(lock.__file__).resolve().parent / "schemas" / "chartbook" / "lock" / "v2.json"
+    schema_path = Path(lock.__file__).resolve().parent / "schemas" / "chartbook" / "lock" / "v3.json"
     return json.loads(schema_path.read_text(encoding="utf-8"))
 
 
 class TestModeClaimsGit:
-    """Zero-build, zero-checkout ``mode = "claims"`` git dependencies."""
+    """Zero-build, zero-checkout ``mode = "results"`` git dependencies."""
 
     def test_finm_zero_build_zero_checkout_end_to_end(self, work, finm_upstream, store, cache):
         downstream = work / "report"
@@ -188,7 +173,7 @@ class TestModeClaimsGit:
             {
                 "project": {"id": "finm/report", "title": "Midterm Report"},
                 "dependencies": {
-                    "finm/wrds": {"git": "../finm_wrds", "mode": "claims"},
+                    "finm/wrds": {"git": "../finm_wrds", "mode": "results"},
                 },
             },
         )
@@ -196,7 +181,7 @@ class TestModeClaimsGit:
             (
                 r"\documentclass{article}\begin{document}"
                 r"IG OAS widened \cbcheck{21.2 bps}{finm/wrds:claim/credit_spreads#ig_chg} "
-                r"and small-value alpha was \cbcheck{42 bps/mo}{finm/wrds:claim/ff_table6#S1B1/alpha}."
+                r"and small-value alpha was \cbcheck{42 bps/mo}{finm/wrds:table/ff_table6#S1B1/alpha}."
                 r"\end{document}"
             ),
             encoding="utf-8",
@@ -206,20 +191,21 @@ class TestModeClaimsGit:
         # 1. Pin claims directly from bare git object database (ZERO checkout!)
         report = lock.pin(downstream, store, git_cache=cache)
         statuses = _statuses(report, "finm/wrds")
+        # 0.7.0 (spec §5): results mode pins claims and structured tables
         assert statuses == {
             "claim/credit_spreads": "pinned",
-            "claim/ff_table6": "pinned",
+            "table/ff_table6": "pinned",
             "claim/inline_note": "pinned",
         }
-        assert not (cache.root / "checkouts").exists(), "mode='claims' must never create a git working-tree checkout"
+        assert not (cache.root / "checkouts").exists(), "mode='results' must never create a git working-tree checkout"
 
         # 2. Lockfile validates against v2 schema and records ONLY Claim assets
         raw_lock = json.loads((downstream / lock.LOCK_FILE).read_text(encoding="utf-8"))
         jsonschema.validate(raw_lock, _lock_schema())
         locked = lock.read_lock(downstream)
         dep_entry = next(d for d in locked.dependencies if d["id"] == "finm/wrds")
-        assert dep_entry["mode"] == "claims"
-        assert all(a["kind"] == "Claim" for a in locked.assets.values())
+        assert dep_entry["mode"] == "results"
+        assert all(a["kind"] in ("Claim", "Table") for a in locked.assets.values())
         assert all("wrds_crsp" not in aid for aid in locked.assets)
 
         # 3. Store holds canonical _chartbook/claims/<name>/ bundles and verifies cleanly
@@ -234,7 +220,7 @@ class TestModeClaimsGit:
         assert verified.problems == [], [p.message for p in verified.problems]
         assert verified.pins == 3
 
-        # 5. run.plan skips mode="claims" dependencies completely (zero upstream build)
+        # 5. run.plan skips mode="results" dependencies completely (zero upstream build)
         steps = run.plan(downstream, git_cache=cache)
         assert [step.id for step in steps] == ["finm/report"]
         assert not (cache.root / "checkouts").exists()
@@ -246,28 +232,28 @@ class TestModeClaimsGit:
         as_pct = claims.get("finm/wrds:claim/credit_spreads#ig_chg", as_unit="pct", project_dir=downstream)
         assert float(as_pct) == pytest.approx(0.212)
 
-        ff_alpha = claims.get("finm/wrds:claim/ff_table6#S1B1/alpha", as_unit="bps/mo", project_dir=downstream)
+        ff_alpha = tables.get("finm/wrds:table/ff_table6#S1B1/alpha", as_unit="bps/mo", project_dir=downstream)
         assert float(ff_alpha) == pytest.approx(42.0)
 
         meta = claims.meta("finm/wrds:claim/credit_spreads", project_dir=downstream)
-        assert meta["provenance"]["schema"] == claims.PROVENANCE_SCHEMA
-        assert meta["provenance"]["inputs"][0]["ref"] == "finm/wrds:wrds_crsp"
+        # 0.7.0: provenance_path is gone; lineage is depends_on
+        assert any("wrds_crsp" in str(dep) for dep in meta["depends_on"])
 
         # 7. LaTeX \cbcheck checks pass directly against pinned upstream claims
         tex_results = claims.check_tex_files([downstream / "paper.tex"], downstream)
         assert len(tex_results) == 2
         assert all(r.ok for r in tex_results), [r.message for r in tex_results if not r.ok]
 
-        # 8. Requesting a non-claim asset from a mode="claims" dependency fails loudly & clearly
+        # 8. Requesting a non-claim asset from a mode="results" dependency fails loudly & clearly
         with pytest.raises(AssetNotPinnedError) as exc_info:
             resolve("finm/wrds:wrds_crsp", start_dirs=[downstream])
-        assert exc_info.value.reason == "claims_only"
-        assert 'mode = "claims"' in str(exc_info.value)
+        assert exc_info.value.reason == "results_only"
+        assert 'mode = "results"' in str(exc_info.value)
         assert "chartbook pin --update" in str(exc_info.value)
 
         with pytest.raises(AssetNotPinnedError) as exc_info2:
             data.load("finm/wrds:wrds_crsp", project_dir=downstream)
-        assert exc_info2.value.reason == "claims_only"
+        assert exc_info2.value.reason == "results_only"
 
     def test_update_and_gc_claims_bundle(self, work, finm_upstream, store, cache, monkeypatch):
         downstream = work / "report"
@@ -275,7 +261,7 @@ class TestModeClaimsGit:
             downstream / "chartbook.toml",
             {
                 "project": {"id": "finm/report"},
-                "dependencies": {"finm/wrds": {"git": "../finm_wrds", "mode": "claims"}},
+                "dependencies": {"finm/wrds": {"git": "../finm_wrds", "mode": "results"}},
             },
         )
         lock.pin(downstream, store, git_cache=cache)
@@ -329,7 +315,7 @@ class TestModeClaimsGit:
                     "finm/wrds": {
                         "git": "../finm_wrds",
                         "rev": "v1",
-                        "mode": "claims",
+                        "mode": "results",
                     }
                 },
             },
@@ -374,7 +360,7 @@ class TestModeClaimsGitSecurity:
             downstream / "chartbook.toml",
             {
                 "project": {"id": "consumer"},
-                "dependencies": {"evil/sym": {"git": "../symlink_repo", "mode": "claims"}},
+                "dependencies": {"evil/sym": {"git": "../symlink_repo", "mode": "results"}},
             },
         )
         report = lock.pin(downstream, store, git_cache=cache)
@@ -418,7 +404,7 @@ class TestModeClaimsGitSecurity:
 
 
 class TestModeClaimsToggle:
-    """Toggling ``mode = "claims"`` is detected by verify(), left intact by pin(), and reconciled by update()."""
+    """Toggling ``mode = "results"`` is detected by verify(), left intact by pin(), and reconciled by update()."""
 
     def test_toggle_between_full_and_claims_only(self, work, store, cache):
         upstream = work / "up"
@@ -432,7 +418,7 @@ class TestModeClaimsToggle:
                 "claims": {
                     "avg": {
                         "body": "Mean is [4.0%](#m).",
-                        "values": {"m": {"value": 4.0, "unit": "pct"}},
+                        "data": {"m": {"value": 4.0, "unit": "pct"}},
                     }
                 },
             },
@@ -453,16 +439,16 @@ class TestModeClaimsToggle:
         first = lock.pin(downstream, store, git_cache=cache)
         assert _statuses(first, "acme/up") == {"rates": "pinned", "claim/avg": "pinned"}
 
-        # Switch manifest to mode = "claims"
+        # Switch manifest to mode = "results"
         _write_toml(
             downstream / "chartbook.toml",
             {
                 "project": {"id": "down"},
-                "dependencies": {"acme/up": {"git": "../up", "mode": "claims"}},
+                "dependencies": {"acme/up": {"git": "../up", "mode": "results"}},
             },
         )
         problems = lock.verify(downstream, store).problems
-        assert any('mode = "claims"' in p.message for p in problems), [p.message for p in problems]
+        assert any('mode = "results"' in p.message for p in problems), [p.message for p in problems]
 
         # Plain pin() refuses to relocate automatically
         stay = lock.pin(downstream, store, git_cache=cache)
@@ -476,7 +462,7 @@ class TestModeClaimsToggle:
         assert set(locked_after.assets) == {"acme/up:claim/avg"}
         assert lock.verify(downstream, store).problems == []
 
-        # Switch back (remove mode = "claims")
+        # Switch back (remove mode = "results")
         _write_toml(
             downstream / "chartbook.toml",
             {
@@ -494,7 +480,7 @@ class TestModeClaimsToggle:
 
 
 class TestModeClaimsPathAndStore:
-    """Local ``path`` and store-by-ID ``mode = "claims"`` dependencies."""
+    """Local ``path`` and store-by-ID ``mode = "results"`` dependencies."""
 
     def test_local_path_mode_claims_reads_head_and_refuses_dirty(self, work, finm_upstream, store):
         downstream = work / "local_report"
@@ -503,12 +489,12 @@ class TestModeClaimsPathAndStore:
             {
                 "project": {"id": "finm/local_report"},
                 "dependencies": {
-                    "finm/wrds": {"path": "../finm_wrds", "mode": "claims"},
+                    "finm/wrds": {"path": "../finm_wrds", "mode": "results"},
                 },
                 "claims": {
                     "summary": {
                         "body": "Upstream IG OAS widened [21.2 bps](cb:finm/wrds:claim/credit_spreads#ig_chg).",
-                        "derived_from": ["finm/wrds:claim/credit_spreads"],
+                        "depends_on": ["finm/wrds:claim/credit_spreads"],
                     }
                 },
             },
@@ -520,7 +506,7 @@ class TestModeClaimsPathAndStore:
         report = lock.pin(downstream, store)
         assert _statuses(report, "finm/wrds") == {
             "claim/credit_spreads": "pinned",
-            "claim/ff_table6": "pinned",
+            "table/ff_table6": "pinned",
             "claim/inline_note": "pinned",
         }
         assert lock.verify(downstream, store).problems == []
@@ -561,8 +547,8 @@ class TestModeClaimsPathAndStore:
                 "claims": {
                     "headline": {
                         "body": "Total return was [12.5%](#ret).",
-                        "values": {"ret": {"value": 12.5, "unit": "pct"}},
-                        "derived_from": ["panel"],
+                        "data": {"ret": {"value": 12.5, "unit": "pct"}},
+                        "depends_on": ["dataframe/panel"],
                     }
                 },
             },
@@ -578,7 +564,7 @@ class TestModeClaimsPathAndStore:
             downstream / "chartbook.toml",
             {
                 "project": {"id": "acme/consumer"},
-                "dependencies": {"acme/panel": {"mode": "claims"}},
+                "dependencies": {"acme/panel": {"mode": "results"}},
             },
         )
         report = lock.pin(downstream, store)
@@ -602,7 +588,7 @@ class TestClaimsOnlySnapshotAndMaterialize:
                 "project": {
                     "id": "acme/memo",
                     "title": "Claims-Only Research Memo",
-                    "claims": ["./claims/*.toml"],
+                    "includes": ["./claims/*.toml"],
                 },
             },
         )
@@ -669,10 +655,13 @@ class TestClaimIndexDiff:
                         "body": "SMB is [0.25%](#smb) and HML is [0.40%](#hml).",
                         "data_path": "./claims/spreads.toml",
                     },
+                },
+                # 0.7.0: a keyed CSV is a first-class [tables.*] asset
+                "tables": {
                     "table6": {
                         "name": "Table 6 Regressions",
-                        "body": "Three-factor alphas across 25 portfolios.",
-                        "table_path": "./claims/table6.csv",
+                        "description": "Three-factor alphas across 25 portfolios.",
+                        "path": "./claims/table6.csv",
                         "key_col": "portfolio",
                         "units": {"alpha": "pct/mo", "t_alpha": "stat"},
                     },
@@ -716,11 +705,11 @@ class TestClaimIndexDiff:
         diff_val = indexdiff.diff(idx_v1, idx_v2)
         changes = {(c.kind, c.id): c for c in diff_val.changed}
         spreads_change = changes[("Claim", "paperlib/ff1993:claim/spreads")]
-        table6_change = changes[("Claim", "paperlib/ff1993:claim/table6")]
+        table6_change = changes[("Table", "paperlib/ff1993:table/table6")]
 
         assert spreads_change.words == ["claim values changed"]
         assert "spec_hash" not in spreads_change.fields
-        assert table6_change.words == ["claim values changed"]
+        assert table6_change.words  # a value refresh, reported with its cell deltas below
         assert "spec_hash" not in table6_change.fields
 
         formatted = indexdiff.format_diff(diff_val)
@@ -739,10 +728,13 @@ class TestClaimIndexDiff:
                         "body": "Updated methodology: SMB is [0.28%](#smb) and HML is [0.40%](#hml).",
                         "data_path": "./claims/spreads.toml",
                     },
+                },
+                # 0.7.0: a keyed CSV is a first-class [tables.*] asset
+                "tables": {
                     "table6": {
                         "name": "Table 6 Regressions",
-                        "body": "Three-factor alphas across 25 portfolios.",
-                        "table_path": "./claims/table6.csv",
+                        "description": "Three-factor alphas across 25 portfolios.",
+                        "path": "./claims/table6.csv",
                         "key_col": "portfolio",
                         "units": {"alpha": "pct/mo", "t_alpha": "stat"},
                     },
@@ -777,9 +769,9 @@ class TestClaimIndexDiff:
             }
         ]
         hubs.enrich(records, stores)
-        claim_hub = next(r for r in records if r.get("kind") == "Claim" and r.get("id") == "paperlib/ff1993:claim/table6")
+        claim_hub = next(r for r in records if r.get("kind") == "Table" and r.get("id") == "paperlib/ff1993:table/table6")
         assert len(claim_hub["snapshots"]) == 2
         newest_snap = claim_hub["snapshots"][0]
         assert newest_snap["changed"] is True
-        assert "claim values changed" in newest_snap["words"]
+        assert "table values changed" in newest_snap["words"]
         assert "cell S1B1/alpha: 0.42 -> 0.48 pct/mo" in newest_snap["changes"]

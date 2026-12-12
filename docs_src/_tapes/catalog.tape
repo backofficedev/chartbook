@@ -23,7 +23,7 @@ Hide
 Type "clear" Enter
 Sleep 300ms
 Show
-Type "chartbook path macro_basics:macro_series" Sleep 300ms Enter
+Type "chartbook path macro_basics:dataframe/macro_series" Sleep 300ms Enter
 Sleep 3s
 Type "python" Sleep 300ms Enter
 Wait+Screen@30s />>>/

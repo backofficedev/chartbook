@@ -440,7 +440,7 @@ def create_pipeline_project(
                     config["charts"][chart_id] = {
                         "name": f"Chart {i}-{j}",
                         "description": f"Description for chart {i}-{j}",
-                        "dataframe": df_id,
+                        "depends_on": [f"dataframe/{df_id}"],
                         "path": chart_path,
                         "docs_path": chart_docs_path,
                         "tags": ["chart tag"],

@@ -78,8 +78,8 @@ for one shell or one CI job.
 
 ```toml
 [site]
-writer = "react"        # "sphinx" (default), "react" or "mkdocs" (pip install chartbook[mkdocs])
-theme = "navy"          # sphinx: "classic" (default), "report"; react: "mono" (default), "navy", "slate", "warm"
+writer = "react"        # "react" (default), "sphinx" (pip install chartbook[sphinx]) or "mkdocs" (pip install chartbook[mkdocs])
+theme = "navy"          # react: "mono" (default), "navy", "slate", "warm"; sphinx: "classic" (its default), "report"
 accent_color = "#1f6feb" # the React site's accent, a CSS hex colour; "" for the look's own
 ```
 
@@ -133,7 +133,7 @@ build = "doit"
 [charts.monthly_sales]
 name = "Monthly Sales Overview"
 description = "Total sales by month with YoY comparison"
-dataframe = "sales_data"
+depends_on = ["dataframe/sales_data"]
 tags = ["Sales", "Monthly", "Revenue"]
 frequency = "Monthly"
 observation_period = "Month-end"
@@ -238,10 +238,10 @@ holding that pipeline's `chartbook.toml`, for two pipelines in one repository.
 `git` is a repository URL, optionally with `rev`. Never `path` and `git` both.
 
 - `chartbook run --check` reports a `path` that is missing, has no `chartbook.toml`, is
-  a catalog, or is the pipeline itself, and a model whose `trained_on` names a
-  dataframe the dependency does not declare.
+  a catalog, or is the pipeline itself, and a `depends_on` that names an
+  asset the dependency does not declare.
 - `index.json` lists them under `dependencies` in the pipeline's record.
-- A model's `trained_on = ["fed_yield_curve:treasury_rates"]` must name a
+- A `depends_on = ["fed_yield_curve:dataframe/treasury_rates"]` must name a
   declared dependency (the scope may be left off when unambiguous). If it does
   not, the manifest does not load, and the error shows the line to add.
 - A `path` dependency is read through **snapshots**, never through its folder
@@ -268,7 +268,7 @@ holding that pipeline's `chartbook.toml`, for two pipelines in one repository.
   Snapshots refuse links; CI and `--frozen` ignore them.
 - Code then reads the pinned copy by reference: `data.load("fed_yield_curve:treasury_rates")`,
   `data.path(...)`, `assets.path("fed_yield_curve:chart/x")`, `models.path(...)`,
-  or `chartbook path fed_yield_curve:treasury_rates` from a shell. It never
+  or `chartbook path fed_yield_curve:dataframe/treasury_rates` from a shell. It never
   resolves to the other pipeline's working directory, and is read-only. An asset of
   several files (a Hive folder, a glob, a model that is a folder) has no one path there,
   since a store may keep each file once (a bucket, a store ChartBook 0.5 laid out):
@@ -420,7 +420,7 @@ docs = "Detailed documentation about this dataset, its columns, and usage."
 [charts.my_chart]
 name = "My Chart"
 description = "Brief description"
-dataframe = "my_data"
+depends_on = ["dataframe/my_data"]
 path = "./_output/my_chart.html"
 docs_path = "./docs_src/charts/my_chart.md"
 ```
@@ -428,8 +428,8 @@ docs_path = "./docs_src/charts/my_chart.md"
 ### Notebooks
 
 The notebook name is automatically inferred from the first `# Heading` in the
-notebook. Set `name` explicitly to override. Set `publishable = false` to
-exclude a notebook from publishing.
+notebook. Set `name` explicitly to override. Set `publish = false` (on any
+asset) to keep it out of `chartbook publish` and shared catalogs.
 
 ```toml
 [notebooks.my_notebook]
@@ -614,7 +614,7 @@ date_col = "date"
 docs = "Hive-partitioned dataset with year/month partitions."
 ```
 
-Polars `scan_parquet` handles glob patterns natively with automatic hive partitioning. Partition columns (e.g., `year`, `month`) are automatically added to the LazyFrame. Every `format=` of `data.load` reads a glob: `"pandas"` and `"polars_eager"` collect the LazyFrame. The dataframe's page lists its parts, each with its size and rows, and the partition keys and their values; `assets.files("partitioned_data")` gives the files, to read one at a time.
+Polars `scan_parquet` handles glob patterns natively with automatic hive partitioning. Partition columns (e.g., `year`, `month`) are automatically added to the LazyFrame. Every `format=` of `data.load` reads a glob: `"pandas"` and `"polars_eager"` collect the LazyFrame. The dataframe's page lists its parts, each with its size and rows, and the partition keys and their values; `assets.files("dataframe/partitioned_data")` gives the files, to read one at a time.
 
 ## The File's Format
 

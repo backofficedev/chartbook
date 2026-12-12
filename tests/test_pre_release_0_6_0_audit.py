@@ -495,7 +495,7 @@ def test_get_data_path_with_repository_url_and_batch_resolve_validation(tmp_path
     outside = tmp_path / "outside"
     outside.mkdir()
     monkeypatch.setenv("CHARTBOOK_BATCH", "1")
-    with pytest.raises(ValueError, match="Invalid asset name"):
+    with pytest.raises(ValueError, match="'bad/name' does not name an asset"):
         resolve.resolve("bad/name", pipeline="acme/rates", catalog_path=cat, start_dirs=[outside])
     with pytest.raises(AssetNotPinnedError, match="declare acme/rates"):
         resolve.resolve("df", pipeline="https://github.com/acme/rates", catalog_path=cat, start_dirs=[outside])

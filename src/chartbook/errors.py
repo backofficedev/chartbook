@@ -246,7 +246,8 @@ class AssetNotDeclaredError(LookupError):
                 lines.append(f"Did you mean {close[0]!r}?")
             lines += ["", "To register it, add a table to that file, for example:", ""]
             lines.append(f"    [{table}.{name}]")
-            lines.append(f'    path = "{example_path or "..."}"')
+            path_key = "data_path" if table == "claims" else "path"
+            lines.append(f'    {path_key} = "{example_path or "..."}"')
 
         listing = "; ".join(
             f"{t}: {', '.join(names)}" for t, names in declared.items() if names
@@ -374,7 +375,12 @@ class AssetNotPinnedError(LookupError):
             batch run outside any pipeline, where nothing records a read), or
             ``"differs"`` (the store does not have the pinned bytes, and a
             build of yours of the pinned commit does not hold the same
-            rows: :mod:`chartbook.standins`).
+            rows: :mod:`chartbook.standins`), or ``"results_only_no_display"``
+            (a structured table pinned as its data alone, whose display file
+            is not in the store: :func:`chartbook.tables.path`), or
+            ``"not_fetched"`` (a check reads a ``mode = "results"`` pin from
+            git at its commit, which git on this machine does not have, and
+            a check fetches nothing).
     """
 
     def __init__(self, asset: str, reason: str, message: str):

@@ -77,7 +77,7 @@ def rates(work):
                 "not_built": {"path": "./_data/not_built.parquet", "docs": "d"},
             },
             "charts": {
-                "curve": {"path": "./_output/curve.html", "dataframe": "treasury", "docs": "d"}
+                "curve": {"path": "./_output/curve.html", "depends_on": ["dataframe/treasury"], "docs": "d"}
             },
             "models": {"ar1": {"path": "./_models/ar1"}},
         },
@@ -126,10 +126,11 @@ class TestResolving:
         assert not path.samefile(rates / "_data" / "treasury.parquet")
 
     def test_the_scope_may_be_given_or_left_off(self, pinned):
-        short = assets.path("rates:treasury", project_dir=pinned)
-        assert assets.path("acme/rates:treasury", project_dir=pinned) == short
-        assert assets.path("rates:dataframe/treasury", project_dir=pinned) == short
+        short = assets.path("rates:dataframe/treasury", project_dir=pinned)
+        assert assets.path("acme/rates:dataframe/treasury", project_dir=pinned) == short
         assert assets.path("rates:treasury", kind="dataframe", project_dir=pinned) == short
+        assert assets.path("acme/rates:treasury", kind="dataframe", project_dir=pinned) == short
+        assert data.path("rates:treasury", project_dir=pinned) == short
 
     def test_every_kind_of_asset(self, pinned):
         chart = assets.path("rates:chart/curve", project_dir=pinned)
@@ -355,8 +356,8 @@ class TestCheap:
             raise AssertionError(f"hashed {path}")
 
         monkeypatch.setattr(hashing, "_file_hex", never)
-        assets.path("rates:treasury", project_dir=pinned)
-        for reference in ("rates:by_year", "rates:model/ar1"):
+        assets.path("rates:dataframe/treasury", project_dir=pinned)
+        for reference in ("rates:dataframe/by_year", "rates:model/ar1"):
             assets.files(reference, project_dir=pinned)
 
     def test_the_lockfile_is_read_once_while_it_is_unchanged(self, pinned, monkeypatch, store):
@@ -388,7 +389,7 @@ class TestPathCommand:
 
     def test_it_prints_the_pinned_copys_path(self, pinned, store, monkeypatch):
         monkeypatch.chdir(pinned)
-        result = self._path("rates:treasury")
+        result = self._path("rates:dataframe/treasury")
         assert result.exit_code == 0, result.output
         assert result.stdout.strip() == str(store.files(HELLO).one.location)
 
@@ -401,7 +402,7 @@ class TestPathCommand:
     def test_not_pinned_is_an_error_with_nothing_on_stdout(self, downstream, store, monkeypatch):
         monkeypatch.setenv("CHARTBOOK_BATCH", "1")
         monkeypatch.chdir(downstream)
-        result = self._path("rates:treasury")
+        result = self._path("rates:dataframe/treasury")
         assert result.exit_code == 1 and result.stdout == ""
         assert "Error: 'acme/rates:treasury' is not pinned" in result.stderr
         assert "Run `chartbook pin`" in result.stderr
@@ -496,7 +497,7 @@ class TestInTheIndex:
         (directory / "_models").mkdir(exist_ok=True)
         (directory / "_models" / "m.json").write_text("{}", encoding="utf-8", newline="\n")
         with open(directory / "chartbook.toml", "a", encoding="utf-8", newline="\n") as f:
-            f.write("\n" + tomli_w.dumps({"models": {"m": {"path": "./_models/m.json", "trained_on": trained_on}}}))
+            f.write("\n" + tomli_w.dumps({"models": {"m": {"path": "./_models/m.json", "depends_on": trained_on}}}))
 
     def _record(self, built, kind, suffix=""):
         (record,) = [r for r in built["records"] if r["kind"] == kind and r["id"].endswith(suffix)]
@@ -504,7 +505,7 @@ class TestInTheIndex:
 
     def test_a_models_record_names_the_bytes_its_inputs_are_pinned_at(self, with_data):
         reader, upstream = with_data
-        self._add_model(reader, ["dataframe_0", "upstream:dataframe_0"])
+        self._add_model(reader, ["dataframe/dataframe_0", "upstream:dataframe/dataframe_0"])
         pinned_at = lock.read_lock(reader).assets["upstream:dataframe_0"]["content_hash"]
         assert pinned_at == hashing.hash_file(
             upstream / "_data" / "upstream" / "dataframe_0.parquet"
@@ -519,7 +520,7 @@ class TestInTheIndex:
 
     def test_it_stays_what_was_pinned_when_the_upstream_moves_on(self, with_data, store):
         reader, upstream = with_data
-        self._add_model(reader, ["upstream:dataframe_0"])
+        self._add_model(reader, ["upstream:dataframe/dataframe_0"])
         before = self._record(index.build_index(load_manifest(reader)), "Model")
         source = upstream / "_data" / "upstream" / "dataframe_0.parquet"
         pl.DataFrame({"date": ["2026-01-01"], "value": [1.0]}).write_parquet(source)
@@ -544,7 +545,7 @@ class TestInTheIndex:
 
     def test_nothing_is_said_of_what_is_not_pinned(self, with_data):
         reader, _ = with_data
-        self._add_model(reader, ["upstream:dataframe_0"])
+        self._add_model(reader, ["upstream:dataframe/dataframe_0"])
         (reader / lock.LOCK_FILE).unlink()
         built = index.build_index(load_manifest(reader))
         assert "pinned_inputs" not in self._record(built, "Model")
@@ -553,7 +554,7 @@ class TestInTheIndex:
 
     def test_the_record_fits_its_schema(self, with_data):
         reader, _ = with_data
-        self._add_model(reader, ["upstream:dataframe_0"])
+        self._add_model(reader, ["upstream:dataframe/dataframe_0"])
         built = index.build_index(load_manifest(reader))
         for kind in ("Model", "Pipeline"):
             schema = json.loads(index.schema_path(kind).read_text(encoding="utf-8"))
@@ -566,7 +567,7 @@ class TestInTheIndex:
 
     def test_a_lockfile_that_cannot_be_read_does_not_stop_a_build(self, with_data):
         reader, _ = with_data
-        self._add_model(reader, ["upstream:dataframe_0"])
+        self._add_model(reader, ["upstream:dataframe/dataframe_0"])
         (reader / lock.LOCK_FILE).write_text("not json", encoding="utf-8", newline="\n")
         with pytest.warns(UserWarning, match="What is pinned is left out of the index"):
             built = index.build_index(load_manifest(reader))
@@ -574,7 +575,7 @@ class TestInTheIndex:
 
     def test_a_build_publishes_it(self, with_data, monkeypatch):
         reader, _ = with_data
-        self._add_model(reader, ["upstream:dataframe_0"])
+        self._add_model(reader, ["upstream:dataframe/dataframe_0"])
         monkeypatch.chdir(reader)
         result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f"])
         assert result.exit_code == 0, result.output
