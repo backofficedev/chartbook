@@ -251,6 +251,7 @@ def test_the_export_is_put_in_place_whole_by_a_temporary_file_of_its_own(paper, 
         raise PermissionError("held open")
 
     monkeypatch.setattr(module, "replace_when_let", refused)
+    out.write_text("an older export\n", encoding="utf-8", newline="\n")  # an export that changes nothing writes nothing
     with pytest.raises(PermissionError):
         export_tex(paper, out, relative_to=paper)
     assert sorted(path.name for path in out.parent.iterdir()) == ["v.tex", "v.tex.tmp"]  # no temporary file left

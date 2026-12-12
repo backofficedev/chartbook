@@ -135,10 +135,18 @@ The curve inverted in mid-2022.
 ![Table 2: the baseline regression](cb:table/t2)
 ```
 
-A chart is drawn as on its page; a table from its `.tex`, its file, or its data; a claim as its
-values. The caption is the picture's text, linked to the asset's page. Anywhere else (in a
-sentence, a heading or a table cell) the same picture is a link, and so is every embed past the
-fiftieth on a page. An embed is never followed further: a note embedded in a note is a link.
+An embed draws the whole asset: a chart as on its page; a table from its `.tex`, its file, or
+its data; a claim as its values. The caption is the picture's text, linked to the asset's page.
+Anywhere else (in a sentence, a heading or a table cell) the same picture is a link, and so is
+every embed past the fiftieth that a page draws. Only charts, tables and claims are drawn and
+count toward the fifty.
+
+A value is linked, not embedded: write `[0.42](cb:claim/fit#beta)` or
+`[1.25](cb:table/t2#full/1/mean)`. On the site the link goes to the value's row on the asset's
+page, and hovering over it shows the value and its unit.
+
+A note has nothing to draw, and `chartbook run --check` refuses an embed of one
+(`![…](cb:note/method)`). Link it instead: `[the method](cb:note/method)`.
 
 This works in a README, a note, a site page, a write-up and a notebook's Markdown, on the React,
 Sphinx and MkDocs sites. An embed of an asset that does not exist fails `chartbook run --check`,

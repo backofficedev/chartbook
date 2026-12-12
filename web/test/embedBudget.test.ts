@@ -73,3 +73,12 @@ test("only the map's own keys; a page with no map draws nothing", () => {
   assert.equal(drawnEmbeds([{ tree, embeds: {} }]).count, 0);
   assert.equal(drawnEmbeds([{ tree }]).count, 0);
 });
+
+test("two embeds of a pinned dependency's asset and fifty of this pipeline's draw fifty, as the Sphinx site does", () => {
+  // the reviewer's case: a dependency's asset is a link (drawable: false), so it uses none of the cap
+  const src = ["![d](cb:acme/up:chart/x)", "![d](cb:acme/up:chart/x)", ...Array(50).fill("![c](cb:chart/a)")].join("\n\n");
+  const got = drawnOf(src, { ...A, "cb:acme/up:chart/x": { drawable: false } });
+  assert.equal(got.filter(Boolean).length, 50);
+  assert.deepEqual(got.slice(0, 2), [false, false]);
+  assert.equal(got.at(-1), true);
+});

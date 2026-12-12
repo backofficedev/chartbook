@@ -394,12 +394,16 @@ class TestReviews:
             file_path=rev_file,
             extra_fields={"reviewer": "alice", "reviewed_at": "2026-05-01T12:00:00Z"},
         )
-        assert e1.id != e2.id
+        # The same review again by the same reviewer is not written twice (round 6, C16): one person's word counts once
+        assert e2.already and e1.id == e2.id
+        assert rev_file.read_text(encoding="utf-8").count("[[review]]") == 1
         assert "# Preserve this header comment!" in rev_file.read_text(encoding="utf-8")
 
-        # Re-loading yields the exact same two IDs
+        # Two identical entries written by hand are still told apart by their seq
+        text = rev_file.read_text(encoding="utf-8")
+        rev_file.write_text(text + "\n" + text[text.index("[[review]]"):], encoding="utf-8", newline="\n")
         loaded = reviews.load_reviews(load_manifest(proj), proj)
-        assert [e.id for e in loaded] == [e1.id, e2.id]
+        assert len(loaded) == 2 and loaded[0].id == e1.id and loaded[0].id != loaded[1].id
 
     def test_cli_review_add_and_reserved_key_rejection(self, isolated_env):
         proj = _make_rich_pipeline(isolated_env["root"] / "alpha")
@@ -1352,8 +1356,8 @@ class TestReleaseGateBenchmarks:
         assert audit_res.exit_code == 0, audit_res.output
         audit_json = json.loads(audit_res.output)
         assert audit_json["ok"] is True
-        assert audit_json["claims"][0]["tex_checks_total"] == 1  # local claim hit in report.tex
-        assert audit_json["claims"][0]["unprovenanced_upstream"] == []  # lineage comes from depends_on + chartbook.lock
+        assert audit_json["assets"][0]["tex_checks_total"] == 1  # local claim hit in report.tex
+        assert audit_json["assets"][0]["unprovenanced_upstream"] == []  # lineage comes from depends_on + chartbook.lock
 
         # Auditing the remote WRDS claim with --run-verifiers skips remote verifier (exit 99 never runs!)
         remote_audit = audit.audit_claims(report, target="wrds:claim/factor_alpha", run_verifiers=True)

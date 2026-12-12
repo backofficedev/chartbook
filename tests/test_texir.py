@@ -495,7 +495,7 @@ class TestAuditOfAnyKind:
         monkeypatch.chdir(folder)
         result = CliRunner().invoke(main, ["audit", "table/t2", "--json"])
         assert result.exit_code == 0, result.output
-        assert [c["claim_id"] for c in json.loads(result.output)["claims"]] == ["acme/paper:table/t2"]
+        assert [c["asset"] for c in json.loads(result.output)["assets"]] == ["acme/paper:table/t2"]
         impact = CliRunner().invoke(main, ["audit", "--impact", "claim/fit", "--json"])
         assert impact.exit_code == 0, impact.output
         cited = json.loads(impact.output)["impacted_tex"]

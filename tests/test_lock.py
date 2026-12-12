@@ -131,7 +131,7 @@ def rates(work):
             "charts": {
                 "curve": {
                     "path": "./_output/curve.html",
-                    "dataframe": "treasury",
+                    "depends_on": ["dataframe/treasury"],
                     "docs": "d",
                     "lock": True,
                 }

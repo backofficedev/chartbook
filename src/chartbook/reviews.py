@@ -76,6 +76,8 @@ class ReviewEntry:
     spec_hash: Optional[str] = None
     #: Why a review that is not current is not, where that is worth saying (a whole dependency's)
     why: Optional[str] = None
+    #: Set by :func:`add_review` where the file held this review already, as its reviewer's newest: nothing was written
+    already: bool = False
 
     def to_record(self) -> dict[str, Any]:
         """Serialize as a ``chartbook/v1`` ``Review`` index record."""
@@ -572,10 +574,16 @@ class _ReviewReader:
                 current, status = evaluate_review_freshness(scope, target_hash, target_record, definition_hash)
                 if not current and status != "unbuilt" and "definition_hash" in item and "spec_hash" not in item:
                     # It says definition_hash: written before 0.7.0, which hashes claims and tables anew
+                    from chartbook.missing import _quoted
+
+                    again = (
+                        f"its owner, {self.pipeline_id}, records it again (`chartbook review add` there): a review of "
+                        f"a dependency is adopted from its own files"
+                        if self.adopted else f"record it again, `chartbook review add {_quoted(raw_asset)}`"
+                    )
                     why = (
                         "it was recorded before ChartBook 0.7.0 (it says definition_hash), and 0.7.0 hashes claims "
-                        f"and tables anew, so no review recorded before it matches: record it again, "
-                        f"`chartbook review add {raw_asset}`."
+                        f"and tables anew, so no review recorded before it matches: {again}."
                     )
             found.append(
                 ReviewEntry(
@@ -1019,7 +1027,17 @@ def add_review(
     reader = _ReviewReader(manifest["project"]["id"], with_pinned_ids(manifest.get("dependencies") or {}, base), None, commits_from=base)
     # Two `review add`s at once, of one file, each read it and write it back with their own entry:
     # one at a time, so neither loses the other's (the lock a pin of chartbook.lock takes, by the file)
+    head_said = dict(head)
     with _one_at_a_time(target_file):
+        # The same review again (all but its time), where it is its reviewer's newest of this asset: not written
+        # twice, which would count one person's word twice
+        if target_file.is_file():
+            same = _already_recorded(tomlfile.read(target_file), head_said, normalized_fields)
+            if same:
+                entries = reader.entries(tomlfile.read(target_file), str(target_file), rel_posix, f"./{rel_posix}")
+                found = _entry_written(entries, head_said, normalized_fields, ignore_time=True)
+                if found is not None:
+                    return dataclasses.replace(found, current=True, status="fresh", why=None, already=True)
         doc = tomlfile.parse_for_edit(target_file) if target_file.is_file() else tomlkit.document()
 
         tbl = tomlkit.table()
@@ -1053,17 +1071,46 @@ def add_review(
         # Read the file back as an index build reads it, so the returned entry (its ID, its seq) is the one
         # index.json holds: the last one with what this call wrote, which no other `review add` follows yet
         entries = reader.entries(tomlfile.read(target_file), str(target_file), rel_posix, f"./{rel_posix}")
-    head_said = dict(head)
-    written = next(
+    written = _entry_written(entries, head_said, normalized_fields) or entries[-1]
+    return dataclasses.replace(written, current=True, status="fresh", why=None)
+
+
+def _without_time(fields: Mapping[str, Any]) -> dict:
+    return {k: v for k, v in fields.items() if k != "reviewed_at"}
+
+
+def _entry_written(entries: list, head_said: dict, fields: Mapping[str, Any], ignore_time: bool = False):
+    """The newest of *entries* that is the review *head_said* and *fields* describe (but for its time, with *ignore_time*); None if none is."""
+    wanted = _without_time(fields) if ignore_time else dict(fields)
+    return next(
         (
             e for e in reversed(entries)
-            if e.fields == normalized_fields
+            if (_without_time(e.fields) if ignore_time else e.fields) == wanted
             and (e.raw_asset == head_said.get("asset", head_said.get("pipeline")))
             and (head_said.get("target_hash") is None or e.target_hash == head_said["target_hash"])
         ),
-        entries[-1],
+        None,
     )
-    return dataclasses.replace(written, current=True, status="fresh", why=None)
+
+
+def _already_recorded(raw: Mapping[str, Any], head_said: dict, fields: Mapping[str, Any]) -> bool:
+    """Whether a review file holds this review, all but its ``reviewed_at``, as its reviewer's newest of the asset and scope."""
+    items = raw.get("review") if isinstance(raw, Mapping) else None
+    if not isinstance(items, list):
+        return False
+    new = {**head_said, **_without_time(fields)}
+    who = fields.get("reviewer")
+    asset = head_said.get("asset", head_said.get("pipeline"))
+    newest = None
+    for item in items:
+        if not isinstance(item, Mapping):
+            continue
+        if item.get("asset", item.get("pipeline")) != asset or item.get("scope", "value") != head_said.get("scope", item.get("scope", "value")):
+            continue
+        if item.get("reviewer") != who:
+            continue
+        newest = item
+    return newest is not None and _without_time(dict(newest)) == new
 
 
 def _reviews_are_read_from(base: Path, rel_posix: str) -> bool:

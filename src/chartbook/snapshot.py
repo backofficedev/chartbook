@@ -3833,6 +3833,16 @@ def make(
         # Two assets that would be one file in the store, on a disk that tells no letter case apart: said
         # before anything is put there, and on every system, since a snapshot is read on other machines
         raise SnapshotError(f"{pipeline} cannot have a snapshot: {alike} Then commit, and make the snapshot again.")
+    # A manifest that does not load would give a snapshot with no index of its own: refused, saying why
+    from chartbook.manifest import load_manifest as _load_manifest
+
+    try:
+        _load_manifest(directory)
+    except (ValueError, OSError, KeyError, TypeError) as error:
+        said = str(error).strip().rstrip(".") or type(error).__name__
+        raise SnapshotError(
+            f"{pipeline} cannot have a snapshot: its {MANIFEST_NAME} does not load: {said}. `chartbook run --check` says more."
+        ) from None
     code = require_committed(directory, pipeline, ignoring)
     no_readme = readme_missing(directory)
     if no_readme:

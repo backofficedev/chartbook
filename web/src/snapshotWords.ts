@@ -27,3 +27,13 @@ export function activityWords(s: Said, changed: string[], oldest: boolean): stri
   if (changed.length) return `Changed: ${changed.join(", ")}`;
   return changeWords(s, oldest);
 }
+
+/**
+ * A review's badge, in the words `chartbook audit` uses: current, stale (a review of another hash),
+ * unbuilt, or unmatched (its asset is not here). The Sphinx site says the same (reviews_section).
+ */
+export function reviewStatusLabel(rev: { current?: boolean; status?: string }): string {
+  if (rev.current) return "current";
+  if (rev.status === "unbuilt" || rev.status === "unmatched") return rev.status;
+  return "stale";
+}

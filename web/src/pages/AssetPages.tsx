@@ -5,7 +5,8 @@ import { useState } from "react";
 import { ago, assetsOf, byId, fmtBytes, fmtDate, fmtDateTime, fmtInt, linkOf, pipeKey, pipelineColor, pipelineOf, recordAt, shortHash, usedBy, type Kind, type Rec, type ReviewRecord } from "../data";
 import { Markdown } from "../components/Myst";
 import { tableDisplay } from "../components/Embeds";
-import { cellText, fmtNum, shownColumns, valueRows } from "../claimValues";
+import { cellText, fmtNum, keyColumns, partHit, rowKey, shownColumns, valueRows } from "../claimValues";
+import { reviewStatusLabel } from "../snapshotWords";
 import { hasSourceTab, titleOf } from "../exhibit";
 import { ChartCard, Coverage, Lineage, Snapshots } from "../components/parts";
 import { Plot } from "../components/Plot";
@@ -140,7 +141,7 @@ function ReviewTimeline({ reviews }: { reviews?: ReviewRecord[] }) {
             ([k, v]) => !["reviewer", "role", "verdict", "reviewed_at", "reviewer_type", "notes"].includes(k) && v != null,
           );
           const statusTone = rev.current ? "good" : rev.status === "unbuilt" ? "neutral" : "warn";
-          const statusLabel = rev.current ? "current" : rev.status === "unbuilt" ? "unbuilt" : "historical";
+          const statusLabel = reviewStatusLabel(rev);
           return (
             <div key={rev.id} className="rounded-xl border border-line bg-surface p-3.5 shadow-card">
               <div className="flex flex-wrap items-center gap-1.5">
@@ -876,8 +877,7 @@ function ClaimCsvTable({ table, activePart }: { table: NonNullable<Rec["table"]>
   const allCols = typeof table.column_count === "number" && table.column_count > cols.length ? table.column_count : undefined;
   const units = table.units ?? {};
   const bounds = table.bounds ?? {};
-  const keyCol = table.key_col;
-  const [activeRowKey, activeCol] = activePart ? activePart.split("/") : [undefined, undefined];
+  const keyCols = keyColumns(table);
   if (!cols.length) return null;
   return (
     <Card className="overflow-hidden">
@@ -885,9 +885,9 @@ function ClaimCsvTable({ table, activePart }: { table: NonNullable<Rec["table"]>
         <div className="border-b border-line px-5 py-2.5 text-[12.5px] text-ink-3">
           {table.row_count != null && table.row_count > rows.length ? `Showing ${rows.length} of ${fmtInt(table.row_count)} rows` : `${fmtInt(rows.length)} rows`}
           {(table.columns_truncated || allCols) && ` · the first ${cols.length}${allCols ? ` of ${fmtInt(allCols)}` : ""} columns`}
-          {keyCol && (
+          {keyCols.length > 0 && (
             <>
-              {" "}· keyed by <code className="font-mono">{keyCol}</code>
+              {" "}· keyed by <code className="font-mono">{keyCols.join(", ")}</code>
             </>
           )}
         </div>
@@ -897,7 +897,7 @@ function ClaimCsvTable({ table, activePart }: { table: NonNullable<Rec["table"]>
           <thead>
             <tr className="border-b border-line text-left text-[12px] font-medium text-ink-3">
               {cols.map((col) => (
-                <th key={col} className={cx("whitespace-nowrap px-4 py-2.5 font-mono font-medium", col === keyCol ? "text-left text-ink" : "text-right")}>
+                <th key={col} className={cx("whitespace-nowrap px-4 py-2.5 font-mono font-medium", keyCols.includes(col) ? "text-left text-ink" : "text-right")}>
                   <div>{col}</div>
                   {(units[col] || bounds[col]) && (
                     <div className="mt-0.5 text-[11px] font-normal text-ink-3">
@@ -912,18 +912,18 @@ function ClaimCsvTable({ table, activePart }: { table: NonNullable<Rec["table"]>
           </thead>
           <tbody className="divide-y divide-line">
             {rows.map((row, idx) => {
-              const rkey = cellText(row?.[keyCol] ?? idx);
-              const rowHit = activeRowKey === rkey;
+              const rkey = keyCols.length ? rowKey(row, keyCols) : String(idx);
+              const rowHit = partHit(activePart, rkey, "").row;
               return (
-                <tr key={rkey} className={cx("hover:bg-surface-2/60", rowHit && !activeCol && "bg-accent-soft/40")}>
+                <tr key={`${idx}:${rkey}`} id={keyCols.length ? `claim-part-${rkey}` : undefined} className={cx("hover:bg-surface-2/60", rowHit && "bg-accent-soft/40")}>
                   {cols.map((col) => {
-                    const cellHit = rowHit && activeCol === col;
+                    const cellHit = partHit(activePart, rkey, col).cell;
                     return (
                       <td
                         key={col}
                         className={cx(
                           "whitespace-nowrap px-4 py-2 font-mono",
-                          col === keyCol ? "text-left font-medium text-ink" : "text-right text-ink-2",
+                          keyCols.includes(col) ? "text-left font-medium text-ink" : "text-right text-ink-2",
                           cellHit && "bg-accent-soft font-semibold text-accent-ink",
                         )}
                       >

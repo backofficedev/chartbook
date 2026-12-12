@@ -359,7 +359,8 @@ def test_sphinx_draws_the_first_fifty_alone_and_links_the_rest():
     assert _drawn("See ![c](cb:chart/a) here.\n\n![c](cb:chart/a)\n") == [False, True]
 
 
-def test_sphinx_counts_a_picture_it_cannot_resolve_toward_the_cap():
+def test_rewrite_embeds_with_no_drawable_rule_counts_every_picture():
+    # Sphinx passes its drawable rule (only what it can draw counts, as in React); with none, every embed counts
     text = "\n\n".join(["![x](cb:chart/missing)"] * 50 + ["![c](cb:chart/a)"])
     assert _drawn(text)[-1] is False
 

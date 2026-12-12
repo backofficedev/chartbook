@@ -412,7 +412,7 @@ The catalog reads snapshots from its stores. It runs no member code and needs no
 
 **What the site shows.** Each pipeline as its newest snapshot records it. The page of a dataframe, a chart, a model or a files asset is the whole page, in the catalog's own site and found by its search: the description, the write-up, the columns and first rows (or the chart, the scores, the files), the provenance panel, the asset's manifest and its pipeline's. A write-up is someone else's Markdown, from a store others may write to, so it is shown with its headings, lists, tables and code, and with nothing a site tool would act on: no raw HTML, no directive, no picture, and a link only to a plain web address. Under it, **History** lists the snapshots in which that asset changed, newest first, with its rows, its last date and its size then; a later snapshot that left it as it was is counted on that line and has no line of its own. The Versions page lists every snapshot the same way, with the ones that changed nothing on the line of the one they match.
 
-**A newest snapshot with no index.** A snapshot is made without an index where a site's build would refuse its manifest (`chartbook snapshot` says `index not recorded`, and why), and an index in a synced folder may not have arrived yet. The pipeline's page then says so; each asset's page says that the newest snapshot holds the asset, and which earlier snapshot the page shows it from; its History line of that snapshot gives the rows and size the snapshot's own record has, and says the index is missing. An asset is called "not in its pipeline's newest snapshot" only when that snapshot's own record does not list it.
+**A newest snapshot with no index.** A snapshot made before 0.7.0 may have no index (a manifest a site's build refused then; `chartbook snapshot` now refuses such a manifest), and an index in a synced folder may not have arrived yet. The pipeline's page then says so; each asset's page says that the newest snapshot holds the asset, and which earlier snapshot the page shows it from; its History line of that snapshot gives the rows and size the snapshot's own record has, and says the index is missing. An asset is called "not in its pipeline's newest snapshot" only when that snapshot's own record does not list it.
 
 **Which snapshots have a site of their own.** A pipeline's newest snapshot; any that a pipeline of the catalog pins, or that a model of the catalog was trained from; and any that a git tag names. Each is the pipeline's own site as it was then, with its notebooks and its own pages, under `versions/`, and every page of it has a line at the top that leads back to the catalog's page of the same thing. Every other snapshot is listed with no link. `--all-versions` renders a site for every snapshot, in that build: the next build without it takes them out again. Each site is built once on a machine and kept, so the option costs a build per snapshot the first time and a copy after that. A snapshot whose site cannot be built has a page in its place that says why, once, with the build's own error and the field and file it names (`Field contains invalid characters: field project.name, …, in its chartbook.toml`); the build prints the same on a `warning:` line and goes on.
 
@@ -700,14 +700,11 @@ or `earlier rows changed: the rows of 2025-09-26 to 2025-12-31 differ; 2 new row
 
 **A git tag is a version's name.** A snapshot records the git tags on its commit when it is made (`tags`). A commit is often tagged after it is built: run `chartbook snapshot` again after tagging, and since the tags are new it records them, with the same bytes; and `chartbook lineage` and a catalog's Versions page show them. Name a version with `git tag`, and unname it with `git tag -d`: `store gc` keeps the newest snapshot a tag can pin from while the tag is there, and lets it go once it is not, or always with `--aggressive`. A name keeps that snapshot only, not what it was made from (`store gc --keep-lineage` does that).
 
-**The snapshot holds the description of its data.** With the bytes, a snapshot keeps the pipeline's own index at that commit, without any path of your machine, and the files a site needs that are not assets: `chartbook.toml`, `chartbook.lock`, the README, every write-up (`docs_path`), the pipeline's own site pages and its logo and favicon. Only files git tracks are taken, so a `.env` or an ignored draft never reaches the store; only plain paths inside the pipeline's folder, and no file that is a link or under one. Each document named and not kept is listed (`document not kept: …`). So the data dictionary of each version is kept as it stood when the data was made, and a version's site can be built from the store alone, with the repository gone: `chartbook.snapshot.materialize(taken, folder)` lays the version out as a folder, under the pipeline's own ID whatever the folder is called, with each model's recorded scores written back to its `metrics_path`, and `chartbook docs build` builds there. A dataframe that is a table or a query is in the store as parquet while its manifest names a database, so in a laid-out version its page says it is not built. A manifest a docs build would refuse still gets its snapshot; the index is then left out and the command says why:
+**The snapshot holds the description of its data.** With the bytes, a snapshot keeps the pipeline's own index at that commit, without any path of your machine, and the files a site needs that are not assets: `chartbook.toml`, `chartbook.lock`, the README, every write-up (`docs_path`), the pipeline's own site pages and its logo and favicon. Only files git tracks are taken, so a `.env` or an ignored draft never reaches the store; only plain paths inside the pipeline's folder, and no file that is a link or under one. Each document named and not kept is listed (`document not kept: …`). So the data dictionary of each version is kept as it stood when the data was made, and a version's site can be built from the store alone, with the repository gone: `chartbook.snapshot.materialize(taken, folder)` lays the version out as a folder, under the pipeline's own ID whatever the folder is called, with each model's recorded scores written back to its `metrics_path`, and `chartbook docs build` builds there. A dataframe that is a table or a query is in the store as parquet while its manifest names a database, so in a laid-out version its page says it is not built. A manifest that does not load gets no snapshot: the command stops before anything is put in the store, and says why, as `chartbook run` does after its build:
 
 ```console
 $ chartbook snapshot
-ftsfr/fed_yield_curve at 4f2a91c: 3 asset(s) in the store
-  index not recorded: Chart 'curve' has no 'dataframe' key linking it to a dataframe in the [dataframes] section. The bytes and the documents are in the store; `chartbook run --check` says what a docs build would refuse.
-Snapshot made: 5 files, 23.0 MB.
-A pipeline that depends on this one gets it with `chartbook pin --update`.
+Error: ftsfr/fed_yield_curve cannot have a snapshot: its chartbook.toml does not load: chartbook.toml: [charts.curve]: depends_on names 'dataframe/nope', which is not declared in [dataframes] (declared: yields). `chartbook run --check` says more.
 ```
 
 A snapshot made by an earlier ChartBook carries neither; making one again at the same commit adds them, even when the bytes have not changed.
@@ -1317,7 +1314,7 @@ Nothing builds it a second time by itself. Two things do, both on purpose:
 
 A script is run by `bash`, or by `sh` where there is no `bash`, and stops at the first command in it that fails; a pipe fails where any command in it fails (`pipefail`), so `make | tee build.log` stops where `make` does. A command a later one cuts short on purpose (`zcat big.gz | head`, `... | grep -q x`) then fails the build with exit 141 (SIGPIPE), which the run says: end it with `|| true`, or put `set +o pipefail` before it. On Windows it is run by `cmd`: a script of one line as it is, and one of several lines as a batch file that stops at the first line that fails, with that line's exit code; there a line that runs another batch file (`conda activate`, which is `conda.bat`) must begin with `call`, or nothing after it runs. `cmd` takes no network folder (`\\server\…`) as the folder it works in, and a pipeline on a drive letter that is such a folder (a home folder on a network, say) is in one: its script is run from the drive letter the share is connected under, which is found by itself. Where the share has no letter, the run stops before anything is built, and the message says how to connect one (`net use`).
 
-**`--frozen`.** Pin nothing and write nothing before the build but the store's note that this machine reads these pins, so that `store gc` on another machine keeps them: not the lockfile, no object, and no `git` dependency is fetched or built, with one exception: a `mode = "results"` dependency's claims and tables that the store lacks are read from git at the pinned commit, checked against the lockfile's hashes and put in the store, since the build reads them and no build of the dependency makes them. `chartbook pin --check`, `chartbook audit` and `chartbook lineage` stay offline and say such a pin is not in the store. A pinned table's display file that no snapshot holds is a `warning:` line here and in `pin --check`, not a failure: only a read of that file (`tables.path()`) fails. The first time, the check's line ends `Nothing written but the store's note that this machine reads these pins.`; once the note names them all it ends `Nothing written.`; and where the store cannot be written it says the note could not be, on stderr, and builds all the same. The build runs only if `chartbook pin --check` would pass; otherwise nothing runs and the problems are listed. `--frozen` and `--snapshot` are one or the other.
+**`--frozen`.** Pin nothing and write nothing before the build but the store's note that this machine reads these pins, so that `store gc` on another machine keeps them: not the lockfile, no object, and no `git` dependency is fetched or built, with one exception: a `mode = "results"` dependency's claims and tables that the store lacks are read from git at the pinned commit, checked against the lockfile's hashes and put in the store, since the build reads them and no build of the dependency makes them. A plain read in your code (`chartbook.claims.get`, `chartbook.tables.get`) does the same where the store lacks them: a `path` dependency's are read from that folder's git at the pinned commit, with nothing fetched, and a `git` dependency's from ChartBook's clone, fetched once where the clone lacks the commit; either way only bytes whose hashes are the lockfile's go in the store. `chartbook pin --check` and `chartbook lineage` stay offline and say such a pin is not in the store. `chartbook audit`, `chartbook run --check` and `chartbook claims check-tex` read it from git at the pinned commit into a scratch copy they throw away: nothing fetched, nothing written. Where git on this machine lacks that commit, `run --check` and `claims check-tex` do not check what cites it and say so in a `warning:` line naming what fetches it (`chartbook pin` for a `git` dependency, `git fetch` in the folder for a `path` one), and pass; `audit` lists it among the lockfile's problems. A pinned table's display file that no snapshot holds is a `warning:` line here and in `pin --check`, not a failure: only a read of that file (`tables.path()`) fails. The first time, the check's line ends `Nothing written but the store's note that this machine reads these pins.`; once the note names them all it ends `Nothing written.`; and where the store cannot be written it says the note could not be, on stderr, and builds all the same. The build runs only if `chartbook pin --check` would pass; otherwise nothing runs and the problems are listed. `--frozen` and `--snapshot` are one or the other.
 
 **`--remake`.** An asset `chartbook.toml` marks `keep = true` cost something to make ({doc}`../guide/keeping-costly-outputs`). When one is not on disk while the store has a version of it, `build` stops before anything runs, in a catalog before any member's build, and says the two ways on:
 
@@ -1888,7 +1885,7 @@ $ chartbook audit --impact dataframe/crsp_monthly
 | `--policy PATH` | Override `[policy]` from a TOML file |
 | `--check` | Exit `1` if any audit check or strict policy rule fails |
 | `--allow-untracked` | Allow git-untracked claim files during local drafting |
-| `--json` | Output the structured audit or impact report as JSON |
+| `--json` | Output the audit as JSON: `root`, `ok`, `assets` (each claim and table audited: `asset`, `kind`, `name`, `spec_hash`, `content_hash`, `ok`, `inline_ok`, `inline_errors`, `tex_checks_total`, `tex_errors`, `lock_errors`, `own_reviews`, `cone_assets`, `open_holes`, `shared_sources`, `unprovenanced_upstream`, `verifiers`, `license_issues`, `unresolved_upstream`), `policy_violations`, `plugin_results`, `warnings` and `problems`; with `--impact`, `source`, `impacted_assets`, `impacted_claims`, `impacted_tex` and `depth_capped`. Where the command cannot run (no such asset, a manifest that does not load), stdout is empty, the message is on stderr, and it exits 1 |
 | `--project-dir PATH` | Path to the pipeline or catalog (default: the current directory) |
 
 (chartbook-export)=
@@ -1939,7 +1936,7 @@ $ chartbook tables show table/returns
 
 | Option | Effect |
 |--------|--------|
-| `--json` | Output structured JSON including metadata, `values`, and `table` |
+| `--json` | Output JSON: `ref`, `name`, `description`, `tags`, `tier`, `data_format`, `data_path`, `display_path`, `key_cols`, `spec_hash`, `content_hash`, `depends_on`, `verified_by`, `values` and `table` (its rows, for a keyed `.csv`). Where it cannot be read, stdout is empty, the message is on stderr, and it exits 1 |
 | `--project-dir PATH` | Path to the pipeline (default: the current directory) |
 
 ### tables get
@@ -1956,7 +1953,7 @@ $ chartbook tables get table/returns#S1/B1/alpha --as bp
 | Option | Effect |
 |--------|--------|
 | `--as UNIT` | Convert the numeric value to a dimensionally compatible unit (e.g., `bps`, `pct`, `USD:B`) |
-| `--json` | Output structured JSON with value, unit, and optional uncertainty fields |
+| `--json` | Output JSON: `ref` and `value`, with `unit`, `se`, `ci`, `p_value`, `n`, `bounds`, `range` and `note` where the value has them (`values` for a list); with `--as`, `ref`, `value`, `unit`, `source_value` and `source_unit`. Where it cannot be read, stdout is empty, the message is on stderr, and it exits 1 |
 | `--project-dir PATH` | Path to the pipeline (default: the current directory) |
 
 ### tables write
@@ -1992,7 +1989,7 @@ $ chartbook claims show claim/headline_alpha
 
 | Option | Effect |
 |--------|--------|
-| `--json` | Output structured JSON including metadata, `values`, and `table` |
+| `--json` | Output JSON: the claim's metadata (`ref`, `name`, `data_format`, `spec_hash`, `content_hash` and the like), `values` and `table`. Where it cannot be read, stdout is empty, the message is on stderr, and it exits 1 |
 | `--project-dir PATH` | Path to the pipeline (default: the current directory) |
 
 ### claims get
@@ -2009,7 +2006,7 @@ $ chartbook claims get claim/headline_alpha#alpha_bps --as pct
 | Option | Effect |
 |--------|--------|
 | `--as UNIT` | Convert the numeric value to a dimensionally compatible unit (e.g., `bps`, `pct`, `USD:B`) |
-| `--json` | Output structured JSON with value, unit, and optional uncertainty fields |
+| `--json` | Output JSON: `ref` and `value`, with `unit`, `se`, `ci`, `p_value`, `n`, `bounds`, `range` and `note` where the value has them (`values` for a list); with `--as`, `ref`, `value`, `unit`, `source_value` and `source_unit`. Where it cannot be read, stdout is empty, the message is on stderr, and it exits 1 |
 | `--project-dir PATH` | Path to the pipeline (default: the current directory) |
 
 ### claims write
@@ -2044,7 +2041,7 @@ When `paths` are omitted, files matching `[project] tex_files` in `chartbook.tom
 |--------|--------|
 | `--appendix PATH` | Write an auto-numbered fact-checker appendix in document order to `PATH` |
 | `--no-follow-inputs` | Do not recursively follow `\input` and `\include` files |
-| `--json` | Output structured JSON results for each citation |
+| `--json` | Output a JSON list, one row per `\cbcheck` and per `\cbval`, `\cbtable` or `\cbchart` that names nothing: `kind` (`cbcheck`, `cbval`, `cbtable`, `cbchart`), `index` (the citation's number, `null` but for `cbcheck`), `file`, `line`, `written`, `ref`, `ok`, `unchecked`, `message`, `stored_value`, `stored_unit`, `content_hash` and `warnings`. It exits 1 when a row fails. Where the command cannot run, stdout is empty, the message is on stderr, and it exits 1 |
 | `--project-dir PATH` | Path to the pipeline (default: the current directory) |
 
 ### claims audit
@@ -2067,7 +2064,7 @@ With optional `ref`, audits the transitive `depends_on` cone rooted at that clai
 | `--policy PATH` | Override `[policy]` from a TOML file |
 | `--check` | Exit `1` if any deterministic audit check or strict policy rule fails |
 | `--allow-untracked` | Allow git-untracked claim files during local drafting |
-| `--json` | Output the structured audit or impact report as JSON |
+| `--json` | Output the audit as JSON: `root`, `ok`, `assets` (each claim and table audited: `asset`, `kind`, `name`, `spec_hash`, `content_hash`, `ok`, `inline_ok`, `inline_errors`, `tex_checks_total`, `tex_errors`, `lock_errors`, `own_reviews`, `cone_assets`, `open_holes`, `shared_sources`, `unprovenanced_upstream`, `verifiers`, `license_issues`, `unresolved_upstream`), `policy_violations`, `plugin_results`, `warnings` and `problems`; with `--impact`, `source`, `impacted_assets`, `impacted_claims`, `impacted_tex` and `depth_capped`. Where the command cannot run (no such asset, a manifest that does not load), stdout is empty, the message is on stderr, and it exits 1 |
 | `--project-dir PATH` | Path to the pipeline or catalog (default: the current directory) |
 
 (chartbook-review)=

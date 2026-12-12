@@ -26,7 +26,8 @@ export interface CbEmbed extends CbLink {
 
 /** chartbook.texir's table: rows of cells, each cell runs of text, math or a superscript. */
 export interface TexRun {
-  t: "text" | "math" | "sup";
+  /** b and i: bold and italic words (\textbf, \textit), drawn as <strong> and <em> */
+  t: "text" | "math" | "sup" | "b" | "i";
   v: string;
 }
 export interface TexCell {
@@ -93,10 +94,14 @@ export interface Rec {
   snapshots?: Snapshot[];
   body?: string;
   body_cb_links?: Record<string, CbLink>;
+  /** A .md table's cb: links, resolved as a write-up's are */
+  md_cb_links?: Record<string, CbLink>;
   spec_hash?: string;
   values?: Record<string, any>;
   table?: {
     key_col: string;
+    /** The key columns, in order: a row's part is their values joined by "/" */
+    key_cols?: string[];
     columns: string[];
     units?: Record<string, string>;
     bounds?: Record<string, string>;

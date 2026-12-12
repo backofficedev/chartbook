@@ -140,8 +140,8 @@ class TestA2AResultsPinIsCheckedWithNoStore:
         _write(downstream / lock.LOCK_FILE, text.replace(commit, "1" * 40))
         monkeypatch.setenv("CHARTBOOK_STORE", str(work / "empty-store"))
         result = _cli("run", "--check", "--project-dir", str(downstream))
-        assert result.exit_code == 1
-        assert "git there does not have that commit" in result.output and "fetch` gets it" in result.output
+        assert result.exit_code == 0  # not checked, with a warning: a check fetches nothing (round 6, C1)
+        assert "does not have that commit" in result.output and "fetch` gets it" in result.output
         assert "sync" not in result.output and "run --snapshot" not in result.output
 
     def test_a_git_results_pin_reads_the_clone_and_fetches_nothing(self, work, finm_upstream, store, cache, monkeypatch):
@@ -156,8 +156,8 @@ class TestA2AResultsPinIsCheckedWithNoStore:
         fresh = work / "fresh-cache"
         monkeypatch.setenv("CHARTBOOK_GIT_CACHE", str(fresh))
         result = _cli("run", "--check", "--project-dir", str(downstream))
-        assert result.exit_code == 1
-        assert "a check fetches nothing" in result.output and "chartbook run --frozen" in result.output
+        assert result.exit_code == 0  # not checked, with a warning (round 6, C1)
+        assert "fetched here" in result.output and "chartbook pin" in result.output
         assert "sync" not in result.output
         assert not any(fresh.rglob("objects")) if fresh.exists() else True
 

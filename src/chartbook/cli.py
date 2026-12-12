@@ -860,6 +860,32 @@ def _confirm(question: str, default: bool) -> bool:
     return click.confirm(question, default=default, err=True)
 
 
+def _file_said(path) -> str:
+    """A file a command wrote, as its line says it: relative to the current folder when inside it, quoted where a shell must have it quoted."""
+    from chartbook.check import display_path
+    from chartbook.missing import _quoted
+
+    return str(_quoted(display_path(Path(path), relative_to=Path.cwd())))
+
+
+def _wrote_or_unchanged(path, before) -> str:
+    """``Wrote <file>``, or ``<file> is unchanged.`` where the write left it as it was (*before* is its stat beforehand, or None)."""
+    try:
+        after = Path(path).stat()
+    except OSError:
+        after = None
+    if before is not None and after is not None and (before.st_ino, before.st_mtime_ns) == (after.st_ino, after.st_mtime_ns):
+        return f"{_file_said(path)} is unchanged."
+    return f"Wrote {_file_said(path)}"
+
+
+def _stat_or_none(path):
+    try:
+        return Path(path).stat()
+    except OSError:
+        return None
+
+
 def _shown_text(text, width: int = 160) -> str:
     """Text from a folder, as a question shows it: no control or format character, runs of space folded, cut at *width*.
 
@@ -1410,6 +1436,20 @@ def resolve_project_dir(project_dir: Path | None):
     return project_dir
 
 
+def _enclosing_project(project_dir=None) -> Path:
+    """The project a command that reads one pipeline works on: the folder given (the current one by default), or the
+    nearest folder above it with a ``chartbook.toml``, as ``claims get`` and ``path`` find it; the folder itself where none is.
+    """
+    from chartbook.errors import ManifestNotFoundError
+    from chartbook.resolve import find_manifest_dir
+
+    base = resolve_project_dir(project_dir)
+    try:
+        return find_manifest_dir(base)
+    except (ManifestNotFoundError, OSError):
+        return base
+
+
 def _as_named(path=None) -> Path:
     """A folder as the user named it, made absolute with its links kept; the current folder as the shell has it by default.
 
@@ -1759,7 +1799,8 @@ def path_command(ref, kind, project_dir, list_files):
 
         kindless = _kindless_ref_said(
             ref, project_dir or Path.cwd(),
-            lambda written: f"chartbook path {_quoted(written)}" + (" --files" if list_files else ""),
+            lambda written: f"chartbook path {_quoted(written)}" + (" --files" if list_files else "")
+            + (f" --project-dir {_quoted(project_dir)}" if project_dir else ""),
         )
         if kindless:
             click.echo(click.style("Error: ", fg="red", bold=True) + kindless, err=True)
@@ -1770,7 +1811,8 @@ def path_command(ref, kind, project_dir, list_files):
         from chartbook.missing import _quoted
 
         click.echo(
-            click.style("Error: ", fg="red", bold=True) + _said(e) + f" `chartbook path {_quoted(ref)} --files` prints them, one per line.",
+            click.style("Error: ", fg="red", bold=True) + _said(e) + f" `chartbook path {_quoted(ref)} --files"
+            + (f" --project-dir {_quoted(project_dir)}" if project_dir else "") + "` prints them, one per line.",
             err=True,
         )
         raise SystemExit(1)
@@ -5034,7 +5076,10 @@ def restore_command(names, project_dir):
     from chartbook.missing import _quoted
 
     for name in names:
-        kindless = _kindless_ref_said(name, directory, lambda written: f"chartbook restore {_quoted(written)}")
+        kindless = _kindless_ref_said(
+            name, directory,
+            lambda written: f"chartbook restore {_quoted(written)}" + (f" --project-dir {_quoted(project_dir)}" if project_dir else ""),
+        )
         if kindless:
             click.echo(click.style("Error: ", fg="red", bold=True) + kindless, err=True)
             raise SystemExit(1)
@@ -7788,7 +7833,7 @@ def ls_claims(ctx, as_json, project_dir):
     from chartbook import hashing
     from chartbook.manifest import load_manifest
 
-    base = resolve_project_dir(project_dir)
+    base = _enclosing_project(project_dir)
     try:
         manifest = load_manifest(base_dir=base)
     except (FileNotFoundError, ValueError, OSError) as error:
@@ -7947,6 +7992,19 @@ def _items_before(load, name: str, base: Path) -> dict:
         return {}  # no data written yet
 
 
+def _data_file_of(kind: str, name: str, base: Path):
+    """The data file ``claims write`` or ``tables write`` writes for *name*, to tell afterwards whether it was left as it was; None if it cannot be told."""
+    from chartbook.refs import parse_asset_ref
+    from chartbook.resolve import resolve
+
+    try:
+        location = resolve(parse_asset_ref(name, kind=kind), kind=kind, start_dirs=[base])
+    except Exception:  # noqa: BLE001 - the write says what is wrong
+        return None
+    found = getattr(location, "data_path", None) if kind == "table" else getattr(location, "path", None)
+    return Path(found) if found else None
+
+
 def _set_into(payload: dict, sets) -> dict:
     """*payload* with each ``KEY=VALUE`` of ``--set``: a plain value set on a typed one keeps its unit and statistics."""
     import dataclasses as _dataclasses
@@ -8003,10 +8061,11 @@ def claims_write(name, sets, from_json, project_dir):
             # --set changes the keys it names and keeps the rest of the file: a plain value set on
             # an entry that has a unit or statistics keeps them (`--set peak=5.02` keeps unit "pct")
             payload = _set_into(_items_before(claims_mod.load, name, base), sets)
+        before = _stat_or_none(_data_file_of("claim", name, base))
         written_path = claims_mod.write(name, payload, project_dir=base)
     except Exception as error:  # noqa: BLE001
         raise click.ClickException(_said(error)) from None
-    click.echo(f"Wrote {written_path}")
+    click.echo(_wrote_or_unchanged(written_path, before))
 
 
 #: What a table is made of, by its tier, in plain words: a display file, a data file, or both
@@ -8022,7 +8081,7 @@ def ls_tables(ctx, as_json, project_dir):
     from chartbook import hashing
     from chartbook.manifest import load_manifest
 
-    base = resolve_project_dir(project_dir)
+    base = _enclosing_project(project_dir)
     try:
         manifest = load_manifest(base_dir=base)
     except (FileNotFoundError, ValueError, OSError) as error:
@@ -8089,12 +8148,15 @@ def export_tex_cmd(output, project_dir, relative_to):
     from chartbook.export_tex import export_tex
 
     try:
-        report = export_tex(Path(project_dir) if project_dir else Path.cwd(), output, relative_to=relative_to)
+        report = export_tex(_enclosing_project(project_dir), output, relative_to=relative_to)
     except (ValueError, OSError) as err:
         raise click.ClickException(str(err)) from None
     for warning in report.warnings:
         click.echo(f"Warning: {warning}", err=True)
-    click.echo(f"Wrote {report.output}: {report.values} value(s), {report.exhibits} exhibit(s).")
+    if getattr(report, "unchanged", False):
+        click.echo(f"{_file_said(report.output)} is unchanged: {report.values} value(s), {report.exhibits} exhibit(s).")
+    else:
+        click.echo(f"Wrote {_file_said(report.output)}: {report.values} value(s), {report.exhibits} exhibit(s).")
 
 
 @main.group("tables")
@@ -8222,10 +8284,11 @@ def tables_write(name, sets, from_json, project_dir):
         else:
             # As claims write: the rest of the file is kept, and a value's unit and statistics with it
             payload = _set_into(_items_before(tables_mod.load, name, base), sets)
+        before = _stat_or_none(_data_file_of("table", name, base))
         written_path = tables_mod.write(name, payload, project_dir=base)
     except Exception as error:  # noqa: BLE001
         raise click.ClickException(_said(error)) from None
-    click.echo(f"Wrote {written_path}")
+    click.echo(_wrote_or_unchanged(written_path, before))
 
 
 @claims_group.command("check-tex")
@@ -8239,7 +8302,7 @@ def claims_check_tex(paths, appendix, no_follow_inputs, as_json, project_dir):
     from chartbook import claims as claims_mod
     from chartbook.manifest import expand_project_globs, load_manifest
 
-    base = resolve_project_dir(project_dir)
+    base = _enclosing_project(project_dir)
     tex_files: list[Path] = [Path(p).resolve() for p in paths]
     if not tex_files:
         try:
@@ -8287,11 +8350,12 @@ def claims_check_tex(paths, appendix, no_follow_inputs, as_json, project_dir):
         _echo_json(
             [
                 {
+                    "kind": m.kind,
                     "index": None,
                     "file": str(m.file),
                     "line": m.line,
                     "written": m.written,
-                    "ref": None,
+                    "ref": m.ref,
                     "ok": False,
                     "unchecked": False,
                     "message": m.message,
@@ -8304,6 +8368,7 @@ def claims_check_tex(paths, appendix, no_follow_inputs, as_json, project_dir):
             ]
             + [
                 {
+                    "kind": "cbcheck",
                     "index": r.index,
                     "file": str(r.hit.file),
                     "line": r.hit.line,
@@ -8342,9 +8407,10 @@ def claims_check_tex(paths, appendix, no_follow_inputs, as_json, project_dir):
             click.echo(f"\n{len(macro_problems)} \\cbval, \\cbtable or \\cbchart name(s) name nothing.", err=True)
         if not failures:
             unchecked = sum(1 for r in results if r.unchecked)
+            whys = sorted({r.unchecked_why or "not pinned yet" for r in results if r.unchecked})
             click.echo(
                 f"OK: {len(results) - unchecked} \\cbcheck citation(s) verified"
-                + (f", {unchecked} not checked (not pinned yet)." if unchecked else ".")
+                + (f", {unchecked} not checked ({'; '.join(whys)})." if unchecked else ".")
             )
         else:
             click.echo(f"\n{len(failures)} of {len(results)} \\cbcheck citation(s) failed.", err=True)
@@ -8358,7 +8424,7 @@ def _audit_command(*arguments):
     from chartbook.resolve import reads_only
 
     # A name with no kind is said with the kinds the pipeline declares it as
-    with reads_only(), declared_in(resolve_project_dir(arguments[-1])):
+    with reads_only(), declared_in(_enclosing_project(arguments[-1])):
         _audit_command_body(*arguments)
 
 
@@ -8380,7 +8446,7 @@ def _audit_command_body(
     from chartbook import config
     from chartbook.manifest import load_manifest
 
-    base = resolve_project_dir(project_dir)
+    base = _enclosing_project(project_dir)
 
     if impact_ref is not None:
         try:
@@ -8611,7 +8677,7 @@ def review_add(asset_ref, scope, file_path, set_strings, set_toml, project_dir):
     from chartbook import reviews as reviews_mod
     from chartbook import tomlfile
 
-    base = resolve_project_dir(project_dir)
+    base = _enclosing_project(project_dir)
     extra: dict = {}
     for raw in set_strings:
         if "=" not in raw:
@@ -8640,15 +8706,22 @@ def review_add(asset_ref, scope, file_path, set_strings, set_toml, project_dir):
     except Exception as error:  # noqa: BLE001
         raise click.ClickException(_said(error)) from None
 
-    if entry.scope == reviews_mod.PIPELINE_SCOPE:
+    # The file as this folder sees it: relative to it when inside it, and quoted where it has a space
+    where = _file_said(base / entry.source_path) if not Path(entry.source_path).is_absolute() else _file_said(entry.source_path)
+    if getattr(entry, "already", False):
+        click.echo(
+            f"Already recorded: review {entry.id} of {entry.asset} ({entry.target_hash[:19]}…) is in {where}, "
+            f"by the same reviewer, with the same fields. Nothing written."
+        )
+    elif entry.scope == reviews_mod.PIPELINE_SCOPE:
         click.echo(
             f"Added review {entry.id} of all of {entry.asset} at {entry.target_hash.partition(':')[2][:7]}, "
-            f"the commit chartbook.lock pins, in {entry.source_path}"
+            f"the commit chartbook.lock pins, in {where}"
         )
     else:
         click.echo(
             f"Added {entry.scope} review {entry.id} for {entry.asset} "
-            f"({entry.target_hash[:19]}…) in {entry.source_path}"
+            f"({entry.target_hash[:19]}…) in {where}"
         )
 
 

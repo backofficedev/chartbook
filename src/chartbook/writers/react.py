@@ -1133,7 +1133,7 @@ class ReactWriter(SphinxWriter):
                 payload["search"] = {"tab": "columns", "part": part}
             else:
                 payload["search"] = {"part": part}
-            if kind == "Claim":
+            if kind in ("Claim", "Table"):
                 tip = self._claim_part_tooltip(target_rec, part)
                 if tip:
                     payload["tooltip"] = tip
@@ -1163,44 +1163,10 @@ class ReactWriter(SphinxWriter):
 
     @staticmethod
     def _claim_part_tooltip(record: dict, part: str) -> Optional[str]:
-        """Build a hover tooltip showing exact stored precision, canonical unit, and short hash for a claim #part."""
-        segs = part.split("/")
-        short_hash = (record.get("content_hash") or "")[:19]
-        vals = record.get("values")
-        if isinstance(vals, dict) and segs and segs[0] in vals:
-            entry = vals[segs[0]]
-            if isinstance(entry, dict) and "value" in entry:
-                u = entry.get("unit")
-                if len(segs) == 1:
-                    val_disp = f"{entry['value']}" + (f" {u}" if u else "")
-                elif segs[1] in entry:
-                    val_disp = f"{segs[1]}={entry[segs[1]]}" + (f" {u}" if u and segs[1] == "se" else "")
-                else:
-                    val_disp = None
-                if val_disp is not None:
-                    return f"{part} = {val_disp}" + (f" ({short_hash})" if short_hash else "")
-            elif isinstance(entry, dict) and "values" in entry and len(segs) == 2:
-                vec_vals = entry["values"]
-                u = entry.get("unit")
-                elem = None
-                if isinstance(vec_vals, dict) and segs[1] in vec_vals:
-                    elem = vec_vals[segs[1]]
-                elif isinstance(vec_vals, list) and segs[1].isdigit() and int(segs[1]) < len(vec_vals):
-                    elem = vec_vals[int(segs[1])]
-                if elem is not None:
-                    return f"{part} = {elem}" + (f" {u}" if u else "") + (f" ({short_hash})" if short_hash else "")
-            elif isinstance(entry, list) and len(segs) == 2 and segs[1].isdigit() and int(segs[1]) < len(entry):
-                return f"{part} = {entry[int(segs[1])]}" + (f" ({short_hash})" if short_hash else "")
-            elif len(segs) == 1:
-                return f"{part} = {entry}" + (f" ({short_hash})" if short_hash else "")
-        tbl = record.get("table")
-        if isinstance(tbl, dict) and len(segs) == 2:
-            key_col = tbl.get("key_col")
-            u = (tbl.get("units") or {}).get(segs[1])
-            for row in tbl.get("rows") or []:
-                if isinstance(row, dict) and str(row.get(key_col)) == segs[0] and segs[1] in row:
-                    return f"{part} = {row[segs[1]]}" + (f" {u}" if u else "") + (f" ({short_hash})" if short_hash else "")
-        return None
+        """A link's title for a claim's or table's #part: the value as stored, its unit and short hash (as the Sphinx site's)."""
+        from chartbook.writers.values import part_title
+
+        return part_title(record, part)
 
     def _write_up_text(self, record: dict) -> Optional[str]:
         """The write-up as MyST: read from the pipeline's folder, or, for a record from the store, made inert."""
@@ -2034,6 +2000,14 @@ class ReactWriter(SphinxWriter):
                         view["too_large"] = size
                     else:
                         view["md_text"] = path.read_text(encoding="utf-8", errors="replace")
+                        # its cb: links go where a write-up's go (a cb: href is no address the shell follows)
+                        from chartbook import crosslinks
+
+                        md_cb = crosslinks.build_react_cb_links(
+                            view["md_text"], lambda lnk: self._resolve_cb_route(lnk, record["pipeline"])
+                        )
+                        if md_cb:
+                            view["md_cb_links"] = md_cb
         base = self._base_dir(record)
         preview = record.get("preview_path")
         if base is None or not isinstance(preview, str) or not preview:

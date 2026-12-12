@@ -50,6 +50,22 @@ cb/charts.md
 {{dataframe_file_list | sort | join("\n")}}
 ```
 
+{% if table_file_list %}
+```{toctree}
+:maxdepth: 1
+:caption: Pipeline Tables 🧮
+{{table_file_list | sort | join("\n")}}
+```
+{% endif %}
+
+{% if claim_file_list %}
+```{toctree}
+:maxdepth: 1
+:caption: Pipeline Claims ✅
+{{claim_file_list | sort | join("\n")}}
+```
+{% endif %}
+
 {% if model_file_list %}
 ```{toctree}
 :maxdepth: 1

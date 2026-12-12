@@ -4,10 +4,10 @@
 // IR, a chart or HTML table only in a sandboxed frame.
 import { Link } from "@tanstack/react-router";
 import { createElement, type ReactNode } from "react";
-import { byId, site, type CbEmbed, type Rec, type TexRun, type TexTable as TexIR } from "../data";
+import { byId, site, type CbEmbed, type CbLink, type Rec, type TexRun, type TexTable as TexIR } from "../data";
 import { pdfShown, tableDisplayKind, titleOf } from "../exhibit";
 import { useMyst } from "../mystLoader";
-import { cellText, leaves as flatLeaves, shortText, shownColumns } from "../claimValues";
+import { cellText, columnHead, leaves as flatLeaves, shortText, shownColumns } from "../claimValues";
 import { Markdown } from "./Myst";
 import { Plot } from "./Plot";
 import { cx } from "./ui";
@@ -70,7 +70,7 @@ export function MathRun({ tex, render }: { tex: string; render: (tex: string) =>
   return <>{Array.from(doc.body.childNodes).map((c, i) => toReact(c, i))}</>;
 }
 
-/** A cell's runs: text as text, a superscript as <sup>, math as KaTeX or, until KaTeX loads, its TeX. */
+/** A cell's runs: text as text, bold and italic as <strong> and <em>, a superscript as <sup>, math as KaTeX or, until KaTeX loads, its TeX. */
 export function TexRuns({ runs }: { runs: TexRun[] }) {
   const myst = useMyst();
   return (
@@ -78,6 +78,10 @@ export function TexRuns({ runs }: { runs: TexRun[] }) {
       {runs.map((run, i) =>
         run.t === "sup" ? (
           <sup key={i}>{run.v}</sup>
+        ) : run.t === "b" ? (
+          <strong key={i}>{run.v}</strong>
+        ) : run.t === "i" ? (
+          <em key={i}>{run.v}</em>
         ) : run.t === "math" ? (
           myst ? <MathRun key={i} tex={run.v} render={myst.renderMath} /> : <code key={i}>{run.v}</code>
         ) : (
@@ -172,7 +176,7 @@ function RowsTable({ table }: { table: NonNullable<Rec["table"]> }) {
         <tr className="border-b border-line text-left text-[12px] text-ink-3">
           {cols.map((c) => (
             <th key={c} className="whitespace-nowrap px-3 py-1.5 font-mono font-medium">
-              {c}
+              {columnHead(c, table.units)}
             </th>
           ))}
         </tr>
@@ -217,11 +221,14 @@ export function ExhibitFile({ r, height = 460, preview = false }: { r: Rec; heig
   return <iframe src={file} title={title} sandbox="allow-scripts" style={{ height }} className="w-full rounded-lg bg-white" />;
 }
 
-/** A .md table's text, as Markdown through the site's safe renderer (with no links of its own: a cb: in it is its words). */
-export function MarkdownTable({ text, className }: { text: string; className?: string }) {
+/**
+ * A .md table's text, as Markdown through the site's safe renderer: no file links of its own, its cb: links
+ * those the writer resolved (md_cb_links) as a write-up's are, its math KaTeX's (trust off) as in prose.
+ */
+export function MarkdownTable({ text, cbLinks, className }: { text: string; cbLinks?: Record<string, CbLink>; className?: string }) {
   return (
     <div className={cx("overflow-x-auto scrollbar-thin", className)}>
-      <Markdown text={text} links={{}} numbered={false} />
+      <Markdown text={text} links={{}} cbLinks={cbLinks ?? {}} numbered={false} />
     </div>
   );
 }
@@ -234,7 +241,7 @@ export function tableDisplay(r: Rec, height: number): ReactNode {
     case "file":
       return <ExhibitFile r={r} height={height} />;
     case "md":
-      return <MarkdownTable text={r.md_text!} />;
+      return <MarkdownTable text={r.md_text!} cbLinks={r.md_cb_links} />;
     case "preview":
       return <ExhibitFile r={r} height={height} preview />;
     default:

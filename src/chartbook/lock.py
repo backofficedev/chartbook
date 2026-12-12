@@ -3490,6 +3490,24 @@ def results_from_git(entry: Optional[dict]) -> bool:
     )
 
 
+def _source_moved(was: Optional[dict], now: Optional[dict]) -> bool:
+    """Whether a dependency's lockfile entry *was* names another source than *now*: another repository, or another folder of it.
+
+    A ``git`` one by its address; a ``path`` one by its folder in its
+    repository (the subdirectory, none at the top), not by how ``path`` is
+    written, which ``../a`` and ``../a/`` write two ways.
+    """
+    before = (was or {}).get("location") if isinstance((was or {}).get("location"), dict) else None
+    after = (now or {}).get("location") if isinstance((now or {}).get("location"), dict) else None
+    if not before or not after:
+        return False
+    if before.get("kind") != after.get("kind"):
+        return True
+    if after.get("kind") == "path":
+        return (before.get("subdirectory") or "").strip("/") != (after.get("subdirectory") or "").strip("/")
+    return bool(before.get("url") and after.get("url") and before.get("url") != after.get("url"))
+
+
 def results_from_path(entry: Optional[dict]) -> bool:
     """Whether a dependency is pinned in ``mode = "results"`` from a folder's git at a commit: what it pins is read from git, never built."""
     location = entry.get("location") if isinstance(entry, dict) and isinstance(entry.get("location"), dict) else {}
@@ -3520,7 +3538,7 @@ def results_not_read_said(key: str, entry: dict, declared: dict, why: Optional[s
     if why == COMMIT_NOT_HERE:
         return (
             f"is pinned from {shown} at {commit} (mode = \"results\"), and ChartBook's clone of it on this machine does "
-            f"not have that commit; a check fetches nothing. `chartbook run --frozen` fetches it."
+            f"not have that commit; a check fetches nothing. `chartbook pin` fetches it, and moves no pin."
         )
     return (
         f"is pinned from {shown} at {commit} (mode = \"results\"), and could not be read from git there: {why}. "
@@ -5419,7 +5437,8 @@ def _sync_results_only_git(
         return dict(had_assets), listed
 
     commit_was = (was or {}).get("location", {}).get("commit")
-    commit_moved = bool(commit_was and commit != commit_was)
+    # Hashed anew ("rehashed") only at the same commit of the same repository: another is a move
+    commit_moved = bool(commit_was and commit != commit_was) or _source_moved(was, listed)
     records = _pin_claims_from_tree(
         key, merged, file_blobs, outside_claims, had_assets, may_move, store, report, claim_staging, commit_moved
     )
@@ -5698,7 +5717,10 @@ def _sync_results_only_path(
                 _report_kept(record, key, store, report)
         return dict(had_all), (was if was is not None else listed)
 
-    commit_moved = bool(locked_commit and locked_commit != code.commit)
+    # Hashed anew ("rehashed") only at the same commit of the same folder: another folder of the repository is a move
+    commit_moved = bool(locked_commit and locked_commit != code.commit) or _source_moved(
+        was, {"location": {**listed.get("location", {}), "subdirectory": code.subdirectory}}
+    )
     records = _pin_claims_from_tree(
         key, merged, file_blobs, outside_claims, had_assets, may_move, store, report, claim_staging, commit_moved
     )

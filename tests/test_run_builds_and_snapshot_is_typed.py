@@ -908,19 +908,19 @@ class TestWhatWasDeclared:
         monkeypatch.chdir(_committed(directory))
         why = f"acme/arrays cannot have a snapshot: chartbook.toml: {said} `chartbook run --check` says more."
         result = _run()
-        assert result.exit_code == 0 and result.exception is None, result.output
-        # It means to declare something, so it is told what makes a snapshot, which says what is wrong with how
-        # The checks after the build cannot run on it, and the run says so rather than passing over them
-        unchecked = "acme/arrays: its series bounds, cb: links and claims were not checked, since chartbook.toml does not load: "
+        # The checks after the build cannot run on it, and no snapshot can be made of it: the run fails (round 6, C12),
+        # so `chartbook run && chartbook snapshot` stops here
+        assert result.exit_code == 1 and isinstance(result.exception, SystemExit), result.output
+        unchecked = "Error: acme/arrays: it was built, and its chartbook.toml does not load, so its series bounds, cb: links and claims were not checked"
         lines = result.output.splitlines()
+        assert lines[0] == "acme/arrays: build"
         assert lines[1].startswith(unchecked) and said in lines[1]
-        assert [lines[0], *lines[2:]] == ["acme/arrays: build", "Ran build in 1 pipeline(s).", *_closing("acme/arrays")]
-        by_hand = CliRunner().invoke(main, ["snapshot"])
+        by_hand = CliRunner().invoke(main, ["snapshot", "--as-is"])
         assert by_hand.exit_code == 1 and isinstance(by_hand.exception, SystemExit)
         assert by_hand.output.splitlines() == [f"Error: {why}"]
         strict = _run("--snapshot", "--no-gc-reminder")
         assert strict.exit_code == 1 and isinstance(strict.exception, SystemExit)
-        assert f"Error: {why.rstrip('.')}. Nothing after it was run." in strict.output.splitlines()
+        assert any(line.startswith(unchecked) and said in line for line in strict.output.splitlines()), strict.output
         assert _snapshots(store) == []
 
     @posix

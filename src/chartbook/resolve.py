@@ -53,6 +53,7 @@ import dataclasses
 import difflib
 import os
 import re
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 from typing import ClassVar, Iterable, Mapping, Optional, Union
@@ -1261,8 +1262,22 @@ def _folder_of(dependency: PipelineLocation) -> Optional[Path]:
     return dependency.path if dependency.kind == "path" and dependency.path is not None else None
 
 
-#: The scratch stores a check reads ``mode = "results"`` pins into, by dependency folder or address and commit
-_results_scratch: dict = {}
+#: The folders of every scratch store a check made in this process and has not thrown away yet, which one
+#: handler at exit removes (a check cut short): each check's own are in its state (:func:`reads_only`)
+_scratch_roots: dict = {}
+_scratch_roots_lock = threading.Lock()
+_scratch_cleanup_registered = False
+
+
+def _remove_scratch_roots() -> None:
+    """At exit: remove the scratch stores no check threw away."""
+    import shutil
+
+    with _scratch_roots_lock:
+        roots = list(_scratch_roots.values())
+        _scratch_roots.clear()
+    for root in roots:
+        shutil.rmtree(root, ignore_errors=True)
 
 
 def _results_read_for_a_check(asset_id, content_hash, dependency, declared_dep, listed, of_dependency, manifest_dir):
@@ -1272,20 +1287,28 @@ def _results_read_for_a_check(asset_id, content_hash, dependency, declared_dep, 
         commit pinned, or what it holds there is not what is pinned.
     """
     import atexit
-    import shutil
     import tempfile
 
     from chartbook import lock as locks
     from chartbook.store import FolderStore
 
+    global _scratch_cleanup_registered
     location = listed.get("location") or {}
     folder = _folder_of(dependency)
     key = (str(folder) if locks.results_from_path(listed) else location.get("url"), location.get("commit"), dependency.id)
-    scratch = _results_scratch.get(key)
+    # This check's own scratch stores: another check, in another thread or context, has its own
+    stores = _check_state.get()
+    if stores is None:
+        stores = {}  # not in a check (never so: a caller asks reading_only() first): thrown away at exit
+    scratch = stores.get(key)
     if scratch is None:
         root = tempfile.mkdtemp(prefix="chartbook-check-results-")
-        atexit.register(shutil.rmtree, root, True)  # and when the check is done (reads_only)
-        scratch = _results_scratch[key] = FolderStore(root)
+        scratch = stores[key] = FolderStore(root)
+        with _scratch_roots_lock:
+            _scratch_roots[id(scratch)] = root
+            if not _scratch_cleanup_registered:
+                atexit.register(_remove_scratch_roots)  # once: and each check removes its own when done (reads_only)
+                _scratch_cleanup_registered = True
     pipeline = locks.pinned_pipeline(listed)
     if not scratch.has(content_hash, pipeline):
         if locks.results_from_path(listed):
@@ -1295,8 +1318,10 @@ def _results_read_for_a_check(asset_id, content_hash, dependency, declared_dep, 
                 manifest_dir, dependency.id, declared_dep, listed, of_dependency, scratch, fetch=False
             )
         if why is not None and not scratch.has(content_hash, pipeline):
+            # A commit git on this machine lacks is not fetched by a check: not checked, with a warning, and no failure
             raise AssetNotPinnedError(
-                asset_id, "not_in_store", _results_not_read(asset_id, dependency, listed, why, manifest_dir)
+                asset_id, "not_fetched" if why == locks.COMMIT_NOT_HERE else "not_in_store",
+                _results_not_read(asset_id, dependency, listed, why, manifest_dir),
             )
     return scratch
 
@@ -1320,7 +1345,7 @@ def _results_not_read(asset_id: str, dependency, listed: dict, why: str, manifes
         shown = strip_url_credentials(location.get("url") or dependency.id)
         return (
             f"{asset_id!r} is pinned from {shown} at {commit} (mode = \"results\"), and ChartBook's clone of it on this "
-            f"machine does not have that commit; a check fetches nothing. `chartbook run --frozen` fetches it, "
+            f"machine does not have that commit; a check fetches nothing. `chartbook pin` fetches it, and moves no pin, "
             f"in {manifest_dir}."
         )
     source = folder if locks.results_from_path(listed) else strip_url_credentials(location.get("url") or dependency.id)
@@ -2380,13 +2405,14 @@ def batch() -> bool:
     return os.environ.get(BATCH_ENV_VAR, "").strip().lower() in ("1", "true", "yes")
 
 
-#: Set while a check reads (``run --check``, ``audit``, ``claims check-tex``): nothing is written then
-_reading_only: "contextvars.ContextVar[bool]" = contextvars.ContextVar("chartbook_reading_only", default=False)
+#: Set while a check reads (``run --check``, ``audit``, ``claims check-tex``): nothing is written then. Its value
+#: is the check's own scratch stores of ``mode = "results"`` pins, by dependency folder or address and commit
+_check_state: "contextvars.ContextVar[Optional[dict]]" = contextvars.ContextVar("chartbook_reading_only", default=None)
 
 
 def reading_only() -> bool:
     """Whether reads now write nothing: no pin, no lockfile, nothing in the store (a check is reading)."""
-    return _reading_only.get()
+    return _check_state.get() is not None
 
 
 @contextlib.contextmanager
@@ -2398,23 +2424,26 @@ def reads_only():
     store lacks is read from git at its commit into a scratch store of the
     process, never into the store, and never fetched.
     """
-    outermost = not _reading_only.get()
-    token = _reading_only.set(True)
+    outer = _check_state.get()
+    stores = {} if outer is None else outer
+    token = _check_state.set(stores)
     try:
         yield
     finally:
-        _reading_only.reset(token)
-        if outermost:
-            _forget_results_read()
+        _check_state.reset(token)
+        if outer is None:
+            _forget_results_read(stores)
 
 
-def _forget_results_read() -> None:
-    """Throw away the scratch stores a check read ``mode = "results"`` pins into."""
+def _forget_results_read(stores: dict) -> None:
+    """Throw away the scratch stores one check read ``mode = "results"`` pins into: its own, and no other check's."""
     import shutil
 
-    for scratch in _results_scratch.values():
+    for scratch in stores.values():
         shutil.rmtree(scratch.root, ignore_errors=True)
-    _results_scratch.clear()
+        with _scratch_roots_lock:
+            _scratch_roots.pop(id(scratch), None)
+    stores.clear()
 
 
 class UnrecordedReadWarning(UserWarning):

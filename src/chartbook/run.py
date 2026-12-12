@@ -2114,12 +2114,14 @@ def run(
 
                 try:
                     _step_manifest = _load_manifest(step.directory)
-                except Exception as error:  # noqa: BLE001 - built past, as before, but never in silence
-                    _step_manifest = None
-                    echo(
-                        f"{step.id}: its series bounds, cb: links and claims were not checked, "
-                        f"since {MANIFEST_NAME} does not load: {error}"
+                except Exception as error:  # noqa: BLE001 - built, and failed: a snapshot of it would be refused
+                    report.failed, report.exit_code = step, 1
+                    report.undeclared = its_own
+                    report.reason = (
+                        f"it was built, and its {MANIFEST_NAME} does not load, so its series bounds, cb: links and "
+                        f"claims were not checked and no snapshot can be made of it: {error} `chartbook run --check` says more"
                     )
+                    break
                 try:
                     _said: list = []
                     try:

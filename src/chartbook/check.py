@@ -1094,7 +1094,35 @@ def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
                     UserWarning,
                     stacklevel=2,
                 )
+            elif pinned is not None and entry.get("mode") == "results":
+                # Its results are read from the folder's git at the commit pinned: one git there lacks is not fetched
+                missing = _results_commit_not_here(pipeline_dir, key, location.path)
+                if missing is not None:
+                    warnings.warn(f"{toml_file}: [{table}] path: not checked. {missing}", UserWarning, stacklevel=2)
     return problems
+
+
+def _results_commit_not_here(pipeline_dir: Path, key: str, folder: Path) -> Optional[str]:
+    """What a check says of a ``path`` dependency in ``mode = "results"`` whose pinned commit git in its folder lacks; None if it has it."""
+    from chartbook import lock
+    from chartbook.missing import _quoted  # noqa: F811 - a word of a command, not a TOML key
+
+    try:
+        locked = lock.read_lock(pipeline_dir)
+    except lock.LockError:
+        return None
+    entry = next((listed for listed in (locked.dependencies if locked else []) if listed.get("id") == key), None)
+    if not lock.results_from_path(entry):
+        return None
+    commit = entry["location"]["commit"]
+    top = _repository_top(str(folder))
+    if top is None or lock._has_commit_in(top, commit):
+        return None
+    return (
+        f"Its results are pinned at {commit[:7]}, and git in {folder} does not have that commit; a check fetches "
+        f"nothing. `git -C {_quoted(str(folder), batch=False)} fetch` gets it, or "
+        f"`chartbook pin --update {_quoted(key)}` pins the commit it is at."
+    )
 
 
 def check_dependency_cycles(manifest: dict, base_dir: Path) -> list[Problem]:
@@ -2109,6 +2137,17 @@ def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
                     )
                 )
                 return
+            if is_embed and qref.part is not None:
+                # An embed draws the whole asset, whatever #part says: the value is a link's to give
+                whole = raw_href.split("#", 1)[0]
+                problems.append(
+                    Problem(
+                        source_file, table, field,
+                        f"line {line}: ![...]({raw_href}): an embed draws the whole asset; link the value instead: "
+                        f"[x]({raw_href}), or embed it whole: ![...]({whole})",
+                    )
+                )
+                return
             if qref.part is not None and qref.kind not in ("dataframe", "claim", "table"):
                 problems.append(
                     Problem(
@@ -2307,6 +2346,18 @@ def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
                     if nb_file.is_file():
                         for cell_idx, cell_text in crosslinks.extract_notebook_markdown(nb_file):
                             _check_text(nb_file, f"notebooks.{name}", f"cell[{cell_idx}]", cell_text, pipeline_id, source_publish=src_pub)
+                elif section == "tables":
+                    # A table drawn from a .md file is Markdown the site draws: its cb: links are prose's
+                    for field in ("path", "preview_path"):
+                        written = entry.get(field)
+                        if not (isinstance(written, str) and written.strip().lower().endswith((".md", ".markdown"))):
+                            continue
+                        md_file = (pipeline_dir / written).resolve()
+                        if md_file.is_file():
+                            try:
+                                _check_text(md_file, f"tables.{name}", field, _text_of(md_file, f"tables.{name}", field), pipeline_id, source_publish=src_pub)
+                            except OSError:
+                                pass
 
     return problems
 

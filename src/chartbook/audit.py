@@ -548,8 +548,10 @@ class ClaimAuditReport:
         )
 
     def to_dict(self) -> dict[str, Any]:
+        kind = self.claim_id.rsplit(":", 1)[-1].split("/", 1)[0] if "/" in self.claim_id else "claim"
         return {
-            "claim_id": self.claim_id,
+            "asset": self.claim_id,
+            "kind": kind,
             "name": self.name,
             "spec_hash": self.spec_hash,
             "content_hash": self.content_hash,
@@ -612,7 +614,8 @@ class AuditReport:
         return {
             "root": self.root,
             "ok": self.ok,
-            "claims": [c.to_dict() for c in self.claims],
+            # Every claim and table audited, each by its "asset" ID and its "kind"
+            "assets": [c.to_dict() for c in self.claims],
             "policy_violations": [v.to_dict() for v in self.policy_violations],
             "plugin_results": [r.to_dict() for r in self.plugin_results],
             "warnings": list(self.warnings),
@@ -1356,6 +1359,14 @@ def _record_kind(kind: str) -> str:
     return kind[:1].upper() + kind[1:]
 
 
+def _project_relative(path, base: Path) -> str:
+    """A file of the paper as ``claims check-tex`` names it: relative to the project (``paper/main.tex``), absolute outside it."""
+    try:
+        return Path(path).resolve().relative_to(base.resolve()).as_posix()
+    except (ValueError, OSError):
+        return str(path)
+
+
 def _audit(
     project_dir: Union[str, Path],
     *,
@@ -1373,6 +1384,10 @@ def _audit(
     allow_untracked: bool,
 ) -> AuditReport:
     base = Path(project_dir).resolve()
+
+    def _rel(path) -> str:
+        return _project_relative(path, base)
+
     manifest = load_manifest(base)
     project = manifest["project"]
     root_id = project["id"]
@@ -1467,7 +1482,7 @@ def _audit(
             elif prob.table == "tex" and prob.message.startswith(("\\cbval", "\\cbtable", "\\cbchart")):
                 # A \cbval, \cbtable or \cbchart that names nothing: no asset owns it (its \cbcheck failures
                 # are said below, by the asset they cite)
-                tex_macro_problems.append(f"{Path(prob.file).name}:{prob.field.removeprefix('line ')}: {prob.message}")
+                tex_macro_problems.append(f"{_rel(prob.file)}:{prob.field.removeprefix('line ')}: {prob.message}")
         try:
             tex_files = claims_mod.tex_scan_paths(manifest, base)
             if tex_files:
@@ -1477,7 +1492,7 @@ def _audit(
 
     # Each \cbcheck's claim or table, found once: the asset it is credited to, or none (a typo, a ref not read)
     def _tex_said(tr: claims_mod.TexCheckResult) -> str:
-        where = f"{tr.hit.file.name}:{tr.hit.line}"
+        where = f"{_rel(tr.hit.file)}:{tr.hit.line}"
         if tr.hit.problem is not None:
             return f"{where}: {tr.message}"
         return f"{where}: \\cbcheck{{{tr.hit.written}}}{{{tr.hit.raw_ref}}}: {tr.message}"
@@ -1596,9 +1611,9 @@ def _audit(
         for tr in tex_by_asset.get(cid, ()):
             c_tex_total += 1
             if not tr.ok:
-                c_tex_errs.append(f"{tr.hit.file.name}:{tr.hit.line}: {tr.message}")
+                c_tex_errs.append(f"{_rel(tr.hit.file)}:{tr.hit.line}: {tr.message}")
             # What is worth saying of a citation that holds (stars past p = 0.10) is a warning
-            tex_warned.extend(f"{tr.hit.file.name}:{tr.hit.line}: {said}" for said in tr.warnings)
+            tex_warned.extend(f"{_rel(tr.hit.file)}:{tr.hit.line}: {said}" for said in tr.warnings)
 
         # Verifiers (static check always; execute ONLY for local pipeline claims when --run-verifiers is passed)
         verifier_runs: list[VerifierRun] = []
@@ -1688,14 +1703,14 @@ def _audit(
             for tr in trs:
                 if not tr.ok:
                     report_problems.append(_tex_said(tr))
-                tex_warned.extend(f"{tr.hit.file.name}:{tr.hit.line}: {said}" for said in tr.warnings)
+                tex_warned.extend(f"{_rel(tr.hit.file)}:{tr.hit.line}: {said}" for said in tr.warnings)
         report_problems.extend(_tex_said(tr) for tr in tex_unattributed)
         report_problems.extend(tex_macro_problems)
 
     # Opt-in chartbook.auditors plugins
     report_warnings: list[str] = list(tex_warned)
     # An \input not read (an export git ignores and the build has not written; a file outside the project)
-    report_warnings.extend(f"{note.file.name}:{note.line}: {note.message}" for note in tex_notes)
+    report_warnings.extend(f"{_rel(note.file)}:{note.line}: {note.message}" for note in tex_notes)
     if is_pipeline:
         left_behind = reviews_mod.unread_old_reviews(manifest, base)
         if left_behind:
@@ -1943,9 +1958,21 @@ def _short_hash(h: Optional[str]) -> str:
     return f"{body[:8]}…"
 
 
+def _by_reviewer(revs: Sequence[Mapping[str, Any]]) -> list:
+    """*revs* with one review per reviewer (:func:`_reviewer_of`), the first: a person is counted and named once."""
+    seen: set = set()
+    kept = []
+    for r in revs:
+        who = _reviewer_of(r)
+        if who not in seen:
+            seen.add(who)
+            kept.append(r)
+    return kept
+
+
 def _format_review_tags(revs: Sequence[Mapping[str, Any]]) -> str:
     parts: list[str] = []
-    for r in revs:
+    for r in _by_reviewer(revs):
         f = r.get("fields") or {}
         who = f.get("reviewer") or "reviewer"
         role = f.get("role")
@@ -1984,7 +2011,7 @@ def format_audit_report(report: AuditReport) -> str:
                     lines.append(f"    ! {err}")
         if c.own_reviews is not None:
             own = c.own_reviews
-            cur_count = len(own.current_definition) + len(own.current_value)
+            cur_count = len(_by_reviewer(own.current_definition)) + len(_by_reviewer(own.current_value))
             if own.open_hole:
                 lines.append("  Reviews:        0 current (OPEN HOLE — unreviewed)")
                 for said in _stale_pipeline_said(own.stale_pipeline):
