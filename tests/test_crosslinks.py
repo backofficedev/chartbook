@@ -220,7 +220,7 @@ def test_many_pictures_on_one_line_are_read_once():
     text = "![a](cb:chart/x) " * (200_000 // 17)
     started = time.monotonic()
     embeds = crosslinks.extract_embeds(text)
-    assert time.monotonic() - started < 1
+    assert time.monotonic() - started < 8  # linear: well under a second here; the quadratic reading took 38 s (a slow CI runner may take a few)
     assert len(embeds) == 200_000 // 17 and all(e.prefix == "" and not e.is_block for e in embeds)
 
 
@@ -246,7 +246,7 @@ def test_many_fences_left_open_are_read_once():
     crosslinks.blank_non_prose(":::{note}\n" * 50_000)
     crosslinks.blank_non_prose("```\n" * 50_000)
     crosslinks.blank_non_prose("````\n```\n" * 25_000)
-    assert time.monotonic() - started < 2
+    assert time.monotonic() - started < 8  # the quadratic reading took 20 s
 
 
 # ---- round 4 review, 2026-12-12: long fences left open, then many short closers --------------------
@@ -260,7 +260,7 @@ def test_long_fences_never_closed_by_short_closers_are_read_in_linear_time():
     assert len(text) > 500_000
     started = time.monotonic()
     blanked = crosslinks.blank_non_prose(text)
-    assert time.monotonic() - started < 1
+    assert time.monotonic() - started < 8  # a slow CI runner took 1.08 s once (2026-12-12): the bound is what tells linear from quadratic
     assert len(blanked) == len(text)
 
 

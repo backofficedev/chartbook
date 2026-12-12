@@ -23,8 +23,8 @@ from __future__ import annotations
 
 import json
 import re
-import unicodedata
 import subprocess
+import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, Optional
@@ -710,18 +710,21 @@ class GitFileStatus:
     One ``git ls-files`` lists what is tracked, one more lists what is
     ignored (an ignored folder once, not each file in it), so a pipeline of
     thousands of files costs two git processes, not two a file. Paths are
-    compared literally: ``t[1].csv`` is that file, never a pattern.
+    compared literally: ``t[1].csv`` is that file, never a pattern. Names are
+    compared in Unicode NFC (macOS gives a found name in NFD, git prints it
+    in NFC), and in either case where git's ``core.ignorecase`` is on.
     """
 
     def __init__(self, repo_dir: Path | str):
         self.repo_dir = Path(repo_dir).resolve()
         self._tracked: Optional[set] = None
         self._ignored: Optional[tuple] = None
+        self._fold: Optional[bool] = None
 
-    def _list(self, *arguments: str) -> Optional[list]:
+    def _run(self, *arguments: str) -> Optional[bytes]:
         try:
             result = subprocess.run(
-                ["git", "-c", "core.quotepath=off", "ls-files", "-z", *arguments],
+                ["git", "-c", "core.quotepath=off", *arguments],
                 cwd=self.repo_dir,
                 capture_output=True,
                 timeout=120,
@@ -730,9 +733,21 @@ class GitFileStatus:
             )
         except (OSError, subprocess.SubprocessError):
             return None
-        if result.returncode != 0:
+        return result.stdout if result.returncode == 0 else None
+
+    def _list(self, *arguments: str) -> Optional[list]:
+        out = self._run("ls-files", "-z", *arguments)
+        if out is None:
             return None
-        return [item for item in result.stdout.decode("utf-8", errors="surrogateescape").split("\0") if item]
+        return [self._key(item) for item in out.decode("utf-8", errors="surrogateescape").split("\0") if item]
+
+    def _key(self, name: str) -> str:
+        """*name* as it is compared: NFC, and folded where the repository ignores case."""
+        if self._fold is None:
+            out = self._run("config", "--bool", "core.ignorecase")
+            self._fold = bool(out) and out.strip() == b"true"
+        name = unicodedata.normalize("NFC", name)
+        return name.casefold() if self._fold else name
 
     def status(self, file_path: Path | str) -> str:
         """``'tracked'``, ``'ignored'``, or ``'untracked'``; ``'tracked'`` where git cannot be asked."""
@@ -745,6 +760,7 @@ class GitFileStatus:
             if listed is None:
                 return "tracked"
             self._tracked = set(listed)
+        rel = self._key(rel)
         if rel in self._tracked:
             return "tracked"
         if self._ignored is None:
@@ -755,9 +771,15 @@ class GitFileStatus:
             folders = tuple(item for item in listed if item.endswith("/"))
             self._ignored = (files, folders)
         files, folders = self._ignored
-        if rel in files or any(rel.startswith(folder) for folder in folders):
+        # "./" is the folder itself: git ignores the whole pipeline folder
+        if rel in files or any(folder == "./" or rel.startswith(folder) for folder in folders):
             return "ignored"
         return "untracked"
+
+
+def in_git_work_tree(directory: Path | str) -> bool:
+    """Whether a directory is in a git work tree; False where there is no git."""
+    return _ask_git(str(directory), "rev-parse", "--is-inside-work-tree") == "true"
 
 
 def git_ignores(repo_dir: Path | str, file_path: Path | str) -> bool:

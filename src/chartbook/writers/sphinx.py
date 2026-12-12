@@ -3302,8 +3302,15 @@ def _markdown_table_html(record: dict) -> Optional[str]:
     A link in it to ``javascript:`` or the like is refused by markdown-it's
     own check; the result is set on one line (:func:`_one_html_line`), so a
     blank line in the file never ends the HTML block of the page it is in.
+    In a site laid out from a store (:func:`~chartbook.config.untrusted_source`)
+    a picture fetched from elsewhere is said by its words, ``(picture: …)``, as
+    the React site says it: a page opened fetches nothing from elsewhere.
     """
+    import html as html_mod
+
     from markdown_it import MarkdownIt
+
+    from chartbook.config import untrusted_source
 
     location = record.get("location") or {}
     found = location.get("resolved_path")
@@ -3313,10 +3320,36 @@ def _markdown_table_html(record: dict) -> Optional[str]:
     if path.suffix.lower() not in (".md", ".markdown") or not path.is_file() or path.stat().st_size > MAX_MD_TABLE_BYTES:
         return None
     text = path.read_text(encoding="utf-8", errors="replace")
-    rendered = MarkdownIt("commonmark", {"html": False}).enable("table").render(text).strip()
+    md = MarkdownIt("commonmark", {"html": False}).enable("table")
+    if untrusted_source():
+        default_image = md.renderer.rules.get("image")
+
+        def _image(self, tokens, idx, options, env):
+            token = tokens[idx]
+            if not _fetched_from_elsewhere(token.attrGet("src")):
+                return default_image(tokens, idx, options, env)
+            alt = self.renderInlineAsText(token.children or [], options, env) or token.attrGet("title") or "not shown"
+            return f"<em>(picture: {html_mod.escape(str(alt), quote=True)})</em>"
+
+        md.add_render_rule("image", _image)
+    rendered = md.render(text).strip()
     if not rendered:
         return None
     return _one_html_line(f'<div class="cb-embed-md">{rendered}</div>')
+
+
+def _fetched_from_elsewhere(src: object) -> bool:
+    """Whether a picture's address is fetched from elsewhere as a browser reads it: any scheme but ``data:``, or ``//host``.
+
+    A browser drops tabs and line ends in an address and spaces before it,
+    and reads ``http:host/x`` and ``/\\host/x`` as web addresses too.
+    """
+    if not isinstance(src, str):
+        return False
+    address = re.sub(r"[\t\n\r]", "", src).lstrip("".join(map(chr, range(0x21))))  # C0 controls and space
+    if address.lower().startswith("data:"):
+        return False
+    return re.match(r"(?i)(?:[a-z][a-z0-9+.\-]*:|[\\/]{2})", address) is not None
 
 
 def _one_html_line(fragment: str) -> str:

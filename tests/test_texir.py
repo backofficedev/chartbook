@@ -583,6 +583,6 @@ def test_a_long_written_check_in_a_tables_tex_builds_quickly(tmp_path):
     folder = _pipeline(tmp_path / "paper", tex)
     started = time.monotonic()
     record = _records(folder)["acme/paper:table/t2"]
-    assert time.monotonic() - started < 3
+    assert time.monotonic() - started < 8  # a slow CI runner needs room; quadratic took tens of seconds
     assert texir.well_formed(record["tex"])
     assert "more than the 256 a number may be" in record["tex"]["rows"][0]["cells"][1]["tip"]

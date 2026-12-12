@@ -1935,8 +1935,9 @@ def _unread_input_note(target: str, including: Path, line: int, main_dir: Path, 
     command that writes it. A file outside the project is never read: a
     note. Any other file of the project that is not there (a misspelled
     ``\\input{sections/intor}``) is a failure: the message (a str) is returned.
+    In a project that is not in git, any file of it not there is a note.
     """
-    from chartbook.identity import git_ignores
+    from chartbook.identity import git_ignores, in_git_work_tree
     from chartbook.missing import _quoted
 
     text = target.strip()
@@ -1950,7 +1951,20 @@ def _unread_input_note(target: str, including: Path, line: int, main_dir: Path, 
             shown = written.resolve().relative_to(root_dir.resolve()).as_posix()
         except ValueError:
             shown = text
-        if git_ignores(root_dir, written.resolve()):
+        if not in_git_work_tree(root_dir):
+            # No git to say what the build writes: a file not there yet is noted, as an export before its build
+            return TexNote(
+                including, line,
+                f"\\input{{{target}}} names {shown}, which is not there yet, so its citations are unchecked. "
+                f"If it is the export of this pipeline's values, `chartbook export tex {_quoted(shown)}` writes it "
+                f"(at the end of the build script, so `chartbook run` makes it); else correct the path.",
+            )
+        # The path as written, from the project's folder: resolved, a mapped drive may become a UNC path git refuses
+        try:
+            asked = os.path.relpath(written.absolute(), root_dir.absolute())
+        except ValueError:
+            asked = str(written)
+        if git_ignores(root_dir, asked):
             return TexNote(
                 including, line,
                 f"\\input{{{target}}} names {shown}, which git ignores and the build has not written yet, so its "

@@ -2512,6 +2512,7 @@ def check_claims(
     # 3. Verify every inline #part and cb:claim/...#part prose citation across all prose surfaces
     # A table's values, by (pipeline, name): a numbered link to a cell is checked as a claim's is
     loaded_tables: dict[tuple[str, str], Any] = {}
+    _DISPLAY_ONLY = object()  # a table that is a display file alone
 
     def _load_target_claim(target_pipe: str, claim_name: str, from_dir: Path, ref_raw: AssetRef) -> Optional[Any]:
         kind = ref_raw.kind
@@ -2531,6 +2532,9 @@ def check_claims(
             from chartbook.resolve import TableBundleLocation
 
             if isinstance(loc, TableBundleLocation):
+                if loc.data_format == "display":
+                    cache[(target_pipe, claim_name)] = _DISPLAY_ONLY
+                    return _DISPLAY_ONLY  # no rows or cells: said where the link is
                 tdata = tables_mod.load_from_location(str(whole), loc)
                 cache[(target_pipe, claim_name)] = tdata
                 return tdata
@@ -2586,6 +2590,39 @@ def check_claims(
                 )
                 continue
             if target_data is None:
+                continue
+            whole_href = link.raw_href.split("#", 1)[0]
+            if target_data is _DISPLAY_ONLY:
+                shown_ref = whole_href[3:] if whole_href.startswith("cb:") else whole_href
+                problems.append(
+                    Problem(
+                        source_file, table, field,
+                        f"line {link.line}: [{link.label}]({link.raw_href}): {shown_ref} is a display file alone; "
+                        f"it has no rows or cells to address: link {whole_href}",
+                    )
+                )
+                continue
+            rows = getattr(target_data, "table", None) if ref.kind == "table" else None
+            if rows is not None and len(qref.part.split("/")) == len(rows.key_cols or [rows.key_col]):
+                # A part naming a row is a place on the table's page; a row holds many values, so none is checked
+                if qref.part not in rows:
+                    problems.append(
+                        Problem(
+                            source_file, table, field,
+                            f"line {link.line}: [{link.label}]({link.raw_href}): the table has no row {qref.part!r}; "
+                            f"its rows: {', '.join(list(rows.keys())[:10])}.",
+                        )
+                    )
+                elif units_mod.parse_prose_value(link.label).kind != "prose" or link.query:
+                    column = next((c for c in rows.columns if c not in (rows.key_cols or [rows.key_col])), "<column>")
+                    problems.append(
+                        Problem(
+                            source_file, table, field,
+                            f"line {link.line}: [{link.label}]({link.raw_href}): #{qref.part} names a row, which holds "
+                            f"many values, so a number in its label is checked against none. To check a value, name "
+                            f"a cell: {whole_href}#{qref.part}/{column}.",
+                        )
+                    )
                 continue
             try:
                 cv = target_data.get_part(qref.part)

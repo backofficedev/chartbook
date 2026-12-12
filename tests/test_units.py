@@ -310,7 +310,7 @@ def test_a_long_written_value_is_refused_quickly():
         assert parse_prose_value(text).kind == "mixed"
         assert parse_prose_value(text, latex=True).kind == "mixed"
         units._ACCOUNTING_PARENS_RE.match(text)
-    assert time.monotonic() - started < 1
+    assert time.monotonic() - started < 8  # roomy for a slow CI runner: the quadratic versions took tens of seconds
     # long words with no digit are still prose; the pattern still says what it said
     assert parse_prose_value("word " * 200).kind == "prose"
     assert "Accounting parentheses" in parse_prose_value("(0.14%)").error

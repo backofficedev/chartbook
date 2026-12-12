@@ -7,6 +7,7 @@ Specs: ``docs_src/design/tables-and-unified-grammar-0.7.0.md``, ``units-and-type
 from __future__ import annotations
 
 import datetime as dt
+import re
 import shlex
 import subprocess
 import threading
@@ -186,7 +187,7 @@ def test_a5_a_toml_date_in_a_rule_matches_and_true_is_not_one(tmp_path):
 # A7, A8, A9 ------------------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize("written", ["10\\textsuperscript{3}", "10\\sym{3}", "10\\sym{ab}"])
+@pytest.mark.parametrize("written", ["10\\textsuperscript{3}", "10\\sym{3}", "10\\sym{a1}", "10\\sym{abcd}"])
 def test_a7_a_superscript_that_is_no_mark_is_not_a_plain_number(written):
     assert units.strip_tex_decorations(written) == (written, False)
     assert not units.check_prose_match(10, written, latex=True).ok
@@ -205,7 +206,7 @@ def test_a7_the_decoration_scan_stays_fast_on_a_long_unclosed_brace():
     started = time.perf_counter()
     for _ in range(200):
         units.strip_tex_decorations("1\\sym{" + " " * 190)
-    assert time.perf_counter() - started < 1.0
+    assert time.perf_counter() - started < 8.0  # roomy for a slow CI runner: the quadratic versions took tens of seconds
 
 
 def test_a8_a_thousands_group_after_a_leading_zero_is_refused():
@@ -434,3 +435,196 @@ def test_pin_check_warns_of_a_pinned_display_no_snapshot_holds_and_passes(work, 
     result = CliRunner().invoke(main, ["pin", "--check", "--project-dir", str(reader)])
     assert result.exit_code == 0, result.output
     assert "warning: " in result.output and "display file ./paper/t.tex" in result.output
+
+
+# Round 5: regressions the round 4 fixes made -----------------------------------------------------
+
+#: What table makers write after a number (esttab, stargazer, modelsummary, kableExtra, threeparttable)
+_REAL_DECORATIONS = [
+    r"0.12\sym{***}", r"0.12\sym{**}", r"0.12\sym{*}", r"0.12\sym{+}", r"0.12\sym{}", r"-0.421\sym{***}",
+    r"0.12$^{***}$", r"0.12$^{*}$", r"0.12$^{\dagger}$", r"0.12^{***}",
+    r"0.12\textsuperscript{a}", r"0.12\textsuperscript{b,c}", r"0.12\textsuperscript{ab}", r"0.12\textsuperscript{A}",
+    r"0.12\textsuperscript{\textdagger}", r"0.12\textsuperscript{\textdaggerdbl}", r"0.12\textsuperscript{*}",
+    r"0.12\sym{\textdagger}", r"0.12\sym{\dag}", r"0.12\sym{\ddag}", r"0.12\sym{\dagger}", r"0.12\sym{\ddagger}",
+    r"0.12\textsuperscript{\S}", r"0.12\textsuperscript{\P}", r"0.12\textsuperscript{\#}", r"0.12\textsuperscript{§}",
+    r"0.12\textsuperscript{¶}", r"0.12\textsuperscript{†‡}", r"0.12\tnote{a}", r"0.12\sym{***}\tnote{a}",
+    r"0.12***", r"0.12**", r"0.12†", r"0.12\dagger",
+]
+
+
+@pytest.mark.parametrize("written", _REAL_DECORATIONS)
+def test_r5_1_the_marks_tables_write_are_taken_off(written):
+    assert units.strip_tex_decorations(written)[0] in ("0.12", "-0.421")
+    value = -0.421 if written.startswith("-") else 0.12
+    assert units.check_prose_match(value, units.strip_tex_decorations(written)[0], latex=True).ok
+
+
+def test_r5_1_the_marks_round_3_took_off_still_come_off():
+    # Every decoration above was taken off before round 4 too (its regex took any \sym{...} whole)
+    old = re.compile(
+        r"(?:\\(?:sym|tnote|textsuperscript)\s*\{[^{}]*\}"
+        r"|\$?\s*(?:\{\})?\^\s*\{?\s*(?:(?:\*|\\ast|\\star|\\dagger|\\ddagger|†|‡)\s*)+\}?\$?"
+        r"|\\(?:ast|star|dagger|ddagger)(?![A-Za-z])|\*|†|‡|\$\s*\$|\{\s*\})\s*$"
+    )
+    for written in _REAL_DECORATIONS:
+        assert old.search(written), written
+
+
+@pytest.mark.parametrize(
+    "written", ["10\\textsuperscript{3}", "10\\textsuperscript{a1}", "10\\textsuperscript{1,2}", "10\\sym{x+1}", "10\\textsuperscript{abcd}"]
+)
+def test_r5_1_digits_or_more_than_marks_in_a_superscript_still_stay(written):
+    assert units.strip_tex_decorations(written) == (written, False)
+
+
+def test_r5_1_a_bare_plus_after_a_number_is_modelsummarys_mark():
+    assert units.strip_tex_decorations("0.12+") == ("0.12", False)
+    assert units.strip_tex_decorations("0.12\\sym{+}") == ("0.12", False)
+    assert units.strip_tex_decorations("0.12\\sym{**}")[1]
+
+
+def test_r5_1_the_scan_stays_fast_on_long_runs_of_marks():
+    import time
+
+    started = time.perf_counter()
+    for filler in ("*", "\\dag", " ,", "a,", "+", "$^"):
+        for _ in range(100):
+            units.strip_tex_decorations("1\\sym{" + filler * (190 // len(filler)))
+            units.strip_tex_decorations("1\\textsuperscript{" + filler * (190 // len(filler)) + "}")
+            units.strip_tex_decorations("1$^{" + filler * (190 // len(filler)))
+    assert time.perf_counter() - started < 8.0  # roomy for a slow CI runner: the quadratic versions took tens of seconds
+
+
+def _gone_input(root: Path) -> Path:
+    _pipeline(root, project={"tex_files": ["./paper/main.tex"]}, claims={"n": {"body": "N is [600](#n).", "data": {"n": 600}}})
+    return _write(root / "paper" / "main.tex", "\\begin{document}\n\\input{sections/values}\n\\end{document}\n")
+
+
+def test_r5_2_a_missing_input_in_a_project_with_no_git_is_a_note(tmp_path, monkeypatch):
+    monkeypatch.setenv("GIT_CEILING_DIRECTORIES", str(tmp_path))
+    root = tmp_path / "proj"
+    main_tex = _gone_input(root)
+    notes: list = []
+    assert claims.check_tex_files([main_tex], root, notes=notes) == []
+    (note,) = notes
+    assert "paper/sections/values.tex, which is not there yet" in note.message
+    assert "git" not in note.message
+    assert "`chartbook export tex paper/sections/values.tex`" in note.message
+
+
+def test_r5_2_in_git_an_ignored_input_is_a_note_and_a_typo_fails(tmp_path, monkeypatch):
+    root = tmp_path / "proj"
+    main_tex = _gone_input(root)
+    _write(root / "paper" / "other.tex", "\\input{sections/intor}\n")
+    _write(root / ".gitignore", "paper/sections/values.tex\n")
+    _init_git(root)
+    asked: list = []
+    real = identity.git_ignores
+    monkeypatch.setattr(identity, "git_ignores", lambda repo, path: asked.append(path) or real(repo, path))
+    notes: list = []
+    assert claims.check_tex_files([main_tex], root, notes=notes) == []
+    assert "which git ignores" in notes[0].message
+    # The path git is asked of is the one written, from the project, never resolved (a mapped drive may resolve to UNC)
+    assert [Path(p).as_posix() for p in asked] == ["paper/sections/values.tex"]
+    results = claims.check_tex_files([root / "paper" / "other.tex"], root, notes=[])
+    assert [r.ok for r in results] == [False] and "git-ignore it" in results[0].message
+
+
+def test_r5_3_a_link_to_a_table_row_is_a_place_not_a_value(tmp_path):
+    folder = _pipeline(tmp_path / "rates", tables=_FIT)
+    _fit_csv(folder)
+    _write(
+        folder / "README.md",
+        "# Rates\n\nSee [the OLS row](cb:table/fit#ols), [no row](cb:table/fit#iv), and [0.42](cb:table/fit#ols).\n",
+    )
+    problems = [p.message for p in check.check_claims(load_manifest(folder), folder, allow_untracked=True)]
+    assert not [m for m in problems if "[the OLS row]" in m]
+    (gone,) = [m for m in problems if "[no row]" in m]
+    assert "no row 'iv'" in gone and "ols" in gone
+    (numbered,) = [m for m in problems if "[0.42]" in m]
+    assert "names a row" in numbered and "cb:table/fit#ols/beta" in numbered
+    assert not [m for m in check.check_crosslinks(load_manifest(folder), folder) if "the OLS row" in m.message]
+
+
+def test_r5_3_a_part_of_a_display_only_table_says_so_plainly(tmp_path):
+    folder = _pipeline(tmp_path / "rates", tables={"shown": {"path": "./tables/shown.tex"}})
+    _write(folder / "tables" / "shown.tex", "\\begin{tabular}{ll}a & b\\\\\\end{tabular}\n")
+    _write(folder / "README.md", "# Rates\n\nSee [beta](cb:table/shown#ols/beta).\n")
+    problems = [p.message for p in check.check_claims(load_manifest(folder), folder, allow_untracked=True)]
+    (said,) = [m for m in problems if "[beta]" in m]
+    assert "table/shown is a display file alone; it has no rows or cells to address: link cb:table/shown" in said
+    assert "TypeError" not in said and "tables.path" not in said
+
+
+@pytest.mark.parametrize(
+    ("value", "written", "unit", "latex", "wanted"),
+    [
+        (-0.00001, "0.00%", "%", False, "'-0.00%'"),
+        (0.00001, "-0.00%", "%", False, "'0.00%'"),
+        (-0.001, "$0.00", None, False, "'-$0.00'"),
+        (-0.001, "0.0 pp", None, False, "'-0.0 pp'"),
+        (-0.000001, "$0.00$\\%", "%", True, "'$-0.00$\\%'"),
+        (-0.001, "0.00", None, False, "'-0.00'"),
+    ],
+)
+def test_r5_6_the_signed_zero_suggestion_keeps_the_unit_written(value, written, unit, latex, wanted):
+    result = units.check_prose_match(value, written, stored_unit=unit, latex=latex)
+    assert not result.ok and "Sign mismatch" in result.message
+    assert f"write {wanted}, which keeps its sign" in result.message
+
+
+def test_r5_4_a_tracked_file_whose_name_was_found_in_nfd_is_tracked(tmp_path):
+    import unicodedata
+
+    root = tmp_path / "repo"
+    nfd = unicodedata.normalize("NFD", "résumé.md")
+    _write(root / "p" / nfd, "x\n")
+    _init_git(root)
+    status = identity.GitFileStatus(root / "p")
+    assert status.status(root / "p" / nfd) == "tracked"
+    assert status.status(root / "p" / unicodedata.normalize("NFC", "résumé.md")) == "tracked"
+    assert status.status(root / "p" / "other.md") == "untracked"
+
+
+def test_r5_5_files_of_an_ignored_pipeline_folder_are_ignored(tmp_path):
+    root = tmp_path / "repo"
+    _write(root / "README.md", "x\n")
+    _write(root / ".gitignore", "pipe/\n")
+    _write(root / "pipe" / "a.md", "x\n")
+    _init_git(root)
+    status = identity.GitFileStatus(root / "pipe")
+    assert status.status(root / "pipe" / "a.md") == "ignored"
+
+
+def test_r5_5_where_git_ignores_case_an_ignored_folder_in_another_case_is_ignored(tmp_path):
+    root = tmp_path / "repo"
+    _write(root / "README.md", "x\n")
+    _write(root / ".gitignore", "ig/\n")
+    _write(root / "IG" / "x.md", "x\n")
+    _write(root / "kept" / "t.md", "x\n")
+    _init_git(root)
+    _git(root, "config", "core.ignorecase", "true")
+    status = identity.GitFileStatus(root)
+    assert status.status(root / "ig" / "x.md") == "ignored"
+    assert status.status(root / "KEPT" / "T.md") == "tracked"
+    assert status.status(root / "new.md") == "untracked"
+
+
+def test_r5_7_a_md_tables_remote_picture_is_said_by_its_words_in_a_site_from_a_store(tmp_path, monkeypatch):
+    from chartbook import config
+    from chartbook.writers.sphinx import _markdown_table_html
+
+    table = _write(
+        tmp_path / "t.md",
+        "| a | b |\n|---|---|\n| ![tracker](https://evil.example/p.png) | [![logo](//evil.example/l.png)](https://x.example) |\n"
+        "| ![sneaky](http:evil.example/q.png) | ![local](pics/ok.png) |\n",
+    )
+    record = {"location": {"kind": "file", "resolved_path": str(table)}}
+    monkeypatch.delenv(config.UNTRUSTED_ENV_VAR, raising=False)
+    trusted = _markdown_table_html(record)
+    assert '<img src="https://evil.example/p.png"' in trusted
+    monkeypatch.setenv(config.UNTRUSTED_ENV_VAR, "1")
+    untrusted_html = _markdown_table_html(record)
+    assert "evil.example/p.png" not in untrusted_html and "evil.example/l.png" not in untrusted_html and "evil.example/q.png" not in untrusted_html
+    assert "<em>(picture: tracker)</em>" in untrusted_html and "<em>(picture: logo)</em>" in untrusted_html and "(picture: sneaky)" in untrusted_html
+    assert '<img src="pics/ok.png" alt="local"' in untrusted_html

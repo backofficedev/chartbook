@@ -602,16 +602,24 @@ class MatchResult:
     warnings: tuple[str, ...] = ()
 
 
+#: One significance or note mark as tables write it: stars, plus, daggers, section and paragraph signs, #
+_TEX_MARK = (
+    r"(?:[*+†‡§¶#]|\\[#*]"
+    r"|\\(?:ast|star|dagger|ddagger|dag|ddag|textdagger|textdaggerdbl|S|P|textsection|textparagraph)"
+    r"(?![A-Za-z])(?:\s*\{\})?)"
+)
 #: What a regression table puts after a number: significance stars, daggers and a table note's mark.
 #: ``^{...}`` is one only when it holds nothing else, so ``10^{-3}`` keeps its power.
 _TEX_DECORATION_RE = re.compile(
     # \tnote{...} is a note's mark whatever it holds; \sym{...} and \textsuperscript{...} are one only when
-    # they hold stars, daggers or one note letter: 10\textsuperscript{3} is a power, never 10
+    # they hold nothing, marks, or note letters (a, ab, b,c, A): 10\textsuperscript{3} is a power, never 10
     r"(?:\\tnote\s*\{[^{}]*\}"
-    r"|\\(?:sym|textsuperscript)\s*\{(?:[\s$^]*(?:(?:\*|\\ast(?![A-Za-z])|\\star(?![A-Za-z])|\\dagger(?![A-Za-z])"
-    r"|\\ddagger(?![A-Za-z])|†|‡)[\s$^]*)+|\s*[a-z]\s*)\}"
-    r"|\$?\s*(?:\{\})?\^\s*\{?\s*(?:(?:\*|\\ast|\\star|\\dagger|\\ddagger|†|‡)\s*)+\}?\$?"
-    r"|\\(?:ast|star|dagger|ddagger)(?![A-Za-z])|\*|†|‡|\$\s*\$|\{\s*\})\s*$"
+    r"|\\(?:sym|textsuperscript)\s*\{(?:[\s$^]*(?:" + _TEX_MARK + r"[\s$^]*)+"
+    r"|\s*[A-Za-z]{1,3}(?:\s*,\s*[A-Za-z]{1,3}){0,5}\s*|\s*)\}"
+    r"|\$?\s*(?:\{\})?\^\s*\{?\s*(?:" + _TEX_MARK + r"\s*)+\}?\$?"
+    r"|\\(?:ast|star|dagger|ddagger|dag|ddag|textdagger|textdaggerdbl)(?![A-Za-z])"
+    # a bare + is modelsummary's mark for p < 0.10, but only right after a number: 1e+ is no value
+    r"|\*|†|‡|(?<=[\d.])\+|\$\s*\$|\{\s*\})\s*$"
 )
 #: The longest written value whose decorations are read: past it, the text is matched as it is
 MAX_DECORATED = 200
@@ -958,6 +966,17 @@ def _fraction_to_decimal_quantized(value: Fraction, decimals: int, rounding: str
     return Decimal(signed_q).scaleb(-decimals)
 
 
+def _zero_with_sign(label: str, *, negative: bool, latex: bool) -> str:
+    """The written zero *label* with its sign put right, its unit and currency kept: '-0.00%', '-$0.00', '0.0 pp'."""
+    text = label.strip()
+    digit = next((i for i, ch in enumerate(text) if ch.isdigit()), len(text))
+    head, rest = re.sub(r"[+\-−]", "", text[:digit]), text[digit:]
+    # The minus goes after an approximate sign and, in LaTeX, inside the math shift: ~-0.0, $-0.00$\%
+    lead = re.match(r"[~≈\s]*(?:\$(?=\s*\d))?" if latex else r"[~≈\s]*", head + rest)
+    cut = min(lead.end(), len(head)) if lead else 0
+    return f"{head[:cut]}{'-' if negative else ''}{head[cut:].lstrip() if negative else head[cut:]}{rest}"
+
+
 def check_prose_match(
     stored_value: Any,
     label: str,
@@ -1157,17 +1176,17 @@ def check_prose_match(
     if parsed.value == 0 and expected != 0 and diff <= half_ulp:
         written_negative = parsed.value.is_signed()
         if written_negative != (expected < 0):
-            zero = f"{'0' if parsed.decimals == 0 else '0.' + '0' * parsed.decimals}"
-            wanted = f"-{zero}" if expected < 0 else zero
+            wanted = _zero_with_sign(label, negative=expected < 0, latex=latex)
             unit_hint = f" {disp_unit}" if disp_unit else ""
             return MatchResult(
                 ok=False,
                 message=(
                     f"Sign mismatch: prose wrote '{label}' for a "
                     f"{'negative' if expected < 0 else 'positive'} value (exact {float(expected):.6g}{unit_hint}); "
-                    f"write {wanted!r}, which keeps its sign."
+                    f"write '{wanted}', which keeps its sign."
                 ),
-                expected_display=f"{wanted}{unit_hint}",
+                # the suggestion keeps the unit written; a bare number gets the value's
+                expected_display=f"{wanted}{unit_hint}" if wanted[-1:].isdigit() else wanted,
             )
     if diff < half_ulp:
         return MatchResult(ok=True, expected_display=f"{float(expected):.6g} {disp_unit}".strip())
