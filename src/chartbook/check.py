@@ -2613,7 +2613,8 @@ def check_claims(
                             f"its rows: {', '.join(list(rows.keys())[:10])}.",
                         )
                     )
-                elif units_mod.parse_prose_value(link.label).kind != "prose" or link.query:
+                # a label that is a value alone ([0.42], [2019-01-31]) means to be checked; "Model 2" or "2SLS" names the row
+                elif units_mod.parse_prose_value(link.label).kind in ("numeric", "date") or link.query:
                     column = next((c for c in rows.columns if c not in (rows.key_cols or [rows.key_col])), "<column>")
                     problems.append(
                         Problem(

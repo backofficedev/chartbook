@@ -617,7 +617,8 @@ _TEX_DECORATION_RE = re.compile(
     r"|\\(?:sym|textsuperscript)\s*\{(?:[\s$^]*(?:" + _TEX_MARK + r"[\s$^]*)+"
     r"|\s*[A-Za-z]{1,3}(?:\s*,\s*[A-Za-z]{1,3}){0,5}\s*|\s*)\}"
     r"|\$?\s*(?:\{\})?\^\s*\{?\s*(?:" + _TEX_MARK + r"\s*)+\}?\$?"
-    r"|\\(?:ast|star|dagger|ddagger|dag|ddag|textdagger|textdaggerdbl)(?![A-Za-z])"
+    r"|\\(?:ast|star|dagger|ddagger|dag|ddag|textdagger|textdaggerdbl|S|P|textsection|textparagraph)"
+    r"(?![A-Za-z])(?:\s*\{\})?|\\#|§|¶"
     # a bare + is modelsummary's mark for p < 0.10, but only right after a number: 1e+ is no value
     r"|\*|†|‡|(?<=[\d.])\+|\$\s*\$|\{\s*\})\s*$"
 )
@@ -971,10 +972,13 @@ def _zero_with_sign(label: str, *, negative: bool, latex: bool) -> str:
     text = label.strip()
     digit = next((i for i, ch in enumerate(text) if ch.isdigit()), len(text))
     head, rest = re.sub(r"[+\-−]", "", text[:digit]), text[digit:]
-    # The minus goes after an approximate sign and, in LaTeX, inside the math shift: ~-0.0, $-0.00$\%
-    lead = re.match(r"[~≈\s]*(?:\$(?=\s*\d))?" if latex else r"[~≈\s]*", head + rest)
-    cut = min(lead.end(), len(head)) if lead else 0
-    return f"{head[:cut]}{'-' if negative else ''}{head[cut:].lstrip() if negative else head[cut:]}{rest}"
+    if not negative:
+        return head + rest
+    # The minus goes right before the number, or before a currency sign there: about -0.0, (-0.00), -$0.00;
+    # in LaTeX a bare $ is the math shift, so the minus goes inside it: $-0.00$\%, but -\$0.00
+    currency = re.search(r"(?:\\\$|[€£¥])\s*$" if latex else r"[$€£¥]\s*$", head)
+    cut = currency.start() if currency else len(head)
+    return f"{head[:cut]}-{head[cut:]}{rest}"
 
 
 def check_prose_match(
@@ -1186,7 +1190,7 @@ def check_prose_match(
                     f"write '{wanted}', which keeps its sign."
                 ),
                 # the suggestion keeps the unit written; a bare number gets the value's
-                expected_display=f"{wanted}{unit_hint}" if wanted[-1:].isdigit() else wanted,
+                expected_display=wanted if parsed.unit is not None or not wanted[-1:].isdigit() else f"{wanted}{unit_hint}",
             )
     if diff < half_ulp:
         return MatchResult(ok=True, expected_display=f"{float(expected):.6g} {disp_unit}".strip())

@@ -766,6 +766,10 @@ class GitFileStatus:
         if self._ignored is None:
             listed = self._list("--others", "--ignored", "--exclude-standard", "--directory")
             if listed is None:
+                # git refuses this listing inside a folder an ignored folder above holds ("directory entry not
+                # superset of prefix"): then the whole folder is ignored, which check-ignore can say
+                listed = ["./"] if git_ignores(self.repo_dir, self.repo_dir) else None
+            if listed is None:
                 return "untracked"
             files = frozenset(item for item in listed if not item.endswith("/"))
             folders = tuple(item for item in listed if item.endswith("/"))

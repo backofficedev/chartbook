@@ -628,3 +628,50 @@ def test_r5_7_a_md_tables_remote_picture_is_said_by_its_words_in_a_site_from_a_s
     assert "evil.example/p.png" not in untrusted_html and "evil.example/l.png" not in untrusted_html and "evil.example/q.png" not in untrusted_html
     assert "<em>(picture: tracker)</em>" in untrusted_html and "<em>(picture: logo)</em>" in untrusted_html and "(picture: sneaky)" in untrusted_html
     assert '<img src="pics/ok.png" alt="local"' in untrusted_html
+
+
+# --- Review of the round-4 fixes (r6) ---
+
+
+def test_r6_a_row_link_whose_label_names_the_row_with_a_digit_passes(tmp_path):
+    folder = _pipeline(tmp_path / "rates", tables=_FIT)
+    _fit_csv(folder)
+    _write(
+        folder / "README.md",
+        "# Rates\n\n[Model 2](cb:table/fit#ols), [2SLS](cb:table/fit#ols), [column (3)](cb:table/fit#ols), "
+        "and [2019-01-31](cb:table/fit#ols).\n",
+    )
+    problems = [p.message for p in check.check_claims(load_manifest(folder), folder, allow_untracked=True)]
+    assert not [m for m in problems if "[Model 2]" in m or "[2SLS]" in m or "[column (3)]" in m]
+    # a label that is a value alone still means to be checked, so it is told to name a cell
+    assert [m for m in problems if "[2019-01-31]" in m and "names a row" in m]
+
+
+@pytest.mark.parametrize("written", ["0.12\\S", "0.12\\P", "0.12§", "0.12¶", "0.12\\#", "0.12\\S{}", "0.12\\textsection"])
+def test_r6_a_bare_note_mark_after_a_value_is_taken_off(written):
+    assert units.strip_tex_decorations(written) == ("0.12", False)
+
+
+@pytest.mark.parametrize(
+    ("label", "latex", "wanted"),
+    [
+        ("about 0.0", False, "about -0.0"),
+        ("USD 0.00", False, "USD -0.00"),
+        ("(0.00)", False, "(-0.00)"),
+        ("$0.00", False, "-$0.00"),
+        ("~0.0", False, "~-0.0"),
+        ("$0.00$\\%", True, "$-0.00$\\%"),
+        ("\\$0.00", True, "-\\$0.00"),
+    ],
+)
+def test_r6_the_minus_of_a_suggested_zero_goes_before_the_number(label, latex, wanted):
+    assert units._zero_with_sign(label, negative=True, latex=latex) == wanted
+
+
+def test_r6_a_file_under_an_ignored_folder_two_levels_up_is_ignored(tmp_path):
+    (tmp_path / ".gitignore").write_text("ign/\n", encoding="utf-8", newline="\n")
+    folder = tmp_path / "ign" / "p"
+    folder.mkdir(parents=True)
+    (folder / "a.txt").write_text("x\n", encoding="utf-8", newline="\n")
+    _init_git(tmp_path)
+    assert identity.GitFileStatus(folder).status(folder / "a.txt") == "ignored"
