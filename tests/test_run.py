@@ -1210,3 +1210,59 @@ class TestCommand:
     def test_it_is_in_help(self):
         result = CliRunner().invoke(main, ["--help"])
         assert "run " in result.output
+
+
+class TestTheChecksWarnings:
+    """After a build, the checks' own warnings are said as the run's lines; nothing else is caught, and the filters hold."""
+
+    def _ours(self, message: str) -> None:
+        import warnings
+
+        import chartbook.check
+
+        # As chartbook.check gives one: from its file and module
+        warnings.warn_explicit(message, UserWarning, chartbook.check.__file__, 1, module="chartbook.check")
+
+    def test_a_libraries_warning_is_given_again_and_not_said(self):
+        import warnings
+
+        said: list = []
+        with pytest.warns(DeprecationWarning, match="old api"):
+            with run._checks_warnings(said):
+                self._ours("an \\input the export has yet to write")
+                warnings.warn_explicit("old api", DeprecationWarning, "/elsewhere/lib.py", 3, module="lib")
+            assert run._said_of_checks(said) == ["an \\input the export has yet to write"]
+
+    def test_said_when_a_check_raises_after_it(self):
+        said: list = []
+        with pytest.raises(ValueError):
+            with run._checks_warnings(said):
+                self._ours("stars past p = 0.10")
+                raise ValueError("a check broke")
+        assert run._said_of_checks(said) == ["stars past p = 0.10"]
+
+    def test_an_error_filter_still_raises(self):
+        import warnings
+
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            with pytest.raises(UserWarning, match="stars"):
+                with run._checks_warnings([]):
+                    self._ours("stars past p = 0.10")
+
+    @posix
+    def test_a_run_says_them_though_a_check_raises(self, work, monkeypatch):
+        import chartbook.check
+
+        directory = _pipeline(work / "p", {"build": "mkdir -p _output && echo x > _output/x.txt"})
+        _commit(work)
+
+        def broken(*args, **kwargs):
+            self._ours("an \\input the export has yet to write")
+            raise RuntimeError("could not read the claims")
+
+        monkeypatch.setattr(chartbook.check, "check_claims", broken)
+        said: list = []
+        report = run.run(directory, echo=said.append)
+        assert report.failed is not None and "could not read the claims" in report.reason
+        assert "p: warning: an \\input the export has yet to write" in said

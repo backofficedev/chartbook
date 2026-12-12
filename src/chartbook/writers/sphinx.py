@@ -721,7 +721,13 @@ class SphinxWriter:
             )
             target_rec = self.records.get(str(parent_ref))
         if target_rec is None:
-            return None
+            # a pinned dependency's asset this site has no page of: the dependency's page when the site has it,
+            # else the citing pipeline's (where its dependencies are listed); never a dead cb: link
+            shown_pipe = self._dependency_page_owner(qref, pipeline_id, deps)
+            if shown_pipe is None:
+                return None
+            target_rec = self.records[shown_pipe]
+            part = None
         try:
             target_path = self.page_path(target_rec)
         except KeyError:
@@ -732,6 +738,32 @@ class SphinxWriter:
             html_rel = re.sub(r"\.(?:md|ipynb)$", ".html", rel)
             return f"{html_rel}#{part}", True
         return rel, False
+
+    def _dependency_page_owner(self, qref, pipeline_id: str, deps: dict) -> Optional[str]:
+        """The pipeline whose page stands for an asset of a pinned dependency this site has no record of; None for any other ref."""
+        dep_id = qref.pipeline_id
+        if dep_id is None or dep_id == pipeline_id or dep_id not in deps:
+            return None
+        if (self.records.get(dep_id) or {}).get("kind") == "Pipeline":
+            return dep_id
+        return pipeline_id if (self.records.get(pipeline_id) or {}).get("kind") == "Pipeline" else None
+
+    def dependency_note(self, ref, pipeline_id: str) -> Optional[str]:
+        """Why an embed of a pinned dependency's asset is not drawn (a link's title); None when the site has its record."""
+        from chartbook import crosslinks
+
+        pipeline_ids = {r["id"] for r in self.records.values() if r.get("kind") == "Pipeline"}
+        deps = {d["id"]: d for d in ((self.records.get(pipeline_id) or {}).get("dependencies") or []) if isinstance(d, dict) and d.get("id")}
+        qref, err = crosslinks.qualify_ref(ref, pipeline_id, deps, pipeline_ids)
+        if err or qref is None or str(qref).split("#", 1)[0] in self.records:
+            return None
+        if self._dependency_page_owner(qref, pipeline_id, deps) is None:
+            return None
+        dep_id = qref.pipeline_id
+        commit = ((deps.get(dep_id) or {}).get("location") or {}).get("commit")
+        pinned = f" at {commit[:12]}" if isinstance(commit, str) and commit else ""
+        whole = str(qref).split("#", 1)[0]
+        return f"{whole} is in the pinned dependency {dep_id}{pinned}, which this site does not show: not drawn here"
 
     def rewrite_cb(
         self,
@@ -797,21 +829,24 @@ class SphinxWriter:
         target, as_html = resolved
         page_href = target if as_html else re.sub(r"\.(?:md|ipynb)$", ".html", target)
         drawn = self._embed_block(embed, from_page, pipeline_id) if block else None
+        shown_caption = _html_line(caption or embed.ref_text)
         if drawn is None:
-            return f'<a href="{html_mod.escape(page_href, quote=True)}">{html_mod.escape(caption or embed.ref_text)}</a>'
-        shown_caption = html_mod.escape(caption or embed.ref_text)
-        return (
-            f'<figure class="cb-embed">{drawn}<figcaption><a href="{html_mod.escape(page_href, quote=True)}">'
+            note = self.dependency_note(embed.ref, pipeline_id)
+            title = f' title="{_html_line(note)}"' if note else ""
+            return _one_html_line(f'<a href="{_html_line(page_href)}"{title}>{shown_caption}</a>')
+        return _one_html_line(
+            f'<figure class="cb-embed">{drawn}<figcaption><a href="{_html_line(page_href)}">'
             f"{shown_caption}</a></figcaption></figure>"
         )
 
     def _embed_block(self, embed, from_page: str, pipeline_id: str) -> Optional[str]:
-        """The HTML of an asset drawn in place (:meth:`_embed`); None when it has nothing to draw here."""
-        import html as html_mod
+        """The HTML of an asset drawn in place (:meth:`_embed`); None when it has nothing to draw here.
 
-        from chartbook import crosslinks, texir
-        from chartbook.indexdiff import _leaves
-        from chartbook.sitefiles import table_display_file
+        It is set into the page's Markdown as raw HTML, so it is one line:
+        a line end from the data, then a blank line, would end the HTML block
+        and let the rest be read as Markdown and directives (:func:`_one_html_line`).
+        """
+        from chartbook import crosslinks
 
         pipeline_ids = {r["id"] for r in self.records.values() if r.get("kind") == "Pipeline"}
         pipe_rec = self.records.get(pipeline_id) or {}
@@ -822,36 +857,61 @@ class SphinxWriter:
         record = self.records.get(str(qref).split("#", 1)[0])
         if record is None:
             return None
+        drawn = self.drawn_html(record, posixpath.dirname(from_page) or ".")
+        return None if drawn is None else _one_html_line(drawn)
+
+    def drawn_html(self, record: dict, from_dir: str) -> Optional[str]:
+        """The HTML that draws a chart, table or claim on a page in *from_dir*: what an embed and a table's page show.
+
+        A ``.tex`` table from its IR; a table's own file (HTML in a frame
+        that runs its scripts, a picture, a PDF); a claim's or table's values
+        or rows. A PDF is framed with no sandbox only in a site of the
+        user's own files: a sandboxed frame shows no PDF in Chrome, and a
+        site laid out from a store links it instead.
+        """
+        import html as html_mod
+
+        from chartbook import texir
+        from chartbook.config import untrusted_source
+        from chartbook.indexdiff import _leaves
+        from chartbook.sitefiles import _pipeline_folders, table_display_file
+
         kind = record.get("kind")
         location = record.get("location") or {}
-        from_dir = posixpath.dirname(from_page) or "."
         if kind == "Chart" and location.get("kind") == "file" and location.get("resolved_path"):
             src = posixpath.relpath(f"_static/{_slug(record['pipeline'])}/{_local_name(record)}.html", from_dir)
             return f'<iframe src="{html_mod.escape(src, quote=True)}" height="460px" width="100%" sandbox="allow-scripts"></iframe>'
         if kind == "Table" and texir.well_formed(record.get("tex")):
-            return texir.to_html(record["tex"])
-        if kind == "Table" and (shown := table_display_file(record)) is not None:
+            return texir.to_html(record["tex"]) or None
+        if kind == "Table" and (markdown := _markdown_table_html(record)) is not None:
+            # a .md table: its text as Markdown, raw HTML in it escaped (as the React site's safe renderer shows it)
+            return markdown
+        folder = _pipeline_folders(self.index).get(record.get("pipeline"))
+        if kind == "Table" and (shown := table_display_file(record, folder)) is not None:
             # its own file, copied by copy_plan: as the React site's ExhibitFile shows it
-            src = html_mod.escape(posixpath.relpath(shown[1], from_dir), quote=True)
-            name = html_mod.escape(str(record.get("name") or _local_name(record)), quote=True)
+            src = _html_line(posixpath.relpath(shown[1], from_dir))
+            name = _html_line(record.get("name") or _local_name(record))
             if shown[2] == "image":
                 return f'<img src="{src}" alt="{name}" style="max-width:100%">'
-            sandbox = "" if shown[2] == "pdf" else "allow-scripts"
-            return f'<iframe src="{src}" title="{name}" height="360px" width="100%" sandbox="{sandbox}"></iframe>'
+            if shown[2] == "pdf":
+                if untrusted_source():
+                    return f'<p class="cb-embed-pdf"><a href="{src}">Open the PDF of {name}</a></p>'
+                return f'<iframe src="{src}" title="{name}" height="480px" width="100%"></iframe>'
+            return f'<iframe src="{src}" title="{name}" height="360px" width="100%" sandbox="allow-scripts"></iframe>'
         values = record.get("values") if isinstance(record.get("values"), dict) else None
         if kind in ("Table", "Claim") and values:
             rows = list(_leaves(values).items())[: self.EMBED_ROWS]
             cells = "".join(
-                f"<tr><th>{html_mod.escape(part)}</th><td>{html_mod.escape(_shown_value(leaf))}</td></tr>"
+                f"<tr><th>{_html_line(part)}</th><td>{_html_line(_shown_value(leaf))}</td></tr>"
                 for part, leaf in rows
             )
             return f'<table class="cb-embed-values docutils"><tbody>{cells}</tbody></table>'
         table = record.get("table") if isinstance(record.get("table"), dict) else None
         if kind in ("Table", "Claim") and table and isinstance(table.get("columns"), list):
             columns = [c for c in table["columns"] if isinstance(c, str)]
-            head = "".join(f"<th>{html_mod.escape(c)}</th>" for c in columns)
+            head = "".join(f"<th>{_html_line(c)}</th>" for c in columns)
             body = "".join(
-                "<tr>" + "".join(f"<td>{html_mod.escape(str(row.get(c, '')))}</td>" for c in columns) + "</tr>"
+                "<tr>" + "".join(f"<td>{_html_line(row.get(c, ''))}</td>" for c in columns) + "</tr>"
                 for row in (table.get("rows") or [])[: self.EMBED_ROWS] if isinstance(row, dict)
             )
             return f'<table class="cb-embed-rows docutils"><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>'
@@ -1232,30 +1292,9 @@ class SphinxWriter:
         shown["path"] = (record.get("location") or {}).get("path", "")
         return shown
 
-    def claim_page(self, record_id: str) -> str:
-        """The Markdown page of one claim: rendered body, values/table, derived_from, cited_by, and hashes."""
-        record = self.records[record_id]
-        if (record.get("location") or {}).get("kind") == "store":
-            return self._asset_hub(record)
-        pipeline = self.records[record["pipeline"]]
-        base_dir = Path(pipeline["location"]["value"])
-        environment = self._environment(base_dir)
-        from_page = self.page_path(record)
-        name = _local_name(record)
-        title = _as_text(record.get("name") or name)
-        lines = [f"# Claim: `{record['id']}` — {title}", ""]
-        if record.get("description"):
-            lines += [_as_text(record["description"]), ""]
-        if record.get("tags"):
-            lines += ["**Tags:** " + ", ".join(f"{_code(t)}" for t in record["tags"]), ""]
-        from chartbook.crosslinks import EmbedBudget
-
-        budget = EmbedBudget()  # the body and the write-up are one page: it draws so many embeds in all
-        body_raw = record.get("body") or ""
-        if body_raw:
-            body_rewritten = self.rewrite_cb(body_raw, from_page, record["pipeline"], owner_claim=name, budget=budget)
-            lines += [body_rewritten, ""]
-
+    def _data_lines(self, record: dict) -> list:
+        """A claim's or table's data as its page lists it: its values (TOML or inline), or its keyed CSV rows."""
+        lines: list = []
         # Structured values (TOML / inline)
         values = record.get("values")
         if isinstance(values, dict) and values:
@@ -1290,6 +1329,101 @@ class SphinxWriter:
             for row in (table.get("rows") or [])[:200]:
                 lines.append("| " + " | ".join(_as_text("" if row.get(c) is None else str(row.get(c))) for c in cols) + " |")
             lines += [""]
+
+        return lines
+
+    def table_page(self, record_id: str) -> str:
+        """The Markdown page of one table: drawn as its embeds draw it, its data, where it comes from, and who cites it.
+
+        A ``.tex`` table is drawn from its IR, a table's own file (HTML,
+        picture, PDF) as :meth:`drawn_html` shows it, a structured one from its
+        values or rows; under it the data, the files it is made from, what
+        it depends on, its write-up, reviews and the pages that cite it.
+        """
+        from chartbook.crosslinks import EmbedBudget
+
+        record = self.records[record_id]
+        if (record.get("location") or {}).get("kind") == "store":
+            return self._asset_hub(record)
+        pipeline = self.records[record["pipeline"]]
+        base_dir = Path(pipeline["location"]["value"])
+        environment = self._environment(base_dir)
+        from_page = self.page_path(record)
+        from_dir = posixpath.dirname(from_page) or "."
+        name = _local_name(record)
+        lines = [f"# Table: `{record['id']}` — {_as_text(record.get('name') or name)}", ""]
+        if record.get("description"):
+            lines += [_as_text(record["description"]), ""]
+        if record.get("tags"):
+            lines += ["**Tags:** " + ", ".join(_code(t) for t in record["tags"]), ""]
+        drawn = self.drawn_html(record, from_dir)
+        if drawn:
+            lines += [_one_html_line(f'<figure class="cb-embed cb-table">{drawn}</figure>'), ""]
+        data = self._data_lines(record)
+        if data:
+            lines += data
+        write_up = self._write_up(record, base_dir, environment, budget=EmbedBudget())
+        if write_up:
+            lines += ["## Notes", "", write_up, ""]
+        location = record.get("location") or {}
+        source = [
+            (label, value) for label, value in (
+                ("File", location.get("path")), ("Data", record.get("data_path")), ("Preview", record.get("preview_path")),
+            ) if isinstance(value, str) and value
+        ]
+        if source or record.get("spec_hash") or record.get("content_hash"):
+            lines += ["## Source", "", "| Field | Value |", "|---|---|"]
+            lines += [f"| {label} | {_code(value)} |" for label, value in source]
+            if record.get("tier"):
+                lines.append(f"| Tier | {_code(record['tier'])} |")
+            for label, key in (("Spec hash", "spec_hash"), ("Content hash", "content_hash")):
+                if record.get(key):
+                    lines.append(f"| {label} | {_code(record[key])} |")
+            lines += [""]
+        inputs = record.get("inputs") or []
+        if inputs:
+            lines += ["## Depends On", ""]
+            for inp in inputs:
+                target = self.records.get(inp)
+                try:
+                    rel = posixpath.relpath(self.page_path(target), from_dir) if target is not None else None
+                except KeyError:
+                    rel = None
+                lines.append(f"- [{_as_text(target.get('name') or inp)}]({rel}) ({_code(inp)})" if rel else f"- {_code(inp)}")
+            lines += [""]
+        revs = self.reviews_section(record)
+        if revs:
+            lines += [revs.strip("\n"), ""]
+        cited = self.cited_by_section(record, from_page)
+        if cited:
+            lines += [cited.strip("\n"), ""]
+        return "\n".join(lines) + "\n"
+
+    def claim_page(self, record_id: str) -> str:
+        """The Markdown page of one claim: rendered body, values/table, derived_from, cited_by, and hashes."""
+        record = self.records[record_id]
+        if (record.get("location") or {}).get("kind") == "store":
+            return self._asset_hub(record)
+        pipeline = self.records[record["pipeline"]]
+        base_dir = Path(pipeline["location"]["value"])
+        environment = self._environment(base_dir)
+        from_page = self.page_path(record)
+        name = _local_name(record)
+        title = _as_text(record.get("name") or name)
+        lines = [f"# Claim: `{record['id']}` — {title}", ""]
+        if record.get("description"):
+            lines += [_as_text(record["description"]), ""]
+        if record.get("tags"):
+            lines += ["**Tags:** " + ", ".join(f"{_code(t)}" for t in record["tags"]), ""]
+        from chartbook.crosslinks import EmbedBudget
+
+        budget = EmbedBudget()  # the body and the write-up are one page: it draws so many embeds in all
+        body_raw = record.get("body") or ""
+        if body_raw:
+            body_rewritten = self.rewrite_cb(body_raw, from_page, record["pipeline"], owner_claim=name, budget=budget)
+            lines += [body_rewritten, ""]
+
+        lines += self._data_lines(record)
 
         # Extended write-up
         write_up = self._write_up(record, base_dir, environment, budget=budget)
@@ -1437,7 +1571,7 @@ class SphinxWriter:
 
     #: The kinds the assistant file lists, under these headings, in this order
     ASSISTANT_SECTIONS = (
-        ("Pipeline", "Pipelines"), ("Dataframe", "Dataframes"), ("Chart", "Charts"),
+        ("Pipeline", "Pipelines"), ("Dataframe", "Dataframes"), ("Chart", "Charts"), ("Table", "Tables"),
         ("Model", "Models"), ("File", "Files"), ("Claim", "Claims"),
     )
 
@@ -1450,7 +1584,7 @@ class SphinxWriter:
         return "cb/versions.html", "the versions page"
 
     def assistant_file(self) -> str:
-        """The site as an assistant reads it: one line per pipeline, dataframe, chart, model and files asset, with where its page is.
+        """The site as an assistant reads it: one line per pipeline, dataframe, chart, table, model, files asset and claim, with where its page is.
 
         In the llms.txt form: the site's name as the title, what it is as the
         summary, then a list per kind, each line ``- [name](page): `ID`.
@@ -1518,12 +1652,15 @@ class SphinxWriter:
             "quotation marks, what its owner wrote of it. Every record, with its fields, inputs and content "
             "hashes, is in [index.json](index.json).",
             "",
-            "An ID is `pipeline:name` for a dataframe, `pipeline:chart/name` for a chart, "
-            "`pipeline:model/name` for a model and `pipeline:file/name` for files. Inside that pipeline, an asset is "
-            "named without the pipeline (`chartbook path name`, `chartbook path model/name`, `data.load(\"name\")`, "
-            "`assets.files(\"file/name\")`); in another pipeline "
-            "that declares it in `[dependencies]` and has pinned it, by the dependency's key, a colon and the "
-            "name. Through a catalog that lists it: "
+            "An asset is named with its kind: `pipeline:dataframe/name` for a dataframe, `pipeline:chart/name` "
+            "for a chart, `pipeline:table/name` for a table, `pipeline:claim/name` for a claim, "
+            "`pipeline:model/name` for a model and `pipeline:file/name` for files (in `index.json`, and on the "
+            "lines below, a dataframe's ID leaves out `dataframe/`). Inside that pipeline, an asset is named "
+            "without the pipeline (`chartbook path dataframe/name`, `chartbook path table/name`, `cb:claim/name`, "
+            "`assets.files(\"file/name\")`); a reader of one kind takes the name alone (`data.load(\"name\")`, "
+            "`tables.load(\"name\")`, `claims.load(\"name\")`). In another pipeline that declares it in "
+            "`[dependencies]` and has pinned it, by the dependency's key, a colon, the kind and the name "
+            "(`key:dataframe/name`). Through a catalog that lists it: "
             "`data.load(pipeline=\"pipeline\", dataframe=\"name\", catalog_path=\"...\")`.",
             "",
         ]
@@ -2511,7 +2648,7 @@ class SphinxWriter:
         prefix = "../" * from_path.count("/")
         environment = self._catalog_environment()
         name = _local_name(record)
-        word = {"Dataframe": "dataframe", "Chart": "chart", "Model": "model", "File": "files asset", "Claim": "claim"}.get(kind, "asset")
+        word = {"Dataframe": "dataframe", "Chart": "chart", "Model": "model", "File": "files asset", "Claim": "claim", "Table": "table"}.get(kind, "asset")
         # A link MyST resolves for each page it is shown on: ABlog copies this paragraph, as the post's
         # excerpt, into listing pages at other depths, where a written-out relative address names nothing
         pipeline_link = self.pipeline_page_link(record)
@@ -2661,6 +2798,11 @@ class SphinxWriter:
             body_text = _stored_text(stored.get("body")) if kind == "Claim" else ""
             if body_text:
                 lines += [body_text, ""]
+            from chartbook import texir
+
+            if kind == "Table" and texir.well_formed(stored.get("tex")) and texir.to_html(stored["tex"]):
+                # drawn from its IR, checked as anyone's (texir.well_formed), on one line of HTML
+                lines += [_one_html_line(f'<figure class="cb-embed cb-table">{texir.to_html(stored["tex"])}</figure>'), ""]
             vals = _leaves(stored["values"]) if isinstance(stored.get("values"), dict) else {}  # a group's values by their path
             if vals:
                 lines += ["## Values", "", "| Key | Value | Unit |", "|---|---|---|"]
@@ -3123,7 +3265,7 @@ class SphinxWriter:
         return []
 
     def page(self, record: dict) -> str:
-        """The page of any record that has one: dataframe, chart, model, files or pipeline."""
+        """The page of any record that has one: dataframe, chart, model, files, claim, table or pipeline."""
         if record.get("kind") != "Pipeline" and (record.get("location") or {}).get("kind") == "store":
             return self._asset_hub(record)
         return {
@@ -3132,12 +3274,97 @@ class SphinxWriter:
             "Model": self.model_page,
             "File": self.files_page,
             "Claim": self.claim_page,
+            "Table": self.table_page,
             "Pipeline": self.pipeline_page,
         }[record["kind"]](record["id"])
 
 
 def _slug(pipeline_id: str) -> str:
     return pipeline_id.replace("/", "--")
+
+
+def _html_line(value: object) -> str:
+    """A value set into raw HTML in a page's Markdown: escaped, its control characters and line ends spaces."""
+    import html as html_mod
+
+    from chartbook.texir import no_line_ends
+
+    return html_mod.escape(no_line_ends(str(value)), quote=True)
+
+
+#: The largest ``.md`` table a Sphinx or MkDocs page draws from its text
+MAX_MD_TABLE_BYTES = 1024 * 1024
+
+
+def _markdown_table_html(record: dict) -> Optional[str]:
+    """A ``.md`` table's file drawn as HTML: its Markdown read by markdown-it with raw HTML escaped; None for any other table.
+
+    A link in it to ``javascript:`` or the like is refused by markdown-it's
+    own check; the result is set on one line (:func:`_one_html_line`), so a
+    blank line in the file never ends the HTML block of the page it is in.
+    In a site laid out from a store (:func:`~chartbook.config.untrusted_source`)
+    a picture fetched from elsewhere is said by its words, ``(picture: …)``, as
+    the React site says it: a page opened fetches nothing from elsewhere.
+    """
+    import html as html_mod
+
+    from markdown_it import MarkdownIt
+
+    from chartbook.config import untrusted_source
+
+    location = record.get("location") or {}
+    found = location.get("resolved_path")
+    if location.get("kind") != "file" or not isinstance(found, str) or not found:
+        return None
+    path = Path(found)
+    if path.suffix.lower() not in (".md", ".markdown") or not path.is_file() or path.stat().st_size > MAX_MD_TABLE_BYTES:
+        return None
+    text = path.read_text(encoding="utf-8", errors="replace")
+    md = MarkdownIt("commonmark", {"html": False}).enable("table")
+    if untrusted_source():
+        default_image = md.renderer.rules.get("image")
+
+        def _image(self, tokens, idx, options, env):
+            token = tokens[idx]
+            if not _fetched_from_elsewhere(token.attrGet("src")):
+                return default_image(tokens, idx, options, env)
+            alt = self.renderInlineAsText(token.children or [], options, env) or token.attrGet("title") or "not shown"
+            return f"<em>(picture: {html_mod.escape(str(alt), quote=True)})</em>"
+
+        md.add_render_rule("image", _image)
+    rendered = md.render(text).strip()
+    if not rendered:
+        return None
+    return _one_html_line(f'<div class="cb-embed-md">{rendered}</div>')
+
+
+def _fetched_from_elsewhere(src: object) -> bool:
+    """Whether a picture's address is fetched from elsewhere as a browser reads it: any scheme but ``data:``, or ``//host``.
+
+    A browser drops tabs and line ends in an address and spaces before it,
+    and reads ``http:host/x`` and ``/\\host/x`` as web addresses too.
+    """
+    if not isinstance(src, str):
+        return False
+    address = re.sub(r"[\t\n\r]", "", src).lstrip("".join(map(chr, range(0x21))))  # C0 controls and space
+    if address.lower().startswith("data:"):
+        return False
+    return re.match(r"(?i)(?:[a-z][a-z0-9+.\-]*:|[\\/]{2})", address) is not None
+
+
+def _one_html_line(fragment: str) -> str:
+    """Raw HTML a page sets into its Markdown, made one line whatever went into it.
+
+    In CommonMark (and so MyST) and Python-Markdown, a blank line ends an
+    HTML block and what follows is read as Markdown again, a directive
+    included: a value with ``\\n\\n`` in it, from a store anyone can write,
+    would be a directive in the page. Every value is set with
+    :func:`_html_line`; this is the last guard, and no fragment the writers
+    make has a ``<pre>`` whose line ends would matter.
+    """
+    from chartbook.texir import no_line_ends
+
+    return no_line_ends(fragment)
 
 
 def _shown_value(v) -> str:

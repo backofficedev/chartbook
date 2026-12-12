@@ -107,7 +107,8 @@ class ProseEmbed:
     is_block: bool = True
     error: Optional[str] = None
     #: Where ``![caption](...)`` is in the Markdown it was read from (-1 when not found), and the
-    #: Markdown before it on its line (a list's marker, a quote's ``>``), which a block put there continues
+    #: Markdown before it on its line (a list's marker, a quote's ``>``), which a block put there continues:
+    #: of a block only, since only a block is put on lines of its own ("" for a picture in a sentence)
     start: int = -1
     end: int = -1
     prefix: str = ""
@@ -119,48 +120,111 @@ def _blank_preserving_newlines(text: str) -> str:
     return re.sub(r"[^\n]", " ", text)
 
 
+_FENCE_CLOSE_RE = re.compile(r"^[ \t]*(`+|~+|:+)[ \t]*$")
+
+
+class _FirstAtLeast:
+    """The first of a list of numbers, from a place on, that is at least a given one.
+
+    A tree of maxima over the list answers each question in a number of steps that
+    grows with the logarithm of its length, never with how far the answer is.
+    """
+
+    def __init__(self, values: list[int]):
+        size = 1
+        while size < max(len(values), 1):
+            size *= 2
+        self.size = size
+        self.tree = [0] * (2 * size)
+        self.tree[size:size + len(values)] = values
+        for node in range(size - 1, 0, -1):
+            self.tree[node] = max(self.tree[2 * node], self.tree[2 * node + 1])
+
+    def find(self, start: int, least: int) -> int:
+        """The first place >= *start* holding a number >= *least*, or -1."""
+        tree, size = self.tree, self.size
+        if start >= size:
+            return -1
+        node = start + size
+        if tree[node] >= least:
+            return start
+        # climb while the subtrees to the right of the path cannot hold the answer
+        while True:
+            if node & 1 == 0 and tree[node + 1] >= least:
+                node += 1
+                break
+            node //= 2
+            if node <= 1:
+                return -1
+        # come down to the leftmost leaf that holds it
+        while node < size:
+            node *= 2
+            if tree[node] < least:
+                node += 1
+        return node - size
+
+
 def _blank_fences(text: str) -> str:
-    """Blank code/math fenced blocks while preserving non-code MyST directive bodies."""
+    """Blank code/math fenced blocks while preserving non-code MyST directive bodies.
+
+    A directive's body is read as the text around it is, nested fences in
+    it included. That is done with a list of the stretches still to read,
+    never by recursion, which ~1000 nested ``:::{note}`` lines took past
+    Python's limit. The closing fence of each opening one is the first line
+    after it, of the same character and at least as long, that can close a
+    fence: looked up in a tree of maxima over those lines, so that no
+    reading, however many fences are left open or never closed, costs more
+    than a logarithm per line.
+    """
+    from bisect import bisect_left
+
     lines = text.splitlines(keepends=True)
-    out: list[str] = []
-    i = 0
     n = len(lines)
-    while i < n:
-        raw_line = lines[i]
-        stripped_nl = raw_line.rstrip("\r\n")
-        m = _FENCE_OPEN_RE.match(stripped_nl)
-        if not m:
-            out.append(raw_line)
-            i += 1
-            continue
-        fence_char = m.group(2)[0]
-        fence_len = len(m.group(2))
-        info = m.group(3).strip()
-        close_re = re.compile(rf"^[ \t]*{re.escape(fence_char)}{{{fence_len},}}[ \t]*$")
+    blank = [False] * n
+    # The lines that can close a fence, by its character: (index, how many)
+    closers: dict[str, tuple[list[int], list[int]]] = {}
+    for k, raw_line in enumerate(lines):
+        c = _FENCE_CLOSE_RE.match(raw_line.rstrip("\r\n"))
+        if c:
+            at, counts = closers.setdefault(c.group(1)[0], ([], []))
+            at.append(k)
+            counts.append(len(c.group(1)))
+    trees = {char: _FirstAtLeast(counts) for char, (_at, counts) in closers.items()}
 
-        # Find matching closing fence
-        j = i + 1
-        while j < n and not close_re.match(lines[j].rstrip("\r\n")):
-            j += 1
-        has_close = j < n
-        end_idx = j + 1 if has_close else n
+    def closing(fence_char: str, fence_len: int, after: int, stop: int) -> int:
+        if fence_char not in closers:
+            return stop
+        at = closers[fence_char][0]
+        pos = trees[fence_char].find(bisect_left(at, after), fence_len)
+        if pos < 0 or pos >= len(at) or at[pos] >= stop:
+            return stop
+        return at[pos]
 
-        dir_match = re.match(r"^\{([^}\s]+)\}", info)
-        is_myst_prose_directive = bool(dir_match) and dir_match.group(1).lower() not in _SKIP_DIRECTIVES
-
-        if is_myst_prose_directive:
-            # Keep opening/closing fence lines blanked (so markdown-it parses inner prose),
-            # recursively blanking any nested code fences inside the directive body.
-            out.append(_blank_preserving_newlines(lines[i]))
-            inner = "".join(lines[i + 1 : j])
-            out.append(_blank_fences(inner))
-            if has_close:
-                out.append(_blank_preserving_newlines(lines[j]))
-        else:
-            block = "".join(lines[i:end_idx])
-            out.append(_blank_preserving_newlines(block))
-        i = end_idx
-    return "".join(out)
+    todo = [(0, n)]
+    while todo:
+        i, stop = todo.pop()
+        while i < stop:
+            m = _FENCE_OPEN_RE.match(lines[i].rstrip("\r\n"))
+            if not m:
+                i += 1
+                continue
+            info = m.group(3).strip()
+            j = closing(m.group(2)[0], len(m.group(2)), i + 1, stop)
+            has_close = j < stop
+            end_idx = j + 1 if has_close else stop
+            dir_match = re.match(r"^\{([^}\s]+)\}", info)
+            if dir_match and dir_match.group(1).lower() not in _SKIP_DIRECTIVES:
+                # Keep opening/closing fence lines blanked (so markdown-it parses inner prose),
+                # and read the body as any text, its own code fences blanked
+                blank[i] = True
+                if has_close:
+                    blank[j] = True
+                todo.append((i + 1, j))
+            else:
+                for k in range(i, end_idx):
+                    blank[k] = True
+            i = end_idx
+    return "".join(_blank_preserving_newlines(line) if blank[k] else line for k, line in enumerate(lines))
 
 
 def blank_non_prose(markdown: str) -> str:
@@ -631,13 +695,16 @@ def extract_embeds(
                 if start >= 0:
                     searched_to[lo] = end
             prefix = ""
+            is_block = standalone_para and len(meaningful) == 1 and meaningful[0] is child and style == "inline"
             if start >= 0:
                 cursor = end
                 k = bisect_right(line_starts, start) - 1
                 line = k + 1
-                prefix = "".join(c if c in ">\t" else " " for c in norm[line_starts[k]:start])
+                if is_block:
+                    # Only a block's: a picture alone in its paragraph, one to a line. Worked out for each
+                    # picture, the text before it was read again for each: quadratic on a line of many
+                    prefix = "".join(c if c in ">\t" else " " for c in norm[line_starts[k]:start])
             start, end = _source(start), _source(end)
-            is_block = standalone_para and len(meaningful) == 1 and meaningful[0] is child and style == "inline"
             where = {"start": start, "end": end, "prefix": prefix, "style": style}
             try:
                 parsed = parse_cb_href(src, require_kind=require_kind)

@@ -34,8 +34,8 @@ changes too (a column's unit, the claim's text, the asset's write-up), not only 
 the data alone. Every other field is yours:
 `reviewer`, `role`, `verdict`, `ticket`, `notes`, an agent's model name. `--set-toml score=95`
 adds a field with a TOML type. You can also write the entries by hand; `asset` names its kind
-(`claim/peak_10y`, `dataframe/yields`). A file written by ChartBook 0.6 says `definition_hash`
-where it now says `spec_hash`, and is read the same.
+(`claim/peak_10y`, `dataframe/yields`). A file written by an earlier development version says
+`definition_hash` where it now says `spec_hash`, and is read the same.
 
 Reviews are never deleted. A file is only appended to, so the history of who looked at what stays
 in git. Reviews live outside the asset, so recording one never changes the asset's hash.
@@ -45,6 +45,9 @@ every `./reviews/*.toml`, or the files `[project] reviews = ["./reviews/*.toml"]
 that set, `review add` writes to `./reviews/<asset>.toml`, and refuses a `--file` the setting does
 not name, since a review there would not be read.
 One file per team or per month keeps two reviewers out of each other's merge conflicts.
+Review files left in `./claims/reviews/`, where development versions before 0.7.0 kept them, are
+not read: `chartbook run --check` and `chartbook audit` warn of them and give the line that moves
+them (`git mv claims/reviews/*.toml reviews/`).
 
 ## Value or definition
 
@@ -123,6 +126,10 @@ Policy: 1 finding(s)
 ```
 
 `match` checks for equal values; a list (`role = ["ivv", "lead"]`) accepts any of its entries.
+A value of one TOML type matches only that type: `true` is not `1`, and a date
+(`reviewed_on = 2026-12-08`) matches the date a review records.
+`min_count` counts reviewers, by the `reviewer` field: two reviews by `jeremy` are one toward
+`min_count = 2`. A review with no `reviewer` counts on its own.
 Because `reviewer_type` is just a field, an agent's `reviewer_type = "ai"` review is recorded and
 shown without counting toward a rule that asks for a person.
 
@@ -178,8 +185,10 @@ verdict = "approved"
 ```
 
 It vouches for every asset of `acme/rates` at that commit, definitions and values, and meets any
-rule its other fields match. For a dependency pinned from a snapshot in the store, `snapshot` says
-which one: a new snapshot of the same commit, its data built again, is another version.
+rule its other fields match. Where `chartbook.lock` pins a snapshot, `snapshot` says
+which one: a new snapshot of the same commit, its data built again, is another version. A
+review written by hand without `snapshot` vouches for no snapshot, and is stale while the pin is one;
+`chartbook audit` says why, and `review add` writes the field.
 `chartbook pin --update` moves the pin, and the review goes stale
 until someone records a new one. It counts under either `reviews` setting.
 

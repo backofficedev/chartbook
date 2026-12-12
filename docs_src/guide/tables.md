@@ -53,7 +53,12 @@ from chartbook import tables
 tables.write("t2", {"ols": {"beta": tables.val(fit.params["x"], se=fit.bse["x"], p_value=fit.pvalues["x"])}})
 ```
 
-and reads it back, here or in another pipeline, with `tables.load("t2")`, `tables.get("table/t2#ols/beta")`
+`tables.write` writes a `.toml` data file (`data_path`, or a `.toml` `path`), or a `.csv` keyed by
+one `key_col`. A `.csv` keyed by several `key_cols` is refused: write that file with your own
+script (`df.write_csv(tables.path("summary"))` for a table whose `path` is the `.csv`), or keep
+the table's data in a `.toml` file instead.
+
+It reads it back, here or in another pipeline, with `tables.load("t2")`, `tables.get("table/t2#ols/beta")`
 or `tables.path("t2")` for the display file. On the command line: `chartbook ls tables`,
 `chartbook tables show t2`, `chartbook tables get table/t2#ols/beta`, `chartbook tables write`.
 
@@ -90,6 +95,11 @@ these are read as the number they show:
 | `.42`, `{-}.42`, `{0.42}`, `\num[round-precision=2]{0.42}` | 0.42, −0.42 |
 | `0.42\sym{***}`, `0.42$^{***}$`, `\mathbf{0.42}^{***}`, `0.42**`, `0.42\tnote{a}`, `.42\dagger` | 0.42 (stars noted) |
 | `(0.08)`, `{(0.08)}`, for a `/se` part | 0.08 |
+
+`\sym{...}` and `\textsuperscript{...}` are read as decorations only when they hold stars, daggers
+or one note letter (`\textsuperscript{a}`); `10\textsuperscript{3}` is not a plain number, and fails.
+A zero keeps the value's sign: `-0.0` for −0.04, never `0.0`. Digits grouped by commas start
+with 1 to 3 digits, never 0: `0,500` is refused, not read as 500.
 
 A value with stars whose `p_value` is above 0.10 is a warning: the stars say more than the data.
 `chartbook run --check`, `chartbook claims check-tex` and `chartbook audit` say it, and none of them
@@ -157,8 +167,23 @@ A `.tex` table that checks its numbers with `\cbcheck` compiles as it is: the ex
 `\cbcheck{value}{ref}` inside `\cbtable` to print the value, unless the paper defines it itself
 (before or after it inputs the export).
 
-The file is a build output: run the export after `chartbook run`, and commit it or not, as you
-do other outputs. Nothing about it needs TeX installed until you compile the paper.
+The file is a build output, made by the build: end the build script with the export, so that
+`chartbook run` writes it after the values it holds.
+
+```python
+# the last step of src/build.py, or a task at the end of dodo.py
+import subprocess
+subprocess.run(["chartbook", "export", "tex", "paper/chartbook-values.tex"], check=True)
+```
+
+Commit it or let git ignore it, as you do other outputs. Where the paper is in `[project] tex_files`
+and the file is not there yet (a fresh clone, with the export ignored by git), `chartbook run --check`
+fails nothing for it: it warns that `\input{chartbook-values.tex}` names a file git ignores and the
+build has not written yet, that the citations in it are unchecked, and names the export command
+that writes it. An `\input` of any other project file that is not there, a misspelled
+`\input{sections/intor}`, fails `chartbook run --check`, `chartbook claims check-tex` and
+`chartbook audit --check`. An `\input` of a file outside the project is never read, and warned of. Nothing about the export needs
+TeX installed until you compile the paper.
 
 ## Auditing a table
 

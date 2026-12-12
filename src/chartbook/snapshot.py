@@ -2789,8 +2789,18 @@ def plan_removals(
                     holders[(name, content_hash)] = taken
         for (name, content_hash), taken in sorted(holders.items(), key=lambda item: (item[0][0], item[1].made_at, item[0][1])):
             by_keep.setdefault(id(taken), f"it holds a version of {name}, which is kept (`keep = true` in its chartbook.toml)")
-            size = (taken.assets.get(name) or {}).get("size_bytes")
+            record = taken.assets.get(name) or {}
+            size = record.get("size_bytes")
             plan.kept_versions.append(KeptVersion(taken.pipeline, name, content_hash, size if isinstance(size, int) else 0, taken))
+            # A structured table's display file and preview are kept as drawn from each version of its data: the
+            # newest drawing, in the snapshot that holds that version. A display redrawn over the same data (a PDF's
+            # creation date, an HTML file's random ids) is not a version of its own, or every build would be kept
+            for which, part in record_companions(record):
+                if isinstance(part.get("content_hash"), str):
+                    part_size = part.get("size_bytes")
+                    plan.kept_versions.append(
+                        KeptVersion(taken.pipeline, f"{name}#{which}", part["content_hash"], part_size if isinstance(part_size, int) else 0, taken)
+                    )
     for group, newest, labels, pinnable, _ in planned:
         for taken in group:
             if (taken.commit, taken.made_at) in pinned:
@@ -6053,6 +6063,14 @@ def restore(
             wanted.append(str(ref))
     snapshots = None  # read once, when an asset needs one
     for name in wanted:
+        table_entry = structured_table_entry(raw, name)
+        if table_entry is not None:
+            # A structured table is its data file and the display file and preview drawn from it: each part
+            # missing is put back at the path the manifest declares for it now
+            if snapshots is None and missing_table_parts(directory, table_entry):
+                snapshots = history(directory, store)
+            _restore_table(name, table_entry, directory, store, snapshots or [], report, asked=names is not None)
+            continue
         if name in in_source:
             if names is not None:
                 report.left.append((name, "a table or a query in a source: it has no file to put back"))
@@ -6115,6 +6133,171 @@ def restore(
         size = record.get("size_bytes")
         report.put_back.append((name, path, holder, size if type(size) is int else 0))
     return report
+
+
+def structured_table_entry(raw: dict, name: str) -> Optional[dict]:
+    """The manifest's entry of a structured ``[tables.*]`` (Tier 2 or 3) named ``table/<name>``; None for any other name."""
+    if not name.startswith("table/"):
+        return None
+    entries = raw.get("tables") if isinstance(raw.get("tables"), dict) else {}
+    entry = entries.get(name.split("/", 1)[1])
+    return entry if isinstance(entry, dict) and hashing.table_is_structured(entry) else None
+
+
+def table_parts(entry: dict) -> list[tuple[str, str]]:
+    """A structured table's files on disk, each ``(which, its declared path)``: ``data`` (its data file), ``display`` and ``preview``.
+
+    Inline data has no file; a glob, or a path that is not a plain one
+    inside the pipeline's folder, is left out.
+    """
+    data_file = hashing.table_data_file(entry)
+    parts = [("data", data_file)] if data_file is not None else []
+    for which, field_name in (("display", "path"), ("preview", "preview_path")):
+        declared = entry.get(field_name)
+        if isinstance(declared, str) and declared.strip() and declared != data_file:
+            parts.append((which, declared))
+    return [(which, declared) for which, declared in parts if safe_relative(declared) is not None and not is_glob_pattern(declared)]
+
+
+def missing_table_parts(directory: Path, entry: dict) -> list[tuple[str, str]]:
+    """Of a structured table's files (:func:`table_parts`), those not on disk under *directory*."""
+    return [
+        (which, declared) for which, declared in table_parts(entry)
+        if not os.path.lexists(Path(os.path.normpath(directory / declared)))
+    ]
+
+
+def _table_part_sources(snapshots: list, holder: Snapshot, name: str, which: str) -> list[tuple[Snapshot, dict]]:
+    """Where a structured table's display file or preview (*which*) can come from: the snapshot holding its data, else an older one holding the same data; each with its companion's record.
+
+    Never one of another version of its data: a display is of the data it was drawn from.
+    """
+    bundle = (holder.assets.get(name) or {}).get("content_hash")
+    found = []
+    for taken in [holder, *(other for other in reversed(snapshots) if other is not holder)]:
+        record = taken.assets.get(name) or {}
+        part = record.get(which)
+        if record.get("content_hash") != bundle or not isinstance(part, dict):
+            continue
+        companion = companion_record(record, which, part)
+        if companion is not None:
+            found.append((taken, companion))
+    return found
+
+
+def restorable_table(snapshots: list, store: Store, name: str, missing: list) -> Optional[Snapshot]:
+    """The snapshot a structured table's missing parts would be put back from (:func:`restore`), where every one of them can be; else None.
+
+    Shared with the stop before a build (:func:`chartbook.run.kept_missing`), so that a build is never stopped to
+    restore a part no snapshot holds.
+    """
+    holder, _ = newest_holder(snapshots, store, name)
+    if holder is None:
+        return None
+    for which, _ in missing:
+        if which != "data" and not _table_part_sources(snapshots, holder, name, which):
+            return None
+    return holder
+
+
+def _place_table_data(record: dict, store: Store, folder: Path, of: Snapshot, at: str, found_bad: set) -> Optional[str]:
+    """Copy a structured table's data file out of its bundle in the store to *at*, its declared path now; why it was not, if it was not."""
+    from chartbook.hashing import TABLE_BUNDLE_DATA_FILES, hash_file
+
+    wanted = TABLE_BUNDLE_DATA_FILES.get((record.get("location") or {}).get("data_format") or "")
+    plain = safe_relative(at)
+    if wanted is None or plain is None:
+        return f"its data file {at} is not a plain path inside the pipeline's folder"
+    try:
+        kept = store.files(record["content_hash"], of.pipeline, snapshot=(of.commit, of.made_at))
+    except StoreError as error:
+        return f"the store does not give it: {str(error).rstrip('.')}"
+    file = next((file for file in kept.files if file.relative == wanted), None)
+    if file is None:
+        return f"its bundle in the store holds no {wanted}"
+    if str(file.location) in found_bad:
+        return f"{NOT_ITS_BYTES} ({file.location})"
+    try:
+        same = hash_file(file.location).content_hash == file.content_hash
+    except OSError as error:
+        return f"the store does not give it: {file.location} could not be read: {error.strerror or error}"
+    if not same:
+        found_bad.add(str(file.location))
+        return f"{NOT_ITS_BYTES} ({file.location})"
+    target = folder / plain
+    if os.path.lexists(target):
+        return NOTHING_PLACED
+    if not _copy_regular_file(Path(file.location), target):
+        return "its file could not be written where its path says"
+    return None
+
+
+def _restore_table(
+    name: str, entry: dict, directory: Path, store: Store, snapshots: list, report: "Restored", asked: bool
+) -> None:
+    """Put back each of a structured table's files that is not on disk (:func:`restore`): its data file from its bundle, its display file and preview from the snapshot holding them."""
+    missing = missing_table_parts(directory, entry)
+    if not missing:
+        if asked:
+            shown = ", ".join(declared for _, declared in table_parts(entry)) or "nowhere: its data is inline"
+            report.left.append((name, f"on disk at {shown}; nothing is written over"))
+        return
+    holder, why = newest_holder(snapshots, store, name)
+    if holder is None:
+        report.left.append((name, why))
+        if why != NO_SNAPSHOT_HOLDS_IT:
+            report.lost.append(name)
+        return
+    record = holder.assets[name]
+    found_bad: set = set()
+    placed: list[str] = []
+    failed: list[str] = []
+    size = 0
+    for which, declared in missing:
+        if which == "data":
+            why = _place_table_data(record, store, directory, holder, declared, found_bad)
+            if why is not None and why.startswith(NOT_ITS_BYTES):
+                # The same data, whole, in an older snapshot that holds the same bundle: never an older version
+                for other in reversed(snapshots):
+                    same = other.assets.get(name) or {}
+                    if other is not holder and same.get("content_hash") == record.get("content_hash"):
+                        if _place_table_data(same, store, directory, other, declared, found_bad) is None:
+                            why = None
+                            break
+            data_size = next(
+                (f.get("size_bytes") for f in record.get("files") or () if isinstance(f, dict) and str(f.get("path", "")).startswith("data.")),
+                0,
+            )
+            size += data_size if type(data_size) is int else 0
+        else:
+            sources = _table_part_sources(snapshots, holder, name, which)
+            if not sources:
+                why = f"no snapshot holding this version of it holds its {which} file (it was not drawn when the snapshot was made)"
+            else:
+                first_hash = sources[0][1]["content_hash"]
+                why = None
+                for taken, companion in sources:
+                    if companion["content_hash"] != first_hash:
+                        continue  # another drawing: never one in place of the newest
+                    why = _place_asset(companion, store, directory, taken, at=declared, read_first=True, found_bad=found_bad)
+                    if why is None or not why.startswith(NOT_ITS_BYTES):
+                        break
+                if why is None:
+                    part_size = sources[0][1].get("size_bytes")
+                    size += part_size if type(part_size) is int else 0
+        if why is None:
+            placed.append(declared)
+        elif why == NOTHING_PLACED or os.path.lexists(Path(os.path.normpath(directory / declared))):
+            continue  # a second restore, or a build, put it there while this one was copying
+        else:
+            failed.append(f"its {which} file {declared}: {why}")
+    if failed:
+        report.lost.append(name)
+        report.left.append((name, "; ".join(failed)))
+    if placed:
+        report.put_back.append((name, ", ".join(placed), holder, size))
+    elif not failed and asked:
+        report.left.append((name, f"on disk at {', '.join(declared for _, declared in missing)}; nothing is written over"))
 
 
 def _add_new(listed: list, found: list) -> None:

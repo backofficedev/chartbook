@@ -4,6 +4,7 @@ Spec: ``docs_src/design/tables-and-unified-grammar-0.7.0.md`` §3.
 """
 
 import json
+import sys
 from pathlib import Path
 
 import jsonschema
@@ -678,3 +679,314 @@ class TestTheDisplayOfAPin:
         lock.pin(reader, store)
         lock.update(reader, store=FolderStore(store.root))
         assert len(FolderStore(store.root).pinned_snapshot_files()) == 1
+
+
+def _kept(folder: Path) -> None:
+    """Mark the Tier 2 and the Tier 3 table ``keep = true``, and commit."""
+    text = (folder / "chartbook.toml").read_text(encoding="utf-8")
+    text = text.replace("[tables.returns]\n", "[tables.returns]\nkeep = true\n").replace("[tables.t2]\n", "[tables.t2]\nkeep = true\n")
+    (folder / "chartbook.toml").write_text(text, encoding="utf-8", newline="\n")
+    _commit(folder, "Keep")
+
+
+class TestAKeptTable:
+    """``keep = true`` on a structured table: restore puts back its data and display files, and gc keeps each drawing."""
+
+    def test_restore_puts_back_the_data_and_the_display(self, paper, store):
+        from chartbook import run
+
+        _kept(paper)
+        snapshot.make(paper, store=store, made_at=MADE_AT[0], ask=False)
+        (paper / "_output" / "t2.tex").unlink()
+        (paper / "tables" / "returns.csv").unlink()
+        assert {name for name, _, _ in run.kept_missing(paper, store)} == {"table/returns", "table/t2"}
+        restored = snapshot.restore(paper, store=store)
+        assert {name for name, *_ in restored.put_back} == {"table/returns", "table/t2"}
+        assert not restored.lost
+        assert (paper / "_output" / "t2.tex").read_text(encoding="utf-8").startswith("\\begin{tabular}{l}one")
+        # The bundle's data, line endings as a bundle keeps them
+        assert (paper / "tables" / "returns.csv").read_bytes() == b"size,bm,alpha\nS1,B1,0.41\nS1,B2,0.2\n"
+        assert run.kept_missing(paper, store) == []
+        again = snapshot.restore(paper, names=["table/t2"], store=store)
+        assert not again.put_back and "nothing is written over" in again.left[0][1]
+
+    def test_a_display_no_snapshot_holds_is_said_and_stops_no_build(self, paper, store):
+        from chartbook import run
+
+        _kept(paper)
+        (paper / "_output" / "t2.tex").unlink()  # never drawn when the snapshot was made
+        snapshot.make(paper, store=store, made_at=MADE_AT[0], ask=False)
+        assert run.kept_missing(paper, store) == []
+        restored = snapshot.restore(paper, names=["table/t2"], store=store)
+        assert not restored.put_back
+        assert "display file" in restored.left[0][1] and restored.lost == ["table/t2"]
+
+    def test_gc_keeps_the_drawing_of_every_version_of_a_kept_tables_data(self, paper, store):
+        _kept(paper)
+        first = snapshot.make(paper, store=store, made_at=MADE_AT[0], ask=False).snapshot
+        (paper / "tables" / "t2.toml").write_text('[ols]\nbeta = { value = 0.5, se = 0.08 }\n', encoding="utf-8", newline="\n")
+        _commit(paper, "New data")
+        _draw(paper, "two")
+        second = snapshot.make(paper, store=FolderStore(store.root), made_at=MADE_AT[1], ask=False).snapshot
+        plan = snapshot.plan_removals(FolderStore(store.root), set(), keep_days=0)
+        kept = {taken.path for taken, _ in plan.keep}
+        assert {first.path, second.path} <= kept
+        versions = {(version.name, version.content_hash) for version in plan.kept_versions}
+        for taken in (first, second):
+            assert ("table/t2", taken.assets["table/t2"]["content_hash"]) in versions
+            assert ("table/t2#display", taken.assets["table/t2"]["display"]["content_hash"]) in versions
+
+    def test_redraws_over_the_same_data_keep_one_drawing(self, paper, store):
+        _kept(paper)
+        made = []
+        for i in range(5):
+            _draw(paper, f"drawn {i}")  # a PDF's creation date, an HTML file's random ids: new bytes, the same data
+            made.append(snapshot.make(paper, store=FolderStore(store.root), made_at=f"2026-12-0{i + 1}T09:15:00.000000Z", ask=False).snapshot)
+        assert len({taken.assets["table/t2"]["display"]["content_hash"] for taken in made}) == 5
+        plan = snapshot.plan_removals(FolderStore(store.root), set(), keep_days=0)
+        assert {taken.path for taken, _ in plan.keep} == {made[-1].path}
+        drawings = [version for version in plan.kept_versions if version.name == "table/t2#display"]
+        assert [version.content_hash for version in drawings] == [made[-1].assets["table/t2"]["display"]["content_hash"]]
+
+
+class TestAByteOrderMark:
+    """A write-up or a body an editor began with a byte-order mark hashes the same from the working tree and from git (spec §3.2, §5)."""
+
+    def _marked(self, folder: Path) -> None:
+        text = SHOWN.replace('description = "Table 2"', 'description = "Table 2"\ndocs_path = "./docs/t.md"')
+        text += '\n[claims.peak]\nbody_path = "./docs/peak_body.md"\ndocs_path = "./docs/peak.md"\ndata = { a = 1 }\n'
+        (folder / "chartbook.toml").write_text(text, encoding="utf-8", newline="\n")
+        (folder / "docs").mkdir()
+        for name in ("t.md", "peak.md", "peak_body.md"):
+            (folder / "docs" / name).write_bytes(b"\xef\xbb\xbf# Write-up\r\n\r\nIt says a thing.\r\n")
+        _commit(folder, "Write-ups")
+
+    def test_every_hash_is_one(self, work, shown, store):
+        self._marked(shown)
+        records = {r["id"]: r for r in index.build_index(load_manifest(shown))["records"]}
+        taken = snapshot.make(shown, store=store, made_at=MADE_AT[0], ask=False).snapshot
+        results = _reader(work, '{ git = "../shown", mode = "results" }', of="acme/shown")
+        lock.pin(results, store)
+        full = _reader(work, '{ git = "../shown" }', of="acme/shown", name="full")
+        lock.pin(full, store)
+        for name in ("table/t", "claim/peak"):
+            wanted = (records[f"acme/shown:{name}"]["spec_hash"], records[f"acme/shown:{name}"]["content_hash"])
+            for held in (taken.assets[name], lock.read_lock(results).assets[f"acme/shown:{name}"], lock.read_lock(full).assets[f"acme/shown:{name}"]):
+                assert (held["spec_hash"], held["content_hash"]) == wanted, name
+
+    def test_the_mark_is_not_text(self):
+        assert hashing.table_definition_dict({"path": "./t.csv", "docs": "﻿Write-up"})["docs"] == "Write-up"
+
+
+class TestAWriteUpGitIgnores:
+    """A pin from git never hashes a table or a claim without the write-up its owner's snapshot hashed: it says the file is not committed."""
+
+    def test_a_results_pin_says_so(self, work, shown, store):
+        text = SHOWN.replace('description = "Table 2"', 'description = "Table 2"\ndocs_path = "./_output/t.md"')
+        (shown / "chartbook.toml").write_text(text, encoding="utf-8", newline="\n")
+        (shown / "_output").mkdir()
+        (shown / "_output" / "t.md").write_text("Write-up.\n", encoding="utf-8", newline="\n")
+        _commit(shown, "Ignored write-up")
+        for dependency, name in (('{ git = "../shown", mode = "results" }', "reader"), ('{ git = "../shown" }', "full")):
+            report = lock.pin(_reader(work, dependency, of="acme/shown", name=name), store)
+            said = [event for event in report.events if event.asset == "acme/shown:table/t"]
+            assert [event.status for event in said] == ["not_built"], dependency
+            # A results pin reads the commit; a full one its files there, the commit and what a build of it wrote
+            wanted = "is not in the commit:" if "results" in dependency else "is not in its files at the commit pinned"
+            assert f"docs_path: ./_output/t.md {wanted}" in said[0].detail
+
+
+class TestResultsModeOnAFreshMachine:
+    """A committed lockfile of a ``mode = "results"`` git dependency needs no store: what the store lacks is read from git at the commit pinned (guide: depending-on-pipelines)."""
+
+    def _fresh(self, work, monkeypatch, name: str) -> FolderStore:
+        monkeypatch.setenv(config.STORE_ENV_VAR, str(work / name))
+        monkeypatch.setenv("CHARTBOOK_GIT_CACHE", str(work / f"git-{name}"))
+        return FolderStore(work / name)
+
+    def _claimed(self, shown: Path) -> None:
+        (shown / "chartbook.toml").write_text(SHOWN + '\n[claims.peak]\nbody = "The peak."\ndata = { a = 1 }\n', encoding="utf-8", newline="\n")
+        _commit(shown, "A claim")
+
+    def test_pin_check_fetches_nothing_and_writes_nothing(self, work, shown, store, monkeypatch):
+        self._claimed(shown)
+        reader = _reader(work, '{ git = "../shown", mode = "results" }', of="acme/shown")
+        lock.pin(reader, store)
+        fresh = self._fresh(work, monkeypatch, "fresh")
+        checked = lock.verify(reader, fresh)
+        said = {problem.asset: problem.message for problem in checked.problems}
+        assert set(said) == {"acme/shown:table/t", "acme/shown:claim/peak"}
+        for message in said.values():
+            assert "is not in the store" in message and "`chartbook pin` fetches it from git at the pinned commit" in message
+            assert "sync" not in message
+        # Offline, and nothing written: no clone in the git cache, no store
+        assert not (work / "git-fresh").exists()
+        assert not (work / "fresh").exists() or not any((work / "fresh").rglob("*.json"))
+        assert snapshot.lineage_gaps(reader, fresh) and not (work / "git-fresh").exists()
+
+    def test_run_frozens_check_and_reads_fill_the_store_from_git(self, work, shown, store, monkeypatch):
+        self._claimed(shown)
+        reader = _reader(work, '{ git = "../shown", mode = "results" }', of="acme/shown")
+        lock.pin(reader, store)
+        pinned = lock.read_lock(reader).assets
+        fresh = self._fresh(work, monkeypatch, "fresh")
+        checked = lock.verify(reader, fresh, fetch=True)
+        assert checked.problems == []
+        assert all(fresh.has(record["content_hash"]) for record in pinned.values() if record.get("content_hash"))
+        # Nothing of the lockfile moved
+        assert lock.read_lock(reader).assets == pinned
+        assert tables.path("acme/shown:table/t", project_dir=reader).read_text(encoding="utf-8").startswith("\\begin{tabular}{l}one")
+
+    def test_a_read_alone_fills_it(self, work, shown, store, monkeypatch):
+        self._claimed(shown)
+        reader = _reader(work, '{ git = "../shown", mode = "results" }', of="acme/shown")
+        lock.pin(reader, store)
+        self._fresh(work, monkeypatch, "other")
+        assert claims.load("acme/shown:claim/peak", project_dir=reader)["a"].value == 1
+        assert tables.get("acme/shown:table/t#beta", project_dir=reader).value == 0.42
+
+    def test_the_lineage_says_the_gap_and_fetches_nothing(self, work, shown, store, monkeypatch):
+        reader = _reader(work, '{ git = "../shown", mode = "results" }', of="acme/shown")
+        lock.pin(reader, store)
+        fresh = self._fresh(work, monkeypatch, "fresh")
+        gaps = snapshot.lineage_gaps(reader, fresh)
+        assert len(gaps) == 1 and "`chartbook pin` fetches it from git at the pinned commit" in gaps[0]
+        assert not (work / "git-fresh").exists()
+        lock.verify(reader, fresh, fetch=True)  # as `run --frozen` does
+        assert snapshot.lineage_gaps(reader, fresh) == []
+
+    def test_a_lockfile_changed_by_hand_is_said_without_a_sync(self, work, shown, store, monkeypatch):
+        reader = _reader(work, '{ git = "../shown", mode = "results" }', of="acme/shown")
+        lock.pin(reader, store)
+        document = json.loads((reader / "chartbook.lock").read_text(encoding="utf-8"))
+        for record in document["records"]:
+            if record.get("id") == "acme/shown:table/t":
+                record["content_hash"] = "sha256:" + "0" * 64
+        (reader / "chartbook.lock").write_text(json.dumps(document), encoding="utf-8")
+        fresh = self._fresh(work, monkeypatch, "fresh")
+        checked = lock.verify(reader, fresh, fetch=True)
+        said = [problem.message for problem in checked.problems if problem.asset == "acme/shown:table/t"]
+        assert said and "could not be read from there" in said[0]
+        assert not fresh.has("sha256:" + "0" * 64)
+        assert "sync" not in said[0]
+
+
+def _drop_pin_snapshots(store: FolderStore) -> None:
+    """Take out every snapshot a pin made: as a lockfile pinned before 0.7.0 left none."""
+    from chartbook.store import _remove_tree
+
+    for path in store.pinned_snapshot_files():
+        _remove_tree(Path(path).parent.parent)  # a snapshot's files are read-only, which Windows keeps
+
+
+class TestTheDisplayOfAPinnedCommit:
+    """gc keeps a snapshot holding the display of each commit a git dependency is pinned at, a pin's before its owner's, a pin puts a lost one back, and pin --check says it."""
+
+    def _later(self, shown: Path, store: FolderStore) -> None:
+        (shown / "README.md").write_text("# shown, again\n", encoding="utf-8", newline="\n")
+        _commit(shown, "Later")
+        snapshot.make(shown, store=FolderStore(store.root), made_at=MADE_AT[1], ask=False, complete=True)
+
+    def test_a_pin_keeps_the_display_in_a_snapshot_of_its_own_and_gc_lets_the_owners_go(self, work, shown, store):
+        owners = snapshot.make(shown, store=store, made_at=MADE_AT[0], ask=False).snapshot
+        reader = _reader(work, '{ git = "../shown", mode = "results" }', of="acme/shown")
+        lock.pin(reader, store)
+        # Though the owner's snapshot of that commit holds the display, the pin writes one of its own: once a commit
+        held = [snapshot.read(path) for path in FolderStore(store.root).pinned_snapshot_files()]
+        assert len(held) == 1 and held[0].commit == owners.commit
+        assert held[0].assets["table/t"]["display"]["content_hash"] == owners.assets["table/t"]["display"]["content_hash"]
+        lock.update(reader, store=FolderStore(store.root))
+        lock.pin(_reader(work, '{ git = "../shown", mode = "results" }', of="acme/shown", name="second"), FolderStore(store.root))
+        assert len(FolderStore(store.root).pinned_snapshot_files()) == 1
+        self._later(shown, store)
+        plan = lock.plan_gc(FolderStore(store.root), recent_seconds=0, keep_days=0)
+        assert owners.path in {taken.path for taken, _ in plan.snapshots_delete}
+        assert [taken.commit for taken, _ in plan.pinned_kept] == [owners.commit]
+        lock.run_gc(plan, FolderStore(store.root))
+        assert tables.path("acme/shown:table/t", project_dir=reader).read_text(encoding="utf-8").startswith("\\begin{tabular}{l}one")
+        assert lock.verify(reader, FolderStore(store.root)).problems == []
+
+    def test_the_owners_snapshot_is_kept_where_no_pins_holds_it(self, work, shown, store):
+        snapshot.make(shown, store=store, made_at=MADE_AT[0], ask=False)
+        reader = _reader(work, '{ git = "../shown", mode = "results" }', of="acme/shown")
+        lock.pin(reader, store)
+        _drop_pin_snapshots(FolderStore(store.root))
+        self._later(shown, store)
+        plan = lock.plan_gc(FolderStore(store.root), recent_seconds=0, keep_days=0)
+        pinned_at = lock.read_lock(reader).dependencies[0]["location"]["commit"]
+        assert [why for taken, why in plan.snapshots_kept if taken.commit == pinned_at] == [lock.DISPLAY_OF_PINNED_COMMIT]
+        lock.run_gc(plan, FolderStore(store.root))
+        assert tables.path("acme/shown:table/t", project_dir=reader).read_text(encoding="utf-8").startswith("\\begin{tabular}{l}one")
+
+    def test_a_display_lost_is_said_and_put_back_by_a_pin(self, work, shown, store, monkeypatch):
+        snapshot.make(shown, store=store, made_at=MADE_AT[0], ask=False)
+        reader = _reader(work, '{ git = "../shown", mode = "results" }', of="acme/shown")
+        lock.pin(reader, store)
+        _drop_pin_snapshots(FolderStore(store.root))
+        self._later(shown, store)
+        # As a gc before this one did: the owner's snapshot of the pinned commit is gone
+        keeping = lock._keep_a_display_of_each_pinned_commit
+        monkeypatch.setattr(lock, "_keep_a_display_of_each_pinned_commit", lambda *args: None)
+        plan = lock.plan_gc(FolderStore(store.root), recent_seconds=0, keep_days=0)
+        lock.run_gc(plan, FolderStore(store.root))
+        monkeypatch.setattr(lock, "_keep_a_display_of_each_pinned_commit", keeping)
+        with pytest.raises(AssetNotPinnedError):
+            tables.path("acme/shown:table/t", project_dir=reader)
+        checked = lock.verify(reader, FolderStore(store.root))
+        # A warning, not a problem: a build that reads the data needs no display (`run --frozen` goes on)
+        assert checked.problems == []
+        said = [warned.message for warned in checked.warnings]
+        assert said and "display file ./paper/t.tex" in said[0] and "`chartbook pin`" in said[0]
+        assert tables.get("acme/shown:table/t#beta", project_dir=reader).value == 0.42
+        report = lock.pin(reader, FolderStore(store.root))
+        assert _events(report, "kept") == {"acme/shown:table/t"}
+        assert tables.path("acme/shown:table/t", project_dir=reader).read_text(encoding="utf-8").startswith("\\begin{tabular}{l}one")
+        checked = lock.verify(reader, FolderStore(store.root))
+        assert checked.problems == [] and checked.warnings == []
+
+
+    @pytest.mark.skipif(sys.platform == "win32", reason="the build script is a POSIX shell line")
+    def test_run_frozen_goes_on_with_a_warning_and_fetches_what_it_reads(self, work, shown, store, monkeypatch):
+        from chartbook import run
+
+        snapshot.make(shown, store=store, made_at=MADE_AT[0], ask=False)
+        reader = _reader(work, '{ git = "../shown", mode = "results" }', of="acme/shown")
+        text = (reader / "chartbook.toml").read_text(encoding="utf-8")
+        (reader / "chartbook.toml").write_text(
+            text.replace("[dependencies]", '[scripts]\nbuild = "mkdir -p _output && echo built > _output/x.txt"\n\n[dependencies]'),
+            encoding="utf-8", newline="\n",
+        )
+        (reader / ".gitignore").write_text("/_output/\n", encoding="utf-8", newline="\n")
+        _commit(reader, "Build")
+        lock.pin(reader, store)
+        _drop_pin_snapshots(FolderStore(store.root))
+        self._later(shown, store)
+        monkeypatch.setattr(lock, "_keep_a_display_of_each_pinned_commit", lambda *args: None)
+        lock.run_gc(lock.plan_gc(FolderStore(store.root), recent_seconds=0, keep_days=0), FolderStore(store.root))
+        said: list = []
+        report = run.run(reader, echo=said.append, frozen=True, store=FolderStore(store.root))
+        assert report.failed is None, report.reason
+        assert (reader / "_output" / "x.txt").exists()
+        assert any("warning:" in line and "display file ./paper/t.tex" in line for line in said)
+
+
+class TestThePathOfAPinnedTable:
+    """``chartbook path dep:table/x`` gives what ``tables.path`` gives: a Tier 3 table's display file, a Tier 2 table's data."""
+
+    def test_it_agrees_with_tables_path(self, work, paper, store):
+        from click.testing import CliRunner
+
+        from chartbook import assets
+        from chartbook.cli import main
+
+        snapshot.make(paper, store=store, made_at=MADE_AT[0], ask=False)
+        reader = _reader(work, '{ path = "../paper" }')
+        lock.pin(reader)
+        for name in ("paper:table/t2", "paper:table/returns"):
+            wanted = tables.path(name, project_dir=reader)
+            assert assets.path(name, project_dir=reader) == wanted
+            said = CliRunner().invoke(main, ["path", name, "--project-dir", str(reader)], catch_exceptions=False)
+            assert said.exit_code == 0, said.output
+            assert said.output.strip() == str(wanted)
+        assert assets.path("paper:table/t2", project_dir=reader).read_text(encoding="utf-8").startswith("\\begin{tabular}{l}one")
+        assert assets.path("paper:table/returns", project_dir=reader).name == "data.csv"

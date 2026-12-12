@@ -268,7 +268,7 @@ holding that pipeline's `chartbook.toml`, for two pipelines in one repository.
   Snapshots refuse links; CI and `--frozen` ignore them.
 - Code then reads the pinned copy by reference: `data.load("fed_yield_curve:treasury_rates")`,
   `data.path(...)`, `assets.path("fed_yield_curve:chart/x")`, `models.path(...)`,
-  or `chartbook path fed_yield_curve:treasury_rates` from a shell. It never
+  or `chartbook path fed_yield_curve:dataframe/treasury_rates` from a shell. It never
   resolves to the other pipeline's working directory, and is read-only. An asset of
   several files (a Hive folder, a glob, a model that is a folder) has no one path there,
   since a store may keep each file once (a bucket, a store ChartBook 0.5 laid out):
@@ -614,7 +614,7 @@ date_col = "date"
 docs = "Hive-partitioned dataset with year/month partitions."
 ```
 
-Polars `scan_parquet` handles glob patterns natively with automatic hive partitioning. Partition columns (e.g., `year`, `month`) are automatically added to the LazyFrame. Every `format=` of `data.load` reads a glob: `"pandas"` and `"polars_eager"` collect the LazyFrame. The dataframe's page lists its parts, each with its size and rows, and the partition keys and their values; `assets.files("partitioned_data")` gives the files, to read one at a time.
+Polars `scan_parquet` handles glob patterns natively with automatic hive partitioning. Partition columns (e.g., `year`, `month`) are automatically added to the LazyFrame. Every `format=` of `data.load` reads a glob: `"pandas"` and `"polars_eager"` collect the LazyFrame. The dataframe's page lists its parts, each with its size and rows, and the partition keys and their values; `assets.files("dataframe/partitioned_data")` gives the files, to read one at a time.
 
 ## The File's Format
 

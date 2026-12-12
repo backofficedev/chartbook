@@ -1073,9 +1073,14 @@ def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
                     stacklevel=2,
                 )
             if pinned is not None and key not in pinned:
+                # A results dependency is pinned from its last commit, with no snapshot
+                what = (
+                    'pins its claims and tables with data from its last commit (mode = "results")'
+                    if entry.get("mode") == "results" else "pins its newest snapshot"
+                )
                 warnings.warn(
-                    f"{toml_file}: [{table}] path: not pinned yet. `chartbook pin` pins its newest "
-                    f"snapshot, as the first read of it does, and so does `chartbook run` (the build).",
+                    f"{toml_file}: [{table}] path: not pinned yet. `chartbook pin` {what}, "
+                    f"as the first read of it does, and so does `chartbook run` (the build).",
                     UserWarning,
                     stacklevel=2,
                 )
@@ -2118,6 +2123,12 @@ def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
                     )
                     return
                 if is_embed and source_publish and (qref.kind, qref.name) in unpublished_by_pipe.get(target_pipe, set()):
+                    # Only real fixes: an asset's page can be marked publish = false; the README and a site page cannot
+                    section_of_source, _, _ = table.partition(".")
+                    or_unpublish = (
+                        f"mark [{table}] publish = false, "
+                        if section_of_source in KIND_TABLES.values() and "." in table else ""
+                    )
                     problems.append(
                         Problem(
                             source_file,
@@ -2125,7 +2136,7 @@ def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
                             field,
                             f"line {line}: cannot live-embed unpublished asset '{qref.kind}/{qref.name}' "
                             f"(publish = false) from a publishable surface. Set publish = true on "
-                            f"[{KIND_TABLES[qref.kind]}.{qref.name}], mark [{table}] publish = false, "
+                            f"[{KIND_TABLES[qref.kind]}.{qref.name}], {or_unpublish}"
                             f"or replace the embed with a plain link.",
                         )
                     )
@@ -2310,35 +2321,14 @@ def _is_git_repo(directory: Path) -> bool:
 
 
 def _git_claim_file_status(repo_dir: Path, file_path: Path) -> str:
-    """Return ``'tracked'``, ``'ignored'``, or ``'untracked'`` for *file_path* inside *repo_dir*."""
-    import subprocess
-    from chartbook.identity import _git_environment
+    """Return ``'tracked'``, ``'ignored'``, or ``'untracked'`` for *file_path* inside *repo_dir*.
 
-    try:
-        rel = file_path.resolve().relative_to(repo_dir.resolve()).as_posix()
-    except ValueError:
-        return "untracked"
-    env = {**_git_environment(), "GIT_OPTIONAL_LOCKS": "0"}
-    try:
-        tracked = subprocess.run(
-            ["git", "ls-files", "--error-unmatch", "--", rel],
-            cwd=repo_dir,
-            capture_output=True,
-            env=env,
-            check=False,
-        )
-        if tracked.returncode == 0:
-            return "tracked"
-        ignored = subprocess.run(
-            ["git", "check-ignore", "-q", "--", rel],
-            cwd=repo_dir,
-            capture_output=True,
-            env=env,
-            check=False,
-        )
-        return "ignored" if ignored.returncode == 0 else "untracked"
-    except OSError:
-        return "tracked"
+    For one file. :func:`check_claims` asks of many through one
+    :class:`chartbook.identity.GitFileStatus` a pipeline, two git processes in all.
+    """
+    from chartbook.identity import GitFileStatus
+
+    return GitFileStatus(repo_dir).status(file_path)
 
 
 def check_claims(
@@ -2358,6 +2348,7 @@ def check_claims(
     from chartbook import crosslinks, units as units_mod
     from chartbook.manifest import expand_project_globs
     from chartbook.refs import AssetRef
+    from chartbook.identity import GitFileStatus
     from chartbook.resolve import ClaimLocation, resolve
 
     problems: list[Problem] = []
@@ -2374,6 +2365,7 @@ def check_claims(
         claims_table = pm.get("claims") or {}
         toml_file = pipeline_dir / "chartbook.toml"
         in_git = _is_git_repo(pipeline_dir)
+        git_status = GitFileStatus(pipeline_dir)
 
         # 1. Warn on empty [project] includes globs, and check git-tracked invariant on included manifest files
         source_map = pm.get("_source_map") or {}
@@ -2385,7 +2377,7 @@ def check_claims(
             )
         if in_git and not allow_untracked:
             for inc_file in pm.get("_include_files") or ():
-                status = _git_claim_file_status(pipeline_dir, Path(inc_file))
+                status = git_status.status(Path(inc_file))
                 if status != "tracked":
                     detail = (
                         "is gitignored; included manifest files must be tracked in git."
@@ -2405,14 +2397,19 @@ def check_claims(
                     t_fields.append(("data_path", tentry["data_path"]))
                 elif isinstance(tentry.get("path"), str) and tentry["path"].strip().lower().endswith((".csv", ".toml")):
                     t_fields.append(("path", tentry["path"]))
+                # A write-up is pinned with the table from git: a dependant's pin refuses one not in the commit
+                if isinstance(tentry.get("docs_path"), str) and tentry["docs_path"].strip():
+                    t_fields.append(("docs_path", tentry["docs_path"]))
                 for field_name, declared in t_fields:
                     fp = Path(os.path.normpath(pipeline_dir / declared))
                     if not fp.is_file():
                         continue
-                    status = _git_claim_file_status(pipeline_dir, fp)
+                    status = git_status.status(fp)
                     if status != "tracked":
                         detail = (
-                            f"{declared} is gitignored; structured table data must be committed raw as plain text in git."
+                            (f"{declared} is gitignored; a table's write-up must be committed in git, since a pipeline "
+                             f"that pins this one reads it from the commit." if field_name == "docs_path"
+                             else f"{declared} is gitignored; structured table data must be committed raw as plain text in git.")
                             if status == "ignored"
                             else f"{declared} is not tracked by git (`git add` it, or pass --allow-untracked while drafting)."
                         )
@@ -2451,7 +2448,7 @@ def check_claims(
                     )
                     continue
                 if in_git and not allow_untracked:
-                    status = _git_claim_file_status(pipeline_dir, fp)
+                    status = git_status.status(fp)
                     if status != "tracked":
                         detail = (
                             f"{declared} is gitignored; claims must be committed raw as plain text in git."
@@ -2459,6 +2456,19 @@ def check_claims(
                             else f"{declared} is not tracked by git (`git add` it, or pass --allow-untracked while drafting)."
                         )
                         problems.append(Problem(src_toml, table_label, path_field, detail))
+            # Its write-up, read from the commit by a dependant's pin: tracked too (a missing one is check_paths')
+            docs_declared = entry.get("docs_path")
+            if in_git and not allow_untracked and isinstance(docs_declared, str) and docs_declared.strip():
+                fp = Path(os.path.normpath(pipeline_dir / docs_declared))
+                status = git_status.status(fp) if fp.is_file() else "tracked"
+                if status != "tracked":
+                    detail = (
+                        f"{docs_declared} is gitignored; a claim's write-up must be committed in git, since a "
+                        f"pipeline that pins this one reads it from the commit."
+                        if status == "ignored"
+                        else f"{docs_declared} is not tracked by git (`git add` it, or pass --allow-untracked while drafting)."
+                    )
+                    problems.append(Problem(src_toml, table_label, "docs_path", detail))
 
             # Load & validate payload + bounds
             data_format = claims_mod.hashing.claim_data_format(entry)
@@ -2500,20 +2510,38 @@ def check_claims(
             loaded_claims[(pipeline_id, name)] = cdata
 
     # 3. Verify every inline #part and cb:claim/...#part prose citation across all prose surfaces
-    def _load_target_claim(target_pipe: str, claim_name: str, from_dir: Path, ref_raw: AssetRef) -> Optional[claims_mod.ClaimData]:
-        if (target_pipe, claim_name) in loaded_claims:
-            return loaded_claims[(target_pipe, claim_name)]
+    # A table's values, by (pipeline, name): a numbered link to a cell is checked as a claim's is
+    loaded_tables: dict[tuple[str, str], Any] = {}
+    _DISPLAY_ONLY = object()  # a table that is a display file alone
+
+    def _load_target_claim(target_pipe: str, claim_name: str, from_dir: Path, ref_raw: AssetRef) -> Optional[Any]:
+        kind = ref_raw.kind
+        cache: dict = loaded_tables if kind == "table" else loaded_claims
+        if (target_pipe, claim_name) in cache:
+            return cache[(target_pipe, claim_name)]
         whole = AssetRef(
             registry=ref_raw.registry,
             scope=ref_raw.scope,
             pipeline=ref_raw.pipeline,
-            kind="claim",
+            kind=kind,
             name=claim_name,
         )
-        loc = resolve(whole, kind="claim", start_dirs=[from_dir])
+        loc = resolve(whole, kind=kind, start_dirs=[from_dir])
+        if kind == "table":
+            from chartbook import tables as tables_mod
+            from chartbook.resolve import TableBundleLocation
+
+            if isinstance(loc, TableBundleLocation):
+                if loc.data_format == "display":
+                    cache[(target_pipe, claim_name)] = _DISPLAY_ONLY
+                    return _DISPLAY_ONLY  # no rows or cells: said where the link is
+                tdata = tables_mod.load_from_location(str(whole), loc)
+                cache[(target_pipe, claim_name)] = tdata
+                return tdata
+            return None
         if isinstance(loc, ClaimLocation):
             cdata = claims_mod.load_from_location(str(whole), loc)
-            loaded_claims[(target_pipe, claim_name)] = cdata
+            cache[(target_pipe, claim_name)] = cdata
             return cdata
         return None
 
@@ -2531,7 +2559,7 @@ def check_claims(
             if link.error or link.ref is None:
                 continue
             ref = link.ref
-            if ref.kind != "claim" or ref.part is None:
+            if ref.kind not in ("claim", "table") or ref.part is None:
                 if link.query:
                     given = ", ".join(f"?{key}" for key in link.query)
                     problems.append(
@@ -2539,8 +2567,8 @@ def check_claims(
                             source_file, table, field,
                             f"line {link.line}: [{link.label}]({link.raw_href}): {given} "
                             + ("check" if len(link.query) > 1 else "checks")
-                            + " a claim's value against its label, so it belongs on a link to one value "
-                            "(cb:claim/<name>#<key>); on this link it would check nothing.",
+                            + " a claim's or a table's value against its label, so it belongs on a link to one value "
+                            "(cb:claim/<name>#<key> or cb:table/<name>#<row>/<column>); on this link it would check nothing.",
                         )
                     )
                 continue
@@ -2562,6 +2590,40 @@ def check_claims(
                 )
                 continue
             if target_data is None:
+                continue
+            whole_href = link.raw_href.split("#", 1)[0]
+            if target_data is _DISPLAY_ONLY:
+                shown_ref = whole_href[3:] if whole_href.startswith("cb:") else whole_href
+                problems.append(
+                    Problem(
+                        source_file, table, field,
+                        f"line {link.line}: [{link.label}]({link.raw_href}): {shown_ref} is a display file alone; "
+                        f"it has no rows or cells to address: link {whole_href}",
+                    )
+                )
+                continue
+            rows = getattr(target_data, "table", None) if ref.kind == "table" else None
+            if rows is not None and len(qref.part.split("/")) == len(rows.key_cols or [rows.key_col]):
+                # A part naming a row is a place on the table's page; a row holds many values, so none is checked
+                if qref.part not in rows:
+                    problems.append(
+                        Problem(
+                            source_file, table, field,
+                            f"line {link.line}: [{link.label}]({link.raw_href}): the table has no row {qref.part!r}; "
+                            f"its rows: {', '.join(list(rows.keys())[:10])}.",
+                        )
+                    )
+                # a label that is a value alone ([0.42], [2019-01-31]) means to be checked; "Model 2" or "2SLS" names the row
+                elif units_mod.parse_prose_value(link.label).kind in ("numeric", "date") or link.query:
+                    column = next((c for c in rows.columns if c not in (rows.key_cols or [rows.key_col])), "<column>")
+                    problems.append(
+                        Problem(
+                            source_file, table, field,
+                            f"line {link.line}: [{link.label}]({link.raw_href}): #{qref.part} names a row, which holds "
+                            f"many values, so a number in its label is checked against none. To check a value, name "
+                            f"a cell: {whole_href}#{qref.part}/{column}.",
+                        )
+                    )
                 continue
             try:
                 cv = target_data.get_part(qref.part)
@@ -2674,7 +2736,16 @@ def check_claims(
             problems.append(Problem(toml_file, "project", "tex_files", str(err)))
             tex_files = []
         if tex_files:
-            for res in claims_mod.check_tex_files(tex_files, pipeline_dir, follow_inputs=True):
+            tex_notes: list = []
+            tex_results = claims_mod.check_tex_files(tex_files, pipeline_dir, follow_inputs=True, notes=tex_notes)
+            # An \input not read (an export not written yet, a file outside the project) is no failure: said
+            for note in tex_notes if tex_warnings else ():
+                warnings.warn(
+                    f"{display_path(note.file, base_dir)}: line {note.line}: {note.message}",
+                    UserWarning,
+                    stacklevel=2,
+                )
+            for res in tex_results:
                 # What is worth saying of a citation that holds (stars past p = 0.10) is a warning
                 for said in res.warnings if tex_warnings else ():
                     warnings.warn(
@@ -2707,6 +2778,11 @@ def check_reviews_and_verifiers(manifest: dict, base_dir: Union[str, Path]) -> l
     problems: list[Problem] = []
     base = Path(base_dir).resolve()
     toml_file = base / "chartbook.toml"
+
+    # 0. Reviews left where ChartBook read them before 0.7.0 count for nothing: said, with how to move them
+    left_behind = reviews_mod.unread_old_reviews(manifest, base)
+    if left_behind:
+        warnings.warn(left_behind, UserWarning, stacklevel=2)
 
     # 1. Static verified_by file existence check across all 8 asset kinds (never executes code)
     from chartbook.refs import KIND_TABLES

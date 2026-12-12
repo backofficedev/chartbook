@@ -201,21 +201,30 @@ def path(ref: Union[str, AssetRef], *, project_dir: Optional[Union[str, Path]] =
     start_dirs = caller_start_dirs(project_dir, sys._getframe(1))
     asset, location = _table_location(ref, start_dirs)
     if location.content_hash is not None and location.tier == 3:
-        from chartbook.errors import AssetNotPinnedError
-        from chartbook.resolve import pinned_companion
-
-        # Its display file is of the snapshot the pin came from (snapshot/v3), never of the lockfile
-        display = pinned_companion(asset, "display", start_dirs) if not asset.is_local else None
-        if display is not None:
-            return display
-        raise AssetNotPinnedError(
-            str(asset), "results_only_no_display",
-            f"{str(asset)!r} is pinned as its structured data alone: no snapshot in the store holds its display file "
-            f"(git does not track it at the commit pinned, or no snapshot of that commit was kept). Use tables.data_path({str(asset)!r}) or tables.load({str(asset)!r}).",
-        )
+        return pinned_display(asset, start_dirs)
     if asset.is_local and location.content_hash is None:
         _make_room(location.path, start_dirs)
     return Path(location.path)
+
+
+def pinned_display(asset: AssetRef, start_dirs: list) -> Path:
+    """A pinned Tier 3 table's display file, from the snapshot its pin came from: what :func:`path` and ``chartbook path`` give for one.
+
+    :raises AssetNotPinnedError: Where no snapshot in the store holds it.
+    """
+    from chartbook.errors import AssetNotPinnedError
+    from chartbook.resolve import pinned_companion
+
+    # Its display file is of the snapshot the pin came from (snapshot/v3), never of the lockfile
+    display = pinned_companion(asset, "display", start_dirs) if not asset.is_local else None
+    if display is not None:
+        return display
+    whole = str(AssetRef(registry=asset.registry, scope=asset.scope, pipeline=asset.pipeline, kind="table", name=asset.name, rev=asset.rev))
+    raise AssetNotPinnedError(
+        whole, "results_only_no_display",
+        f"{whole!r} is pinned as its structured data alone: no snapshot in the store holds its display file "
+        f"(git does not track it at the commit pinned, or no snapshot of that commit was kept). Use tables.data_path({whole!r}) or tables.load({whole!r}).",
+    )
 
 
 def data_path(ref: Union[str, AssetRef], *, project_dir: Optional[Union[str, Path]] = None) -> Path:
@@ -264,7 +273,11 @@ def write(name: Union[str, AssetRef], payload: Any, *, project_dir: Optional[Uni
         entry = dict(location.entry or {})
         key_cols = list(location.key_cols)
         if len(key_cols) != 1:
-            raise ValueError(f"{where}: tables.write() writes a CSV keyed by one key_col; write a composite-key CSV with your own script.")
+            raise ValueError(
+                f"{where}: tables.write() writes a CSV keyed by one key_col, and this one has {len(key_cols)} (key_cols). "
+                f"Write the file with your own script, e.g. df.write_csv(chartbook.tables.path({asset.name!r})), "
+                f"or keep the table's data in a .toml (data_path)."
+            )
         rendered = _dataframe_or_rows_to_csv(payload, key_cols[0], units_map=entry.get("units"), bounds_map=entry.get("bounds"), where=where)
     _make_room(location.data_path, start_dirs)
     _atomic_write_text(Path(location.data_path), rendered)

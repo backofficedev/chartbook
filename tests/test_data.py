@@ -358,9 +358,9 @@ def test_cli_get_docs_takes_an_id_or_keywords(catalog_with_write_ups):
         assert "This is a test pipeline." in readme.output
     frame = CliRunner().invoke(main, ["get-docs", "pipeline_w:dataframe/dataframe_0", *catalog])
     assert "Documentation for dataframe 0." in frame.output
-    # 0.7.0: an asset ID names its kind; a bare name after the pipeline is refused
+    # The ID as get-docs and `chartbook ls` print it: a bare name after the pipeline is a dataframe (design §2.1)
     bare = CliRunner().invoke(main, ["get-docs", "pipeline_w:dataframe_0", *catalog])
-    assert bare.exit_code != 0 and "explicit asset kind" in bare.output, bare.output
+    assert bare.exit_code == 0 and "Documentation for dataframe 0." in bare.output, bare.output
     path = CliRunner().invoke(main, ["get-docs", "pipeline_w:model/forecaster", "--path", *catalog])
     assert path.exit_code == 0, path.output
     assert path.output.strip().endswith("forecaster.md")

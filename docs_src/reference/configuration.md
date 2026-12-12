@@ -572,6 +572,9 @@ tables.data_path("table/returns")      # the data file
 tables.write("returns", {"n_obs": 240})
 ```
 
+`tables.write` writes a `.toml` table, or a `.csv` keyed by one `key_col`; a `.csv` keyed by
+several `key_cols` is refused, and is written by your own script (`df.write_csv(tables.path("table6"))`).
+
 The guide is {doc}`../guide/tables`; the commands are `chartbook ls tables` and `chartbook tables show/get/write` ({doc}`cli`).
 
 (config-notebooks)=

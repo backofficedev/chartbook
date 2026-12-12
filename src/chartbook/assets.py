@@ -3,11 +3,11 @@
 An asset is something ``chartbook.toml`` declares: a dataframe, a chart, a
 notebook, a note, a model or a files asset. Each is addressed by a
 *reference*. Within the pipeline you are in, that is the asset's name, with
-its kind in front unless it is a dataframe::
+its kind in front::
 
     from chartbook import assets
 
-    assets.path("treasury_rates")        # [dataframes.treasury_rates]
+    assets.path("dataframe/treasury_rates") # [dataframes.treasury_rates]
     assets.path("chart/yield_curve")     # [charts.yield_curve]
     assets.path("notebook/analysis")     # [notebooks.analysis]
     assets.path("note/methodology")      # [notes.methodology]
@@ -27,9 +27,9 @@ kind takes it, and one that names a different kind is an error::
 
     assets.path("yield_curve", kind="chart")       # the same chart
     assets.path("chart/yield_curve", kind="chart") # the same chart
-    assets.path("yield_curve")                     # a *dataframe* called yield_curve
+    assets.path("yield_curve")                     # refused: name the kind, dataframe/yield_curve
 
-Data is the common case, so it gets the short spelling here and its own
+Data is the common case, so it gets its own
 front door: :func:`chartbook.data.path` is this function for dataframes
 only, and :func:`chartbook.models.path` is this function for models only.
 
@@ -42,7 +42,7 @@ which is what :func:`parse` returns and what ChartBook carries internally::
 
 An asset of another pipeline has that pipeline's name in front::
 
-    assets.path("fed_yield_curve:treasury_rates")
+    assets.path("fed_yield_curve:dataframe/treasury_rates")
     assets.path("fed_yield_curve:chart/curve_today")
 
 The pipeline must be one that ``[dependencies]`` declares, and the path is
@@ -95,8 +95,16 @@ def _path(ref: Union[str, AssetRef], kind: Optional[str], start_dirs: list) -> P
     The public functions are thin shells over this one, because each must
     read *its own* caller's stack frame to find the calling file.
     """
+    from chartbook.resolve import TableBundleLocation
+
     asset = parse(ref, kind=kind, require_kind=True)
     location = resolve(asset, start_dirs=start_dirs)
+    if isinstance(location, TableBundleLocation) and location.content_hash is not None and location.tier == 3:
+        # Another pipeline's Tier 3 table: its display file, as this pipeline's own `table/x` gives its display and
+        # as tables.path() gives it; never the data file in its bundle (tables.data_path() is that)
+        from chartbook.tables import pinned_display
+
+        return pinned_display(asset, start_dirs)
     # Several files read from the store have no one path (require_single_path)
     path = require_single_path(location, f"The {asset.kind} {asset.name!r}", ref if isinstance(ref, str) else str(asset), asset.kind)
     _say_newer_rows(asset, location)
@@ -203,12 +211,12 @@ def path(
     same path, in any language, works just as well; ``chartbook path`` on the
     command line gives the same answer to a shell, Make, R or Stata.
 
-    **Another pipeline's asset** is named ``"pipeline:name"``, and resolves
+    **Another pipeline's asset** is named ``"pipeline:kind/name"``, and resolves
     differently on purpose. The pipeline must be declared in
     ``[dependencies]``, and the path returned is in the store: the copy that
     ``chartbook.lock`` pins, not the other pipeline's working directory.
 
-    >>> assets.path("fed_yield_curve:treasury_rates")  # doctest: +SKIP
+    >>> assets.path("fed_yield_curve:dataframe/treasury_rates")  # doctest: +SKIP
 
     So it does not change while the other pipeline is being worked on, and
     moves only when you run ``chartbook pin --update``. It must have been pinned

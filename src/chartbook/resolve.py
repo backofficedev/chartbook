@@ -1088,6 +1088,21 @@ def _resolve_pinned(asset: AssetRef, manifest_dir: Path) -> Location:
     # entry itself names it: one that names none (written before 0.3.0) is asked of the whole store, as
     # `pin --check` asks it, and never by a guess from the folder, whose ID may have changed since
     pipeline = locks.pinned_pipeline(listed)
+    if not store.has(content_hash, pipeline) and locks.results_from_git(listed):
+        # A results pin from git needs no store of its own: its claims and tables are read from git at the commit
+        # pinned, hashed, and put in the store (a fresh clone with its lockfile)
+        from chartbook.identity import strip_url_credentials
+
+        why = locks.fill_results_from_git(manifest_dir, dependency.id, declared_dep, listed, of_dependency, store)
+        if why is not None and not store.has(content_hash, pipeline):
+            location = listed.get("location") or {}
+            raise AssetNotPinnedError(
+                asset_id,
+                "not_in_store",
+                f"{asset_id!r} is pinned at {content_hash} from {strip_url_credentials(location.get('url') or dependency.id)} at "
+                f"{str(location.get('commit'))[:7]} (mode = \"results\"), and could not be read from there: {why}. "
+                f"Where the repository cannot be reached, run `chartbook pin` in {manifest_dir} once it can.",
+            )
     if not store.has(content_hash, pipeline):
         # A snapshot of yours of the pinned commit may hold the same rows, and stand in:
         # for the dependency whole, so one that meets this pin and not another is not read

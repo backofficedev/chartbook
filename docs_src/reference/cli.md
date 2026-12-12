@@ -251,12 +251,14 @@ chartbook path REF [--kind KIND] [--project-dir PATH] [--files]
 
 Print the path that the enclosing `chartbook.toml` declares for an asset — a dataframe, chart, notebook, note, model or files asset — and nothing else, so the output can be captured. The manifest is found by walking up from the current directory (or from `--project-dir`), as git finds a repository.
 
-`REF` names the asset. A dataframe is its key in `[dataframes]`; anything else has its kind in front:
+`REF` names the asset, its kind in front (or given with `--kind`). A bare name is refused, and the error gives the line to write (`chartbook path dataframe/repo_public`):
 
 | `REF` | Table in `chartbook.toml` |
 |---|---|
-| `repo_public` | `[dataframes.repo_public]` |
+| `dataframe/repo_public` | `[dataframes.repo_public]` |
 | `chart/repo_rates` | `[charts.repo_rates]` |
+| `table/summary` | `[tables.summary]` |
+| `claim/peak_10y` | `[claims.peak_10y]` |
 | `notebook/analysis` | `[notebooks.analysis]` |
 | `note/methodology` | `[notes.methodology]` |
 | `model/rate_forecaster` | `[models.rate_forecaster]` |
@@ -266,7 +268,7 @@ Print the path that the enclosing `chartbook.toml` declares for an asset — a d
 | `forecasting:model/rate_forecaster@champion` | The version that label named when `forecasting` was pinned; `chartbook pin --update` moves it |
 
 ```console
-$ chartbook path repo_public
+$ chartbook path dataframe/repo_public
 /work/yield_curve/_data/repo_public.parquet
 
 $ chartbook path chart/repo_rates
@@ -286,12 +288,12 @@ $ chartbook path file/filings --files
 /work/filings/_data/filings/year=2025/10-K.htm
 ```
 
-Another pipeline's asset, `rates:treasury`, is read as `data.load` reads it: its pinned copy in the store, and before anything is pinned, by the rules in {doc}`../guide/depending-on-pipelines`. A dependency declared and not pinned is pinned then, which writes `chartbook.lock` and says so on stderr.
+Another pipeline's asset, `rates:dataframe/treasury`, is read as `data.load` reads it: its pinned copy in the store, and before anything is pinned, by the rules in {doc}`../guide/depending-on-pipelines`. A dependency declared and not pinned is pinned then, which writes `chartbook.lock` and says so on stderr.
 
 The path is absolute and is printed whether or not the file exists, so a build tool can use it for outputs as well as inputs. This is the command-line form of `chartbook.assets.path()` in Python: one rule for where things live, reachable from Make, a shell, R (`system2`) or Stata (`shell`).
 
 ```makefile
-MERGED := $(shell chartbook path merged_rates)
+MERGED := $(shell chartbook path dataframe/merged_rates)
 ```
 
 A name the manifest does not declare exits `1` and says which table to add (or, if the name is declared as another kind of asset, how to refer to it); nothing is printed to standard output.
@@ -299,7 +301,7 @@ A name the manifest does not declare exits `1` and says which table to add (or, 
 **Another pipeline's asset** has that pipeline's name in front, then a colon:
 
 ```console
-$ chartbook path fed_yield_curve:treasury_rates
+$ chartbook path fed_yield_curve:dataframe/treasury_rates
 /Users/x/.chartbook/store/snapshots/fed_yield_curve/2026-10-26T182205Z_9b1e22d7a0c4/_data/treasury_rates.parquet
 
 $ chartbook path fed_yield_curve:chart/curve_today
@@ -315,8 +317,8 @@ so, whatever the folders happen to hold today; `--files` prints the files, each 
 keeps it, and `data.load` reads them. Nothing is gathered into this machine's cache.
 
 ```console
-$ chartbook path news_headlines:articles
-Error: 'news_headlines:articles' is a dataset of 14 files, kept in 3 places in the store, so there is no one folder. Read it with data.load('news_headlines:articles'), or hand data.files('news_headlines:articles') to your own reader. `chartbook path news_headlines:articles --files` prints them, one per line.
+$ chartbook path news_headlines:dataframe/articles
+Error: 'news_headlines:dataframe/articles' is a dataset of 14 files, kept in 3 places in the store, so there is no one folder. Read it with data.load('news_headlines:articles'), or hand data.files('news_headlines:articles') to your own reader. `chartbook path news_headlines:dataframe/articles --files` prints them, one per line.
 ```
 
 This resolves differently, on purpose. Your own assets resolve *live*, to the file you are working on. Another pipeline's resolve *pinned*: to the copy that `chartbook.lock` names, in the store, not to that pipeline's working directory (before a pin, by the rules in {doc}`../guide/depending-on-pipelines`). So what you read from it stays the same while it is being worked on, and changes only when you run `chartbook pin --update`.
@@ -797,7 +799,7 @@ chartbook restore [NAMES...] [--project-dir PATH]
 
 Put this pipeline's own assets back on disk, from its snapshots in the store. The mirror of {ref}`chartbook snapshot <chartbook-snapshot>`, which copies the folder into the store; the guide is {doc}`../guide/keeping-costly-outputs`.
 
-With no `NAMES`, every asset `chartbook.toml` marks `keep = true` that is not on disk: a costly output, after a clean or in a fresh clone. With names, those assets, kept or not, as `chartbook path` names them: `embeddings`, `model/forecaster`, `chart/curve`. Any asset a snapshot holds can be put back.
+With no `NAMES`, every asset `chartbook.toml` marks `keep = true` that is not on disk: a costly output, after a clean or in a fresh clone. With names, those assets, kept or not, as `chartbook path` names them, kind first: `dataframe/embeddings`, `model/forecaster`, `chart/curve`. Any asset a snapshot holds can be put back.
 
 ```console
 $ chartbook restore
@@ -964,7 +966,7 @@ That last line matters. A clone has the other pipeline's code and whatever data 
 
 The lockfile records the commit. `pin` stays at that commit and uses the network only if this machine has lost its copy; `chartbook pin --update` fetches again and asks what the `rev` means now, so a branch moves forward and a tag or a commit does not. If you change `rev` in `chartbook.toml`, `pin` says so and stays where it was, and `pin --update` follows the change. ChartBook runs your own `git`, so your SSH keys and credential helpers work as they do by hand; it never asks for a password, and fails instead.
 
-Once it is pinned, your code reads the pinned copy: `chartbook path fed_yield_curve:treasury_rates`, `data.path("fed_yield_curve:treasury_rates")` and `data.load("fed_yield_curve:treasury_rates")` all go through `chartbook.lock` into the store.
+Once it is pinned, your code reads the pinned copy: `chartbook path fed_yield_curve:dataframe/treasury_rates`, `data.path("fed_yield_curve:treasury_rates")` and `data.load("fed_yield_curve:treasury_rates")` all go through `chartbook.lock` into the store.
 
 **A pin is a copy that cannot change.** A snapshot's files are copy-on-write clones where the disk has them (a Mac; Linux with btrfs or XFS), which cost nothing, and full copies everywhere else, which cost the files' size. They are never hard links or symlinks to the other pipeline's files, because those get rewritten in place when the other pipeline rebuilds.
 
@@ -1168,7 +1170,7 @@ $ echo $?
 1
 ```
 
-With `--snapshot`, no snapshot is made of it. What is looked for is what a snapshot would hold as a file: a path is written when it holds a file, so a folder with nothing in it, or a pattern that matches nothing, is not. The file of a DuckDB {ref}`source <sources>` is looked for too, since the build writes its tables into it (`source local (./_data/local.duckdb)`). A dataframe that is a table or a query in a source has no file of its own, and a page of prose kept in git (a note, a write-up) is not an output: neither is asked of a build. Only `build` is asked: another script may run before anything is built. The names are the ones `chartbook path` takes (`forecast`, `chart/curve`, `model/ar1`).
+With `--snapshot`, no snapshot is made of it. What is looked for is what a snapshot would hold as a file: a path is written when it holds a file, so a folder with nothing in it, or a pattern that matches nothing, is not. The file of a DuckDB {ref}`source <sources>` is looked for too, since the build writes its tables into it (`source local (./_data/local.duckdb)`). A dataframe that is a table or a query in a source has no file of its own, and a page of prose kept in git (a note, a write-up) is not an output: neither is asked of a build. Only `build` is asked: another script may run before anything is built. The names are the ones a snapshot records (`forecast`, `chart/curve`, `model/ar1`).
 
 `build` runs with `CHARTBOOK_BATCH=1` set; another script runs as interactively as the shell it was run from. In a batch run, `data.load` and the other readers read another pipeline only through its pin: an undeclared dependency or an unpinned dependency is refused. Explicit links are honored for development, and `--snapshot` refuses them. `--frozen` and CI ignore links. CI can set the variable too. See {doc}`../guide/depending-on-pipelines`.
 
@@ -1231,7 +1233,7 @@ Where a store is shared, nothing has to be built: point CHARTBOOK_STORE at the o
 - **Pipelines that are not in the store and read each other have no order to be built in.** That is an error, in the words of any cycle: which pipelines, and for each step the file it was read from.
 - **What the run builds by itself is not on the list:** a `git` dependency; one named by its ID where `[resolve] default_host` says where to clone it; and, with `--upstream`, a folder a `path` entry names that was never pinned. Where every line is such a folder with a `build` script, the list's last lines offer `chartbook run --upstream`.
 
-{ref}`chartbook pin <chartbook-pin>` prints the same list. `chartbook pin --update` does not: it asks for the newest snapshot of each, which is not the commit a pin names. `chartbook pin --check` and `chartbook run --frozen`, which fetch nothing, say what this pipeline itself lacks and that `chartbook run` lists the rest.
+{ref}`chartbook pin <chartbook-pin>` prints the same list. `chartbook pin --update` does not: it asks for the newest snapshot of each, which is not the commit a pin names. `chartbook pin --check` and `chartbook run --frozen`, which fetch nothing (but for a `mode = "results"` dependency `--frozen` reads from git), say what this pipeline itself lacks and that `chartbook run` lists the rest.
 
 It asks only where yes can work. With no one there to answer (a script, a pipe, CI), with `--frozen` or `--snapshot`, for a read made from another pipeline's folder, for a name two pipelines in the stores share, for an ID two repositories claim, and for a pipeline the stores have no snapshot of (a folder or a repository, which is declared by hand), there is no question: the build's own error stands, and it names the entry to write, and `chartbook add` where the store has the pipeline. Keys pressed while the build ran do not answer the question: they are discarded before it is shown.
 
@@ -1315,7 +1317,7 @@ Nothing builds it a second time by itself. Two things do, both on purpose:
 
 A script is run by `bash`, or by `sh` where there is no `bash`, and stops at the first command in it that fails; a pipe fails where any command in it fails (`pipefail`), so `make | tee build.log` stops where `make` does. A command a later one cuts short on purpose (`zcat big.gz | head`, `... | grep -q x`) then fails the build with exit 141 (SIGPIPE), which the run says: end it with `|| true`, or put `set +o pipefail` before it. On Windows it is run by `cmd`: a script of one line as it is, and one of several lines as a batch file that stops at the first line that fails, with that line's exit code; there a line that runs another batch file (`conda activate`, which is `conda.bat`) must begin with `call`, or nothing after it runs. `cmd` takes no network folder (`\\server\…`) as the folder it works in, and a pipeline on a drive letter that is such a folder (a home folder on a network, say) is in one: its script is run from the drive letter the share is connected under, which is found by itself. Where the share has no letter, the run stops before anything is built, and the message says how to connect one (`net use`).
 
-**`--frozen`.** Pin nothing and write nothing before the build but the store's note that this machine reads these pins, so that `store gc` on another machine keeps them: not the lockfile, no object, and no `git` dependency is fetched or built. The first time, the check's line ends `Nothing written but the store's note that this machine reads these pins.`; once the note names them all it ends `Nothing written.`; and where the store cannot be written it says the note could not be, on stderr, and builds all the same. The build runs only if `chartbook pin --check` would pass; otherwise nothing runs and the problems are listed. `--frozen` and `--snapshot` are one or the other.
+**`--frozen`.** Pin nothing and write nothing before the build but the store's note that this machine reads these pins, so that `store gc` on another machine keeps them: not the lockfile, no object, and no `git` dependency is fetched or built, with one exception: a `mode = "results"` dependency's claims and tables that the store lacks are read from git at the pinned commit, checked against the lockfile's hashes and put in the store, since the build reads them and no build of the dependency makes them. `chartbook pin --check`, `chartbook audit` and `chartbook lineage` stay offline and say such a pin is not in the store. A pinned table's display file that no snapshot holds is a `warning:` line here and in `pin --check`, not a failure: only a read of that file (`tables.path()`) fails. The first time, the check's line ends `Nothing written but the store's note that this machine reads these pins.`; once the note names them all it ends `Nothing written.`; and where the store cannot be written it says the note could not be, on stderr, and builds all the same. The build runs only if `chartbook pin --check` would pass; otherwise nothing runs and the problems are listed. `--frozen` and `--snapshot` are one or the other.
 
 **`--remake`.** An asset `chartbook.toml` marks `keep = true` cost something to make ({doc}`../guide/keeping-costly-outputs`). When one is not on disk while the store has a version of it, `build` stops before anything runs, in a catalog before any member's build, and says the two ways on:
 
@@ -1959,7 +1961,7 @@ $ chartbook tables get table/returns#S1/B1/alpha --as bp
 
 ### tables write
 
-Atomically write a table's structured data to its declared `.toml` or keyed `.csv`. ChartBook never edits `chartbook.toml`: a display-only table, or one with inline `data`, is refused with what to declare.
+Atomically write a table's structured data to its declared `.toml` or to a `.csv` keyed by one `key_col`. ChartBook never edits `chartbook.toml`: a display-only table, or one with inline `data`, is refused with what to declare. A `.csv` keyed by several `key_cols` is refused too: write that file with your own script, or keep the table's data in a `.toml`.
 
 ```console
 chartbook tables write NAME [--set KEY=VALUE] [--from-json PATH] [--project-dir PATH]

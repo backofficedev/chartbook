@@ -31,6 +31,7 @@ import tomli
 from chartbook import formats, tomlfile
 from chartbook.identity import (
     ID_COMPONENT_PATTERN,
+    RESERVED_ON_WINDOWS,
     _git_environment,
     UnsupportedRevisionError,
     derive_pipeline_id,
@@ -1644,6 +1645,9 @@ def _warn_unknown_project_keys(project_raw: dict, source: str) -> None:
         if key not in PROJECT_DEFAULTS and key not in SITE_KEYS:  # those stop a build, or are passed over (_site_keys_said)
             suggestion = difflib.get_close_matches(key, PROJECT_DEFAULTS.keys(), n=1)
             hint = f" Did you mean {suggestion[0]!r}?" if suggestion else ""
+            if key in ("publish", "publishable"):
+                # An asset's key, never the project's: the README and the site's pages are always published
+                hint = " publish = false is set on an asset ([notes.<name>], [charts.<name>], ...), not on [project]."
             warnings.warn(
                 f"{source}: unknown key {key!r} in [project] is ignored.{hint}",
                 UserWarning,
@@ -2089,6 +2093,37 @@ def names_only_case_tells_apart(manifest: dict, source: str) -> Optional[str]:
     return None
 
 
+def name_windows_cannot_hold(manifest: dict, source: str) -> Optional[str]:
+    """What is wrong with the first asset name no file or folder on Windows can have, in a sentence; None if all can.
+
+    A name is a folder's and a file's in the store and a page's in a site:
+    Windows keeps ``con``, ``prn``, ``aux``, ``nul``, ``com0``-``com9`` and
+    ``lpt0``-``lpt9`` for devices, with any ending (``aux.csv``, ``con.x``),
+    and drops a dot or a space a name ends with (``t.`` is ``t``). Refused on
+    every system, since a snapshot made on one is read on another.
+    """
+    for table, kind in _ENTITY_KINDS:
+        entries = manifest.get(table)
+        if not isinstance(entries, dict):
+            continue
+        for key in entries:
+            name = str(key)
+            stem = name.split(".", 1)[0].casefold()
+            if stem in RESERVED_ON_WINDOWS:
+                return (
+                    f"{source}: [{table}.{name}]: {name!r} is a name Windows keeps for a device ({stem.upper()}), "
+                    f"with any ending, so no file or folder there can have it, and a {kind}'s name is the name of "
+                    f"its folder in the store and of its page in a site. Rename it (for example {name + '_' if '.' not in name else stem + '_' + name.split('.', 1)[1]!r})."
+                )
+            if name.endswith((".", " ")):
+                return (
+                    f"{source}: [{table}.{name}]: {name!r} ends with a {'dot' if name.endswith('.') else 'space'}, "
+                    f"which Windows drops from a file's or a folder's name, so it would be another name there. "
+                    f"Rename it (for example {name.rstrip('. ')!r})."
+                )
+    return None
+
+
 #: The most bytes a file's name may have on every system, less the longest ending a site gives a page (`.doctree`)
 _PAGE_NAME_LIMIT = 255 - len(".doctree")
 
@@ -2265,6 +2300,8 @@ def _translate_or_reject_legacy_keys(
     from chartbook.refs import parse_asset_ref
 
     default_source = Path(base_dir) / "chartbook.toml"
+    # Every old key in a working folder, said in one run, not one a run
+    errors: list[str] = []
 
     def _to_explicit_refs(raw_val, *, default_kind: Optional[str]) -> list[str]:
         items = [raw_val] if isinstance(raw_val, str) else (list(raw_val) if isinstance(raw_val, list) else [])
@@ -2298,47 +2335,38 @@ def _translate_or_reject_legacy_keys(
             src = source_map.get((table, key), default_source)
             where = f"{src}: [{table}.{key}]"
 
-            # 1. Legacy lineage keys -> unified depends_on
-            if table == "charts" and "dataframe" in entry:
-                if stored_version:
-                    _merge_deps(entry, _to_explicit_refs(entry.pop("dataframe"), default_kind="dataframe"))
-                else:
-                    example = entry["dataframe"] if isinstance(entry["dataframe"], str) else "<name>"
-                    raise ValueError(
-                        f"{where}: legacy key 'dataframe' was replaced by 'depends_on' in ChartBook 0.7.0. "
-                        f'Write depends_on = ["dataframe/{example}"] instead.'
-                    )
-            if table == "models" and "trained_on" in entry:
-                if stored_version:
-                    _merge_deps(entry, _to_explicit_refs(entry.pop("trained_on"), default_kind="dataframe"))
-                else:
-                    raise ValueError(
-                        f"{where}: legacy key 'trained_on' was replaced by 'depends_on' in ChartBook 0.7.0. "
-                        f'Write depends_on = ["dataframe/<name>", ...] instead.'
-                    )
-            if table == "dataframes" and "inputs" in entry:
-                if stored_version:
-                    _merge_deps(entry, _to_explicit_refs(entry.pop("inputs"), default_kind="dataframe"))
-                else:
-                    raise ValueError(
-                        f"{where}: legacy key 'inputs' was replaced by 'depends_on' in ChartBook 0.7.0. "
-                        f'Write depends_on = ["dataframe/<name>", ...] instead.'
-                    )
-            if "derived_from" in entry:
-                if stored_version:
-                    _merge_deps(entry, _to_explicit_refs(entry.pop("derived_from"), default_kind=None))
-                else:
-                    raise ValueError(
-                        f"{where}: legacy key 'derived_from' was replaced by 'depends_on' in ChartBook 0.7.0. "
-                        f'Write depends_on = ["kind/name", ...] instead.'
-                    )
+            # 1. Legacy lineage keys -> unified depends_on. On a working folder each is said, with the
+            # whole line to write: the entry's depends_on with the old key's references, kind and all
+            legacy = [
+                (old_key, default_kind)
+                for old_key, default_kind, in_table in (
+                    ("dataframe", "dataframe", "charts"),
+                    ("trained_on", "dataframe", "models"),
+                    ("inputs", "dataframe", "dataframes"),
+                    ("derived_from", None, None),
+                )
+                if old_key in entry and (in_table is None or table == in_table)
+            ]
+            if legacy and stored_version:
+                for old_key, default_kind in legacy:
+                    _merge_deps(entry, _to_explicit_refs(entry.pop(old_key), default_kind=default_kind))
+            elif legacy:
+                written = {"depends_on": list(entry["depends_on"]) if isinstance(entry.get("depends_on"), list) else []}
+                for old_key, default_kind in legacy:
+                    _merge_deps(written, _to_explicit_refs(entry[old_key], default_kind=default_kind))
+                olds = " and ".join(f"'{old_key}'" for old_key, _ in legacy)
+                line = "depends_on = [" + ", ".join(_toml_text(ref) for ref in written["depends_on"]) + "]"
+                errors.append(
+                    f"{where}: {olds} {'was' if len(legacy) == 1 else 'were'} replaced by 'depends_on' in ChartBook 0.7.0. "
+                    f"In place of {'it' if len(legacy) == 1 else 'them'}, write: {line}"
+                )
 
             # 2. Legacy publishable -> universal publish (preserve historical 0.6.0 notebook visibility!)
             if "publishable" in entry:
                 if stored_version:
                     entry.pop("publishable", None)
                 else:
-                    raise ValueError(
+                    errors.append(
                         f"{where}: legacy key 'publishable' was replaced by universal 'publish' in ChartBook 0.7.0 "
                         f"(default is publish = true on all asset kinds). Write publish = true or publish = false instead."
                     )
@@ -2348,7 +2376,7 @@ def _translate_or_reject_legacy_keys(
                 if stored_version:
                     entry.pop("provenance_path", None)
                 else:
-                    raise ValueError(
+                    errors.append(
                         f"{where}: 'provenance_path' was removed in ChartBook 0.7.0; provenance is derived "
                         f"automatically from depends_on, [dependencies], and chartbook.lock."
                     )
@@ -2358,7 +2386,7 @@ def _translate_or_reject_legacy_keys(
                 for bad in ("table_path", "key_col", "key_cols"):
                     if bad in entry:
                         if not stored_version:
-                            raise ValueError(
+                            errors.append(
                                 f"{where}: '{bad}' is no longer supported on [claims.*] in ChartBook 0.7.0. "
                                 f"Declare keyed CSV tables as first-class [tables.{key}] assets instead."
                             )
@@ -2368,7 +2396,7 @@ def _translate_or_reject_legacy_keys(
                         if "data" not in entry:
                             entry["data"] = raw_vals
                     else:
-                        raise ValueError(
+                        errors.append(
                             f"{where}: legacy inline key 'values' on [claims.*] was renamed to 'data' in ChartBook 0.7.0. "
                             f"Write [claims.{key}.data] (or data_path = \"...\") instead."
                         )
@@ -2380,9 +2408,11 @@ def _translate_or_reject_legacy_keys(
                     entry.pop("docs_path", None)
                 else:
                     bad = "docs" if "docs" in entry else "docs_path"
-                    raise ValueError(
+                    errors.append(
                         f"{where}: '{bad}' is not allowed on [{table}.*] (a {kind} is its own write-up)."
                     )
+    if errors:
+        raise ValueError(errors[0] if len(errors) == 1 else f"{len(errors)} keys from before ChartBook 0.7.0:\n  " + "\n  ".join(errors))
 
 
 def _load_pipeline_manifest(raw_manifest):
@@ -2484,6 +2514,10 @@ def _load_pipeline_manifest(raw_manifest):
     alike = names_only_case_tells_apart(manifest, str(base_dir / "chartbook.toml"))
     if alike and not stored_version:
         raise ValueError(alike)
+    # And a name every disk can hold: not `aux`, `con.x`, or `t.`
+    unheld = name_windows_cannot_hold(manifest, str(base_dir / "chartbook.toml"))
+    if unheld and not stored_version:
+        raise ValueError(unheld)
     too_long = chart_page_too_long(manifest, str(base_dir / "chartbook.toml"))
     if too_long and not stored_version:
         raise ValueError(too_long)
@@ -2884,9 +2918,14 @@ def read_merged_manifest_with_files(
                         f"{inc_file}: contains [[review]] entries, which belong in review files "
                         f"(reviews/*.toml or [project] reviews), not [project] includes."
                     )
+                # Most often a data file the glob caught: a table's .toml, a claim's data_path
+                pattern_said = ", ".join(repr(p) for p in patterns if isinstance(p, str))
                 raise ValueError(
-                    f"{inc_file}: included manifest file may only declare asset sections "
-                    f"({', '.join(ENTITY_SECTIONS)}); found disallowed top-level table(s): {', '.join(bad_sections)}."
+                    f"{inc_file}: this looks like a data file (a table's or a claim's values), not a manifest: "
+                    f"its top-level {'key is' if len(bad_sections) == 1 else 'keys are'} {', '.join(bad_sections)}, "
+                    f"and an included file declares asset tables only ({', '.join(ENTITY_SECTIONS)}). "
+                    f"Narrow [project] includes ({pattern_said}) so it matches manifest files alone, "
+                    f'e.g. includes = ["./manifests/*.toml"], with data files kept elsewhere.'
                 )
 
             for section, entries in parsed.items():
@@ -3559,11 +3598,14 @@ def _resolve_policy(raw_manifest: dict, source: str) -> dict:
             match = rule.get("match", {})
             if not isinstance(match, dict):
                 raise ValueError(f"{r_where}: 'match' must be a table of field constraints.")
+            from chartbook.reviews import normalize_review_value
+
             normalized_rule: dict = {
                 "kinds": list(kinds),
                 "scope": scope,
                 "min_count": min_count,
-                "match": dict(match),
+                # As a review's own fields are held: a TOML date as ISO text, a datetime in UTC with `Z`
+                "match": {str(k): normalize_review_value(v, where=f"{r_where}.match.{k}") for k, v in match.items()},
             }
             if "label" in rule:
                 if not isinstance(rule["label"], str) or not rule["label"].strip():

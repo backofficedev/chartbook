@@ -602,12 +602,25 @@ class MatchResult:
     warnings: tuple[str, ...] = ()
 
 
+#: One significance or note mark as tables write it: stars, plus, daggers, section and paragraph signs, #
+_TEX_MARK = (
+    r"(?:[*+†‡§¶#]|\\[#*]"
+    r"|\\(?:ast|star|dagger|ddagger|dag|ddag|textdagger|textdaggerdbl|S|P|textsection|textparagraph)"
+    r"(?![A-Za-z])(?:\s*\{\})?)"
+)
 #: What a regression table puts after a number: significance stars, daggers and a table note's mark.
 #: ``^{...}`` is one only when it holds nothing else, so ``10^{-3}`` keeps its power.
 _TEX_DECORATION_RE = re.compile(
-    r"(?:\\(?:sym|tnote|textsuperscript)\s*\{[^{}]*\}"
-    r"|\$?\s*(?:\{\})?\^\s*\{?\s*(?:(?:\*|\\ast|\\star|\\dagger|\\ddagger|†|‡)\s*)+\}?\$?"
-    r"|\\(?:ast|star|dagger|ddagger)(?![A-Za-z])|\*|†|‡|\$\s*\$|\{\s*\})\s*$"
+    # \tnote{...} is a note's mark whatever it holds; \sym{...} and \textsuperscript{...} are one only when
+    # they hold nothing, marks, or note letters (a, ab, b,c, A): 10\textsuperscript{3} is a power, never 10
+    r"(?:\\tnote\s*\{[^{}]*\}"
+    r"|\\(?:sym|textsuperscript)\s*\{(?:[\s$^]*(?:" + _TEX_MARK + r"[\s$^]*)+"
+    r"|\s*[A-Za-z]{1,3}(?:\s*,\s*[A-Za-z]{1,3}){0,5}\s*|\s*)\}"
+    r"|\$?\s*(?:\{\})?\^\s*\{?\s*(?:" + _TEX_MARK + r"\s*)+\}?\$?"
+    r"|\\(?:ast|star|dagger|ddagger|dag|ddag|textdagger|textdaggerdbl|S|P|textsection|textparagraph)"
+    r"(?![A-Za-z])(?:\s*\{\})?|\\#|§|¶"
+    # a bare + is modelsummary's mark for p < 0.10, but only right after a number: 1e+ is no value
+    r"|\*|†|‡|(?<=[\d.])\+|\$\s*\$|\{\s*\})\s*$"
 )
 #: The longest written value whose decorations are read: past it, the text is matched as it is
 MAX_DECORATED = 200
@@ -736,13 +749,18 @@ def _try_parse_date(s: str) -> tuple[Optional[ParsedDate], Optional[str]]:
 
 
 # Numeric literal pattern with optional approximate marker, sign, currency, number, scale/unit
-_ACCOUNTING_PARENS_RE = re.compile(r"^\(\s*[+\-−$€£¥]?\s*\d[\d,]*(?:\.\d+)?\s*[^)]*\)$")
+# Linear: a digit, then anything up to the closing parenthesis. (Written as ``\d[\d,]*(?:\.\d+)?\s*[^)]*``
+# it matched the same texts, and backtracked over each digit run twice: a written ``(111...`` of 500 KB took minutes.)
+_ACCOUNTING_PARENS_RE = re.compile(r"^\(\s*(?:[+\-−$€£¥]\s*)?\d[^)]*\)$")
+#: The longest label with a digit in it read as a value: a longer one is never a number someone wrote, and is refused unread
+MAX_VALUE_CHARS = 256
 _NUMERIC_LABEL_RE = re.compile(
     r"^(?P<approx>[~≈]\s*)?"
     r"(?:(?P<sign1>[+\-−])\s*)?"
     r"(?P<curr>[$€£¥])?"
     r"(?:(?P<sign2>[+\-−])\s*)?"
-    r"(?P<num>(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)"
+    # A thousands group never starts with 0: 0,500 is a European decimal, refused (below), never 500
+    r"(?P<num>(?:[1-9]\d{0,2}(?:,\d{3})+|\d+)(?:\.\d+)?)"
     r"(?P<tail>.*)$"
 )
 
@@ -757,6 +775,11 @@ def parse_prose_value(label: str, *, latex: bool = False) -> ParsedLabel:
     - ``"mixed"``: digits mixed with prose words, accounting parentheses, ambiguous
       currency/dates, etc. — always treated as a validation error.
     """
+    if len(label) > MAX_VALUE_CHARS and any(ch.isdigit() for ch in label):  # long words with no digit stay prose
+        return ParsedLabel(
+            kind="mixed", raw=label[:MAX_VALUE_CHARS] + "…",
+            error=f"The written value is {len(label)} characters long, more than the {MAX_VALUE_CHARS} a number may be.",
+        )
     text = _normalize_latex_value(label) if latex else label.strip()
     if not text:
         return ParsedLabel(kind="mixed", raw=label, error="Empty link label.")
@@ -793,6 +816,17 @@ def parse_prose_value(label: str, *, latex: bool = False) -> ParsedLabel:
             error=(
                 f"Mixed digits and prose in link label {label!r}. Put only the number inside "
                 f"brackets (e.g. 'rose [0.83 pp](...)') or use pure prose with no digits."
+            ),
+        )
+
+    if re.match(r",\d", m.group("tail")):
+        return ParsedLabel(
+            kind="mixed",
+            raw=label,
+            error=(
+                f"{label!r} is not a number ChartBook reads: digits grouped by commas start with 1 to 3 digits, "
+                f"never 0, then groups of 3 (14,200), and a comma is never a decimal point. Write it with a "
+                f"decimal point ('0.500') or with no comma."
             ),
         )
 
@@ -931,6 +965,20 @@ def _fraction_to_decimal_quantized(value: Fraction, decimals: int, rounding: str
                 q += 1
     signed_q = -q if neg else q
     return Decimal(signed_q).scaleb(-decimals)
+
+
+def _zero_with_sign(label: str, *, negative: bool, latex: bool) -> str:
+    """The written zero *label* with its sign put right, its unit and currency kept: '-0.00%', '-$0.00', '0.0 pp'."""
+    text = label.strip()
+    digit = next((i for i, ch in enumerate(text) if ch.isdigit()), len(text))
+    head, rest = re.sub(r"[+\-−]", "", text[:digit]), text[digit:]
+    if not negative:
+        return head + rest
+    # The minus goes right before the number, or before a currency sign there: about -0.0, (-0.00), -$0.00;
+    # in LaTeX a bare $ is the math shift, so the minus goes inside it: $-0.00$\%, but -\$0.00
+    currency = re.search(r"(?:\\\$|[€£¥])\s*$" if latex else r"[$€£¥]\s*$", head)
+    cut = currency.start() if currency else len(head)
+    return f"{head[:cut]}-{head[cut:]}{rest}"
 
 
 def check_prose_match(
@@ -1127,6 +1175,23 @@ def check_prose_match(
     # Default rounding tolerance from written decimal places (accepting half-up AND half-to-even ties)
     half_ulp = Fraction(1, 2 * (10**parsed.decimals))
     diff = abs(written - expected)
+    # A zero written for a value that rounds to it keeps the value's sign: 0.0 for -0.04 hides that the
+    # estimate is negative, and -0.0 for 0.03 says it is when it is not
+    if parsed.value == 0 and expected != 0 and diff <= half_ulp:
+        written_negative = parsed.value.is_signed()
+        if written_negative != (expected < 0):
+            wanted = _zero_with_sign(label, negative=expected < 0, latex=latex)
+            unit_hint = f" {disp_unit}" if disp_unit else ""
+            return MatchResult(
+                ok=False,
+                message=(
+                    f"Sign mismatch: prose wrote '{label}' for a "
+                    f"{'negative' if expected < 0 else 'positive'} value (exact {float(expected):.6g}{unit_hint}); "
+                    f"write '{wanted}', which keeps its sign."
+                ),
+                # the suggestion keeps the unit written; a bare number gets the value's
+                expected_display=wanted if parsed.unit is not None or not wanted[-1:].isdigit() else f"{wanted}{unit_hint}",
+            )
     if diff < half_ulp:
         return MatchResult(ok=True, expected_display=f"{float(expected):.6g} {disp_unit}".strip())
     if diff == half_ulp:

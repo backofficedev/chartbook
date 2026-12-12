@@ -136,7 +136,8 @@ Yields topped out at [5.0%](cb:claim/peak_10y#peak?tol=0.05) in late 2023; see t
 
 A `cb:` link names the asset's kind: `cb:dataframe/yields`, not `cb:yields`.
 
-- A link to a claim value is checked like `#key`. `?tol=0.05` widens the match; `?as=bps` checks
+- A link to a claim value is checked like `#key`, and so is a link to a table's cell
+  (`[0.42](cb:table/fit#ols/beta)`). `?tol=0.05` widens the match; `?as=bps` checks
   against a converted value.
 - A link to an asset that does not exist fails the check, typo included:
   `broken cross-link 'cb:dataframe/yeilds' — dataframe 'yeilds' is not declared in pipeline 'acme/rates'.`

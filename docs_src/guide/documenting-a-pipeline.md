@@ -216,9 +216,11 @@ name a kind: `["dataframe/repo_public", "chart/repo_rates"]`, or
 `verified_by`, `publish = false` (left out of `chartbook publish` and of the catalog's site, though
 still snapshotted for your own pipelines), `keep = true` and `lock = true`.
 
-Assets can be declared in other files too: `[project] includes = ["./claims/*.toml",
-"./tables/*.toml"]` reads the asset tables in those files, with their paths relative to the
-pipeline's folder.
+Assets can be declared in other files too: `[project] includes = ["./manifests/*.toml"]` reads
+the asset tables in those files (`[claims.*]`, `[tables.*]`, any kind), with their paths relative
+to the pipeline's folder. Keep these files apart from data: a table's `.toml` data file or a
+claim's `data_path` holds values, not asset tables, and a glob that matches one stops every
+command, with a message saying to narrow it.
 
 ## Checking your work
 

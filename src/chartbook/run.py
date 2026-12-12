@@ -280,12 +280,23 @@ def kept_missing(directory: Union[str, Path], store: Optional[Store] = None) -> 
     from chartbook.resolve import declared_files
 
     directory = Path(directory).resolve()
-    marked = snapshots.keeps_of(_read_manifest(directory))
+    raw = _read_manifest(directory)
+    marked = snapshots.keeps_of(raw)
     if not marked:
         return []
     declared = {str(local): (path, absolute) for local, path, absolute in declared_files(directory)}
     missing = []
+    # A structured table is its data file, display file and preview: missing where any of them is, and stopped for
+    # only where `chartbook restore` would put every missing one back (snapshots.restorable_table)
+    parts_missing = {}
     for name in sorted(marked):
+        table_entry = snapshots.structured_table_entry(raw, name)
+        if table_entry is not None:
+            gone = snapshots.missing_table_parts(directory, table_entry)
+            if gone:
+                parts_missing[name] = gone
+                missing.append(name)
+            continue
         if name not in declared:
             continue  # a table or a query: nothing on disk to miss
         found = hashing.find_files(declared[name][1])
@@ -300,6 +311,11 @@ def kept_missing(directory: Union[str, Path], store: Optional[Store] = None) -> 
         return []
     held = []
     for name in missing:
+        if name in parts_missing:
+            holder = snapshots.restorable_table(history, store, name, parts_missing[name])
+            if holder is not None:
+                held.append((name, ", ".join(declared for _, declared in parts_missing[name]), holder))
+            continue
         # The one `chartbook restore` would use, by the same rule: a version
         # whose bytes are not in the store is nothing to put back, so the
         # build is not stopped for it
@@ -446,6 +462,55 @@ def _a_store_to_send_it_to(store: Optional[Store], pipeline: str) -> Optional[st
     if not entries or not entries[0].read_only or any(pipeline in entry.pipelines for entry in entries):
         return None
     return next((entry.name for entry in entries if not entry.read_only), None)
+
+
+@contextlib.contextmanager
+def _checks_warnings(said: list):
+    """Record the warnings the post-build checks give, into *said*, for the run to say in its own words.
+
+    Each of ChartBook's own ``UserWarning`` is recorded every time it is
+    given, not once per line of code, and whatever filter would hide it:
+    these are the run's lines. A filter that makes it an error
+    (``PYTHONWARNINGS=error``) is never overridden, and still raises. Every
+    other warning meets the filters as they are.
+    """
+    import warnings
+
+    def an_error() -> bool:
+        # The first filter that would take one of ChartBook's own UserWarnings, as Python reads them, says "error"
+        for action, _, category, module, _ in warnings.filters:
+            if issubclass(UserWarning, category) and (module is None or module.match("chartbook.check")):
+                return action == "error"
+        return warnings.defaultaction == "error"
+
+    with warnings.catch_warnings(record=True) as recorded:
+        if not an_error():
+            warnings.filterwarnings("always", category=UserWarning, module=r"chartbook(\.|$)")
+        try:
+            yield
+        finally:
+            said.extend(recorded)
+
+
+def _said_of_checks(recorded: list) -> list[str]:
+    """Of the warnings :func:`_checks_warnings` recorded, ChartBook's own ``UserWarning`` messages, each once; every other is given again as it was."""
+    import warnings
+
+    import chartbook
+
+    package = Path(chartbook.__file__).resolve().parent
+    ours = []
+    for one in recorded:
+        try:
+            from_here = Path(one.filename).resolve().is_relative_to(package)
+        except (OSError, ValueError, TypeError):
+            from_here = False
+        if issubclass(one.category, UserWarning) and from_here:
+            ours.append(str(one.message))
+        else:
+            # A library's DeprecationWarning, ResourceWarning...: not the run's to say, and not swallowed
+            warnings.warn_explicit(one.message, one.category, one.filename, one.lineno, source=one.source)
+    return list(dict.fromkeys(ours))
 
 
 def way_out_said(store: Optional[Store], pipeline: str) -> str:
@@ -1592,7 +1657,10 @@ def run(
             f"--upstream builds what `{BUILD_SCRIPT}` pins, and `chartbook run {script}` pins nothing."
         )
     # Under --frozen a git dependency is neither fetched nor built: what is
-    # pinned of it has to be in the store already, and verify() checks that
+    # pinned of it has to be in the store already, and verify() checks that.
+    # A mode = "results" one is the exception: its claims and tables are its
+    # committed files, read from git at the commit pinned where the store
+    # lacks them (lock.fill_results_from_git). No pin moves
     steps = plan(here, git_cache, git=building and not frozen, force=force, store=store, upstream=upstream)
     upstreams = [step for step in steps if step.source == "upstream"]
     for step in upstreams:
@@ -1856,9 +1924,15 @@ def run(
                 # every pin can be had, or nothing runs. Checked whether or not
                 # the manifest has dependencies now: a lockfile may still list
                 # one it dropped.
-                checked = lock.verify(step.directory, store, note=True)
+                # It builds, and needs its inputs: a mode = "results" pin from git the store lacks is read from
+                # git at the commit pinned (lock.fill_results_from_git), the one check that fetches
+                checked = lock.verify(step.directory, store, note=True, fetch=True)
                 if on_verify is not None:
                     on_verify(step, checked)
+                else:
+                    # A display no snapshot holds stops nothing: only a read of that file needs it
+                    for warned in checked.warnings:
+                        echo(f"{step.id}: warning: {warned.asset or warned.dependency} {warned.message}")
                 if checked.problems:
                     report.failed, report.exit_code = step, 1
                     report.reason = (
@@ -2047,11 +2121,18 @@ def run(
                         f"since {MANIFEST_NAME} does not load: {error}"
                     )
                 try:
-                    _post_problems = [] if _step_manifest is None else [
-                        *_check.check_series_bounds(_step_manifest, step.directory),
-                        *_check.check_crosslinks(_step_manifest, step.directory),
-                        *_check.check_claims(_step_manifest, step.directory, allow_untracked=True),
-                    ]
+                    _said: list = []
+                    try:
+                        with _checks_warnings(_said):
+                            _post_problems = [] if _step_manifest is None else [
+                                *_check.check_series_bounds(_step_manifest, step.directory),
+                                *_check.check_crosslinks(_step_manifest, step.directory),
+                                *_check.check_claims(_step_manifest, step.directory, allow_untracked=True),
+                            ]
+                    finally:
+                        # Said whether or not a check raised after them
+                        for _one in _said_of_checks(_said):
+                            echo(f"{step.id}: warning: {_one}")
                 except Exception as error:  # noqa: BLE001 - said, never passed over: a check that could not run vouches for nothing
                     report.failed, report.exit_code = step, 1
                     report.undeclared = its_own

@@ -60,6 +60,12 @@ UNSAFE_MATH_RE = re.compile(
     r"renewenvironment|DeclareMathOperator)(?![A-Za-z])"
 )
 
+#: Characters no IR text holds (a text run may hold ``\n``, its line break, and nothing else of these): a page
+#: inlines the IR's HTML in Markdown, where a line ending in a value would end the HTML block and let the
+#: rest be read as Markdown and directives
+CONTROL_RE = re.compile(r"[\x00-\x09\x0b-\x1f\x7f\x85\u2028\u2029]")
+_LINE_END_RE = re.compile(r"[\n\r\x0b\x0c\x85\u2028\u2029]")
+
 _ENVS = ("tabular", "tabular*", "tabularx", "longtable")
 _BEGIN_RE = re.compile(r"\\begin\s*\{(tabular\*?|tabularx|longtable)\}")
 _ENV_RE = re.compile(r"\\(begin|end)\s*\{(tabular\*?|tabularx|longtable|array)\}")
@@ -423,7 +429,7 @@ def _inline(text: str, cell: _Cell, depth: int, kind: str = "text") -> None:
 
 def _math(tex: str, cell: _Cell, kind: str) -> None:
     """A run of math, kept as TeX for KaTeX; a superscript of stars alone, ``$^{***}$``, is a superscript."""
-    body = tex.strip()
+    body = re.sub(r"\s+", " ", CONTROL_RE.sub(" ", tex)).strip()  # TeX reads a line end in math as a space
     star = re.fullmatch(r"\^\s*\{?\s*([*+†‡]+|\\dagger|\\ddagger)\s*\}?", body)
     if star:
         cell.add("sup", _SYMBOLS.get(star.group(1).lstrip("\\"), star.group(1)))
@@ -442,7 +448,7 @@ def _do_command(name: str, text: str, i: int, cell: _Cell, depth: int, kind: str
         if written is None:
             return i
         if ref is not None and cell.check is None:
-            cell.check = unescape_ref(ref)[:MAX_REF]
+            cell.check = no_line_ends(unescape_ref(ref))[:MAX_REF]
         _inline(written, cell, depth + 1, kind)
         return j
     if name in _SUP:
@@ -536,9 +542,12 @@ def _finish_runs(cell: _Cell) -> list[dict]:
     runs: list[dict] = []
     for run in cell.runs:
         v = run["v"]
-        if run["t"] != "math":
+        if run["t"] == "text":
             v = re.sub(r"[ \t\r\f\v]*\n[ \t\r\f\v]*", "\n", v)
             v = re.sub(r"[ \t\r\f\v]+", " ", v)
+            v = CONTROL_RE.sub(" ", v)
+        else:
+            v = no_line_ends(v)
         if not v:
             continue
         runs.append({"t": run["t"], "v": v[:MAX_RUN_TEXT]})
@@ -1005,6 +1014,11 @@ def _mark_head(rows: list[dict]) -> None:
         row["section"] = "head"
 
 
+def no_line_ends(text: str) -> str:
+    """*text* with each control character and line end a space: a value that may stand inside one line of HTML."""
+    return CONTROL_RE.sub(" ", _LINE_END_RE.sub(" ", text))
+
+
 def read(path) -> dict:
     """The IR of a ``.tex`` file's first table (:func:`parse`), read with at most :data:`MAX_BYTES`."""
     from pathlib import Path
@@ -1024,6 +1038,8 @@ def _runs_ok(value: object) -> bool:
         and all(
             isinstance(run, dict) and set(run) == {"t", "v"} and run["t"] in RUN_TYPES
             and isinstance(run["v"], str) and len(run["v"]) <= MAX_RUN_TEXT
+            and not CONTROL_RE.search(run["v"])
+            and not ("\n" in run["v"] and run["t"] != "text")
             and not (run["t"] == "math" and UNSAFE_MATH_RE.search(run["v"]))
             for run in value
         )
@@ -1042,8 +1058,10 @@ def _cell_ok(cell: object) -> bool:
         and ("colspan" not in cell or _span_ok(cell["colspan"]))
         and ("rowspan" not in cell or _span_ok(cell["rowspan"]))
         and ("align" not in cell or cell["align"] in ALIGNS)
-        and ("check" not in cell or (isinstance(cell["check"], str) and len(cell["check"]) <= MAX_REF))
-        and ("tip" not in cell or (isinstance(cell["tip"], str) and len(cell["tip"]) <= MAX_TIP))
+        and ("check" not in cell or (isinstance(cell["check"], str) and len(cell["check"]) <= MAX_REF
+                                     and not _LINE_END_RE.search(cell["check"]) and not CONTROL_RE.search(cell["check"])))
+        and ("tip" not in cell or (isinstance(cell["tip"], str) and len(cell["tip"]) <= MAX_TIP
+                                   and not _LINE_END_RE.search(cell["tip"]) and not CONTROL_RE.search(cell["tip"])))
     )
 
 
@@ -1090,14 +1108,15 @@ def _runs_html(runs: list[dict]) -> str:
 
     out = []
     for run in runs:
-        text = html.escape(run["v"], quote=True)
         if run["t"] == "math":
             # MathJax reads it where it is loaded (Sphinx); elsewhere it shows as its TeX
+            text = html.escape(no_line_ends(run["v"]), quote=True)
             out.append(f'<span class="math notranslate nohighlight">\\({text}\\)</span>')
         elif run["t"] == "sup":
-            out.append(f"<sup>{text}</sup>")
+            out.append(f"<sup>{html.escape(no_line_ends(run['v']), quote=True)}</sup>")
         else:
-            out.append(text.replace("\n", "<br>"))
+            lines = run["v"].replace("\r\n", "\n").split("\n")
+            out.append("<br>".join(html.escape(no_line_ends(line), quote=True) for line in lines))
     return "".join(out)
 
 
@@ -1137,7 +1156,7 @@ def to_html(ir: dict) -> str:
                 align = cell.get("align") or (aligns[col] if col < len(aligns) else "l")
                 attrs.append(f'style="text-align:{ {"l": "left", "c": "center", "r": "right"}[align] }"')
                 if cell.get("tip"):
-                    attrs.append(f'title="{html.escape(cell["tip"], quote=True)}"')
+                    attrs.append(f'title="{html.escape(no_line_ends(cell["tip"]), quote=True)}"')
                 parts.append(f"<{cell_tag} {' '.join(attrs)}>{_runs_html(cell['runs'])}</{cell_tag}>")
                 col += cell.get("colspan", 1)
             parts.append("</tr>")
@@ -1146,4 +1165,7 @@ def to_html(ir: dict) -> str:
     if ir.get("notes"):
         parts.append('<div class="cb-tex-notes">' + "".join(f"<p>{_runs_html(n)}</p>" for n in ir["notes"]) + "</div>")
     parts.append("</div>")
-    return "".join(parts)
+    out = "".join(parts)
+    if _LINE_END_RE.search(out) or "\r" in out:
+        return ""  # never reached: a line end here would end the page's HTML block
+    return out

@@ -18,9 +18,21 @@ The policy lets a frame's own inline scripts run, which a chart needs. So the
 prefix also holds a script of ChartBook's, first of all: where the file is
 opened other than in a sandboxed frame, where its origin is the site's, it
 writes ``<plaintext>`` and the rest of the file is text, never run.
+
+What neither the policy nor the sandbox can stop is the frame navigating
+itself: a script that sets ``location``, or a ``<meta http-equiv="refresh">``,
+sends the frame to a web address of the store writer's choosing, and that
+request tells them the page was opened. A content-security policy says what a
+page may load, not where its frame may go, and a sandbox without
+``allow-top-navigation`` keeps only the site's page where it is. Scripts must
+run for a chart to draw, so the script way stays open: an accepted risk, in
+``docs_src/design/versioned-catalog.md``. :func:`with_policy` takes out each
+``<meta>`` that refreshes the page, so that a file with no script cannot do it.
 """
 
 from __future__ import annotations
+
+import re
 
 from pathlib import Path
 
@@ -41,13 +53,55 @@ _BOM = b"\xef\xbb\xbf"
 _PREFIX = META.encode("utf-8")
 
 
+_META_START_RE = re.compile(rb"<meta(?=[\s/>])", re.IGNORECASE)
+_REFRESH_RE = re.compile(r"http-equiv\s*=\s*[\"']?\s*refresh", re.IGNORECASE)
+def without_refresh(body: bytes) -> bytes:
+    """*body* with each ``<meta http-equiv="refresh">`` taken out, its value read as a browser reads it (character references decoded).
+
+    Each ``<meta`` is read to its ``>`` as a browser reads it, a quoted
+    value whole; then the search goes on after it, so a file of many is
+    read once.
+    """
+    import html
+
+    out: list[bytes] = []
+    at = 0
+    while True:
+        found = _META_START_RE.search(body, at)
+        if found is None:
+            break
+        # As a browser reads a tag: a quote opens a value only just after `=`, and holds a `>` till it closes
+        i, quote, last = found.end(), None, 0
+        while i < len(body):
+            c = body[i]
+            if quote is not None:
+                if c == quote:
+                    quote = None
+            elif c in b"\"'" and last == ord("="):
+                quote = c
+            elif c == ord(">"):
+                i += 1
+                break
+            if c not in b" \t\n\r\x0c":
+                last = c
+            i += 1
+        tag = body[found.start():i]
+        out.append(body[at:found.start()])
+        if not _REFRESH_RE.search(html.unescape(tag.decode("latin-1"))):
+            out.append(tag)
+        at = i
+    out.append(body[at:])
+    return b"".join(out)
+
+
 def with_policy(data: bytes) -> bytes:
-    """*data*, an HTML file, with :data:`META` first (after a byte-order mark): once, however often it is given."""
+    """*data*, an HTML file, with :data:`META` first (after a byte-order mark), once however often it is given, and no ``<meta>`` refresh (:func:`without_refresh`)."""
     bom = _BOM if data.startswith(_BOM) else b""
     body = data[len(bom):]
     if body.startswith(_PREFIX):
-        return data
-    return bom + _PREFIX + b"\n" + body
+        # Ours, or the file wrote it to look so: its refresh is taken out either way
+        return bom + _PREFIX + without_refresh(body[len(_PREFIX):])
+    return bom + _PREFIX + b"\n" + without_refresh(body)
 
 
 def copy_with_policy(source: Path, target: Path) -> int:

@@ -722,7 +722,7 @@ class TestRestore:
         (rates / "_data" / "treasury.parquet").unlink()
         shutil.rmtree(rates / "_data" / "parts")
         monkeypatch.chdir(rates)
-        result = CliRunner().invoke(main, ["restore", "treasury", "parts"])
+        result = CliRunner().invoke(main, ["restore", "dataframe/treasury", "dataframe/parts"])
         assert result.exit_code == 0, result.output
         assert (rates / "_data" / "treasury.parquet").read_bytes() == table
         assert {path.name: path.read_bytes() for path in (rates / "_data" / "parts").iterdir()} == parts

@@ -4,7 +4,8 @@ import { byId, byKey, charts, claims, dataframes, fileAssets, fmtBytes, fmtDate,
 import { ChartCard, Lineage } from "../components/parts";
 import { Badge, Card, cx, Empty, PageHeader, RecLink, SectionTitle, Stat, usePaged } from "../components/ui";
 import { PipelineGrid } from "./Home";
-import { decodeReferences } from "../search";
+import { decodeReferences, matchesFilter } from "../search";
+import { titleOf } from "../exhibit";
 
 function Chip({ on, onClick, children, dot }: { on: boolean; onClick: () => void; children: React.ReactNode; dot?: string }) {
   return (
@@ -225,13 +226,30 @@ export function FilesPage() {
   );
 }
 
+/** A list page's filter box: what Claims, Charts, Tables and Notes filter by. */
+function FilterBox({ q, setQ }: { q: string; setQ: (q: string) => void }) {
+  return (
+    <div className="mb-8 flex flex-wrap items-center gap-2">
+      <label className="mr-2 flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-[13px] text-ink-3 focus-within:border-line-strong">
+        <Search className="size-3.5" />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter" className="w-36 bg-transparent text-ink outline-none placeholder:text-ink-3" />
+      </label>
+    </div>
+  );
+}
+
 export function NotesPage() {
+  const [q, setQ] = useState("");
+  // every note is filtered first, then paged (as Claims is)
+  const matching = notes.filter((n) => matchesFilter(n, q));
+  const { shown, pager } = usePaged(matching, 25, q);
   return (
     <>
       <PageHeader title="Notes" description={`${notes.length} note${notes.length === 1 ? "" : "s"}: write-ups that cite and embed the charts, tables and claims they discuss.`} />
-      {notes.length ? (
+      {notes.length > 0 && <FilterBox q={q} setQ={setQ} />}
+      {shown.length ? (
         <Card className="divide-y divide-line overflow-hidden">
-          {notes.map((n) => (
+          {shown.map((n) => (
             <RecLink key={n.id} r={n} className="group flex items-center gap-4 px-5 py-4 hover:bg-surface-2">
               <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface-2">
                 <BookOpen className="size-4 text-ink-2" />
@@ -245,28 +263,33 @@ export function NotesPage() {
           ))}
         </Card>
       ) : (
-        <Empty>No notes yet.</Empty>
+        <Empty>{notes.length ? "No note matches this filter." : "No notes yet."}</Empty>
       )}
+      {pager}
     </>
   );
 }
 
 export function TablesPage() {
+  const [q, setQ] = useState("");
+  const matching = tables.filter((t) => matchesFilter({ ...t, title: titleOf(t) }, q));
+  const { shown, pager } = usePaged(matching, 25, q);
   return (
     <>
       <PageHeader
         title="Tables"
         description={`${tables.length} table${tables.length === 1 ? "" : "s"}${site.mode === "catalog" ? ` across ${pipelines.length} pipelines` : ""}: results as the paper shows them, each value checked where it is cited.`}
       />
-      {tables.length ? (
+      {tables.length > 0 && <FilterBox q={q} setQ={setQ} />}
+      {shown.length ? (
         <Card className="divide-y divide-line overflow-hidden">
-          {tables.map((t) => (
+          {shown.map((t) => (
             <RecLink key={t.id} r={t} className="group flex items-center gap-4 px-5 py-4 hover:bg-surface-2">
               <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface-2">
                 <Table2 className="size-4 text-ink-2" />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[14px] font-medium text-ink group-hover:underline">{t.name}</span>
+                <span className="block truncate text-[14px] font-medium text-ink group-hover:underline">{titleOf(t)}</span>
                 <span className="block truncate text-[12.5px] text-ink-3">{t.description}</span>
               </span>
               {site.mode === "catalog" && pipelineOf(t) && <span className="hidden truncate text-[12.5px] text-ink-3 md:block">{pipelineOf(t)!.name}</span>}
@@ -275,8 +298,9 @@ export function TablesPage() {
           ))}
         </Card>
       ) : (
-        <Empty>No tables yet.</Empty>
+        <Empty>{tables.length ? "No table matches this filter." : "No tables yet."}</Empty>
       )}
+      {pager}
     </>
   );
 }
@@ -355,7 +379,7 @@ export function ClaimsPage() {
                 </span>
                 <span className="min-w-0 flex-1">
                   <span className="flex flex-wrap items-center gap-2">
-                    <span className="truncate text-[14.5px] font-medium text-ink group-hover:underline">{c.name}</span>
+                    <span className="truncate text-[14.5px] font-medium text-ink group-hover:underline">{titleOf(c)}</span>
                     <Badge tone="neutral">{meta}</Badge>
                   </span>
                   {preview && <span className="mt-1 line-clamp-2 block text-[13px] text-ink-3">{preview}</span>}
