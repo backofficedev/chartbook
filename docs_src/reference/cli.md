@@ -504,7 +504,7 @@ chartbook ls claims [OPTIONS]
 
 ### ls tables
 
-List the declared `[tables.*]` entries in a pipeline with their ID, tier, data format (`display`, `csv`, `toml`, or `inline`), display name, and content hash prefix. A display-only table (tier 1) has no structured data and no bundle hash.
+List the declared `[tables.*]` entries in a pipeline with their ID, what they are made of (a display file, a data file, or a display and data file), data format (`csv`, `toml`, or `inline`; none for a display file), display name, and content hash prefix. A table that is a display file alone has no structured data and no bundle hash.
 
 ```console
 chartbook ls tables [OPTIONS]
@@ -513,7 +513,7 @@ chartbook ls tables [OPTIONS]
 | Option | Effect |
 |--------|--------|
 | `--project-dir PATH` | Path to the pipeline (default: the current directory) |
-| `--json` | Emit structured JSON with `id`, `name`, `tier`, `data_format`, `key_cols`, `spec_hash`, `content_hash`, and `tags` |
+| `--json` | Emit structured JSON with `id`, `name`, `tier` (1 a display file, 2 a data file, 3 both), `data_format`, `key_cols`, `spec_hash`, `content_hash`, and `tags` |
 
 ### ls stores
 
@@ -1924,11 +1924,11 @@ The slope is \num{\cbval{claim/fit}{beta}} (s.e.\ \cbval{claim/fit}{beta/se}).
 (chartbook-tables)=
 ## chartbook tables
 
-Read and write the structured data behind declared `[tables.*]` assets. A table's display file (`.tex`, `.html`, `.png`, …) is your script's; these commands work on what it says: a keyed `.csv` (tier 2), a `.toml` of values and groups (tier 2), or the `data_path` or inline `data` beside a display file (tier 3).
+Read and write the structured data behind declared `[tables.*]` assets. A table's display file (`.tex`, `.html`, `.png`, …) is your script's; these commands work on what it says: a keyed `.csv` or a `.toml` of values and groups (a data file), or the `data_path` or inline `data` beside a display file (a display and data file).
 
 ### tables show
 
-Display a table's tier, files, hashes, and its values (with groups) or its rows.
+Display a table's files (a display file, a data file, or both), hashes, and its values (with groups) or its rows.
 
 ```console
 chartbook tables show REF [--json] [--project-dir PATH]
@@ -2038,7 +2038,7 @@ chartbook claims check-tex [PATHS...] [--appendix PATH] [--no-follow-inputs] [--
 $ chartbook claims check-tex paper.tex --appendix _output/fact_check_appendix.tex
 ```
 
-When `paths` are omitted, files matching `[project] tex_files` in `chartbook.toml` are checked. Exits `1` if any citation fails.
+When `paths` are omitted, files matching `[project] tex_files` in `chartbook.toml` are checked. Each `\cbval{ref}{part}`, `\cbtable{name}` and `\cbchart{name}` in those files is checked too, as `chartbook run --check` and `chartbook audit` check them: a value the claim or table does not hold, a table or chart the pipeline does not declare, or a table with no display file for `\cbtable` to draw, is a failure at its line. A citation of a dependency with no pin yet is not checked, and says so: a check pins nothing and writes nothing in the store. Exits `1` if any citation fails.
 
 | Option | Effect |
 |--------|--------|

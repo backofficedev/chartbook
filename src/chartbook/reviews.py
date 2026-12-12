@@ -190,6 +190,8 @@ def discover_review_files(
 
 #: Where reviews were read from before 0.7.0 (in development, never released): ``claims/reviews/*.toml``
 OLD_REVIEWS_DIR = "claims/reviews"
+#: The review files a dependency's commit from before 0.7.0 holds, read where it holds none in ``reviews/``
+OLD_REVIEWS_GLOB = f"{OLD_REVIEWS_DIR}/*.toml"
 
 
 def unread_old_reviews(raw_manifest: Mapping[str, Any], base_dir: Union[str, Path]) -> Optional[str]:
@@ -568,6 +570,13 @@ class _ReviewReader:
             else:
                 target_record = self.records_by_id.get(asset_id) if self.records_by_id is not None else None
                 current, status = evaluate_review_freshness(scope, target_hash, target_record, definition_hash)
+                if not current and status != "unbuilt" and "definition_hash" in item and "spec_hash" not in item:
+                    # It says definition_hash: written before 0.7.0, which hashes claims and tables anew
+                    why = (
+                        "it was recorded before ChartBook 0.7.0 (it says definition_hash), and 0.7.0 hashes claims "
+                        f"and tables anew, so no review recorded before it matches: record it again, "
+                        f"`chartbook review add {raw_asset}`."
+                    )
             found.append(
                 ReviewEntry(
                     id=review_id,
@@ -762,15 +771,21 @@ def _reviews_of_a_dependency(base, dep_id, entry, location, records_by_id, git_c
             raw = tomlfile.loads(tomlfile.text_of(read(["chartbook.toml"])["chartbook.toml"], "chartbook.toml"))
             project = raw.get("project") if isinstance(raw.get("project"), Mapping) else {}
             patterns = project.get("reviews")
-            if not isinstance(patterns, list):
+            said_where = isinstance(patterns, list)
+            if not said_where:
                 patterns = [f"{DEFAULT_REVIEWS_DIR}/*.toml"]
             from chartbook.lock import _posix_glob_match
 
-            globs = [safe_relative(p) for p in patterns if isinstance(p, str)]
-            paths = sorted(
-                path for path, (mode, _oid) in entries.items()
-                if mode.startswith("100") and any(g and _posix_glob_match(path, g) for g in globs)
-            )
+            def matching(globs: list) -> list:
+                return sorted(
+                    path for path, (mode, _oid) in entries.items()
+                    if mode.startswith("100") and any(g and _posix_glob_match(path, g) for g in globs)
+                )
+
+            paths = matching([safe_relative(p) for p in patterns if isinstance(p, str)])
+            if not paths and not said_where:
+                # A commit from before 0.7.0 kept its reviews in claims/reviews/: read there, as its owner left them
+                paths = matching([OLD_REVIEWS_GLOB])
             dependencies = raw.get("dependencies") if isinstance(raw.get("dependencies"), Mapping) else {}
             reader = _ReviewReader(dep_id, dependencies, records_by_id, commits={}, adopted=True)
             found: list[ReviewEntry] = []
@@ -943,7 +958,10 @@ def add_review(
         if scope not in REVIEW_SCOPES:
             raise ValueError(f"Invalid review scope {scope!r}. Must be 'value' or 'definition'.")
         # Enforce explicit kind/name on user-authored review targets
-        parsed_input = parse_asset_ref(asset_ref.strip(), require_kind=True)
+        from chartbook.refs import declared_in
+
+        with declared_in(base):  # a name with no kind is said with the kinds it is declared as
+            parsed_input = parse_asset_ref(asset_ref.strip(), require_kind=True)
         pipeline_id, canon_id, spec_h, content_h, _dependencies = _resolve_target_hashes(base, parsed_input.explicit_str())
         if scope == "definition":
             if not spec_h:

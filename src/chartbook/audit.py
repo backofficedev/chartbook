@@ -1406,7 +1406,7 @@ def _audit(
         # Check lockfile integrity when dependencies exist
         if manifest.get("dependencies"):
             try:
-                lreport = lock.verify(base, store)
+                lreport = lock.verify(base, store, read_results=True)  # a results pin is read from git, nothing written
                 for prob in lreport.problems:
                     where = prob.asset or prob.dependency  # each line names what it is about, as `chartbook lock` says it
                     lock_errors_global.append(f"{where}: {prob.message}" if where else prob.message)
@@ -1454,6 +1454,7 @@ def _audit(
     tex_results_all: list[claims_mod.TexCheckResult] = []
     tex_warned: list[str] = []
     tex_notes: list[claims_mod.TexNote] = []
+    tex_macro_problems: list[str] = []
     if is_pipeline:
         # Its \\cbcheck warnings are said once, in the report (tex_warned), not warned here as well
         for prob in check_mod.check_claims(manifest, base, allow_untracked=allow_untracked, tex_warnings=False):
@@ -1463,6 +1464,10 @@ def _audit(
                 cid = str(AssetRef(kind=section[:-1], name=cname).in_pipeline(root_id))
                 said = f"{prob.field}: {prob.message}" if section == "tables" and prob.field else prob.message
                 inline_problems_by_claim.setdefault(cid, []).append(said)
+            elif prob.table == "tex" and prob.message.startswith(("\\cbval", "\\cbtable", "\\cbchart")):
+                # A \cbval, \cbtable or \cbchart that names nothing: no asset owns it (its \cbcheck failures
+                # are said below, by the asset they cite)
+                tex_macro_problems.append(f"{Path(prob.file).name}:{prob.field.removeprefix('line ')}: {prob.message}")
         try:
             tex_files = claims_mod.tex_scan_paths(manifest, base)
             if tex_files:
@@ -1685,6 +1690,7 @@ def _audit(
                     report_problems.append(_tex_said(tr))
                 tex_warned.extend(f"{tr.hit.file.name}:{tr.hit.line}: {said}" for said in tr.warnings)
         report_problems.extend(_tex_said(tr) for tr in tex_unattributed)
+        report_problems.extend(tex_macro_problems)
 
     # Opt-in chartbook.auditors plugins
     report_warnings: list[str] = list(tex_warned)
@@ -1992,6 +1998,10 @@ def format_audit_report(report: AuditReport) -> str:
                 elif own.value_refreshed_since_review:
                     bits.append("val: STALE (value refreshed since last value review)")
                 lines.append(f"  Reviews:        {cur_count} current  " + "  ".join(bits))
+            # A review recorded before 0.7.0 is stale for that alone: said, with the line that records it again
+            for r in [*own.stale_value, *own.stale_definition][:1] if not own.current_value else ():
+                if r.get("why"):
+                    lines.append(f"    ! review by {_format_review_tags([r])} is STALE: {r['why']}")
         if c.cone_assets:
             counts: dict[str, int] = {}
             for a in c.cone_assets:

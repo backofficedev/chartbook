@@ -434,10 +434,11 @@ def _math(tex: str, cell: _Cell, kind: str) -> None:
     if star:
         cell.add("sup", _SYMBOLS.get(star.group(1).lstrip("\\"), star.group(1)))
         return
-    if body and UNSAFE_MATH_RE.search(body):
+    # Too long to keep whole is shown as its source too: a cut could end in a lone \ or make \hrefx a \href
+    if body and (len(body) > MAX_RUN_TEXT or UNSAFE_MATH_RE.search(body)):
         cell.add(kind, f"${body}$")  # its source, as text: no renderer reads it
     elif body:
-        cell.add("math", body[:MAX_RUN_TEXT])
+        cell.add("math", body)
 
 
 def _do_command(name: str, text: str, i: int, cell: _Cell, depth: int, kind: str) -> int:

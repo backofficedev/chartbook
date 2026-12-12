@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import contextlib
 import csv
+import difflib
 import io
 import json
 import math
@@ -1607,6 +1608,8 @@ class TexCheckResult:
     content_hash: Optional[str] = None
     #: What is worth saying of a check that holds (:attr:`chartbook.units.MatchResult.warnings`)
     warnings: tuple[str, ...] = ()
+    #: Not checked, and no failure: it cites a dependency with no pin, which a check does not pin (its warning says so)
+    unchecked: bool = False
 
 
 _VERBATIM_ENVS = frozenset({"verbatim", "verbatim*", "lstlisting", "minted", "comment"})
@@ -2076,6 +2079,130 @@ def tex_scan_paths(manifest: Mapping[str, Any], base_dir: Union[str, Path], *, s
     return list(dict.fromkeys(p.resolve() for p in paths))
 
 
+@dataclass
+class TexMacroProblem:
+    """A ``\\cbval``, ``\\cbtable`` or ``\\cbchart`` in a paper that names nothing it can give."""
+
+    file: Path
+    line: int
+    written: str
+    message: str
+
+
+_CBVAL_AT = re.compile(r"\\cbval\s*\{([^{}]*)\}\s*\{([^{}]*)\}")
+_EXHIBIT_AT = re.compile(r"\\cb(table|chart)\s*(?:\[[^\[\]{}]*\])?\s*\{([^{}]*)\}")
+_TEX_COMMENT = re.compile(r"(?<!\\)%.*")
+
+
+def check_tex_macros(
+    tex_paths: Sequence[Union[str, Path]], project_dir: Union[str, Path], manifest: Mapping[str, Any]
+) -> list[TexMacroProblem]:
+    """Check each ``\\cbval{ref}{part}``, ``\\cbtable{name}`` and ``\\cbchart{name}`` of the paper's files.
+
+    A value must be one the claim or table holds; a table or chart must be
+    one this pipeline declares, with a file LaTeX includes (as ``chartbook
+    export tex`` writes it). Otherwise only pdflatex would say so. The file
+    ``chartbook export tex`` writes is passed over.
+    """
+    from chartbook import export_tex
+    from chartbook.texir import unescape_ref
+
+    base_dir = Path(project_dir).resolve()
+    problems: list[TexMacroProblem] = []
+    loaded: dict[str, Any] = {}
+    for path in tex_paths:
+        path = Path(path)
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        if text.startswith("% Written by `chartbook export tex`"):
+            continue
+        for number, raw_line in enumerate(text.replace("\r\n", "\n").replace("\r", "\n").split("\n"), start=1):
+            line = _TEX_COMMENT.sub("", raw_line)
+            for found in _CBVAL_AT.finditer(line):
+                ref_text, part = unescape_ref(found.group(1)), found.group(2).strip()
+                said = _cbval_problem(ref_text, part, base_dir, loaded)
+                if said:
+                    problems.append(TexMacroProblem(path, number, found.group(0), said))
+            for found in _EXHIBIT_AT.finditer(line):
+                kind, name = found.group(1), found.group(2).strip()
+                section = f"{kind}s"
+                entry = (manifest.get(section) or {}).get(name)
+                if not isinstance(entry, Mapping):
+                    known = sorted((manifest.get(section) or {}).keys())
+                    close = difflib.get_close_matches(name, known, n=1)
+                    problems.append(
+                        TexMacroProblem(
+                            path, number, found.group(0),
+                            f"this pipeline declares no {kind} named {name!r}"
+                            + (f"; did you mean {close[0]!r}?" if close else f"; its {section}: {', '.join(known) or '(none)'}."),
+                        )
+                    )
+                    continue
+                how, _path, why = export_tex._exhibit(dict(entry), base_dir, base_dir)
+                if how is None:
+                    own = entry.get("path") if isinstance(entry.get("path"), str) else ""
+                    if kind == "table" and Path(own).suffix.lower() in export_tex.DATA_SUFFIXES:
+                        why = (
+                            f"it has no display file ({own} is its data), so \\cbtable cannot draw it: give it a .tex "
+                            f"path, or a preview_path LaTeX includes"
+                        )
+                    problems.append(TexMacroProblem(path, number, found.group(0), f"{kind}/{name}: {why}"))
+    return problems
+
+
+def _cbval_problem(ref_text: str, part: str, base_dir: Path, loaded: dict) -> Optional[str]:
+    """What is wrong with ``\\cbval{ref_text}{part}``; None where it names a value (or cannot be read in a check for want of a pin)."""
+    try:
+        ref = parse_asset_ref(ref_text, require_kind=True)
+    except ValueError as err:
+        return str(err)
+    if ref.kind not in ("claim", "table"):
+        return f"{ref_text!r} names a {ref.kind}; \\cbval reads claims and tables"
+    if ref.part is not None:
+        return f"{ref_text!r}: \\cbval takes the part as its second argument, \\cbval{{{ref_text.split('#', 1)[0]}}}{{{ref.part}}}"
+    try:
+        validate_part(part)
+    except ValueError as err:
+        return str(err)
+    try:
+        if ref_text not in loaded:
+            loc = resolve(ref, kind=ref.kind, start_dirs=[base_dir])
+            if ref.kind == "table":
+                from chartbook import tables as tables_mod
+                from chartbook.resolve import TableBundleLocation
+
+                if not isinstance(loc, TableBundleLocation):
+                    return f"{ref_text!r} is not a table"
+                if loc.data_format == "display":
+                    loaded[ref_text] = None
+                else:
+                    loaded[ref_text] = tables_mod.load_from_location(ref_text, loc)
+            else:
+                if not isinstance(loc, ClaimLocation):
+                    return f"{ref_text!r} is not a claim"
+                loaded[ref_text] = load_from_location(ref_text, loc)
+        data = loaded[ref_text]
+        if data is None:
+            return f"{ref_text} is a display file alone: it has no values for \\cbval to give"
+        data.get_part(part)
+    except Exception as err:  # noqa: BLE001
+        if _not_pinned_in_a_check(err):
+            return None
+        said = str(err.args[0]) if isinstance(err, KeyError) and err.args else str(err)
+        return f"{ref_text} has no value at {part!r}: {said}"
+    return None
+
+
+def _not_pinned_in_a_check(error: BaseException) -> bool:
+    """Whether a read failed only because a check does not pin a dependency that has no pin yet."""
+    from chartbook.errors import AssetNotPinnedError
+    from chartbook.resolve import reading_only
+
+    return reading_only() and isinstance(error, AssetNotPinnedError) and error.reason == "no_lockfile"
+
+
 def check_tex_files(
     tex_paths: Sequence[Union[str, Path]],
     project_dir: Union[str, Path],
@@ -2166,6 +2293,17 @@ def check_tex_files(
             claim_data = loaded_cache[whole_key]
             cv = claim_data.get_part(asset.part)
         except Exception as err:  # noqa: BLE001
+            if _not_pinned_in_a_check(err):
+                results.append(
+                    TexCheckResult(
+                        index=idx, hit=hit, ok=True, message="", resolved_ref=str(asset), unchecked=True,
+                        warnings=(
+                            f"not checked: {asset.pipeline_id} is not pinned yet, and a check pins nothing. "
+                            f"`chartbook pin` pins it.",
+                        ),
+                    )
+                )
+                continue
             results.append(
                 TexCheckResult(
                     index=idx,

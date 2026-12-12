@@ -378,6 +378,35 @@ def parse_unit(text: str) -> UnitSpec:
     )
 
 
+#: A written number's power of ten stays within this many places either way: 1e400 or 1e-999999999 is
+#: refused, since an exact fraction of it is huge (or slow to build) and no real value needs it.
+MAX_DECIMAL_EXPONENT = 100
+
+
+def _decimal_to_fraction(dec: Decimal, shown: Any) -> Fraction:
+    """An exact fraction of a finite *dec*, refused past :data:`MAX_DECIMAL_EXPONENT`."""
+    if not dec.is_finite():
+        raise UnitError(f"Non-finite numeric value: {shown!r}")
+    if dec and abs(dec.adjusted()) > MAX_DECIMAL_EXPONENT:
+        raise UnitError(
+            f"The number {shown!r} is too large or too small: its power of ten is past "
+            f"{MAX_DECIMAL_EXPONENT} either way."
+        )
+    return Fraction(dec)
+
+
+def _display_number(value: Fraction) -> str:
+    """*value* to 6 significant digits, as '%.6g' writes it; never raises for a value past a float's range."""
+    try:
+        return f"{float(value):.6g}"
+    except OverflowError:
+        from decimal import localcontext
+
+        with localcontext() as ctx:
+            ctx.prec = 12
+            return f"{Decimal(value.numerator) / Decimal(value.denominator):.6g}"
+
+
 def _to_fraction(value: Union[int, float, Decimal, Fraction, str]) -> Fraction:
     """Convert any finite numeric value to an exact :class:`Fraction`.
 
@@ -391,9 +420,7 @@ def _to_fraction(value: Union[int, float, Decimal, Fraction, str]) -> Fraction:
     if isinstance(value, int):
         return Fraction(value, 1)
     if isinstance(value, Decimal):
-        if not value.is_finite():
-            raise UnitError(f"Non-finite numeric value: {value}")
-        return Fraction(value)
+        return _decimal_to_fraction(value, value)
     if isinstance(value, float):
         if not math.isfinite(value):
             raise UnitError(f"Non-finite numeric value: {value}")
@@ -403,9 +430,7 @@ def _to_fraction(value: Union[int, float, Decimal, Fraction, str]) -> Fraction:
             dec = Decimal(value.strip())
         except InvalidOperation as error:
             raise UnitError(f"Cannot parse numeric value {value!r}.") from error
-        if not dec.is_finite():
-            raise UnitError(f"Non-finite numeric value: {value!r}")
-        return Fraction(dec)
+        return _decimal_to_fraction(dec, value)
     raise UnitError(f"Expected numeric value, got {type(value).__name__}.")
 
 
@@ -863,19 +888,28 @@ def parse_prose_value(label: str, *, latex: bool = False) -> ParsedLabel:
             scale_part, slash, period_part = tail.partition("/")
             scale_part = scale_part.strip()
             period_part = period_part.strip()
+            unit_str = None
             if scale_part in _PROSE_SCALE_MAP:
                 unit_str = f"{iso}:{_PROSE_SCALE_MAP[scale_part]}"
                 if slash:
                     unit_str = f"{unit_str}/{period_part}"
+            elif not scale_part and slash:
+                unit_str = f"{iso}/{period_part}"
+            if unit_str is not None:
                 try:
                     unit_spec = parse_unit(unit_str)
                 except UnitError as err:
                     return ParsedLabel(kind="mixed", raw=label, error=str(err))
-            elif not scale_part and slash:
-                try:
-                    unit_spec = parse_unit(f"{iso}/{period_part}")
-                except UnitError as err:
-                    return ParsedLabel(kind="mixed", raw=label, error=str(err))
+                # $1.2/1.5 or $0.5B/q3 is not a unit ChartBook knows: never read it as a display-only one
+                if unit_spec.custom:
+                    return ParsedLabel(
+                        kind="mixed",
+                        raw=label,
+                        error=(
+                            f"{period_part!r} after the slash in link label {label!r} is not a period ChartBook "
+                            f"knows (such as yr, qtr or mo). Put extra words outside the link brackets."
+                        ),
+                    )
             else:
                 return ParsedLabel(
                     kind="mixed",
@@ -891,7 +925,7 @@ def parse_prose_value(label: str, *, latex: bool = False) -> ParsedLabel:
             candidate = parse_unit(tail)
         except UnitError as err:
             return ParsedLabel(kind="mixed", raw=label, error=str(err))
-        if candidate.custom:
+        if candidate.custom or tail.partition("/")[0].strip() == "1":  # '5 1' is a stray digit, never a count
             return ParsedLabel(
                 kind="mixed",
                 raw=label,
@@ -1086,7 +1120,10 @@ def check_prose_match(
             ),
         )
 
-    src_spec = parse_unit(stored_unit) if isinstance(stored_unit, str) else stored_unit
+    try:
+        src_spec = parse_unit(stored_unit) if isinstance(stored_unit, str) else stored_unit
+    except UnitError as err:
+        return MatchResult(ok=False, message=str(err))
     as_unit: Optional[UnitSpec] = None
     if "as" in q:
         try:
@@ -1162,14 +1199,14 @@ def check_prose_match(
             return MatchResult(ok=False, message=f"Tolerance '?tol={q['tol']}' must be non-negative.")
         diff = abs(written - expected)
         if diff <= tol:
-            return MatchResult(ok=True, expected_display=f"{float(expected):.6g} {disp_unit}".strip())
+            return MatchResult(ok=True, expected_display=f"{_display_number(expected)} {disp_unit}".strip())
         return MatchResult(
             ok=False,
             message=(
-                f"Value mismatch: prose wrote '{label}', expected {float(expected):.6g}"
-                f"{(' ' + disp_unit) if disp_unit else ''} (diff {float(diff):.6g} > tol {q['tol']})."
+                f"Value mismatch: prose wrote '{label}', expected {_display_number(expected)}"
+                f"{(' ' + disp_unit) if disp_unit else ''} (diff {_display_number(diff)} > tol {q['tol']})."
             ),
-            expected_display=f"{float(expected):.6g} {disp_unit}".strip(),
+            expected_display=f"{_display_number(expected)} {disp_unit}".strip(),
         )
 
     # Default rounding tolerance from written decimal places (accepting half-up AND half-to-even ties)
@@ -1186,19 +1223,19 @@ def check_prose_match(
                 ok=False,
                 message=(
                     f"Sign mismatch: prose wrote '{label}' for a "
-                    f"{'negative' if expected < 0 else 'positive'} value (exact {float(expected):.6g}{unit_hint}); "
+                    f"{'negative' if expected < 0 else 'positive'} value (exact {_display_number(expected)}{unit_hint}); "
                     f"write '{wanted}', which keeps its sign."
                 ),
                 # the suggestion keeps the unit written; a bare number gets the value's
                 expected_display=wanted if parsed.unit is not None or not wanted[-1:].isdigit() else f"{wanted}{unit_hint}",
             )
     if diff < half_ulp:
-        return MatchResult(ok=True, expected_display=f"{float(expected):.6g} {disp_unit}".strip())
+        return MatchResult(ok=True, expected_display=f"{_display_number(expected)} {disp_unit}".strip())
     if diff == half_ulp:
         r_up = _fraction_to_decimal_quantized(expected, parsed.decimals, ROUND_HALF_UP)
         r_even = _fraction_to_decimal_quantized(expected, parsed.decimals, ROUND_HALF_EVEN)
         if parsed.value in (r_up, r_even):
-            return MatchResult(ok=True, expected_display=f"{float(expected):.6g} {disp_unit}".strip())
+            return MatchResult(ok=True, expected_display=f"{_display_number(expected)} {disp_unit}".strip())
 
     rounded = _fraction_to_decimal_quantized(expected, parsed.decimals, ROUND_HALF_UP)
     unit_hint = f" {disp_unit}" if disp_unit else ""
@@ -1207,7 +1244,7 @@ def check_prose_match(
         ok=False,
         message=(
             f"Value mismatch: prose wrote '{label}', expected {rounded}{unit_hint} "
-            f"(exact {float(expected):.6g}{unit_hint}, stored {stored_hint})."
+            f"(exact {_display_number(expected)}{unit_hint}, stored {stored_hint})."
         ),
         expected_display=f"{rounded}{unit_hint}",
     )

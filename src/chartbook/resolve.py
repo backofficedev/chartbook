@@ -47,6 +47,8 @@ catalog lookups and cross-pipeline references all go through it.
 
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import dataclasses
 import difflib
 import os
@@ -644,6 +646,59 @@ def declared_assets(manifest_dir: Union[str, Path]) -> dict[str, list[str]]:
     }
 
 
+def declared_kinds(name: str, pipeline: Optional[str], project_dir: Union[str, Path]) -> list[str]:
+    """The kinds a name is declared as: this pipeline's own (*pipeline* None), or a dependency's.
+
+    A dependency's are those its pins in ``chartbook.lock`` record of that
+    name, else those its folder's ``chartbook.toml`` declares (a ``path``
+    dependency). Empty where nothing says.
+    """
+    manifest_dir = find_manifest_dir(project_dir)
+    if pipeline is None:
+        try:
+            # With what [project] includes declares
+            from chartbook.manifest import read_merged_manifest
+
+            merged = read_merged_manifest(manifest_dir)[0]
+        except Exception:  # noqa: BLE001 - a manifest that does not merge: its own tables, as a read takes them
+            merged = _read_raw_manifest(manifest_dir / MANIFEST_NAME)
+        return [kind for kind in RESOLVABLE_KINDS if isinstance(merged.get(KIND_TABLES[kind]), dict) and name in merged[KIND_TABLES[kind]]]
+    from chartbook.manifest import validate_dependencies
+
+    dependencies = validate_dependencies(_read_raw_manifest(manifest_dir / MANIFEST_NAME).get("dependencies") or {}, manifest_dir)
+    dependency = locate_pipeline(pipeline, dependencies=dependencies)
+    locked = _read_lock(manifest_dir)
+    kinds: list[str] = []
+    for record in (locked.assets_of(dependency.id) if locked else {}).values():
+        try:
+            ref = AssetRef.from_dict(record["ref"])
+        except (KeyError, TypeError, ValueError):
+            continue
+        if ref.name == name and ref.kind not in kinds:
+            kinds.append(ref.kind)
+    entry = next((e for e in locked.dependencies if e.get("id") == dependency.id), None) if locked else None
+    if not kinds and entry is not None:
+        # What the lockfile does not hold (a chart, a notebook) is in the snapshot it pins
+        from chartbook import lock as locks
+        from chartbook.multi_store import with_dependencies
+
+        try:
+            taken = locks.read_from(entry, _snapshots_in(with_dependencies(manifest_dir)), _folder_of(dependency))
+        except Exception:  # noqa: BLE001 - a store that cannot be read: said by the read itself
+            taken = []
+        for record in (taken[0].assets if taken else {}).values():
+            try:
+                ref = AssetRef.from_dict(record["ref"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            if ref.name == name and ref.kind not in kinds:
+                kinds.append(ref.kind)
+    if not kinds and dependency.kind == "path" and dependency.path is not None:
+        declared = declared_assets(dependency.path)
+        kinds = [kind for kind in RESOLVABLE_KINDS if name in declared.get(KIND_TABLES[kind], [])]
+    return [kind for kind in RESOLVABLE_KINDS if kind in kinds]
+
+
 def declared_files(
     manifest_dir: Union[str, Path],
 ) -> list[tuple[AssetRef, str, Path]]:
@@ -1088,7 +1143,11 @@ def _resolve_pinned(asset: AssetRef, manifest_dir: Path) -> Location:
     # entry itself names it: one that names none (written before 0.3.0) is asked of the whole store, as
     # `pin --check` asks it, and never by a guess from the folder, whose ID may have changed since
     pipeline = locks.pinned_pipeline(listed)
-    if not store.has(content_hash, pipeline) and locks.results_from_git(listed):
+    if not store.has(content_hash, pipeline) and reading_only() and locks.results_pinned_at_a_commit(listed):
+        # A check writes nothing: the pinned results are read from git at their commit into a
+        # scratch store of this process, and nothing is fetched
+        store = _results_read_for_a_check(asset_id, content_hash, dependency, declared_dep, listed, of_dependency, manifest_dir)
+    elif not store.has(content_hash, pipeline) and locks.results_from_git(listed):
         # A results pin from git needs no store of its own: its claims and tables are read from git at the commit
         # pinned, hashed, and put in the store (a fresh clone with its lockfile)
         from chartbook.identity import strip_url_credentials
@@ -1102,6 +1161,13 @@ def _resolve_pinned(asset: AssetRef, manifest_dir: Path) -> Location:
                 f"{asset_id!r} is pinned at {content_hash} from {strip_url_credentials(location.get('url') or dependency.id)} at "
                 f"{str(location.get('commit'))[:7]} (mode = \"results\"), and could not be read from there: {why}. "
                 f"Where the repository cannot be reached, run `chartbook pin` in {manifest_dir} once it can.",
+            )
+    elif not store.has(content_hash, pipeline) and locks.results_from_path(listed):
+        # A results pin of a folder needs no store either: read from that folder's git at the commit pinned
+        why = locks.fill_results_from_path(manifest_dir, dependency.id, _folder_of(dependency), listed, of_dependency, store)
+        if why is not None and not store.has(content_hash, pipeline):
+            raise AssetNotPinnedError(
+                asset_id, "not_in_store", _results_not_read(asset_id, dependency, listed, why, manifest_dir)
             )
     if not store.has(content_hash, pipeline):
         # A snapshot of yours of the pinned commit may hold the same rows, and stand in:
@@ -1193,6 +1259,75 @@ def _your_build_differs(asset_id: str, dependency: str, stood, manifest_dir: Pat
 def _folder_of(dependency: PipelineLocation) -> Optional[Path]:
     """The folder of a dependency named by its path, which says whose snapshots its pins came from where its entry in the lockfile does not."""
     return dependency.path if dependency.kind == "path" and dependency.path is not None else None
+
+
+#: The scratch stores a check reads ``mode = "results"`` pins into, by dependency folder or address and commit
+_results_scratch: dict = {}
+
+
+def _results_read_for_a_check(asset_id, content_hash, dependency, declared_dep, listed, of_dependency, manifest_dir):
+    """A scratch store holding a ``mode = "results"`` pin, read from git at its commit, for a check: nothing written, nothing fetched.
+
+    :raises AssetNotPinnedError: Where git on this machine does not have the
+        commit pinned, or what it holds there is not what is pinned.
+    """
+    import atexit
+    import shutil
+    import tempfile
+
+    from chartbook import lock as locks
+    from chartbook.store import FolderStore
+
+    location = listed.get("location") or {}
+    folder = _folder_of(dependency)
+    key = (str(folder) if locks.results_from_path(listed) else location.get("url"), location.get("commit"), dependency.id)
+    scratch = _results_scratch.get(key)
+    if scratch is None:
+        root = tempfile.mkdtemp(prefix="chartbook-check-results-")
+        atexit.register(shutil.rmtree, root, True)  # and when the check is done (reads_only)
+        scratch = _results_scratch[key] = FolderStore(root)
+    pipeline = locks.pinned_pipeline(listed)
+    if not scratch.has(content_hash, pipeline):
+        if locks.results_from_path(listed):
+            why = locks.fill_results_from_path(manifest_dir, dependency.id, folder, listed, of_dependency, scratch)
+        else:
+            why = locks.fill_results_from_git(
+                manifest_dir, dependency.id, declared_dep, listed, of_dependency, scratch, fetch=False
+            )
+        if why is not None and not scratch.has(content_hash, pipeline):
+            raise AssetNotPinnedError(
+                asset_id, "not_in_store", _results_not_read(asset_id, dependency, listed, why, manifest_dir)
+            )
+    return scratch
+
+
+def _results_not_read(asset_id: str, dependency, listed: dict, why: str, manifest_dir: Path) -> str:
+    """Why a ``mode = "results"`` pin could not be read from git at its commit, and what gets it: no store or build is asked for."""
+    from chartbook import lock as locks
+    from chartbook.identity import strip_url_credentials
+    from chartbook.missing import _quoted
+
+    location = listed.get("location") or {}
+    commit = str(location.get("commit") or "")[:7]
+    folder = _folder_of(dependency)
+    if why == locks.COMMIT_NOT_HERE and locks.results_from_path(listed):
+        return (
+            f"{asset_id!r} is pinned from {folder} at {commit} (mode = \"results\"), and git there does not have that "
+            f"commit. `git -C {_quoted(folder, batch=False)} fetch` gets it, or `chartbook pin --update {dependency.id}` "
+            f"pins the commit it is at."
+        )
+    if why == locks.COMMIT_NOT_HERE:
+        shown = strip_url_credentials(location.get("url") or dependency.id)
+        return (
+            f"{asset_id!r} is pinned from {shown} at {commit} (mode = \"results\"), and ChartBook's clone of it on this "
+            f"machine does not have that commit; a check fetches nothing. `chartbook run --frozen` fetches it, "
+            f"in {manifest_dir}."
+        )
+    source = folder if locks.results_from_path(listed) else strip_url_credentials(location.get("url") or dependency.id)
+    return (
+        f"{asset_id!r} is pinned from {source} at {commit} (mode = \"results\"), and could not be read from git there: "
+        f"{why}. `chartbook pin --update {dependency.id}` pins it again from what is committed."
+    )
 
 
 def _why_not_pinned(asset: AssetRef, lock_path: Path) -> str:
@@ -1404,6 +1539,8 @@ def _note_the_read(lock_path: Path, locked, store) -> None:
     """
     from chartbook import lock
 
+    if reading_only():
+        return  # a check writes nothing in the store
     key = (str(lock_path), str(store), frozenset(locked.hashes()), frozenset(locked.snapshots()))
     if key in _noted_reads:
         return
@@ -2243,6 +2380,43 @@ def batch() -> bool:
     return os.environ.get(BATCH_ENV_VAR, "").strip().lower() in ("1", "true", "yes")
 
 
+#: Set while a check reads (``run --check``, ``audit``, ``claims check-tex``): nothing is written then
+_reading_only: "contextvars.ContextVar[bool]" = contextvars.ContextVar("chartbook_reading_only", default=False)
+
+
+def reading_only() -> bool:
+    """Whether reads now write nothing: no pin, no lockfile, nothing in the store (a check is reading)."""
+    return _reading_only.get()
+
+
+@contextlib.contextmanager
+def reads_only():
+    """Read as a check reads: a dependency with no pin is not pinned, and nothing goes in the store.
+
+    A read that would pin raises its :class:`AssetNotPinnedError` (reason
+    ``no_lockfile``) instead; a ``mode = "results"`` pin whose bytes the
+    store lacks is read from git at its commit into a scratch store of the
+    process, never into the store, and never fetched.
+    """
+    outermost = not _reading_only.get()
+    token = _reading_only.set(True)
+    try:
+        yield
+    finally:
+        _reading_only.reset(token)
+        if outermost:
+            _forget_results_read()
+
+
+def _forget_results_read() -> None:
+    """Throw away the scratch stores a check read ``mode = "results"`` pins into."""
+    import shutil
+
+    for scratch in _results_scratch.values():
+        shutil.rmtree(scratch.root, ignore_errors=True)
+    _results_scratch.clear()
+
+
 class UnrecordedReadWarning(UserWarning):
     """A read of another pipeline that nothing records: it is not in ``[dependencies]``."""
 
@@ -2937,8 +3111,8 @@ def _read_in_a_pipeline(asset: AssetRef, manifest_dir: Path, working, store=None
         )
         return location
     except AssetNotPinnedError as error:
-        if error.reason != "no_lockfile" or batch():
-            raise
+        if error.reason != "no_lockfile" or batch() or reading_only():
+            raise  # a check pins nothing: its dependency check says it is not pinned
         not_pinned = error
 
     from chartbook import lock

@@ -1368,8 +1368,9 @@ def publish(
             if summary.get("notebooks"):
                 nb_list = ", ".join(summary["notebooks"])
                 click.echo(
-                    f"Notebooks staged ({len(summary['notebooks'])}): {nb_list} "
-                    f"(set publish = false on any notebook you want to keep private)."
+                    f"Notebooks staged ({len(summary['notebooks'])}): {nb_list}. Since ChartBook 0.7.0 every "
+                    f"notebook is published unless its entry says publish = false: write that on any you want "
+                    f"to keep out."
                 )
     except (ValueError, OSError, StoreError) as e:
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
@@ -1645,24 +1646,30 @@ def _kindless_ref_said(text, start_dir, command):
             return None  # not a reference at all: the resolver says what is wrong
         if "must include an explicit asset kind" not in str(error):
             return None
-    kinds = []
-    if bare.pipeline is None:
-        try:
-            from chartbook.resolve import declared_assets, find_manifest_dir
+    # This pipeline's own name, or a dependency's (up:chart_0_0): as its manifest, its pins or its snapshot declare it
+    pipeline_text = text.split("#", 1)[0].split("@", 1)[0].rsplit(":", 1)[0] if ":" in text.split("#", 1)[0] else None
+    allowed = ("claim", "table") if bare.part else tuple(KIND_TABLES)
+    try:
+        from chartbook.resolve import declared_kinds
 
-            declared = declared_assets(find_manifest_dir(start_dir))
-            kinds = [kind for kind, table in KIND_TABLES.items() if bare.name in declared.get(table, [])]
-        except (LookupError, OSError, ValueError):
-            kinds = []
-    if not kinds:
-        kinds = ["dataframe"]
+        kinds = [kind for kind in declared_kinds(bare.name, pipeline_text, start_dir) if kind in allowed]
+    except Exception:  # noqa: BLE001 - nothing to read there: the kinds are listed
+        kinds = []
     from dataclasses import replace
 
-    lines = [command(replace(bare, kind=kind).explicit_str()) for kind in kinds]
     said = f"Reference {text!r} must include an explicit asset kind."
+    if not kinds and bare.part:
+        lines = [command(replace(bare, kind=kind).explicit_str()) for kind in allowed]
+        return f"{said} A #part names a value, which a claim or a table holds; write one of: " + "; ".join(lines)
+    if not kinds:
+        return (
+            f"{said} Nothing here declares {bare.name!r}: write it as <kind>/{bare.name}, with the kind its "
+            f"chartbook.toml gives it ({', '.join(KIND_TABLES)})."
+        )
+    lines = [command(replace(bare, kind=kind).explicit_str()) for kind in kinds]
     if len(lines) == 1:
         return f"{said} Write: {lines[0]}"
-    return f"{said} chartbook.toml declares {bare.name!r} as {len(lines)} kinds; write one of: " + "; ".join(lines)
+    return f"{said} {bare.name!r} is declared as {len(lines)} kinds; write one of: " + "; ".join(lines)
 
 
 @main.command("path")
@@ -3280,6 +3287,7 @@ def _echo_pin_report(report, listed=()):
             "pinned": "pinned",
             "restored": "put back in the store",
             "moved": "moved",
+            "rehashed": "hashed anew at the same commit (this ChartBook hashes it differently; its files did not change)",
             "kept": "already pinned",
             "stale": "changed upstream since it was pinned",
             "not_built": "not built",
@@ -7950,6 +7958,19 @@ def _set_into(payload: dict, sets) -> dict:
             raise ValueError(f"--set expects KEY=VALUE, got {item!r}.")
         k, v = item.split("=", 1)
         key, given = k.strip(), _parse_cli_set_value(v)
+        if "." in key and key not in payload:
+            # Never a key "ols.r2" made where a value in the group ols was meant
+            import json as _json
+
+            from chartbook.missing import _quoted
+
+            group, _, inner = key.partition(".")
+            whole = f"{group}=" + _json.dumps({inner: _parse_cli_set_value(v)}, default=str)
+            raise ValueError(
+                f"--set {key}=...: --set takes a top-level key, and {key!r} is none; a '.' is not a path into a "
+                f"group. To set {inner!r} in the group {group!r}, write the whole group as JSON, "
+                f"--set {_quoted(whole)} (its other values are then gone), or use --from-json."
+            )
         before = payload.get(key)
         if isinstance(before, ClaimValue) and not isinstance(given, (dict, list)):
             payload[key] = _dataclasses.replace(before, value=given)
@@ -7988,12 +8009,16 @@ def claims_write(name, sets, from_json, project_dir):
     click.echo(f"Wrote {written_path}")
 
 
+#: What a table is made of, by its tier, in plain words: a display file, a data file, or both
+_TABLE_FILES = {1: "display file", 2: "data file", 3: "display and data file"}
+
+
 @ls.command("tables")
 @_json_option
 @click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline (default: current directory)")
 @click.pass_context
 def ls_tables(ctx, as_json, project_dir):
-    """List declared tables in this pipeline with ID, tier, format, and hashes."""
+    """List declared tables in this pipeline with ID, files (display, data, or both), format, and hashes."""
     from chartbook import hashing
     from chartbook.manifest import load_manifest
 
@@ -8036,7 +8061,9 @@ def ls_tables(ctx, as_json, project_dir):
         return
     for row in rows:
         short = "display only" if row["data_format"] == "display" else (row["content_hash"] or "not built")[:19]
-        click.echo(f"{row['id']}  [tier {row['tier']}, {row['data_format']}]  {row['name']}  ({short})")
+        files = _TABLE_FILES.get(row["tier"], "")
+        shown_format = "" if row["data_format"] == "display" else f", {row['data_format']}"
+        click.echo(f"{row['id']}  [{files}{shown_format}]  {row['name']}  ({short})")
 
 
 @main.group("export")
@@ -8097,7 +8124,7 @@ def _echo_claim_items(items, indent: str = "  ") -> None:
 @click.option("--json", "as_json", is_flag=True, help="Output structured JSON")
 @click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline")
 def tables_show(ref, as_json, project_dir):
-    """Display a table's tier, files, hashes, and its values or rows."""
+    """Display a table's files (display, data, or both), hashes, and its values or rows."""
     from chartbook import tables as tables_mod
 
     base = resolve_project_dir(project_dir)
@@ -8117,7 +8144,7 @@ def tables_show(ref, as_json, project_dir):
     click.echo(f"{data.ref} — {data.name}")
     if data.meta.get("description"):
         click.echo(f"Description: {data.meta['description']}")
-    click.echo(f"Tier:        {data.tier} ({data.data_format})")
+    click.echo(f"Files:       {_TABLE_FILES.get(data.tier, data.tier)} ({data.data_format})")
     if data.display_path:
         click.echo(f"Display:     {data.display_path}")
     if data.meta.get("data_path"):
@@ -8229,7 +8256,18 @@ def claims_check_tex(paths, appendix, no_follow_inputs, as_json, project_dir):
             raise click.ClickException(_said(error)) from None
 
     tex_notes: list = []
-    results = claims_mod.check_tex_files(tex_files, base, follow_inputs=not no_follow_inputs, notes=tex_notes)
+    from chartbook.resolve import reads_only
+
+    try:
+        macro_manifest = load_manifest(base_dir=base)
+    except Exception:  # noqa: BLE001 - .tex paths given outside a pipeline: \cbtable and \cbchart name nothing to check
+        macro_manifest = None
+    from chartbook.refs import declared_in
+
+    with reads_only(), declared_in(base):  # a check pins nothing and puts nothing in the store
+        results = claims_mod.check_tex_files(tex_files, base, follow_inputs=not no_follow_inputs, notes=tex_notes)
+        # \cbval, \cbtable and \cbchart that name nothing: only pdflatex would say so
+        macro_problems = claims_mod.check_tex_macros(tex_files, base, macro_manifest) if macro_manifest is not None else []
     # An \input not read (an export not written yet) fails nothing: said, its citations unchecked
     for note in tex_notes:
         try:
@@ -8249,12 +8287,30 @@ def claims_check_tex(paths, appendix, no_follow_inputs, as_json, project_dir):
         _echo_json(
             [
                 {
+                    "index": None,
+                    "file": str(m.file),
+                    "line": m.line,
+                    "written": m.written,
+                    "ref": None,
+                    "ok": False,
+                    "unchecked": False,
+                    "message": m.message,
+                    "stored_value": None,
+                    "stored_unit": None,
+                    "content_hash": None,
+                    "warnings": [],
+                }
+                for m in macro_problems
+            ]
+            + [
+                {
                     "index": r.index,
                     "file": str(r.hit.file),
                     "line": r.hit.line,
                     "written": r.hit.written,
                     "ref": r.resolved_ref or r.hit.raw_ref,
                     "ok": r.ok,
+                    "unchecked": r.unchecked,
                     "message": r.message,
                     "stored_value": r.stored_value,
                     "stored_unit": r.stored_unit,
@@ -8276,15 +8332,37 @@ def claims_check_tex(paths, appendix, no_follow_inputs, as_json, project_dir):
             # What is worth saying of a citation that holds is a warning, and no failure
             for said in r.warnings:
                 click.echo(f"warning: {cited}: {said}", err=True)
+        for m in macro_problems:
+            try:
+                rel = m.file.relative_to(base).as_posix()
+            except ValueError:
+                rel = str(m.file)
+            click.echo(f"FAIL {rel}:{m.line}: {m.written}: {m.message}")
+        if macro_problems:
+            click.echo(f"\n{len(macro_problems)} \\cbval, \\cbtable or \\cbchart name(s) name nothing.", err=True)
         if not failures:
-            click.echo(f"OK: {len(results)} \\cbcheck citation(s) verified.")
+            unchecked = sum(1 for r in results if r.unchecked)
+            click.echo(
+                f"OK: {len(results) - unchecked} \\cbcheck citation(s) verified"
+                + (f", {unchecked} not checked (not pinned yet)." if unchecked else ".")
+            )
         else:
             click.echo(f"\n{len(failures)} of {len(results)} \\cbcheck citation(s) failed.", err=True)
-    if failures:
+    if failures or macro_problems:
         raise SystemExit(1)
 
 
-def _audit_command(
+def _audit_command(*arguments):
+    """The body of ``chartbook audit`` and ``chartbook claims audit``, read as a check reads: nothing pinned, nothing put in the store."""
+    from chartbook.refs import declared_in
+    from chartbook.resolve import reads_only
+
+    # A name with no kind is said with the kinds the pipeline declares it as
+    with reads_only(), declared_in(resolve_project_dir(arguments[-1])):
+        _audit_command_body(*arguments)
+
+
+def _audit_command_body(
     every_kind,
     ref,
     impact_ref,

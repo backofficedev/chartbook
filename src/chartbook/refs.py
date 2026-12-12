@@ -33,6 +33,8 @@ The specification, with the reasoning and the prior art, is
 
 from __future__ import annotations
 
+import contextlib
+import contextvars
 import re
 from dataclasses import asdict, dataclass, replace
 from typing import Optional, Union
@@ -303,6 +305,59 @@ def _split_asset(text: str, original: str, has_pipeline: bool) -> tuple:
     )
 
 
+#: The pipeline folder a reference with no kind is looked up in, to say which kind it is (:func:`declared_in`)
+_looking_in: "contextvars.ContextVar[Optional[str]]" = contextvars.ContextVar("chartbook_refs_looking_in", default=None)
+
+
+@contextlib.contextmanager
+def declared_in(project_dir):
+    """While a command reads the pipeline in *project_dir*: a reference written with no kind is said with the kinds it declares the name as."""
+    token = _looking_in.set(str(project_dir))
+    try:
+        yield
+    finally:
+        _looking_in.reset(token)
+
+
+def kindless_said(original: str, pipeline_text: Optional[str], name: str, part: Optional[str], rev: Optional[str]) -> str:
+    """What to say of a reference written with no kind: the kinds the pipeline declares the name as, where that is known.
+
+    A ``#part`` addresses a value, which only a claim or a table holds: only
+    those are offered then. Where nothing says which kind the name is, the
+    kinds are listed, and none is put first as the one meant.
+    """
+    prefix = f"{pipeline_text}:" if pipeline_text is not None else ""
+    suffix = (f"#{part}" if part else "") + (f"@{rev}" if rev else "")
+    allowed = ("claim", "table") if part else KINDS
+    found: list = []
+    looking_in = _looking_in.get()
+    if looking_in is not None:
+        try:
+            from chartbook.resolve import declared_kinds
+
+            found = [k for k in declared_kinds(name, pipeline_text, looking_in) if k in allowed]
+        except Exception:  # noqa: BLE001 - nothing to read there: the kinds are listed
+            found = []
+    said = f"Reference {original!r} must include an explicit asset kind"
+    if len(found) == 1:
+        return f"{said}: write '{prefix}{found[0]}/{name}{suffix}'."
+    if found:
+        return f"{said}: {name!r} is declared as {len(found)} kinds; write one of " + ", ".join(
+            f"'{prefix}{k}/{name}{suffix}'" for k in found
+        ) + "."
+    if part:
+        return (
+            f"{said}: a #part names a value, which a claim or a table holds: write "
+            f"'{prefix}claim/{name}{suffix}' or '{prefix}table/{name}{suffix}' (or "
+            f"'{prefix}dataframe/{name}{suffix}' for a dataframe's series). The kinds are: {', '.join(KINDS)}."
+        )
+    return (
+        f"{said}: write '{prefix}dataframe/{name}{suffix}' for a dataframe (or "
+        f"{prefix}chart/{name}{suffix}, {prefix}table/{name}{suffix}, "
+        f"{prefix}claim/{name}{suffix}, ...). The kinds are: {', '.join(KINDS)}."
+    )
+
+
 def parse_asset_ref(
     text: Union[str, AssetRef],
     kind: Optional[str] = None,
@@ -402,14 +457,7 @@ def parse_asset_ref(
         )
 
     if explicit_kind is None and kind is None and require_kind:
-        prefix = f"{pipeline_text}:" if pipeline_text is not None else ""
-        suffix = (f"#{part}" if part else "") + (f"@{rev}" if rev else "")
-        raise ValueError(
-            f"Reference {original!r} must include an explicit asset kind: write "
-            f"'{prefix}dataframe/{name}{suffix}' for a dataframe (or "
-            f"{prefix}chart/{name}{suffix}, {prefix}table/{name}{suffix}, "
-            f"{prefix}claim/{name}{suffix}, ...). The kinds are: {', '.join(KINDS)}."
-        )
+        raise ValueError(kindless_said(original, pipeline_text, name, part, rev))
     if explicit_kind is None:
         resolved_kind = kind or DEFAULT_KIND
     elif kind is not None and explicit_kind != kind:

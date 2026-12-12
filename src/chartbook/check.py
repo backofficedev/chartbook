@@ -28,7 +28,7 @@ from typing import Any, Optional, Union
 from chartbook import tomlfile
 from chartbook.conf_validation import OUTPUT_FILE_TYPES, built_nothing, validate_source_files
 from chartbook.diagnostics import DOCS_FIELDS, build_diagnostics
-from chartbook.identity import strip_url_credentials
+from chartbook.identity import get_git_remote_url, strip_url_credentials
 from chartbook.manifest import (
     _parse_toml_file,
     _read_manifest_file,
@@ -1060,7 +1060,17 @@ def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
                 )
                 continue
             elsewhere = _elsewhere(pipeline_dir, location.path)
-            if elsewhere:
+            if elsewhere and entry.get("mode") == "results":
+                # Read from git, never from a store: named by its repository, it is read the same on any machine
+                remote = strip_url_credentials(get_git_remote_url(location.path) or "") or "<its repository's address>"
+                warnings.warn(
+                    f"{toml_file}: [{table}] path: {entry['path']} is {elsewhere}, so this works on "
+                    f'this machine only. Name it by its repository, "{key}" = {{ git = "{remote}", mode = "results" }}, '
+                    f"and its results are read from git at the commit pinned on any machine.",
+                    UserWarning,
+                    stacklevel=2,
+                )
+            elif elsewhere:
                 found_id = _id_at(location.path) or key
                 instead = (
                     f'"{key}" = {{}}' if found_id == key else f'"{key}" = {{ id = "{found_id}" }}'
@@ -2585,6 +2595,8 @@ def check_claims(
             try:
                 target_data = _load_target_claim(qref.pipeline_id, qref.name, pipeline_dir, ref)
             except Exception as err:  # noqa: BLE001
+                if claims_mod._not_pinned_in_a_check(err):
+                    continue  # not pinned yet: the dependency's own warning says so, and a check pins nothing
                 problems.append(
                     Problem(source_file, table, field, f"line {link.line}: cannot load {link.raw_href!r}: {err}")
                 )
@@ -2628,8 +2640,10 @@ def check_claims(
             try:
                 cv = target_data.get_part(qref.part)
             except (KeyError, ValueError) as err:
+                # A KeyError's str is its repr, in quotes: its message is its first argument
+                said = str(err.args[0]) if isinstance(err, KeyError) and err.args else str(err)
                 problems.append(
-                    Problem(source_file, table, field, f"line {link.line}: {err}")
+                    Problem(source_file, table, field, f"line {link.line}: [{link.label}]({link.raw_href}): {said}")
                 )
                 continue
             match = units_mod.check_prose_match(
@@ -2736,6 +2750,9 @@ def check_claims(
             problems.append(Problem(toml_file, "project", "tex_files", str(err)))
             tex_files = []
         if tex_files:
+            # \cbval, \cbtable and \cbchart: a name or a part that names nothing, which only pdflatex would say
+            for said in claims_mod.check_tex_macros(tex_files, pipeline_dir, pm):
+                problems.append(Problem(said.file, "tex", f"line {said.line}", f"{said.written}: {said.message}"))
             tex_notes: list = []
             tex_results = claims_mod.check_tex_files(tex_files, pipeline_dir, follow_inputs=True, notes=tex_notes)
             # An \input not read (an export not written yet, a file outside the project) is no failure: said
@@ -2747,7 +2764,8 @@ def check_claims(
                 )
             for res in tex_results:
                 # What is worth saying of a citation that holds (stars past p = 0.10) is a warning
-                for said in res.warnings if tex_warnings else ():
+                # One not checked for want of a pin: its dependency's warning says so once
+                for said in res.warnings if tex_warnings and not res.unchecked else ():
                     warnings.warn(
                         f"{display_path(res.hit.file, base_dir)}: line {res.hit.line}: "
                         f"\\cbcheck{{{res.hit.written}}}{{{res.hit.raw_ref}}}: {said}",
@@ -2868,6 +2886,16 @@ def run_checks(
     if manifest["project"]["type"] == "catalog":
         raise ValueError("Catalog member checks are gone. Use snapshot metadata on the Diagnostics page.")
     base_dir = Path(base_dir).resolve()
+    from chartbook.refs import declared_in
+    from chartbook.resolve import reads_only
+
+    # A check writes no lockfile and nothing in the store; a name with no kind is said with the kinds it is declared as
+    with reads_only(), declared_in(base_dir):
+        return _run_checks(manifest, base_dir, within_days, today, policy_label, skip_outputs, not_built, allow_untracked)
+
+
+def _run_checks(manifest, base_dir, within_days, today, policy_label, skip_outputs, not_built, allow_untracked) -> list[Problem]:
+    """The body of :func:`run_checks`."""
     problems = [
         *check_links(manifest, base_dir),
         *check_required_fields(manifest, base_dir, policy_label=policy_label),

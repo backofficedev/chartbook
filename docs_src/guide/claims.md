@@ -138,7 +138,9 @@ A `cb:` link names the asset's kind: `cb:dataframe/yields`, not `cb:yields`.
 
 - A link to a claim value is checked like `#key`, and so is a link to a table's cell
   (`[0.42](cb:table/fit#ols/beta)`). `?tol=0.05` widens the match; `?as=bps` checks
-  against a converted value.
+  against a converted value, for a value with a declared unit; `?scale=100` checks a value with
+  no unit multiplied by that number (`[42](cb:claim/fit#share?scale=100)` for a stored `0.42`).
+  A value with a unit takes `?as=`, never `?scale=`.
 - A link to an asset that does not exist fails the check, typo included:
   `broken cross-link 'cb:dataframe/yeilds' — dataframe 'yeilds' is not declared in pipeline 'acme/rates'.`
 - The site turns each link into a link to the asset's page, and every page lists what links to it

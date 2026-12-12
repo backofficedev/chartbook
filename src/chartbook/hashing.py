@@ -79,6 +79,11 @@ _CHUNK_SIZE = 1024 * 1024
 _GLOB_CHARACTERS = frozenset("*?[")
 
 
+def _is_file(path: Union[str, Path]) -> bool:
+    """Whether a path a manifest names is a file: one the system cannot even look up (a name too long) is not."""
+    return os.path.isfile(path)  # False on OSError and ValueError, where Path.is_file raises some
+
+
 def is_ignored(name: Union[str, Path]) -> bool:
     """Whether a file is one of the few that are never part of an asset.
 
@@ -715,7 +720,7 @@ def claim_definition_dict(
         resolved_docs = _normalize_text(entry["docs"])
     elif isinstance(entry.get("docs_path"), str) and entry["docs_path"].strip() and base is not None:
         dp = base / entry["docs_path"]
-        if dp.is_file():
+        if _is_file(dp):
             resolved_docs = _normalize_text(dp.read_text(encoding="utf-8"))
 
     depends = _normalize_depends_on(entry, kind="claim")
@@ -774,14 +779,14 @@ def claim_bundle_files(
             files["data.toml"] = payload_bytes
         elif base is not None and entry.get("data_path"):
             p = base / entry["data_path"]
-            if p.is_file():
+            if _is_file(p):
                 files["data.toml"] = p.read_bytes()
     elif fmt == "csv":
         if payload_bytes is not None:
             files["table.csv"] = payload_bytes
         elif base is not None and (entry.get("table_path") or entry.get("data_path")):
             p = base / (entry.get("table_path") or entry["data_path"])
-            if p.is_file():
+            if _is_file(p):
                 files["table.csv"] = p.read_bytes()
     elif fmt == "inline":
         if payload_bytes is not None:
@@ -872,7 +877,7 @@ def table_definition_dict(entry: dict, base_dir: Optional[Union[str, Path]] = No
         resolved_docs = _normalize_text(entry["docs"])
     elif isinstance(entry.get("docs_path"), str) and entry["docs_path"].strip() and base is not None:
         docs_file = base / entry["docs_path"]
-        if docs_file.is_file():
+        if _is_file(docs_file):
             resolved_docs = _normalize_text(docs_file.read_text(encoding="utf-8"))
     if resolved_docs is not None:
         defn["docs"] = resolved_docs
@@ -908,7 +913,7 @@ def table_bundle_files(
             ).encode("utf-8")
         elif base is not None:
             declared = table_data_file(entry)
-            if declared is not None and (base / declared).is_file():
+            if declared is not None and _is_file(base / declared):
                 files[name] = (base / declared).read_bytes()
     files = {name: data.replace(b"\r\n", b"\n") for name, data in files.items()}
     return sorted(files.items(), key=lambda pair: pair[0])
@@ -1159,7 +1164,7 @@ def asset_spec_dict(
         resolved_docs = _normalize_text(entry["docs"])
     elif isinstance(entry.get("docs_path"), str) and entry["docs_path"].strip() and base is not None:
         dp = base / entry["docs_path"]
-        if dp.is_file():
+        if _is_file(dp):
             try:
                 resolved_docs = _normalize_text(dp.read_text(encoding="utf-8"))
             except OSError:

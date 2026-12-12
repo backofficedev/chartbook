@@ -34,16 +34,19 @@ changes too (a column's unit, the claim's text, the asset's write-up), not only 
 the data alone. Every other field is yours:
 `reviewer`, `role`, `verdict`, `ticket`, `notes`, an agent's model name. `--set-toml score=95`
 adds a field with a TOML type. You can also write the entries by hand; `asset` names its kind
-(`claim/peak_10y`, `dataframe/yields`). A file written by an earlier development version says
-`definition_hash` where it now says `spec_hash`, and is read the same.
+(`claim/peak_10y`, `dataframe/yields`). A review recorded by a development version before 0.7.0
+(its file says `definition_hash` where 0.7.0 writes `spec_hash`) is stale: 0.7.0 hashes claims and
+tables anew, so no hash it recorded matches. `chartbook audit` says so; record it again with
+`chartbook review add`.
 
 Reviews are never deleted. A file is only appended to, so the history of who looked at what stays
 in git. Reviews live outside the asset, so recording one never changes the asset's hash.
 
 **Where they go.** `./reviews/<asset>.toml` by default, `--file` to choose. ChartBook reads
-every `./reviews/*.toml`, or the files `[project] reviews = ["./reviews/*.toml"]` names; with
-that set, `review add` writes to `./reviews/<asset>.toml`, and refuses a `--file` the setting does
-not name, since a review there would not be read.
+every `./reviews/*.toml`, or the files `[project] reviews` names; with that set, `review add`
+writes `<asset>.toml` in the folder the first pattern names (`reviews = ["./audit/*.toml"]` gives
+`./audit/<asset>.toml`), or to the one file a pattern names, and refuses a `--file` the setting
+does not name, since a review there would not be read.
 One file per team or per month keeps two reviewers out of each other's merge conflicts.
 Review files left in `./claims/reviews/`, where development versions before 0.7.0 kept them, are
 not read: `chartbook run --check` and `chartbook audit` warn of them and give the line that moves

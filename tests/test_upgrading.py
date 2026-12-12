@@ -732,13 +732,13 @@ class TestPinsFromBeforeRowsWereRecorded:
 
     def test_what_is_said(self):
         assert _earlier(1) == (
-            "1 dataframe is pinned by its file alone: its snapshot is from before ChartBook 0.7.0.dev0, which recorded no rows, "
+            "1 dataframe is pinned by its file alone: its snapshot is from before ChartBook 0.6.0, which recorded no rows, "
             "and no rebuild meets such a pin. To pin its rows: `chartbook snapshot` again in its pipeline, with this version, "
             "then `chartbook pin --update` here. Nothing has to be built again: where a table's rows can be recorded, the same "
             "commit and the same files make a new snapshot, once."
         )
         assert _earlier(2) == (
-            "2 dataframes are pinned by their files alone: their snapshots are from before ChartBook 0.7.0.dev0, which recorded no "
+            "2 dataframes are pinned by their files alone: their snapshots are from before ChartBook 0.6.0, which recorded no "
             "rows, and no rebuild meets such a pin. To pin their rows: `chartbook snapshot` again in each of their pipelines, "
             "with this version, then `chartbook pin --update` here. Nothing has to be built again: where a table's rows can be "
             "recorded, the same commit and the same files make a new snapshot, once."
