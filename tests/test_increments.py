@@ -98,7 +98,7 @@ def rates(work, store):
                 "treasury": {"path": "./_data/treasury.parquet", "docs": "d"},
                 "parts": {"path": "./_data/parts/", "docs": "d"},
             },
-            "charts": {"curve": {"path": "./_output/curve.html", "dataframe": "treasury", "docs": "d"}},
+            "charts": {"curve": {"path": "./_output/curve.html", "depends_on": ["dataframe/treasury"], "docs": "d"}},
         }),
         encoding="utf-8", newline="\n",
     )

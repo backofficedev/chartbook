@@ -90,7 +90,7 @@ def found(work: Path, root: Path) -> dict:
                 "articles": {"path": "./_data/articles/", "docs": "d"},
                 "totals": {"path": "./_data/totals.parquet", "docs": "d"},
             },
-            "charts": {"counts": {"path": "./_output/counts.html", "dataframe": "totals", "docs": "d"}},
+            "charts": {"counts": {"path": "./_output/counts.html", "depends_on": ["dataframe/totals"], "docs": "d"}},
         }),
         encoding="utf-8", newline="\n",
     )

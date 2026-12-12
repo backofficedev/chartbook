@@ -170,7 +170,7 @@ def _make_rich_pipeline(base: Path, *, pipe_id: str = "acme/alpha") -> Path:
                 "spread_chart": {
                     "name": "Spread Chart",
                     "path": "./_output/spread_chart.html",
-                    "dataframe": "rates",
+                    "depends_on": ["dataframe/rates"],
                     "docs": "Time-series spread chart.",
                 }
             },
@@ -178,7 +178,7 @@ def _make_rich_pipeline(base: Path, *, pipe_id: str = "acme/alpha") -> Path:
                 "ar1": {
                     "name": "AR(1) Forecaster",
                     "path": "./_output/ar1.bin",
-                    "trained_on": ["rates"],
+                    "depends_on": ["dataframe/rates"],
                     "docs": "Simple autoregressive model.",
                 }
             },
@@ -205,9 +205,9 @@ def _make_rich_pipeline(base: Path, *, pipe_id: str = "acme/alpha") -> Path:
                 "headline": {
                     "name": "Headline Spread",
                     "description": "Latest monthly credit spread.",
-                    "body": "The spread is [14.0 bps](#spread_bps) from [rates](cb:rates).",
+                    "body": "The spread is [14.0 bps](#spread_bps) from [rates](cb:dataframe/rates).",
                     "data_path": "./claims/headline.toml",
-                    "derived_from": ["rates"],
+                    "depends_on": ["dataframe/rates"],
                 }
             },
         },
@@ -321,7 +321,7 @@ class TestReviews:
         )
         r_df = reviews.add_review(
             proj,
-            "rates",
+            "dataframe/rates",
             scope="value",
             extra_fields={"reviewer": "carol", "reviewer_type": "human", "verdict": "approved"},
         )
@@ -364,7 +364,7 @@ class TestReviews:
     def test_unbuilt_asset_value_review_is_never_silently_fresh(self, isolated_env):
         proj = _make_rich_pipeline(isolated_env["root"] / "alpha")
         # Record a value review against rates, then delete the built parquet file
-        r_df = reviews.add_review(proj, "rates", scope="value", extra_fields={"reviewer": "alice"})
+        r_df = reviews.add_review(proj, "dataframe/rates", scope="value", extra_fields={"reviewer": "alice"})
         (proj / "_data" / "rates.parquet").unlink()
 
         built = index.build_index(load_manifest(proj))
@@ -375,7 +375,7 @@ class TestReviews:
 
     def test_duplicate_review_entries_disambiguated_by_seq_and_comment_preservation(self, isolated_env):
         proj = _make_rich_pipeline(isolated_env["root"] / "alpha")
-        rev_file = proj / "claims" / "reviews" / "custom.toml"
+        rev_file = proj / "reviews" / "custom.toml"
         rev_file.parent.mkdir(parents=True, exist_ok=True)
         rev_file.write_text("# Preserve this header comment!\n", encoding="utf-8", newline="\n")
 
@@ -494,7 +494,7 @@ class TestReviews:
         claim_hash_after = rep2.snapshot.assets["claim/headline"]["content_hash"]
         assert claim_hash_after == claim_hash_before
         doc_files = (rep2.snapshot.documents or {}).get("files") or []
-        assert any("claims/reviews/" in doc for doc in doc_files)
+        assert any(doc.startswith("reviews/") for doc in doc_files)
 
         # Catalog build via index.build_index() enriches hubs and propagates sanitized Review records
         cat_dir = isolated_env["root"] / "catalog"
@@ -541,7 +541,7 @@ class TestPolicies:
         raw = (proj / "chartbook.toml").read_text(encoding="utf-8")
         policy_toml = """
 [policy.required]
-claims = ["name", "body", "derived_from"]
+claims = ["name", "body", "depends_on"]
 
 [policy.units]
 require_units = true
@@ -620,7 +620,7 @@ match = { reviewer_type = "human", role = "legal", verdict = "approved" }
                     "bare": {
                         "name": "Bare Number",
                         "body": "Count is [42](#n).",
-                        "values": {"n": {"value": 42}},  # no unit!
+                        "data": {"n": {"value": 42}},  # no unit!
                     }
                 },
                 "policy": {"units": {"require_units": True}},
@@ -683,7 +683,7 @@ class TestVerifiersAndTrust:
                     "math_id": {
                         "name": "Arithmetic Identity",
                         "body": "Two plus two equals [4](#val).",
-                        "values": {"val": {"value": 4, "unit": "count"}},
+                        "data": {"val": {"value": 4, "unit": "count"}},
                         "verified_by": [
                             {"tool": "pytest", "target": "tests/test_claim_math.py::test_identity", "note": "Unit check"},
                             {"tool": "command", "run": "exit 0", "note": "CLI smoke"},
@@ -836,18 +836,18 @@ class TestLayer1PedigreeAudit:
                 "project": {"id": "acme/dag", "name": "DAG"},
                 "dataframes": {
                     "e_raw": {"path": "./_data/e_raw.parquet", "docs": "Raw E."},
-                    "d_mid": {"path": "./_data/d_mid.parquet", "inputs": ["e_raw"], "docs": "Mid D."},
+                    "d_mid": {"path": "./_data/d_mid.parquet", "depends_on": ["dataframe/e_raw"], "docs": "Mid D."},
                 },
                 "claims": {
-                    "a": {"body": "Claim A.", "derived_from": ["d_mid"]},
-                    "b": {"body": "Claim B.", "derived_from": ["d_mid"]},
-                    "f": {"body": "Claim F.", "derived_from": ["e_raw"]},
+                    "a": {"body": "Claim A.", "depends_on": ["dataframe/d_mid"]},
+                    "b": {"body": "Claim B.", "depends_on": ["dataframe/d_mid"]},
+                    "f": {"body": "Claim F.", "depends_on": ["dataframe/e_raw"]},
                     # Diamond C -> A, B -> D -> E: only D is shared (E is subsumed by D)
-                    "c_diamond": {"body": "Combines A and B.", "derived_from": ["claim/a", "claim/b"]},
+                    "c_diamond": {"body": "Combines A and B.", "depends_on": ["claim/a", "claim/b"]},
                     # Extended diamond C2 -> A, B, F: BOTH D (shared by A,B) AND E (shared by A,B,F) reported!
-                    "c_extended": {"body": "Combines A, B, F.", "derived_from": ["claim/a", "claim/b", "claim/f"]},
+                    "c_extended": {"body": "Combines A, B, F.", "depends_on": ["claim/a", "claim/b", "claim/f"]},
                     # Pure linear chain C3 -> A -> D -> E: NO shared sources!
-                    "c_chain": {"body": "Chain over A.", "derived_from": ["claim/a"]},
+                    "c_chain": {"body": "Chain over A.", "depends_on": ["claim/a"]},
                 },
             },
         )
@@ -892,7 +892,7 @@ class TestLayer1PedigreeAudit:
             {
                 "project": {"id": "acme/impact", "name": "Impact", "tex_files": ["./paper.tex"]},
                 "dataframes": {"base_df": {"path": "./_data/base_df.parquet", "docs": "Base data."}},
-                "charts": {"c1": {"path": "./_output/c1.html", "dataframe": "base_df", "docs": "Chart 1."}},
+                "charts": {"c1": {"path": "./_output/c1.html", "depends_on": ["dataframe/base_df"], "docs": "Chart 1."}},
                 "notes": {
                     "note_a": {"path": "./docs_src/note_a.md"},
                     "note_b": {"path": "./docs_src/note_b.md"},
@@ -900,19 +900,19 @@ class TestLayer1PedigreeAudit:
                 "claims": {
                     "headline": {
                         "body": "Rate is [4.2%](#rate).",
-                        "values": {"rate": {"value": 4.2, "unit": "pct"}},
-                        "derived_from": ["base_df"],
+                        "data": {"rate": {"value": 4.2, "unit": "pct"}},
+                        "depends_on": ["dataframe/base_df"],
                     },
                     "summary": {
                         "body": "Built from [headline](cb:claim/headline).",
-                        "derived_from": ["claim/headline"],
+                        "depends_on": ["claim/headline"],
                     },
                 },
             },
         )
         _init_git(proj)
 
-        imp = audit.impact_analysis(proj, "base_df")
+        imp = audit.impact_analysis(proj, "dataframe/base_df")
         impacted_ids = {item["id"] for item in imp.impacted_assets}
         assert "acme/impact:chart/c1" in impacted_ids
         assert "acme/impact:claim/headline" in impacted_ids
@@ -928,37 +928,46 @@ class TestLayer1PedigreeAudit:
         runner = CliRunner()
         res = runner.invoke(
             cli_main,
-            ["claims", "audit", "--impact", "base_df", "--json", "--project-dir", str(proj)],
+            ["claims", "audit", "--impact", "dataframe/base_df", "--json", "--project-dir", str(proj)],
         )
         assert res.exit_code == 0, res.output
         parsed = json.loads(res.output)
         assert parsed["source"] == "acme/impact:base_df"
         assert "acme/impact:claim/headline" in parsed["impacted_claims"]
 
+
     def test_expired_license_detected_in_local_dataframe_and_upstream_provenance(self, isolated_env):
+        """0.7.0: provenance_path is gone; an upstream's license is read through depends_on (spec §7)."""
+        upstream = isolated_env["root"] / "vendor_ext"
+        upstream.mkdir()
+        (upstream / "README.md").write_text("# Vendor\n", encoding="utf-8")
+        (upstream / "_data").mkdir()
+        pl.DataFrame({"x": [1]}).write_parquet(upstream / "_data" / "panel.parquet")
+        _write_toml(
+            upstream / "chartbook.toml",
+            {
+                "project": {"id": "vendor/ext", "name": "Vendor"},
+                "dataframes": {
+                    "panel": {
+                        "path": "./_data/panel.parquet",
+                        "docs": "Upstream panel.",
+                        "license_expiration": "2020-01-01",
+                    }
+                },
+            },
+        )
+        _init_git(upstream)
+
         proj = isolated_env["root"] / "lic"
         proj.mkdir()
         (proj / "README.md").write_text("# License\n", encoding="utf-8")
         (proj / "_data").mkdir()
-        (proj / "claims").mkdir()
         pl.DataFrame({"x": [1]}).write_parquet(proj / "_data" / "vendor.parquet")
-        _write_toml(
-            proj / "claims" / "prov.toml",
-            {
-                "schema": "chartbook/provenance/v1",
-                "inputs": [
-                    {
-                        "ref": "vendor/ext:panel",
-                        "content_hash": "sha256:" + "a" * 64,
-                        "license_expiration": "2020-01-01",
-                    }
-                ],
-            },
-        )
         _write_toml(
             proj / "chartbook.toml",
             {
                 "project": {"id": "acme/lic", "name": "Lic"},
+                "dependencies": {"vendor/ext": {"path": "../vendor_ext"}},
                 "dataframes": {
                     "vendor": {
                         "path": "./_data/vendor.parquet",
@@ -968,9 +977,8 @@ class TestLayer1PedigreeAudit:
                 },
                 "claims": {
                     "c1": {
-                        "body": "Uses expired local + stamped inputs.",
-                        "derived_from": ["vendor"],
-                        "provenance_path": "./claims/prov.toml",
+                        "body": "Uses expired local + upstream inputs.",
+                        "depends_on": ["dataframe/vendor", "vendor/ext:dataframe/panel"],
                     }
                 },
             },
@@ -1122,8 +1130,8 @@ class TestReleaseGateBenchmarks:
     def test_benchmark_1_finm_multi_repo_report_react_and_sphinx(self, isolated_env, monkeypatch):
         """FINM multi-repo report benchmark:
         - Upstream A (`finm/fred_public`): snapshotted public pipeline
-        - Upstream B (`finm/wrds_restricted`): gitignored Parquet + committed claims + provenance,
-          depended on via `mode = "claims"` git dep with ZERO checkout & ZERO build
+        - Upstream B (`finm/wrds_restricted`): gitignored Parquet + committed claims (lineage by depends_on),
+          depended on via `mode = "results"` git dep with ZERO checkout & ZERO build
         - Downstream (`finm/quarterly_report`): combines claims, generates a LaTeX `tabular` file via
           a Python script calling `claims.load()`, verifies `report.tex` with `\\cbcheck` + `--appendix`,
           records human + AI append-only reviews, passes `claims audit --check`, renders cleanly in
@@ -1160,7 +1168,7 @@ class TestReleaseGateBenchmarks:
                         "name": "10Y Treasury Benchmark",
                         "body": "The 10-year Treasury yield is [4.25%](#ten_year).",
                         "data_path": "./claims/yields.toml",
-                        "derived_from": ["treasury"],
+                        "depends_on": ["dataframe/treasury"],
                     }
                 },
             },
@@ -1168,7 +1176,7 @@ class TestReleaseGateBenchmarks:
         _init_git(fred, "fred v1")
         snapshot.make(fred, store=store)
 
-        # --- Upstream B: Restricted WRDS-like repo (gitignored Parquet, NO snapshot, mode="claims") ---
+        # --- Upstream B: Restricted WRDS-like repo (gitignored Parquet, NO snapshot, mode="results") ---
         wrds = root / "wrds_restricted"
         wrds.mkdir()
         (wrds / ".gitignore").write_text("/_data/\n", encoding="utf-8")
@@ -1181,19 +1189,6 @@ class TestReleaseGateBenchmarks:
             {"hml_alpha": {"value": 36.0, "unit": "bps", "se": 9.5, "n": 360}},
         )
         _write_toml(
-            wrds / "claims" / "factor_alpha_prov.toml",
-            {
-                "schema": "chartbook/provenance/v1",
-                "inputs": [
-                    {
-                        "ref": "finm/wrds_restricted:crsp_restricted",
-                        "content_hash": "sha256:" + "1" * 64,
-                        "license_expiration": "2099-12-31",
-                    }
-                ],
-            },
-        )
-        _write_toml(
             wrds / "claims" / "factors.toml",
             {
                 "claims": {
@@ -1201,8 +1196,7 @@ class TestReleaseGateBenchmarks:
                         "name": "WRDS HML Alpha",
                         "body": "HML alpha is [36.0 bps](#hml_alpha) ([0.36%](#hml_alpha)).",
                         "data_path": "./claims/factor_alpha.toml",
-                        "provenance_path": "./claims/factor_alpha_prov.toml",
-                        "derived_from": ["crsp_restricted"],
+                        "depends_on": ["dataframe/crsp_restricted"],
                         "verified_by": [
                             {"tool": "command", "run": "exit 99", "note": "Remote hook"}
                         ],
@@ -1213,8 +1207,8 @@ class TestReleaseGateBenchmarks:
         _write_toml(
             wrds / "chartbook.toml",
             {
-                "project": {"id": "finm/wrds_restricted", "name": "WRDS Restricted", "claims": ["./claims/factors.toml"]},
-                "scripts": {"build": "exit 99"},  # MUST NEVER RUN under mode="claims"!
+                "project": {"id": "finm/wrds_restricted", "name": "WRDS Restricted", "includes": ["./claims/factors.toml"]},
+                "scripts": {"build": "exit 99"},  # MUST NEVER RUN under mode="results"!
                 "dataframes": {
                     "crsp_restricted": {"path": "./_data/crsp_restricted.parquet", "docs": "Restricted CRSP."}
                 },
@@ -1251,7 +1245,7 @@ class TestReleaseGateBenchmarks:
                             "[0.36%](cb:wrds:claim/factor_alpha#hml_alpha)."
                         ),
                         "data_path": "./claims/exec_data.toml",
-                        "derived_from": ["fred:claim/yields", "wrds:claim/factor_alpha"],
+                        "depends_on": ["fred:claim/yields", "wrds:claim/factor_alpha"],
                     }
                 }
             },
@@ -1263,12 +1257,12 @@ class TestReleaseGateBenchmarks:
                     "id": "finm/quarterly_report",
                     "name": "FINM Quarterly Report",
                     "maintainer": "FINM Desk",
-                    "claims": ["./claims/exec_claims.toml"],
+                    "includes": ["./claims/exec_claims.toml"],
                     "tex_files": ["./report.tex"],
                 },
                 "dependencies": {
                     "fred": {"id": "finm/fred_public"},
-                    "wrds": {"git": str(wrds), "mode": "claims"},
+                    "wrds": {"git": str(wrds), "mode": "results"},
                 },
                 "policy": {
                     # The rule covers the claims pinned from dependencies too; WRDS's own reviews count
@@ -1359,7 +1353,7 @@ class TestReleaseGateBenchmarks:
         audit_json = json.loads(audit_res.output)
         assert audit_json["ok"] is True
         assert audit_json["claims"][0]["tex_checks_total"] == 1  # local claim hit in report.tex
-        assert audit_json["claims"][0]["unprovenanced_upstream"] == []  # WRDS has provenance_path!
+        assert audit_json["claims"][0]["unprovenanced_upstream"] == []  # lineage comes from depends_on + chartbook.lock
 
         # Auditing the remote WRDS claim with --run-verifiers skips remote verifier (exit 99 never runs!)
         remote_audit = audit.audit_claims(report, target="wrds:claim/factor_alpha", run_verifiers=True)
@@ -1401,9 +1395,10 @@ class TestReleaseGateBenchmarks:
         assert own_rev.value_refreshed_since_review is True
         assert refreshed_audit.policy_violations == []  # definition policy still satisfied!
 
+
     def test_benchmark_2_paperlib_fama_french_table6_catalog_diff_and_sites(self, isolated_env, monkeypatch):
         """PaperLib Fama-French (1993) Table 6 benchmark:
-        - Keyed CSV claims (`published`, `replicated`, `extended`) with per-column units
+        - Keyed CSV [tables.*] (`published`, `replicated`, `extended`) with per-column units
         - Cross-linked prose with `pct/mo` <-> `bps/mo` dimensional unit conversion
         - Two snapshots in a catalog demonstrating zero-data-read cell-level claim diff
         - Clean React default writer + Sphinx writer rendering
@@ -1439,45 +1434,51 @@ class TestReleaseGateBenchmarks:
         )
 
         ff_units = {"alpha": "pct/mo", "t_stat": "stat", "r2": "decimal"}
-        _write_toml(
-            proj / "chartbook.toml",
-            {
+
+        def manifest(extended_name: str, extended_alpha: str) -> dict:
+            # 0.7.0: keyed CSVs are first-class [tables.*] assets; prose citing them is a claim
+            return {
                 "project": {"id": "paperlib/ff1993", "name": "Fama-French 1993", "maintainer": "PaperLib"},
-                "claims": {
+                "tables": {
                     "table6_published": {
                         "name": "Table 6 (Published 1963-1991)",
-                        "body": "Published small-value alpha is [44 bps/mo](#S1B1/alpha) ([0.44 pct/mo](#S1B1/alpha)).",
-                        "table_path": "./claims/table6_published.csv",
+                        "path": "./claims/table6_published.csv",
                         "key_col": "portfolio",
                         "units": ff_units,
                     },
                     "table6_replicated": {
                         "name": "Table 6 (Replicated 1963-1991)",
-                        "body": (
-                            "Replicated S1B1 alpha is [43 bps/mo](#S1B1/alpha), within 1 bp of "
-                            "published [44 bps/mo](cb:claim/table6_published#S1B1/alpha)."
-                        ),
-                        "table_path": "./claims/table6_replicated.csv",
+                        "path": "./claims/table6_replicated.csv",
                         "key_col": "portfolio",
                         "units": ff_units,
-                        "derived_from": ["claim/table6_published"],
+                        "depends_on": ["table/table6_published"],
                     },
                     "table6_extended": {
-                        "name": "Table 6 (Extended 1963-2025)",
-                        "body": "Extended sample S1B1 alpha is [0.38 pct/mo](#S1B1/alpha).",
-                        "table_path": "./claims/table6_extended.csv",
+                        "name": extended_name,
+                        "path": "./claims/table6_extended.csv",
                         "key_col": "portfolio",
                         "units": ff_units,
-                        "derived_from": ["claim/table6_replicated"],
+                        "depends_on": ["table/table6_replicated"],
                     },
                 },
-            },
-        )
+                "claims": {
+                    "replication": {
+                        "name": "Replication of Table 6",
+                        "body": (
+                            "Replicated S1B1 alpha is [43 bps/mo](cb:table/table6_replicated#S1B1/alpha), within 1 bp of "
+                            "published [44 bps/mo](cb:table/table6_published#S1B1/alpha) "
+                            "([0.44 pct/mo](cb:table/table6_published#S1B1/alpha)); the extended sample gives "
+                            f"[{extended_alpha} pct/mo](cb:table/table6_extended#S1B1/alpha)."
+                        ),
+                        "depends_on": ["table/table6_published", "table/table6_replicated", "table/table6_extended"],
+                    }
+                },
+            }
+
+        _write_toml(proj / "chartbook.toml", manifest("Table 6 (Extended 1963-2025)", "0.38"))
         _init_git(proj, "ff1993 v1")
 
-        # Verify unit conversion via Python API and CLI
-        pub_alpha = claims.get("claim/table6_published#S1B1/alpha", project_dir=proj)
-        assert pytest.approx(pub_alpha.as_unit("bps/mo"), rel=1e-6) == 44.0
+        # Verify unit conversion via the audit (cross-linked prose is checked against the tables)
         assert audit.audit_claims(proj).ok
 
         # Snapshot 1
@@ -1492,40 +1493,7 @@ class TestReleaseGateBenchmarks:
             encoding="utf-8",
             newline="\n",
         )
-        _write_toml(
-            proj / "chartbook.toml",
-            {
-                "project": {"id": "paperlib/ff1993", "name": "Fama-French 1993", "maintainer": "PaperLib"},
-                "claims": {
-                    "table6_published": {
-                        "name": "Table 6 (Published 1963-1991)",
-                        "body": "Published small-value alpha is [44 bps/mo](#S1B1/alpha) ([0.44 pct/mo](#S1B1/alpha)).",
-                        "table_path": "./claims/table6_published.csv",
-                        "key_col": "portfolio",
-                        "units": ff_units,
-                    },
-                    "table6_replicated": {
-                        "name": "Table 6 (Replicated 1963-1991)",
-                        "body": (
-                            "Replicated S1B1 alpha is [43 bps/mo](#S1B1/alpha), within 1 bp of "
-                            "published [44 bps/mo](cb:claim/table6_published#S1B1/alpha)."
-                        ),
-                        "table_path": "./claims/table6_replicated.csv",
-                        "key_col": "portfolio",
-                        "units": ff_units,
-                        "derived_from": ["claim/table6_published"],
-                    },
-                    "table6_extended": {
-                        "name": "Table 6 (Extended 1963-2026)",
-                        "body": "Extended sample S1B1 alpha is [0.35 pct/mo](#S1B1/alpha).",
-                        "table_path": "./claims/table6_extended.csv",
-                        "key_col": "portfolio",
-                        "units": ff_units,
-                        "derived_from": ["claim/table6_replicated"],
-                    },
-                },
-            },
-        )
+        _write_toml(proj / "chartbook.toml", manifest("Table 6 (Extended 1963-2026)", "0.35"))
         _commit(proj, "ff1993 v2")
         snap2 = snapshot.make(proj, store=store)
         assert snap2.snapshot.commit != snap1.snapshot.commit
@@ -1549,20 +1517,26 @@ class TestReleaseGateBenchmarks:
         cat_manifest = load_manifest(cat_dir)
         cat_idx = index.build_index(cat_manifest)
 
-        ext_hub = next(r for r in cat_idx["records"] if r["id"] == "paperlib/ff1993:claim/table6_extended")
+        ext_hub = next(r for r in cat_idx["records"] if r["id"] == "paperlib/ff1993:table/table6_extended")
         assert len(ext_hub["snapshots"]) == 2
         assert ext_hub["snapshots"][0]["changed"] is True
 
         react_out = root / "paperlib_react_site"
         ReactWriter(cat_idx, docs_src_dir=cat_dir / "_docs_src", theme="catalog").write(react_out)
         site_data = _extract_react_site_data(react_out / "site.js")
-        assert any(a["id"] == "paperlib/ff1993:claim/table6_published" for a in site_data["records"])
+        assert any(a["id"] == "paperlib/ff1993:table/table6_published" for a in site_data["records"])
 
         sphinx_w = SphinxWriter(cat_idx, docs_src_dir=cat_dir / "_docs_src", theme="catalog")
         hub_md = sphinx_w.page(ext_hub)
         assert "## Table" in hub_md
         assert "## History" in hub_md
         assert "S1B1" in hub_md
+
+        # The thin chartbook.tables API (spec §3.6) reads a cell with unit conversion
+        from chartbook import tables
+
+        pub_alpha = tables.get("table/table6_published#S1B1/alpha", project_dir=proj)
+        assert pytest.approx(pub_alpha.as_unit("bps/mo"), rel=1e-6) == 44.0
 
 
 # ---------------------------------------------------------------------------
@@ -1622,7 +1596,7 @@ class TestReviewsOfDependencies:
         root, store = isolated_env["root"], isolated_env["store"]
         rates = _upstream_with_a_claim(root)
         _init_git(rates)
-        report = _report_on(root, {"git": str(rates), "mode": "claims"}, {})
+        report = _report_on(root, {"git": str(rates), "mode": "results"}, {})
         assert not lock.pin(report, store=store).problems
         (said,) = _violations(report, store)
         assert said.startswith("Method signed off: requires >= 1 current definition review(s)")
@@ -1636,7 +1610,7 @@ class TestReviewsOfDependencies:
         rates = _upstream_with_a_claim(root)
         reviews.add_review(rates, "claim/peak", scope="definition", extra_fields=_APPROVED)
         _init_git(rates)
-        report = _report_on(root, {"git": str(rates), "mode": "claims"}, {})
+        report = _report_on(root, {"git": str(rates), "mode": "results"}, {})
         assert not lock.pin(report, store=store).problems
         assert len(_violations(report, store)) == 1  # "own" is the default
 
@@ -1659,7 +1633,7 @@ class TestReviewsOfDependencies:
         rates = _upstream_with_a_claim(root)
         reviews.add_review(rates, "claim/peak", scope="definition", extra_fields=_APPROVED)
         _init_git(rates)
-        report = _report_on(root, {"path": "../rates", "mode": "claims"}, {"dependencies": {"reviews": "adopt"}})
+        report = _report_on(root, {"path": "../rates", "mode": "results"}, {"dependencies": {"reviews": "adopt"}})
         assert not lock.pin(report, store=store).problems
         assert _violations(report, store) == []
 
@@ -1678,14 +1652,14 @@ class TestReviewsOfDependencies:
         root, store = isolated_env["root"], isolated_env["store"]
         rates = _upstream_with_a_claim(root)
         first = _init_git(rates)
-        report = _report_on(root, {"git": str(rates), "mode": "claims"}, {})
+        report = _report_on(root, {"git": str(rates), "mode": "results"}, {})
         assert not lock.pin(report, store=store).problems
 
         with pytest.raises(ValueError, match="takes no --scope"):
             reviews.add_review(report, "rates", scope="value", extra_fields=_APPROVED)
         entry = reviews.add_review(report, "rates", extra_fields=_APPROVED)
         assert entry.scope == reviews.PIPELINE_SCOPE and entry.target_hash == f"commit:{first}"
-        written = tomli.loads((report / "claims" / "reviews" / "rates.toml").read_text(encoding="utf-8"))
+        written = tomli.loads((report / "reviews" / "rates.toml").read_text(encoding="utf-8"))
         assert {k: written["review"][0][k] for k in ("pipeline", "commit")} == {"pipeline": "rates", "commit": first}
         assert _violations(report, store) == []
 
@@ -1698,7 +1672,7 @@ class TestReviewsOfDependencies:
         root, store = isolated_env["root"], isolated_env["store"]
         rates = _upstream_with_a_claim(root)
         _init_git(rates)
-        report = _report_on(root, {"git": str(rates), "mode": "claims"}, {})
+        report = _report_on(root, {"git": str(rates), "mode": "results"}, {})
         raw = tomli.loads((report / "chartbook.toml").read_text(encoding="utf-8"))
         raw["dataframes"] = {"rates": {"path": "./_data/rates.parquet", "docs": "A dataframe of the same name."}}
         _write_toml(report / "chartbook.toml", raw)
@@ -1710,7 +1684,7 @@ class TestReviewsOfDependencies:
         root = isolated_env["root"]
         rates = _upstream_with_a_claim(root)
         _init_git(rates)
-        report = _report_on(root, {"git": str(rates), "mode": "claims"}, {})
+        report = _report_on(root, {"git": str(rates), "mode": "results"}, {})
         with pytest.raises(ValueError, match="Run `chartbook pin` first"):
             reviews.add_review(report, "rates", extra_fields=_APPROVED)
 
@@ -1718,7 +1692,7 @@ class TestReviewsOfDependencies:
         root, store = isolated_env["root"], isolated_env["store"]
         rates = _upstream_with_a_claim(root)
         first = _init_git(rates)
-        report = _report_on(root, {"git": str(rates), "mode": "claims"}, {})
+        report = _report_on(root, {"git": str(rates), "mode": "results"}, {})
         assert not lock.pin(report, store=store).problems
         result = CliRunner().invoke(
             cli_main,
@@ -1726,3 +1700,48 @@ class TestReviewsOfDependencies:
         )
         assert result.exit_code == 0, result.output
         assert f"of all of rates at {first[:7]}, the commit chartbook.lock pins" in result.output
+
+
+class TestAuditOfTables:
+    """A table's own data problems and the warnings of its \\cbcheck citations reach `chartbook audit`."""
+
+    def test_a_tables_data_problems_and_star_warnings_are_said(self, isolated_env):
+        from tests.test_texir import _pipeline
+
+        folder = _pipeline(isolated_env["root"] / "paper")
+        raw = (folder / "chartbook.toml").read_text(encoding="utf-8")
+        raw += '\n[tables.returns]\npath = "./tables/returns.csv"\nkey_cols = ["k"]\n'
+        (folder / "chartbook.toml").write_text(raw, encoding="utf-8", newline="\n")
+        (folder / "tables" / "returns.csv").write_text("k,alpha\na,1\na,2\n", encoding="utf-8", newline="\n")
+        (folder / "tables" / "t2.toml").write_text(
+            "[ols]\nbeta = { value = 0.42, se = 0.08, p_value = 0.5 }\n", encoding="utf-8", newline="\n"
+        )
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            report = audit.audit_assets(folder, target="table/returns")
+        (returns,) = report.claims
+        assert not returns.ok and any("duplicate" in err.lower() for err in returns.inline_errors)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            whole = audit.audit_assets(folder)
+        assert any("p-value is 0.5" in said for said in whole.warnings)
+        assert "p-value is 0.5" in audit.format_audit_report(whole)
+
+    def test_a_star_warning_is_said_once(self, isolated_env):
+        """The report says it; the run of the claims checks inside the audit does not warn it as well."""
+        from tests.test_texir import _pipeline
+
+        folder = _pipeline(isolated_env["root"] / "paper")
+        (folder / "tables" / "t2.toml").write_text(
+            "[ols]\nbeta = { value = 0.42, se = 0.08, p_value = 0.5 }\n", encoding="utf-8", newline="\n"
+        )
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            report = audit.audit_assets(folder)
+        assert sum("p-value is 0.5" in said for said in report.warnings) == 1
+        assert not [w for w in caught if "p-value is 0.5" in str(w.message)]
+        # `chartbook run --check` has no report: there it is still warned
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            check.check_claims(load_manifest(folder), folder)
+        assert [w for w in caught if "p-value is 0.5" in str(w.message)]

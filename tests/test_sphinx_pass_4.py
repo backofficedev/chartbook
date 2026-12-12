@@ -32,7 +32,7 @@ def _pipeline(work: Path) -> Path:
     manifest = {
         "project": {"id": "p7", "name": "P seven"},
         "dataframes": {"d": {"path": "./_data/d.parquet", "docs_path": "./docs_src/d.md", "date_col": "date"}},
-        "charts": {"c": {"path": "./_output/c.html", "dataframe": "d", "docs": "Inline ![c](docs_src/fig/c.png)"}},
+        "charts": {"c": {"path": "./_output/c.html", "depends_on": ["dataframe/d"], "docs": "Inline ![c](docs_src/fig/c.png)"}},
         "notes": {"n": {"path": "./docs_src/n.md"}},
     }
     (work / "chartbook.toml").write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")

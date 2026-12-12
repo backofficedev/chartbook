@@ -1,12 +1,12 @@
-import { ArrowLeft, ArrowRight, BookOpen, Cpu, Database, ExternalLink, GitBranch, Quote, Terminal } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpen, Cpu, Database, ExternalLink, GitBranch, Quote, Table2, Terminal } from "lucide-react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect } from "react";
-import { ago, assetsOf, byId, byKey, fmtDate, fmtDateTime, fmtInt, pipelineColor, site, type Rec } from "../data";
+import { ago, assetsOf, byId, byKey, fmtDate, fmtDateTime, fmtInt, pipelineColor, site, tableMeta, type Rec } from "../data";
 import { Markdown } from "../components/Myst";
 import { ChartCard, Lineage, Snapshots } from "../components/parts";
 import { navOf, SiteNav } from "../components/SiteNav";
 import { groupOf, navOrder, pageTitle } from "../sitePages";
-import { Card, CodeBlock, Crumbs, cx, Empty, KV, PageHeader, RecLink, SectionTitle, Tabs, Tag } from "../components/ui";
+import { Card, CodeBlock, Crumbs, cx, Empty, KV, PageHeader, RecLink, SectionTitle, Tabs, Tag, usePaged } from "../components/ui";
 
 function AssetRow({ r, icon: Icon, meta }: { r: Rec; icon: any; meta?: string }) {
   return (
@@ -63,7 +63,7 @@ function SitePage({ p, page }: { p: Rec; page: string }) {
         )}
         {at < 0 && <span className="ml-1 rounded bg-surface-2 px-1.5 py-0.5 text-[11.5px]" title="index_toc.md does not list this page: it is reached by a link">not in the page list</span>}
       </div>
-      <Markdown key={page} text={p.pages[page]} links={p.page_links?.[page]} cbLinks={p.page_cb_links?.[page]} pipe={p.key} page={page} pages={p.pages} tocChildren={p.toc_children} notebooks={p.site_notebooks} />
+      <Markdown key={page} text={p.pages[page]} links={p.page_links?.[page]} cbLinks={p.page_cb_links?.[page]} cbEmbeds={p.page_cb_embeds?.[page]} pipe={p.key} page={page} pages={p.pages} tocChildren={p.toc_children} notebooks={p.site_notebooks} />
       {(before || after) && (
         <nav className="mt-12 flex gap-3 border-t border-line pt-6" aria-label="Pages">
           {before ? step(before, "prev") : <span className="flex-1" />}
@@ -90,6 +90,7 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
   useEffect(() => {
     if (tab.startsWith("page:")) window.scrollTo({ top: 0 });
   }, [tab]);
+  const claimPages = usePaged(p ? assetsOf(p).filter((r) => r.kind === "Claim") : [], 10, pipe);
   if (!p) return <Empty>No pipeline is called “{pipe}”.</Empty>;
   const a = assetsOf(p);
   const of = (k: string) => a.filter((r) => r.kind === k);
@@ -98,6 +99,7 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
   const charts = of("Chart");
   const data = of("Dataframe");
   const claims = of("Claim");
+  const tables = of("Table");
   const models = of("Model");
   const nbs = of("Notebook");
   const readers = site.records.filter((r) => r.kind === "Pipeline" && (r.dependencies ?? []).some((d: any) => d.id === p.id));
@@ -152,7 +154,7 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
           {tab === "overview" && (
             <div className="space-y-12">
               {/* what index_toc.md says beside its toctrees: the front page's text, as on the Sphinx site */}
-              {p.front_text && <Markdown text={p.front_text} links={p.front_links} pipe={p.key} page="index_toc.md" pages={p.pages} tocChildren={p.toc_children} notebooks={p.site_notebooks} />}
+              {p.front_text && <Markdown text={p.front_text} links={p.front_links} cbLinks={p.front_cb_links} cbEmbeds={p.front_cb_embeds} pipe={p.key} page="index_toc.md" pages={p.pages} tocChildren={p.toc_children} notebooks={p.site_notebooks} />}
               {charts.length > 0 && (
                 <section>
                   <SectionTitle aside={`${charts.length}`}>Charts</SectionTitle>
@@ -173,11 +175,21 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
                   </Card>
                 </section>
               )}
+              {tables.length > 0 && (
+                <section>
+                  <SectionTitle aside={`${tables.length}`}>Tables</SectionTitle>
+                  <Card className="divide-y divide-line overflow-hidden">
+                    {tables.map((t) => (
+                      <AssetRow key={t.id} r={t} icon={Table2} meta={tableMeta(t)} />
+                    ))}
+                  </Card>
+                </section>
+              )}
               {claims.length > 0 && (
                 <section>
                   <SectionTitle aside={`${claims.length}`}>Claims</SectionTitle>
                   <Card className="divide-y divide-line overflow-hidden">
-                    {claims.map((c) => {
+                    {claimPages.shown.map((c) => {
                       const meta = c.table
                         ? `${fmtInt(c.table.row_count ?? c.table.rows.length)} rows`
                         : c.values && Object.keys(c.values).length
@@ -186,6 +198,7 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
                       return <AssetRow key={c.id} r={c} icon={Quote} meta={meta} />;
                     })}
                   </Card>
+                  {claimPages.pager}
                 </section>
               )}
               {models.length > 0 && (
@@ -216,7 +229,7 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
               </section>
             </div>
           )}
-          {tab === "readme" && (p.docs_text ? <Markdown text={p.docs_text} links={p.docs_links} cbLinks={p.cb_links} pipe={p.key} /> : <Empty>This pipeline has no README.</Empty>)}
+          {tab === "readme" && (p.docs_text ? <Markdown text={p.docs_text} links={p.docs_links} cbLinks={p.cb_links} cbEmbeds={p.cb_embeds} pipe={p.key} /> : <Empty>This pipeline has no README.</Empty>)}
           {tab === "pages" && (
             <Card className="p-5">
               <SiteNav p={p} />

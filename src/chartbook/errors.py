@@ -375,7 +375,9 @@ class AssetNotPinnedError(LookupError):
             batch run outside any pipeline, where nothing records a read), or
             ``"differs"`` (the store does not have the pinned bytes, and a
             build of yours of the pinned commit does not hold the same
-            rows: :mod:`chartbook.standins`).
+            rows: :mod:`chartbook.standins`), or ``"results_only_no_display"``
+            (a structured table pinned as its data alone, whose display file
+            is not in the store: :func:`chartbook.tables.path`).
     """
 
     def __init__(self, asset: str, reason: str, message: str):

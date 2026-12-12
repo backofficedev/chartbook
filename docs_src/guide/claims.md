@@ -28,7 +28,7 @@ the numbers in `body` to them:
 [claims.peak_10y]
 name = "The 10-year yield's peak"
 body = "The 10-year yield peaked at [4.98%](#peak) on [October 19, 2023](#peak_date)."
-derived_from = ["yields"]
+depends_on = ["dataframe/yields"]
 data_path = "./claims/data/peak_10y.toml"
 ```
 
@@ -51,8 +51,10 @@ peak = { value = 4.98142, unit = "pct" }
 peak_date = 2023-10-19
 ```
 
-`derived_from` lists what the claim was made from (dataframes, charts, models, other claims). It
-is the claim's lineage, and the audit walks it ({doc}`reviews`).
+`depends_on` lists what the claim was made from, each with its kind: `dataframe/yields`,
+`chart/curve`, `model/forecaster`, `claim/other`, or `acme/rates:dataframe/yields` in a
+dependency. It is the claim's lineage, and the audit walks it ({doc}`reviews`). Every kind of
+asset takes the same key.
 
 **Commit the claim files.** A claim's data lives in git, not in the store, so anyone with the
 repository can read and check it. `chartbook run --check` fails on a claim file git does not track;
@@ -129,30 +131,34 @@ Inside a claim's own `body`, `#key` names one of its values. Everywhere else (no
 write-ups, notebook Markdown) use a `cb:` link, which can point at any asset:
 
 ```markdown
-Yields topped out at [5.0%](cb:claim/peak_10y#peak?tol=0.05) in late 2023; see the [data](cb:yields).
+Yields topped out at [5.0%](cb:claim/peak_10y#peak?tol=0.05) in late 2023; see the [data](cb:dataframe/yields).
 ```
+
+A `cb:` link names the asset's kind: `cb:dataframe/yields`, not `cb:yields`.
 
 - A link to a claim value is checked like `#key`. `?tol=0.05` widens the match; `?as=bps` checks
   against a converted value.
 - A link to an asset that does not exist fails the check, typo included:
-  `broken cross-link 'cb:yeilds' — dataframe 'yeilds' is not declared in pipeline 'acme/rates'.`
+  `broken cross-link 'cb:dataframe/yeilds' — dataframe 'yeilds' is not declared in pipeline 'acme/rates'.`
 - The site turns each link into a link to the asset's page, and every page lists what links to it
   under **Cited by**.
+- A link alone on its line with a `!` in front, `![The yield curve](cb:chart/curve)`, draws a
+  chart, a table or a claim in place on the page ({doc}`tables`).
 
 ## Tables
 
-For a paper's table, keep a small CSV and name its key column:
+A paper's table is a table asset, not a claim. A small CSV with a key column:
 
 ```toml
-[claims.table6]
-table_path = "./claims/data/table6.csv"
+[tables.table6]
+path = "./tables/table6.csv"
 key_col = "portfolio"
 units = { alpha = "pct/mo", t_alpha = "stat", r2 = "decimal" }
-body = "Small-growth stocks have a monthly alpha of [−0.34%](#S1B1/alpha)."
 ```
 
-`#S1B1/alpha` is one cell: row `S1B1`, column `alpha`. A CSV is for a table a reader looks at. A
-large table belongs in a dataframe.
+`table/table6#S1B1/alpha` is one cell: row `S1B1`, column `alpha`. A CSV is for a table a reader
+looks at. A large table belongs in a dataframe. Tables have their own page,
+{doc}`tables`.
 
 ## Checking a LaTeX paper
 
@@ -162,8 +168,8 @@ number:
 ```latex
 \newcommand{\cbcheck}[2]{#1}
 
-The 10-year yield peaked at \cbcheck{5.02\%}{peak_10y#peak} on
-\cbcheck{October 19, 2023}{peak_10y#peak_date}.
+The 10-year yield peaked at \cbcheck{5.02\%}{claim/peak_10y#peak} on
+\cbcheck{October 19, 2023}{claim/peak_10y#peak_date}.
 ```
 
 ```console
@@ -171,13 +177,18 @@ $ chartbook claims check-tex paper.tex --appendix appendix.tex
 OK: 2 \cbcheck citation(s) verified.
 ```
 
+The second argument names its kind, `claim/...` or `table/...`; `table/table6#S1B1/alpha` checks
+one cell of a table.
+
 List the paper in `[project] tex_files = ["paper.tex"]` and `chartbook run --check` checks it too;
 files it `\input`s are followed. `--appendix` writes a numbered list of every citation, in reading
 order, for a fact-checker: LaTeX you can `\input` when the file ends in `.tex`, a Markdown table
 otherwise.
 
-For tables in a paper, have your own script read `claims.load(...)` and write the `tabular`.
-ChartBook does not lay out tables.
+For a table in a paper, your own script writes the `tabular`, and `[tables.*]` declares it.
+ChartBook does not lay out tables. `chartbook export tex values.tex` writes a file of macros the
+paper can `\input` instead: `\cbval{claim/peak_10y}{peak}` for a value, `\cbtable{table6}` and
+`\cbchart{curve}` for an exhibit ({doc}`../reference/cli`).
 
 ## Reading claims
 
@@ -187,8 +198,11 @@ from chartbook import claims
 c = claims.load("peak_10y")
 c["peak"].value              # 5.0213
 c["peak"].as_unit("bps")     # 502.13
-claims.get("claim/table6#S1B1/alpha").as_unit("bps/mo")
-claims.load("table6").to_dataframe()    # a polars DataFrame
+
+from chartbook import tables
+
+tables.get("table/table6#S1B1/alpha").as_unit("bps/mo")
+tables.load("table/table6").to_dataframe()    # a polars DataFrame
 ```
 
 From a shell, R or Stata:
@@ -210,19 +224,20 @@ its claims alone:
 
 ```toml
 [dependencies]
-"acme/rates" = { git = "https://github.com/acme/rates", rev = "a1b2c3d", mode = "claims" }
+"acme/rates" = { git = "https://github.com/acme/rates", rev = "a1b2c3d", mode = "results" }
 ```
 
-`chartbook pin` reads the committed claim files from that commit, with no build, no store and no
-credentials, and pins each claim in `chartbook.lock`. Then:
+`chartbook pin` reads the committed claim and table files from that commit, with no build, no
+store and no credentials, and pins each claim, and each table with data behind it (a `.csv`, a
+`.toml` or `data`), in `chartbook.lock`. Then:
 
 ```markdown
 Long rates peaked at [5.0%](cb:acme/rates:claim/peak_10y#peak?tol=0.05).
 ```
 
-is checked like a local link, and `\cbcheck{5.02\%}{acme/rates:peak_10y#peak}` works in LaTeX.
-Asking such a dependency for a dataframe fails with a message saying to drop `mode = "claims"`.
-`{ path = "../rates", mode = "claims" }` does the same for a folder, reading its last commit.
+is checked like a local link, and `\cbcheck{5.02\%}{acme/rates:claim/peak_10y#peak}` works in LaTeX.
+Asking such a dependency for a dataframe fails with a message saying to drop `mode = "results"`.
+`{ path = "../rates", mode = "results" }` does the same for a folder, reading its last commit.
 
 ## Splitting claims across files
 
@@ -230,11 +245,12 @@ A long report can keep its claims out of `chartbook.toml`:
 
 ```toml
 [project]
-claims = ["./claims/*.toml"]
+includes = ["./claims/*.toml"]
 ```
 
-Each file holds `[claims.<name>]` tables. A name used twice is an error. A layout that works:
-`claims/*.toml` for the claims, `claims/data/` for the values your code writes, and
-`claims/reviews/` for reviews ({doc}`reviews`).
+Each file holds asset tables, `[claims.<name>]` here, though any kind may go in one. Paths inside
+them are relative to the pipeline's folder, where `chartbook.toml` is. A name used twice is an
+error. A layout that works: `claims/*.toml` for the claims, `claims/data/` for the values your
+code writes, and `reviews/` for reviews ({doc}`reviews`).
 
 For every field, see {ref}`[claims] <config-claims>` in the configuration reference.

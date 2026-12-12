@@ -303,7 +303,7 @@ def catalog_with_write_ups(tmp_path):
     ("asset", "expected"),
     [
         (None, "This is a test pipeline."),
-        ("dataframe_0", "Documentation for dataframe 0."),
+        ("dataframe/dataframe_0", "Documentation for dataframe 0."),
         ("chart/chart_0_0", "Documentation for chart 0-0."),
         ("model/forecaster", "Documentation for the forecaster."),
         ("file/filings", "One filing a year, as the SEC sends it."),
@@ -356,8 +356,11 @@ def test_cli_get_docs_takes_an_id_or_keywords(catalog_with_write_ups):
         readme = CliRunner().invoke(main, ["get-docs", *arguments, *catalog])
         assert readme.exit_code == 0, readme.output
         assert "This is a test pipeline." in readme.output
-    frame = CliRunner().invoke(main, ["get-docs", "pipeline_w:dataframe_0", *catalog])
+    frame = CliRunner().invoke(main, ["get-docs", "pipeline_w:dataframe/dataframe_0", *catalog])
     assert "Documentation for dataframe 0." in frame.output
+    # 0.7.0: an asset ID names its kind; a bare name after the pipeline is refused
+    bare = CliRunner().invoke(main, ["get-docs", "pipeline_w:dataframe_0", *catalog])
+    assert bare.exit_code != 0 and "explicit asset kind" in bare.output, bare.output
     path = CliRunner().invoke(main, ["get-docs", "pipeline_w:model/forecaster", "--path", *catalog])
     assert path.exit_code == 0, path.output
     assert path.output.strip().endswith("forecaster.md")
@@ -382,7 +385,7 @@ def test_cli_get_docs_prints_a_dataframes_whole_page(catalog_with_write_ups):
     from chartbook.cli import main
 
     catalog = ["--catalog", str(catalog_with_write_ups)]
-    page = CliRunner().invoke(main, ["get-docs", "pipeline_w:dataframe_0", *catalog])
+    page = CliRunner().invoke(main, ["get-docs", "pipeline_w:dataframe/dataframe_0", *catalog])
     assert page.exit_code == 0, page.output
     lines = page.output.splitlines()
     assert lines[:3] == ["# Dataframe 0", "", "Description for dataframe 0"]
@@ -392,12 +395,12 @@ def test_cli_get_docs_prints_a_dataframes_whole_page(catalog_with_write_ups):
     assert page.output.index("Documentation for dataframe 0.") < page.output.index("## Columns")
     assert "| value | int64 |" in lines and "| category | string |" in lines
     assert not page.output.endswith("\n\n")
-    missing = CliRunner().invoke(main, ["get-docs", "pipeline_w:dataframe_9", *catalog])
+    missing = CliRunner().invoke(main, ["get-docs", "pipeline_w:dataframe/dataframe_9", *catalog])
     assert missing.exit_code == 1 and "dataframe 'dataframe_9'" in missing.output, missing.output
     same = CliRunner().invoke(main, ["data", "get-docs", "--pipeline", "pipeline_w", "--dataframe", "dataframe_0", *catalog])
     assert same.exit_code == 0 and same.output == page.output, same.output
     # The write-up alone is still the Python call's, and a chart's page is its write-up
-    assert "## Columns" not in assets.get_docs("pipeline_w", "dataframe_0", catalog_path=catalog_with_write_ups)
+    assert "## Columns" not in assets.get_docs("pipeline_w", "dataframe/dataframe_0", catalog_path=catalog_with_write_ups)
     assert assets.get_docs_page("pipeline_w", "chart/chart_0_0", catalog_path=catalog_with_write_ups) == assets.get_docs(
         "pipeline_w", "chart/chart_0_0", catalog_path=catalog_with_write_ups
     )

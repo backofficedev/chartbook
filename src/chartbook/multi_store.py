@@ -463,11 +463,11 @@ class Stores:
                 try:
                     document = json.loads(content)
                     if isinstance(document, dict):
+                        from chartbook.store import snapshot_parts
+
                         document.pop("stored", None)
-                        parts = list(document.get("records", [])) + [document.get("documents"), document.get("index")]
-                        for part in parts:
-                            if isinstance(part, dict):
-                                part.pop("stored", None)
+                        for part in snapshot_parts(document):
+                            part.pop("stored", None)
                     content = json.dumps(document, sort_keys=True).encode()
                 except (ValueError, TypeError, AttributeError):
                     pass

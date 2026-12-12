@@ -56,12 +56,14 @@ __all__ = [
     "CSV_CELL_WARNING",
     "CSV_BYTES_WARNING",
     "ClaimData",
+    "ClaimGroup",
     "ClaimTable",
     "ClaimValue",
     "ClaimVector",
     "TexCheckHit",
     "TexCheckResult",
     "check_tex_files",
+    "tex_scan_paths",
     "get",
     "load",
     "meta",
@@ -416,6 +418,65 @@ class ClaimVector:
         )
 
 
+#: How deep named groups may nest in a TOML table or claim (spec §3.3).
+MAX_GROUP_DEPTH = 3
+
+
+class ClaimGroup(Mapping[str, Any]):
+    """A named group of values in a TOML table or claim: ``[spec1.panel_a]`` holding leaves or smaller groups.
+
+    A part is addressed through it by its path: ``#spec1/panel_a/beta``.
+    """
+
+    def __init__(self, children: Mapping[str, Any]):
+        self.children = dict(children)
+
+    def __getitem__(self, key: str) -> Any:
+        if key not in self.children:
+            raise KeyError(f"No key {key!r} in this group; keys: {', '.join(sorted(self.children)) or '(none)'}.")
+        return self.children[key]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self.children)
+
+    def __len__(self) -> int:
+        return len(self.children)
+
+    def __eq__(self, other: object) -> bool:
+        return isinstance(other, ClaimGroup) and other.children == self.children
+
+    def __repr__(self) -> str:
+        return f"ClaimGroup({self.children!r})"
+
+    def check_bounds(self) -> list[str]:
+        errors: list[str] = []
+        for key, item in self.children.items():
+            if isinstance(item, ClaimValue):
+                err = item.check_bounds()
+                if err:
+                    errors.append(f"{key}: {err}")
+            else:
+                errors.extend(f"{key}/{e}" if isinstance(item, ClaimGroup) else f"{key}: {e}" for e in item.check_bounds())
+        return errors
+
+    def to_dict(self) -> dict[str, Any]:
+        return {k: _item_for_index(v) for k, v in sorted(self.children.items())}
+
+
+_BUILT_ITEMS = (ClaimValue, ClaimVector, ClaimGroup)
+
+
+def _item_for_index(item: Any) -> Any:
+    """One value, vector or group as ``index.json`` and the site read it (the shared leaf predicate reads it back)."""
+    if isinstance(item, ClaimGroup):
+        return item.to_dict()
+    if isinstance(item, ClaimVector):
+        return [_json_scalar(x) for x in item.values] if item.is_plain_untyped_list() else item.to_dict()
+    if item.is_plain_untyped():
+        return _json_scalar(item.value)
+    return item.to_dict()
+
+
 class ClaimTableRow(Mapping[str, ClaimValue]):
     """One row of a keyed CSV claim, exposing ``row[col] -> ClaimValue``."""
 
@@ -456,13 +517,22 @@ class ClaimTableRow(Mapping[str, ClaimValue]):
 
 @dataclass
 class ClaimTable:
-    """A small keyed CSV table attached to a claim (``table_path`` + ``key_col``)."""
+    """A small keyed CSV table: a ``[tables.*]`` CSV with ``key_col`` or composite ``key_cols``.
+
+    A row's key is its key cells joined by ``/`` (``panel_a/ols`` for
+    ``key_cols = ["panel", "model"]``), so a cell is ``#<key>/<column>``.
+    """
 
     key_col: str
     columns: list[str]
     rows_by_key: dict[str, dict[str, Any]]
     units: dict[str, str] = field(default_factory=dict)
     bounds: dict[str, Any] = field(default_factory=dict)
+    key_cols: Optional[list[str]] = None
+
+    def __post_init__(self) -> None:
+        if not self.key_cols:
+            self.key_cols = [self.key_col]
 
     def __len__(self) -> int:
         return len(self.rows_by_key)
@@ -470,16 +540,28 @@ class ClaimTable:
     def keys(self) -> list[str]:
         return list(self.rows_by_key.keys())
 
-    def __contains__(self, row_key: object) -> bool:
-        return row_key in self.rows_by_key
+    def __iter__(self) -> Iterator[str]:
+        return iter(self.rows_by_key)
 
-    def __getitem__(self, row_key: str) -> ClaimTableRow:
+    def __contains__(self, row_key: object) -> bool:
+        return (str(row_key) if isinstance(row_key, int) else row_key) in self.rows_by_key
+
+    def __getitem__(self, row_key: Union[str, int]) -> ClaimTableRow:
+        row_key = str(row_key) if isinstance(row_key, int) else row_key
         if row_key not in self.rows_by_key:
-            raise KeyError(f"Row {row_key!r} not found in claim table; keys: {', '.join(list(self.rows_by_key)[:10])}.")
+            raise KeyError(f"Row {row_key!r} not found in the table; keys: {', '.join(list(self.rows_by_key)[:10])}.")
         return ClaimTableRow(row_key, self.rows_by_key[row_key], self.units, self.bounds)
 
-    def get_cell(self, row_key: str, col: str) -> ClaimValue:
+    def get_cell(self, row_key: Union[str, int], col: str) -> ClaimValue:
         return self[row_key][col]
+
+    def get_segments(self, segments: Sequence[str], *, what: str = "Table") -> ClaimValue:
+        """A cell by ``#<key part>/.../<column>``: one key part per key column, then the column."""
+        n = len(self.key_cols or [self.key_col])
+        if len(segments) != n + 1:
+            shape = "/".join(f"<{c}>" for c in (self.key_cols or [self.key_col]))
+            raise KeyError(f"{what} addresses cells as '#{shape}/<column>', got '#{'/'.join(segments)}'.")
+        return self.get_cell("/".join(segments[:n]), segments[n])
 
     def to_dataframe(self):
         """Return this claim table as a :class:`polars.DataFrame` for formatting scripts."""
@@ -517,6 +599,7 @@ class ClaimTable:
         truncated = len(all_rows) > max_rows
         out: dict[str, Any] = {
             "key_col": self.key_col,
+            "key_cols": list(self.key_cols or [self.key_col]),
             "columns": list(self.columns),
             "row_count": len(all_rows),
             "rows": all_rows[:max_rows],
@@ -549,6 +632,12 @@ class ClaimData:
     spec_hash: Optional[str] = None
     content_hash: Optional[str] = None
 
+    #: How messages name what this holds: a claim, or a table (:class:`chartbook.tables.TableData`).
+    _noun = "Claim"
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self.keys())
+
     def keys(self) -> list[str]:
         if self.table is not None:
             return self.table.keys()
@@ -564,37 +653,45 @@ class ClaimData:
             return key in self.table
         return key in self.items
 
-    def __getitem__(self, key: str) -> Any:
-        if "/" in key:
+    def __getitem__(self, key: Union[str, int]) -> Any:
+        if self.table is not None and key in self.table:
+            return self.table[key]  # a row, whose key may hold '/' (composite key_cols)
+        if isinstance(key, str) and "/" in key:
             return self.get_part(key)
         if self.table is not None:
             return self.table[key]
         if key not in self.items:
             available = ", ".join(sorted(self.items)) or "(none)"
-            raise KeyError(f"Claim {self.ref!r} has no data key {key!r}. Available keys: {available}.")
+            raise KeyError(f"{self._noun} {self.ref!r} has no data key {key!r}. Available keys: {available}.")
         return self.items[key]
 
     def get_part(self, part: str) -> ClaimValue:
         """Resolve a ``#part`` path strictly against this claim's data payload."""
         segments = validate_part(part)
         if self.table is not None:
-            if len(segments) != 2:
-                raise KeyError(
-                    f"CSV claim {self.ref!r} addresses cells as '#<row_key>/<column>', got '#{part}'."
-                )
-            return self.table.get_cell(segments[0], segments[1])
+            return self.table.get_segments(segments, what=f"{self._noun} {self.ref!r}")
         if not self.items:
             raise KeyError(
-                f"Claim {self.ref!r} has no data payload (format={self.data_format!r}), so '#{part}' cannot be resolved."
+                f"{self._noun} {self.ref!r} has no data payload (format={self.data_format!r}), so '#{part}' cannot be resolved."
             )
         head = segments[0]
         if head not in self.items:
             available = ", ".join(sorted(self.items)) or "(none)"
             raise KeyError(
-                f"Claim {self.ref!r} has no data key {head!r} (from '#{part}'). Available keys: {available}."
+                f"{self._noun} {self.ref!r} has no data key {head!r} (from '#{part}'). Available keys: {available}."
             )
         item = self.items[head]
         rest = segments[1:]
+        walked = [head]
+        while isinstance(item, ClaimGroup):
+            if not rest:
+                raise KeyError(
+                    f"Key {'/'.join(walked)!r} on {self._noun.lower()} {self.ref!r} is a group; address a value in it, "
+                    f"such as '#{'/'.join(walked)}/{next(iter(item), '<key>')}'."
+                )
+            item = item[rest[0]]
+            walked.append(rest[0])
+            rest = rest[1:]
         if isinstance(item, ClaimVector):
             if not rest:
                 raise KeyError(
@@ -611,7 +708,7 @@ class ClaimData:
         """Return a :class:`polars.DataFrame` for CSV-backed claims."""
         if self.table is None:
             raise TypeError(
-                f"Claim {self.ref!r} has format {self.data_format!r}, not a keyed CSV table (table_path). "
+                f"{self._noun} {self.ref!r} has format {self.data_format!r}, not a keyed CSV table (table_path). "
                 f"Access values via claim['<key>']."
             )
         return self.table.to_dataframe()
@@ -620,16 +717,7 @@ class ClaimData:
         """Serialize TOML/inline values for ``index.json``."""
         if self.table is not None or not self.items:
             return None
-        out: dict[str, Any] = {}
-        for k in sorted(self.items):
-            v = self.items[k]
-            if isinstance(v, ClaimVector):
-                out[k] = [_json_scalar(x) for x in v.values] if v.is_plain_untyped_list() else v.to_dict()
-            elif v.is_plain_untyped():
-                out[k] = _json_scalar(v.value)
-            else:
-                out[k] = v.to_dict()
-        return out
+        return {k: _item_for_index(self.items[k]) for k in sorted(self.items)}
 
 
 # ---------------------------------------------------------------------------
@@ -692,92 +780,113 @@ def _json_scalar(value: Any) -> Any:
     return value
 
 
+def _parse_leaf_value(entry: dict, where: str) -> ClaimValue:
+    try:
+        return ClaimValue(
+            value=entry["value"],
+            unit=entry.get("unit"),
+            se=entry.get("se"),
+            ci=tuple(entry["ci"]) if entry.get("ci") is not None else None,
+            p_value=entry.get("p_value"),
+            n=entry.get("n"),
+            bounds=entry.get("bounds"),
+            range=entry.get("range"),
+            note=entry.get("note"),
+        )
+    except ValueError as err:
+        raise ValueError(f"{where}: {err}") from err
+
+
+def _parse_leaf_vector(entry: dict, where: str) -> ClaimVector:
+    try:
+        return ClaimVector(
+            values=entry["values"],
+            unit=entry.get("unit"),
+            bounds=entry.get("bounds"),
+            range=entry.get("range"),
+            note=entry.get("note"),
+        )
+    except ValueError as err:
+        raise ValueError(f"{where}: {err}") from err
+
+
+def _parse_group(entry: Mapping[str, Any], where: str, depth: int) -> ClaimGroup:
+    if not entry:
+        raise ValueError(f"{where}: an empty group. Give it values, or leave it out.")
+    if depth > MAX_GROUP_DEPTH:
+        raise ValueError(f"{where}: groups nest at most {MAX_GROUP_DEPTH} deep. Flatten it, or make it a keyed CSV table.")
+    return ClaimGroup({key: _parse_item(key, child, f"{where}.{key}", depth) for key, child in entry.items()})
+
+
+def _parse_item(key: Any, entry: Any, where: str, depth: int) -> Any:
+    """One key of a TOML table or claim, by the strict leaf predicate (spec §3.3).
+
+    A table with ``value``: a group when ``value`` is itself a table (a
+    regressor named ``value``); refused when it is a list; a typed scalar
+    when every key is one :data:`TYPED_VALUE_KEYS` has; else refused, since
+    ``{ value = 0.45, units = "bps" }`` is a typo, not a group. A table with
+    ``values``: a group when ``values`` is a table holding tables or lists;
+    a typed vector when every key is one :data:`TYPED_VECTOR_KEYS` has; else
+    refused. Any other table is a named group.
+    """
+    if not isinstance(key, str) or not ID_COMPONENT_PATTERN.match(key):
+        raise ValueError(f"{where.rsplit('.', 1)[0]}: invalid data key {key!r}. Keys must match [A-Za-z0-9._-]+.")
+    if isinstance(entry, _BUILT_ITEMS):
+        # Built in Python (``tables.val(0.42, se=0.08)``) and nested in a dict given to write()
+        return entry
+    if isinstance(entry, dict):
+        if "value" in entry:
+            inner = entry["value"]
+            if isinstance(inner, (dict, *_BUILT_ITEMS)):
+                return _parse_group(entry, where, depth + 1)
+            if isinstance(inner, list):
+                raise ValueError(f"{where}: 'value' must be a scalar; use 'values' for a vector.")
+            if "values" in entry:
+                raise ValueError(f"{where}: cannot declare both 'value' and 'values' in one entry.")
+            unknown = sorted(set(entry) - TYPED_VALUE_KEYS)
+            if unknown:
+                raise ValueError(
+                    f"{where}: unknown key(s) {unknown} beside 'value'. Allowed: {sorted(TYPED_VALUE_KEYS)}. "
+                    f"If 'value' is the name of a regressor, wrap it: value = {{ value = ... }}."
+                )
+            return _parse_leaf_value(entry, where)
+        if "values" in entry:
+            inner = entry["values"]
+            if isinstance(inner, dict) and any(isinstance(child, (dict, list, *_BUILT_ITEMS)) for child in inner.values()):
+                return _parse_group(entry, where, depth + 1)
+            unknown = sorted(set(entry) - TYPED_VECTOR_KEYS)
+            if unknown:
+                raise ValueError(
+                    f"{where}: unknown key(s) {unknown} beside 'values'. Allowed: {sorted(TYPED_VECTOR_KEYS)}."
+                )
+            return _parse_leaf_vector(entry, where)
+        return _parse_group(entry, where, depth + 1)
+    if isinstance(entry, list):
+        try:
+            return ClaimVector(values=list(entry))
+        except ValueError as err:
+            raise ValueError(f"{where}: {err}") from err
+    try:
+        return ClaimValue(value=entry)
+    except ValueError as err:
+        raise ValueError(f"{where}: {err}") from err
+
+
 def parse_toml_payload(
     raw: Mapping[str, Any], *, where: str = "claim data"
-) -> dict[str, Union[ClaimValue, ClaimVector]]:
-    """Parse a TOML claim payload (from ``data_path``, inline ``values``, or ``values.json``).
+) -> dict[str, Any]:
+    """Parse a TOML payload of a claim or a table (``data_path``, inline ``data``, ``data.json``).
 
-    Enforces Section 3.1 of ``docs_src/design/claims.md``:
     - Bare scalar -> untyped :class:`ClaimValue`
     - Bare list -> untyped positional :class:`ClaimVector`
-    - Table with ``value`` (and keys subset of :data:`TYPED_VALUE_KEYS`) -> typed :class:`ClaimValue`
-    - Table with ``values`` (and keys subset of :data:`TYPED_VECTOR_KEYS`) -> typed :class:`ClaimVector`
-    - Unknown keys or arbitrary nested tables -> clear ``ValueError``
+    - Table with ``value`` (keys a subset of :data:`TYPED_VALUE_KEYS`) -> typed :class:`ClaimValue`
+    - Table with ``values`` (keys a subset of :data:`TYPED_VECTOR_KEYS`) -> typed :class:`ClaimVector`
+    - Any other table -> a named :class:`ClaimGroup`, at most :data:`MAX_GROUP_DEPTH` deep
+    - A typo beside ``value``/``values``, or an empty group -> ``ValueError``
     """
     if not isinstance(raw, Mapping):
-        raise ValueError(f"{where}: claim data must be a table of keys, got {type(raw).__name__}.")
-    items: dict[str, Union[ClaimValue, ClaimVector]] = {}
-    for key, entry in raw.items():
-        if not isinstance(key, str) or not ID_COMPONENT_PATTERN.match(key):
-            raise ValueError(
-                f"{where}: invalid claim data key {key!r}. Keys must match [A-Za-z0-9._-]+."
-            )
-        if isinstance(entry, dict):
-            has_value = "value" in entry
-            has_values = "values" in entry
-            if has_value and has_values:
-                raise ValueError(
-                    f"{where}.{key}: cannot declare both 'value' and 'values' in one entry."
-                )
-            if has_value:
-                unknown = sorted(set(entry) - TYPED_VALUE_KEYS)
-                if unknown:
-                    raise ValueError(
-                        f"{where}.{key}: unknown key(s) {unknown} in typed scalar entry. "
-                        f"Allowed: {sorted(TYPED_VALUE_KEYS)}."
-                    )
-                if isinstance(entry["value"], (dict, list)):
-                    raise ValueError(
-                        f"{where}.{key}: 'value' must be a scalar, not {type(entry['value']).__name__}. "
-                        f"Use 'values' for a vector or table_path CSV for 2D data."
-                    )
-                try:
-                    items[key] = ClaimValue(
-                        value=entry["value"],
-                        unit=entry.get("unit"),
-                        se=entry.get("se"),
-                        ci=tuple(entry["ci"]) if entry.get("ci") is not None else None,
-                        p_value=entry.get("p_value"),
-                        n=entry.get("n"),
-                        bounds=entry.get("bounds"),
-                        range=entry.get("range"),
-                        note=entry.get("note"),
-                    )
-                except ValueError as err:
-                    raise ValueError(f"{where}.{key}: {err}") from err
-            elif has_values:
-                unknown = sorted(set(entry) - TYPED_VECTOR_KEYS)
-                if unknown:
-                    raise ValueError(
-                        f"{where}.{key}: unknown key(s) {unknown} in typed vector entry. "
-                        f"Allowed: {sorted(TYPED_VECTOR_KEYS)}."
-                    )
-                try:
-                    items[key] = ClaimVector(
-                        values=entry["values"],
-                        unit=entry.get("unit"),
-                        bounds=entry.get("bounds"),
-                        range=entry.get("range"),
-                        note=entry.get("note"),
-                    )
-                except ValueError as err:
-                    raise ValueError(f"{where}.{key}: {err}") from err
-            else:
-                raise ValueError(
-                    f"{where}.{key}: nested TOML tables must contain either 'value' (typed scalar) "
-                    f"or 'values' (typed vector). For 2D tables, use table_path CSV."
-                )
-        elif isinstance(entry, list):
-            try:
-                items[key] = ClaimVector(values=list(entry))
-            except ValueError as err:
-                raise ValueError(f"{where}.{key}: {err}") from err
-        else:
-            try:
-                items[key] = ClaimValue(value=entry)
-            except ValueError as err:
-                raise ValueError(f"{where}.{key}: {err}") from err
-    return items
+        raise ValueError(f"{where}: data must be a table of keys, got {type(raw).__name__}.")
+    return {key: _parse_item(key, entry, f"{where}.{key}", 0) for key, entry in raw.items()}
 
 
 _INT_RE = re.compile(r"^[+-]?\d+\Z")
@@ -806,7 +915,7 @@ def _coerce_csv_cell(raw_val: str, *, is_key_col: bool, has_unit: bool) -> Any:
 
 def parse_csv_payload(
     source: Union[str, Path, bytes],
-    key_col: str,
+    key_col: Union[str, Sequence[str]],
     *,
     units_map: Optional[Mapping[str, str]] = None,
     bounds_map: Optional[Mapping[str, Any]] = None,
@@ -838,10 +947,14 @@ def parse_csv_payload(
             raise ValueError(
                 f"{where}: CSV column name {h!r} must match [A-Za-z0-9._-]+ so it can be addressed as '#row/col'."
             )
-    if key_col not in headers:
-        raise ValueError(
-            f"{where}: key_col {key_col!r} not found in CSV header ({', '.join(headers)})."
-        )
+    key_cols = [key_col] if isinstance(key_col, str) else list(key_col)
+    if not key_cols:
+        raise ValueError(f"{where}: key_cols is empty.")
+    for kc in key_cols:
+        if kc not in headers:
+            raise ValueError(
+                f"{where}: key column {kc!r} not found in CSV header ({', '.join(headers)})."
+            )
 
     canonical_units: dict[str, str] = {}
     if units_map:
@@ -874,34 +987,39 @@ def parse_csv_payload(
             try:
                 row_dict[col] = _coerce_csv_cell(
                     cell_text,
-                    is_key_col=(col == key_col),
+                    is_key_col=(col in key_cols),
                     has_unit=(col in canonical_units and not units.parse_unit(canonical_units[col]).custom),
                 )
             except ValueError as err:
                 raise ValueError(f"{where} line {line_no}, column {col!r}: {err}") from err
-        rkey = row_dict[key_col]
-        if not isinstance(rkey, str) or not rkey:
-            raise ValueError(f"{where} line {line_no}: empty key in key_col {key_col!r}.")
-        if not ID_COMPONENT_PATTERN.match(rkey):
-            raise ValueError(
-                f"{where} line {line_no}: row key {rkey!r} must match [A-Za-z0-9._-]+."
-            )
+        parts = []
+        for kc in key_cols:
+            cell = row_dict[kc]
+            if not isinstance(cell, str) or not cell:
+                raise ValueError(f"{where} line {line_no}: empty key in key column {kc!r}.")
+            if not ID_COMPONENT_PATTERN.match(cell):
+                raise ValueError(
+                    f"{where} line {line_no}: key {cell!r} in column {kc!r} must match [A-Za-z0-9._-]+."
+                )
+            parts.append(cell)
+        rkey = "/".join(parts)
         if rkey in rows_by_key:
-            raise ValueError(f"{where} line {line_no}: duplicate row key {rkey!r} in key_col {key_col!r}.")
+            raise ValueError(f"{where} line {line_no}: duplicate row key {rkey!r} in {', '.join(key_cols)}.")
         rows_by_key[rkey] = row_dict
 
     n_cells = len(rows_by_key) * len(headers)
     if warn_size and (n_cells > CSV_CELL_WARNING or len(raw_bytes) > CSV_BYTES_WARNING):
         warnings.warn(
-            f"{where}: claim CSV has {n_cells:,} cells ({len(raw_bytes):,} bytes), exceeding the "
+            f"{where}: table CSV has {n_cells:,} cells ({len(raw_bytes):,} bytes), exceeding the "
             f"recommended guardrail ({CSV_CELL_WARNING:,} cells / {CSV_BYTES_WARNING // 1_000_000} MB). "
-            f"Consider declaring a [dataframes.*] asset instead of a claim table.",
+            f"A table this large reads better as a [dataframes.*] asset.",
             UserWarning,
             stacklevel=2,
         )
 
     return ClaimTable(
-        key_col=key_col,
+        key_col=key_cols[0],
+        key_cols=key_cols,
         columns=headers,
         rows_by_key=rows_by_key,
         units=canonical_units,
@@ -951,80 +1069,77 @@ def _toml_inline_table(d: Mapping[str, Any]) -> str:
     return "{ " + ", ".join(parts) + " }"
 
 
-def serialize_toml_payload(items: Mapping[str, Union[ClaimValue, ClaimVector]]) -> str:
-    """Serialize validated claim items into canonical, cleanly diffable TOML."""
-    scalar_lines: list[str] = []
-    table_blocks: list[str] = []
+def _value_fields(item: ClaimValue) -> dict[str, Any]:
+    fields: dict[str, Any] = {"value": item.value}
+    for name in ("unit", "se", "ci", "p_value", "n", "bounds", "range", "note"):
+        v = getattr(item, name)
+        if v is not None:
+            fields[name] = list(v) if name == "ci" else (dict(v) if name == "range" else v)
+    return fields
 
+
+def _emit_toml_table(items: Mapping[str, Any], prefix: list[str], blocks: list[str]) -> list[str]:
+    """The lines of one TOML table's own keys; its sub-tables are appended to *blocks*, after it."""
+    header = lambda path: "[" + ".".join(_toml_key(p) for p in path) + "]"  # noqa: E731 - each segment quoted alone
+    lines: list[str] = []
+    later: list[tuple[str, Any]] = []
     for key in sorted(items):
         item = items[key]
         k = _toml_key(key)
-        if isinstance(item, ClaimValue):
-            if item.is_plain_untyped():
-                scalar_lines.append(f"{k} = {_toml_scalar(item.value)}")
-            else:
-                fields: dict[str, Any] = {"value": item.value}
-                if item.unit is not None:
-                    fields["unit"] = item.unit
-                if item.se is not None:
-                    fields["se"] = item.se
-                if item.ci is not None:
-                    fields["ci"] = list(item.ci)
-                if item.p_value is not None:
-                    fields["p_value"] = item.p_value
-                if item.n is not None:
-                    fields["n"] = item.n
-                if item.bounds is not None:
-                    fields["bounds"] = item.bounds
-                if item.range is not None:
-                    fields["range"] = dict(item.range)
-                if item.note is not None:
-                    fields["note"] = item.note
-                scalar_lines.append(f"{k} = {_toml_inline_table(fields)}")
+        if isinstance(item, ClaimGroup):
+            later.append((key, item))
+        elif isinstance(item, ClaimValue):
+            lines.append(f"{k} = {_toml_scalar(item.value)}" if item.is_plain_untyped() else f"{k} = {_toml_inline_table(_value_fields(item))}")
         elif isinstance(item, ClaimVector):
             if item.is_plain_untyped_list():
-                arr = ", ".join(_toml_scalar(x) for x in item.values)
-                scalar_lines.append(f"{k} = [{arr}]")
+                lines.append(f"{k} = [{', '.join(_toml_scalar(x) for x in item.values)}]")
             elif isinstance(item.values, list):
                 fields = {"values": list(item.values)}
-                if item.unit is not None:
-                    fields["unit"] = item.unit
-                if item.bounds is not None:
-                    fields["bounds"] = item.bounds
-                if item.range is not None:
-                    fields["range"] = dict(item.range)
-                if item.note is not None:
-                    fields["note"] = item.note
-                scalar_lines.append(f"{k} = {_toml_inline_table(fields)}")
+                for name in ("unit", "bounds", "range", "note"):
+                    v = getattr(item, name)
+                    if v is not None:
+                        fields[name] = dict(v) if name == "range" else v
+                lines.append(f"{k} = {_toml_inline_table(fields)}")
+            elif len(item.values) <= 3 and item.bounds is None and item.range is None and item.note is None:
+                fields = {"unit": item.unit} if item.unit is not None else {}
+                fields["values"] = dict(item.values)
+                lines.append(f"{k} = {_toml_inline_table(fields)}")
             else:
-                # Labeled vector: multiline table when >3 entries, inline when <=3
-                if len(item.values) <= 3 and item.bounds is None and item.range is None and item.note is None:
-                    fields = {}
-                    if item.unit is not None:
-                        fields["unit"] = item.unit
-                    fields["values"] = dict(item.values)
-                    scalar_lines.append(f"{k} = {_toml_inline_table(fields)}")
-                else:
-                    block = [f"[{k}]"]
-                    if item.unit is not None:
-                        block.append(f"unit = {_toml_scalar(item.unit)}")
-                    if item.bounds is not None:
-                        block.append(f"bounds = {_toml_scalar(item.bounds)}")
-                    if item.range is not None:
-                        block.append(f"range = {_toml_inline_table(item.range)}")
-                    if item.note is not None:
-                        block.append(f"note = {_toml_scalar(item.note)}")
-                    block.append(f"[{k}.values]")
-                    for vk, vv in item.values.items():
-                        block.append(f"{_toml_key(vk)} = {_toml_scalar(vv)}")
-                    table_blocks.append("\n".join(block))
+                later.append((key, item))
         else:
-            raise TypeError(f"Unsupported claim item type for {key!r}: {type(item).__name__}.")
+            raise TypeError(f"Unsupported data item type for {key!r}: {type(item).__name__}.")
+    for key, item in later:
+        path = [*prefix, key]
+        if isinstance(item, ClaimGroup):
+            own = _emit_toml_table(item.children, path, sub := [])
+            blocks.append("\n".join([header(path), *own]) if own else header(path))
+            blocks.extend(sub)
+        else:
+            block = [header(path)]
+            if item.unit is not None:
+                block.append(f"unit = {_toml_scalar(item.unit)}")
+            if item.bounds is not None:
+                block.append(f"bounds = {_toml_scalar(item.bounds)}")
+            if item.range is not None:
+                block.append(f"range = {_toml_inline_table(item.range)}")
+            if item.note is not None:
+                block.append(f"note = {_toml_scalar(item.note)}")
+            block.append(header([*path, "values"]))
+            block.extend(f"{_toml_key(vk)} = {_toml_scalar(vv)}" for vk, vv in item.values.items())
+            blocks.append("\n".join(block))
+    return lines
 
-    sections: list[str] = []
-    if scalar_lines:
-        sections.append("\n".join(scalar_lines))
-    sections.extend(table_blocks)
+
+def serialize_toml_payload(items: Mapping[str, Any]) -> str:
+    """Serialize validated items (values, vectors, groups) into canonical, cleanly diffable TOML.
+
+    A table's own keys come before any of its sub-tables, so no key lands
+    in the wrong table; each segment of a header is quoted alone
+    (``[spec1."panel.a"]``).
+    """
+    blocks: list[str] = []
+    top = _emit_toml_table(items, [], blocks)
+    sections = (["\n".join(top)] if top else []) + blocks
     return ("\n\n".join(sections) + "\n") if sections else ""
 
 
@@ -1047,7 +1162,7 @@ def _normalize_write_payload(
     for key, item in payload.items():
         if not isinstance(key, str) or not ID_COMPONENT_PATTERN.match(key):
             raise ValueError(f"{where}: invalid claim data key {key!r}. Keys must match [A-Za-z0-9._-]+.")
-        if isinstance(item, (ClaimValue, ClaimVector)):
+        if isinstance(item, (ClaimValue, ClaimVector, ClaimGroup)):
             normalized[key] = item
         elif isinstance(item, dict):
             parsed = parse_toml_payload({key: item}, where=where)
@@ -1063,7 +1178,7 @@ def _normalize_write_payload(
             if err:
                 raise ValueError(f"{where}.{key}: {err}")
         else:
-            errs = item.check_bounds()
+            errs = item.check_bounds()  # a vector's, or every value's in a group
             if errs:
                 raise ValueError(f"{where}.{key}: {'; '.join(errs)}")
     return normalized
@@ -1169,9 +1284,11 @@ def load_from_location(ref_text: str, location: ClaimLocation) -> ClaimData:
     if location.definition_path is not None and location.definition_path.is_file():
         definition = json.loads(location.definition_path.read_text(encoding="utf-8"))
         # Populate missing structural fields from canonical definition.json (pinned store bundles)
-        for k in ("body", "data_format", "derived_from", "key_col", "units", "bounds", "verified_by", "docs"):
+        for k in ("body", "data_format", "depends_on", "derived_from", "key_col", "units", "bounds", "verified_by", "docs"):
             if k in definition and k not in entry:
                 entry[k] = definition[k]
+        if "depends_on" not in entry and "derived_from" in entry:
+            entry["depends_on"] = entry["derived_from"]
 
     body = ""
     if isinstance(entry.get("body"), str):
@@ -1208,11 +1325,13 @@ def load_from_location(ref_text: str, location: ClaimLocation) -> ClaimData:
             where=str(location.path),
         )
     elif data_format == "inline":
-        if location.path is not None and location.path.name == "values.json" and location.path.is_file():
+        if location.path is not None and location.path.name in ("data.json", "values.json") and location.path.is_file():
             raw_vals = json.loads(location.path.read_text(encoding="utf-8"))
+        elif "data" in entry and entry["data"] is not None:
+            raw_vals = entry["data"]
         else:
             raw_vals = entry.get("values") or {}
-        items = parse_toml_payload(raw_vals, where=f"[claims.{ref_text}.values]")
+        items = parse_toml_payload(raw_vals, where=f"[claims.{ref_text}.data]")
 
     spec_hash = location.spec_hash
     content_hash = location.content_hash
@@ -1225,13 +1344,14 @@ def load_from_location(ref_text: str, location: ClaimLocation) -> ClaimData:
             pass
 
     name = str(entry.get("name") or ref_text.rsplit("/", 1)[-1].split("#", 1)[0])
+    deps = list(entry.get("depends_on") or entry.get("derived_from") or [])
     meta_dict: dict[str, Any] = {
         "ref": ref_text,
         "name": name,
         "description": entry.get("description", ""),
         "body": body,
         "data_format": data_format,
-        "derived_from": list(entry.get("derived_from") or []),
+        "depends_on": deps,
         "tags": list(entry.get("tags") or []),
         "verified_by": list(entry.get("verified_by") or []),
         "spec_hash": spec_hash,
@@ -1456,10 +1576,20 @@ class TexCheckResult:
     stored_value: Any = None
     stored_unit: Optional[str] = None
     content_hash: Optional[str] = None
+    #: What is worth saying of a check that holds (:attr:`chartbook.units.MatchResult.warnings`)
+    warnings: tuple[str, ...] = ()
 
 
 _VERBATIM_ENVS = frozenset({"verbatim", "verbatim*", "lstlisting", "minted", "comment"})
-_DEF_MACROS = frozenset({"newcommand", "renewcommand", "providecommand", "def", "edef", "gdef", "xdef"})
+_DEF_MACROS = frozenset({
+    "newcommand", "renewcommand", "providecommand", "def", "edef", "gdef", "xdef", "DeclareRobustCommand",
+    "NewDocumentCommand", "RenewDocumentCommand", "ProvideDocumentCommand", "DeclareDocumentCommand",
+})
+#: xparse's definitions, whose argument spec is a group of its own: \NewDocumentCommand{\foo}{m m}{body}
+_XPARSE_MACROS = frozenset({"NewDocumentCommand", "RenewDocumentCommand", "ProvideDocumentCommand", "DeclareDocumentCommand"})
+_BARE_INPUT_RE = re.compile(r"[^\s{}\\%]+")
+_CONTROL_RE = re.compile(r"\\([A-Za-z@]+)\*?")
+_NAME_ONLY_RE = re.compile(r"\\[A-Za-z@]+")
 _INPUT_MACRO_RE = re.compile(r"\\(input|include)\s*\{([^}]+)\}")
 
 
@@ -1529,7 +1659,8 @@ def _parse_cbcheck_ref(raw_ref: str) -> tuple[str, dict[str, str]]:
     """Split ``ref[?as=...&tol=...&scale=...]`` into ``(ref_str, query_dict)``."""
     from urllib.parse import parse_qsl
 
-    ref_part = raw_ref.strip()
+    # Written in a .tex file, # and _ are escaped where tabularx, \caption and beamer need them: \# and \_
+    ref_part = raw_ref.strip().replace("\\#", "#").replace("\\_", "_")
     query: dict[str, str] = {}
     if "?" in ref_part:
         ref_part, qstr = ref_part.split("?", 1)
@@ -1552,8 +1683,12 @@ def _scan_single_tex(tex_path: Path) -> list[tuple[str, Any]]:
     n = len(text)
     i = 0
 
+    import bisect
+
+    line_starts = [m.end() for m in re.finditer("\n", text)]
+
     def _line_at(idx: int) -> int:
-        return text.count("\n", 0, idx) + 1
+        return bisect.bisect_right(line_starts, idx) + 1
 
     while i < n:
         ch = text[i]
@@ -1570,7 +1705,7 @@ def _scan_single_tex(tex_path: Path) -> list[tuple[str, Any]]:
             i += 2
             continue
         # Read control sequence name
-        m = re.match(r"\\([A-Za-z@]+)\*?", text[i:])
+        m = _CONTROL_RE.match(text, i)
         if not m:
             i += 2
             continue
@@ -1613,8 +1748,10 @@ def _scan_single_tex(tex_path: Path) -> list[tuple[str, Any]]:
             if j < n and text[j] == "{":
                 _, j = _read_brace_group(text, j)
             elif j < n and text[j] == "\\":
-                m2 = re.match(r"\\[A-Za-z@]+", text[j:])
-                j = j + len(m2.group(0)) if m2 else j + 1
+                m2 = _NAME_ONLY_RE.match(text, j)
+                j = m2.end() if m2 else j + 1
+            if cmd in _XPARSE_MACROS:
+                _, j = _read_brace_group(text, _skip_ws_and_comments(text, j))
             while True:
                 j = _skip_ws_and_comments(text, j)
                 if j < n and text[j] == "[":
@@ -1633,9 +1770,9 @@ def _scan_single_tex(tex_path: Path) -> list[tuple[str, Any]]:
             target, after = _read_brace_group(text, j)
             if target is None and cmd == "input":
                 # TeX's own form, `\input sub`: the name runs to a space or a brace
-                bare = re.match(r"[^\s{}\\%]+", text[j:])
+                bare = _BARE_INPUT_RE.match(text, j)
                 if bare:
-                    target, after = bare.group(0), j + len(bare.group(0))
+                    target, after = bare.group(0), bare.end()
             if target is not None:
                 # `\input{"sub dir/part"}`: the quotes a path with a space is written in are not of the name
                 name = target.strip()
@@ -1757,6 +1894,35 @@ def scan_tex_cbchecks(
     return hits
 
 
+def tex_scan_paths(manifest: Mapping[str, Any], base_dir: Union[str, Path], *, source: Optional[str] = None) -> list[Path]:
+    """The ``.tex`` files whose ``\\cbcheck`` citations a pipeline checks, in reading order.
+
+    ``[project] tex_files`` first, then each ``[tables.*]`` whose display file
+    is a ``.tex`` file, so a paper that ``\\input``s a table reads it where the
+    paper does (a file is read once, :func:`scan_tex_cbchecks`). A table not
+    yet built, as a git-ignored output is before ``chartbook run``, is left
+    out here: ``chartbook run --check`` says it is missing.
+
+    Raises ValueError when a ``tex_files`` pattern is refused.
+    """
+    from chartbook.manifest import expand_project_globs
+
+    base = Path(base_dir).resolve()
+    patterns = (manifest.get("project") or {}).get("tex_files") or []
+    paths: list[Path] = []
+    if patterns:
+        paths.extend(
+            Path(p) for p in expand_project_globs(patterns, base, field="tex_files", source=source or str(base / "chartbook.toml"))
+        )
+    for entry in (manifest.get("tables") or {}).values():
+        display = entry.get("path") if isinstance(entry, Mapping) else None
+        if isinstance(display, str) and display.lower().endswith(".tex"):
+            path = (base / display).resolve()
+            if path.is_file() and hashing.escapes(path, base) is None:
+                paths.append(path)
+    return list(dict.fromkeys(p.resolve() for p in paths))
+
+
 def check_tex_files(
     tex_paths: Sequence[Union[str, Path]],
     project_dir: Union[str, Path],
@@ -1787,9 +1953,19 @@ def check_tex_files(
             )
             continue
         try:
-            asset = parse_asset_ref(hit.raw_ref, kind="claim")
+            asset = parse_asset_ref(hit.raw_ref, require_kind=True)
         except ValueError as err:
             results.append(TexCheckResult(index=idx, hit=hit, ok=False, message=str(err)))
+            continue
+        if asset.kind not in ("claim", "table"):
+            results.append(
+                TexCheckResult(
+                    index=idx,
+                    hit=hit,
+                    ok=False,
+                    message=f"\\cbcheck ref {hit.raw_ref!r} names a {asset.kind}; \\cbcheck only checks claim/... or table/... values.",
+                )
+            )
             continue
         if asset.part is None:
             results.append(
@@ -1811,17 +1987,25 @@ def check_tex_files(
             registry=asset.registry,
             scope=asset.scope,
             pipeline=asset.pipeline,
-            kind="claim",
+            kind=asset.kind,
             name=asset.name,
             rev=asset.rev,
         )
         whole_key = str(whole)
         try:
             if whole_key not in loaded_cache:
-                loc = resolve(whole, kind="claim", start_dirs=[base_dir])
-                if not isinstance(loc, ClaimLocation):
-                    raise TypeError(f"{whole_key!r} is not a claim.")
-                loaded_cache[whole_key] = load_from_location(whole_key, loc)
+                loc = resolve(whole, kind=asset.kind, start_dirs=[base_dir])
+                if asset.kind == "table":
+                    from chartbook import tables as tables_mod
+                    from chartbook.resolve import TableBundleLocation
+
+                    if not isinstance(loc, TableBundleLocation):
+                        raise TypeError(f"{whole_key!r} is not a table.")
+                    loaded_cache[whole_key] = tables_mod.load_from_location(whole_key, loc)
+                else:
+                    if not isinstance(loc, ClaimLocation):
+                        raise TypeError(f"{whole_key!r} is not a claim.")
+                    loaded_cache[whole_key] = load_from_location(whole_key, loc)
             claim_data = loaded_cache[whole_key]
             cv = claim_data.get_part(asset.part)
         except Exception as err:  # noqa: BLE001
@@ -1836,13 +2020,29 @@ def check_tex_files(
             )
             continue
 
+        written, starred = units.strip_tex_decorations(hit.written)
+        # A standard error in parentheses, as a regression table prints it under its estimate: (0.083).
+        # Only of a `/se` part, never negative: elsewhere parentheses are an accounting negative, refused
+        normalized = units._normalize_latex_value(written)
+        paren = re.fullmatch(r"\(\s*([^()]*?)\s*\)", normalized)
+        if (
+            paren is not None and asset.part.endswith("/se")
+            and isinstance(cv.value, (int, float)) and not isinstance(cv.value, bool) and cv.value >= 0
+        ):
+            written = paren.group(1)
         match = units.check_prose_match(
             cv.value,
-            hit.written,
+            written,
             stored_unit=cv.unit,
             query=hit.query or None,
             latex=True,
         )
+        warned = list(match.warnings)
+        if starred and cv.p_value is not None and float(cv.p_value) > 0.10:
+            warned.append(
+                f"{hit.raw_ref!r} is written with significance stars, and its p-value is {cv.p_value}: "
+                f"past 0.10, where a table puts none."
+            )
         results.append(
             TexCheckResult(
                 index=idx,
@@ -1853,6 +2053,7 @@ def check_tex_files(
                 stored_value=cv.value,
                 stored_unit=cv.unit,
                 content_hash=claim_data.content_hash,
+                warnings=tuple(warned),
             )
         )
 

@@ -8,7 +8,7 @@ Implements Sections 3, 4, 5, and 7 of ``docs_src/design/reviews-and-audit.md``:
   2. Upstream hash & lockfile integrity (including ``provenance_path`` stamps).
   3. Append-only review coverage, stale value reviews, and open holes.
   4. Shared-source provenance detection (minimal LCA shared ancestors in DAGs)
-     and ``unprovenanced`` flags on ``mode = "claims"`` dependencies without stamps.
+     and ``unprovenanced`` flags on ``mode = "results"`` dependencies without stamps.
   5. Downstream blast-radius impact (``--impact``) with cycle-safe ``visited``
      set and ``DEEPEST = 64`` traversal cap.
   6. Automated verifier execution (``verified_by``) strictly gated behind
@@ -33,7 +33,7 @@ import warnings
 from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Literal, Mapping, Optional, Protocol, Sequence, Union, runtime_checkable
+from typing import Any, Iterable, Literal, Mapping, Optional, Protocol, Sequence, Union, runtime_checkable
 
 from chartbook import check as check_mod
 from chartbook import claims as claims_mod
@@ -896,7 +896,7 @@ def evaluate_review_policies(
             asset = rec.get("asset")
             if isinstance(asset, str) and reviews_by_asset is None:
                 by_asset.setdefault(asset, []).append(rec)
-        elif rec.get("kind") in ("Dataframe", "Chart", "Model", "Notebook", "Note", "File", "Claim"):
+        elif rec.get("kind") in ("Dataframe", "Chart", "Table", "Model", "Notebook", "Note", "File", "Claim"):
             if str(rec.get("id")) not in seen:
                 seen.add(str(rec.get("id")))
                 asset_records.append(rec)
@@ -944,15 +944,20 @@ def evaluate_review_policies(
     if units_policy:
         req_u = units_policy.get("require_units", False)
         req_claims = req_u is True or (isinstance(req_u, list) and "claims" in req_u)
+        req_tables = req_u is True or (isinstance(req_u, list) and "tables" in req_u)
         req_series = req_u is True or (isinstance(req_u, list) and "series" in req_u)
-        if req_claims:
+        valued = {kind for kind, wanted in (("Claim", req_claims), ("Table", req_tables)) if wanted}
+        if valued:
+            from chartbook.indexdiff import _leaves
+
             for rec in asset_records:
-                if rec.get("kind") != "Claim":
+                if rec.get("kind") not in valued:
                     continue
+                noun = str(rec["kind"]).lower()
                 aid = str(rec.get("id") or "")
                 vals = rec.get("values")
                 if isinstance(vals, Mapping):
-                    for k, item in sorted(vals.items()):
+                    for k, item in sorted(_leaves(dict(vals)).items()):
                         if isinstance(item, Mapping):
                             if item.get("unit"):
                                 continue
@@ -970,17 +975,17 @@ def evaluate_review_policies(
                                     rule="policy.units",
                                     asset=f"{aid}#{k}",
                                     severity=severity,
-                                    message=f"numeric claim value #{k} has no declared unit (policy.units.require_units).",
+                                    message=f"numeric {noun} value #{k} has no declared unit (policy.units.require_units).",
                                 )
                             )
-                # A CSV claim (table_path): each numeric column needs a unit in its `units` table
+                # A keyed CSV: each numeric column needs a unit in its `units` table
                 table = rec.get("table")
                 if isinstance(table, Mapping):
-                    key_col = table.get("key_col")
+                    key_cols = set(table.get("key_cols") or [table.get("key_col")])
                     declared = table.get("units") if isinstance(table.get("units"), Mapping) else {}
                     rows = [r for r in (table.get("rows") or []) if isinstance(r, Mapping)]
                     for col in table.get("columns") or []:
-                        if col == key_col or declared.get(col):
+                        if col in key_cols or declared.get(col):
                             continue
                         if any(isinstance(r.get(col), (int, float)) and not isinstance(r.get(col), bool) for r in rows):
                             violations.append(
@@ -988,7 +993,7 @@ def evaluate_review_policies(
                                     rule="policy.units",
                                     asset=f"{aid}#{col}",
                                     severity=severity,
-                                    message=f"numeric column {col!r} of the claim's table has no declared unit (policy.units.require_units).",
+                                    message=f"numeric column {col!r} of the {noun}'s table has no declared unit (policy.units.require_units).",
                                 )
                             )
         if req_series:
@@ -1079,7 +1084,7 @@ def _load_pinned_claim_records(
         return pinned_records, provenance_by_id, claims_only_deps
 
     for dep in locked.dependencies:
-        if dep.get("mode") == "claims" and isinstance(dep.get("id"), str):
+        if dep.get("mode") == "results" and isinstance(dep.get("id"), str):
             claims_only_deps.add(dep["id"])
 
     for asset_id, lrec in locked.assets.items():
@@ -1094,13 +1099,14 @@ def _load_pinned_claim_records(
                     rec_copy = dict(lrec)
                     rec_copy.setdefault("name", cdata.name)
                     rec_copy.setdefault("body", cdata.body)
-                    if cdata.meta.get("derived_from"):
-                        # Normalize upstream claim's local derived_from into its owner pipeline
+                    deps_list = cdata.meta.get("depends_on") or cdata.meta.get("derived_from") or []
+                    if deps_list:
+                        # Normalize upstream claim's local depends_on into its owner pipeline
                         owner = lrec.get("pipeline") or asset_id.rpartition(":")[0]
                         inputs_norm: list[str] = []
-                        for df_ref in cdata.meta["derived_from"]:
+                        for df_ref in deps_list:
                             try:
-                                parsed = parse_asset_ref(df_ref)
+                                parsed = parse_asset_ref(df_ref, require_kind=False)
                                 if parsed.is_local:
                                     parsed = parsed.in_pipeline(owner)
                                 inputs_norm.append(str(parsed))
@@ -1119,6 +1125,112 @@ def _load_pinned_claim_records(
     return pinned_records, provenance_by_id, claims_only_deps
 
 
+#: The fields of an upstream asset's entry that an audit reads: its license and what it was made from.
+UPSTREAM_FIELDS = ("license_expiration", "license", "depends_on", "verified_by", "name")
+
+
+def _upstream_records(project_dir: Path, manifest: Mapping[str, Any], wanted: Iterable[str], store=None) -> dict[str, dict[str, Any]]:
+    """The records of other pipelines' assets an audit's cone reaches, read from where each dependency is.
+
+    For each dependency, in order: the index of the snapshot its lockfile
+    entry names (or your own build of that commit), as the store holds it;
+    else its folder (a ``path`` dependency) at its working state; else its
+    repository at the commit the lockfile pins (a ``git`` dependency), read
+    from the bare clone with no checkout. Nothing is built and nothing is
+    trusted to run. An asset none of them describes is left out: the audit
+    says what it can of it from the lockfile alone.
+    """
+    from chartbook import snapshot as snapshot_mod
+    from chartbook.manifest import read_merged_manifest, validate_dependencies
+    from chartbook.refs import KIND_TABLES
+
+    by_dependency: dict[str, list[AssetRef]] = {}
+    for asset_id in wanted:
+        try:
+            ref = parse_asset_ref(asset_id)
+        except ValueError:
+            continue
+        if not ref.is_local:
+            by_dependency.setdefault(ref.pipeline_id, []).append(ref)
+    if not by_dependency:
+        return {}
+    dependencies = manifest.get("dependencies") or {}
+    if not all(isinstance(d, Mapping) and ("_resolved_path" in d or "path" not in d) for d in dependencies.values()):
+        try:
+            dependencies = validate_dependencies(dependencies, project_dir)  # a raw manifest's
+        except ValueError:
+            return {}
+    try:
+        locked = lock.read_lock(project_dir)
+    except lock.LockError:
+        locked = None
+    entries = {e.get("id"): e for e in (locked.dependencies if locked else []) if isinstance(e, dict)}
+    found: dict[str, dict[str, Any]] = {}
+
+    def from_entries(refs: list[AssetRef], raw: Mapping[str, Any]) -> None:
+        for ref in refs:
+            table = raw.get(KIND_TABLES.get(ref.kind, ""))
+            entry = table.get(ref.name) if isinstance(table, Mapping) else None
+            if isinstance(entry, Mapping):
+                record = {"id": str(ref), "kind": ref.kind.capitalize(), "pipeline": ref.pipeline_id}
+                record.update({k: entry[k] for k in UPSTREAM_FIELDS if k in entry})
+                if isinstance(entry.get("depends_on"), list):
+                    record["inputs"] = [
+                        str(parse_asset_ref(d).in_pipeline(ref.pipeline_id)) if parse_asset_ref(d).is_local else d
+                        for d in entry["depends_on"] if isinstance(d, str)
+                    ]
+                found[str(ref)] = record
+
+    for key, refs in by_dependency.items():
+        declared = dependencies.get(key) or {}
+        entry = entries.get(key) or {}
+        # 1. The snapshot the lockfile names, by its index
+        if entry.get("snapshot"):
+            try:
+                from chartbook.multi_store import with_dependencies
+
+                held = with_dependencies(project_dir) if store is None else store
+                for taken in lock.read_from(entry, snapshot_mod.readable_snapshots(held)[0]):
+                    records, _ = snapshot_mod.stored_index(taken, held)
+                    by_ref = {
+                        ((r.get("ref") or {}).get("kind"), (r.get("ref") or {}).get("name")): r
+                        for r in records if isinstance(r, dict) and isinstance(r.get("ref"), dict)
+                    }
+                    for ref in refs:
+                        own = by_ref.get((ref.kind, ref.name))
+                        if own is not None:
+                            found[str(ref)] = {**own, "id": str(ref)}
+                    break
+            except Exception:  # noqa: BLE001 - a store that cannot be read says nothing here; `pin --check` says why
+                pass
+        missing = [ref for ref in refs if str(ref) not in found]
+        if not missing:
+            continue
+        # 2. Its folder, as it is
+        if declared.get("_resolved_path"):
+            try:
+                raw, _ = read_merged_manifest(Path(declared["_resolved_path"]))
+                from_entries(missing, raw)
+            except (OSError, ValueError):
+                pass
+            continue
+        # 3. Its repository, at the commit the lockfile pins
+        location = entry.get("location") if isinstance(entry.get("location"), Mapping) else {}
+        if location.get("kind") == "git" and isinstance(location.get("url"), str) and isinstance(location.get("commit"), str):
+            try:
+                from chartbook import tomlfile
+                from chartbook.gitcache import default_git_cache, local_url
+
+                cache = default_git_cache()
+                url = local_url(location["url"], project_dir)
+                blobs = cache.read_blobs(url, location["commit"], ["chartbook.toml"])
+                if "chartbook.toml" in blobs:
+                    from_entries(missing, tomlfile.loads(tomlfile.text_of(blobs["chartbook.toml"], "chartbook.toml")))
+            except Exception:  # noqa: BLE001 - a clone that is not fetched says nothing here
+                pass
+    return found
+
+
 def audit_claims(
     project_dir: Union[str, Path] = ".",
     *,
@@ -1133,7 +1245,65 @@ def audit_claims(
     today: Optional[_dt.date] = None,
     allow_untracked: bool = True,
 ) -> AuditReport:
-    """Run Layer 1 deterministic pedigree audit over one claim or an entire pipeline/catalog."""
+    """Run Layer 1 deterministic pedigree audit over one claim or every claim of a pipeline/catalog.
+
+    A target is a claim's name or reference (``headline``, ``claim/headline``);
+    :func:`audit_assets` audits any kind.
+    """
+    return _audit(
+        project_dir, target=target, target_kind="claim", kinds=("Claim",), policy=policy, run_verifiers=run_verifiers,
+        auditors=auditors, auditor_options=auditor_options, allow_auto_auditors=allow_auto_auditors, store=store,
+        within_days=within_days, today=today, allow_untracked=allow_untracked,
+    )
+
+
+def audit_assets(
+    project_dir: Union[str, Path] = ".",
+    *,
+    target: Optional[str] = None,
+    policy: Optional[dict[str, Any]] = None,
+    run_verifiers: bool = False,
+    auditors: Sequence[str] = (),
+    auditor_options: Optional[Mapping[str, Mapping[str, str]]] = None,
+    allow_auto_auditors: bool = True,
+    store=None,
+    within_days: int = check_mod.DEFAULT_WITHIN_DAYS,
+    today: Optional[_dt.date] = None,
+    allow_untracked: bool = True,
+) -> AuditReport:
+    """Run the Layer 1 audit over one asset of any kind, or every claim and table of a pipeline/catalog.
+
+    A target names its kind: ``claim/headline``, ``table/returns``,
+    ``dataframe/rates``, ``acme/rates:claim/spread``.
+    """
+    return _audit(
+        project_dir, target=target, target_kind=None, kinds=("Claim", "Table"), policy=policy, run_verifiers=run_verifiers,
+        auditors=auditors, auditor_options=auditor_options, allow_auto_auditors=allow_auto_auditors, store=store,
+        within_days=within_days, today=today, allow_untracked=allow_untracked,
+    )
+
+
+def _record_kind(kind: str) -> str:
+    """A reference's kind as a record says it: ``claim`` is ``Claim``."""
+    return kind[:1].upper() + kind[1:]
+
+
+def _audit(
+    project_dir: Union[str, Path],
+    *,
+    target: Optional[str],
+    target_kind: Optional[str],
+    kinds: tuple[str, ...],
+    policy: Optional[dict[str, Any]],
+    run_verifiers: bool,
+    auditors: Sequence[str],
+    auditor_options: Optional[Mapping[str, Mapping[str, str]]],
+    allow_auto_auditors: bool,
+    store,
+    within_days: int,
+    today: Optional[_dt.date],
+    allow_untracked: bool,
+) -> AuditReport:
     base = Path(project_dir).resolve()
     manifest = load_manifest(base)
     project = manifest["project"]
@@ -1177,9 +1347,10 @@ def audit_claims(
 
     # Resolve target claim(s)
     if target is not None:
-        ref = parse_asset_ref(target, kind="claim")
+        ref = parse_asset_ref(target, kind=target_kind) if target_kind else parse_asset_ref(target, require_kind=True)
+        noun = _record_kind(ref.kind)
         if ref.part is not None:
-            raise ValueError(f"Audit target {target!r} must name a whole claim (no '#{ref.part}').")
+            raise ValueError(f"Audit target {target!r} must name a whole {ref.kind} (no '#{ref.part}').")
         if ref.is_local:
             if is_pipeline:
                 canon_target = str(ref.in_pipeline(root_id))
@@ -1187,45 +1358,61 @@ def audit_claims(
                 matches = [
                     r["id"]
                     for r in all_records
-                    if r.get("kind") == "Claim" and (r.get("ref") or {}).get("name") == ref.name
+                    if r.get("kind") == noun and (r.get("ref") or {}).get("name") == ref.name
                 ]
                 if len(matches) == 1:
                     canon_target = matches[0]
                 elif not matches:
-                    raise ValueError(f"Claim {target!r} not found in catalog {root_id!r}.")
+                    raise ValueError(f"{noun} {target!r} not found in catalog {root_id!r}.")
                 else:
                     raise ValueError(
-                        f"Claim {target!r} is ambiguous across pipelines: {', '.join(sorted(matches))}."
+                        f"{noun} {target!r} is ambiguous across pipelines: {', '.join(sorted(matches))}."
                     )
         else:
             canon_target = reviews_mod.canonical_asset_id(
-                str(ref), root_id, manifest.get("dependencies") if is_pipeline else None, where="claims audit"
+                ref.explicit_str(), root_id, manifest.get("dependencies") if is_pipeline else None, where="claims audit"
             )
-        if canon_target not in records_by_id or records_by_id[canon_target].get("kind") != "Claim":
-            raise ValueError(f"Claim {target!r} (resolved to {canon_target!r}) not found.")
+        if canon_target not in records_by_id or records_by_id[canon_target].get("kind") != noun:
+            raise ValueError(f"{noun} {target!r} (resolved to {canon_target!r}) not found.")
         target_ids = [canon_target]
     else:
         target_ids = sorted(
-            r["id"] for r in all_records if isinstance(r, dict) and r.get("kind") == "Claim" and isinstance(r.get("id"), str)
+            r["id"] for r in all_records if isinstance(r, dict) and r.get("kind") in kinds and isinstance(r.get("id"), str)
         )
 
     # Pre-check inline claim checks and tex_files \cbcheck for pipelines
     inline_problems_by_claim: dict[str, list[str]] = {}
     tex_results_all: list[claims_mod.TexCheckResult] = []
+    tex_warned: list[str] = []
     if is_pipeline:
-        for prob in check_mod.check_claims(manifest, base, allow_untracked=allow_untracked):
-            if prob.table.startswith("claims."):
-                cname = prob.table.split(".", 1)[1]
-                cid = str(AssetRef(kind="claim", name=cname).in_pipeline(root_id))
-                inline_problems_by_claim.setdefault(cid, []).append(prob.message)
-        tex_patterns = (project or {}).get("tex_files") or []
-        if tex_patterns:
-            try:
-                tex_files = expand_project_globs(tex_patterns, base, field="tex_files", source=str(base / "chartbook.toml"))
-                if tex_files:
-                    tex_results_all = claims_mod.check_tex_files(tex_files, base, follow_inputs=True)
-            except ValueError as err:
-                inline_problems_by_claim.setdefault("*", []).append(str(err))
+        # Its \\cbcheck warnings are said once, in the report (tex_warned), not warned here as well
+        for prob in check_mod.check_claims(manifest, base, allow_untracked=allow_untracked, tex_warnings=False):
+            # A claim's own problems, and a table's (duplicate keys, unreadable or untracked data, bounds)
+            section, _, cname = prob.table.partition(".")
+            if section in ("claims", "tables") and cname:
+                cid = str(AssetRef(kind=section[:-1], name=cname).in_pipeline(root_id))
+                said = f"{prob.field}: {prob.message}" if section == "tables" and prob.field else prob.message
+                inline_problems_by_claim.setdefault(cid, []).append(said)
+        try:
+            tex_files = claims_mod.tex_scan_paths(manifest, base)
+            if tex_files:
+                tex_results_all = claims_mod.check_tex_files(tex_files, base, follow_inputs=True)
+        except ValueError as err:
+            inline_problems_by_claim.setdefault("*", []).append(str(err))
+
+    # Other pipelines' assets the claims reach and nothing here describes: read from where each dependency is
+    if is_pipeline:
+        reached: set[str] = set()
+        frontier = [p for aid in list(records_by_id) for p in _extract_parents(aid, records_by_id, provenance_by_id)]
+        for _ in range(DEEPEST):
+            unknown = {aid for aid in frontier if aid not in records_by_id and aid not in reached}
+            if not unknown:
+                break
+            reached |= unknown
+            upstream = _upstream_records(base, manifest, unknown, store=store)
+            for aid, urec in upstream.items():
+                records_by_id.setdefault(aid, urec)
+            frontier = [p for aid in upstream for p in _extract_parents(aid, records_by_id, provenance_by_id)]
 
     # Build parent adjacency map across all known records + provenance
     parents_map: dict[str, list[str]] = {}
@@ -1261,7 +1448,7 @@ def audit_claims(
                 if p not in visited:
                     queue.append((p, depth + 1))
 
-        # Check unprovenanced mode="claims" upstream claims
+        # Check unprovenanced mode="results" upstream claims
         unprovenanced_list: list[str] = []
         cone_summaries: list[AssetReviewSummary] = []
         open_holes: list[str] = []
@@ -1275,10 +1462,11 @@ def audit_claims(
             arec = records_by_id.get(aid)
             owner_pipe = (arec or {}).get("pipeline") or aid.rpartition(":")[0]
             kind = (arec or {}).get("kind") or _guess_kind(aid)
+            # A results-mode claim says what it was made from by its own depends_on, pinned with it
             is_unprov = (
                 kind == "Claim"
                 and owner_pipe in claims_only_deps
-                and not ((arec or {}).get("provenance") or provenance_by_id.get(aid))
+                and not ((arec or {}).get("provenance") or provenance_by_id.get(aid) or (arec or {}).get("inputs"))
             )
             if is_unprov:
                 unprovenanced_list.append(aid)
@@ -1298,12 +1486,12 @@ def audit_claims(
         c_tex_errs: list[str] = []
         for tr in tex_results_all:
             try:
-                tref = parse_asset_ref(tr.hit.raw_ref, kind="claim")
+                tref = parse_asset_ref(tr.hit.raw_ref, require_kind=True)
                 t_canon = (
-                    str(AssetRef(kind="claim", name=tref.name).in_pipeline(root_id))
+                    str(AssetRef(kind=tref.kind, name=tref.name).in_pipeline(root_id))
                     if tref.is_local
                     else reviews_mod.canonical_asset_id(
-                        str(AssetRef(scope=tref.scope, pipeline=tref.pipeline, kind="claim", name=tref.name)),
+                        str(AssetRef(scope=tref.scope, pipeline=tref.pipeline, kind=tref.kind, name=tref.name)),
                         root_id,
                         manifest.get("dependencies") if is_pipeline else None,
                     )
@@ -1314,6 +1502,8 @@ def audit_claims(
                 c_tex_total += 1
                 if not tr.ok:
                     c_tex_errs.append(f"{tr.hit.file.name}:{tr.hit.line}: {tr.message}")
+                # What is worth saying of a citation that holds (stars past p = 0.10) is a warning
+                tex_warned.extend(f"{tr.hit.file.name}:{tr.hit.line}: {said}" for said in tr.warnings)
 
         # Verifiers (static check always; execute ONLY for local pipeline claims when --run-verifiers is passed)
         verifier_runs: list[VerifierRun] = []
@@ -1391,7 +1581,7 @@ def audit_claims(
         policy_violations = [v for v in policy_violations if not v.asset or v.asset in audited_ids]
 
     # Opt-in chartbook.auditors plugins
-    report_warnings: list[str] = []
+    report_warnings: list[str] = list(tex_warned)
     plugin_results: list[AuditorResult] = []
     requested_auditors: list[str] = []
     merged_opts: dict[str, dict[str, str]] = {}
@@ -1450,7 +1640,7 @@ def impact_analysis(
     project_dir: Union[str, Path],
     asset_ref: str,
 ) -> ImpactReport:
-    """Compute reverse downstream blast radius of *asset_ref* across derived_from, inputs, cb: links, and \\cbcheck.
+    """Compute reverse downstream blast radius of *asset_ref* across depends_on, cb: links, and \\cbcheck.
 
     Uses a ``visited`` set and ``DEEPEST = 64`` cap so cyclic ``cb:`` links
     between notes/claims always terminate safely.
@@ -1553,47 +1743,52 @@ def impact_analysis(
     # Scan configured [project] tex_files for \cbcheck hits referencing source or any impacted claim
     impacted_tex: list[dict[str, Any]] = []
     if is_pipeline:
-        tex_patterns = (project or {}).get("tex_files") or []
-        if tex_patterns:
-            try:
-                tex_files = expand_project_globs(tex_patterns, base, field="tex_files", source=str(base / "chartbook.toml"))
-            except ValueError:
-                tex_files = []
-            if tex_files:
-                watched = {canon_source, *impacted_claims}
-                for hit in claims_mod.scan_tex_cbchecks(tex_files, root_dir=base, follow_inputs=True):
-                    try:
-                        href = parse_asset_ref(hit.raw_ref, kind="claim")
-                        whole_ref = AssetRef(
-                            registry=href.registry,
-                            scope=href.scope,
-                            pipeline=href.pipeline,
-                            kind="claim",
-                            name=href.name,
-                        )
-                        h_canon = (
-                            str(whole_ref.in_pipeline(root_id))
-                            if whole_ref.is_local
-                            else reviews_mod.canonical_asset_id(
-                                str(whole_ref), root_id, manifest.get("dependencies")
-                            )
-                        )
-                    except ValueError:
+        try:
+            tex_files = claims_mod.tex_scan_paths(manifest, base)
+        except ValueError:
+            tex_files = []
+        if tex_files:
+            # A \cbcheck cites a claim or a table: either one reached is a citation to look at again
+            # (a table only citing what changed is not changed by it: its own cells are not watched then)
+            watched = {
+                canon_source, *impacted_claims,
+                *(a["id"] for a in impacted_assets if a.get("kind") == "Table" and a.get("via") != "cb_link"),
+            }
+            for hit in claims_mod.scan_tex_cbchecks(tex_files, root_dir=base, follow_inputs=True):
+                try:
+                    href = parse_asset_ref(hit.raw_ref, require_kind=True)
+                    if href.kind not in ("claim", "table"):
                         continue
-                    if h_canon in watched:
-                        try:
-                            rel_tex = hit.file.resolve().relative_to(base).as_posix()
-                        except ValueError:
-                            rel_tex = str(hit.file)
-                        impacted_tex.append(
-                            {
-                                "file": rel_tex,
-                                "line": hit.line,
-                                "written": hit.written,
-                                "ref": hit.raw_ref,
-                                "claim": h_canon,
-                            }
+                    whole_ref = AssetRef(
+                        registry=href.registry,
+                        scope=href.scope,
+                        pipeline=href.pipeline,
+                        kind=href.kind,
+                        name=href.name,
+                    )
+                    h_canon = (
+                        str(whole_ref.in_pipeline(root_id))
+                        if whole_ref.is_local
+                        else reviews_mod.canonical_asset_id(
+                            whole_ref.explicit_str(), root_id, manifest.get("dependencies")
                         )
+                    )
+                except ValueError:
+                    continue
+                if h_canon in watched:
+                    try:
+                        rel_tex = hit.file.resolve().relative_to(base).as_posix()
+                    except ValueError:
+                        rel_tex = str(hit.file)
+                    impacted_tex.append(
+                        {
+                            "file": rel_tex,
+                            "line": hit.line,
+                            "written": hit.written,
+                            "ref": hit.raw_ref,
+                            "claim": h_canon,
+                        }
+                    )
 
     return ImpactReport(
         source=canon_source,
@@ -1679,7 +1874,7 @@ def format_audit_report(report: AuditReport) -> str:
                 if a.open_hole:
                     notes.append("0 current reviews (OPEN HOLE)")
                 if a.unprovenanced:
-                    notes.append("unprovenanced (no provenance_path)")
+                    notes.append("unprovenanced (no depends_on)")
                 suffix = "  " + "  ".join(notes) if notes else ""
                 lines.append(f"    {mark} {a.asset_id}{suffix}")
         if c.shared_sources:

@@ -4,6 +4,7 @@ import { AlertTriangle, ArrowRight, BookOpen, CheckCircle2, Database, Download, 
 import { useState } from "react";
 import { ago, assetsOf, byId, fmtBytes, fmtDate, fmtDateTime, fmtInt, linkOf, pipeKey, pipelineColor, pipelineOf, recordAt, shortHash, usedBy, type Kind, type Rec, type ReviewRecord } from "../data";
 import { Markdown } from "../components/Myst";
+import { ExhibitFile, TexTable } from "../components/Embeds";
 import { ChartCard, Coverage, Lineage, Snapshots } from "../components/parts";
 import { Plot } from "../components/Plot";
 import { Spark } from "../components/Thumb";
@@ -14,9 +15,10 @@ const KIND_LIST: Record<string, [string, string]> = {
   Dataframe: ["Data", "/data"],
   Model: ["Models", "/models"],
   Notebook: ["Notebooks", "/notebooks"],
-  Note: ["Notes", "/"],
+  Note: ["Notes", "/notes"],
   File: ["Files", "/files"],
   Claim: ["Claims", "/claims"],
+  Table: ["Tables", "/tables"],
 };
 
 export function useRecord(pipe: string, name: string, kind: Kind) {
@@ -222,7 +224,7 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
           {r.docs_text ? (
             <>
               <SectionTitle>About this chart</SectionTitle>
-              <Markdown text={r.docs_text} links={r.docs_links} cbLinks={r.cb_links} pipe={pipelineOf(r)?.key} />
+              <Markdown text={r.docs_text} links={r.docs_links} cbLinks={r.cb_links} cbEmbeds={r.cb_embeds} pipe={pipelineOf(r)?.key} />
             </>
           ) : (
             <Empty>No write-up for this chart yet.</Empty>
@@ -375,7 +377,7 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
             {r.docs_text && (
               <section>
                 <SectionTitle>About this data</SectionTitle>
-                <Markdown text={r.docs_text} links={r.docs_links} cbLinks={r.cb_links} pipe={pipelineOf(r)?.key} />
+                <Markdown text={r.docs_text} links={r.docs_links} cbLinks={r.cb_links} cbEmbeds={r.cb_embeds} pipe={pipelineOf(r)?.key} />
               </section>
             )}
             {feeds.length > 0 && (
@@ -605,7 +607,7 @@ export function ModelPage({ pipe, name }: { pipe: string; name: string }) {
           {r.docs_text && (
             <section>
               <SectionTitle>About this model</SectionTitle>
-              <Markdown text={r.docs_text} links={r.docs_links} cbLinks={r.cb_links} pipe={pipelineOf(r)?.key} />
+              <Markdown text={r.docs_text} links={r.docs_links} cbLinks={r.cb_links} cbEmbeds={r.cb_embeds} pipe={pipelineOf(r)?.key} />
             </section>
           )}
           {r.model_file && (
@@ -688,7 +690,7 @@ export function FilePage({ pipe, name }: { pipe: string; name: string }) {
           {r.docs_text && (
             <section>
               <SectionTitle>About these files</SectionTitle>
-              <Markdown text={r.docs_text} links={r.docs_links} cbLinks={r.cb_links} pipe={pipelineOf(r)?.key} />
+              <Markdown text={r.docs_text} links={r.docs_links} cbLinks={r.cb_links} cbEmbeds={r.cb_embeds} pipe={pipelineOf(r)?.key} />
             </section>
           )}
           {files.length > 0 && (
@@ -795,7 +797,7 @@ export function NotePage({ pipe, name }: { pipe: string; name: string }) {
       </PageHeader>
       <div className="grid grid-cols-[minmax(0,1fr)] gap-12 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0 space-y-10">
-          {r.docs_text && <Markdown text={r.docs_text} links={r.docs_links} cbLinks={r.cb_links} pipe={pipelineOf(r)?.key} />}
+          {r.docs_text && <Markdown text={r.docs_text} links={r.docs_links} cbLinks={r.cb_links} cbEmbeds={r.cb_embeds} pipe={pipelineOf(r)?.key} />}
         </div>
         <aside className="space-y-10">
           <PipelineSide r={r} />
@@ -992,7 +994,7 @@ export function ClaimPage({ pipe, name }: { pipe: string; name: string }) {
             <section>
               <SectionTitle>Claim</SectionTitle>
               <Card className="p-6">
-                <Markdown text={r.body} cbLinks={r.body_cb_links} pipe={pipelineOf(r)?.key} />
+                <Markdown text={r.body} cbLinks={r.body_cb_links} cbEmbeds={r.body_cb_embeds} pipe={pipelineOf(r)?.key} />
               </Card>
             </section>
           )}
@@ -1014,7 +1016,8 @@ export function ClaimPage({ pipe, name }: { pipe: string; name: string }) {
           {r.docs_text && (
             <section>
               <SectionTitle>Notes</SectionTitle>
-              <Markdown text={r.docs_text} links={r.docs_links} cbLinks={r.cb_links} pipe={pipelineOf(r)?.key} />
+              {/* the claim above it is on the same page: the two draw so many embeds in all */}
+              <Markdown text={r.docs_text} links={r.docs_links} cbLinks={r.cb_links} cbEmbeds={r.cb_embeds} pipe={pipelineOf(r)?.key} earlier={r.body ? [{ text: r.body, cbEmbeds: r.body_cb_embeds }] : undefined} />
             </section>
           )}
 
@@ -1101,6 +1104,130 @@ export function ClaimPage({ pipe, name }: { pipe: string; name: string }) {
 
           <CitedBy r={r} />
 
+          <div>
+            <SectionTitle>Snapshots</SectionTitle>
+            <Snapshots snaps={r.snapshots} />
+          </div>
+        </aside>
+      </div>
+    </>
+  );
+}
+
+// ---- table -----------------------------------------------------------------------
+
+const TIER_LABEL: Record<number, string> = { 1: "Display file", 2: "Data", 3: "Display file and data" };
+
+type TableTab = "table" | "data" | "source";
+
+export function TablePage({ pipe, name }: { pipe: string; name: string }) {
+  const r = useRecord(pipe, name, "Table");
+  const search = useSearch({ strict: false }) as { part?: unknown; tab?: unknown };
+  const activePart = typeof search?.part === "string" ? search.part : undefined;
+  const asked = typeof search?.tab === "string" ? (search.tab as TableTab) : undefined;
+  const [chosen, setTab] = useState<TableTab | undefined>(undefined);
+  if (!r) return <Empty>No table is called “{name}”.</Empty>;
+  const inputs = (r.inputs ?? []).map((i) => ({ id: i, rec: byId.get(i) }));
+  const hasValues = !!r.values && typeof r.values === "object" && Object.keys(r.values).length > 0;
+  const hasData = hasValues || !!r.table;
+  const display = r.tex ? <TexTable ir={r.tex} /> : r.file && r.file_kind ? <ExhibitFile r={r} height={520} /> : null;
+  const data = (
+    <div className="space-y-8">
+      {hasValues && <ClaimValuesTable values={r.values!} activePart={activePart} />}
+      {r.table && <ClaimCsvTable table={r.table} activePart={activePart} />}
+    </div>
+  );
+  // Tier 1 shows its file; tier 2 its data as the table; tier 3 both, its data a tab of its own
+  const tabs: { id: TableTab; label: string }[] = [
+    { id: "table", label: "Table" },
+    ...(display && hasData ? [{ id: "data" as TableTab, label: "Data" }] : []),
+    ...(r.file_kind !== "image" && r.file_kind !== "pdf" ? [{ id: "source" as TableTab, label: "Source" }] : []),
+  ];
+  // an explicit ?tab= wins; a ?part= opens the tab that has the part
+  const fallback: TableTab = activePart && display && hasData ? "data" : "table";
+  const tab = [chosen, asked, fallback].find((x): x is TableTab => !!x && tabs.some((tt) => tt.id === x))!;
+  return (
+    <>
+      <AssetCrumbs r={r} />
+      <PageHeader eyebrow={<Eyebrow r={r} />} title={r.name} description={r.description} aside={<Freshness r={r} />}>
+        {typeof r.tier === "number" && TIER_LABEL[r.tier] && <Badge tone="accent">{TIER_LABEL[r.tier]}</Badge>}
+        {(r.tags ?? []).map((t) => (
+          <Tag key={t}>{t}</Tag>
+        ))}
+      </PageHeader>
+
+      {tabs.length > 1 && <Tabs value={tab} onChange={setTab} tabs={tabs} />}
+      <div className="mb-12">
+        {tab === "table" &&
+          (display ? (
+            <Card className="p-4 sm:p-6">{display}</Card>
+          ) : hasData ? (
+            data
+          ) : (
+            <Empty>{r.too_large ? "This table's file is too large to show here." : "Nothing of this table was recorded to show."}</Empty>
+          ))}
+        {tab === "data" && data}
+        {tab === "source" && (
+          <div className="space-y-6">
+            <KV
+              rows={[
+                ["Display file", r.location?.path && <span className="font-mono text-[12.5px]">{r.location.path.replace(/^\.\//, "")}</span>],
+                ["Data file", typeof r.data_path === "string" && <span className="font-mono text-[12.5px]">{r.data_path.replace(/^\.\//, "")}</span>],
+                ["Format", r.location?.data_format],
+              ]}
+            />
+            {r.file && !r.from_store && (
+              // a file from the store (HTML, SVG) is never opened as a page of this site: only in the sandboxed frame
+              <a href={r.file} target="_blank" rel="noreferrer" className="text-[13px] underline decoration-line-strong underline-offset-2 hover:text-ink">
+                The table as made
+              </a>
+            )}
+            {hasData && <CodeBlock lang="python" code={`from chartbook import tables\n\nt = tables.load("${r.id}")`} />}
+          </div>
+        )}
+      </div>
+
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-12 lg:grid-cols-[minmax(0,1fr)_320px]">
+        <div className="min-w-0 space-y-10">
+          {r.docs_text ? (
+            <section>
+              <SectionTitle>About this table</SectionTitle>
+              <Markdown text={r.docs_text} links={r.docs_links} cbLinks={r.cb_links} cbEmbeds={r.cb_embeds} pipe={pipelineOf(r)?.key} />
+            </section>
+          ) : (
+            <Empty>No write-up for this table yet.</Empty>
+          )}
+        </div>
+        <aside className="space-y-10">
+          <PipelineSide r={r} />
+          {inputs.length > 0 && (
+            <div>
+              <SectionTitle>Derived from</SectionTitle>
+              <div className="space-y-2">
+                {inputs.map(({ id, rec }) =>
+                  rec ? (
+                    <RecLink key={id} r={rec} className="group flex items-center gap-3 rounded-xl border border-line bg-surface p-3.5 shadow-card hover:border-line-strong">
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate text-[13.5px] font-medium text-ink">{rec.name}</span>
+                        <span className="block truncate font-mono text-[11.5px] text-ink-3">{rec.kind} · {id}</span>
+                      </span>
+                      <ArrowRight className="size-4 shrink-0 text-ink-3 transition group-hover:translate-x-0.5" />
+                    </RecLink>
+                  ) : (
+                    <div key={id} className="rounded-xl border border-line bg-surface p-3 font-mono text-[12px] text-ink-2">
+                      {id}
+                    </div>
+                  ),
+                )}
+              </div>
+            </div>
+          )}
+          <ReviewTimeline reviews={r.reviews} />
+          <div>
+            <SectionTitle>File</SectionTitle>
+            <Fingerprint r={r} />
+          </div>
+          <CitedBy r={r} />
           <div>
             <SectionTitle>Snapshots</SectionTitle>
             <Snapshots snaps={r.snapshots} />

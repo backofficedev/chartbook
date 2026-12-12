@@ -1290,13 +1290,24 @@ def _run_docs_build(manifest_dir, incremental, watch, watch_interval, **build_kw
 )
 @click.option("--project-dir", type=click.Path(), help="Path to project directory")
 @click.option(
+    "--allow-unpublished-links",
+    is_flag=True,
+    default=False,
+    help="Permit cb: hyperlinks to publish = false assets (live embeds remain blocked)",
+)
+@click.option(
     "--verbose",
     "-v",
     is_flag=True,
     default=False,
     help="Enable verbose output",
 )
-def publish(publish_dir: Path | str | None, project_dir: Path | str, verbose: bool):
+def publish(
+    publish_dir: Path | str | None,
+    project_dir: Path | str,
+    allow_unpublished_links: bool,
+    verbose: bool,
+):
     """Stage a pipeline's publishable files into a directory.
 
     With --publish-dir FOLDER the files are staged into FOLDER/<pipeline
@@ -1320,7 +1331,7 @@ def publish(publish_dir: Path | str | None, project_dir: Path | str, verbose: bo
 
     # Import here to keep CLI startup fast
     from chartbook.manifest import load_manifest
-    from chartbook.publish import publish_pipeline
+    from chartbook.publish import publish_pipeline, staged_asset_summary
 
     project_dir = resolve_project_dir(project_dir)
     # Publishing copies the files the manifest names: in a folder the user
@@ -1343,8 +1354,23 @@ def publish(publish_dir: Path | str | None, project_dir: Path | str, verbose: bo
             # if publish_dir is a relative path, convert it to an absolute path relative to the project directory
             if not publish_dir.is_absolute():
                 publish_dir = project_dir / Path(publish_dir)
-            staged = publish_pipeline(publish_dir=publish_dir, base_dir=project_dir, verbose=verbose)
+            staged = publish_pipeline(
+                publish_dir=publish_dir,
+                base_dir=project_dir,
+                verbose=verbose,
+                allow_unpublished_links=allow_unpublished_links,
+            )
+        summary = staged_asset_summary(manifest)
         click.echo(f"Staged {staged} file{'' if staged == 1 else 's'} into {publish_dir}.")
+        if summary:
+            parts = [f"{len(names)} {section}" for section, names in summary.items()]
+            click.echo("Staged assets: " + ", ".join(parts) + ".")
+            if summary.get("notebooks"):
+                nb_list = ", ".join(summary["notebooks"])
+                click.echo(
+                    f"Notebooks staged ({len(summary['notebooks'])}): {nb_list} "
+                    f"(set publish = false on any notebook you want to keep private)."
+                )
     except (ValueError, OSError, StoreError) as e:
         click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
         raise SystemExit(1)
@@ -1601,9 +1627,8 @@ def _say_trust_level(manifest, project_dir):
 @click.argument("ref")
 @click.option(
     "--kind",
-    type=click.Choice(["dataframe", "chart", "notebook", "note", "model", "file", "claim"]),
-    help="The kind of asset REF names, when REF does not say "
-    "(default: dataframe). The same as writing KIND/REF.",
+    type=click.Choice(["dataframe", "chart", "table", "notebook", "note", "model", "file", "claim"]),
+    help="The kind of asset REF names, when REF does not say. The same as writing KIND/REF.",
 )
 @click.option(
     "--project-dir",
@@ -1932,14 +1957,15 @@ def _from_the_store(manifest, kinds=("Dataframe", "Chart")):
     :returns: By pipeline ID, the assets listed and how many are not.
     """
     from chartbook import snapshot
+    from chartbook.refs import parse_asset_ref
 
     store, newest = _newest_stored(manifest)
     listed = {}
     for pipeline_id, taken in newest.items():
         _say_no_index(pipeline_id, taken, store)
-        assets = snapshot.stored_assets(taken, store) if taken is not None else []
+        assets = snapshot.stored_assets(taken, store, published_only=True) if taken is not None else []
         shown = sorted((a for a in assets if a["kind"] in kinds), key=lambda a: (kinds.index(a["kind"]), a["id"]))
-        rows = [(a["kind"], a["id"], a["name"] or "") for a in shown]
+        rows = [(a["kind"], parse_asset_ref(a["id"]).explicit_str(), a["name"] or "") for a in shown]
         listed[pipeline_id] = (rows[: snapshot.STORED_ASSETS_SHOWN], max(len(rows) - snapshot.STORED_ASSETS_SHOWN, 0))
     return listed
 
@@ -1962,6 +1988,8 @@ def _ls_records(manifest, kinds=None):
 
     records = []
 
+    is_catalog = manifest["project"]["type"] == "catalog"
+
     def declared(pipeline_id, pipeline_manifest):
         project = pipeline_manifest.get("project", {})
         records.append({
@@ -1971,13 +1999,14 @@ def _ls_records(manifest, kinds=None):
         for kind in KINDS:
             for name in sorted(pipeline_manifest.get(KIND_TABLES[kind]) or {}):
                 entry = pipeline_manifest[KIND_TABLES[kind]][name]
-                local = name if kind == "dataframe" else f"{kind}/{name}"
+                if is_catalog and isinstance(entry, dict) and entry.get("publish") is False:
+                    continue
                 records.append({
-                    "kind": kind, "id": f"{pipeline_id}:{local}", "pipeline": pipeline_id,
+                    "kind": kind, "id": f"{pipeline_id}:{kind}/{name}", "pipeline": pipeline_id,
                     "name": entry.get("name", ""), "description": entry.get("description", ""),
                 })
 
-    if manifest["project"]["type"] == "catalog":
+    if is_catalog:
         store, newest = _newest_stored(manifest)
         for pipeline_id in sorted([*manifest["pipelines"], *newest]):
             if pipeline_id in manifest["pipelines"]:
@@ -1990,9 +2019,15 @@ def _ls_records(manifest, kinds=None):
                 "kind": "pipeline", "id": pipeline_id,
                 "name": plain_line(own.get("name"), 200), "description": plain_line(own.get("description"), 2000),
             })
-            for asset in snapshot.stored_assets(taken, store) if taken is not None else []:
+            for asset in snapshot.stored_assets(taken, store, published_only=True) if taken is not None else []:
                 # stored_assets lists only IDs that parse, of the kind the record says
-                records.append({**asset, "kind": parse_asset_ref(asset["id"]).kind, "pipeline": pipeline_id})
+                parsed_ref = parse_asset_ref(asset["id"])
+                records.append({
+                    **asset,
+                    "id": parsed_ref.explicit_str(),
+                    "kind": parsed_ref.kind,
+                    "pipeline": pipeline_id,
+                })
     else:
         declared(manifest["project"]["id"], manifest)
     return [record for record in records if kinds is None or record["kind"] in kinds]
@@ -2066,14 +2101,20 @@ def ls(ctx, catalog, as_json):
                 # List dataframes under this pipeline
                 if "dataframes" in pipeline_manifest:
                     for df_id in sorted(pipeline_manifest["dataframes"].keys()):
-                        df_name = pipeline_manifest["dataframes"][df_id].get("name")
+                        entry = pipeline_manifest["dataframes"][df_id]
+                        if isinstance(entry, dict) and entry.get("publish") is False:
+                            continue
+                        df_name = entry.get("name")
                         # A snapshot with no index records no names: listed by ID alone
-                        click.echo(f"  [dataframe] {pipeline_id}:{df_id}" + (f": {df_name}" if df_name else ""))
+                        click.echo(f"  [dataframe] {pipeline_id}:dataframe/{df_id}" + (f": {df_name}" if df_name else ""))
 
                 # List charts under this pipeline
                 if "charts" in pipeline_manifest:
                     for chart_id in sorted(pipeline_manifest["charts"].keys()):
-                        chart_name = pipeline_manifest["charts"][chart_id].get("name")
+                        entry = pipeline_manifest["charts"][chart_id]
+                        if isinstance(entry, dict) and entry.get("publish") is False:
+                            continue
+                        chart_name = entry.get("name")
                         click.echo(f"  [chart] {pipeline_id}:chart/{chart_id}" + (f": {chart_name}" if chart_name else ""))
         else:
             # Single pipeline
@@ -2084,7 +2125,7 @@ def ls(ctx, catalog, as_json):
             if "dataframes" in manifest:
                 for df_id in sorted(manifest["dataframes"].keys()):
                     df_name = manifest["dataframes"][df_id].get("name", "Unknown")
-                    click.echo(f"  [dataframe] {pipeline_id}:{df_id}: {df_name}")
+                    click.echo(f"  [dataframe] {pipeline_id}:dataframe/{df_id}: {df_name}")
 
             if "charts" in manifest:
                 for chart_id in sorted(manifest["charts"].keys()):
@@ -2141,16 +2182,17 @@ def ls_dataframes(ctx, as_json):
             pipeline_manifest = manifest["pipelines"][pipeline_id]
             if "dataframes" in pipeline_manifest:
                 for df_id in sorted(pipeline_manifest["dataframes"].keys()):
-                    df_name = pipeline_manifest["dataframes"][df_id].get(
-                        "name", "Unknown"
-                    )
-                    click.echo(f"{pipeline_id}:{df_id}: {df_name}")
+                    entry = pipeline_manifest["dataframes"][df_id]
+                    if isinstance(entry, dict) and entry.get("publish") is False:
+                        continue
+                    df_name = entry.get("name", "Unknown")
+                    click.echo(f"{pipeline_id}:dataframe/{df_id}: {df_name}")
     else:
         pipeline_id = manifest["project"]["id"]
         if "dataframes" in manifest:
             for df_id in sorted(manifest["dataframes"].keys()):
                 df_name = manifest["dataframes"][df_id].get("name", "Unknown")
-                click.echo(f"{pipeline_id}:{df_id}: {df_name}")
+                click.echo(f"{pipeline_id}:dataframe/{df_id}: {df_name}")
 
 
 @ls.command("charts")
@@ -2938,7 +2980,7 @@ def data_get_docs_path(pipeline, dataframe, catalog):
 
 
 #: The options of `chartbook get-docs` that name one asset of a pipeline by its kind
-_KIND_OPTIONS = ("dataframe", "chart", "model", "file", "note")
+_KIND_OPTIONS = ("dataframe", "chart", "table", "model", "file", "note", "claim")
 
 
 def _named_by_options(options):
@@ -3004,7 +3046,7 @@ def _split_docs_id(text):
 @_kind_options
 @click.option("--path", "as_path", is_flag=True, help="Print where the write-up's file is, not its text")
 @click.option("--catalog", type=click.Path(), help="Path to catalog.toml")
-def get_docs_command(asset_id, pipeline, dataframe, chart, model, file, note, as_path, catalog):
+def get_docs_command(asset_id, pipeline, dataframe, chart, table, model, file, note, claim, as_path, catalog):
     """Print the documentation of a cataloged pipeline's asset, or with no asset its README.
 
     What a person reads on the asset's page in the catalog, for a script or
@@ -3028,7 +3070,9 @@ def get_docs_command(asset_id, pipeline, dataframe, chart, model, file, note, as
     from chartbook.assets import get_docs_page, get_docs_path
     from chartbook.store import StoreError
 
-    keyword = _named_by_options({"dataframe": dataframe, "chart": chart, "model": model, "file": file, "note": note})
+    keyword = _named_by_options(
+        {"dataframe": dataframe, "chart": chart, "table": table, "model": model, "file": file, "note": note, "claim": claim}
+    )
     if asset_id and pipeline:
         raise click.UsageError("Give the pipeline once: in the ID (yield_curve:chart/repo_rates) or with --pipeline.")
     pipeline_in_id, asset_in_id = _split_docs_id(asset_id) if asset_id else (None, None)
@@ -4199,6 +4243,9 @@ def _lineage_line(node) -> str:
     if node.kind == "git":
         at = f" at {node.commit[:7]}" if node.commit else ""
         return f"{node.label}: pinned from its git clone{at}; not walked further"
+    if node.kind == "results":
+        at = f" at {node.commit[:7]}" if node.commit else ""
+        return f"{node.label}: claims and tables pinned from git{at} (mode = \"results\"); not walked further"
     if node.kind == "no_snapshot":
         return f"{node.label}: its pin names no snapshot"
     if node.kind == "nothing":
@@ -7663,8 +7710,8 @@ def claims_show(ref, as_json, project_dir):
         click.echo(f"Spec hash:   {data.spec_hash}")
     if data.content_hash:
         click.echo(f"Content hash:{' '}{data.content_hash}")
-    if data.meta.get("derived_from"):
-        click.echo(f"Derived from:{' '}{', '.join(data.meta['derived_from'])}")
+    if data.meta.get("depends_on"):
+        click.echo(f"Depends on:  {', '.join(data.meta['depends_on'])}")
     click.echo("")
     click.echo(data.body)
     if data.items:
@@ -7737,13 +7784,44 @@ def _parse_cli_set_value(raw: str):
         return text
 
 
+def _items_before(load, name: str, base: Path) -> dict:
+    """What a claim's or table's data file holds now, for ``write --set`` to change: nothing when there is no file yet.
+
+    A file that is there and cannot be read is refused with what is wrong
+    with it, so that --set never writes over data it could not read.
+    """
+    try:
+        return dict(load(name, project_dir=base).items)
+    except FileNotFoundError:
+        return {}  # no data written yet
+
+
+def _set_into(payload: dict, sets) -> dict:
+    """*payload* with each ``KEY=VALUE`` of ``--set``: a plain value set on a typed one keeps its unit and statistics."""
+    import dataclasses as _dataclasses
+
+    from chartbook.claims import ClaimValue
+
+    for item in sets:
+        if "=" not in item:
+            raise ValueError(f"--set expects KEY=VALUE, got {item!r}.")
+        k, v = item.split("=", 1)
+        key, given = k.strip(), _parse_cli_set_value(v)
+        before = payload.get(key)
+        if isinstance(before, ClaimValue) and not isinstance(given, (dict, list)):
+            payload[key] = _dataclasses.replace(before, value=given)
+        else:
+            payload[key] = given
+    return payload
+
+
 @claims_group.command("write")
 @click.argument("name")
 @click.option("--set", "sets", multiple=True, metavar="KEY=VALUE", help="Set a key=value entry (repeatable; VALUE may be JSON or plain text)")
-@click.option("--from-json", "from_json", type=click.Path(exists=True, dir_okay=False), default=None, help="Read payload from a JSON file (dict for TOML claims, list of row dicts for CSV claims)")
+@click.option("--from-json", "from_json", type=click.Path(exists=True, dir_okay=False), default=None, help="Read payload from a JSON file (a dict of the values)")
 @click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline")
 def claims_write(name, sets, from_json, project_dir):
-    """Atomically write canonical TOML or CSV data to a claim's declared data_path/table_path."""
+    """Atomically write canonical TOML data to a claim's declared data_path."""
     import json as _json
 
     from chartbook import claims as claims_mod
@@ -7758,25 +7836,223 @@ def claims_write(name, sets, from_json, project_dir):
         if from_json is not None:
             payload = _json.loads(Path(from_json).read_text(encoding="utf-8"))
         else:
-            import dataclasses as _dataclasses
-
             # --set changes the keys it names and keeps the rest of the file: a plain value set on
             # an entry that has a unit or statistics keeps them (`--set peak=5.02` keeps unit "pct")
-            try:
-                payload = dict(claims_mod.load(name, project_dir=base).items)
-            except (FileNotFoundError, KeyError, ValueError):
-                payload = {}  # no data written yet
-            for item in sets:
-                if "=" not in item:
-                    raise ValueError(f"--set expects KEY=VALUE, got {item!r}.")
-                k, v = item.split("=", 1)
-                key, given = k.strip(), _parse_cli_set_value(v)
-                before = payload.get(key)
-                if isinstance(before, claims_mod.ClaimValue) and not isinstance(given, (dict, list)):
-                    payload[key] = _dataclasses.replace(before, value=given)
-                else:
-                    payload[key] = given
+            payload = _set_into(_items_before(claims_mod.load, name, base), sets)
         written_path = claims_mod.write(name, payload, project_dir=base)
+    except Exception as error:  # noqa: BLE001
+        raise click.ClickException(_said(error)) from None
+    click.echo(f"Wrote {written_path}")
+
+
+@ls.command("tables")
+@_json_option
+@click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline (default: current directory)")
+@click.pass_context
+def ls_tables(ctx, as_json, project_dir):
+    """List declared tables in this pipeline with ID, tier, format, and hashes."""
+    from chartbook import hashing
+    from chartbook.manifest import load_manifest
+
+    base = resolve_project_dir(project_dir)
+    try:
+        manifest = load_manifest(base_dir=base)
+    except (FileNotFoundError, ValueError, OSError) as error:
+        raise click.ClickException(_said(error)) from None
+
+    pipe_id = manifest["project"]["id"]
+    tables_map = manifest.get("tables") or {}
+    rows = []
+    for tid in sorted(tables_map):
+        entry = tables_map[tid]
+        fmt = hashing.table_data_format(entry)
+        spec_hash = chash = None
+        if fmt != "display":
+            try:
+                spec_hash, content = hashing.hash_table(entry, base)
+                chash = content.content_hash
+            except (OSError, ValueError):
+                pass
+        rows.append(
+            {
+                "id": f"{pipe_id}:table/{tid}",
+                "name": entry.get("name") or tid,
+                "tier": entry.get("_tier"),
+                "data_format": fmt,
+                "key_cols": list(entry.get("key_cols") or ([entry["key_col"]] if entry.get("key_col") else [])),
+                "spec_hash": spec_hash,
+                "content_hash": chash,
+                "tags": entry.get("tags") or [],
+            }
+        )
+    if as_json or ctx.obj.get("json"):
+        _echo_json(rows)
+        return
+    if not rows:
+        click.echo("No tables declared.")
+        return
+    for row in rows:
+        short = "display only" if row["data_format"] == "display" else (row["content_hash"] or "not built")[:19]
+        click.echo(f"{row['id']}  [tier {row['tier']}, {row['data_format']}]  {row['name']}  ({short})")
+
+
+@main.group("export")
+def export_group():
+    """Write a pipeline's values and exhibits in a form another tool reads."""
+
+
+@export_group.command("tex")
+@click.argument("output", type=click.Path(dir_okay=False))
+@click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline")
+@click.option(
+    "--relative-to", type=click.Path(file_okay=False), default=None,
+    help="The folder the paper is compiled from (default: the first tex_files file's, else OUTPUT's)",
+)
+def export_tex_cmd(output, project_dir, relative_to):
+    """Write OUTPUT, a .tex file of \\cbval, \\cbtable and \\cbchart macros a paper \\inputs.
+
+    \b
+    \\cbval{claim/fit}{r2}     a claim's or a table's value, expandable (works in \\num{...})
+    \\cbtable{returns}        a table: \\input of its .tex, or \\includegraphics of its .pdf/.png
+    \\cbchart[width=\\linewidth]{yields}   a chart's .pdf/.png (or its preview_path)
+    """
+    from chartbook.export_tex import export_tex
+
+    try:
+        report = export_tex(Path(project_dir) if project_dir else Path.cwd(), output, relative_to=relative_to)
+    except (ValueError, OSError) as err:
+        raise click.ClickException(str(err)) from None
+    for warning in report.warnings:
+        click.echo(f"Warning: {warning}", err=True)
+    click.echo(f"Wrote {report.output}: {report.values} value(s), {report.exhibits} exhibit(s).")
+
+
+@main.group("tables")
+def tables_group():
+    """Inspect, read and write the structured data of declared tables."""
+
+
+def _echo_claim_items(items, indent: str = "  ") -> None:
+    from chartbook import claims as claims_mod
+
+    for k in sorted(items):
+        item = items[k]
+        if isinstance(item, claims_mod.ClaimGroup):
+            click.echo(f"{indent}[{k}]")
+            _echo_claim_items(item, indent + "  ")
+        elif isinstance(item, claims_mod.ClaimValue):
+            u = f" {item.unit}" if item.unit else ""
+            extras = [f"{label}={v}" for label, v in (("se", item.se), ("p", item.p_value), ("n", item.n)) if v is not None]
+            click.echo(f"{indent}{k} = {item.value}{u}" + (f" ({', '.join(extras)})" if extras else ""))
+        else:
+            u = f" [{item.unit}]" if item.unit else ""
+            click.echo(f"{indent}{k}{u} = {item.values}")
+
+
+@tables_group.command("show")
+@click.argument("ref")
+@click.option("--json", "as_json", is_flag=True, help="Output structured JSON")
+@click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline")
+def tables_show(ref, as_json, project_dir):
+    """Display a table's tier, files, hashes, and its values or rows."""
+    from chartbook import tables as tables_mod
+
+    base = resolve_project_dir(project_dir)
+    try:
+        data = tables_mod.load(ref, project_dir=base)
+    except Exception as error:  # noqa: BLE001
+        raise click.ClickException(_said(error)) from None
+    payload = {
+        **data.meta,
+        "display_path": str(data.display_path) if data.display_path else None,
+        "values": data.values_for_index(),
+        "table": data.table.to_index_dict() if data.table is not None else None,
+    }
+    if as_json:
+        _echo_json(payload)
+        return
+    click.echo(f"{data.ref} — {data.name}")
+    if data.meta.get("description"):
+        click.echo(f"Description: {data.meta['description']}")
+    click.echo(f"Tier:        {data.tier} ({data.data_format})")
+    if data.display_path:
+        click.echo(f"Display:     {data.display_path}")
+    if data.meta.get("data_path"):
+        click.echo(f"Data:        {data.meta['data_path']}")
+    if data.spec_hash:
+        click.echo(f"Spec hash:   {data.spec_hash}")
+    if data.content_hash:
+        click.echo(f"Content hash: {data.content_hash}")
+    if data.meta.get("depends_on"):
+        click.echo(f"Depends on:  {', '.join(data.meta['depends_on'])}")
+    if data.items:
+        click.echo("")
+        click.echo("Values:")
+        _echo_claim_items(data.items)
+    elif data.table is not None:
+        click.echo("")
+        click.echo(f"Rows ({len(data.table)}, keyed by {', '.join(data.table.key_cols)}):")
+        click.echo("  " + " | ".join(data.table.columns))
+        for rkey in data.table.keys()[:25]:
+            row = data.table.rows_by_key[rkey]
+            click.echo("  " + " | ".join(str(row.get(c, "")) for c in data.table.columns))
+        if len(data.table) > 25:
+            click.echo(f"  ... ({len(data.table) - 25} more rows)")
+
+
+@tables_group.command("get")
+@click.argument("ref")
+@click.option("--as", "as_unit", default=None, help="Convert value to this unit (e.g. bps, pct, USD:B)")
+@click.option("--json", "as_json", is_flag=True, help="Output structured JSON")
+@click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline")
+def tables_get(ref, as_unit, as_json, project_dir):
+    """Print one cell or value of a table, by table/x#row/column or table/x#group/value."""
+    from chartbook import claims as claims_mod
+    from chartbook import tables as tables_mod
+
+    base = resolve_project_dir(project_dir)
+    try:
+        cv = tables_mod.get(ref, project_dir=base)
+        if not isinstance(cv, claims_mod.ClaimValue):
+            raise ValueError(f"{ref!r} is not one value. Name a cell (#row/column) or a value (#group/value).")
+        if as_unit is not None:
+            converted = cv.as_unit(as_unit)
+            if as_json:
+                _echo_json({"ref": ref, "value": converted, "unit": as_unit, "source_value": cv.value, "source_unit": cv.unit})
+            else:
+                click.echo(str(converted))
+            return
+    except Exception as error:  # noqa: BLE001
+        raise click.ClickException(_said(error)) from None
+    if as_json:
+        _echo_json({"ref": ref, **cv.to_dict()})
+    else:
+        click.echo(str(cv.value))
+
+
+@tables_group.command("write")
+@click.argument("name")
+@click.option("--set", "sets", multiple=True, metavar="KEY=VALUE", help="Set a key=value entry of a .toml table (repeatable)")
+@click.option("--from-json", "from_json", type=click.Path(exists=True, dir_okay=False), default=None, help="Read payload from a JSON file (a mapping for .toml tables, a list of row dicts for a keyed .csv)")
+@click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline")
+def tables_write(name, sets, from_json, project_dir):
+    """Atomically write a table's structured data to its declared .toml or .csv."""
+    import json as _json
+
+    from chartbook import tables as tables_mod
+
+    if not sets and from_json is None:
+        raise click.UsageError("Provide --from-json PATH or at least one --set KEY=VALUE.")
+    if sets and from_json is not None:
+        raise click.UsageError("Use either --from-json or --set, not both.")
+    base = resolve_project_dir(project_dir)
+    try:
+        if from_json is not None:
+            payload = _json.loads(Path(from_json).read_text(encoding="utf-8"))
+        else:
+            # As claims write: the rest of the file is kept, and a value's unit and statistics with it
+            payload = _set_into(_items_before(tables_mod.load, name, base), sets)
+        written_path = tables_mod.write(name, payload, project_dir=base)
     except Exception as error:  # noqa: BLE001
         raise click.ClickException(_said(error)) from None
     click.echo(f"Wrote {written_path}")
@@ -7832,17 +8108,23 @@ def claims_check_tex(paths, appendix, no_follow_inputs, as_json, project_dir):
                     "stored_value": r.stored_value,
                     "stored_unit": r.stored_unit,
                     "content_hash": r.content_hash,
+                    "warnings": list(r.warnings),
                 }
                 for r in results
             ]
         )
     else:
-        for r in failures:
+        for r in results:
             try:
                 rel = r.hit.file.relative_to(base).as_posix()
             except ValueError:
                 rel = str(r.hit.file)
-            click.echo(f"FAIL [{r.index}] {rel}:{r.hit.line}: \\cbcheck{{{r.hit.written}}}{{{r.hit.raw_ref}}}: {r.message}")
+            cited = f"[{r.index}] {rel}:{r.hit.line}: \\cbcheck{{{r.hit.written}}}{{{r.hit.raw_ref}}}"
+            if not r.ok:
+                click.echo(f"FAIL {cited}: {r.message}")
+            # What is worth saying of a citation that holds is a warning, and no failure
+            for said in r.warnings:
+                click.echo(f"warning: {cited}: {said}", err=True)
         if not failures:
             click.echo(f"OK: {len(results)} \\cbcheck citation(s) verified.")
         else:
@@ -7851,41 +8133,8 @@ def claims_check_tex(paths, appendix, no_follow_inputs, as_json, project_dir):
         raise SystemExit(1)
 
 
-@claims_group.command("audit")
-@click.argument("ref", required=False, default=None)
-@click.option(
-    "--impact",
-    "impact_ref",
-    default=None,
-    metavar="ASSET_REF",
-    help="Traverse reverse downstream blast radius (derived_from, inputs, cb: links, \\cbcheck) from ASSET_REF",
-)
-@click.option(
-    "--run-verifiers",
-    is_flag=True,
-    default=False,
-    help="Execute local verified_by test/proof hooks (requires trust level 'run')",
-)
-@click.option(
-    "--auditor",
-    "auditor_names",
-    multiple=True,
-    metavar="NAME",
-    help="Run an installed chartbook.auditors plugin by name (repeatable)",
-)
-@click.option(
-    "--auditor-opt",
-    "auditor_opts",
-    multiple=True,
-    metavar="AUDITOR.KEY=VALUE",
-    help="Pass KEY=VALUE option to an auditor plugin (use AUDITOR.KEY=VALUE or KEY=VALUE)",
-)
-@click.option("--policy", "policy_path", type=click.Path(exists=True, dir_okay=False), default=None, help="Override [policy] from a TOML file")
-@click.option("--check", "check_mode", is_flag=True, default=False, help="Exit 1 when any audit or strict policy check fails")
-@click.option("--allow-untracked", is_flag=True, default=False, help="Allow git-untracked claim files during local drafting")
-@click.option("--json", "as_json", is_flag=True, default=False, help="Output structured JSON report")
-@click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline or catalog")
-def claims_audit(
+def _audit_command(
+    every_kind,
     ref,
     impact_ref,
     run_verifiers,
@@ -7897,7 +8146,7 @@ def claims_audit(
     as_json,
     project_dir,
 ):
-    """Run Layer 1 deterministic pedigree audit over claims (or compute --impact blast radius)."""
+    """The body of ``chartbook audit`` (any kind) and ``chartbook claims audit`` (claims)."""
     from chartbook import audit as audit_mod
     from chartbook import config
     from chartbook.manifest import load_manifest
@@ -7937,15 +8186,20 @@ def claims_audit(
     except Exception as error:  # noqa: BLE001
         raise click.ClickException(_said(error)) from None
 
-    # Interactive trust check for --run-verifiers matching `chartbook run`
+    # Interactive trust check for --run-verifiers matching `chartbook run` (scans all 8 merged asset kinds!)
     if run_verifiers and not config.untrusted_source() and config.trust_of(base) != "run":
         if _can_ask():
+            from chartbook.refs import KIND_TABLES
+
             cmds = []
-            for cname, entry in sorted((manifest.get("claims") or {}).items()):
-                for vspec in (entry.get("verified_by") or ()):
-                    if isinstance(vspec, dict):
-                        t, lbl = audit_mod.verifier_label(vspec)
-                        cmds.append(f"  [{t}] {lbl}")
+            for section in KIND_TABLES.values():
+                for aname, entry in sorted((manifest.get(section) or {}).items()):
+                    if not isinstance(entry, dict):
+                        continue
+                    for vspec in (entry.get("verified_by") or ()):
+                        if isinstance(vspec, dict):
+                            t, lbl = audit_mod.verifier_label(vspec)
+                            cmds.append(f"  [{t}] {lbl} ({section}.{aname})")
             if cmds:
                 click.echo(f"{base} is not yet trusted to run code. Verifiers to execute:", err=True)
                 for line in cmds:
@@ -7954,7 +8208,7 @@ def claims_audit(
                     config.record_trust(base, "run", id=manifest["project"].get("id"))
 
     try:
-        report = audit_mod.audit_claims(
+        report = (audit_mod.audit_assets if every_kind else audit_mod.audit_claims)(
             base,
             target=ref,
             policy=active_policy,
@@ -7978,6 +8232,110 @@ def claims_audit(
         raise SystemExit(1)
 
 
+@claims_group.command("audit")
+@click.argument("ref", required=False, default=None)
+@click.option(
+    "--impact",
+    "impact_ref",
+    default=None,
+    metavar="ASSET_REF",
+    help="Traverse reverse downstream blast radius (depends_on, cb: links, \\cbcheck) from ASSET_REF",
+)
+@click.option(
+    "--run-verifiers",
+    is_flag=True,
+    default=False,
+    help="Execute local verified_by test/proof hooks (requires trust level 'run')",
+)
+@click.option(
+    "--auditor",
+    "auditor_names",
+    multiple=True,
+    metavar="NAME",
+    help="Run an installed chartbook.auditors plugin by name (repeatable)",
+)
+@click.option(
+    "--auditor-opt",
+    "auditor_opts",
+    multiple=True,
+    metavar="AUDITOR.KEY=VALUE",
+    help="Pass KEY=VALUE option to an auditor plugin (use AUDITOR.KEY=VALUE or KEY=VALUE)",
+)
+@click.option("--policy", "policy_path", type=click.Path(exists=True, dir_okay=False), default=None, help="Override [policy] from a TOML file")
+@click.option("--check", "check_mode", is_flag=True, default=False, help="Exit 1 when any audit or strict policy check fails")
+@click.option("--allow-untracked", is_flag=True, default=False, help="Allow git-untracked claim files during local drafting")
+@click.option("--json", "as_json", is_flag=True, default=False, help="Output structured JSON report")
+@click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline or catalog")
+def claims_audit(
+    ref,
+    impact_ref,
+    run_verifiers,
+    auditor_names,
+    auditor_opts,
+    policy_path,
+    check_mode,
+    allow_untracked,
+    as_json,
+    project_dir,
+):
+    """Run Layer 1 deterministic pedigree audit over claims (or compute --impact blast radius)."""
+    _audit_command(False, ref, impact_ref, run_verifiers, auditor_names, auditor_opts, policy_path, check_mode, allow_untracked, as_json, project_dir)
+
+
+@main.command("audit")
+@click.argument("ref", required=False, default=None, metavar="[KIND/NAME]")
+@click.option(
+    "--impact",
+    "impact_ref",
+    default=None,
+    metavar="ASSET_REF",
+    help="Traverse reverse downstream blast radius (depends_on, cb: links, \\cbcheck) from ASSET_REF",
+)
+@click.option(
+    "--run-verifiers",
+    is_flag=True,
+    default=False,
+    help="Execute local verified_by test/proof hooks (requires trust level 'run')",
+)
+@click.option(
+    "--auditor",
+    "auditor_names",
+    multiple=True,
+    metavar="NAME",
+    help="Run an installed chartbook.auditors plugin by name (repeatable)",
+)
+@click.option(
+    "--auditor-opt",
+    "auditor_opts",
+    multiple=True,
+    metavar="AUDITOR.KEY=VALUE",
+    help="Pass KEY=VALUE option to an auditor plugin (use AUDITOR.KEY=VALUE or KEY=VALUE)",
+)
+@click.option("--policy", "policy_path", type=click.Path(exists=True, dir_okay=False), default=None, help="Override [policy] from a TOML file")
+@click.option("--check", "check_mode", is_flag=True, default=False, help="Exit 1 when any audit or strict policy check fails")
+@click.option("--allow-untracked", is_flag=True, default=False, help="Allow git-untracked claim files during local drafting")
+@click.option("--json", "as_json", is_flag=True, default=False, help="Output structured JSON report")
+@click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline or catalog")
+def audit_cmd(
+    ref,
+    impact_ref,
+    run_verifiers,
+    auditor_names,
+    auditor_opts,
+    policy_path,
+    check_mode,
+    allow_untracked,
+    as_json,
+    project_dir,
+):
+    """Audit one asset's pedigree (claim/x, table/y, dataframe/z, ...), or every claim and table.
+
+    Checks reviews, licenses, verifiers, \\cbcheck citations and policies across
+    what the asset rests on; --impact lists what rests on it instead.
+    """
+    _audit_command(True, ref, impact_ref, run_verifiers, auditor_names, auditor_opts, policy_path, check_mode, allow_untracked, as_json, project_dir)
+
+
 @main.group("review")
 def review_group():
     """Record append-only, hash-bound, free-form reviews on any ChartBook asset."""
@@ -7996,7 +8354,7 @@ def review_group():
     "file_path",
     type=click.Path(dir_okay=False),
     default=None,
-    help="Review TOML file to append to (default: ./claims/reviews/<asset>.toml)",
+    help="Review TOML file to append to (default: ./reviews/<asset>.toml)",
 )
 @click.option(
     "--set",

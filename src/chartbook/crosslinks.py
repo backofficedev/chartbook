@@ -13,7 +13,8 @@ from __future__ import annotations
 import html
 import json
 import re
-from dataclasses import dataclass
+from bisect import bisect_right
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Callable, Optional
 from urllib.parse import unquote
@@ -41,7 +42,7 @@ _SKIP_DIRECTIVES = frozenset({
 })
 
 _COMMENT_RE = re.compile(r"<!--.*?(?:-->|\Z)", re.S)
-_FENCE_OPEN_RE = re.compile(r"^([ \t]*)(`{3,}|~{3,})([^\n]*)$")
+_FENCE_OPEN_RE = re.compile(r"^([ \t]*)(`{3,}|~{3,}|:{3,})([^\n]*)$")
 _INLINE_CODE_RE = re.compile(r"(`+)(?!`)([^\n]*?)\1(?!`)")
 #: A comment or a code span, whichever starts first, as CommonMark reads them: `<!--` in code opens no comment
 _COMMENT_OR_CODE_RE = re.compile(_COMMENT_RE.pattern + "|" + _INLINE_CODE_RE.pattern, re.S)
@@ -91,6 +92,27 @@ class ProseLink:
     is_local_shorthand: bool = False
     style: str = "inline"  # "inline" | "reference" | "autolink"
     error: Optional[str] = None
+
+
+@dataclass(frozen=True)
+class ProseEmbed:
+    """One ``![Caption](cb:...)`` live embed found in Markdown prose."""
+
+    caption: str
+    raw_href: str
+    ref_text: str
+    ref: Optional[AssetRef]
+    query: dict[str, str]
+    line: int
+    is_block: bool = True
+    error: Optional[str] = None
+    #: Where ``![caption](...)`` is in the Markdown it was read from (-1 when not found), and the
+    #: Markdown before it on its line (a list's marker, a quote's ``>``), which a block put there continues
+    start: int = -1
+    end: int = -1
+    prefix: str = ""
+    #: ``inline`` for ``![caption](cb:...)``; ``reference`` for ``![caption][id]`` with ``[id]: cb:...``, which is never drawn
+    style: str = "inline"
 
 
 def _blank_preserving_newlines(text: str) -> str:
@@ -183,7 +205,7 @@ def _parse_query(query_str: str, raw_href: str) -> dict[str, str]:
 
 
 def parse_cb_href(
-    href: str, *, owner_claim: Optional[str] = None
+    href: str, *, owner_claim: Optional[str] = None, require_kind: bool = True
 ) -> Optional[tuple[AssetRef, dict[str, str], str, bool]]:
     """Parse a ``cb:<ref>[?<query>]`` (or claim-local ``#<part>[?<query>]``) href.
 
@@ -210,7 +232,7 @@ def parse_cb_href(
         raise CrosslinkError(f"Empty reference in link {href!r}.")
     query = _parse_query(query_str, href) if has_q else {}
     try:
-        ref = parse_asset_ref(ref_text)
+        ref = parse_asset_ref(ref_text, require_kind=require_kind and not is_local_shorthand)
     except ValueError as err:
         raise CrosslinkError(f"Invalid reference in link {href!r}: {err}") from err
     return ref, query, ref_text, is_local_shorthand
@@ -250,7 +272,9 @@ def _ast_verified_hrefs(blanked: str) -> set[str]:
     return found
 
 
-def extract_links(markdown: str, *, owner_claim: Optional[str] = None) -> list[ProseLink]:
+def extract_links(
+    markdown: str, *, owner_claim: Optional[str] = None, require_kind: bool = True
+) -> list[ProseLink]:
     """Extract all ``cb:`` links (and local ``#key`` links inside a claim body) from *markdown*.
 
     Skips HTML comments, code spans, code fences, ``$...$`` / ``$$...$$`` math,
@@ -281,7 +305,7 @@ def extract_links(markdown: str, *, owner_claim: Optional[str] = None) -> list[P
         label = re.sub(r"\\([\[\]\\])", r"\1", label)
         line = _line_number(markdown, m.start())
         try:
-            parsed = parse_cb_href(raw_href, owner_claim=owner_claim)
+            parsed = parse_cb_href(raw_href, owner_claim=owner_claim, require_kind=require_kind)
             assert parsed is not None
             ref, query, ref_text, is_local = parsed
             links.append(
@@ -330,7 +354,7 @@ def extract_links(markdown: str, *, owner_claim: Optional[str] = None) -> list[P
             continue
         line = _line_number(markdown, m.start())
         try:
-            parsed = parse_cb_href(raw_href, owner_claim=owner_claim)
+            parsed = parse_cb_href(raw_href, owner_claim=owner_claim, require_kind=require_kind)
             assert parsed is not None
             ref, query, ref_text, is_local = parsed
             links.append(
@@ -388,7 +412,7 @@ def extract_links(markdown: str, *, owner_claim: Optional[str] = None) -> list[P
             raw_href, hs, he, _ = ref_defs[ref_id]
             line = _line_number(markdown, m.start())
             try:
-                parsed = parse_cb_href(raw_href, owner_claim=owner_claim)
+                parsed = parse_cb_href(raw_href, owner_claim=owner_claim, require_kind=require_kind)
                 assert parsed is not None
                 ref, query, ref_text, is_local = parsed
                 links.append(
@@ -428,6 +452,244 @@ def extract_links(markdown: str, *, owner_claim: Optional[str] = None) -> list[P
 
     links.sort(key=lambda item: (item.start, item.end))
     return links
+
+
+def _tracked_image(state, silent: bool) -> bool:
+    """markdown-it's own image rule, noting on each image token where in its inline text it was written."""
+    from markdown_it.rules_inline.image import image
+
+    begin = state.pos
+    if not image(state, silent):
+        return False
+    if not silent and state.tokens and state.tokens[-1].type == "image":
+        state.tokens[-1].meta["cb_span"] = (begin, state.pos)
+    return True
+
+
+def _embed_parser() -> MarkdownIt:
+    md = MarkdownIt("commonmark").enable("table")
+    md.inline.ruler.at("image", _tracked_image)
+    return md
+
+
+def _escaped(text: str, at: int) -> bool:
+    """Whether the character at *at* follows an odd number of backslashes (``\\![a](...)`` is no picture)."""
+    run = 0
+    while at - run - 1 >= 0 and text[at - run - 1] == "\\":
+        run += 1
+    return run % 2 == 1
+
+
+def _find_in_source(text: str, written: str, lo: int, hi: int) -> tuple[int, int]:
+    """Where *written* (a picture as its inline text has it) is in ``text[lo:hi]``, not escaped: its lines may be split by a quote's ``>``.
+
+    The fallback for an inline text whose lines are not the source's own
+    (a heading's, a table cell's): a paragraph's are mapped exactly (:func:`_line_map`).
+    """
+    if "\n" in written:
+        pattern = re.compile(r"\n[ \t>]*".join(re.escape(part.strip(" \t")) for part in written.split("\n")))
+        for m in pattern.finditer(text, lo, hi):
+            if not _escaped(text, m.start()):
+                return m.start(), m.end()
+        return -1, -1
+    at = text.find(written, lo, hi)
+    while at >= 0:
+        if not _escaped(text, at):
+            return at, at + len(written)
+        at = text.find(written, at + 1, hi)
+    return -1, -1
+
+
+def _normalized(text: str) -> tuple[str, Optional[list[int]]]:
+    """*text* with each line break (``\\r\\n``, ``\\r``) a ``\\n``, as markdown-it reads it, and where each of its characters is in *text*.
+
+    The map is None when *text* has no ``\\r``: the positions are the same.
+    """
+    if "\r" not in text:
+        return text, None
+    out: list[str] = []
+    where: list[int] = []
+    i, n = 0, len(text)
+    while i < n:
+        ch = text[i]
+        if ch == "\r":
+            out.append("\n")
+            where.append(i)
+            i += 2 if i + 1 < n and text[i + 1] == "\n" else 1
+            continue
+        out.append(ch)
+        where.append(i)
+        i += 1
+    where.append(n)
+    return "".join(out), where
+
+
+def _line_map(content: str, first_line: int, norm: str, line_starts: list[int]) -> Optional[list[tuple[int, int]]]:
+    """For each line of a paragraph's inline *content*: where it begins in *content* and in *norm*.
+
+    markdown-it gives a paragraph its source lines from *first_line* on,
+    each cut of its container's prefix (a list's indent, a quote's ``>``)
+    and the whole stripped: each line is the end of its source line (the
+    last, before its trailing spaces). None when the lines do not line up
+    (a heading's or a table cell's text): then a picture is searched for.
+    """
+    lines = content.split("\n")
+    if first_line + len(lines) > len(line_starts):
+        return None
+    out: list[tuple[int, int]] = []
+    at = 0
+    for i, part in enumerate(lines):
+        begin = line_starts[first_line + i]
+        eol = line_starts[first_line + i + 1] - 1 if first_line + i + 1 < len(line_starts) else len(norm)
+        source = norm[begin:eol]
+        for end in (eol, begin + len(source.rstrip())):
+            x = end - len(part)
+            if x >= begin and norm[x:end] == part:
+                break
+        else:
+            return None
+        out.append((at, x))
+        at += len(part) + 1
+    return out
+
+
+def extract_embeds(
+    markdown: str, *, require_kind: bool = True
+) -> list[ProseEmbed]:
+    """Extract ``![Caption](cb:...)`` embeds using ``markdown-it-py`` image tokens.
+
+    The one reading of an embed that ``chartbook run --check``, the React shell
+    (:func:`build_react_cb_embeds`) and the Sphinx/MkDocs pages
+    (:func:`rewrite_embeds`) share. Skips HTML comments, code spans, code
+    fences, indented code and math blocks while descending into non-code MyST
+    directives (including ``:::`` colon fences). A picture is a block
+    (``is_block=True``) when it is the only thing in its paragraph, wherever
+    the paragraph is (after a heading, in a list item or a quote); one in
+    text, a heading, a table or a link is not. A reference-style picture
+    (``![Caption][id]`` with ``[id]: cb:...``) is never a block: it is a link.
+    Each embed says where it was written (``start``/``end``), so a writer
+    can put something else in its place.
+    """
+    if not markdown:
+        return []
+    blanked = blank_non_prose(markdown)
+    if CB_SCHEME not in blanked:
+        return []
+    # markdown-it reads each line break as a \n: positions are found in that text, then given in *markdown*'s
+    norm, where_in = _normalized(blanked)
+    tokens = _embed_parser().parse(norm)
+    line_starts = [0]
+    for m in re.finditer("\n", norm):
+        line_starts.append(m.end())
+    embeds: list[ProseEmbed] = []
+    # where the last picture searched for on a line ended: the cells of a table row are inline texts of one line
+    searched_to: dict[int, int] = {}
+
+    def _offset(line: int) -> int:
+        return line_starts[line] if line < len(line_starts) else len(norm)
+
+    def _source(at: int) -> int:
+        return at if where_in is None or at < 0 else where_in[at]
+
+    def _collect_from_inline(tok, *, standalone_para: bool) -> None:
+        children = tok.children or []
+        meaningful = [
+            c for c in children
+            if not (c.type in ("softbreak", "hardbreak") or (c.type == "text" and not c.content.strip()))
+        ]
+        line = (tok.map[0] + 1) if tok.map else 1
+        lo = _offset(tok.map[0]) if tok.map else 0
+        hi = _offset(tok.map[1]) if tok.map else len(norm)
+        lines = _line_map(tok.content, tok.map[0], norm, line_starts) if tok.map else None
+        line_at = [c for c, _ in lines] if lines else []
+
+        def _mapped(at: int) -> int:
+            """Where *at* (in the inline text) is in *norm*, by its line."""
+            k = bisect_right(line_at, at) - 1
+            return lines[k][1] + at - lines[k][0]
+
+        cursor = searched_to.get(lo, lo)
+        tok_line = line
+        for child in children:
+            if child.type != "image":
+                continue
+            line = tok_line
+            src = child.attrs.get("src", "") if child.attrs else ""
+            if not html.unescape(src).strip().startswith(CB_SCHEME):
+                continue
+            caption = child.content or ""
+            span = child.meta.get("cb_span")
+            written = tok.content[span[0]:span[1]] if span else ""
+            style = "inline" if written.endswith(")") else "reference"
+            start, end = -1, -1
+            if written and lines:
+                start, end = _mapped(span[0]), _mapped(span[1] - 1) + 1
+                if "\n" not in written and norm[start:end] != written:
+                    start, end = -1, -1
+            if start < 0 and written:
+                start, end = _find_in_source(norm, written, cursor, hi)
+                if start >= 0:
+                    searched_to[lo] = end
+            prefix = ""
+            if start >= 0:
+                cursor = end
+                k = bisect_right(line_starts, start) - 1
+                line = k + 1
+                prefix = "".join(c if c in ">\t" else " " for c in norm[line_starts[k]:start])
+            start, end = _source(start), _source(end)
+            is_block = standalone_para and len(meaningful) == 1 and meaningful[0] is child and style == "inline"
+            where = {"start": start, "end": end, "prefix": prefix, "style": style}
+            try:
+                parsed = parse_cb_href(src, require_kind=require_kind)
+                assert parsed is not None
+                ref, query, ref_text, _ = parsed
+                embeds.append(
+                    ProseEmbed(
+                        caption=caption,
+                        raw_href=src,
+                        ref_text=ref_text,
+                        ref=ref,
+                        query=query,
+                        line=line,
+                        is_block=is_block,
+                        **where,
+                    )
+                )
+            except CrosslinkError as err:
+                embeds.append(
+                    ProseEmbed(
+                        caption=caption,
+                        raw_href=src,
+                        ref_text="",
+                        ref=None,
+                        query={},
+                        line=line,
+                        is_block=is_block,
+                        error=str(err),
+                        **where,
+                    )
+                )
+
+    i = 0
+    n = len(tokens)
+    in_table = 0
+    in_heading = 0
+    while i < n:
+        tok = tokens[i]
+        if tok.type == "table_open":
+            in_table += 1
+        elif tok.type == "table_close":
+            in_table = max(0, in_table - 1)
+        elif tok.type == "heading_open":
+            in_heading += 1
+        elif tok.type == "heading_close":
+            in_heading = max(0, in_heading - 1)
+        elif tok.type == "inline":
+            prev_is_para = i > 0 and tokens[i - 1].type == "paragraph_open"
+            standalone = prev_is_para and in_table == 0 and in_heading == 0
+            _collect_from_inline(tok, standalone_para=standalone)
+        i += 1
+    return embeds
 
 
 def qualify_ref(
@@ -485,9 +747,10 @@ def qualify_ref(
 
 def rewrite_sphinx_links(
     markdown: str,
-    resolve_url: Callable[[ProseLink], Optional[tuple[str, bool]]],
+    resolve_url: Callable[[ProseLink], Optional[tuple[Optional[str], bool]]],
     *,
     owner_claim: Optional[str] = None,
+    require_kind: bool = True,
 ) -> str:
     """Losslessly rewrite ``cb:`` links in *markdown* for Sphinx/MkDocs output.
 
@@ -495,10 +758,12 @@ def rewrite_sphinx_links(
     - ``(target, False)`` for a relative Markdown path (e.g. ``../charts/foo.md``),
     - ``(html_href, True)`` for a raw HTML anchor ``<a href="...">label</a>``
       (used when linking to HTML-only ``#part`` anchors so MyST-Parser emits zero
-      ``myst.xref_missing`` warnings), or
-    - ``None`` to leave unchanged / degrade to plain text.
+      ``myst.xref_missing`` warnings),
+    - ``(None, False)`` to degrade the link cleanly to plain text (e.g. when
+      the target is ``publish = false`` in a published site), or
+    - ``None`` to leave unchanged.
     """
-    links = extract_links(markdown, owner_claim=owner_claim)
+    links = extract_links(markdown, owner_claim=owner_claim, require_kind=require_kind)
     if not links:
         return markdown
 
@@ -511,7 +776,11 @@ def rewrite_sphinx_links(
         if resolved is None:
             continue
         target, as_raw_html = resolved
-        if link.style == "reference":
+        if target is None:
+            # Degrade to plain text (no dead link)
+            plain_label = link.ref_text if link.style == "autolink" else link.label
+            edits[(link.start, link.end)] = plain_label
+        elif link.style == "reference":
             # Replace the reference definition's URL span (relative .md link)
             edits[(link.href_start, link.href_end)] = target
         elif as_raw_html:
@@ -537,12 +806,13 @@ def build_react_cb_links(
     resolve_route: Callable[[ProseLink], Optional[dict[str, Any]]],
     *,
     owner_claim: Optional[str] = None,
+    require_kind: bool = True,
 ) -> dict[str, dict[str, Any]]:
     """Build a safe ``cb_links`` lookup map (raw_href -> route payload) for ``site.js``.
 
     Only links that resolve to valid records in the trusted index are emitted.
     """
-    links = extract_links(markdown, owner_claim=owner_claim)
+    links = extract_links(markdown, owner_claim=owner_claim, require_kind=require_kind)
     if not links:
         return {}
     table: dict[str, dict[str, Any]] = {}
@@ -552,6 +822,171 @@ def build_react_cb_links(
         payload = resolve_route(link)
         if payload is not None:
             table[link.raw_href] = payload
+    return table
+
+
+#: The most block embeds one page draws; the rest are links
+MAX_EMBEDS_PER_PAGE = 50
+
+
+def link_from_href(href: str, *, owner_claim: Optional[str] = None, require_kind: bool = True) -> Optional[ProseLink]:
+    """A ``cb:`` (or a claim's own ``#key``) href as a :class:`ProseLink` a writer resolves; None when it is no such link or is malformed."""
+    try:
+        parsed = parse_cb_href(href, owner_claim=owner_claim, require_kind=require_kind)
+    except CrosslinkError:
+        return None
+    if parsed is None:
+        return None
+    ref, query, ref_text, is_local = parsed
+    return ProseLink(
+        label="", raw_href=href, ref_text=ref_text, ref=ref, query=query, line=1, start=0, end=0,
+        href_start=0, href_end=0, is_local_shorthand=is_local,
+    )
+
+
+def canonical_cb(href: str, pipeline_id: str, dependencies=None, known_pipeline_ids=None, *, owner_claim: Optional[str] = None,
+                 require_kind: bool = True) -> Optional[str]:
+    """*href* as ChartBook writes it, fully qualified (``cb:acme/p:claim/x#part``); None when it is not a link that parses."""
+    link = link_from_href(href, owner_claim=owner_claim, require_kind=require_kind)
+    if link is None or link.ref is None:
+        return None
+    qref, err = qualify_ref(link.ref, pipeline_id, dependencies, known_pipeline_ids)
+    if err or qref is None:
+        return None
+    query = "&".join(f"{k}={v}" for k, v in sorted(link.query.items()))
+    return f"{CB_SCHEME}{qref}" + (f"?{query}" if query else "")
+
+
+class EmbedBudget:
+    """How many embeds a page has drawn so far: one page's texts (a claim's body and write-up, a notebook's cells) share one."""
+
+    def __init__(self) -> None:
+        self.drawn = 0
+
+    def take(self, is_block: bool) -> bool:
+        """Whether a picture is drawn in place: a block, among the first :data:`MAX_EMBEDS_PER_PAGE` of the page."""
+        block = is_block and self.drawn < MAX_EMBEDS_PER_PAGE
+        self.drawn += is_block
+        return block
+
+
+_LINE_BREAK_RE = re.compile(r"\r\n?|\n")
+
+
+def _line_after(markdown: str, end: int) -> Optional[str]:
+    """The line after the one *end* is on, or None at the end of the text (a line ends at ``\n``, ``\r\n`` or ``\r``)."""
+    nl = _LINE_BREAK_RE.search(markdown, end)
+    if nl is None:
+        return None
+    following = _LINE_BREAK_RE.search(markdown, nl.end())
+    return markdown[nl.end() : following.start() if following else len(markdown)]
+
+
+def _lead(line: str) -> tuple[int, int, str]:
+    """A line's quote depth (its ``>``), the width of the indent after its last ``>`` (a tab as 4), and the rest."""
+    run = re.match(r"[ \t>]*", line).group(0)
+    depth = run.count(">")
+    indent = run[run.rfind(">") + 1 :] if depth else run
+    return depth, sum(4 if c == "\t" else 1 for c in indent), line[len(run) :]
+
+
+def _continues_block(after: str, prefix: str) -> bool:
+    """Whether *after*, the next line, would be read as part of an HTML block put after *prefix* (a list's indent, a quote's ``>``).
+
+    An HTML block runs to a blank line in its container: a line that is not
+    blank and stays in the same quote and list item is swallowed by it (a
+    heading, ``:::``, more text). One that leaves the container (the next
+    ``- item`` of a list, a line out of the quote) ends it, so a tight list
+    stays tight. When in doubt it says yes: a blank line too many only
+    loosens a list.
+    """
+    depth, indent, _ = _lead(prefix)
+    after_depth, after_indent, rest = _lead(after)
+    if not rest.strip():
+        return False
+    if after_depth != depth:
+        return after_depth > depth
+    # a quote's space after ">" is its own, not the item's: one fewer column is still inside
+    return after_indent >= (indent - 1 if depth else indent)
+
+
+def rewrite_embeds(
+    markdown: str,
+    render: Callable[[ProseEmbed, bool], Optional[str]],
+    *,
+    require_kind: bool = True,
+    budget: Optional[EmbedBudget] = None,
+) -> str:
+    """Replace each ``![caption](cb:...)`` in *markdown* with what *render* gives for it.
+
+    The embeds are those :func:`extract_embeds` reads, where it read them.
+    *render* takes the embed and whether it is drawn in place: a picture
+    alone in its paragraph, among the first :data:`MAX_EMBEDS_PER_PAGE` of
+    the page (*budget*, shared by the texts of one page). It returns the
+    text to put there (a block of HTML with no blank line, or inline HTML or
+    Markdown), or None to leave it as written. A block put in a list item or
+    a quote continues its marker on each line, and is followed by a blank
+    line, so what comes after is not read as part of it. Code, math and
+    comments are never touched.
+    """
+    if not markdown or CB_SCHEME not in markdown:
+        return markdown
+    budget = budget if budget is not None else EmbedBudget()
+    edits: list[tuple[int, int, str]] = []
+    for embed in extract_embeds(markdown, require_kind=require_kind):
+        if embed.error or embed.ref is None:
+            continue
+        block = budget.take(embed.is_block)
+        if embed.start < 0:
+            continue
+        shown = embed if embed.is_block == block else replace(embed, is_block=block)
+        replacement = render(shown, block)
+        if replacement is None:
+            continue
+        if block and replacement.lstrip().startswith("<"):
+            replacement = replacement.replace("\n", "\n" + embed.prefix)
+            after = _line_after(markdown, embed.end)
+            if after is not None and _continues_block(after, embed.prefix):
+                replacement += "\n" + embed.prefix.rstrip()
+        edits.append((embed.start, embed.end, replacement))
+    for start, end, replacement in reversed(edits):
+        markdown = markdown[:start] + replacement + markdown[end:]
+    return markdown
+
+
+def build_react_cb_embeds(
+    markdown: str,
+    resolve_route: Callable[[ProseLink], Optional[dict[str, Any]]],
+    *,
+    require_kind: bool = True,
+) -> dict[str, dict[str, Any]]:
+    """A ``cb_embeds`` map for ``site.js``: each ``![caption](cb:...)`` href the site has a record of, to its route and record.
+
+    Each payload is the link's route (:func:`build_react_cb_links`) with
+    ``drawable``: whether the record has something to draw (a note has
+    not: its picture is always a link). Where each picture stands and how
+    many a page draws is the shell's to say, from the tree it renders
+    (``web/src/embedBudget.ts``): a picture alone in its paragraph, among
+    the first :data:`MAX_EMBEDS_PER_PAGE` of the page, is drawn in place;
+    any other is a link. An href written only reference-style
+    (``![caption][id]`` with ``[id]: cb:...``) has no payload: it is a link.
+    """
+    table: dict[str, dict[str, Any]] = {}
+    unresolved: set[str] = set()
+    for emb in extract_embeds(markdown, require_kind=require_kind):
+        # a reference-style picture is a link (as on the Sphinx pages): MyST's tree does not tell it from
+        # ``![caption](cb:...)``, so its href is left out and the shell links it
+        if emb.error or emb.ref is None or emb.style != "inline" or emb.raw_href in table or emb.raw_href in unresolved:
+            continue
+        link = ProseLink(
+            label=emb.caption, raw_href=emb.raw_href, ref_text=emb.ref_text, ref=emb.ref, query=emb.query, line=emb.line,
+            start=0, end=0, href_start=0, href_end=0,
+        )
+        payload = resolve_route(link)
+        if payload is None:
+            unresolved.add(emb.raw_href)
+            continue
+        table[emb.raw_href] = {**payload, "drawable": payload.get("drawable", True) is not False}
     return table
 
 
@@ -652,12 +1087,60 @@ def collect_record_prose(record: dict, base_dir: Optional[Path] = None) -> list[
     return entries
 
 
-def populate_backlinks(records: list[dict]) -> None:
+def _tex_table_links(r, rid, base_dir, pipe_id, deps, pipeline_ids, unpub, outgoing, cited_by) -> bool:
+    """Add a ``.tex`` table's ``\\cbcheck`` citations to *outgoing* and *cited_by*; whether its file was read."""
+    from chartbook import claims as claims_mod
+
+    location = r.get("location") if isinstance(r.get("location"), dict) else {}
+    rel = location.get("path")
+    if not isinstance(rel, str) or not rel.lower().endswith(".tex"):
+        return False
+    path = Path(base_dir) / rel
+    if not path.is_file():
+        return False
+    try:
+        hits = claims_mod.scan_tex_cbchecks([path], root_dir=base_dir, follow_inputs=False)
+    except (OSError, ValueError):
+        return False
+    for hit in hits:
+        if hit.problem is not None or not hit.raw_ref:
+            continue
+        try:
+            ref = parse_asset_ref(hit.raw_ref, require_kind=True)
+        except ValueError:
+            continue
+        if ref.kind not in ("claim", "table"):
+            continue
+        qref, err = qualify_ref(ref, pipe_id, deps, pipeline_ids)
+        if err or qref is None:
+            continue
+        target_id = str(qref)
+        parent_ref = str(AssetRef(registry=qref.registry, scope=qref.scope, pipeline=qref.pipeline, kind=qref.kind, name=qref.name))
+        if parent_ref == rid or target_id in unpub or parent_ref in unpub:
+            continue
+        outgoing.add(target_id)
+        cited_by.setdefault(target_id, set()).add(rid)
+        if qref.part is not None:
+            cited_by.setdefault(parent_ref, set()).add(rid)
+    return True
+
+
+def populate_backlinks(
+    records: list[dict],
+    *,
+    require_kind: Optional[bool] = None,
+    unpublished_ids: Optional[set[str]] = None,
+) -> None:
     """Compute ``links_out`` and inverted ``cited_by`` across *records* in-place.
 
     Also supports store-only catalog records whose ``links_out`` were already
     recorded inside their snapshot's ``index.json``.
     """
+    if require_kind is None:
+        from chartbook.config import stored_version_build
+
+        require_kind = not stored_version_build()
+    unpub = unpublished_ids or set()
     by_id: dict[str, dict] = {r["id"]: r for r in records if isinstance(r.get("id"), str)}
     pipeline_ids = {r["id"] for r in records if r.get("kind") == "Pipeline" and isinstance(r.get("id"), str)}
     deps_by_pipeline: dict[str, dict[str, Any]] = {}
@@ -689,6 +1172,9 @@ def populate_backlinks(records: list[dict]) -> None:
         preexisting: set[str] = set()
         for existing in r.get("links_out") or []:
             if isinstance(existing, str):
+                base_existing = existing.split("#", 1)[0]
+                if base_existing in unpub or existing in unpub:
+                    continue
                 outgoing.add(existing)
                 preexisting.add(existing)
 
@@ -696,13 +1182,16 @@ def populate_backlinks(records: list[dict]) -> None:
         for surface, text, owner_claim in collect_record_prose(r, base_dir=base_dir):
             scanned_any = True
             source_id = f"{pipe_id}:{surface}" if (kind == "Pipeline" and surface.startswith("site/")) else rid
-            for link in extract_links(text, owner_claim=owner_claim):
+            for link in extract_links(text, owner_claim=owner_claim, require_kind=require_kind):
                 if link.error or link.ref is None:
                     continue
                 qref, err = qualify_ref(link.ref, pipe_id, deps, pipeline_ids)
                 if err or qref is None:
                     continue
                 target_id = str(qref)
+                parent_id = target_id.split("#", 1)[0]
+                if target_id in unpub or parent_id in unpub:
+                    continue
                 outgoing.add(target_id)
                 # Record backlink on the exact target AND on its parent asset if targeting a #part
                 cited_by.setdefault(target_id, set()).add(source_id)
@@ -715,6 +1204,32 @@ def populate_backlinks(records: list[dict]) -> None:
                         name=qref.name,
                     )
                     cited_by.setdefault(str(parent_ref), set()).add(source_id)
+            for emb in extract_embeds(text, require_kind=require_kind):
+                if emb.error or emb.ref is None:
+                    continue
+                qref, err = qualify_ref(emb.ref, pipe_id, deps, pipeline_ids)
+                if err or qref is None:
+                    continue
+                target_id = str(qref)
+                parent_id = target_id.split("#", 1)[0]
+                if target_id in unpub or parent_id in unpub:
+                    continue
+                outgoing.add(target_id)
+                cited_by.setdefault(target_id, set()).add(source_id)
+                if qref.part is not None:
+                    parent_ref = AssetRef(
+                        registry=qref.registry,
+                        scope=qref.scope,
+                        pipeline=qref.pipeline,
+                        kind=qref.kind,
+                        name=qref.name,
+                    )
+                    cited_by.setdefault(str(parent_ref), set()).add(source_id)
+
+        # A .tex table's \cbcheck citations: its own file only (an \input is the paper's to cite),
+        # and none of itself, as a table that checks its own cells cites nothing by it
+        if kind == "Table" and base_dir is not None:
+            scanned_any = _tex_table_links(r, rid, base_dir, pipe_id, deps, pipeline_ids, unpub, outgoing, cited_by) or scanned_any
 
         if outgoing:
             r["links_out"] = sorted(outgoing)
@@ -722,6 +1237,8 @@ def populate_backlinks(records: list[dict]) -> None:
             if not scanned_any:
                 for target_id in preexisting:
                     cited_by.setdefault(target_id, set()).add(rid)
+        elif "links_out" in r:
+            r.pop("links_out", None)
 
     for target_id, sources in cited_by.items():
         rec = by_id.get(target_id)

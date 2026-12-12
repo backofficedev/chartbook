@@ -12,6 +12,7 @@ so that the two can be compared.
 from __future__ import annotations
 
 import importlib.resources
+import json
 import os
 import posixpath
 import re
@@ -597,6 +598,7 @@ class SphinxWriter:
     readme_pictures: dict = field(init=False, default_factory=dict)
 
     def __post_init__(self):
+        self.unpublished_ids: set[str] = set(self.index.get("unpublished_ids") or ())
         self.records = {
             record["id"]: _from_the_store(record) if _is_from_the_store(record) else record
             for record in self.index.get("records", [])
@@ -632,6 +634,7 @@ class SphinxWriter:
         return {
             "Dataframe": self.dataframe_page_path,
             "Chart": self.chart_page_path,
+            "Table": self.table_page_path,
             "Model": self.model_page_path,
             "File": self.files_page_path,
             "Claim": self.claim_page_path,
@@ -656,6 +659,10 @@ class SphinxWriter:
     def chart_page_path(self, record: dict) -> str:
         """Where a chart's page is, under the pages folder."""
         return f"cb/charts/{_slug(record['pipeline'])}.{_local_name(record)}.md"
+
+    def table_page_path(self, record: dict) -> str:
+        """Where a table's page is, under the pages folder."""
+        return f"cb/tables/{_slug(record['pipeline'])}/{_local_name(record)}.md"
 
     def model_page_path(self, record: dict) -> str:
         """Where a model's page is, under the pages folder."""
@@ -686,7 +693,7 @@ class SphinxWriter:
             return self.dataframe_page_path(parent)
         return f"cb/dataframes/{_slug(record['pipeline'])}/{record['ref']['name']}.md"
 
-    def resolve_cb_url(self, link, from_page: str, pipeline_id: str) -> Optional[tuple[str, bool]]:
+    def resolve_cb_url(self, link, from_page: str, pipeline_id: str) -> Optional[tuple[Optional[str], bool]]:
         """Resolve a parsed ``ProseLink`` to ``(relative_target, as_raw_html)`` for Sphinx/MkDocs."""
         from chartbook import crosslinks
         from chartbook.refs import AssetRef
@@ -699,7 +706,10 @@ class SphinxWriter:
         qref, err = crosslinks.qualify_ref(link.ref, pipeline_id, deps, pipeline_ids)
         if err or qref is None:
             return None
-        target_rec = self.records.get(str(qref))
+        qid = str(qref)
+        if qid in self.unpublished_ids or qid.split("#", 1)[0] in self.unpublished_ids:
+            return None, False
+        target_rec = self.records.get(qid)
         part = qref.part
         if target_rec is None and part is not None:
             parent_ref = AssetRef(
@@ -730,17 +740,122 @@ class SphinxWriter:
         pipeline_id: str,
         *,
         owner_claim: Optional[str] = None,
+        budget=None,
     ) -> str:
-        """Rewrite ``cb:`` links in *text* into relative Sphinx source links (zero myst.xref_missing warnings)."""
+        """Rewrite ``cb:`` links in *text* into relative Sphinx source links (zero myst.xref_missing warnings).
+
+        Embeds go first, where :func:`chartbook.crosslinks.extract_embeds`
+        reads them (as ``chartbook run --check`` and the React site do), so that a
+        reference-style picture still names its ``cb:`` definition. The
+        texts of one page pass one *budget*
+        (:class:`chartbook.crosslinks.EmbedBudget`): a page draws so many
+        embeds, however many texts it is made of.
+        """
         from chartbook import crosslinks
+        from chartbook.config import stored_version_build
 
         if not text:
             return text
+        text = crosslinks.rewrite_embeds(
+            text,
+            lambda embed, block: self._embed(embed, block, from_page, pipeline_id),
+            require_kind=not stored_version_build(),
+            budget=budget,
+        )
         return crosslinks.rewrite_sphinx_links(
             text,
             lambda link: self.resolve_cb_url(link, from_page, pipeline_id),
             owner_claim=owner_claim,
+            require_kind=not stored_version_build(),
         )
+
+    #: The most values or rows an embedded claim or structured table shows; its page has the rest
+    EMBED_ROWS = 20
+
+    def _embed(self, embed, block: bool, from_page: str, pipeline_id: str) -> Optional[str]:
+        """What ``![caption](cb:...)`` becomes on a page: the asset drawn in place, or a link to its page, or its caption.
+
+        In place (a picture alone on its line): a chart in a sandboxed frame,
+        a ``.tex`` table from its IR, a structured table's or a claim's values;
+        under it the caption, linked to the asset's page. In a sentence, or an
+        asset with nothing to draw here, a link; an asset this site does not
+        have, the caption as words.
+        """
+        import html as html_mod
+
+        from chartbook import crosslinks
+
+        caption = embed.caption.strip()
+        link = crosslinks.ProseLink(
+            label=caption, raw_href=embed.raw_href, ref_text=embed.ref_text, ref=embed.ref, query=embed.query,
+            line=embed.line, start=0, end=0, href_start=0, href_end=0,
+        )
+        resolved = self.resolve_cb_url(link, from_page, pipeline_id)
+        words = _as_text(caption or embed.ref_text)
+        if resolved is None or resolved[0] is None:
+            return f"*{words}*"
+        target, as_html = resolved
+        page_href = target if as_html else re.sub(r"\.(?:md|ipynb)$", ".html", target)
+        drawn = self._embed_block(embed, from_page, pipeline_id) if block else None
+        if drawn is None:
+            return f'<a href="{html_mod.escape(page_href, quote=True)}">{html_mod.escape(caption or embed.ref_text)}</a>'
+        shown_caption = html_mod.escape(caption or embed.ref_text)
+        return (
+            f'<figure class="cb-embed">{drawn}<figcaption><a href="{html_mod.escape(page_href, quote=True)}">'
+            f"{shown_caption}</a></figcaption></figure>"
+        )
+
+    def _embed_block(self, embed, from_page: str, pipeline_id: str) -> Optional[str]:
+        """The HTML of an asset drawn in place (:meth:`_embed`); None when it has nothing to draw here."""
+        import html as html_mod
+
+        from chartbook import crosslinks, texir
+        from chartbook.indexdiff import _leaves
+        from chartbook.sitefiles import table_display_file
+
+        pipeline_ids = {r["id"] for r in self.records.values() if r.get("kind") == "Pipeline"}
+        pipe_rec = self.records.get(pipeline_id) or {}
+        deps = {d["id"]: d for d in (pipe_rec.get("dependencies") or []) if isinstance(d, dict) and d.get("id")}
+        qref, err = crosslinks.qualify_ref(embed.ref, pipeline_id, deps, pipeline_ids)
+        if err or qref is None:
+            return None
+        record = self.records.get(str(qref).split("#", 1)[0])
+        if record is None:
+            return None
+        kind = record.get("kind")
+        location = record.get("location") or {}
+        from_dir = posixpath.dirname(from_page) or "."
+        if kind == "Chart" and location.get("kind") == "file" and location.get("resolved_path"):
+            src = posixpath.relpath(f"_static/{_slug(record['pipeline'])}/{_local_name(record)}.html", from_dir)
+            return f'<iframe src="{html_mod.escape(src, quote=True)}" height="460px" width="100%" sandbox="allow-scripts"></iframe>'
+        if kind == "Table" and texir.well_formed(record.get("tex")):
+            return texir.to_html(record["tex"])
+        if kind == "Table" and (shown := table_display_file(record)) is not None:
+            # its own file, copied by copy_plan: as the React site's ExhibitFile shows it
+            src = html_mod.escape(posixpath.relpath(shown[1], from_dir), quote=True)
+            name = html_mod.escape(str(record.get("name") or _local_name(record)), quote=True)
+            if shown[2] == "image":
+                return f'<img src="{src}" alt="{name}" style="max-width:100%">'
+            sandbox = "" if shown[2] == "pdf" else "allow-scripts"
+            return f'<iframe src="{src}" title="{name}" height="360px" width="100%" sandbox="{sandbox}"></iframe>'
+        values = record.get("values") if isinstance(record.get("values"), dict) else None
+        if kind in ("Table", "Claim") and values:
+            rows = list(_leaves(values).items())[: self.EMBED_ROWS]
+            cells = "".join(
+                f"<tr><th>{html_mod.escape(part)}</th><td>{html_mod.escape(_shown_value(leaf))}</td></tr>"
+                for part, leaf in rows
+            )
+            return f'<table class="cb-embed-values docutils"><tbody>{cells}</tbody></table>'
+        table = record.get("table") if isinstance(record.get("table"), dict) else None
+        if kind in ("Table", "Claim") and table and isinstance(table.get("columns"), list):
+            columns = [c for c in table["columns"] if isinstance(c, str)]
+            head = "".join(f"<th>{html_mod.escape(c)}</th>" for c in columns)
+            body = "".join(
+                "<tr>" + "".join(f"<td>{html_mod.escape(str(row.get(c, '')))}</td>" for c in columns) + "</tr>"
+                for row in (table.get("rows") or [])[: self.EMBED_ROWS] if isinstance(row, dict)
+            )
+            return f'<table class="cb-embed-rows docutils"><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>'
+        return None
 
     def cited_by_section(self, record: dict, from_page: str) -> str:
         """Render a 'Cited By' Markdown section when other pages or claims link to *record*."""
@@ -955,6 +1070,7 @@ class SphinxWriter:
             _freshness("Chart updated", location.get("modified_at")),
             _freshness("Data updated", data_updated),
         ]
+        depends_on_inputs = self._chart_inputs(record, self.page_path(record))
         template = environment.from_string(_CHART_PAGE)
         page = template.render(
             chart_manifest,
@@ -964,6 +1080,7 @@ class SphinxWriter:
             chart_id=_local_name(record),
             dataframe_id=dataframe_id,
             dataframe_manifest=dataframe_manifest,
+            depends_on_inputs=depends_on_inputs,
             link_to_dataframe_docs=link_to_dataframe_docs,
             pipeline_id=record["pipeline"],
             pipeline_manifest=pipeline_manifest,
@@ -1131,9 +1248,12 @@ class SphinxWriter:
             lines += [_as_text(record["description"]), ""]
         if record.get("tags"):
             lines += ["**Tags:** " + ", ".join(f"{_code(t)}" for t in record["tags"]), ""]
+        from chartbook.crosslinks import EmbedBudget
+
+        budget = EmbedBudget()  # the body and the write-up are one page: it draws so many embeds in all
         body_raw = record.get("body") or ""
         if body_raw:
-            body_rewritten = self.rewrite_cb(body_raw, from_page, record["pipeline"], owner_claim=name)
+            body_rewritten = self.rewrite_cb(body_raw, from_page, record["pipeline"], owner_claim=name, budget=budget)
             lines += [body_rewritten, ""]
 
         # Structured values (TOML / inline)
@@ -1172,7 +1292,7 @@ class SphinxWriter:
             lines += [""]
 
         # Extended write-up
-        write_up = self._write_up(record, base_dir, environment)
+        write_up = self._write_up(record, base_dir, environment, budget=budget)
         if write_up:
             lines += ["## Notes", "", write_up, ""]
 
@@ -1250,8 +1370,11 @@ class SphinxWriter:
         readme = self._readme_with_pictures(pipeline, base_dir, self._readme_lines(pipeline, base_dir))
         environment = self._environment(base_dir)
         dependencies = self._dependencies(pipeline, self.pipeline_page_path(pipeline))
-        readme_text = self.rewrite_cb(_readme_body(readme), self.pipeline_page_path(pipeline), pipeline_id)
+        from chartbook.crosslinks import EmbedBudget
+
+        budget = EmbedBudget()  # index_toc.md and the README are one page: it draws so many embeds in all
         if self.theme == "catalog":
+            readme_text = self.rewrite_cb(_readme_body(readme), self.pipeline_page_path(pipeline), pipeline_id, budget=budget)
             repo_url, site_url = pipeline.get("repo_url", ""), pipeline.get("site_url", "")
             page = f"# `{pipeline_id}` {pipeline.get('name', '')} \n\n " + (
                 f'Pipeline GitHub Repo <a href="{repo_url}">{repo_url}.</a>\n\n\n'
@@ -1274,7 +1397,9 @@ class SphinxWriter:
             site_root = Path(pipeline["site_dir"]["resolved_path"])
             toc_path = site_root / "index_toc.md"
             if not untrusted_source() or escapes(toc_path, site_root) is None:
-                index_toc_content = toc_path.read_text(encoding="utf-8")
+                # its cb: links and embeds, as any page's (it is put in this page, above the README)
+                index_toc_content = self.rewrite_cb(toc_path.read_text(encoding="utf-8"), self.pipeline_page_path(pipeline), pipeline_id, budget=budget)
+        readme_text = self.rewrite_cb(_readme_body(readme), self.pipeline_page_path(pipeline), pipeline_id, budget=budget)
         from chartbook.sitefiles import _a_site_page
 
         template = environment.get_template("index.md")
@@ -1818,7 +1943,16 @@ class SphinxWriter:
 
         required = self._required_fields(catalog)
         rows = []
-        kinds = {"Dataframe": "dataframes", "Chart": "charts", "Model": "models", "File": "files", "Notebook": "notebooks", "Claim": "claims"}
+        kinds = {
+            "Dataframe": "dataframes",
+            "Chart": "charts",
+            "Table": "tables",
+            "Model": "models",
+            "File": "files",
+            "Notebook": "notebooks",
+            "Note": "notes",
+            "Claim": "claims",
+        }
         for pipeline_id in catalog.get("pipelines", []):
             pipeline = self.records.get(pipeline_id)
             if pipeline is None:
@@ -1840,23 +1974,22 @@ class SphinxWriter:
             pipeline_link = "./" + self.pipeline_page_path(pipeline).removeprefix("cb/").removesuffix(".md") + ".html"
             rows.append(self._row("pipeline", pipeline.get("name", pipeline_id), pipeline_id, pipeline_id, missing, pipeline_link))
             for kind, table in kinds.items():
-                if kind in ("Notebook", "Claim") and not required.get(table):
+                if kind in ("Table", "Notebook", "Note", "Claim") and not required.get(table):
                     continue
                 for record in [self.records[i] for i in pipeline.get("assets", []) if self.records.get(i, {}).get("kind") == kind]:
                     spec = self._as_declared(record)
                     missing = _collect_missing_fields(spec, required.get(table, []))
-                    if kind in ("Dataframe", "Chart") and all(
-                        _value_is_missing(spec.get(key)) for key in ("docs_path", "docs")
-                    ):
-                        missing.append("docs_path or docs")
                     name = _local_name(record)
                     slug = _slug(pipeline_id)
                     link = {
                         "Dataframe": f"./dataframes/{slug}/{name}.html",
                         "Chart": f"./charts/{slug}.{name}.html",
+                        "Table": f"./tables/{slug}/{name}.html",
                         "Model": f"./models/{slug}/{name}.html",
                         "File": f"./files/{slug}/{name}.html",
                         "Claim": f"./claims/{slug}/{name}.html",
+                        # a note has a page (cb/<name>.md) only in a pipeline's site: a catalog copies none
+                        "Note": f"./{name}.html" if self.theme == "pipeline" else "",
                         "Notebook": "",
                     }[kind]
                     rows.append(self._row(kind.lower(), _as_text(record.get("name", name)) if (record.get("location") or {}).get("kind") == "store" else record.get("name", name), name, pipeline_id, missing, link))
@@ -1892,6 +2025,8 @@ class SphinxWriter:
         if "text" in docs:
             spec["docs"] = docs["text"]
         kind = record.get("kind")
+        if record.get("inputs"):
+            spec["depends_on"] = list(record["inputs"])
         if kind == "Chart" and record.get("inputs"):
             spec["dataframe"] = record["inputs"][0]
         if kind == "Dataframe":
@@ -1982,10 +2117,39 @@ class SphinxWriter:
         """The provenance panel's facts, with each pinned input of another pipeline linked to its pinned version."""
         facts = panel(record_id, self.records, self._reversed)
         for entry in (facts or {}).get("inputs", []):
+            if entry.get("id") in self.unpublished_ids:
+                entry["link"] = ""
+                entry["unpublished"] = True
+                continue
             pin = entry.get("pin") or {}
             pinned = entry.get("cross") and entry.get("pinned")  # the lockfile pins this input, not only its pipeline
             entry["link"] = self._version_page(from_path, entry["id"], pin.get("commit"), pin.get("snapshot")) if pinned else ""
         return facts
+
+    def _chart_inputs(self, record: dict, from_path: str) -> list[dict]:
+        """All ``depends_on`` inputs of a chart for display in ``chart_entry_bottom.md``."""
+        from chartbook.refs import parse_asset_ref
+
+        items: list[dict] = []
+        from_dir = posixpath.dirname(from_path) or "."
+        for input_id in record.get("inputs") or []:
+            try:
+                parsed = parse_asset_ref(input_id, require_kind=False)
+                label = parsed.explicit_local_name if parsed.pipeline_id == record.get("pipeline") else parsed.explicit_str()
+            except ValueError:
+                label = input_id
+            if input_id in self.unpublished_ids:
+                items.append({"label": label, "link": "", "unpublished": True})
+                continue
+            other = self.records.get(input_id)
+            link = ""
+            if other is not None:
+                try:
+                    link = posixpath.relpath(self.page_path(other), from_dir)
+                except KeyError:
+                    link = ""
+            items.append({"label": label, "link": link, "unpublished": False})
+        return items
 
     def _version_page(self, from_path: str, input_id: str, commit: Optional[str], made_at: Optional[str]) -> str:
         """The link from a page to an input's page in one snapshot of its pipeline; empty if the catalog does not show it.
@@ -1996,6 +2160,8 @@ class SphinxWriter:
         an input links to its page in the snapshot's site. When that site
         could not be built, to the page there that says why.
         """
+        if input_id in self.unpublished_ids:
+            return ""
         owner, _, local = input_id.rpartition(":")
         found = self._version_site(owner, commit, made_at)
         if found is None:
@@ -2006,8 +2172,11 @@ class SphinxWriter:
             "": f"cb/dataframes/{_slug(owner)}/{asset}",
             "dataframe": f"cb/dataframes/{_slug(owner)}/{asset}",
             "chart": f"cb/charts/{_slug(owner)}.{asset}",
+            "table": f"cb/tables/{_slug(owner)}/{asset}",
             "model": f"cb/models/{_slug(owner)}/{asset}",
             "file": f"cb/files/{_slug(owner)}/{asset}",
+            "claim": f"cb/claims/{_slug(owner)}/{asset}",
+            "note": f"cb/notes/{_slug(owner)}/{asset}",
         }
         if kind not in pages or not asset or any(c in asset for c in "#@"):
             return ""
@@ -2107,6 +2276,16 @@ class SphinxWriter:
         pinned_inputs = record.get("pinned_inputs") or {}
         entries = []
         for input_id in record.get("inputs", []):
+            if input_id in self.unpublished_ids:
+                from chartbook.refs import parse_asset_ref
+
+                try:
+                    p = parse_asset_ref(input_id, require_kind=False)
+                    lbl = p.explicit_local_name if p.pipeline_id == record.get("pipeline") else p.explicit_str()
+                except ValueError:
+                    lbl = input_id
+                entries.append({"label": lbl, "name": "", "link": "", "html_link": "", "note": "unpublished"})
+                continue
             other = self.records.get(input_id)
             dependency = _dependency_for(pipeline, input_id)
             pin = {}
@@ -2207,8 +2386,10 @@ class SphinxWriter:
         return shown
 
     def _input_dataframe(self, record: dict) -> Optional[dict]:
-        """The dataframe a chart was made from: the first of its inputs that is one."""
+        """The dataframe a chart was made from: the first of its inputs that is one, and published."""
         for input_id in record.get("inputs", []):
+            if input_id in self.unpublished_ids:
+                continue  # an unpublished input is never this page's dataframe
             other = self.records.get(input_id)
             if other is not None and other.get("kind") == "Dataframe":
                 return other
@@ -2232,8 +2413,11 @@ class SphinxWriter:
             shown["source_last_modified_date"] = _as_utc(pipeline["code_changed_at"]).strftime("%Y-%m-%d %H:%M:%S UTC")
         return shown
 
-    def _write_up(self, record: dict, base_dir: Path, environment: jinja2.Environment) -> str:
-        """The write-up's text, from the file the record names, rendered as the generator does."""
+    def _write_up(self, record: dict, base_dir: Path, environment: jinja2.Environment, budget=None) -> str:
+        """The write-up's text, from the file the record names, rendered as the generator does.
+
+        *budget* is the page's embed count, when the page has other text that draws embeds (a claim's body).
+        """
         docs = record.get("docs") or {}
         text = ""
         if docs.get("text"):
@@ -2252,7 +2436,7 @@ class SphinxWriter:
                 from_page = self.page_path(record)
                 pipe_id = record["id"] if record.get("kind") == "Pipeline" else record.get("pipeline", "")
                 if pipe_id:
-                    text = self.rewrite_cb(text, from_page, pipe_id)
+                    text = self.rewrite_cb(text, from_page, pipe_id, budget=budget)
             except KeyError:
                 pass
         return text
@@ -2354,8 +2538,9 @@ class SphinxWriter:
         def _resolve_stored_cb(href: str) -> Optional[str]:
             from chartbook import crosslinks
 
-            parsed = crosslinks.parse_cb_href(href)
-            if parsed is None or parsed.error:
+            owner = _local_name(record) if record.get("kind") == "Claim" else None
+            parsed = crosslinks.link_from_href(href, owner_claim=owner, require_kind=False)
+            if parsed is None:
                 return None
             resolved = self.resolve_cb_url(parsed, from_path, record["pipeline"])
             if resolved is None:
@@ -2365,7 +2550,37 @@ class SphinxWriter:
                 return url[:-3] + ".html"
             return url
 
-        write_up = inert_markdown(record.get("write_up"), resolve_cb=_resolve_stored_cb)
+        def _canonical_embed(href: str) -> Optional[str]:
+            # a picture of a record this site has: kept as its canonical cb: href, then drawn as a folder's page draws it
+            from chartbook import crosslinks
+
+            owner = _local_name(record) if record.get("kind") == "Claim" else None
+            parsed = crosslinks.link_from_href(href, owner_claim=owner, require_kind=False)
+            resolved = self.resolve_cb_url(parsed, from_path, record["pipeline"]) if parsed is not None else None
+            if resolved is None or resolved[0] is None:
+                return None
+            return crosslinks.canonical_cb(href, record["pipeline"], {d["id"]: d for d in (pipeline.get("dependencies") or []) if isinstance(d, dict) and d.get("id")},
+                                           {r["id"] for r in self.records.values() if r.get("kind") == "Pipeline"}, owner_claim=owner, require_kind=False)
+
+        from chartbook.crosslinks import EmbedBudget
+
+        budget = EmbedBudget()  # the write-up and a claim's body are one page
+
+        def _stored_text(text) -> str:
+            import html as html_mod
+            from dataclasses import replace
+
+            from chartbook import crosslinks
+
+            shown = inert_markdown(text, resolve_cb=_resolve_stored_cb, resolve_cb_embed=_canonical_embed)
+            return crosslinks.rewrite_embeds(
+                shown,
+                lambda embed, block: self._embed(replace(embed, caption=html_mod.unescape(embed.caption)), block, from_path, record["pipeline"]),
+                require_kind=False,
+                budget=budget,
+            )
+
+        write_up = _stored_text(record.get("write_up"))
         if write_up:
             lines += [write_up, ""]
 
@@ -2440,11 +2655,13 @@ class SphinxWriter:
                 ),
                 "",
             ]
-        elif kind == "Claim":
-            body_text = inert_markdown(stored.get("body"), resolve_cb=_resolve_stored_cb)
+        elif kind in ("Claim", "Table"):
+            from chartbook.indexdiff import _leaves
+
+            body_text = _stored_text(stored.get("body")) if kind == "Claim" else ""
             if body_text:
                 lines += [body_text, ""]
-            vals = stored.get("values") if isinstance(stored.get("values"), dict) else {}
+            vals = _leaves(stored["values"]) if isinstance(stored.get("values"), dict) else {}  # a group's values by their path
             if vals:
                 lines += ["## Values", "", "| Key | Value | Unit |", "|---|---|---|"]
                 for k in sorted(vals):
@@ -2923,6 +3140,25 @@ def _slug(pipeline_id: str) -> str:
     return pipeline_id.replace("/", "--")
 
 
+def _shown_value(v) -> str:
+    """A claim's or table's value as an embed shows it, as the React site's ``shown`` does: ``12.5 pct``, ``[1, 2, 3] bp``."""
+    if isinstance(v, dict):
+        if "value" in v:
+            return _shown_value(v["value"]) + (f" {v['unit']}" if isinstance(v.get("unit"), str) else "")
+        if "values" in v:
+            return _shown_value(v["values"]) + (f" {v['unit']}" if isinstance(v.get("unit"), str) else "")
+        return json.dumps(v)
+    if isinstance(v, list):
+        return "[" + ", ".join(_shown_value(x) for x in v) + "]"
+    if v is None:
+        return "—"
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, float) and v.is_integer():
+        return str(int(v))
+    return str(v)
+
+
 #: The templates a project may replace with a file of the same name in its own
 #: root (a catalog's root, for the catalog's own pages), as the template table
 #: of docs_src/guide/how-the-build-works.md lists them. Any other file there
@@ -2988,9 +3224,9 @@ def _local_name(record: dict) -> str:
 
 
 #: A record's kind as a route of a site the React writer built names it
-REACT_SEGMENT = {"Dataframe": "data", "Chart": "chart", "Model": "model", "Notebook": "notebook", "Note": "note", "File": "file", "Claim": "claim"}
+REACT_SEGMENT = {"Dataframe": "data", "Chart": "chart", "Table": "table", "Model": "model", "Notebook": "notebook", "Note": "note", "File": "file", "Claim": "claim"}
 #: An input's kind, as its ID says it, as such a route names it
-_REACT_SEGMENT = {"": "data", "dataframe": "data", "chart": "chart", "model": "model", "notebook": "notebook", "note": "note", "file": "file", "claim": "claim"}
+_REACT_SEGMENT = {"": "data", "dataframe": "data", "chart": "chart", "table": "table", "model": "model", "notebook": "notebook", "note": "note", "file": "file", "claim": "claim"}
 
 
 def react_route(record: dict) -> str:

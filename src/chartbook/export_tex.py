@@ -1,0 +1,330 @@
+"""``chartbook export tex``: a pipeline's values and exhibits as LaTeX macros a paper ``\\input``s.
+
+The file written defines these commands:
+
+- ``\\cbval{claim/fit}{r2}``: a value, as its raw number or as LaTeX-escaped
+  text. Purely expandable, so it works inside ``siunitx``'s ``\\num{...}``,
+  ``tabularx``, ``\\caption``, ``\\footnote`` and ``beamer``. Each argument
+  is read with ``\\detokenize``, so a ``:`` that ``babel`` makes active, or
+  a ``_`` that ``\\usepackage{underscore}`` does, names the same value under
+  pdfLaTeX, XeLaTeX and LuaLaTeX. A name the file does not hold stops the
+  build with ``\\PackageError``.
+- ``\\cbcheck{value}{ref}``, inside ``\\cbtable`` alone and only where the
+  paper has not defined it: the value as written, so a ``.tex`` table that
+  ``\\cbtable`` includes compiles, and a paper may still define its own
+  ``\\cbcheck`` after it inputs the export.
+- ``\\cbtable[opts]{name}`` and ``\\cbchart[opts]{name}``: an exhibit, by a
+  path relative to the paper: ``\\input`` for a ``.tex`` file,
+  ``\\includegraphics[opts]`` (from ``graphicx``) for a ``.pdf``, ``.png``,
+  ``.eps`` or ``.jpg``, its ``preview_path`` where its own file is not one of
+  those, and a ``\\PackageError`` saying so where neither is. A table of
+  data alone (a ``.csv`` or ``.toml`` ``path``) has no ``\\cbtable``: its
+  values are what is exported, and it is said only when the paper cites it.
+
+Values: every claim and structured table of the pipeline, under
+``claim/<name>`` and ``table/<name>``, and every one of another pipeline that
+the paper cites (``\\cbval`` or ``\\cbcheck``) under the name it is cited by,
+read from the lockfile's pins as ``chartbook.claims.load`` reads them.
+
+The file needs e-TeX (``\\ifcsname``), as every engine in use has. It
+changes ``@``'s catcode while it is read and puts it back as it found it.
+"""
+
+from __future__ import annotations
+
+import os
+import re
+from dataclasses import dataclass, field
+from datetime import date, datetime
+from decimal import Decimal
+from pathlib import Path
+from typing import Any, Iterator, Optional, Union
+
+#: The files LaTeX includes: ``\\input`` the first, ``\\includegraphics`` the rest
+TEX_SUFFIXES = (".tex",)
+GRAPHIC_SUFFIXES = (".pdf", ".png", ".eps", ".jpg", ".jpeg")
+#: What a path written into a macro cannot hold
+_UNSAFE_PATH = re.compile(r"[%#{}\\~^&$\s]")
+_CBVAL_RE = re.compile(r"\\cbval\s*\{([^{}]*)\}\s*\{([^{}]*)\}")
+_CBTABLE_RE = re.compile(r"\\cbtable\s*(?:\[[^\[\]{}]*\])?\s*\{([^{}]*)\}")
+#: A table whose own file is one of these is data alone: ``\\cbtable`` has nothing to include for it
+DATA_SUFFIXES = (".csv", ".toml")
+
+
+@dataclass
+class ExportReport:
+    """What ``chartbook export tex`` wrote, and what it could not."""
+
+    output: Path
+    relative_to: Path
+    values: int = 0
+    exhibits: int = 0
+    warnings: list[str] = field(default_factory=list)
+
+
+def _latex_text(text: str) -> str:
+    """*text* as LaTeX writes it: each character LaTeX gives a meaning escaped, ``#`` as ``\\#`` inside a macro body."""
+    out = []
+    # every line or page break and other control character is a space: one would end TeX's line inside a \def
+    for ch in "".join(" " if ord(c) < 32 or c in "\x7f\x85  " else c for c in text.replace("\r\n", " ")):
+        if ch == "\\":
+            out.append(r"\textbackslash{}")
+        elif ch in "&%$#_{}":
+            out.append("\\" + ch)
+        elif ch == "~":
+            out.append(r"\textasciitilde{}")
+        elif ch == "^":
+            out.append(r"\textasciicircum{}")
+        else:
+            out.append(ch)
+    return "".join(out)
+
+
+def render_value(value: Any) -> Optional[str]:
+    """A stored value as ``\\cbval`` gives it: a number as Python writes it, a date in ISO, text escaped; None for a list or nothing."""
+    if value is None or isinstance(value, (list, tuple, dict)):
+        return None
+    if isinstance(value, bool):
+        return "true" if value else "false"
+    if isinstance(value, (int, Decimal)):
+        return str(value)
+    if isinstance(value, float):
+        return repr(value)
+    if isinstance(value, (date, datetime)):
+        return value.isoformat()
+    return _latex_text(str(value))
+
+
+def iter_parts(data) -> Iterator[tuple[str, Any]]:
+    """Every ``#part`` a claim or a table holds a value at, with the value: what ``\\cbval`` can name."""
+    from chartbook.claims import ClaimGroup, ClaimValue, ClaimVector
+
+    table = getattr(data, "table", None)
+    if table is not None:
+        key_cols = set(table.key_cols or [table.key_col])
+        for row_key in table:
+            for col in table.columns:
+                if col in key_cols:
+                    continue
+                yield f"{row_key}/{col}", table.get_cell(row_key, col).value
+        return
+
+    def walk(prefix: str, item) -> Iterator[tuple[str, Any]]:
+        if isinstance(item, ClaimGroup):
+            for key in item:
+                yield from walk(f"{prefix}/{key}", item[key])
+        elif isinstance(item, ClaimVector):
+            keys = list(item.values) if item.is_labeled else [str(i) for i in range(len(item))]
+            for key in keys:
+                yield f"{prefix}/{key}", item[key].value
+        elif isinstance(item, ClaimValue):
+            yield prefix, item.value
+            for sub in ("se", "p_value", "n", "note"):
+                if getattr(item, sub) is not None:
+                    yield f"{prefix}/{sub}", getattr(item, sub)
+            if item.ci is not None:
+                yield f"{prefix}/ci/0", item.ci[0]
+                yield f"{prefix}/ci/1", item.ci[1]
+
+    for key, item in getattr(data, "items", {}).items():
+        yield from walk(key, item)
+
+
+def _paper_text(tex_files: list[Path]) -> Iterator[str]:
+    """Each file's text as TeX reads it: a ``%`` comment (and not ``\\%``) taken out."""
+    from chartbook.texir import _strip_comments
+
+    for path in tex_files:
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        yield _strip_comments(text.replace("\r\n", "\n").replace("\r", "\n"))
+
+
+def _cited(tex_files: list[Path]) -> list[str]:
+    """The assets the paper's ``\\cbval`` and ``\\cbcheck`` name, as written, in the order first written."""
+    from chartbook import claims as claims_mod
+    from chartbook.texir import unescape_ref
+
+    written: dict[str, None] = {}
+    for text in _paper_text(tex_files):
+        for m in _CBVAL_RE.finditer(text):
+            written.setdefault(unescape_ref(m.group(1)), None)
+    for hit in claims_mod.scan_tex_cbchecks(tex_files, follow_inputs=False):
+        if hit.raw_ref:
+            written.setdefault(hit.raw_ref.split("#", 1)[0].strip(), None)
+    return list(written)
+
+
+def _cited_tables(tex_files: list[Path]) -> set[str]:
+    """The names the paper's ``\\cbtable`` gives."""
+    return {m.group(1).strip() for text in _paper_text(tex_files) for m in _CBTABLE_RE.finditer(text)}
+
+
+def _load(ref_text: str, base: Path):
+    from chartbook import claims as claims_mod
+    from chartbook import tables as tables_mod
+    from chartbook.refs import parse_asset_ref
+
+    ref = parse_asset_ref(ref_text, require_kind=True)
+    if ref.kind == "table":
+        return tables_mod.load(ref_text, project_dir=base)
+    if ref.kind == "claim":
+        return claims_mod.load(ref_text, project_dir=base)
+    raise ValueError(f"{ref_text!r} names a {ref.kind}; \\cbval reads claims and tables")
+
+
+def _exhibit(entry: dict, base: Path, relative_to: Path) -> tuple[Optional[str], Optional[str], Optional[str]]:
+    """``(how, path, why not)``: how LaTeX includes an exhibit (``input`` or ``graphic``) and by what path, or why it cannot."""
+    for key in ("path", "preview_path"):
+        rel = entry.get(key)
+        if not isinstance(rel, str) or not rel.strip():
+            continue
+        suffix = Path(rel).suffix.lower()
+        how = "input" if suffix in TEX_SUFFIXES else ("graphic" if suffix in GRAPHIC_SUFFIXES else None)
+        if how is None:
+            continue
+        written = Path(os.path.relpath((base / rel).resolve(), relative_to)).as_posix()
+        if _UNSAFE_PATH.search(written):
+            return None, None, f"its path {written!r} holds a character LaTeX reads as a command"
+        return how, written, None
+    shown = entry.get("path") if isinstance(entry.get("path"), str) else "(none)"
+    return None, None, f"its file {shown} is not one LaTeX includes, and it gives no preview_path that is (.pdf, .png, .eps, .jpg)"
+
+
+def _csname(prefix: str, *names: str) -> str:
+    return r"\csname " + prefix + "@".join(r"\detokenize{" + n + "}" for n in names) + r"\endcsname"
+
+
+HEADER = r"""% Written by `chartbook export tex`: values and exhibits of {pipeline}. Do not edit; export again.
+% \cbval{{claim/<name>}}{{<part>}} gives a value; \cbtable[<opts>]{{<name>}} and \cbchart[<opts>]{{<name>}}
+% an exhibit (\includegraphics needs \usepackage{{graphicx}}). Paths are relative to {relative_to}.
+\edef\cbexportrestoreat{{\catcode64=\the\catcode64\relax}}
+\catcode64=11\relax
+"""
+
+MACROS = r"""\newcommand\cbval[2]{%
+  \ifcsname cb@val@\detokenize{#1}@\detokenize{#2}\endcsname
+    \expandafter\@firstoftwo\else\expandafter\@secondoftwo\fi
+  {\csname cb@val@\detokenize{#1}@\detokenize{#2}\endcsname}%
+  {\PackageError{chartbook}{No value \detokenize{#2} of \detokenize{#1} in the export}{Export again with chartbook export tex, or check the name.}}}
+\newcommand\cbtable[2][]{%
+  \ifcsname cb@table@\detokenize{#2}\endcsname
+    \expandafter\@firstoftwo\else\expandafter\@secondoftwo\fi
+  {\begingroup\providecommand\cbcheck[2]{##1}\csname cb@table@\detokenize{#2}\endcsname{#1}\endgroup}%
+  {\PackageError{chartbook}{No table \detokenize{#2} in the export}{Export again with chartbook export tex, or check the name.}}}
+\newcommand\cbchart[2][]{%
+  \ifcsname cb@chart@\detokenize{#2}\endcsname
+    \expandafter\@firstoftwo\else\expandafter\@secondoftwo\fi
+  {\csname cb@chart@\detokenize{#2}\endcsname{#1}}%
+  {\PackageError{chartbook}{No chart \detokenize{#2} in the export}{Export again with chartbook export tex, or check the name.}}}
+"""
+
+
+def export_tex(
+    project_dir: Union[str, Path],
+    output: Union[str, Path],
+    *,
+    relative_to: Optional[Union[str, Path]] = None,
+) -> ExportReport:
+    """Write the ``.tex`` file of macros (module docstring) for the pipeline in *project_dir* to *output*.
+
+    *relative_to* is the folder the paper is compiled from, which exhibit paths
+    are written against: by default the folder of the first ``[project]
+    tex_files`` file, else the output's folder.
+    """
+    from chartbook import claims as claims_mod
+    from chartbook.manifest import load_manifest
+
+    base = Path(project_dir).resolve()
+    manifest = load_manifest(base)
+    pipeline_id = (manifest.get("project") or {}).get("id") or base.name
+    out = Path(output)
+    if not out.is_absolute():
+        out = (Path.cwd() / out).resolve()
+    tex_files = claims_mod.tex_scan_paths(manifest, base)
+    # The export itself is no part of the paper: its own comments name \cbval{claim/<name>}
+    scanned = [path for path in tex_files if path.resolve() != out.resolve()]
+    patterns = (manifest.get("project") or {}).get("tex_files") or []
+    paper_dir = tex_files[0].parent if patterns and tex_files else None
+    warnings: list[str] = []
+    if relative_to is not None:
+        rel_dir = Path(relative_to).resolve()
+    elif paper_dir is not None:
+        rel_dir = paper_dir
+        if out.parent != paper_dir:
+            warnings.append(
+                f"exhibit paths are written relative to {paper_dir}, the folder of the first tex_files file, "
+                f"not to {out.parent}, where the export is: give --relative-to if the paper is compiled elsewhere"
+            )
+    else:
+        rel_dir = out.parent
+    report = ExportReport(output=out, relative_to=rel_dir, warnings=warnings)
+
+    values: dict[tuple[str, str], str] = {}
+
+    def add(asset: str, data) -> None:
+        for part, value in iter_parts(data):
+            text = render_value(value)
+            if text is not None:
+                values.setdefault((asset, part), text)
+
+    for name, entry in (manifest.get("claims") or {}).items():
+        try:
+            add(f"claim/{name}", claims_mod.load(f"claim/{name}", project_dir=base))
+        except Exception as err:  # noqa: BLE001 - one unreadable claim is said, and the rest written
+            warnings.append(f"claim/{name}: not exported: {err}")
+    for name, entry in (manifest.get("tables") or {}).items():
+        if entry.get("_tier") == 1:
+            continue
+        try:
+            from chartbook import tables as tables_mod
+
+            add(f"table/{name}", tables_mod.load(f"table/{name}", project_dir=base))
+        except Exception as err:  # noqa: BLE001
+            warnings.append(f"table/{name}: not exported: {err}")
+    for written in _cited(scanned):
+        if any(asset == written for asset, _part in values):
+            continue
+        try:
+            add(written, _load(written, base))
+        except Exception as err:  # noqa: BLE001 - the paper then stops at it, with \PackageError
+            warnings.append(f"{written}: cited in the paper and not exported: {err}")
+
+    lines = [HEADER.format(pipeline=pipeline_id, relative_to=rel_dir)]
+    for (asset, part), text in values.items():
+        lines.append(r"\expandafter\def" + _csname("cb@val@", asset, part) + "{" + text + "}\n")
+    report.values = len(values)
+
+    cited_tables = _cited_tables(scanned)
+    for section, prefix in (("tables", "cb@table@"), ("charts", "cb@chart@")):
+        for name, entry in (manifest.get(section) or {}).items():
+            how, path, why = _exhibit(entry, base, rel_dir)
+            noun = section[:-1]
+            own = entry.get("path") if isinstance(entry.get("path"), str) else ""
+            if how is None and section == "tables" and Path(own).suffix.lower() in DATA_SUFFIXES:
+                # A table of data alone: its values are exported, and \cbtable has nothing to include
+                if name in cited_tables:
+                    warnings.append(
+                        f"table/{name}: the paper's \\cbtable cites it, and it is data alone ({own}): "
+                        "give it a .tex path, or a preview_path LaTeX includes"
+                    )
+                continue
+            if how == "input":
+                body = r"\input{" + path + "}"
+            elif how == "graphic":
+                body = r"\includegraphics[#1]{" + path + "}"
+            else:
+                warnings.append(f"{noun}/{name}: {why}")
+                body = r"\PackageError{chartbook}{" + _latex_text(f"{noun}/{name}: {why}") + "}{}"
+            lines.append(r"\expandafter\def" + _csname(prefix, name) + "#1{" + body + "}\n")
+            report.exhibits += how is not None
+
+    lines.append(MACROS)
+    lines.append("\\cbexportrestoreat\n")
+    out.parent.mkdir(parents=True, exist_ok=True)
+    tmp = out.with_name(out.name + ".tmp")
+    tmp.write_text("".join(lines), encoding="utf-8", newline="\n")
+    os.replace(tmp, out)
+    return report

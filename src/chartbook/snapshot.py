@@ -98,6 +98,7 @@ import warnings
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
+from collections.abc import Mapping
 from typing import Optional, Union
 
 from chartbook import formats, hashing
@@ -112,21 +113,37 @@ from chartbook.identity import (
     web_link,
 )
 from chartbook.index import RECORD_VERSION, SCHEMAS_DIR, record_kind
-from chartbook.manifest import VERSION_PATTERN, _read_manifest_file, later_form_said, resolve_project_type
+from chartbook.manifest import (
+    VERSION_PATTERN,
+    _read_manifest_file,
+    later_form_said,
+    normalize_tags,
+    read_merged_manifest,
+    read_merged_manifest_with_files,
+    resolve_project_type,
+)
 from chartbook.refs import KIND_TABLES, AssetRef
 from chartbook.resolve import MANIFEST_NAME, RESOLVABLE_KINDS, declared_files
-from chartbook.store import OWN_DIR, TABLES_DIR, PendingSnapshot, Store, StoreError, StoreNotAvailableError, declared_name, default_store, plain_parts
+from chartbook.store import (
+    OWN_DIR, TABLES_DIR, PendingSnapshot, Store, StoreError, StoreNotAvailableError, declared_name, default_store, plain_parts,
+    record_companions,
+)
 from chartbook.utils import is_glob_pattern
 
 #: The version of a snapshot record's envelope.
-SCHEMA = "chartbook/snapshot/v2"
+SCHEMA = "chartbook/snapshot/v3"
 
 #: Where staged canonical claim bundles are kept in a snapshot's folder.
 CLAIMS_DIR = f"{OWN_DIR}/claims"
+#: Where a structured table's bundle (``definition.json`` and ``data.*``) is staged: never ``_chartbook/tables/``,
+#: which holds the parquet a DuckDB table or query is written out as (spec §3.2).
+TABLE_BUNDLES_DIR = f"{OWN_DIR}/table_bundles"
 
 #: The versions of a record this version reads: v1 is a store of ChartBook
-#: 0.2's, as ``store migrate`` finds it, and lists no file but a folder's.
-READS = ("chartbook/snapshot/v1", SCHEMA)
+#: 0.2's, as ``store migrate`` finds it, and lists no file but a folder's;
+#: v2 is 0.3 to 0.6's; v3 (0.7) adds a structured table's companions
+#: (:data:`chartbook.store.COMPANIONS`).
+READS = ("chartbook/snapshot/v1", "chartbook/snapshot/v2", SCHEMA)
 
 
 #: The folder, under a commit's, for a pipeline at the top of its repository.
@@ -244,7 +261,7 @@ class StoreNotReadyError(SnapshotError):
 
 def schema_path() -> Path:
     """The JSON Schema file for a snapshot record's envelope."""
-    return SCHEMAS_DIR / "snapshot" / "v2.json"
+    return SCHEMAS_DIR / "snapshot" / "v3.json"
 
 
 @dataclass(frozen=True)
@@ -357,12 +374,21 @@ class Snapshot:
         }
 
     def hashes(self) -> set[str]:
-        """Every object it names, its assets, its index and its documents: what the store must keep."""
-        named = self.asset_hashes()
+        """Every object it names, its assets, their companions, its index and its documents: what the store must keep."""
+        named = self.asset_hashes() | set(self.companion_content().values())
         for kept in (self.index, self.documents):
             if kept and kept.get("content_hash"):
                 named.add(kept["content_hash"])
         return named
+
+    def companion_content(self) -> dict[str, str]:
+        """Each companion's content hash (a structured table's display file and preview), by ``<reference>#<companion>``."""
+        return {
+            f"{name}#{which}": part["content_hash"]
+            for name, record in self.assets.items()
+            for which, part in record_companions(record)
+            if isinstance(part.get("content_hash"), str)
+        }
 
     def content(self) -> dict[str, Optional[str]]:
         """Each asset's content hash, by its reference; None if not built."""
@@ -406,7 +432,15 @@ class Snapshot:
             document["index"] = with_stored(self.index, self.stored.get("index"))
         if self.documents:
             document["documents"] = with_stored(self.documents, self.stored.get("documents"))
-        document["records"] = [with_stored(self.assets[name], held.get(name)) for name in sorted(self.assets)]
+        by_companion = self.stored.get("companions") or {}
+
+        def record_of(name: str) -> dict:
+            record = with_stored(self.assets[name], held.get(name))
+            for which, part in record_companions(record):
+                record = {**record, which: with_stored(part, (by_companion.get(name) or {}).get(which))}
+            return record
+
+        document["records"] = [record_of(name) for name in sorted(self.assets)]
         return document
 
 
@@ -672,8 +706,6 @@ def claim_record(
         location["path"] = entry["table_path"]
     if isinstance(entry.get("body_path"), str) and entry["body_path"].strip():
         location["body_path"] = entry["body_path"]
-    if isinstance(entry.get("provenance_path"), str) and entry["provenance_path"].strip():
-        location["provenance_path"] = entry["provenance_path"]
 
     record: dict = {
         "kind": record_kind(ref.kind),
@@ -713,16 +745,17 @@ def materialize_claims(
 ) -> list[tuple[AssetRef, dict, Optional[str]]]:
     """Stage each declared ``[claims.*]`` canonical bundle into the store at ``_chartbook/claims/<name>/``.
 
-    Uses :func:`chartbook.manifest.merged_claims_raw` so inline claims and
-    ``[project] claims`` included TOML files are discovered identically.
+    Uses :func:`chartbook.manifest.read_merged_manifest` so inline claims and
+    ``[project] includes`` TOML files are discovered identically.
     Returns ``(local_ref, record, missing_reason_or_None)`` in sorted claim-name order.
     """
-    from chartbook.manifest import merged_claims_raw
-
     try:
-        merged, _ = merged_claims_raw(raw, directory, source=str(directory / MANIFEST_NAME))
+        merged_manifest, _ = read_merged_manifest(directory)
     except ValueError as error:
         raise SnapshotError(f"{pipeline}: {error}") from None
+    except OSError:
+        merged_manifest = raw
+    merged = merged_manifest.get("claims") if isinstance(merged_manifest.get("claims"), dict) else {}
     if not merged:
         return []
 
@@ -741,7 +774,7 @@ def materialize_claims(
 
         # Check all declared claim file paths stay inside the pipeline directory
         missing_parts: list[str] = []
-        for field_name in ("body_path", "data_path", "table_path", "provenance_path"):
+        for field_name in ("body_path", "data_path", "table_path"):
             rel = entry.get(field_name)
             if isinstance(rel, str) and rel.strip():
                 abs_p = directory / rel
@@ -778,6 +811,143 @@ def materialize_claims(
             record = claim_record(ref, pipeline, entry, spec_hash, stored, keep=keep, locked=locked)
             if stored.stored:
                 record["stored"] = stored.stored
+        found.append((local, record, None))
+    return found
+
+
+def table_record(
+    ref: AssetRef,
+    pipeline: str,
+    entry: dict,
+    spec_hash: Optional[str],
+    content,
+    keep: bool = False,
+    locked: bool = False,
+) -> dict:
+    """A structured ``[tables.*]`` asset (Tier 2 or 3) as a snapshot records it: ``location.kind = "table_bundle"``.
+
+    Its ``content_hash`` is its bundle's alone (``definition.json`` and
+    ``data.*``): the same in a snapshot, a full pin and a bare-git
+    ``mode = "results"`` pin, whatever its display file's bytes.
+    """
+    fmt = hashing.table_data_format(entry)
+    location: dict = {"kind": "table_bundle", "data_format": fmt}
+    data_file = hashing.table_data_file(entry)
+    if data_file is not None:
+        location["data_path"] = data_file
+    for field_name in ("path", "preview_path"):
+        declared = entry.get(field_name)
+        if isinstance(declared, str) and declared.strip() and declared != data_file:
+            location["display_path" if field_name == "path" else "preview_path"] = declared
+    key_cols = entry.get("key_cols") or ([entry["key_col"]] if isinstance(entry.get("key_col"), str) else None)
+    if key_cols:
+        location["key_cols"] = list(key_cols)
+    record: dict = {
+        "kind": record_kind(ref.kind),
+        "version": RECORD_VERSION,
+        "id": str(ref),
+        "ref": ref.to_dict(),
+        "pipeline": pipeline,
+        "location": location,
+    }
+    # What only presents it, beside the bundle and never in it: its definition.json, and so its
+    # hashes, leave these out (spec §3.2), and a pin from another pipeline still names and describes it
+    record.update(table_presentation(entry))
+    if spec_hash:
+        record["spec_hash"] = spec_hash
+    if keep:
+        record["keep"] = True
+    if locked:
+        record["lock"] = True
+    if content is not None:
+        record["content_hash"] = content.content_hash
+        record["size_bytes"] = content.size_bytes
+        entries = content.entries if hasattr(content, "entries") else content.files
+        record["files"] = [{"path": file.path, "size_bytes": file.size_bytes, "content_hash": file.content_hash} for file in entries]
+    return record
+
+
+def table_presentation(entry: Mapping) -> dict:
+    """A table's ``name``, ``description`` and ``tags`` (Title Case, as the manifest check writes them), where it gives them.
+
+    Carried in its record, beside its bundle: never in ``definition.json``,
+    so a retitled table keeps its hashes. Anything else under these keys,
+    which anyone who can write to a store may have written, is left out.
+    """
+    shown: dict = {}
+    for key in ("name", "description"):
+        if isinstance(entry.get(key), str) and entry[key]:
+            shown[key] = entry[key]
+    tags = entry.get("tags")
+    if isinstance(tags, (list, tuple)) and tags and all(isinstance(tag, str) for tag in tags):
+        shown["tags"] = normalize_tags(list(tags))
+    return shown
+
+
+def materialize_tables(
+    directory: Path,
+    pipeline: str,
+    raw: dict,
+    store: Union[Store, "PendingSnapshot"],
+    staging: Optional[Path] = None,
+) -> list[tuple[AssetRef, dict, Optional[str]]]:
+    """Stage each structured ``[tables.*]`` bundle at ``_chartbook/table_bundles/<name>/``.
+
+    Tier 1 tables (a display file alone) are not here: they are kept as the
+    file they are, by the loop over :func:`declared_files`. Returns
+    ``(local_ref, record, missing_reason_or_None)`` in name order.
+    """
+    tables = raw.get("tables") if isinstance(raw.get("tables"), dict) else {}
+    found: list[tuple[AssetRef, dict, Optional[str]]] = []
+    for name in sorted(tables):
+        entry = tables[name]
+        if not isinstance(entry, dict) or not hashing.table_is_structured(entry):
+            continue
+        try:
+            local = AssetRef(kind="table", name=name)
+        except ValueError:
+            continue
+        ref = local.in_pipeline(pipeline)
+        keep, locked = entry.get("keep") is True, entry.get("lock") is True
+        missing = []
+        for field_name in ("path", "data_path", "docs_path", "preview_path"):
+            rel = entry.get(field_name)
+            if not isinstance(rel, str) or not rel.strip():
+                continue
+            reached = hashing.escapes(directory / rel, directory)
+            if reached is not None:
+                raise SnapshotError(
+                    f"{pipeline} declares {str(ref)!r} with {field_name} = {rel!r}, which reaches {reached}, outside the "
+                    f"pipeline's folder. A snapshot is what the pipeline built, so everything in it must be under {directory}."
+                )
+        data_file = hashing.table_data_file(entry)
+        if data_file is not None and not (directory / data_file).is_file():
+            missing.append(f"{'path' if data_file == entry.get('path') else 'data_path'}: {data_file}")
+        if missing:
+            found.append((local, table_record(ref, pipeline, entry, None, None, keep=keep, locked=locked), "; ".join(missing)))
+            continue
+        with _staged(staging, f"table_bundles/{name}", store, prefix=f"chartbook-table-{name}-") as scratch:
+            spec_hash, _ = hashing.stage_table_bundle(entry, directory, Path(scratch))
+            if isinstance(store, PendingSnapshot):
+                stored = store.put(Path(scratch), place=f"{TABLE_BUNDLES_DIR}/{name}", links=LINKS)
+            else:
+                stored = store.put(Path(scratch), links=LINKS)
+            record = table_record(ref, pipeline, entry, spec_hash, stored, keep=keep, locked=locked)
+            if stored.stored:
+                record["stored"] = stored.stored
+        # Its display file and preview, where drawn: kept beside the bundle (snapshot/v3), outside its hash
+        for which, field_name in (("display", "path"), ("preview", "preview_path")):
+            rel = entry.get(field_name)
+            if not isinstance(rel, str) or not rel.strip() or rel == data_file or is_glob_pattern(rel):
+                continue
+            absolute = directory / rel
+            if not absolute.is_file():
+                continue  # not drawn yet: the table is its data, and that is kept
+            put = store.put(absolute, links=LINKS)
+            part = {"path": rel, "content_hash": put.content_hash, "size_bytes": put.size_bytes}
+            if put.stored:
+                part["stored"] = put.stored
+            record[which] = part
         found.append((local, record, None))
     return found
 
@@ -850,6 +1020,9 @@ def improper_path(record: dict) -> Optional[str]:
     read by its name alone, and a table's or a query's by the asset's name,
     so neither can reach outside.
     """
+    for which, part in record_companions(record):
+        if safe_relative(part.get("path")) is None:
+            return f"has a {which} file at {part.get('path')!r}, which is not a plain path inside the pipeline's folder"
     location = record.get("location") or {}
     if not isinstance(location, dict) or location.get("kind") in ("table", "query"):
         return None
@@ -891,11 +1064,34 @@ def not_whole(store: Store, record: dict, pipeline: Optional[str] = None) -> Opt
     """
     if not record.get("content_hash"):
         return None
+    for which, part in record_companions(record):
+        companion = companion_record(record, which, part)
+        if companion is not None:
+            why = not_whole(store, companion, pipeline)
+            if why:
+                return f"its {which} file {why}" if not why.startswith("its ") else why
     files = files_read(record)
     every = files is not None and isinstance(record.get("files"), list)
     if pipeline is None:
         return store.incomplete(record["content_hash"], record.get("size_bytes"), files, every)
     return store.incomplete(record["content_hash"], record.get("size_bytes"), files, every, pipeline=pipeline)
+
+
+def companion_record(record: dict, which: str, part: dict) -> Optional[dict]:
+    """A companion (a structured table's display file or preview) as the record of the one file it is: what lays it out, and asks if the store holds it whole."""
+    if not isinstance(part, dict) or not isinstance(part.get("content_hash"), str) or not isinstance(part.get("path"), str):
+        return None
+    companion = {
+        "kind": record.get("kind"),
+        "id": f"{record.get('id')}#{which}",
+        "ref": record.get("ref"),
+        "pipeline": record.get("pipeline"),
+        "location": {"kind": "file", "path": part["path"]},
+        "content_hash": part["content_hash"],
+    }
+    if isinstance(part.get("size_bytes"), int):
+        companion["size_bytes"] = part["size_bytes"]
+    return companion
 
 
 @contextlib.contextmanager
@@ -1520,10 +1716,20 @@ def _how_many_listed(taken: Snapshot) -> int:
     What a snapshot read holds in memory goes by this: an entry for each
     file, with its path, its hash, its size and where it is kept.
     """
-    stored = taken.stored if isinstance(taken.stored, dict) else {}
-    records = stored.get("records")
-    held = [*(records.values() if isinstance(records, dict) else ()), stored.get("index"), stored.get("documents")]
-    return max(1, sum(len(one["files"]) for one in held if isinstance(one, dict) and isinstance(one.get("files"), list)))
+    held = stored_parts(taken.stored if isinstance(taken.stored, dict) else {})
+    return max(1, sum(len(one["files"]) for one in held if isinstance(one.get("files"), list)))
+
+
+def stored_parts(stored: dict) -> list[dict]:
+    """Where the store keeps each part of a snapshot read (:attr:`Snapshot.stored`): its assets', their companions', its index's and its documents'."""
+    records = stored.get("records") if isinstance(stored.get("records"), dict) else {}
+    companions = stored.get("companions") if isinstance(stored.get("companions"), dict) else {}
+    found = [*records.values()]
+    for by in companions.values():
+        if isinstance(by, dict):
+            found.extend(by.values())
+    found += [stored.get("index"), stored.get("documents")]
+    return [part for part in found if isinstance(part, dict)]
 
 
 def forget(path: Union[str, Path]) -> None:
@@ -1579,14 +1785,23 @@ def _read(path: Path) -> Snapshot:
             if why:
                 raise ValueError(f"its record for {record.get('id')!r} {why}")
         # Where the files are is the store's to read; the records are kept as a lockfile has them
-        assets, held = {}, {}
+        assets, held, by_companion = {}, {}, {}
         for record in document["records"]:
             record = dict(record)
             stored = record.pop("stored", None)
+            for which, part in record_companions(record):
+                part = dict(part)
+                if isinstance(part.get("stored"), dict):
+                    by_companion.setdefault(local_name(record), {})[which] = part.pop("stored")
+                else:
+                    part.pop("stored", None)
+                record[which] = part
             assets[local_name(record)] = record
             if isinstance(stored, dict):
                 held[local_name(record)] = stored
         stored = {"records": held} if held else {}
+        if by_companion:
+            stored["companions"] = by_companion
         kept = {}
         for name in ("index", "documents"):
             if document.get(name):
@@ -1967,10 +2182,10 @@ def _first_holding(directory: Path, name: str, content_hash: str, store: Store) 
 
 
 def training_inputs(directory: Path, raw: dict, assets: dict) -> dict[str, dict[str, str]]:
-    """For each model with ``trained_on``, the content hash of each input now.
+    """For each model with ``depends_on`` (or legacy ``trained_on``), the content hash of each input now.
 
-    A local dataframe's hash is the one this snapshot records for it; another
-    pipeline's is the one the folder's lockfile pins, under the ID the
+    A local input's hash is the one this snapshot records for it (of any asset kind);
+    another pipeline's is the one the folder's lockfile pins, under the ID the
     lockfile uses (the dependency's key). An input that is not built, not
     pinned, or not a reference that parses is left out; ``chartbook run --check``
     reports those.
@@ -1994,13 +2209,20 @@ def training_inputs(directory: Path, raw: dict, assets: dict) -> dict[str, dict[
         locked = None
     found: dict[str, dict[str, str]] = {}
     for name, entry in models.items():
-        references = entry.get("trained_on") if isinstance(entry, dict) else None
+        if not isinstance(entry, dict):
+            continue
+        references = entry.get("depends_on") if isinstance(entry.get("depends_on"), list) else entry.get("trained_on")
         if not isinstance(references, list):
             continue
+        from_legacy = not isinstance(entry.get("depends_on"), list)
         inputs: dict[str, str] = {}
         for text in references:
             try:
-                ref = parse_declared_ref(text, kind="dataframe")
+                ref = parse_declared_ref(
+                    text,
+                    kind="dataframe" if from_legacy else None,
+                    require_kind=False,
+                )
             except ValueError:
                 continue
             if ref.is_local:
@@ -2011,8 +2233,11 @@ def training_inputs(directory: Path, raw: dict, assets: dict) -> dict[str, dict[
                     location = locate_pipeline(ref.pipeline_id, dependencies=dependencies)
                 except (KeyError, ValueError):
                     continue
-                key = str(ref.in_pipeline(location.id))
-                content_hash = ((locked.assets.get(key) if locked else None) or {}).get("content_hash")
+                resolved_ref = ref.in_pipeline(location.id)
+                key = str(resolved_ref)
+                locked_assets = locked.assets if locked else {}
+                rec = locked_assets.get(key) or locked_assets.get(resolved_ref.explicit_str()) or {}
+                content_hash = rec.get("content_hash")
             if content_hash:
                 inputs[key] = content_hash
         if inputs:
@@ -2228,7 +2453,7 @@ def _labels_in(store: Store, group: list[Snapshot], newest: Optional[Snapshot]) 
                 continue
             seen.add(directory)
             try:
-                raw = _read_manifest_file(directory)
+                raw, _ = read_merged_manifest(directory)
             except (OSError, ValueError):
                 continue
             for name, labels in labels_of(raw).items():
@@ -2257,7 +2482,7 @@ def _keeps_in(store: Store, group: list[Snapshot], newest: Optional[Snapshot]) -
                 continue
             seen.add(directory)
             try:
-                raw = _read_manifest_file(directory)
+                raw, _ = read_merged_manifest(directory)
             except (OSError, ValueError):
                 continue
             marked.update(keeps_of(raw))
@@ -2899,7 +3124,7 @@ def _lineage_of_pins(directory: Union[str, Path], store: Optional[Store] = None)
         hashed = {
             asset_id: record for asset_id, record in locked.assets_of(key).items() if record.get("content_hash")
         }
-        if location.get("kind") not in ("path", "store") or entry.get("mode") == "claims":
+        if location.get("kind") not in ("path", "store") or entry.get("mode") == "results":
             continue
         if not hashed:
             if names_a_snapshot(entry):
@@ -3109,17 +3334,15 @@ def check_within(directory: Union[str, Path], pipeline: str) -> None:
             raise SnapshotError(f"{pipeline} declares {str(local.in_pipeline(pipeline))!r}, and its path {said}.")
 
 
-    from chartbook.manifest import merged_claims_raw
-
     try:
-        raw = _read_manifest_file(directory)
-        merged_claims, _ = merged_claims_raw(raw, directory, source=str(directory / MANIFEST_NAME))
+        raw, _ = read_merged_manifest(directory)
     except (OSError, ValueError):
-        merged_claims = {}
+        raw = {}
+    merged_claims = raw.get("claims") if isinstance(raw.get("claims"), dict) else {}
     for name, entry in sorted(merged_claims.items()):
         if not isinstance(entry, dict):
             continue
-        for field_name in ("body_path", "data_path", "table_path", "provenance_path", "docs_path"):
+        for field_name in ("body_path", "data_path", "table_path", "docs_path"):
             declared_path = entry.get(field_name)
             if not isinstance(declared_path, str) or not declared_path.strip():
                 continue
@@ -3128,6 +3351,22 @@ def check_within(directory: Union[str, Path], pipeline: str) -> None:
             if reached is not None:
                 raise SnapshotError(
                     f"{pipeline} declares 'claim/{name}' with {field_name} = {declared_path!r}, which reaches "
+                    f"{reached}, outside the pipeline's folder. A snapshot is what the pipeline built, so "
+                    f"everything in it must be under {directory}."
+                )
+    merged_tables = raw.get("tables") if isinstance(raw.get("tables"), dict) else {}
+    for name, entry in sorted(merged_tables.items()):
+        if not isinstance(entry, dict):
+            continue
+        for field_name in ("data_path", "preview_path", "docs_path"):
+            declared_path = entry.get(field_name)
+            if not isinstance(declared_path, str) or not declared_path.strip():
+                continue
+            absolute = directory / declared_path
+            reached = hashing.escapes(absolute, directory)
+            if reached is not None:
+                raise SnapshotError(
+                    f"{pipeline} declares 'table/{name}' with {field_name} = {declared_path!r}, which reaches "
                     f"{reached}, outside the pipeline's folder. A snapshot is what the pipeline built, so "
                     f"everything in it must be under {directory}."
                 )
@@ -3382,8 +3621,8 @@ def _files_listed(taken: Snapshot) -> dict[str, tuple]:
     is one file.
     """
     listed: dict[str, tuple] = {}
-    for part in (*(taken.stored.get("records") or {}).values(), taken.stored.get("index"), taken.stored.get("documents")):
-        for entry in (part or {}).get("files") or []:
+    for part in stored_parts(taken.stored):
+        for entry in part.get("files") or []:
             if isinstance(entry, dict) and isinstance(entry.get("path"), str) and isinstance(entry.get("size_bytes"), int):
                 listed.setdefault(entry["path"], (entry.get("content_hash"), entry["size_bytes"], entry.get("kept_in")))
     return listed
@@ -3571,11 +3810,15 @@ def make(
         raise SnapshotError(unportable)
     from chartbook.manifest import names_only_case_tells_apart, section_that_is_no_table
 
-    no_table = section_that_is_no_table(_read_manifest_file(directory), MANIFEST_NAME)
+    try:
+        merged_for_check, _ = read_merged_manifest(directory)
+    except ValueError as error:
+        raise SnapshotError(f"{pipeline} cannot have a snapshot: {error}") from None
+    no_table = section_that_is_no_table(merged_for_check, MANIFEST_NAME)
     if no_table:
         # What walks the tables would stop on it, each in its own way: said once, in the manifest's words
         raise SnapshotError(f"{pipeline} cannot have a snapshot: {no_table} `chartbook run --check` says more.")
-    alike = names_only_case_tells_apart(_read_manifest_file(directory), MANIFEST_NAME)
+    alike = names_only_case_tells_apart(merged_for_check, MANIFEST_NAME)
     if alike:
         # Two assets that would be one file in the store, on a disk that tells no letter case apart: said
         # before anything is put there, and on every system, since a snapshot is read on other machines
@@ -3743,7 +3986,7 @@ def _make_in(directory: Path, pipeline: str, code: "Code", store: Store, made_at
              built_by_run: bool, deep: bool, stood_in: Optional[dict] = None, also: tuple = (),
              complete: bool = False) -> SnapshotReport:
     """Write the snapshot to one store, its lineage already checked (:func:`_check_lineage`); *also* are the other stores it is then sent to."""
-    raw = _read_manifest_file(directory)
+    raw, _ = read_merged_manifest(directory)
     check_within(directory, pipeline)
     check_own_name(directory, pipeline, raw)
     _refuse_untrusted_queries(directory, pipeline, raw)
@@ -3866,6 +4109,7 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
     """
     assets: dict[str, dict] = {}
     held: dict[str, dict] = {}
+    held_companions: dict[str, dict] = {}
     not_built: list[tuple[str, str]] = []
     marked, locked = keeps_of(raw), locks_of(raw)
     earlier: list = []  # this pipeline's snapshots, read once if a dataframe asks
@@ -3905,7 +4149,13 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
         except rowhash.NotNow as error:
             not_now.append((record.get("id") or name, str(error)))
             return {}
+    structured_tables = {
+        name for name, entry in (raw.get("tables") or {}).items()
+        if isinstance(entry, dict) and hashing.table_is_structured(entry)
+    } if isinstance(raw.get("tables"), dict) else set()
     for local, declared_path, absolute in declared_files(directory):
+        if local.kind == "table" and local.name in structured_tables:
+            continue  # kept as its bundle, below (materialize_tables)
         ref = local.in_pipeline(pipeline)
         found = hashing.find_files(absolute)
         # Some of a folder's files, which a restore that was cut short left, are not the asset: not on disk, as one that is not there
@@ -3946,6 +4196,17 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
         # Its DuckDB file is there, and the engine could not read the table or the query from it: no
         # snapshot is made of a build in which a dataframe it declares is missing
         raise SourceNotRead(_said_unread(pipeline, unread), unread)
+
+    # Structured [tables.*] (Tier 2 and 3): each bundle under _chartbook/table_bundles/<name>/, and its companions
+    for local, record, reason in materialize_tables(directory, pipeline, raw, pending, staging=staging):
+        if "stored" in record:
+            held[str(local)] = record.pop("stored")
+        for which, part in record_companions(record):
+            if "stored" in part:
+                held_companions.setdefault(str(local), {})[which] = part.pop("stored")
+        assets[str(local)] = record
+        if reason is not None:
+            not_built.append((record["id"], reason))
 
     # First-class [claims.*] assets: stage each claim's canonical bundle under _chartbook/claims/<name>/
     for local, record, reason in materialize_claims(directory, pipeline, raw, pending, staging=staging):
@@ -3993,7 +4254,7 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
         tags=_tags_at(directory, code.commit),
         repository=web_link(remote_to_web_url(get_git_remote_url(code.top))),
         first_commit=_first_commit(code.top),
-        stored={"records": held},
+        stored={"records": held, **({"companions": held_companions} if held_companions else {})},
     )
     # The files a writer needs that are not assets, worked out before anything
     # is compared, so that a pipeline with none is not given a new snapshot on
@@ -4020,7 +4281,11 @@ def _make(directory: Path, pipeline: str, code: "Code", raw: dict, store: Store,
     not_whole = None
     rows_first_said, rows_first_count = None, 0  # the one of the same files that says nothing of the rows this one records
     for taken in before:
-        if taken.content() != snapshot.content() or _inputs_key(taken.inputs) != _inputs_key(snapshot.inputs):
+        if (
+            taken.content() != snapshot.content()
+            or taken.companion_content() != snapshot.companion_content()
+            or _inputs_key(taken.inputs) != _inputs_key(snapshot.inputs)
+        ):
             break
         # One made under another ID is not this pipeline's, whose ID has
         # changed since (a remote added, a folder renamed): it gets its own
@@ -4516,7 +4781,12 @@ def document_paths(
     from chartbook.resolve import ASSET_TABLES
 
     directory = Path(directory)
-    raw = raw if raw is not None else _read_manifest_file(directory)
+    include_files: list[Path] = []
+    try:
+        merged_raw, _, include_files, _ = read_merged_manifest_with_files(directory)
+        raw = merged_raw if raw is None else {**raw, **{t: merged_raw.get(t, {}) for t in ASSET_TABLES if merged_raw.get(t)}}
+    except (OSError, ValueError):
+        raw = raw if raw is not None else _read_manifest_file(directory)
     project = raw.get("project") or {}
     wanted = {MANIFEST_NAME, "chartbook.lock"}
     for key, default in (("readme", "README.md"), ("site_dir", "docs_src/site"), ("logo", ""), ("favicon", "")):
@@ -4528,42 +4798,50 @@ def document_paths(
             if isinstance(entry, dict) and isinstance(entry.get("docs_path"), str) and entry["docs_path"].strip():
                 wanted.add(entry["docs_path"].strip())
 
-    # Include multi-file [project] claims TOML manifests and every claim's referenced text/data files
-    from chartbook.manifest import merged_claims_raw
-
-    claim_files_rel: set[str] = set()
-    try:
-        merged_claims, claim_files = merged_claims_raw(raw, directory, source=str(directory / MANIFEST_NAME))
-        base_resolved = directory.resolve()
-        for cf in claim_files:
-            try:
-                rel = cf.resolve().relative_to(base_resolved).as_posix()
-            except ValueError:
-                continue
-            claim_files_rel.add(rel)
-            wanted.add(rel)
-        for entry in merged_claims.values():
-            if not isinstance(entry, dict):
-                continue
-            for field_name in ("body_path", "data_path", "table_path", "provenance_path", "docs_path"):
-                val = entry.get(field_name)
-                if isinstance(val, str) and val.strip():
-                    claim_files_rel.add(val.strip())
-                    wanted.add(val.strip())
-    except ValueError:
-        pass
+    # Include multi-file [project] includes TOML manifests and claim/structured-table git-tracked files
+    extra_files_rel: set[str] = set()
+    base_resolved = directory.resolve()
+    for inc_f in include_files:
+        try:
+            rel = inc_f.resolve().relative_to(base_resolved).as_posix()
+        except ValueError:
+            continue
+        extra_files_rel.add(rel)
+        wanted.add(rel)
+    for entry in (raw.get("claims") or {}).values():
+        if not isinstance(entry, dict):
+            continue
+        for field_name in ("body_path", "data_path", "table_path", "docs_path"):
+            val = entry.get(field_name)
+            if isinstance(val, str) and val.strip():
+                extra_files_rel.add(val.strip())
+                wanted.add(val.strip())
+    # For [tables.*]: include docs_path (above), Tier 2 structured path (.csv/.toml), and Tier 3 data_path —
+    # NEVER Tier 1/3 display path or preview_path (those are laid out exclusively by _place_asset).
+    for entry in (raw.get("tables") or {}).values():
+        if not isinstance(entry, dict):
+            continue
+        dp = entry.get("data_path")
+        if isinstance(dp, str) and dp.strip():
+            extra_files_rel.add(dp.strip())
+            wanted.add(dp.strip())
+        elif isinstance(entry.get("path"), str) and entry["path"].strip():
+            p_low = entry["path"].strip().lower()
+            if p_low.endswith((".csv", ".toml")):
+                extra_files_rel.add(entry["path"].strip())
+                wanted.add(entry["path"].strip())
 
     wanted.update(_notebook_pictures(directory, raw))
     wanted.update(_markdown_pictures(directory, raw))
 
     explicit = {project.get(key, "").strip() for key in ("readme", "site_dir", "logo", "favicon") if isinstance(project.get(key), str)}
-    explicit.update(claim_files_rel)
+    explicit.update(extra_files_rel)
     for table in ASSET_TABLES:
         for entry in (raw.get(table) or {}).values():
             if isinstance(entry, dict) and isinstance(entry.get("docs_path"), str):
                 explicit.add(entry["docs_path"].strip())
 
-    # Include discovered review TOML files (default ./claims/reviews/*.toml or [project] reviews)
+    # Include discovered review TOML files (default ./reviews/*.toml or [project] reviews)
     try:
         from chartbook.reviews import discover_review_files
 
@@ -4685,8 +4963,13 @@ def _markdown_pictures(directory: Path, raw: dict) -> set:
     if site is not None and not _through_a_link(directory, site) and (directory / site).is_dir():
         for page in sorted((directory / site).rglob("*.md"))[:1000]:
             read(page.relative_to(directory).as_posix())
-    for table in (*ASSET_TABLES, "notes"):
-        for entry in (raw.get(table) or {}).values():
+    try:
+        merged_raw, _ = read_merged_manifest(directory)
+        merged_raw = {**raw, **{t: merged_raw.get(t, {}) for t in ASSET_TABLES if merged_raw.get(t)}}
+    except (OSError, ValueError):
+        merged_raw = raw
+    for table in ASSET_TABLES:
+        for entry in (merged_raw.get(table) or {}).values():
             if not isinstance(entry, dict):
                 continue
             if isinstance(entry.get("docs"), str) and entry["docs"].strip():
@@ -4694,21 +4977,10 @@ def _markdown_pictures(directory: Path, raw: dict) -> set:
             read(entry.get("docs_path"))
             if table == "notes":
                 read(entry.get("path"))
-    from chartbook.manifest import merged_claims_raw
-
-    try:
-        merged_claims, _ = merged_claims_raw(raw, directory, source=str(directory / MANIFEST_NAME))
-    except ValueError:
-        merged_claims = {}
-    for entry in merged_claims.values():
-        if not isinstance(entry, dict):
-            continue
-        if isinstance(entry.get("body"), str) and entry["body"].strip():
-            texts.append((entry["body"], directory / MANIFEST_NAME))
-        if isinstance(entry.get("docs"), str) and entry["docs"].strip():
-            texts.append((entry["docs"], directory / MANIFEST_NAME))
-        read(entry.get("body_path"))
-        read(entry.get("docs_path"))
+            if table == "claims":
+                if isinstance(entry.get("body"), str) and entry["body"].strip():
+                    texts.append((entry["body"], directory / MANIFEST_NAME))
+                read(entry.get("body_path"))
     found: set = set()
     for text, written_in in texts:
         try:
@@ -5177,7 +5449,115 @@ class Materialized:
 DATA_KINDS = frozenset({"Dataframe", "File", "Model"})
 
 
-def materialize(taken: Snapshot, into: Union[str, Path], store: Optional[Store] = None, data: bool = True) -> Materialized:
+def _unpublished_in_documents(kept: dict) -> tuple[set[str], set[str]]:
+    """Inspect a snapshot's stored ``chartbook.toml`` (+ ``[project] includes``) for ``publish = false`` assets.
+
+    Returns ``(unpublished_local_names, private_doc_paths)`` where:
+    - ``unpublished_local_names`` holds both wire local names (e.g. ``"rates"``, ``"chart/c"``)
+      and explicit ``kind/name`` strings for every ``publish = false`` asset;
+    - ``private_doc_paths`` holds plain relative document paths referenced exclusively by
+      ``publish = false`` assets (never manifest/include files or paths shared with a
+      ``publish = true`` asset).
+    """
+    import fnmatch
+    from chartbook import tomlfile
+    from chartbook.manifest import ENTITY_SECTIONS
+    from chartbook.refs import KIND_TABLES
+
+    manifest_file = kept.get(MANIFEST_NAME)
+    if manifest_file is None:
+        return set(), set()
+    try:
+        raw = tomlfile.loads(tomlfile.text_of(_read_regular_file(Path(manifest_file), STORED_INDEX_LIMIT)))
+    except Exception:  # noqa: BLE001 - corrupt/unreadable manifest falls back to normal materialize
+        return set(), set()
+    if not isinstance(raw, dict):
+        return set(), set()
+
+    merged: dict = dict(raw)
+    for section_name in ENTITY_SECTIONS:
+        if isinstance(merged.get(section_name), dict):
+            merged[section_name] = dict(merged[section_name])
+
+    public_docs: set[str] = {MANIFEST_NAME, "chartbook.lock"}
+    proj = raw.get("project") if isinstance(raw.get("project"), dict) else {}
+    for k, default in (("readme", "README.md"), ("logo", ""), ("favicon", "")):
+        val = proj.get(k) if isinstance(proj.get(k), str) and proj[k].strip() else default
+        plain = safe_relative(val) if val else None
+        if plain:
+            public_docs.add(plain)
+
+    include_patterns = proj.get("includes") or proj.get("claims")
+    if isinstance(include_patterns, list):
+        seen_inc: set[str] = set()
+        for pat in include_patterns:
+            if not isinstance(pat, str) or not pat.strip():
+                continue
+            norm_pat = pat.strip().removeprefix("./")
+            for rel_doc in sorted(kept):
+                if rel_doc == MANIFEST_NAME or rel_doc in seen_inc:
+                    continue
+                if rel_doc == norm_pat or fnmatch.fnmatch(rel_doc, norm_pat):
+                    seen_inc.add(rel_doc)
+                    public_docs.add(rel_doc)
+                    try:
+                        inc_data = tomlfile.loads(
+                            tomlfile.text_of(_read_regular_file(Path(kept[rel_doc]), STORED_INDEX_LIMIT))
+                        )
+                    except Exception:  # noqa: BLE001
+                        continue
+                    if not isinstance(inc_data, dict):
+                        continue
+                    for section_name in ENTITY_SECTIONS:
+                        sec = inc_data.get(section_name)
+                        if isinstance(sec, dict):
+                            target = merged.setdefault(section_name, {})
+                            if isinstance(target, dict):
+                                for k, v in sec.items():
+                                    if k not in target:
+                                        target[k] = v
+
+    unpublished_names: set[str] = set()
+    private_candidates: set[str] = set()
+    table_to_kind = {tbl: kind for kind, tbl in KIND_TABLES.items()}
+    for table_name, kind in table_to_kind.items():
+        entries = merged.get(table_name)
+        if not isinstance(entries, dict):
+            continue
+        for name, entry in entries.items():
+            if not isinstance(entry, dict):
+                continue
+            is_unpub = entry.get("publish") is False
+            target_set = private_candidates if is_unpub else public_docs
+            if is_unpub:
+                try:
+                    ref = AssetRef(kind=kind, name=name)
+                    unpublished_names.add(str(ref))
+                    unpublished_names.add(ref.explicit_str())
+                except ValueError:
+                    unpublished_names.add(f"{kind}/{name}")
+            for field_name in ("docs_path", "body_path", "data_path", "table_path"):
+                val = entry.get(field_name)
+                if isinstance(val, str) and val.strip():
+                    plain = safe_relative(val)
+                    if plain:
+                        target_set.add(plain)
+            if table_name in ("notes", "tables") and isinstance(entry.get("path"), str) and entry["path"].strip():
+                plain = safe_relative(entry["path"])
+                if plain:
+                    target_set.add(plain)
+
+    return unpublished_names, (private_candidates - public_docs)
+
+
+def materialize(
+    taken: Snapshot,
+    into: Union[str, Path],
+    store: Optional[Store] = None,
+    data: bool = True,
+    *,
+    published_only: bool = False,
+) -> Materialized:
     """Lay a snapshot out as a folder: its documents and its assets at their paths, from the store alone.
 
     The folder is then the pipeline at that version, as far as a site is
@@ -5229,10 +5609,36 @@ def materialize(taken: Snapshot, into: Union[str, Path], store: Optional[Store] 
         raise SnapshotError(f"{folder} is a file; a snapshot is laid out in an empty folder.")
     if folder.exists() and any(folder.iterdir()):
         raise SnapshotError(f"{folder} has something in it; a snapshot is laid out in an empty folder.")
-    named = [taken.documents.get("content_hash")]
+    # Ensure taken.documents is present before inspecting it for published_only filtering
+    docs_hash = taken.documents.get("content_hash")
+    try:
+        docs_present = isinstance(docs_hash, str) and store.has(docs_hash, taken.pipeline)
+    except ValueError as error:
+        raise SnapshotError(f"The snapshot of {taken.pipeline} names an object that is not a hash: {error}") from None
+    unpublished_names: set[str] = set()
+    private_doc_paths: set[str] = set()
+    kept_docs_preview: Optional[dict] = None
+    if published_only and docs_present:
+        try:
+            kept_docs_preview = store.files(docs_hash, taken.pipeline, snapshot=(taken.commit, taken.made_at)).by_relative()
+            unpublished_names, private_doc_paths = _unpublished_in_documents(kept_docs_preview)
+        except StoreError:
+            kept_docs_preview = None
+
+    def _is_unpublished_asset(asset_key: str, rec: dict) -> bool:
+        if not published_only:
+            return False
+        if rec.get("publish") is False:
+            return True
+        if asset_key in unpublished_names:
+            return True
+        return local_name(rec) in unpublished_names
+
+    named = [docs_hash]
     named += [
-        r["content_hash"] for r in taken.assets.values()
-        if r.get("content_hash")
+        r["content_hash"] for k, r in taken.assets.items()
+        if not _is_unpublished_asset(k, r)
+        and r.get("content_hash")
         and (
             ((r.get("location") or {}).get("kind") == "file" and (data or r.get("kind") not in DATA_KINDS))
             or (
@@ -5244,6 +5650,16 @@ def materialize(taken: Snapshot, into: Union[str, Path], store: Optional[Store] 
             )
         )
     ]
+    # A structured table's display file and preview (snapshot/v3): laid out with it, data or none, as a chart is
+    companions = [
+        companion
+        for k, r in taken.assets.items()
+        if not _is_unpublished_asset(k, r)
+        for which, part in record_companions(r)
+        for companion in [companion_record(r, which, part)]
+        if companion is not None
+    ]
+    named += [companion["content_hash"] for companion in companions]
     # The snapshot's own index: without its data laid out, a version's pages are built from it
     index_record = None
     if isinstance(taken.index, dict) and isinstance(taken.index.get("content_hash"), str):
@@ -5263,7 +5679,7 @@ def materialize(taken: Snapshot, into: Union[str, Path], store: Optional[Store] 
         )
     # Each object whole as its record has it: a site built from a file a
     # sync has half delivered would be wrong, and kept
-    for record in [taken.documents, *taken.assets.values(), *([index_record] if index_record else [])]:
+    for record in [taken.documents, *taken.assets.values(), *companions, *([index_record] if index_record else [])]:
         location_kind = (record.get("location") or {}).get("kind")
         declared = (record.get("location") or {}).get("path")
         is_materialized_table = (
@@ -5295,11 +5711,17 @@ def materialize(taken: Snapshot, into: Union[str, Path], store: Optional[Store] 
     (folder / VERSION_FILE).write_text(json.dumps(marker, indent=2) + "\n", encoding="utf-8", newline="\n")
 
     # Each document where the store keeps it; a file that is a link, or under one, the store never hands out
-    kept = store.files(taken.documents["content_hash"], taken.pipeline, snapshot=(taken.commit, taken.made_at)).by_relative()
+    kept = (
+        kept_docs_preview
+        if kept_docs_preview is not None
+        else store.files(taken.documents["content_hash"], taken.pipeline, snapshot=(taken.commit, taken.made_at)).by_relative()
+    )
     for relative in taken.documents.get("files", []):
         plain = plain_name(relative) if isinstance(relative, str) else None
         if plain is None or plain.split("/")[0] == VERSION_FILE:
             report.left_out.append((str(relative), NOT_A_PLAIN_PATH))
+            continue
+        if published_only and plain in private_doc_paths:
             continue
         source = kept.get(plain)
         if source is None or os.path.lexists(folder / plain) or not _copy_regular_file(source, folder / plain):
@@ -5309,6 +5731,8 @@ def materialize(taken: Snapshot, into: Union[str, Path], store: Optional[Store] 
 
     for name in sorted(taken.assets):
         record = taken.assets[name]
+        if _is_unpublished_asset(name, record):
+            continue
         if not data and record.get("kind") in DATA_KINDS:
             if (record.get("location") or {}).get("kind") == "file":
                 report.from_index.append(record["id"])
@@ -5322,9 +5746,14 @@ def materialize(taken: Snapshot, into: Union[str, Path], store: Optional[Store] 
     # Materialized tables are file inputs to the version renderer; no database
     # or warehouse connection is opened while rendering a published snapshot.
     manifest_path = folder / "chartbook.toml"
-    raw = _read_manifest_file(folder) if manifest_path.is_file() else {}
+    try:
+        raw = read_merged_manifest(folder)[0] if manifest_path.is_file() else {}
+    except (OSError, ValueError):
+        raw = _read_manifest_file(folder) if manifest_path.is_file() else {}
     changed = False
-    for record in taken.assets.values():
+    for k, record in taken.assets.items():
+        if _is_unpublished_asset(k, record):
+            continue
         if record.get("kind") != "Dataframe" or (record.get("location") or {}).get("kind") not in ("table", "query") or not record.get("content_hash"):
             continue
         name = record.get("ref", {}).get("name")
@@ -5351,6 +5780,11 @@ def materialize(taken: Snapshot, into: Union[str, Path], store: Optional[Store] 
                 report.from_index.append(record["id"])
     if changed:
         import tomli_w
+
+        # Strip [project] includes (and legacy claims) before writing the flattened chartbook.toml
+        if isinstance(raw.get("project"), dict):
+            raw["project"].pop("includes", None)
+            raw["project"].pop("claims", None)
         manifest_path.write_text(tomli_w.dumps(raw), encoding="utf-8", newline="\n")
     if index_record is not None:
         try:
@@ -5415,9 +5849,18 @@ def _place_asset(
     location = record.get("location") or {}
     if not record.get("content_hash"):
         return "not built when the snapshot was made"
-    if location.get("kind") == "claim":
-        # Claim source files (TOML, CSV, Markdown body, provenance) are git-tracked
-        # and laid out via taken.documents; canonical store bundles are not unpacked.
+    if location.get("kind") in ("claim", "table_bundle"):
+        # Claim and structured-table source files (TOML, CSV, Markdown body) are git-tracked
+        # and laid out via taken.documents; canonical store bundles are not unpacked. A
+        # structured table's display file and preview (snapshot/v3) are laid out as the files they are
+        if at is None:
+            for which, part in record_companions(record):
+                companion = companion_record(record, which, part)
+                if companion is None:
+                    continue
+                why = _place_asset(companion, store, folder, of, read_first=read_first, found_bad=found_bad)
+                if why is not None and why != NOTHING_PLACED:
+                    return f"its {which} file: {why}"
         return None
     if location.get("kind") != "file":
         return "a table or a query: in the store as parquet, and the manifest names its database"
@@ -5587,7 +6030,7 @@ def restore(
     directory = Path(project_dir).resolve()
     pipeline = pipeline_in(directory)
     store = store if store is not None else default_store()
-    raw = _read_manifest_file(directory)
+    raw, _ = read_merged_manifest(directory)
     declared = {str(local): (path, absolute) for local, path, absolute in declared_files(directory)}
     in_source = {str(local) for local, _ in declared_in_source(directory)}
     report = Restored()
@@ -5704,7 +6147,7 @@ def _write_back(taken: Snapshot, folder: Path, report: Materialized) -> None:
     from chartbook.identity import VERSION_FILE
 
     try:
-        raw = _read_manifest_file(folder) if (folder / MANIFEST_NAME).is_file() else {}
+        raw = read_merged_manifest(folder)[0] if (folder / MANIFEST_NAME).is_file() else {}
     except (OSError, ValueError):
         return  # the docs build says what is wrong with a manifest
     models_table = raw.get("models")
@@ -5811,11 +6254,11 @@ STORED_ASSETS_SHOWN = 100
 
 #: The records of an index that are a pipeline's assets, each with the kind its ID names
 _ASSET_KINDS = {
-    "Dataframe": "dataframe", "Chart": "chart", "Model": "model", "Notebook": "notebook", "Note": "note", "File": "file", "Claim": "claim"
+    "Dataframe": "dataframe", "Chart": "chart", "Table": "table", "Model": "model", "Notebook": "notebook", "Note": "note", "File": "file", "Claim": "claim"
 }
 
 
-def stored_assets(taken: Snapshot, store: Store) -> list[dict]:
+def stored_assets(taken: Snapshot, store: Store, *, published_only: bool = False) -> list[dict]:
     """The assets the index a snapshot holds lists, each as ``{"kind", "id", "name", "description"}``, by ID; empty when it has none.
 
     For a pipeline known from the store alone, whose folder is not here to
@@ -5840,6 +6283,8 @@ def stored_assets(taken: Snapshot, store: Store) -> list[dict]:
     for record in records:
         if not isinstance(record, dict) or not isinstance(record.get("kind"), str) or record["kind"] not in _ASSET_KINDS:
             continue  # a kind that is no text is no kind: one that cannot be looked up is not looked up
+        if published_only and record.get("publish") is False:
+            continue
         text = record.get("id")
         if not isinstance(text, str) or len(text) > 500:
             continue

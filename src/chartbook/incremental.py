@@ -28,7 +28,6 @@ from __future__ import annotations
 
 import filecmp
 import functools
-import glob
 import hashlib
 import json
 import os
@@ -43,7 +42,7 @@ from importlib import metadata
 from chartbook.__about__ import __version__
 from chartbook.config import site_look_of
 from chartbook.manifest import _working_pipeline_ids, get_pipeline_manifest
-from chartbook.utils import is_glob_pattern
+from chartbook.utils import glob_files, is_glob_pattern
 from chartbook.writers import ASSISTANT_FILE
 
 #: Records what the build tree was built from. Lives at its root.
@@ -167,27 +166,31 @@ def pipeline_input_files(pipeline_manifest: dict) -> list[Path]:
     # A Markdown file in the project root can override a page template
     files.update(p for p in base_dir.glob("*.md") if p.is_file())
 
-    for section in ("dataframes", "charts", "notebooks", "notes", "models", "files", "claims"):
+    for section in ("dataframes", "charts", "tables", "notebooks", "notes", "models", "files", "claims"):
         for entry in (pipeline_manifest.get(section) or {}).values():
-            for key in ("path", "docs_path", "excel_path", "metrics_path", "body_path", "data_path", "table_path", "provenance_path"):
+            for key in ("path", "docs_path", "excel_path", "metrics_path", "body_path", "data_path", "preview_path", "table_path"):
                 declared = entry.get(key)
                 if not isinstance(declared, str) or not declared.strip():
                     continue
                 declared_path = base_dir / declared
                 if is_glob_pattern(declared):
-                    pattern = os.path.join(glob.escape(str(base_dir)), declared)
-                    files.update(
-                        Path(match)
-                        for match in glob.glob(pattern, recursive=True)
-                    )
+                    files.update(Path(match) for match in glob_files(base_dir, declared))
                 elif declared_path.is_dir():
                     # A model or a files asset may be a directory: every file in it counts
                     files.update(_walk_files(declared_path))
                 else:
                     files.add(declared_path)
 
-    for extra_claim_file in pipeline_manifest.get("_claim_files") or ():
-        files.add(Path(extra_claim_file))
+    for extra_include_file in pipeline_manifest.get("_include_files") or ():
+        files.add(Path(extra_include_file))
+    # Re-expand [project] includes globs on disk so newly added .toml files trigger watch/incremental rebuilds
+    for raw_pattern in (pipeline_manifest.get("project") or {}).get("includes") or ():
+        if isinstance(raw_pattern, str) and raw_pattern.strip():
+            if is_glob_pattern(raw_pattern):
+                for match in glob_files(base_dir, raw_pattern):  # never round a loop of folder links
+                    files.add(Path(match))
+            else:
+                files.add(base_dir / raw_pattern)
 
     try:
         from chartbook.reviews import discover_review_files
@@ -232,7 +235,7 @@ def _pictures_shown(pipeline_manifest: dict, base_dir: Path) -> set:
         except (OSError, ValueError):
             pass
 
-    for section in ("dataframes", "charts", "notebooks", "notes", "models", "files", "claims"):
+    for section in ("dataframes", "charts", "tables", "notebooks", "notes", "models", "files", "claims"):
         for entry in (pipeline_manifest.get(section) or {}).values():
             if not isinstance(entry, dict):
                 continue
@@ -363,9 +366,11 @@ def pipeline_owned_paths(pipeline_id: str, pipeline_manifest: dict) -> list[Path
     slug = _slug(pipeline_id)
     owned = [
         Path("cb") / "dataframes" / slug,
+        Path("cb") / "tables" / slug,
         Path("cb") / "models" / slug,
         Path("cb") / "files" / slug,
         Path("cb") / "claims" / slug,
+        Path("cb") / "notes" / slug,
         Path("cb") / "notebooks" / slug,
         Path("cb") / "download_chart" / slug,
         Path("cb") / "download_dataframe" / slug,
@@ -682,7 +687,7 @@ def remove_own(directory: Path, keep: Iterable[str] = (), ignore_errors: bool = 
 # So each row of the tables below asks for something only a build writes.
 
 #: The pages ChartBook writes under ``cb/``, in a site and in the tree it is built from (0.0.12 and later)
-_OUR_PAGES = ("charts", "dataframes", "pipelines", "notebooks", "models", "files", "download_chart", "download_dataframe", "diagnostics")
+_OUR_PAGES = ("charts", "tables", "dataframes", "pipelines", "notebooks", "models", "files", "download_chart", "download_dataframe", "diagnostics")
 #: The page templates every version's theme has had in its ``_templates/``, since 0.0.1
 _OUR_TEMPLATES = ("chart_entry_top.md", "chart_entry_bottom.md", "dataframe_manifest.md", "pipeline_manifest.md", "dataframe_entry_top.md")
 #: The scripts the themes have had in their ``_static/``

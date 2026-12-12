@@ -20,6 +20,86 @@ def is_glob_pattern(path_str) -> bool:
     """
     return any(c in str(path_str) for c in ("*", "?", "["))
 
+def glob_files(base, pattern: str) -> list:
+    """The files under *base* that a relative glob *pattern* matches, as :func:`glob.glob` with ``recursive=True`` finds them, sorted.
+
+    ``*``, ``?`` and ``[...]`` match within one part of a path, ``**`` as a
+    whole part matches any number of folders, and a name that starts with a
+    dot is matched only by a part that does, as ``glob`` has it; letter case
+    counts as this system's paths count it. A folder that is a symbolic
+    link is walked into, as ``glob`` walks it, except where it leads back to
+    a folder the walk is already in: ``glob`` would go round such a loop
+    until the path grew too long, which is a hang. A link that leads to no
+    file is not a file, and is not matched.
+
+    :param base: The folder the pattern is relative to.
+    :param pattern: A relative pattern, with ``/`` between its parts.
+    :returns: The paths of the matching files, each *base* joined to it.
+    """
+    parts = [part for part in pattern.split("/") if part not in ("", ".")]
+    if not parts:
+        return []
+    literal = []
+    while len(parts) > 1 and not is_glob_pattern(parts[0]):
+        literal.append(parts.pop(0))
+    start = os.path.join(str(base), *literal)
+    if not any(is_glob_pattern(part) for part in parts):
+        whole = os.path.join(start, *parts)
+        return [whole] if os.path.isfile(whole) else []
+    found = []
+    # Each folder walked, with the real folders above it and its own: one it leads back into is a loop
+    above = {os.path.normpath(start): {os.path.realpath(start)}}
+    for folder, folders, files in os.walk(start, followlinks=True):
+        folder = os.path.normpath(folder)
+        names = list(Path(os.path.relpath(folder, start)).parts) if folder != os.path.normpath(start) else []
+        chain = above.pop(folder, {os.path.realpath(folder)})
+        kept = []
+        for name in folders:
+            path = os.path.join(folder, name)
+            real = os.path.realpath(path)
+            if real in chain or not _could_begin([*names, name], parts):
+                continue
+            above[os.path.normpath(path)] = chain | {real}
+            kept.append(name)
+        folders[:] = kept
+        for name in files:
+            path = os.path.join(folder, name)
+            if _matches([*names, name], parts) and os.path.isfile(path):
+                found.append(path)
+    return sorted(found)
+
+
+def _part_matches(name: str, wanted: str) -> bool:
+    """Whether one part of a path matches one part of a pattern, as :func:`glob.glob` has it."""
+    from fnmatch import fnmatch
+
+    if name.startswith(".") and not wanted.startswith("."):
+        return False
+    return fnmatch(name, wanted)  # in this system's letter case, as glob matches
+
+
+def _matches(names: list, wanted: list) -> bool:
+    """Whether the parts of a path match the parts of a pattern, ``**`` among them."""
+    if not wanted:
+        return not names
+    if wanted[0] == "**":
+        if _matches(names, wanted[1:]):
+            return True
+        return bool(names) and not names[0].startswith(".") and _matches(names[1:], wanted)
+    return bool(names) and _part_matches(names[0], wanted[0]) and _matches(names[1:], wanted[1:])
+
+
+def _could_begin(names: list, wanted: list) -> bool:
+    """Whether a folder's parts can begin a path that *wanted* matches: so that :func:`glob_files` walks no folder it need not."""
+    if not names:
+        return True
+    if not wanted:
+        return False
+    if wanted[0] == "**":
+        return (not names[0].startswith(".") and _could_begin(names[1:], wanted)) or _could_begin(names, wanted[1:])
+    return _part_matches(names[0], wanted[0]) and _could_begin(names[1:], wanted[1:])
+
+
 # Default file size threshold (in MB) above which to use memory-efficient loading
 DEFAULT_SIZE_THRESHOLD_MB = 50
 

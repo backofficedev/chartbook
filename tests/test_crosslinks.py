@@ -19,7 +19,7 @@ from chartbook.writers.stored import inert_markdown
 
 def test_extract_links_handles_inline_reference_autolink_and_ignores_code_and_math():
     md = """\
-See [the data](cb:fred), [Exhibit 1](cb:chart/ex1), and <cb:note/method>.
+See [the data](cb:dataframe/fred), [Exhibit 1](cb:chart/ex1), and <cb:note/method>.
 Also [ref style][f].
 
 Ignore inline code `[nope](cb:missing)` and `$a[0](cb:math_fake)$`.
@@ -42,15 +42,15 @@ Inside a MyST note directive, [this link](cb:model/ar1) MUST be found!
 
 <!-- [commented](cb:comment_fake) -->
 
-[f]: cb:fred#dgs10?as=bps&tol=0.5
+[f]: cb:dataframe/fred#dgs10?as=bps&tol=0.5
 """
     found = crosslinks.extract_links(md)
     hrefs = [lnk.raw_href for lnk in found]
     assert hrefs == [
-        "cb:fred",
+        "cb:dataframe/fred",
         "cb:chart/ex1",
         "cb:note/method",
-        "cb:fred#dgs10?as=bps&tol=0.5",
+        "cb:dataframe/fred#dgs10?as=bps&tol=0.5",
         "cb:model/ar1",
     ]
     assert all(lnk.error is None for lnk in found)
@@ -97,15 +97,15 @@ def test_crosslinks_check_backlinks_sphinx_and_react(pipeline_project_with_notes
     note_file = notes_dir / "note1.md"
     note_file.write_text(
         "# Methodology Note\n\n"
-        "Built from [the main dataset](cb:dataframe_0) and plotted in [Chart 0](cb:chart/chart_0_0).\n"
-        "Also checks [a specific column](cb:dataframe_0#col_a) and [this note](cb:note/note1).\n",
+        "Built from [the main dataset](cb:dataframe/dataframe_0) and plotted in [Chart 0](cb:chart/chart_0_0).\n"
+        "Also checks [a specific column](cb:dataframe/dataframe_0#col_a) and [this note](cb:note/note1).\n",
         encoding="utf-8",
     )
     # Add a site page citing note1 and dataframe_0
     site_dir = project / "docs_src" / "site"
     site_dir.mkdir(parents=True, exist_ok=True)
     (site_dir / "guide.md").write_text(
-        "# Guide\n\nRead [Methodology](cb:note/note1) and [Data](cb:dataframe_0).\n",
+        "# Guide\n\nRead [Methodology](cb:note/note1) and [Data](cb:dataframe/dataframe_0).\n",
         encoding="utf-8",
     )
     # Declare series col_a on dataframe_0 so cb:dataframe_0#col_a validates cleanly
@@ -155,8 +155,8 @@ def test_crosslinks_check_backlinks_sphinx_and_react(pipeline_project_with_notes
     views_by_id = {v["id"]: v for v in payload["records"]}
     assert f"{pid}:note/note1" in views_by_id
     note_view = views_by_id[f"{pid}:note/note1"]
-    assert note_view["cb_links"]["cb:dataframe_0"]["to"] == "/p/$pipe/data/$name"
-    assert note_view["cb_links"]["cb:dataframe_0#col_a"]["search"] == {"tab": "columns", "part": "col_a"}
+    assert note_view["cb_links"]["cb:dataframe/dataframe_0"]["to"] == "/p/$pipe/data/$name"
+    assert note_view["cb_links"]["cb:dataframe/dataframe_0#col_a"]["search"] == {"tab": "columns", "part": "col_a"}
     assert note_view["cb_links"]["cb:note/note1"]["to"] == "/p/$pipe/note/$name"
     df_view = views_by_id[f"{pid}:dataframe_0"]
     assert f"{pid}:note/note1" in df_view["cited_by"]
@@ -167,7 +167,7 @@ def test_broken_crosslinks_and_undeclared_deps_reported(pipeline_project_with_no
     project = pipeline_project_with_notes
     note_file = project / "docs_src" / "note1.md"
     note_file.write_text(
-        "Broken [missing](cb:chart/does_not_exist) and [undeclared](cb:other_pipe:df).\n",
+        "Broken [missing](cb:chart/does_not_exist) and [undeclared](cb:other_pipe:dataframe/df).\n",
         encoding="utf-8",
     )
     manifest = load_manifest(project)
@@ -179,11 +179,11 @@ def test_broken_crosslinks_and_undeclared_deps_reported(pipeline_project_with_no
 
 def test_a_link_into_a_path_dependency_finds_what_it_declares(tmp_path):
     # check looked names up by kind ("chart") in a table keyed by table ("charts"), so every
-    # cb: link into a dependency's folder was called broken; claims in [project] claims files too
+    # cb: link into a dependency's folder was called broken; claims in [project] includes files too
     upstream = tmp_path / "rates"
     (upstream / "claims").mkdir(parents=True)
     (upstream / "chartbook.toml").write_text(
-        '[project]\nid = "acme/rates"\nclaims = ["./claims/*.toml"]\n\n'
+        '[project]\nid = "acme/rates"\nincludes = ["./claims/*.toml"]\n\n'
         '[charts.curve]\npath = "./curve.html"\n\n'
         '[claims.inline_claim]\nbody = "Inline."\n',
         encoding="utf-8",

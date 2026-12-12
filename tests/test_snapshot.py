@@ -83,7 +83,7 @@ def maker(work):
         {
             "project": {"id": "acme/maker"},
             "dataframes": {"rates": {"path": "./_data/rates.parquet", "docs": "d"}},
-            "charts": {"curve": {"path": "./_output/curve.html", "dataframe": "rates", "docs": "d", "lock": True}},
+            "charts": {"curve": {"path": "./_output/curve.html", "depends_on": ["dataframe/rates"], "docs": "d", "lock": True}},
         },
     )
     _build(directory)
@@ -141,7 +141,7 @@ class TestMaking:
         taken = snapshot.make(maker).snapshot
         document = json.loads(taken.path.read_text(encoding="utf-8"))
         assert list(document) == ["schema", "root", "code", "made_at", "built_with", "first_commit", "index", "documents", "records"]
-        assert document["schema"] == "chartbook/snapshot/v2"
+        assert document["schema"] == "chartbook/snapshot/v3"
         assert document["code"] == {"commit": taken.commit, "subdirectory": "maker"}
         assert [record["id"] for record in document["records"]] == [
             "acme/maker:chart/curve",
@@ -654,7 +654,7 @@ class TestPinning:
             {
                 "project": {"id": "acme/maker"},
                 "dataframes": {"yields": {"path": "./_data/rates.parquet", "docs": "d"}},
-                "charts": {"curve": {"path": "./_output/curve.html", "dataframe": "yields", "docs": "d", "lock": True}},
+                "charts": {"curve": {"path": "./_output/curve.html", "depends_on": ["dataframe/yields"], "docs": "d", "lock": True}},
             },
         )
         _commit(work)

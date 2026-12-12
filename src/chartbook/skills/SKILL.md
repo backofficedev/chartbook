@@ -106,11 +106,17 @@ chartbook ls dataframes     # List dataframes only
 chartbook ls charts         # List charts only
 chartbook ls claims         # List declared claims in this pipeline (--project-dir, --json)
 chartbook ls --json         # Every pipeline and asset of every kind, as JSON: kind, id, name, description, pipeline
-chartbook claims show <ref>                  # Show a claim's prose body, values/table, derived_from, and hashes (--json)
+chartbook claims show <ref>                  # Show a claim's prose body, values, depends_on, and hashes (--json)
 chartbook claims get <ref>#<part> [--as U]   # Print a single #part value with optional dimensional unit conversion
-chartbook claims write <name> --set k=v      # Atomically write canonical TOML/CSV claim data (--from-json PATH)
+chartbook claims write <name> --set k=v      # Atomically write a claim's TOML data_path (--from-json PATH)
 chartbook claims check-tex [PATHS...]        # Verify \cbcheck{val}{ref} LaTeX citations (--appendix PATH)
-chartbook claims audit [REF] [--check]       # Layer 1 deterministic pedigree audit (--impact REF, --run-verifiers, --auditor NAME, --policy PATH, --json)
+chartbook claims audit [REF] [--check]       # `chartbook audit` over claims alone (--impact REF, --run-verifiers, --auditor NAME, --policy PATH, --json)
+chartbook ls tables         # List declared tables with tier and data format (--project-dir, --json)
+chartbook tables show <ref>                  # Show a table's tier, files, hashes, and values or rows (--json)
+chartbook tables get <ref>#<part> [--as U]   # Print one cell (#row/column) or value (#group/value) of a table
+chartbook tables write <name> --set k=v      # Atomically write a table's .toml or keyed .csv data (--from-json PATH)
+chartbook audit [KIND/NAME] [--check]        # Audit any asset (table/x, claim/y, ...) or every claim and table (--impact REF, --json)
+chartbook export tex <out.tex>               # Write \cbval{claim/x}{part}, \cbtable{name}, \cbchart{name} macros for a paper (--relative-to DIR)
 chartbook review add <asset> --scope value   # Append a hash-bound, free-form [[review]] entry (--scope value|definition, --set k=v, --set-toml k=lit, --file PATH)
 chartbook get-docs <pipeline>                # A pipeline's README
 chartbook get-docs <pipeline>:<dataframe>    # A dataframe's page: sources, license, rows, dates, write-up, columns and types
@@ -153,15 +159,18 @@ Projects use `chartbook.toml` with these sections (all `[project]` keys are opti
 
 - `[project]`: All project metadata — name, description, maintainer, contributors, repo_url, copyright, logo/favicon, os_compatibility, `site_dir` (custom site pages, defaults to `./docs_src/site/` when it exists), `enable_data_download`. Not `writer`, `theme` or `accent_color`: how a site looks is `[site]` in the settings, and a manifest that sets one stops a build of its site (below). `build` here is the old place for `[scripts] build`, still read
 - `[scripts]`: Named commands, one string each; `build` is what `chartbook run` runs
-- `[models]`: Trained models (`path`, `trained_on`, `metrics_path`, a write-up), with `[models.<id>.aliases]` for labelled versions
+- Every kind of asset takes `depends_on` (what it was made from; each reference names its kind: `["dataframe/yields", "chart/curve", "dep:dataframe/x"]`), `publish = false` (left out of `chartbook publish` and shared catalogs, still snapshotted), `verified_by`, `keep = true`, `lock = true`, `name`, `description`, `tags`. The pre-0.7.0 keys `dataframe` (charts), `trained_on` (models), `inputs` (dataframes), `derived_from` (claims) and `publishable` (notebooks) are refused with the line to write
+- `[models]`: Trained models (`path`, `depends_on`, `metrics_path`, a write-up), with `[models.<id>.aliases]` for labelled versions
 - `[files]`: Files that are not tables, whatever is inside (gzipped JSON lines, text, HTML, PDFs, images, arrays, a SQLite file, a vendor's zip): `path` (a file, a folder or a glob) and a dataframe's governance fields (`description`, a write-up, `sources`, `providers`, `license`, `restrictions`, `tags`, `keep`). Addressed `file/<name>`
-- `[dependencies]`: Other pipelines this one reads from, by ID: `"acme/rates" = {}` (its snapshots in the store), `{ path = "../x" }` (a folder, for two pipelines in one repository) or `{ git = "…" }` (a repository). Add `mode = "claims"` to pin committed plain-text claims directly from a bare git repo or store without running upstream builds or reading restricted data
+- `[dependencies]`: Other pipelines this one reads from, by ID: `"acme/rates" = {}` (its snapshots in the store), `{ path = "../x" }` (a folder, for two pipelines in one repository) or `{ git = "…" }` (a repository). Add `mode = "results"` to pin committed plain-text claims and tables with data directly from a bare git repo or store without running upstream builds or reading restricted data (`mode = "claims"`, its old name, is refused)
 - `[sources]`: Named database connections (DuckDB; Databricks, experimental) that a dataframe's `table` or `query` is read from
 - `[charts]`: Chart definitions with metadata
 - `[dataframes]`: Data source definitions with governance info and optional `[dataframes.<id>.series.<col>]` dimensional units
-- `[claims]`: Finished empirical assertions, summary numbers, vectors, and small keyed CSV tables committed as plain text in git (inline in `chartbook.toml` or split across `./claims/*.toml` via `[project] claims`); append-only hash-bound `[[review]]` logs live in `./claims/reviews/*.toml` (or `[project] reviews`)
+- `[claims]`: Finished empirical assertions, summary numbers and vectors committed as plain text in git: `body` (or `body_path`), and `data_path` (a TOML file) or an inline `[claims.<name>.data]` table. A keyed CSV is a `[tables.*]`, never a claim (`table_path`/`key_col`/`values` on a claim are refused). Append-only hash-bound `[[review]]` logs live in `./reviews/*.toml` (or `[project] reviews`); a value review records `spec_hash`
+- `[tables]`: A paper's or report's table. `path` is a display file (`.tex`, `.html`, `.md`, `.png`, `.svg`, `.pdf`; optional `preview_path`), or its data: a `.csv` with `key_col`/`key_cols` (and `units`, `bounds`) or a `.toml` of values; a display file can add `data_path` (`.toml`/`.csv`) or inline `data`. Data files are committed to git. Read with `chartbook.tables` (`load`, `get("table/x#row/col")`, `path`, `data_path`, `write`); ChartBook never lays a table out
+- `[project] includes = ["./claims/*.toml", "./tables/*.toml"]`: more files of asset tables, any kind, their paths relative to the pipeline's folder (was `[project] claims`)
 - `[notebooks]`: Jupyter notebook references
-- `[notes]`: Additional documentation (supports universal `cb:<ref>` cross-links with automatic backlinks)
+- `[notes]`: Additional documentation (supports `cb:kind/name` cross-links with automatic backlinks; `![Caption](cb:chart/x)` alone on a line draws a chart, table or claim in place)
 - `[pipelines]`: Pipeline registry (catalogs only, scoped keys like `"ftsfr/crsp_treasury"`)
 - `[policy]`: Fields that fail the check (`[policy.required]`) or warn (`[policy.recommended]`), review gates (`[[policy.reviews]]`, covering pinned dependency assets too), whose reviews count for a dependency (`[policy.dependencies] reviews = "own" | "adopt"`), and unit rules (`[policy.units]`). `chartbook review add DEP` vouches for a whole dependency at its pinned commit. `[auditors]` is allowed only in `~/.chartbook/settings.toml`, never in `chartbook.toml`
 
@@ -217,7 +226,7 @@ pl_df.write_parquet(data.path("articles"), partition_by="year")  # path = "./_da
 from chartbook import assets
 fig.write_html(assets.path("chart/my_chart"))
 
-# A trained model is declared in [models.<id>] (path, trained_on, metrics_path,
+# A trained model is declared in [models.<id>] (path, depends_on, metrics_path,
 # docs_path) and gets a page with its scores and lineage. ChartBook never loads
 # a model; it hands out the path.
 from chartbook import models
@@ -293,7 +302,7 @@ data.connect("local")      # the raw connection to [sources.local]: read-only du
 #   [sources.local]            backend = "duckdb"   url = "duckdb:///./_data/x.duckdb"
 #   (or backend = "databricks", url = "databricks://<host>?http_path=...", with DATABRICKS_HOST + DATABRICKS_TOKEN set)
 #   [dataframes.slopes]        source = "local"     query = "select ... from t"   # or table = "t"
-# A model's trained_on = ["fed_yield_curve:treasury_rates"] must name a declared
+# A model's depends_on = ["fed_yield_curve:dataframe/treasury_rates"] must name a declared
 # dependency; `chartbook run --check` verifies the dataframe exists there.
 
 # An output that cost money or compute to make (a paid API run over a corpus, a trained
