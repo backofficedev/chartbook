@@ -239,8 +239,14 @@ def _columns(spec: str, depth: int = 0) -> list[str]:
         elif ch == "\\":
             _, i = _command(spec, i)
         elif ch.isalpha():
+            # A letter \newcolumntype made: its arguments ({2cm}) are no columns
             cols.append("l")
             i += 1
+            while True:
+                arg, j = _group(spec, i)
+                if arg is None:
+                    break
+                i = j
         else:
             i += 1
         if len(cols) > MAX_COLS:
@@ -600,6 +606,8 @@ def _parse_cell(raw: str) -> dict:
             except ValueError:
                 raise TexTableError(f"\\multirow{{{count}}} is not a count") from None
             out["rowspan"] = _span(str(rows), "\\multirow")
+            if count.strip().startswith("-") and rows > 1:
+                out["_up"] = True  # spans the rows above it: moved to the top one by _cover_rowspans
             text = inner.strip() + text[j:]
     cell = _Cell(0)
     _inline(text, cell, 0)
@@ -611,6 +619,87 @@ def _parse_cell(raw: str) -> dict:
     if out.get("rowspan") == 1:
         del out["rowspan"]
     return out
+
+
+def _positions(cells: list[dict]) -> list[int]:
+    """The column each cell starts in, as LaTeX counts them: every row writes each cell, a covered one empty."""
+    at, col = [], 0
+    for cell in cells:
+        at.append(col)
+        col += cell.get("colspan", 1)
+    return at
+
+
+def _empty(cell: dict) -> bool:
+    return not cell["runs"] and "check" not in cell and "rowspan" not in cell
+
+
+def _cover_rowspans(rows: list[dict], columns: list[str]) -> None:
+    """Take out the cells a ``\\multirow`` covers, so that a page's rowspan does not push the rows under it right.
+
+    LaTeX writes an empty cell in each row under a ``\\multirow``; HTML
+    writes none. A ``\\multirow{-2}`` (kableExtra's ``collapse_rows``) is
+    written in the bottom row of its group and moves to the top one. A span
+    stops above a row whose covered cell holds text, so nothing is lost. A
+    cell after a taken-out one is given its column's alignment, as a page
+    counts columns by the cells it is given.
+    """
+    starts = [_positions(row["cells"]) for row in rows]
+
+    def at(r: int, col: int) -> Optional[int]:
+        return next((k for k, c in enumerate(starts[r]) if c == col), None)
+
+    # A span written from the bottom row: to the top row of its group, where an empty cell waits for it
+    for r, row in enumerate(rows):
+        for k, cell in enumerate(row["cells"]):
+            if not cell.pop("_up", False):
+                continue
+            top = r - cell["rowspan"] + 1
+            spot = at(top, starts[r][k]) if top >= 0 else None
+            target = rows[top]["cells"][spot] if spot is not None else None
+            if target is None or not _empty(target) or target.get("colspan", 1) != cell.get("colspan", 1):
+                del cell["rowspan"]  # nowhere to move it: shown where it is written
+                continue
+            if "align" in target and "align" not in cell:
+                cell["align"] = target["align"]
+            rows[top]["cells"][spot] = cell
+            row["cells"][k] = {"runs": []} | ({"colspan": cell["colspan"]} if "colspan" in cell else {})
+    covered: set[tuple[int, int]] = set()
+    for r, row in enumerate(rows):
+        for k, cell in enumerate(row["cells"]):
+            span = cell.get("rowspan", 1)
+            if span <= 1 or (r, k) in covered:
+                continue
+            first, last = starts[r][k], starts[r][k] + cell.get("colspan", 1)
+            reach = 1
+            for below in range(r + 1, min(r + span, len(rows))):
+                under = [
+                    m for m, c in enumerate(rows[below]["cells"])
+                    if starts[below][m] < last and starts[below][m] + c.get("colspan", 1) > first
+                ]
+                if any(
+                    not _empty(rows[below]["cells"][m]) or starts[below][m] < first
+                    or starts[below][m] + rows[below]["cells"][m].get("colspan", 1) > last
+                    for m in under
+                ):
+                    break
+                covered.update((below, m) for m in under)
+                reach += 1
+            if reach > 1:
+                cell["rowspan"] = reach
+            else:
+                del cell["rowspan"]
+    for r, row in enumerate(rows):
+        kept, col = [], 0
+        for k, cell in enumerate(row["cells"]):
+            if (r, k) in covered:
+                continue
+            true = starts[r][k]
+            if true != col and "align" not in cell:
+                cell["align"] = columns[true] if true < len(columns) else "l"
+            kept.append(cell)
+            col += cell.get("colspan", 1)
+        row["cells"] = kept
 
 
 # --- rows --------------------------------------------------------------------
@@ -882,6 +971,12 @@ def parse(source: str | bytes) -> dict:
         if width > MAX_COLS:
             raise TexTableError(f"a row spans more than {MAX_COLS} columns")
     _mark_head(rows)
+    # A page clips a span at its <thead>, <tbody> or <tfoot>: one section's span covers none of the next one's cells
+    start = 0
+    for end in range(1, len(rows) + 1):
+        if end == len(rows) or rows[end]["section"] != rows[start]["section"]:
+            _cover_rowspans(rows[start:end], columns)
+            start = end
 
     ir: dict = {"columns": columns, "rows": rows}
     caption = _caption(text) or lt_caption

@@ -4603,6 +4603,14 @@ def _read_claims_from_tree(
                     outside_claims[local] = (field_name, val)
                     break
                 referenced.add(plain)
+        # A structured table's display file and preview where git tracks them: kept beside its bundle in the
+        # snapshot the pin makes, never in its hash. One git ignores is not in the tree, and is not to hand
+        if local.startswith("table/") and hashing.table_is_structured(c_entry) and local not in outside_claims:
+            for field_name in ("path", "preview_path"):
+                val = c_entry.get(field_name)
+                plain = snapshot.safe_relative(val) if isinstance(val, str) and val.strip() else None
+                if plain is not None and plain in entries and val != hashing.table_data_file(c_entry):
+                    referenced.add(plain)
 
     file_blobs = read_blobs(sorted(referenced))
     return raw, merged, file_blobs, outside_claims
@@ -4852,8 +4860,27 @@ def _pin_table_from_tree(
         if structured:
             bundle_dir = staging / safe_key / "table_bundles" / name
             hashing.stage_table_bundle(entry, None, bundle_dir, docs_text=docs_text, payload_bytes=payload)
-            return store.put(bundle_dir, links=PIN_LINKS, base=None, key=key, place=f"{snapshot.TABLE_BUNDLES_DIR}/{name}")
+            stored = store.put(bundle_dir, links=PIN_LINKS, base=None, key=key, place=f"{snapshot.TABLE_BUNDLES_DIR}/{name}")
+            _with_companions(store, key, asset_id, companions_from_tree())
+            return stored
         return store.put(target, links=PIN_LINKS, base=None, key=key, place=declared)
+
+    def companions_from_tree() -> list[tuple[str, Path, str]]:
+        """Its display file and preview as the tree has them, written out to be put: none git ignores."""
+        found = []
+        for which, field_name in (("display", "path"), ("preview", "preview_path")):
+            rel = entry.get(field_name)
+            if not isinstance(rel, str) or rel == hashing.table_data_file(entry):
+                continue
+            blob = blob_of(field_name)
+            plain = snapshot.safe_relative(rel)
+            if blob is None or plain is None:
+                continue
+            written = staging / safe_key / "table_companions" / name / which / Path(plain).name
+            written.parent.mkdir(parents=True, exist_ok=True)
+            written.write_bytes(blob)
+            found.append((which, written, rel))
+        return found
 
     def record_of(stored: StoredObject) -> dict:
         if structured:
@@ -5000,8 +5027,43 @@ def _sync_results_only_git(
     return records, listed
 
 
+def _results_paths(parsed: object) -> tuple[set[str], bool]:
+    """The files a ``mode = "results"`` pin reads that one manifest's entries name, and whether it declares anything such a pin takes.
+
+    Its claims' files, and of its tables only those a results pin takes
+    (:func:`_results_files`): a structured table's data file and write-up,
+    a display-only table's file where its owner locks it. Never a display
+    file the pin does not take, which a build redraws.
+    """
+    found: set[str] = set()
+    declares = False
+    if not isinstance(parsed, dict):
+        return found, declares
+    for section, kind in (("claims", "claim"), ("tables", "table")):
+        entries = parsed.get(section)
+        for c_entry in entries.values() if isinstance(entries, dict) else ():
+            if not isinstance(c_entry, dict):
+                continue
+            if kind == "table" and not hashing.table_is_structured(c_entry) and c_entry.get("lock") is not True:
+                continue
+            declares = True
+            for field_name in _results_files(f"{kind}/", c_entry):
+                val = c_entry.get(field_name)
+                plain = snapshot.safe_relative(val) if isinstance(val, str) and val.strip() else None
+                if plain:
+                    found.add(plain)
+    return found, declares
+
+
 def _dirty_claim_files(dep_dir: Path, code: snapshot.Code, head_entries: dict[str, tuple[str, str]]) -> list[str]:
-    """Return pipeline-relative uncommitted paths in *dep_dir* that touch ``chartbook.toml`` or any claim file."""
+    """Return pipeline-relative uncommitted paths in *dep_dir* that a ``mode = "results"`` pin would read.
+
+    That is ``chartbook.toml``, each included manifest that declares a
+    claim or a table such a pin takes, and the files those entries name
+    (:func:`_results_paths`), as the working tree and ``HEAD`` each have
+    them, so edits, additions and deletions are all caught. A display file
+    the pin never takes may be dirty: a build redraws it.
+    """
     changes = snapshot.uncommitted(dep_dir)
     if not changes:
         return []
@@ -5015,9 +5077,8 @@ def _dirty_claim_files(dep_dir: Path, code: snapshot.Code, head_entries: dict[st
             continue
         changed_rel.append(raw_path)
 
-    # Collect claim paths from BOTH working tree and HEAD so edits, additions, and deletions are caught
     claim_paths: set[str] = {MANIFEST_NAME}
-    claim_globs: list[str] = []
+    include_globs: list[str] = []
     for source_raw in (_safe_read_raw(dep_dir), _safe_read_head_raw(code)):
         if not isinstance(source_raw, dict):
             continue
@@ -5028,70 +5089,72 @@ def _dirty_claim_files(dep_dir: Path, code: snapshot.Code, head_entries: dict[st
                 if isinstance(pat, str) and pat.strip():
                     plain = snapshot.safe_relative(pat)
                     if plain:
-                        claim_globs.append(plain)
-        for c_entry in [
-            *((source_raw.get("claims") or {}).values() if isinstance(source_raw.get("claims"), dict) else ()),
-            *((source_raw.get("tables") or {}).values() if isinstance(source_raw.get("tables"), dict) else ()),
-        ]:
-            if not isinstance(c_entry, dict):
-                continue
-            for field_name in ("body_path", "data_path", "path", "docs_path"):
-                val = c_entry.get(field_name)
-                if isinstance(val, str) and val.strip():
-                    plain = snapshot.safe_relative(val)
-                    if plain:
-                        claim_paths.add(plain)
+                        include_globs.append(plain)
+        claim_paths |= _results_paths(source_raw)[0]
+
+    # The included manifests, as the working tree has them: each is read on its own
+    base = dep_dir.resolve()
+    unread: set[str] = set()
+    read_here: set[str] = set()
     try:
         from chartbook.manifest import read_merged_manifest_with_files
 
-        w_merged_all, _, w_files, _ = read_merged_manifest_with_files(dep_dir)
-        base = dep_dir.resolve()
-        for wf in w_files:
-            with contextlib.suppress(ValueError):
-                claim_paths.add(wf.resolve().relative_to(base).as_posix())
-        w_claims = w_merged_all.get("claims") if isinstance(w_merged_all.get("claims"), dict) else {}
-        w_tables = w_merged_all.get("tables") if isinstance(w_merged_all.get("tables"), dict) else {}
-        for c_entry in [*w_claims.values(), *w_tables.values()]:
-            if isinstance(c_entry, dict):
-                for field_name in ("body_path", "data_path", "path", "docs_path"):
-                    val = c_entry.get(field_name)
-                    if isinstance(val, str) and val.strip():
-                        plain = snapshot.safe_relative(val)
-                        if plain:
-                            claim_paths.add(plain)
+        _, _, w_files, _ = read_merged_manifest_with_files(dep_dir)
     except (OSError, ValueError):
-        pass
+        w_files = []
+    for wf in w_files:
+        try:
+            rel = wf.resolve().relative_to(base).as_posix()
+        except ValueError:
+            continue
+        if rel == MANIFEST_NAME:
+            continue
+        read_here.add(rel)
+        try:
+            found, declares = _results_paths(tomlfile.read(wf))
+        except (OSError, ValueError):
+            unread.add(rel)
+            continue
+        claim_paths |= found
+        if declares:
+            claim_paths.add(rel)
 
-    # Also inspect HEAD included manifests so deleting/editing referenced payloads is caught
-    if claim_globs:
+    # And as HEAD has them, so deleting or editing one, or a file it names, is caught
+    if include_globs:
         from chartbook.gitcache import read_blobs_in_repo
 
-        head_claim_files = [
+        head_included = [
             p for p in sorted(head_entries)
-            if p != MANIFEST_NAME and any(_posix_glob_match(p, g) for g in claim_globs)
+            if p != MANIFEST_NAME and any(_posix_glob_match(p, g) for g in include_globs)
         ]
-        if head_claim_files:
+        if head_included:
             with contextlib.suppress(GitError, ValueError, OSError):
                 head_blobs = read_blobs_in_repo(
-                    code.top, code.commit, head_claim_files, subdirectory=code.subdirectory, entries=head_entries
+                    code.top, code.commit, head_included, subdirectory=code.subdirectory, entries=head_entries
                 )
                 for rel_p, blob in head_blobs.items():
-                    claim_paths.add(rel_p)
-                    parsed = tomlfile.loads(tomlfile.text_of(blob, rel_p))
-                    for section in ("claims", "tables"):
-                        for c_entry in (parsed.get(section) or {}).values() if isinstance(parsed.get(section), dict) else ():
-                            if isinstance(c_entry, dict):
-                                for field_name in ("body_path", "data_path", "path", "docs_path"):
-                                    val = c_entry.get(field_name)
-                                    if isinstance(val, str) and val.strip():
-                                        plain = snapshot.safe_relative(val)
-                                        if plain:
-                                            claim_paths.add(plain)
+                    try:
+                        found, declares = _results_paths(tomlfile.loads(tomlfile.text_of(blob, rel_p)))
+                    except ValueError:
+                        unread.add(rel_p)
+                        continue
+                    claim_paths |= found
+                    if declares:
+                        claim_paths.add(rel_p)
 
     dirty: list[str] = []
     for rel in changed_rel:
-        if rel in claim_paths or any(_posix_glob_match(rel, g) for g in claim_globs):
+        if rel in claim_paths or rel in unread:
             dirty.append(rel)
+        elif rel not in read_here and rel.endswith(".toml") and any(_posix_glob_match(rel, g) for g in include_globs):
+            # An included manifest the merged read did not reach (it refused the manifest): read alone
+            try:
+                if _results_paths(tomlfile.read(dep_dir / rel))[1]:
+                    dirty.append(rel)
+            except FileNotFoundError:
+                continue  # deleted: what HEAD had of it is read above
+            except (OSError, ValueError):
+                dirty.append(rel)
     return sorted(set(dirty))
 
 
@@ -5308,10 +5371,17 @@ def _sync_dependency(
         raw = {}
     entries = raw.get("dataframes")
     entries = entries if isinstance(entries, dict) else {}
+    merged_tables = raw.get("tables") if isinstance(raw.get("tables"), dict) else {}
+    structured_tables = {
+        name for name, t_entry in merged_tables.items() if isinstance(t_entry, dict) and hashing.table_is_structured(t_entry)
+    }
     # Every asset, of whatever kind, and with no mark of `lock = true`, which changes
     # nothing here: a repository's bytes are its commit's, the same for everyone,
-    # and only the lockfile names them (in_lockfile)
+    # and only the lockfile names them (in_lockfile). A structured table is its
+    # bundle, below, never its display file
     for ref, declared_path, absolute in declared:
+        if ref.kind == "table" and ref.name in structured_tables:
+            continue
         qualified = ref.in_pipeline(key)
         records[str(qualified)] = _pin_asset(
             qualified,
@@ -5432,6 +5502,18 @@ def _sync_dependency(
                     )
                 records[asset_id] = before
 
+    # A structured [tables.*] entry: its bundle, as a snapshot and a results pin stage it, one hash for all three
+    if claim_staging is not None and directory is not None:
+        for name in sorted(structured_tables):
+            try:
+                ref = AssetRef(kind="table", name=name).in_pipeline(key)
+            except ValueError:
+                continue
+            records[str(ref)] = _pin_table_from_checkout(
+                key, ref, name, merged_tables[name], Path(directory), had.get(str(ref)), may_move, store, report,
+                claim_staging, commit_moved, within,
+            )
+
     # What the lockfile has that the other pipeline no longer declares
     for asset_id in sorted(set(had) - set(records)):
         old = had[asset_id].get("content_hash")
@@ -5448,6 +5530,109 @@ def _sync_dependency(
             records[asset_id] = had[asset_id]
             _report_kept(had[asset_id], key, store, report)
     return records
+
+
+def _companions_of(entry: dict, folder: Path, within: Optional[Path]) -> list[tuple[str, Path, str]]:
+    """A structured table's display file and preview in a checkout, where they are: ``(which, file, declared path)``.
+
+    Kept beside its bundle in the snapshot a pin makes (snapshot/v3), never
+    in the lockfile, and outside the bundle's hash. One a build has not
+    drawn, a glob, or one reaching outside the repository is left out.
+    """
+    from chartbook.utils import is_glob_pattern
+
+    data_file = hashing.table_data_file(entry)
+    found = []
+    for which, field_name in (("display", "path"), ("preview", "preview_path")):
+        rel = entry.get(field_name)
+        if not isinstance(rel, str) or not rel.strip() or rel == data_file or is_glob_pattern(rel):
+            continue
+        if snapshot.safe_relative(rel) is None:
+            continue
+        absolute = folder / rel
+        if within is not None and hashing.escapes(absolute, within) is not None:
+            continue
+        if absolute.is_file():
+            found.append((which, absolute, rel))
+    return found
+
+
+def _with_companions(store: Store, key: str, asset_id: str, companions: list[tuple[str, Path, str]]) -> None:
+    """Have the snapshot a pin makes of *key* keep these companions on the asset's record, where the store is one a pin holds its puts in."""
+    if companions and isinstance(store, _PutLater):
+        store.companions[(key, asset_id)] = list(companions)
+
+
+def _pin_table_from_checkout(
+    key: str,
+    ref: AssetRef,
+    name: str,
+    entry: dict,
+    directory: Path,
+    before: Optional[dict],
+    may_move: bool,
+    store: Store,
+    report: PinReport,
+    staging: Path,
+    commit_moved: bool = False,
+    within: Optional[Path] = None,
+) -> dict:
+    """Pin one structured table of a ``git`` dependency's checkout as its bundle: the bytes, and hash, a snapshot and a results pin give it."""
+    asset_id = str(ref)
+    old = (before or {}).get("content_hash")
+    of = report.pipelines.get(key)
+    for field_name in ("path", "data_path", "docs_path", "preview_path"):
+        rel = entry.get(field_name)
+        if not isinstance(rel, str) or not rel.strip() or within is None:
+            continue
+        reached = hashing.escapes(directory / rel, within)
+        if reached is not None:
+            report.events.append(
+                PinEvent(
+                    "outside", key, asset_id, old=old,
+                    detail=f"its {field_name} {rel!r} reaches {reached}, which is outside the repository.",
+                )
+            )
+            return snapshot.table_record(ref, key, entry, None, None)
+    data_file = hashing.table_data_file(entry)
+    if data_file is not None and not (directory / data_file).is_file():
+        detail = f"{'path' if data_file == entry.get('path') else 'data_path'}: {data_file}"
+        if old is not None and not commit_moved and may_move:
+            _report_kept(before, key, store, report)
+            return before
+        status = "let_go" if (old is not None and commit_moved) else "not_built"
+        report.events.append(PinEvent(status, key, asset_id, old=old, detail=detail))
+        return snapshot.table_record(ref, key, entry, None, None)
+
+    spec_hash, current = hashing.hash_table(entry, directory)
+
+    def stage_and_put() -> StoredObject:
+        safe_key = hashlib.sha256(key.encode("utf-8")).hexdigest()[:12]
+        bundle_dir = staging / safe_key / "table_bundles" / name
+        hashing.stage_table_bundle(entry, directory, bundle_dir)
+        stored = store.put(bundle_dir, links=PIN_LINKS, base=within, key=key, place=f"{snapshot.TABLE_BUNDLES_DIR}/{name}")
+        _with_companions(store, key, asset_id, _companions_of(entry, directory, within))
+        return stored
+
+    if old is None or may_move:
+        stored = stage_and_put()
+        status = "pinned" if old is None else ("kept" if current.content_hash == old else "moved")
+        report.events.append(PinEvent(status, key, asset_id, old=old, new=stored.content_hash))
+        return snapshot.table_record(ref, key, entry, spec_hash, stored)
+    same = current.content_hash == old
+    unsynced = _incomplete(store, before, of) if store.has(old, of) else None
+    if unsynced:
+        report.events.append(PinEvent("unsynced", key, asset_id, old=old, new=old, detail=unsynced))
+    elif store.has(old, of):
+        report.events.append(PinEvent("kept" if same else "stale", key, asset_id, old=old, new=old))
+    elif same:
+        stage_and_put()
+        report.events.append(PinEvent("restored", key, asset_id, old=old, new=old))
+    else:
+        report.events.append(
+            PinEvent("lost", key, asset_id, old=old, detail="it is not in the store, and the other pipeline no longer has those bytes")
+        )
+    return before
 
 
 def _report_kept(record: dict, key: str, store: Store, report: PinReport) -> None:
@@ -5708,6 +5893,9 @@ class _PutLater:
         #: Puts of bytes the store had under another name only, by stand-in:
         #: the asset and its record, said restored once put if that makes it whole
         self.recheck: dict = {}
+        #: A structured table's display file and preview, by ``(dependency, asset ID)``: kept on its
+        #: record in the snapshot the pin makes (snapshot/v3), never in the lockfile (spec §3.2)
+        self.companions: dict = {}
 
     def __getattr__(self, name: str):
         if name in _STORE_WRITES:
@@ -5744,6 +5932,7 @@ class _PutLater:
             return
         held, self.held = self.held, {}
         self.recheck = {}
+        self.companions = {}
         report.events[:] = [
             dataclasses.replace(
                 event, old=None if event.old in held else event.old, new=None if event.new in held else event.new
@@ -5762,6 +5951,7 @@ class _PutLater:
         for key, held in by_key.items():
             stored.update(self._put_from_clone(key, held, after))
         self.held = {}
+        self.companions = {}
         rechecked, self.recheck = self.recheck, {}
         restored = {
             asset_id for stand_in, (asset_id, record, of) in rechecked.items()
@@ -5845,9 +6035,28 @@ class _PutLater:
                     raise
             if pending is None:
                 return stored
+            # A structured table's display file and preview, at their paths in the pipeline's folder
+            companions: dict[str, list] = {}
+            for (of_key, asset_id), parts in self.companions.items():
+                if of_key != key:
+                    continue
+                for which, path, declared in parts:
+                    place_at = snapshot.safe_relative(declared)
+                    if place_at is None:
+                        continue
+                    try:
+                        put = pending.put(path, place=place_at, links=PIN_LINKS)
+                    except (OSError, StoreError):
+                        continue  # gone from the clone since: the table is its bundle, and that is put
+                    companions.setdefault(asset_id, []).append((which, declared, put))
+            wanted = {put.content_hash for put in stored.values() if put.stored}
+            shown = {put.content_hash for parts in companions.values() for _, _, put in parts}
             # It adds nothing only where one recorded snapshot of the pipeline holds every asset put,
-            # whole: not where each file is whole in some snapshot or other, which no read can use
-            if not pending.placed and self._store.holds_whole(pipeline, {put.content_hash for put in stored.values() if put.stored}):
+            # whole: not where each file is whole in some snapshot or other, which no read can use. With
+            # a display file, one of this commit: a display is read from a snapshot of the commit pinned
+            if not pending.placed and self._store.holds_whole(
+                pipeline, wanted | shown, **({"commit": commit} if shown else {})
+            ):
                 pending.discard()
                 return stored
             records = []
@@ -5863,6 +6072,8 @@ class _PutLater:
                 puts = by_hash.get(record.get("content_hash"), [])
                 if record.get("kind") == "Claim" and isinstance((record.get("ref") or {}).get("name"), str):
                     own = f"{snapshot.CLAIMS_DIR}/{record['ref']['name']}"
+                elif (record.get("location") or {}).get("kind") == "table_bundle" and isinstance((record.get("ref") or {}).get("name"), str):
+                    own = f"{snapshot.TABLE_BUNDLES_DIR}/{record['ref']['name']}"
                 else:
                     own = str((record.get("location") or {}).get("path") or "").removeprefix("./").rstrip("/")
                 for put in puts:
@@ -5884,6 +6095,11 @@ class _PutLater:
                     kept["files"] = [
                         {"path": e.path, "size_bytes": e.size_bytes, "content_hash": e.content_hash} for e in put.entries
                     ]
+                for which, declared, shown_put in companions.get(record.get("id"), ()):
+                    part = {"path": declared, "content_hash": shown_put.content_hash, "size_bytes": shown_put.size_bytes}
+                    if shown_put.stored:
+                        part["stored"] = shown_put.stored
+                    kept[which] = part
                 records.append(kept)
             code = {"commit": commit}
             subdirectory = (entry.get("location") or {}).get("subdirectory")
@@ -6366,6 +6582,8 @@ def _plan_gc(
     )
     keep: set[str] = set()
     pinned_snapshots: set[tuple[str, str]] = set()
+    #: Each dependency a lockfile pins at a commit and no snapshot (a `git` one), as (its pipeline, the commit)
+    pinned_commits: set[tuple[str, str]] = set()
     hashes_of_missing: set[str] = set()
     hashes_elsewhere: set[str] = set()
     hashes_noted: set[str] = set()
@@ -6383,6 +6601,8 @@ def _plan_gc(
             commit = entry.get("location", {}).get("commit")
             if commit and entry.get("snapshot"):
                 pinned_snapshots.add((commit, entry["snapshot"]))
+            elif commit and pinned_pipeline(entry):
+                pinned_commits.add((pinned_pipeline(entry), commit))
         # A label resolves to a version an older snapshot may hold: a
         # snapshot holding each is kept, as the pinned moment's is
         for version in found.labelled():
@@ -6535,7 +6755,7 @@ def _plan_gc(
     plan.snapshots_delete = snapshots.remove
     plan.kept_versions = snapshots.kept_versions
     _keep_what_only_they_hold(plan, keep)
-    _plan_pinned(store, plan, keep, recent_seconds)
+    _plan_pinned(store, plan, keep, recent_seconds, pinned_commits)
     _keep_what_an_increment_builds_on(store, plan)
     if looks:
         # Asks whether each file of each snapshot that stays is there, for every pipeline something goes from:
@@ -6745,14 +6965,21 @@ def _holders_with_other_bytes(store: Store, plan: "GcPlan", keep: frozenset) -> 
     return found
 
 
-def _plan_pinned(store: Store, plan: "GcPlan", keep: set, recent_seconds: float) -> None:
+def _plan_pinned(
+    store: Store, plan: "GcPlan", keep: set, recent_seconds: float, pinned_commits: frozenset = frozenset()
+) -> None:
     """Which snapshots a pin made from a clone are kept, and which go.
 
     They are where a ``git`` dependency's pinned bytes are kept, not
     anyone's snapshots: newest first, one is kept while it holds bytes a
     lockfile pins that nothing kept holds, and one stored in the last
     *recent_seconds* is left alone (what it alone names is recent, as an
-    object is).
+    object is). And the newest of each ``(pipeline, commit)`` a lockfile
+    pins (*pinned_commits*) that holds bytes it pins beside a table's
+    display file is kept, whatever else holds those bytes: the display is
+    of that commit, read from such a snapshot alone
+    (:func:`chartbook.resolve.pinned_companion`), and a bundle that did not
+    change across commits is no reason to let a redrawn display go.
     """
 
     def age(taken) -> float:
@@ -6771,8 +6998,17 @@ def _plan_pinned(store: Store, plan: "GcPlan", keep: set, recent_seconds: float)
         except snapshot.SnapshotError as error:
             raise LockError(f"{error}. Nothing is removed from a store when what it must keep is in doubt.") from None
     held = _held_by_pipeline(plan.snapshots_kept)  # by the pipeline's own snapshots alone, as a read finds them
+    newest_of_commit: set = set()
     for taken in sorted(pinned, key=lambda taken: taken.made_at, reverse=True):
-        if (taken.hashes() & keep) - held.setdefault(taken.pipeline, set()):
+        moment = (taken.pipeline, taken.commit)
+        shows = any(
+            isinstance(record.get("display"), dict) or isinstance(record.get("preview"), dict) for record in taken.assets.values()
+        )
+        if shows and moment in pinned_commits and moment not in newest_of_commit and taken.asset_hashes() & keep:
+            newest_of_commit.add(moment)
+            plan.pinned_kept.append((taken, "a lockfile pins its commit, whose display files it holds"))
+            held.setdefault(taken.pipeline, set()).update(taken.hashes())
+        elif (taken.hashes() & keep) - held.setdefault(taken.pipeline, set()):
             plan.pinned_kept.append((taken, "a lockfile pins what it holds"))
             held[taken.pipeline] |= taken.hashes()
         elif age(taken) >= recent_seconds:

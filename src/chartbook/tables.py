@@ -92,7 +92,9 @@ def load_from_location(ref_text: str, location: TableBundleLocation) -> TableDat
     definition: dict[str, Any] = {}
     if location.definition_path is not None and Path(location.definition_path).is_file():
         definition = json.loads(Path(location.definition_path).read_text(encoding="utf-8"))
-    for key in ("depends_on", "units", "bounds", "verified_by", "docs", "name", "description", "tags"):
+    # Its name, description and tags are never in definition.json (spec §3.2): a pinned table's
+    # record carries them beside its bundle (:func:`chartbook.snapshot.table_presentation`)
+    for key in ("depends_on", "units", "bounds", "verified_by", "docs"):
         if key in definition and key not in entry:
             entry[key] = definition[key]
     key_cols = list(location.key_cols or definition.get("key_cols") or [])
@@ -130,16 +132,17 @@ def load_from_location(ref_text: str, location: TableBundleLocation) -> TableDat
             spec_hash, content_hash = spec_hash or computed_spec, computed.content_hash
         except (OSError, ValueError):
             pass
-    name = str(entry.get("name") or ref_text.rsplit("/", 1)[-1])
+    name = entry.get("name") if isinstance(entry.get("name"), str) and entry.get("name") else ref_text.rsplit("/", 1)[-1]
+    tags = entry.get("tags")
     meta = {
         "ref": ref_text,
         "name": name,
-        "description": entry.get("description", ""),
+        "description": entry["description"] if isinstance(entry.get("description"), str) else "",
         "data_format": data_format,
         "tier": location.tier,
         "key_cols": key_cols,
         "depends_on": list(entry.get("depends_on") or []),
-        "tags": list(entry.get("tags") or []),
+        "tags": [tag for tag in tags if isinstance(tag, str)] if isinstance(tags, (list, tuple)) else [],
         "verified_by": list(entry.get("verified_by") or []),
         "spec_hash": spec_hash,
         "content_hash": content_hash,
@@ -208,7 +211,7 @@ def path(ref: Union[str, AssetRef], *, project_dir: Optional[Union[str, Path]] =
         raise AssetNotPinnedError(
             str(asset), "results_only_no_display",
             f"{str(asset)!r} is pinned as its structured data alone: no snapshot in the store holds its display file "
-            f"(a mode = \"results\" pin names none). Use tables.data_path({str(asset)!r}) or tables.load({str(asset)!r}).",
+            f"(git does not track it at the commit pinned, or no snapshot of that commit was kept). Use tables.data_path({str(asset)!r}) or tables.load({str(asset)!r}).",
         )
     if asset.is_local and location.content_hash is None:
         _make_room(location.path, start_dirs)

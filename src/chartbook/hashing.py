@@ -837,24 +837,39 @@ def table_data_file(entry: dict) -> Optional[str]:
 def table_definition_dict(entry: dict, base_dir: Optional[Union[str, Path]] = None, *, docs_text: Optional[str] = None) -> dict:
     """The canonical ``definition.json`` of a structured table (spec §3.2).
 
-    What its data means, not the data: normalized ``key_cols`` (a ``key_col``
-    is a list of one), ``data_format``, sorted explicit ``depends_on``,
-    ``units``, ``bounds``, ``verified_by``, its declared metadata and its
-    resolved write-up. Never ``publish``/``keep``/``lock``, inline ``data`` or
-    any path (display, preview, data), so a redrawn display or a moved file
-    leaves it, and a ``scope = "definition"`` review of it, unchanged.
+    What its data means, not the data, and only that, as a claim's
+    definition is: normalized ``key_cols`` (a ``key_col`` is a list of one),
+    ``data_format``, sorted explicit ``depends_on``, ``units``, ``bounds``,
+    ``verified_by`` and its resolved write-up. Never ``publish``/``keep``/
+    ``lock``, inline ``data``, any path (display, preview, data), or what
+    only presents it (``name``, ``description``, ``tags``...): a redrawn
+    display, a moved file or a retitled table leaves it, and a
+    ``scope = "definition"`` review of it, unchanged. Being made of fields
+    no manifest check rewrites, it is the same read from a checked
+    manifest (the index) as from the raw TOML (a snapshot, a pin).
     """
-    spec = asset_spec_dict("table", entry, base_dir, docs_text=docs_text)
-    spec.pop("key_col", None)
+    base = Path(base_dir) if base_dir is not None else None
+    defn: dict = {"data_format": table_data_format(entry), "depends_on": _normalize_depends_on(entry, kind="table")}
     key_cols = entry.get("key_cols")
     if key_cols is None and isinstance(entry.get("key_col"), str):
         key_cols = [entry["key_col"]]
     if isinstance(key_cols, (list, tuple)) and key_cols:
-        spec["key_cols"] = [str(column) for column in key_cols]
-    else:
-        spec.pop("key_cols", None)
-    spec["data_format"] = table_data_format(entry)
-    return spec
+        defn["key_cols"] = [str(column) for column in key_cols]
+    for key in ("units", "bounds", "verified_by"):
+        if entry.get(key):
+            defn[key] = _canonical_spec_value(entry[key])
+    resolved_docs: Optional[str] = None
+    if docs_text is not None:
+        resolved_docs = _normalize_text(docs_text)
+    elif isinstance(entry.get("docs"), str) and entry["docs"]:
+        resolved_docs = _normalize_text(entry["docs"])
+    elif isinstance(entry.get("docs_path"), str) and entry["docs_path"].strip() and base is not None:
+        docs_file = base / entry["docs_path"]
+        if docs_file.is_file():
+            resolved_docs = _normalize_text(docs_file.read_text(encoding="utf-8"))
+    if resolved_docs is not None:
+        defn["docs"] = resolved_docs
+    return defn
 
 
 def table_bundle_files(
@@ -1103,7 +1118,9 @@ def asset_spec_dict(
         if not isinstance(key, str) or key.startswith("_") or key in _SPEC_EXCLUDED_KEYS or value is None:
             continue
         if key == "tags" and isinstance(value, (list, tuple)):
-            spec[key] = sorted(str(t) for t in value)
+            # In Title Case, as the manifest check writes them (manifest.normalize_tags): the same
+            # whether the entry was checked (the index) or read raw (a snapshot, a pin)
+            spec[key] = sorted(str(t).title() for t in value)
         else:
             spec[key] = _canonical_spec_value(value)
 

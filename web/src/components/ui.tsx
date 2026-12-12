@@ -233,10 +233,19 @@ export function Empty({ children }: { children: ReactNode }) {
   return <div className="rounded-xl border border-dashed border-line-strong px-6 py-10 text-center text-[14px] text-ink-3">{children}</div>;
 }
 
-/** A long list a page at a time: the page's items, and the pager under them (10 / 25 / 50 / All, Prev and Next). */
-export function usePaged<T>(items: T[], first: number) {
+/**
+ * A long list a page at a time: the page's items, and the pager under them (10 / 25 / 50 / All, Prev and Next).
+ * A new *resetKey* (what the list is of: its filter, search, or the pipeline it belongs to) goes back to the first page.
+ */
+export function usePaged<T>(items: T[], first: number, resetKey?: string) {
   const [size, setSize] = useState(first);
   const [page, setPage] = useState(0);
+  const [key, setKey] = useState(resetKey);
+  if (key !== resetKey) {
+    // React's way of resetting state when a prop changes: during render, before anything is drawn from it
+    setKey(resetKey);
+    setPage(0);
+  }
   const per = size > 0 ? size : items.length || 1;
   const pages = Math.max(1, Math.ceil(items.length / per));
   const at = Math.min(page, pages - 1);

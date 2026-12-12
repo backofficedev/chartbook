@@ -1016,7 +1016,8 @@ export function ClaimPage({ pipe, name }: { pipe: string; name: string }) {
           {r.docs_text && (
             <section>
               <SectionTitle>Notes</SectionTitle>
-              <Markdown text={r.docs_text} links={r.docs_links} cbLinks={r.cb_links} cbEmbeds={r.cb_embeds} pipe={pipelineOf(r)?.key} />
+              {/* the claim above it is on the same page: the two draw so many embeds in all */}
+              <Markdown text={r.docs_text} links={r.docs_links} cbLinks={r.cb_links} cbEmbeds={r.cb_embeds} pipe={pipelineOf(r)?.key} earlier={r.body ? [{ text: r.body, cbEmbeds: r.body_cb_embeds }] : undefined} />
             </section>
           )}
 

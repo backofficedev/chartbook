@@ -1790,7 +1790,6 @@ def _refuse_paths_outside(raw_manifest: dict, base_dir: Path) -> None:
     :raises ValueError: Naming the first that is not.
     """
     from chartbook.hashing import escapes
-    from chartbook.resolve import ASSET_TABLES
     from chartbook.snapshot import safe_relative
 
     catalog = (base_dir / "catalog.toml").is_file()
@@ -2625,8 +2624,6 @@ def expand_project_globs(
     Enforces ``safe_relative``, rejects backslashes, and refuses any matched
     file or symlink escaping *base_dir*.
     """
-    import glob as glob_module
-
     from chartbook.hashing import escapes
     from chartbook.snapshot import safe_relative
 
@@ -2647,12 +2644,10 @@ def expand_project_globs(
                 f"{source}: {where} = {pat!r} is not a plain relative path inside the pipeline folder."
             )
         if is_glob_pattern(pat):
-            # Prefix base_dir escaped so brackets in parent directories are literal
-            full_pat = os.path.join(glob_module.escape(str(base)), pat)
-            candidates = sorted(
-                (Path(m) for m in glob_module.glob(full_pat, recursive=True) if os.path.isfile(m)),
-                key=lambda p: p.as_posix(),
-            )
+            from chartbook.utils import glob_files
+
+            # Not glob.glob: it walks into a folder that is a link, round a loop of them without end
+            candidates = sorted((Path(m) for m in glob_files(base, pat)), key=lambda p: p.as_posix())
         else:
             cand = base / pat
             if not cand.is_file():
@@ -2691,8 +2686,6 @@ def _expand_include_files(
     source: str,
 ) -> tuple[list[Path], list[str]]:
     """Expand ``[project] includes`` patterns, excluding ``chartbook.toml`` from glob self-inclusion."""
-    import glob as glob_module
-
     from chartbook.hashing import escapes
     from chartbook.snapshot import safe_relative
 
@@ -2715,12 +2708,10 @@ def _expand_include_files(
                 f"{source}: {where} = {pat!r} is not a plain relative path inside the pipeline folder."
             )
         if is_glob_pattern(pat):
-            full_pat = os.path.join(glob_module.escape(str(base)), pat)
-            candidates = [
-                Path(m)
-                for m in sorted(glob_module.glob(full_pat, recursive=True))
-                if os.path.isfile(m) and Path(m).resolve() != root_resolved
-            ]
+            from chartbook.utils import glob_files
+
+            # Not glob.glob: it walks into a folder that is a link, round a loop of them without end
+            candidates = [Path(m) for m in glob_files(base, pat) if Path(m).resolve() != root_resolved]
             if not candidates:
                 empty_patterns.append(pat)
         else:

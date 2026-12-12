@@ -157,7 +157,7 @@ export function leaves(values: Record<string, any>, prefix = "", out: [string, a
 const shown = (v: any): string => {
   if (v && typeof v === "object" && !Array.isArray(v)) {
     if ("value" in v) return `${shown(v.value)}${typeof v.unit === "string" ? ` ${v.unit}` : ""}`;
-    if ("values" in v) return shown(v.values);
+    if ("values" in v) return `${shown(v.values)}${typeof v.unit === "string" ? ` ${v.unit}` : ""}`;
     return JSON.stringify(v);
   }
   if (Array.isArray(v)) return `[${v.map(shown).join(", ")}]`;

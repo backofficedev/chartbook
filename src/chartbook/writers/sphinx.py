@@ -12,6 +12,7 @@ so that the two can be compared.
 from __future__ import annotations
 
 import importlib.resources
+import json
 import os
 import posixpath
 import re
@@ -739,22 +740,32 @@ class SphinxWriter:
         pipeline_id: str,
         *,
         owner_claim: Optional[str] = None,
+        budget=None,
     ) -> str:
-        """Rewrite ``cb:`` links in *text* into relative Sphinx source links (zero myst.xref_missing warnings)."""
+        """Rewrite ``cb:`` links in *text* into relative Sphinx source links (zero myst.xref_missing warnings).
+
+        Embeds go first, where :func:`chartbook.crosslinks.extract_embeds`
+        reads them (as ``chartbook run --check`` and the React site do), so that a
+        reference-style picture still names its ``cb:`` definition. The
+        texts of one page pass one *budget*
+        (:class:`chartbook.crosslinks.EmbedBudget`): a page draws so many
+        embeds, however many texts it is made of.
+        """
         from chartbook import crosslinks
         from chartbook.config import stored_version_build
 
         if not text:
             return text
-        text = crosslinks.rewrite_sphinx_links(
+        text = crosslinks.rewrite_embeds(
+            text,
+            lambda embed, block: self._embed(embed, block, from_page, pipeline_id),
+            require_kind=not stored_version_build(),
+            budget=budget,
+        )
+        return crosslinks.rewrite_sphinx_links(
             text,
             lambda link: self.resolve_cb_url(link, from_page, pipeline_id),
             owner_claim=owner_claim,
-            require_kind=not stored_version_build(),
-        )
-        return crosslinks.rewrite_embeds(
-            text,
-            lambda embed, block: self._embed(embed, block, from_page, pipeline_id),
             require_kind=not stored_version_build(),
         )
 
@@ -800,6 +811,7 @@ class SphinxWriter:
 
         from chartbook import crosslinks, texir
         from chartbook.indexdiff import _leaves
+        from chartbook.sitefiles import table_display_file
 
         pipeline_ids = {r["id"] for r in self.records.values() if r.get("kind") == "Pipeline"}
         pipe_rec = self.records.get(pipeline_id) or {}
@@ -818,12 +830,19 @@ class SphinxWriter:
             return f'<iframe src="{html_mod.escape(src, quote=True)}" height="460px" width="100%" sandbox="allow-scripts"></iframe>'
         if kind == "Table" and texir.well_formed(record.get("tex")):
             return texir.to_html(record["tex"])
+        if kind == "Table" and (shown := table_display_file(record)) is not None:
+            # its own file, copied by copy_plan: as the React site's ExhibitFile shows it
+            src = html_mod.escape(posixpath.relpath(shown[1], from_dir), quote=True)
+            name = html_mod.escape(str(record.get("name") or _local_name(record)), quote=True)
+            if shown[2] == "image":
+                return f'<img src="{src}" alt="{name}" style="max-width:100%">'
+            sandbox = "" if shown[2] == "pdf" else "allow-scripts"
+            return f'<iframe src="{src}" title="{name}" height="360px" width="100%" sandbox="{sandbox}"></iframe>'
         values = record.get("values") if isinstance(record.get("values"), dict) else None
         if kind in ("Table", "Claim") and values:
             rows = list(_leaves(values).items())[: self.EMBED_ROWS]
             cells = "".join(
-                f"<tr><th>{html_mod.escape(part)}</th><td>{html_mod.escape(str(leaf.get('value') if isinstance(leaf, dict) else leaf))}"
-                f"{(' ' + html_mod.escape(str(leaf['unit']))) if isinstance(leaf, dict) and leaf.get('unit') else ''}</td></tr>"
+                f"<tr><th>{html_mod.escape(part)}</th><td>{html_mod.escape(_shown_value(leaf))}</td></tr>"
                 for part, leaf in rows
             )
             return f'<table class="cb-embed-values docutils"><tbody>{cells}</tbody></table>'
@@ -1229,9 +1248,12 @@ class SphinxWriter:
             lines += [_as_text(record["description"]), ""]
         if record.get("tags"):
             lines += ["**Tags:** " + ", ".join(f"{_code(t)}" for t in record["tags"]), ""]
+        from chartbook.crosslinks import EmbedBudget
+
+        budget = EmbedBudget()  # the body and the write-up are one page: it draws so many embeds in all
         body_raw = record.get("body") or ""
         if body_raw:
-            body_rewritten = self.rewrite_cb(body_raw, from_page, record["pipeline"], owner_claim=name)
+            body_rewritten = self.rewrite_cb(body_raw, from_page, record["pipeline"], owner_claim=name, budget=budget)
             lines += [body_rewritten, ""]
 
         # Structured values (TOML / inline)
@@ -1270,7 +1292,7 @@ class SphinxWriter:
             lines += [""]
 
         # Extended write-up
-        write_up = self._write_up(record, base_dir, environment)
+        write_up = self._write_up(record, base_dir, environment, budget=budget)
         if write_up:
             lines += ["## Notes", "", write_up, ""]
 
@@ -1348,8 +1370,11 @@ class SphinxWriter:
         readme = self._readme_with_pictures(pipeline, base_dir, self._readme_lines(pipeline, base_dir))
         environment = self._environment(base_dir)
         dependencies = self._dependencies(pipeline, self.pipeline_page_path(pipeline))
-        readme_text = self.rewrite_cb(_readme_body(readme), self.pipeline_page_path(pipeline), pipeline_id)
+        from chartbook.crosslinks import EmbedBudget
+
+        budget = EmbedBudget()  # index_toc.md and the README are one page: it draws so many embeds in all
         if self.theme == "catalog":
+            readme_text = self.rewrite_cb(_readme_body(readme), self.pipeline_page_path(pipeline), pipeline_id, budget=budget)
             repo_url, site_url = pipeline.get("repo_url", ""), pipeline.get("site_url", "")
             page = f"# `{pipeline_id}` {pipeline.get('name', '')} \n\n " + (
                 f'Pipeline GitHub Repo <a href="{repo_url}">{repo_url}.</a>\n\n\n'
@@ -1372,7 +1397,9 @@ class SphinxWriter:
             site_root = Path(pipeline["site_dir"]["resolved_path"])
             toc_path = site_root / "index_toc.md"
             if not untrusted_source() or escapes(toc_path, site_root) is None:
-                index_toc_content = toc_path.read_text(encoding="utf-8")
+                # its cb: links and embeds, as any page's (it is put in this page, above the README)
+                index_toc_content = self.rewrite_cb(toc_path.read_text(encoding="utf-8"), self.pipeline_page_path(pipeline), pipeline_id, budget=budget)
+        readme_text = self.rewrite_cb(_readme_body(readme), self.pipeline_page_path(pipeline), pipeline_id, budget=budget)
         from chartbook.sitefiles import _a_site_page
 
         template = environment.get_template("index.md")
@@ -1961,7 +1988,8 @@ class SphinxWriter:
                         "Model": f"./models/{slug}/{name}.html",
                         "File": f"./files/{slug}/{name}.html",
                         "Claim": f"./claims/{slug}/{name}.html",
-                        "Note": f"./notes/{slug}/{name}.html",
+                        # a note has a page (cb/<name>.md) only in a pipeline's site: a catalog copies none
+                        "Note": f"./{name}.html" if self.theme == "pipeline" else "",
                         "Notebook": "",
                     }[kind]
                     rows.append(self._row(kind.lower(), _as_text(record.get("name", name)) if (record.get("location") or {}).get("kind") == "store" else record.get("name", name), name, pipeline_id, missing, link))
@@ -2385,8 +2413,11 @@ class SphinxWriter:
             shown["source_last_modified_date"] = _as_utc(pipeline["code_changed_at"]).strftime("%Y-%m-%d %H:%M:%S UTC")
         return shown
 
-    def _write_up(self, record: dict, base_dir: Path, environment: jinja2.Environment) -> str:
-        """The write-up's text, from the file the record names, rendered as the generator does."""
+    def _write_up(self, record: dict, base_dir: Path, environment: jinja2.Environment, budget=None) -> str:
+        """The write-up's text, from the file the record names, rendered as the generator does.
+
+        *budget* is the page's embed count, when the page has other text that draws embeds (a claim's body).
+        """
         docs = record.get("docs") or {}
         text = ""
         if docs.get("text"):
@@ -2405,7 +2436,7 @@ class SphinxWriter:
                 from_page = self.page_path(record)
                 pipe_id = record["id"] if record.get("kind") == "Pipeline" else record.get("pipeline", "")
                 if pipe_id:
-                    text = self.rewrite_cb(text, from_page, pipe_id)
+                    text = self.rewrite_cb(text, from_page, pipe_id, budget=budget)
             except KeyError:
                 pass
         return text
@@ -2519,7 +2550,37 @@ class SphinxWriter:
                 return url[:-3] + ".html"
             return url
 
-        write_up = inert_markdown(record.get("write_up"), resolve_cb=_resolve_stored_cb)
+        def _canonical_embed(href: str) -> Optional[str]:
+            # a picture of a record this site has: kept as its canonical cb: href, then drawn as a folder's page draws it
+            from chartbook import crosslinks
+
+            owner = _local_name(record) if record.get("kind") == "Claim" else None
+            parsed = crosslinks.link_from_href(href, owner_claim=owner, require_kind=False)
+            resolved = self.resolve_cb_url(parsed, from_path, record["pipeline"]) if parsed is not None else None
+            if resolved is None or resolved[0] is None:
+                return None
+            return crosslinks.canonical_cb(href, record["pipeline"], {d["id"]: d for d in (pipeline.get("dependencies") or []) if isinstance(d, dict) and d.get("id")},
+                                           {r["id"] for r in self.records.values() if r.get("kind") == "Pipeline"}, owner_claim=owner, require_kind=False)
+
+        from chartbook.crosslinks import EmbedBudget
+
+        budget = EmbedBudget()  # the write-up and a claim's body are one page
+
+        def _stored_text(text) -> str:
+            import html as html_mod
+            from dataclasses import replace
+
+            from chartbook import crosslinks
+
+            shown = inert_markdown(text, resolve_cb=_resolve_stored_cb, resolve_cb_embed=_canonical_embed)
+            return crosslinks.rewrite_embeds(
+                shown,
+                lambda embed, block: self._embed(replace(embed, caption=html_mod.unescape(embed.caption)), block, from_path, record["pipeline"]),
+                require_kind=False,
+                budget=budget,
+            )
+
+        write_up = _stored_text(record.get("write_up"))
         if write_up:
             lines += [write_up, ""]
 
@@ -2597,7 +2658,7 @@ class SphinxWriter:
         elif kind in ("Claim", "Table"):
             from chartbook.indexdiff import _leaves
 
-            body_text = inert_markdown(stored.get("body"), resolve_cb=_resolve_stored_cb) if kind == "Claim" else ""
+            body_text = _stored_text(stored.get("body")) if kind == "Claim" else ""
             if body_text:
                 lines += [body_text, ""]
             vals = _leaves(stored["values"]) if isinstance(stored.get("values"), dict) else {}  # a group's values by their path
@@ -3077,6 +3138,25 @@ class SphinxWriter:
 
 def _slug(pipeline_id: str) -> str:
     return pipeline_id.replace("/", "--")
+
+
+def _shown_value(v) -> str:
+    """A claim's or table's value as an embed shows it, as the React site's ``shown`` does: ``12.5 pct``, ``[1, 2, 3] bp``."""
+    if isinstance(v, dict):
+        if "value" in v:
+            return _shown_value(v["value"]) + (f" {v['unit']}" if isinstance(v.get("unit"), str) else "")
+        if "values" in v:
+            return _shown_value(v["values"]) + (f" {v['unit']}" if isinstance(v.get("unit"), str) else "")
+        return json.dumps(v)
+    if isinstance(v, list):
+        return "[" + ", ".join(_shown_value(x) for x in v) + "]"
+    if v is None:
+        return "—"
+    if isinstance(v, bool):
+        return "true" if v else "false"
+    if isinstance(v, float) and v.is_integer():
+        return str(int(v))
+    return str(v)
 
 
 #: The templates a project may replace with a file of the same name in its own

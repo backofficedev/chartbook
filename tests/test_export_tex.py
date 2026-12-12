@@ -130,6 +130,10 @@ R\textsuperscript{2} is \num{\cbval{claim/fit}{r2}}; \cbval{claim/fit}{label}.
 
 @pytest.mark.skipif(shutil.which("pdflatex") is None, reason="pdflatex is not installed")
 def test_a_paper_compiles_with_it(paper):
+    # A .tex table that cites with \cbcheck: the export gives \cbcheck where the paper has none
+    (paper / "_output" / "t2.tex").write_text(
+        "\\begin{tabular}{lc}a & \\cbcheck{1200}{table/t2\\#ols/n} \\\\\n\\end{tabular}\n", encoding="utf-8", newline="\n"
+    )
     export_tex(paper, paper / "paper" / "values.tex")
     (paper / "paper" / "main.tex").write_text(DOCUMENT, encoding="utf-8")
     run = subprocess.run(
@@ -140,6 +144,24 @@ def test_a_paper_compiles_with_it(paper):
     assert run.returncode == 0, log[-3000:]
     # \typeout expands fully: \cbval is expandable, under babel's active ':' and underscore's active '_'
     assert "CB-R2=0.31" in log and "CB-SE=0.08" in log and "CB-N=1200" in log
+
+
+@pytest.mark.skipif(shutil.which("pdflatex") is None, reason="pdflatex is not installed")
+def test_a_paper_may_define_cbcheck_after_it_inputs_the_export(paper):
+    """The claims guide says to write \\newcommand{\\cbcheck}[2]{#1}: after the export's \\input, that must not clash."""
+    (paper / "_output" / "t2.tex").write_text(
+        "\\begin{tabular}{lc}a & \\cbcheck{1200}{table/t2\\#ols/n} \\\\\n\\end{tabular}\n", encoding="utf-8", newline="\n"
+    )
+    export_tex(paper, paper / "paper" / "values.tex")
+    (paper / "paper" / "main.tex").write_text(
+        "\\documentclass{article}\n\\usepackage{graphicx}\n\\input{values.tex}\n\\newcommand{\\cbcheck}[2]{[#1]}\n"
+        "\\begin{document}\n\\cbtable{t2}\n\\end{document}\n", encoding="utf-8", newline="\n"
+    )
+    run = subprocess.run(
+        ["pdflatex", "-interaction=nonstopmode", "-halt-on-error", "main.tex"],
+        cwd=paper / "paper", capture_output=True, text=True, timeout=180,
+    )
+    assert run.returncode == 0, (paper / "paper" / "main.log").read_text(encoding="utf-8", errors="replace")[-3000:]
 
 
 @pytest.mark.skipif(shutil.which("pdflatex") is None, reason="pdflatex is not installed")
@@ -159,3 +181,32 @@ def test_an_unknown_name_stops_the_paper(paper):
 def test_a_control_character_in_a_value_is_a_space():
     """Found by the security review: a lone carriage return ended TeX's line inside a \\def, and broke the paper."""
     assert render_value("a\rb\fc\x0bd") == "a b c d"
+
+
+def test_comments_and_the_export_itself_are_no_citations(paper):
+    """Its own header names \\cbval{claim/<name>}, and a citation commented out is none: neither is warned of."""
+    raw = (paper / "chartbook.toml").read_text(encoding="utf-8").replace('"paper/main.tex"', '"paper/*.tex"')
+    (paper / "chartbook.toml").write_text(raw, encoding="utf-8", newline="\n")
+    (paper / "paper" / "main.tex").write_text(
+        "\\cbval{claim/fit}{r2} 50\\% % \\cbval{claim/gone}{x}\n% \\cbcheck{1}{claim/old\\#x}\n", encoding="utf-8", newline="\n"
+    )
+    export_tex(paper, paper / "paper" / "values.tex")
+    report = export_tex(paper, paper / "paper" / "values.tex")  # a second time, with the first in the glob
+    assert not any("cited in the paper" in w for w in report.warnings), report.warnings
+
+
+def test_a_data_only_table_has_no_cbtable_and_is_said_only_when_cited(paper):
+    raw = (paper / "chartbook.toml").read_text(encoding="utf-8")
+    raw += '\n[tables.returns]\npath = "./tables/returns.csv"\nkey_cols = ["k"]\n'
+    (paper / "chartbook.toml").write_text(raw, encoding="utf-8", newline="\n")
+    (paper / "tables" / "returns.csv").write_text("k,alpha\na,1\n", encoding="utf-8", newline="\n")
+    report = export_tex(paper, paper / "paper" / "values.tex")
+    text = report.output.read_text(encoding="utf-8")
+    assert not any(w.startswith("table/returns") for w in report.warnings)
+    assert "cb@table@\\detokenize{returns}" not in text and "\\detokenize{a/alpha}\\endcsname{1}" in text
+    # A .tex table that cites with \cbcheck compiles from the export alone
+    assert "\\providecommand\\cbcheck[2]{##1}" in text
+    (paper / "paper" / "main.tex").write_text("\\cbtable{returns}\n", encoding="utf-8", newline="\n")
+    report = export_tex(paper, paper / "paper" / "values.tex")
+    (said,) = [w for w in report.warnings if w.startswith("table/returns")]
+    assert "data alone" in said

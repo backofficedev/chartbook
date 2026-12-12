@@ -1841,14 +1841,33 @@ class Store(abc.ABC):
         """
         return None
 
-    def holds_whole(self, pipeline: str, content_hashes: Iterable[str]) -> bool:
+    def holds_whole(self, pipeline: str, content_hashes: Iterable[str], commit: Optional[str] = None) -> bool:
         """Whether one recorded snapshot of a pipeline holds every one of these assets whole, its own files at the sizes its record says.
 
         What says that a pin from a clone would add nothing. A store that
         keeps each file once has one place for each: there, whether it has
         them all.
+
+        :param commit: Where given, only a snapshot of that commit counts:
+            a table's display file is read from a snapshot of the commit
+            its pin names (:func:`chartbook.resolve.pinned_companion`).
+            A store that cannot list its records then says no: the pin's
+            snapshot is written rather than lost.
         """
-        return all(self.has(content_hash) for content_hash in content_hashes)
+        wanted = set(content_hashes)
+        if commit is None:
+            return all(self.has(content_hash) for content_hash in wanted)
+        if not wanted:
+            return True
+        records = getattr(self, "records", None)
+        if not callable(records):
+            return False
+        # One snapshot of that commit names every asset, and its files are there
+        return any(
+            record.readable and record.pipeline == pipeline and record.commit == commit
+            and wanted <= {asset.content_hash for asset in record.assets}
+            for record in records()
+        ) and all(self.has(content_hash, pipeline) for content_hash in wanted)
 
     def verify_snapshot(
         self, record: Path, content_hashes: Iterable[str], only: bool = False, read: Optional[dict] = None
@@ -4293,11 +4312,11 @@ class FolderStore(Store):
         """The files one snapshot's record names that are not where it says, or are there at another size, by their paths in the pipeline (:meth:`Store.holes_of`)."""
         return _holes(read_kept_record(Path(record)), asked=asked)
 
-    def holds_whole(self, pipeline: str, content_hashes: Iterable[str]) -> bool:
+    def holds_whole(self, pipeline: str, content_hashes: Iterable[str], commit: Optional[str] = None) -> bool:
         """Whether one recorded snapshot of the pipeline holds every one of these assets whole (:meth:`Store.holds_whole`): one snapshot, not a file from each."""
         wanted = set(content_hashes)
         for record in self.records():
-            if record.readable and record.pipeline == pipeline:
+            if record.readable and record.pipeline == pipeline and (commit is None or record.commit == commit):
                 held = [asset for asset in record.assets if asset.content_hash in wanted]
                 if wanted <= {asset.content_hash for asset in held} and all(
                     _is_whole(file, record.folder.parent) for asset in held for file in asset.files

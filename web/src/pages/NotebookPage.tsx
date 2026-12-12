@@ -9,7 +9,8 @@ import { token, useTheme } from "../theme";
 import type { MystNode } from "../myst";
 import { useMyst } from "../mystLoader";
 import type { Glued } from "../sitePages";
-import { LinksContext, Markdown, MystTree } from "../components/Myst";
+import { EmbedsDrawnContext, LinksContext, Markdown, MystTree } from "../components/Myst";
+import { drawnEmbeds } from "../embedBudget";
 import { Plot } from "../components/Plot";
 import { Card, CodeBlock, cx, Empty, PageHeader } from "../components/ui";
 import { ScriptedHtml, useFrame } from "../components/Frame";
@@ -254,6 +255,8 @@ export function NotebookPage({ pipe, name }: { pipe: string; name: string }) {
     if (cells[0]?.t === "md" && first?.type === "heading" && first.depth === 1) b[0] = { ...b[0], children: b[0].children!.slice(1) }; // the page carries the title
     return b;
   }, [cells, myst]);
+  // the cells are one page: the cb: pictures drawn in place are counted among all of theirs
+  const drawn = useMemo(() => drawnEmbeds((blocks ?? []).map((tree) => ({ tree, embeds: r?.cb_embeds }))).drawn, [blocks, r?.cb_embeds]);
   if (!r) return <Empty>No notebook is called “{name}”.</Empty>;
   return (
     <>
@@ -267,9 +270,11 @@ export function NotebookPage({ pipe, name }: { pipe: string; name: string }) {
       <Widgets.Provider value={widgets}>
         {/* the pictures its markdown names by a relative path (../assets/a.png), copied into the site */}
         <LinksContext.Provider value={{ links: r.docs_links, pipe: pipelineOf(r)?.key, glue, cbLinks: r.cb_links, cbEmbeds: r.cb_embeds }}>
-          <div className="mx-auto max-w-[860px] space-y-6">
-            {blocks && cells?.map((c, i) => (c.t === "md" ? <MystTree key={i} node={blocks[i]} className="text-[15.5px]" /> : <CodeCell key={i} c={c} />))}
-          </div>
+          <EmbedsDrawnContext.Provider value={drawn}>
+            <div className="mx-auto max-w-[860px] space-y-6">
+              {blocks && cells?.map((c, i) => (c.t === "md" ? <MystTree key={i} node={blocks[i]} className="text-[15.5px]" /> : <CodeCell key={i} c={c} />))}
+            </div>
+          </EmbedsDrawnContext.Provider>
         </LinksContext.Provider>
       </Widgets.Provider>
     </>

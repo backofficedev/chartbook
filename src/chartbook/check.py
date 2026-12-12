@@ -2346,8 +2346,14 @@ def check_claims(
     base_dir: Path,
     *,
     allow_untracked: bool = False,
+    tex_warnings: bool = True,
 ) -> list[Problem]:
-    """Validate claims: git-tracked invariant, TOML/CSV payloads & bounds, inline/cross-linked prose values, and ``tex_files``."""
+    """Validate claims: git-tracked invariant, TOML/CSV payloads & bounds, inline/cross-linked prose values, and ``tex_files``.
+
+    :param tex_warnings: Whether what is worth saying of a ``\\cbcheck``
+        that holds (stars past p = 0.10) is warned; ``chartbook audit``,
+        which reports those itself, says no, so each is said once.
+    """
     from chartbook import claims as claims_mod
     from chartbook import crosslinks, units as units_mod
     from chartbook.manifest import expand_project_globs
@@ -2669,6 +2675,14 @@ def check_claims(
             tex_files = []
         if tex_files:
             for res in claims_mod.check_tex_files(tex_files, pipeline_dir, follow_inputs=True):
+                # What is worth saying of a citation that holds (stars past p = 0.10) is a warning
+                for said in res.warnings if tex_warnings else ():
+                    warnings.warn(
+                        f"{display_path(res.hit.file, base_dir)}: line {res.hit.line}: "
+                        f"\\cbcheck{{{res.hit.written}}}{{{res.hit.raw_ref}}}: {said}",
+                        UserWarning,
+                        stacklevel=2,
+                    )
                 if not res.ok:
                     problems.append(
                         Problem(

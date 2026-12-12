@@ -227,6 +227,72 @@ class TestIncludes:
             read_merged_manifest(folder)
 
 
+    def test_a_loop_of_folder_links_is_not_walked_round(self, tmp_path):
+        """glob.glob follows a link to a folder above it until the path is too long: minutes, for one link."""
+        import os
+        import threading
+
+        folder = _write(
+            tmp_path / "p",
+            _base(project={"id": "acme/rates", "includes": ["manifests/**/*.toml"]}),
+            manifests__a={"charts": {"a": {"path": "./_output/a.html"}}},
+            manifests__sub__b={"charts": {"b": {"path": "./_output/b.html"}}},
+        )
+        try:
+            os.symlink("..", folder / "manifests" / "sub" / "up")
+            os.symlink(".", folder / "manifests" / "self")
+        except (OSError, NotImplementedError):
+            pytest.skip("this system makes no symbolic links here")
+        found = {}
+        reader = threading.Thread(target=lambda: found.update(read_merged_manifest(folder)[0]), daemon=True)
+        reader.start()
+        reader.join(timeout=20)
+        assert not reader.is_alive(), "reading [project] includes went round the loop of links"
+        assert set(found["charts"]) == {"a", "b"}
+        # Each file once, by the path that leads into no loop
+        from chartbook.utils import glob_files
+
+        assert sorted(Path(m).relative_to(folder).as_posix() for m in glob_files(folder, "manifests/**/*.toml")) == [
+            "manifests/a.toml", "manifests/sub/b.toml",
+        ]
+
+
+class TestGlobFiles:
+    """chartbook.utils.glob_files finds what glob.glob(recursive=True) does, without walking into a linked folder."""
+
+    @pytest.mark.parametrize(
+        "pattern",
+        ["notes/**/*.toml", "**/*.toml", "*.toml", "notes/*.toml", "notes/sub/*", "**", "notes/**",
+         "n*/s?b/*.toml", "notes/.*.toml", "notes/a.toml", "notes/[ab].toml", "missing/**/*.toml", "*/*/*.toml",
+         "notes/*.toml", "notes/linked/*"],
+    )
+    def test_it_finds_what_glob_does(self, tmp_path, pattern):
+        import glob
+        import os
+
+        from chartbook.utils import glob_files
+
+        for name in ["notes/a.toml", "notes/sub/b.toml", "notes/sub/deep/c.toml", "top.toml", ".hid/x.toml",
+                     "notes/.h/y.toml", "notes/.dot.toml", "notes/sub/z.txt"]:
+            (tmp_path / name).parent.mkdir(parents=True, exist_ok=True)
+            (tmp_path / name).write_text("", encoding="utf-8", newline="\n")
+        outside = tmp_path.parent / f"{tmp_path.name}-outside" / "d"
+        outside.mkdir(parents=True, exist_ok=True)
+        (outside / "o.toml").write_text("", encoding="utf-8", newline="\n")
+        try:
+            # A link to a folder that leads into no loop is walked, as glob walks it; a broken link is no file
+            os.symlink(outside, tmp_path / "notes" / "linked")
+            os.symlink(tmp_path / "gone.toml", tmp_path / "notes" / "broken.toml")
+        except (OSError, NotImplementedError):
+            pass
+        expected = sorted(
+            os.path.relpath(m, tmp_path)
+            for m in glob.glob(os.path.join(glob.escape(str(tmp_path)), pattern), recursive=True)
+            if os.path.isfile(m)
+        )
+        assert sorted(os.path.relpath(m, tmp_path) for m in glob_files(tmp_path, pattern)) == expected
+
+
 # --- publish = false ------------------------------------------------------------------------
 
 

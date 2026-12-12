@@ -1046,8 +1046,11 @@ class ReactWriter(SphinxWriter):
             return None
         whole = str(qref).split("#", 1)[0]
         target = self.records.get(whole)
-        if target is None or target.get("kind") not in self._EMBEDDED_KINDS:
+        if target is None:
             return None
+        if target.get("kind") not in self._EMBEDDED_KINDS:
+            # a record with nothing to draw (a note): its picture is a link to it, never drawn
+            return {**payload, "id": whole, "kind": target["kind"], "drawable": False}
         return {**payload, "id": whole, "kind": target["kind"]}
 
     def _stored_cb(self, href: str, record: dict) -> Optional[str]:

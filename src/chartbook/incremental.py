@@ -28,7 +28,6 @@ from __future__ import annotations
 
 import filecmp
 import functools
-import glob
 import hashlib
 import json
 import os
@@ -43,7 +42,7 @@ from importlib import metadata
 from chartbook.__about__ import __version__
 from chartbook.config import site_look_of
 from chartbook.manifest import _working_pipeline_ids, get_pipeline_manifest
-from chartbook.utils import is_glob_pattern
+from chartbook.utils import glob_files, is_glob_pattern
 from chartbook.writers import ASSISTANT_FILE
 
 #: Records what the build tree was built from. Lives at its root.
@@ -175,11 +174,7 @@ def pipeline_input_files(pipeline_manifest: dict) -> list[Path]:
                     continue
                 declared_path = base_dir / declared
                 if is_glob_pattern(declared):
-                    pattern = os.path.join(glob.escape(str(base_dir)), declared)
-                    files.update(
-                        Path(match)
-                        for match in glob.glob(pattern, recursive=True)
-                    )
+                    files.update(Path(match) for match in glob_files(base_dir, declared))
                 elif declared_path.is_dir():
                     # A model or a files asset may be a directory: every file in it counts
                     files.update(_walk_files(declared_path))
@@ -192,11 +187,8 @@ def pipeline_input_files(pipeline_manifest: dict) -> list[Path]:
     for raw_pattern in (pipeline_manifest.get("project") or {}).get("includes") or ():
         if isinstance(raw_pattern, str) and raw_pattern.strip():
             if is_glob_pattern(raw_pattern):
-                pat = os.path.join(glob.escape(str(base_dir)), raw_pattern)
-                for match in glob.glob(pat, recursive=True):
-                    mp = Path(match)
-                    if mp.is_file():
-                        files.add(mp)
+                for match in glob_files(base_dir, raw_pattern):  # never round a loop of folder links
+                    files.add(Path(match))
             else:
                 files.add(base_dir / raw_pattern)
 

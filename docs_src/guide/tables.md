@@ -64,8 +64,10 @@ The display file can be built and ignored by git: it is kept in the store with e
 ## A `.tex` table on the site, with no TeX
 
 ChartBook reads a `.tex` table itself, with no TeX installation: `tabular`, `tabularx`,
-`longtable`, `threeparttable`, booktabs rules, `\multicolumn`, `\multirow`, siunitx columns,
-`\sym{***}` stars, a caption and table notes. The site draws it as a table, its math with KaTeX
+`longtable`, `threeparttable`, booktabs rules, `\multicolumn`, `\multirow` (kableExtra's
+`\multirow{-2}` too), siunitx columns, `\sym{***}` stars, a caption and table notes. It does not
+read `tblr` (tabularray), which current `modelsummary` writes by default: ask it for a `tabular`
+with `output = "latex_tabular"`, or use kableExtra's `tabular` output. The site draws it as a table, its math with KaTeX
 (React) or MathJax (Sphinx). The MkDocs site shows a cell's math as its TeX source, unless the
 site configures MathJax or Arithmatex itself.
 
@@ -86,10 +88,12 @@ these are read as the number they show:
 | Written | Read as |
 |---|---|
 | `.42`, `{-}.42`, `{0.42}`, `\num[round-precision=2]{0.42}` | 0.42, −0.42 |
-| `0.42\sym{***}`, `0.42$^{***}$`, `0.42**`, `0.42\tnote{a}`, `.42\dagger` | 0.42 (stars noted) |
+| `0.42\sym{***}`, `0.42$^{***}$`, `\mathbf{0.42}^{***}`, `0.42**`, `0.42\tnote{a}`, `.42\dagger` | 0.42 (stars noted) |
 | `(0.08)`, `{(0.08)}`, for a `/se` part | 0.08 |
 
 A value with stars whose `p_value` is above 0.10 is a warning: the stars say more than the data.
+`chartbook run --check`, `chartbook claims check-tex` and `chartbook audit` say it, and none of them
+fails for it.
 
 ```latex
 beta & \cbcheck{.42\sym{***}}{table/t2\#ols/beta} \\
@@ -145,7 +149,13 @@ The fit is $R^2 = \cbval{claim/fit}{r2}$, with \num{\cbval{table/t2}{ols/n}} fir
 with babel and the `underscore` package. A name the export does not have stops the paper with
 an error naming it. `\cbtable` inputs a table's `.tex` (or includes its picture) and `\cbchart` a
 chart's `preview_path`, by paths relative to the paper's folder (`--relative-to` to say another).
-An HTML table with no preview stops the paper where it is used, and the export says so.
+An HTML table with no preview stops the paper where it is used, and the export says so. A table of
+data alone (a `.csv` or `.toml` `path`) has its values in the export and no `\cbtable`; the export
+says so only if the paper cites one with `\cbtable`.
+
+A `.tex` table that checks its numbers with `\cbcheck` compiles as it is: the export defines
+`\cbcheck{value}{ref}` inside `\cbtable` to print the value, unless the paper defines it itself
+(before or after it inputs the export).
 
 The file is a build output: run the export after `chartbook run`, and commit it or not, as you
 do other outputs. Nothing about it needs TeX installed until you compile the paper.

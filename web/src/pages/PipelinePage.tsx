@@ -90,7 +90,7 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
   useEffect(() => {
     if (tab.startsWith("page:")) window.scrollTo({ top: 0 });
   }, [tab]);
-  const claimPages = usePaged(p ? assetsOf(p).filter((r) => r.kind === "Claim") : [], 10);
+  const claimPages = usePaged(p ? assetsOf(p).filter((r) => r.kind === "Claim") : [], 10, pipe);
   if (!p) return <Empty>No pipeline is called “{pipe}”.</Empty>;
   const a = assetsOf(p);
   const of = (k: string) => a.filter((r) => r.kind === k);

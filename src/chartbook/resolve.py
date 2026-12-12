@@ -1997,8 +1997,11 @@ def pinned_companion(asset: AssetRef, which: str, start_dirs: Iterable[Union[str
     A companion is of a snapshot only (``chartbook/snapshot/v3``): the
     lockfile pins the table's bundle, and its display file is read from the
     snapshot that pin came from, or your own build of that commit, where it
-    holds the same bundle. A dependency pinned from git in ``mode =
-    "results"`` names no snapshot, and has none.
+    holds the same bundle. A dependency pinned from git (in full or in
+    ``mode = "results"``) names no snapshot: its display file is read from
+    the newest snapshot a pin made from its repository at the commit
+    pinned (``made_by = "pin"``), which holds it where git tracks it. One
+    git ignores is in none.
     """
     from chartbook import lock as locks
     from chartbook.manifest import validate_dependencies
@@ -2018,7 +2021,13 @@ def pinned_companion(asset: AssetRef, which: str, start_dirs: Iterable[Union[str
     if not isinstance(entry, dict) or not isinstance(record, dict) or not record.get("content_hash"):
         return None
     store = with_dependencies(manifest_dir)
-    for taken in locks.read_from(entry, _snapshots_in(store), _folder_of(dependency)):
+    location = entry.get("location") if isinstance(entry.get("location"), dict) else {}
+    tried = list(locks.read_from(entry, _snapshots_in(store), _folder_of(dependency)))
+    pipeline, commit = locks.pinned_pipeline(entry), location.get("commit")
+    if pipeline and isinstance(commit, str) and commit:
+        made_by_pins = [taken for taken in _read_snapshots(store.pinned_snapshot_files()) if taken.pipeline == pipeline and taken.commit == commit]
+        tried += sorted(made_by_pins, key=lambda taken: taken.made_at, reverse=True)
+    for taken in tried:
         held = taken.assets.get(f"table/{asset.name}") or {}
         part = held.get(which)
         if held.get("content_hash") != record["content_hash"] or not isinstance(part, dict):

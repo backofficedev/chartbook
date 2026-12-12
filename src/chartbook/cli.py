@@ -7784,6 +7784,37 @@ def _parse_cli_set_value(raw: str):
         return text
 
 
+def _items_before(load, name: str, base: Path) -> dict:
+    """What a claim's or table's data file holds now, for ``write --set`` to change: nothing when there is no file yet.
+
+    A file that is there and cannot be read is refused with what is wrong
+    with it, so that --set never writes over data it could not read.
+    """
+    try:
+        return dict(load(name, project_dir=base).items)
+    except FileNotFoundError:
+        return {}  # no data written yet
+
+
+def _set_into(payload: dict, sets) -> dict:
+    """*payload* with each ``KEY=VALUE`` of ``--set``: a plain value set on a typed one keeps its unit and statistics."""
+    import dataclasses as _dataclasses
+
+    from chartbook.claims import ClaimValue
+
+    for item in sets:
+        if "=" not in item:
+            raise ValueError(f"--set expects KEY=VALUE, got {item!r}.")
+        k, v = item.split("=", 1)
+        key, given = k.strip(), _parse_cli_set_value(v)
+        before = payload.get(key)
+        if isinstance(before, ClaimValue) and not isinstance(given, (dict, list)):
+            payload[key] = _dataclasses.replace(before, value=given)
+        else:
+            payload[key] = given
+    return payload
+
+
 @claims_group.command("write")
 @click.argument("name")
 @click.option("--set", "sets", multiple=True, metavar="KEY=VALUE", help="Set a key=value entry (repeatable; VALUE may be JSON or plain text)")
@@ -7805,24 +7836,9 @@ def claims_write(name, sets, from_json, project_dir):
         if from_json is not None:
             payload = _json.loads(Path(from_json).read_text(encoding="utf-8"))
         else:
-            import dataclasses as _dataclasses
-
             # --set changes the keys it names and keeps the rest of the file: a plain value set on
             # an entry that has a unit or statistics keeps them (`--set peak=5.02` keeps unit "pct")
-            try:
-                payload = dict(claims_mod.load(name, project_dir=base).items)
-            except (FileNotFoundError, KeyError, ValueError):
-                payload = {}  # no data written yet
-            for item in sets:
-                if "=" not in item:
-                    raise ValueError(f"--set expects KEY=VALUE, got {item!r}.")
-                k, v = item.split("=", 1)
-                key, given = k.strip(), _parse_cli_set_value(v)
-                before = payload.get(key)
-                if isinstance(before, claims_mod.ClaimValue) and not isinstance(given, (dict, list)):
-                    payload[key] = _dataclasses.replace(before, value=given)
-                else:
-                    payload[key] = given
+            payload = _set_into(_items_before(claims_mod.load, name, base), sets)
         written_path = claims_mod.write(name, payload, project_dir=base)
     except Exception as error:  # noqa: BLE001
         raise click.ClickException(_said(error)) from None
@@ -8034,15 +8050,8 @@ def tables_write(name, sets, from_json, project_dir):
         if from_json is not None:
             payload = _json.loads(Path(from_json).read_text(encoding="utf-8"))
         else:
-            try:
-                payload = dict(tables_mod.load(name, project_dir=base).items)
-            except (FileNotFoundError, KeyError, ValueError):
-                payload = {}
-            for item in sets:
-                if "=" not in item:
-                    raise ValueError(f"--set expects KEY=VALUE, got {item!r}.")
-                k, v = item.split("=", 1)
-                payload[k.strip()] = _parse_cli_set_value(v)
+            # As claims write: the rest of the file is kept, and a value's unit and statistics with it
+            payload = _set_into(_items_before(tables_mod.load, name, base), sets)
         written_path = tables_mod.write(name, payload, project_dir=base)
     except Exception as error:  # noqa: BLE001
         raise click.ClickException(_said(error)) from None
@@ -8099,17 +8108,23 @@ def claims_check_tex(paths, appendix, no_follow_inputs, as_json, project_dir):
                     "stored_value": r.stored_value,
                     "stored_unit": r.stored_unit,
                     "content_hash": r.content_hash,
+                    "warnings": list(r.warnings),
                 }
                 for r in results
             ]
         )
     else:
-        for r in failures:
+        for r in results:
             try:
                 rel = r.hit.file.relative_to(base).as_posix()
             except ValueError:
                 rel = str(r.hit.file)
-            click.echo(f"FAIL [{r.index}] {rel}:{r.hit.line}: \\cbcheck{{{r.hit.written}}}{{{r.hit.raw_ref}}}: {r.message}")
+            cited = f"[{r.index}] {rel}:{r.hit.line}: \\cbcheck{{{r.hit.written}}}{{{r.hit.raw_ref}}}"
+            if not r.ok:
+                click.echo(f"FAIL {cited}: {r.message}")
+            # What is worth saying of a citation that holds is a warning, and no failure
+            for said in r.warnings:
+                click.echo(f"warning: {cited}: {said}", err=True)
         if not failures:
             click.echo(f"OK: {len(results)} \\cbcheck citation(s) verified.")
         else:

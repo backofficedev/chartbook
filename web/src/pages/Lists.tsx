@@ -297,7 +297,7 @@ export function ClaimsPage() {
       (!tag || (c.tags ?? []).includes(tag)) &&
       (!q || decodeReferences(`${c.name} ${c.description ?? ""} ${c.body ?? ""} ${c.id}`).toLowerCase().includes(q.toLowerCase())),
   );
-  const { shown, pager } = usePaged(matching, 25);
+  const { shown, pager } = usePaged(matching, 25, JSON.stringify([pipe, tag, q]));
   return (
     <>
       <PageHeader

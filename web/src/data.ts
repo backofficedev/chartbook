@@ -18,7 +18,10 @@ export interface CbLink {
 export interface CbEmbed extends CbLink {
   id: string;
   kind: Kind;
-  block: boolean;
+  /** Whether its record has anything to draw (a note has not: its picture is a link); missing means it has */
+  drawable?: boolean;
+  /** For one picture: whether the page draws it in place (embedBudget.ts reads the tree; the writer never says) */
+  block?: boolean;
 }
 
 /** chartbook.texir's table: rows of cells, each cell runs of text, math or a superscript. */

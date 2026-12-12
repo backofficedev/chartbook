@@ -309,6 +309,20 @@ class TestPinUpdateAndAddRaiseTheLine:
         assert not manifest.admits_before(now, "0.6.0")
         assert SpecifierSet(now).contains("0.6.0") == SpecifierSet(was).contains("0.6.0")
 
+    @pytest.mark.parametrize("was", [">=0.5,<0.7", "==0.6.0", "~=0.6.0"])
+    def test_a_line_the_raise_would_shut_is_never_reached(self, was, report, rates, store):
+        """Raised, ">=0.5,<0.7" would admit no ChartBook; but this one is refused by it before anything is pinned.
+
+        The raise keeps every clause but a lower bound, so a line this ChartBook meets is met by it raised too:
+        a line that no ChartBook would meet once raised is one this ChartBook does not meet, and is never written.
+        """
+        text = REPORT.replace(">=0.5.0", was)
+        (report / "chartbook.toml").write_text(text, encoding="utf-8", newline="\n")
+        snapshot.make(rates, store=store)
+        result = _run("pin")
+        assert result.exit_code == 1 and f"requires ChartBook {was}" in result.output
+        assert (report / "chartbook.toml").read_text(encoding="utf-8") == text and not (report / "chartbook.lock").exists()
+
     def test_a_floor_with_a_patch_number_asks_of_its_own_line(self):
         assert manifest.admits_before("==0.6.0", "0.6.1") and manifest.admits_before("~=0.6.0", "0.6.2")
         assert not manifest.admits_before(">=0.6.1", "0.6.1") and not manifest.admits_before("==0.6.1", "0.6.1")

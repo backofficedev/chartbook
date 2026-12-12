@@ -76,6 +76,7 @@ def copy_plan(
     """
     root = Path(docs_build_dir)
     skipped, kept = set(skip), set(reused)
+    folders = _pipeline_folders(index)
     plan: list[tuple[Path, Path]] = []
     notebooks: dict = {}
     for record in index.get("records", []):
@@ -92,7 +93,7 @@ def copy_plan(
                     f"one would replace the other. "
                     f"Rename one of the files."
                 )
-        if kind not in ("Chart", "Notebook", "Note", "Dataframe", "File") or record.get("pipeline") in skipped:
+        if kind not in ("Chart", "Notebook", "Note", "Dataframe", "File", "Table") or record.get("pipeline") in skipped:
             continue
         if kind == "Note" and not with_notes:
             continue
@@ -105,6 +106,11 @@ def copy_plan(
         if not_built(record):
             continue  # write_not_built stands in for it
         slug, name = _slug(record["pipeline"]), record["ref"]["name"]
+        if kind == "Table":
+            shown = table_display_file(record, folders.get(record["pipeline"]))
+            if shown is not None:
+                plan.append((shown[0], root / shown[1]))
+            continue
         if kind == "Chart":
             plan.append((Path(source), root / "cb" / "download_chart" / slug / f"{name}.html"))
             plan.append((Path(source), root / "_static" / slug / f"{name}.html"))
@@ -127,6 +133,51 @@ def copy_plan(
         elif enable_data_download and downloadable(record):
             plan.append((Path(source), root / "cb" / "download_dataframe" / slug / download_link(record)["download_file"]))
     return plan
+
+
+#: A table's display file a site shows, by its ending: in a sandboxed frame, as a picture, or as a PDF in a frame
+TABLE_FILES = {".html": "html", ".htm": "html", ".png": "image", ".jpg": "image", ".jpeg": "image",
+               ".gif": "image", ".webp": "image", ".svg": "image", ".pdf": "pdf"}
+
+#: The largest display file a table's embed copies into a site
+MAX_TABLE_FILE_BYTES = 40 * 1024 * 1024
+
+
+def table_display_file(record: dict, folder: Optional[Path] = None) -> Optional[tuple[Path, str, str]]:
+    """A table's own file a Sphinx or MkDocs page draws it from: ``(source, where in the site, how it is shown)``.
+
+    Its file (``path``), or its ``preview_path`` in the pipeline's *folder*,
+    when it is one of :data:`TABLE_FILES` and is there: copied to
+    ``_static/<slug>/tables/<name><ending>``, and shown as ``html``, ``image``
+    or ``pdf``, as the React site's ``ExhibitFile`` does. A ``.tex`` table is
+    drawn from its IR instead, and a structured one from its values. In a site
+    laid out from a store, an ``.svg`` file is never copied (a picture's file
+    can hold a script that runs in the site's origin when opened by its
+    address), nor a preview outside the pipeline's folder; an ``.html`` one
+    is copied with the frame policy first in it (:func:`copy_files`).
+    """
+    from chartbook.hashing import escapes
+
+    location = record.get("location") or {}
+    if location.get("kind") != "file":
+        return None
+    candidates = [location.get("resolved_path")]
+    if folder is not None and isinstance(record.get("preview_path"), str):
+        candidates.append(str(Path(folder) / record["preview_path"]))
+    untrusted = untrusted_source()
+    for found in candidates:
+        if not isinstance(found, str) or not found:
+            continue
+        path = Path(found)
+        shown = TABLE_FILES.get(path.suffix.lower())
+        if shown is None or not path.is_file():
+            continue
+        if untrusted and (path.suffix.lower() == ".svg" or (folder is not None and found != candidates[0] and escapes(path, Path(folder)) is not None)):
+            continue
+        if path.stat().st_size > MAX_TABLE_FILE_BYTES:
+            return None
+        return path, f"_static/{_slug(record['pipeline'])}/tables/{record['ref']['name']}{path.suffix.lower()}", shown
+    return None
 
 
 def thumbnail_path(record: dict, preview: dict) -> str:
@@ -795,8 +846,11 @@ def draw_notebook_figures(index: dict, docs_build_dir: Path, skip: Iterable[str]
         if source and record.get("pipeline") in folders:
             changed.append(copy_notebook_pictures(notebook, Path(source), copied, folders[record["pipeline"]], size_threshold))
         cb_changed = 0
+        from chartbook.crosslinks import EmbedBudget
+
+        budget = EmbedBudget()  # the cells are one page: it draws so many embeds in all
         for number, cell_text in markdown_cells(notebook):
-            rewritten = cb_writer.rewrite_cb(cell_text, nb_rel, record["pipeline"])
+            rewritten = cb_writer.rewrite_cb(cell_text, nb_rel, record["pipeline"], budget=budget)
             if rewritten != cell_text:
                 notebook["cells"][number]["source"] = rewritten
                 cb_changed += 1

@@ -1,6 +1,6 @@
 """``chartbook export tex``: a pipeline's values and exhibits as LaTeX macros a paper ``\\input``s.
 
-The file written defines three commands:
+The file written defines these commands:
 
 - ``\\cbval{claim/fit}{r2}``: a value, as its raw number or as LaTeX-escaped
   text. Purely expandable, so it works inside ``siunitx``'s ``\\num{...}``,
@@ -9,11 +9,17 @@ The file written defines three commands:
   a ``_`` that ``\\usepackage{underscore}`` does, names the same value under
   pdfLaTeX, XeLaTeX and LuaLaTeX. A name the file does not hold stops the
   build with ``\\PackageError``.
+- ``\\cbcheck{value}{ref}``, inside ``\\cbtable`` alone and only where the
+  paper has not defined it: the value as written, so a ``.tex`` table that
+  ``\\cbtable`` includes compiles, and a paper may still define its own
+  ``\\cbcheck`` after it inputs the export.
 - ``\\cbtable[opts]{name}`` and ``\\cbchart[opts]{name}``: an exhibit, by a
   path relative to the paper: ``\\input`` for a ``.tex`` file,
   ``\\includegraphics[opts]`` (from ``graphicx``) for a ``.pdf``, ``.png``,
   ``.eps`` or ``.jpg``, its ``preview_path`` where its own file is not one of
-  those, and a ``\\PackageError`` saying so where neither is.
+  those, and a ``\\PackageError`` saying so where neither is. A table of
+  data alone (a ``.csv`` or ``.toml`` ``path``) has no ``\\cbtable``: its
+  values are what is exported, and it is said only when the paper cites it.
 
 Values: every claim and structured table of the pipeline, under
 ``claim/<name>`` and ``table/<name>``, and every one of another pipeline that
@@ -40,6 +46,9 @@ GRAPHIC_SUFFIXES = (".pdf", ".png", ".eps", ".jpg", ".jpeg")
 #: What a path written into a macro cannot hold
 _UNSAFE_PATH = re.compile(r"[%#{}\\~^&$\s]")
 _CBVAL_RE = re.compile(r"\\cbval\s*\{([^{}]*)\}\s*\{([^{}]*)\}")
+_CBTABLE_RE = re.compile(r"\\cbtable\s*(?:\[[^\[\]{}]*\])?\s*\{([^{}]*)\}")
+#: A table whose own file is one of these is data alone: ``\\cbtable`` has nothing to include for it
+DATA_SUFFIXES = (".csv", ".toml")
 
 
 @dataclass
@@ -121,23 +130,36 @@ def iter_parts(data) -> Iterator[tuple[str, Any]]:
         yield from walk(key, item)
 
 
+def _paper_text(tex_files: list[Path]) -> Iterator[str]:
+    """Each file's text as TeX reads it: a ``%`` comment (and not ``\\%``) taken out."""
+    from chartbook.texir import _strip_comments
+
+    for path in tex_files:
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        yield _strip_comments(text.replace("\r\n", "\n").replace("\r", "\n"))
+
+
 def _cited(tex_files: list[Path]) -> list[str]:
     """The assets the paper's ``\\cbval`` and ``\\cbcheck`` name, as written, in the order first written."""
     from chartbook import claims as claims_mod
     from chartbook.texir import unescape_ref
 
     written: dict[str, None] = {}
-    for path in tex_files:
-        try:
-            text = path.read_text(encoding="utf-8", errors="replace")
-        except OSError:
-            continue
+    for text in _paper_text(tex_files):
         for m in _CBVAL_RE.finditer(text):
             written.setdefault(unescape_ref(m.group(1)), None)
     for hit in claims_mod.scan_tex_cbchecks(tex_files, follow_inputs=False):
         if hit.raw_ref:
             written.setdefault(hit.raw_ref.split("#", 1)[0].strip(), None)
     return list(written)
+
+
+def _cited_tables(tex_files: list[Path]) -> set[str]:
+    """The names the paper's ``\\cbtable`` gives."""
+    return {m.group(1).strip() for text in _paper_text(tex_files) for m in _CBTABLE_RE.finditer(text)}
 
 
 def _load(ref_text: str, base: Path):
@@ -190,7 +212,7 @@ MACROS = r"""\newcommand\cbval[2]{%
 \newcommand\cbtable[2][]{%
   \ifcsname cb@table@\detokenize{#2}\endcsname
     \expandafter\@firstoftwo\else\expandafter\@secondoftwo\fi
-  {\csname cb@table@\detokenize{#2}\endcsname{#1}}%
+  {\begingroup\providecommand\cbcheck[2]{##1}\csname cb@table@\detokenize{#2}\endcsname{#1}\endgroup}%
   {\PackageError{chartbook}{No table \detokenize{#2} in the export}{Export again with chartbook export tex, or check the name.}}}
 \newcommand\cbchart[2][]{%
   \ifcsname cb@chart@\detokenize{#2}\endcsname
@@ -222,6 +244,8 @@ def export_tex(
     if not out.is_absolute():
         out = (Path.cwd() / out).resolve()
     tex_files = claims_mod.tex_scan_paths(manifest, base)
+    # The export itself is no part of the paper: its own comments name \cbval{claim/<name>}
+    scanned = [path for path in tex_files if path.resolve() != out.resolve()]
     patterns = (manifest.get("project") or {}).get("tex_files") or []
     paper_dir = tex_files[0].parent if patterns and tex_files else None
     warnings: list[str] = []
@@ -260,7 +284,7 @@ def export_tex(
             add(f"table/{name}", tables_mod.load(f"table/{name}", project_dir=base))
         except Exception as err:  # noqa: BLE001
             warnings.append(f"table/{name}: not exported: {err}")
-    for written in _cited(tex_files):
+    for written in _cited(scanned):
         if any(asset == written for asset, _part in values):
             continue
         try:
@@ -273,10 +297,20 @@ def export_tex(
         lines.append(r"\expandafter\def" + _csname("cb@val@", asset, part) + "{" + text + "}\n")
     report.values = len(values)
 
+    cited_tables = _cited_tables(scanned)
     for section, prefix in (("tables", "cb@table@"), ("charts", "cb@chart@")):
         for name, entry in (manifest.get(section) or {}).items():
             how, path, why = _exhibit(entry, base, rel_dir)
             noun = section[:-1]
+            own = entry.get("path") if isinstance(entry.get("path"), str) else ""
+            if how is None and section == "tables" and Path(own).suffix.lower() in DATA_SUFFIXES:
+                # A table of data alone: its values are exported, and \cbtable has nothing to include
+                if name in cited_tables:
+                    warnings.append(
+                        f"table/{name}: the paper's \\cbtable cites it, and it is data alone ({own}): "
+                        "give it a .tex path, or a preview_path LaTeX includes"
+                    )
+                continue
             if how == "input":
                 body = r"\input{" + path + "}"
             elif how == "graphic":

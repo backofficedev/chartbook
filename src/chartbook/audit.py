@@ -1383,12 +1383,16 @@ def _audit(
     # Pre-check inline claim checks and tex_files \cbcheck for pipelines
     inline_problems_by_claim: dict[str, list[str]] = {}
     tex_results_all: list[claims_mod.TexCheckResult] = []
+    tex_warned: list[str] = []
     if is_pipeline:
-        for prob in check_mod.check_claims(manifest, base, allow_untracked=allow_untracked):
-            if prob.table.startswith("claims."):
-                cname = prob.table.split(".", 1)[1]
-                cid = str(AssetRef(kind="claim", name=cname).in_pipeline(root_id))
-                inline_problems_by_claim.setdefault(cid, []).append(prob.message)
+        # Its \\cbcheck warnings are said once, in the report (tex_warned), not warned here as well
+        for prob in check_mod.check_claims(manifest, base, allow_untracked=allow_untracked, tex_warnings=False):
+            # A claim's own problems, and a table's (duplicate keys, unreadable or untracked data, bounds)
+            section, _, cname = prob.table.partition(".")
+            if section in ("claims", "tables") and cname:
+                cid = str(AssetRef(kind=section[:-1], name=cname).in_pipeline(root_id))
+                said = f"{prob.field}: {prob.message}" if section == "tables" and prob.field else prob.message
+                inline_problems_by_claim.setdefault(cid, []).append(said)
         try:
             tex_files = claims_mod.tex_scan_paths(manifest, base)
             if tex_files:
@@ -1498,6 +1502,8 @@ def _audit(
                 c_tex_total += 1
                 if not tr.ok:
                     c_tex_errs.append(f"{tr.hit.file.name}:{tr.hit.line}: {tr.message}")
+                # What is worth saying of a citation that holds (stars past p = 0.10) is a warning
+                tex_warned.extend(f"{tr.hit.file.name}:{tr.hit.line}: {said}" for said in tr.warnings)
 
         # Verifiers (static check always; execute ONLY for local pipeline claims when --run-verifiers is passed)
         verifier_runs: list[VerifierRun] = []
@@ -1575,7 +1581,7 @@ def _audit(
         policy_violations = [v for v in policy_violations if not v.asset or v.asset in audited_ids]
 
     # Opt-in chartbook.auditors plugins
-    report_warnings: list[str] = []
+    report_warnings: list[str] = list(tex_warned)
     plugin_results: list[AuditorResult] = []
     requested_auditors: list[str] = []
     merged_opts: dict[str, dict[str, str]] = {}

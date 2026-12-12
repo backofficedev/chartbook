@@ -1,5 +1,6 @@
 """The ``.tex`` table IR (``chartbook.texir``): real econ outputs read, the bounds held, a stored IR checked."""
 
+import json
 import time
 
 import pytest
@@ -139,13 +140,92 @@ def test_threeparttable_multirow_makecell_siunitx_and_notes():
     ir = texir.parse(THREEPART)
     head = ir["rows"][0]["cells"]
     assert head[0]["rowspan"] == 2 and head[1]["colspan"] == 2
-    assert _text(ir["rows"][1]["cells"][2]) == "Long\nhead"
+    # The empty cell under the \multirow is taken out, so the row is not pushed right
+    assert [_text(c) for c in ir["rows"][1]["cells"]] == ["(1)", "Long\nhead"]
     alpha = ir["rows"][2]["cells"]
     assert alpha[1]["runs"] == [{"t": "text", "v": "-0.421"}, {"t": "sup", "v": "a"}]
     assert _text(alpha[2]) == ".5"
     assert ir["notes"][0][0] == {"t": "sup", "v": "a"}
     # \input is never followed: its argument is dropped
     assert texir.plain_text(ir["notes"][1]) == "Second note"
+
+
+MULTIROW_DOWN = r"""\begin{tabular}{llr}
+\multirow{2}{*}{Size} & small & 1 \\
+ & big & 2 \\
+x & y & 3 \\
+\end{tabular}"""
+
+MULTIROW_UP = r"""\begin{tabular}{llr}
+ & small & 1 \\
+\multirow{-2}{*}{Size} & big & 2 \\
+x & y & 3 \\
+\end{tabular}"""
+
+
+@pytest.mark.parametrize("source", [MULTIROW_DOWN, MULTIROW_UP], ids=["down", "up"])
+def test_a_multirow_covers_the_cells_under_it(source):
+    ir = texir.parse(source)
+    assert texir.well_formed(ir)
+    first, second, third = (row["cells"] for row in ir["rows"])
+    assert first[0]["rowspan"] == 2 and _text(first[0]) == "Size"
+    # The covered cell is gone, and the cells after it keep their columns' alignment
+    assert [(_text(c), c.get("align")) for c in second] == [("big", "l"), ("2", "r")]
+    assert len(third) == 3 and "align" not in third[2]
+    html = texir.to_html(ir)
+    assert '<td rowspan="2" style="text-align:left">Size</td>' in html
+    assert '<tr><td style="text-align:left">big</td><td style="text-align:right">2</td></tr>' in html
+
+
+def test_a_multirow_in_a_middle_column_and_one_over_text():
+    ir = texir.parse("\\begin{tabular}{lcr}\na & \\multirow{2}{*}{M} & 1 \\\\\nb & & 2 \\\\\n\\end{tabular}")
+    assert [_text(c) for c in ir["rows"][1]["cells"]] == ["b", "2"]
+    assert ir["rows"][1]["cells"][1]["align"] == "r"
+    # A covered cell that holds text is kept: the span stops above it
+    ir = texir.parse("\\begin{tabular}{ll}\n\\multirow{2}{*}{M} & 1 \\\\\nkept & 2 \\\\\n\\end{tabular}")
+    assert "rowspan" not in ir["rows"][0]["cells"][0] and _grid(ir) == [["M", "1"], ["kept", "2"]]
+    # One written from the bottom with no room above it stays where it is
+    ir = texir.parse("\\begin{tabular}{ll}\n\\multirow{-3}{*}{M} & 1 \\\\\n\\end{tabular}")
+    assert texir.well_formed(ir) and "rowspan" not in ir["rows"][0]["cells"][0]
+
+
+def test_a_multirow_stops_at_the_head_and_the_foot():
+    """A page clips a rowspan at its <thead>, <tbody> and <tfoot>: no cell of the next section is taken out, so none moves left."""
+    across_head = (
+        "\\begin{tabular}{ll}\n\\toprule\n\\multirow{2}{*}{V} & h \\\\\n\\midrule\n & 1 \\\\\nx & 2 \\\\\n\\bottomrule\n\\end{tabular}"
+    )
+    ir = texir.parse(across_head)
+    assert texir.well_formed(ir)
+    assert [row["section"] for row in ir["rows"]] == ["head", "body", "body"]
+    assert "rowspan" not in ir["rows"][0]["cells"][0]
+    assert len(ir["rows"][1]["cells"]) == 2 and _grid(ir)[1] == ["", "1"]
+    up_across_head = (
+        "\\begin{tabular}{ll}\n\\toprule\n & h \\\\\n\\midrule\n\\multirow{-2}{*}{V} & 1 \\\\\n\\bottomrule\n\\end{tabular}"
+    )
+    ir = texir.parse(up_across_head)
+    assert texir.well_formed(ir) and _grid(ir) == [["", "h"], ["V", "1"]]
+    assert all("rowspan" not in cell for row in ir["rows"] for cell in row["cells"])
+    across_foot = (
+        "\\begin{longtable}{ll}\n\\toprule\na & b \\\\\n\\midrule\n\\endhead\n & f \\\\\n\\endfoot\n"
+        "\\multirow{2}{*}{V} & 1 \\\\\n\\end{longtable}"
+    )
+    ir = texir.parse(across_foot)
+    assert texir.well_formed(ir)
+    assert [row["section"] for row in ir["rows"]] == ["head", "body", "foot"]
+    assert "rowspan" not in ir["rows"][1]["cells"][0]
+    assert len(ir["rows"][2]["cells"]) == 2
+    # Within one section a span still covers the cells under it
+    within = "\\begin{tabular}{ll}\n\\toprule\na & b \\\\\n\\midrule\n\\multirow{2}{*}{V} & 1 \\\\\n & 2 \\\\\n\\end{tabular}"
+    ir = texir.parse(within)
+    assert ir["rows"][1]["cells"][0]["rowspan"] == 2 and len(ir["rows"][2]["cells"]) == 1
+
+
+@pytest.mark.parametrize(
+    "spec, columns",
+    [("lC{2cm}", ["l", "l"]), ("L{3cm}r", ["l", "r"]), ("lY{a}{b}c", ["l", "l", "c"]), ("p{2cm}S[table-format=1.2]", ["l", "c"])],
+)
+def test_a_new_column_types_arguments_are_no_columns(spec, columns):
+    assert texir._columns(spec) == columns
 
 
 def test_longtable_keeps_one_head_and_the_last_foot():
@@ -305,6 +385,23 @@ class TestInAPipeline:
         problems = [p for p in check.check_claims(load_manifest(folder), folder, allow_untracked=True) if p.table == "tex"]
         assert len(problems) == 1 and "0.31" in problems[0].message
 
+    def test_stars_past_ten_percent_warn_in_the_check_and_in_check_tex(self, tmp_path):
+        from click.testing import CliRunner
+
+        from chartbook.cli import main
+
+        folder = _pipeline(tmp_path / "paper")
+        (folder / "tables" / "t2.toml").write_text("[ols]\nbeta = { value = 0.42, se = 0.08, p_value = 0.5 }\n", encoding="utf-8", newline="\n")
+        with pytest.warns(UserWarning, match="p-value is 0.5"):
+            problems = [p for p in check.check_claims(load_manifest(folder), folder, allow_untracked=True) if p.table == "tex"]
+        assert len(problems) == 1 and "0.31" in problems[0].message  # a warning is no problem
+        (folder / "paper.tex").write_text(r"\cbcheck{.42\sym{***}}{table/t2\#ols/beta}" + "\n", encoding="utf-8", newline="\n")
+        said = CliRunner().invoke(main, ["claims", "check-tex", str(folder / "paper.tex"), "--project-dir", str(folder)])
+        assert said.exit_code == 0, said.output
+        assert "warning:" in said.output and "p-value is 0.5" in said.output
+        as_json = CliRunner().invoke(main, ["claims", "check-tex", str(folder / "paper.tex"), "--json", "--project-dir", str(folder)])
+        assert "p-value is 0.5" in json.loads(as_json.stdout)[0]["warnings"][0]
+
     def test_a_table_citing_itself_is_not_its_own_link(self, tmp_path):
         records = _records(_pipeline(tmp_path / "paper"))
         t2 = records["acme/paper:table/t2"]
@@ -322,7 +419,11 @@ class TestCbcheckNumbers:
 
     @pytest.mark.parametrize(
         "written",
-        [".42", "0.42\\sym{***}", "0.42$^{***}$", "0.42**", "{0.42}", "\\num[round-precision=2]{0.42}", "0.42\\tnote{a}", ".42\\dagger"],
+        [
+            ".42", "0.42\\sym{***}", "0.42$^{***}$", "0.42**", "{0.42}", "\\num[round-precision=2]{0.42}", "0.42\\tnote{a}", ".42\\dagger",
+            # A wrapper's closing brace is the number's, not an empty group before the stars
+            "\\mathbf{0.42}^{***}", "$\\mathbf{0.42}^{***}$", "\\textit{0.42}^{*}", "0.42{}^{***}",
+        ],
     )
     def test_what_a_regression_table_writes_matches(self, tmp_path, written):
         result = self._check(tmp_path, written)

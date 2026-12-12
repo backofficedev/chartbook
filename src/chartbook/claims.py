@@ -463,6 +463,9 @@ class ClaimGroup(Mapping[str, Any]):
         return {k: _item_for_index(v) for k, v in sorted(self.children.items())}
 
 
+_BUILT_ITEMS = (ClaimValue, ClaimVector, ClaimGroup)
+
+
 def _item_for_index(item: Any) -> Any:
     """One value, vector or group as ``index.json`` and the site read it (the shared leaf predicate reads it back)."""
     if isinstance(item, ClaimGroup):
@@ -828,10 +831,13 @@ def _parse_item(key: Any, entry: Any, where: str, depth: int) -> Any:
     """
     if not isinstance(key, str) or not ID_COMPONENT_PATTERN.match(key):
         raise ValueError(f"{where.rsplit('.', 1)[0]}: invalid data key {key!r}. Keys must match [A-Za-z0-9._-]+.")
+    if isinstance(entry, _BUILT_ITEMS):
+        # Built in Python (``tables.val(0.42, se=0.08)``) and nested in a dict given to write()
+        return entry
     if isinstance(entry, dict):
         if "value" in entry:
             inner = entry["value"]
-            if isinstance(inner, dict):
+            if isinstance(inner, (dict, *_BUILT_ITEMS)):
                 return _parse_group(entry, where, depth + 1)
             if isinstance(inner, list):
                 raise ValueError(f"{where}: 'value' must be a scalar; use 'values' for a vector.")
@@ -846,7 +852,7 @@ def _parse_item(key: Any, entry: Any, where: str, depth: int) -> Any:
             return _parse_leaf_value(entry, where)
         if "values" in entry:
             inner = entry["values"]
-            if isinstance(inner, dict) and any(isinstance(child, (dict, list)) for child in inner.values()):
+            if isinstance(inner, dict) and any(isinstance(child, (dict, list, *_BUILT_ITEMS)) for child in inner.values()):
                 return _parse_group(entry, where, depth + 1)
             unknown = sorted(set(entry) - TYPED_VECTOR_KEYS)
             if unknown:

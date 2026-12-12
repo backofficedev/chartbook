@@ -98,6 +98,7 @@ import warnings
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
+from collections.abc import Mapping
 from typing import Optional, Union
 
 from chartbook import formats, hashing
@@ -116,6 +117,7 @@ from chartbook.manifest import (
     VERSION_PATTERN,
     _read_manifest_file,
     later_form_said,
+    normalize_tags,
     read_merged_manifest,
     read_merged_manifest_with_files,
     resolve_project_type,
@@ -848,6 +850,9 @@ def table_record(
         "pipeline": pipeline,
         "location": location,
     }
+    # What only presents it, beside the bundle and never in it: its definition.json, and so its
+    # hashes, leave these out (spec §3.2), and a pin from another pipeline still names and describes it
+    record.update(table_presentation(entry))
     if spec_hash:
         record["spec_hash"] = spec_hash
     if keep:
@@ -860,6 +865,23 @@ def table_record(
         entries = content.entries if hasattr(content, "entries") else content.files
         record["files"] = [{"path": file.path, "size_bytes": file.size_bytes, "content_hash": file.content_hash} for file in entries]
     return record
+
+
+def table_presentation(entry: Mapping) -> dict:
+    """A table's ``name``, ``description`` and ``tags`` (Title Case, as the manifest check writes them), where it gives them.
+
+    Carried in its record, beside its bundle: never in ``definition.json``,
+    so a retitled table keeps its hashes. Anything else under these keys,
+    which anyone who can write to a store may have written, is left out.
+    """
+    shown: dict = {}
+    for key in ("name", "description"):
+        if isinstance(entry.get(key), str) and entry[key]:
+            shown[key] = entry[key]
+    tags = entry.get("tags")
+    if isinstance(tags, (list, tuple)) and tags and all(isinstance(tag, str) for tag in tags):
+        shown["tags"] = normalize_tags(list(tags))
+    return shown
 
 
 def materialize_tables(

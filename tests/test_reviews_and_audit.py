@@ -1700,3 +1700,48 @@ class TestReviewsOfDependencies:
         )
         assert result.exit_code == 0, result.output
         assert f"of all of rates at {first[:7]}, the commit chartbook.lock pins" in result.output
+
+
+class TestAuditOfTables:
+    """A table's own data problems and the warnings of its \\cbcheck citations reach `chartbook audit`."""
+
+    def test_a_tables_data_problems_and_star_warnings_are_said(self, isolated_env):
+        from tests.test_texir import _pipeline
+
+        folder = _pipeline(isolated_env["root"] / "paper")
+        raw = (folder / "chartbook.toml").read_text(encoding="utf-8")
+        raw += '\n[tables.returns]\npath = "./tables/returns.csv"\nkey_cols = ["k"]\n'
+        (folder / "chartbook.toml").write_text(raw, encoding="utf-8", newline="\n")
+        (folder / "tables" / "returns.csv").write_text("k,alpha\na,1\na,2\n", encoding="utf-8", newline="\n")
+        (folder / "tables" / "t2.toml").write_text(
+            "[ols]\nbeta = { value = 0.42, se = 0.08, p_value = 0.5 }\n", encoding="utf-8", newline="\n"
+        )
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            report = audit.audit_assets(folder, target="table/returns")
+        (returns,) = report.claims
+        assert not returns.ok and any("duplicate" in err.lower() for err in returns.inline_errors)
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            whole = audit.audit_assets(folder)
+        assert any("p-value is 0.5" in said for said in whole.warnings)
+        assert "p-value is 0.5" in audit.format_audit_report(whole)
+
+    def test_a_star_warning_is_said_once(self, isolated_env):
+        """The report says it; the run of the claims checks inside the audit does not warn it as well."""
+        from tests.test_texir import _pipeline
+
+        folder = _pipeline(isolated_env["root"] / "paper")
+        (folder / "tables" / "t2.toml").write_text(
+            "[ols]\nbeta = { value = 0.42, se = 0.08, p_value = 0.5 }\n", encoding="utf-8", newline="\n"
+        )
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            report = audit.audit_assets(folder)
+        assert sum("p-value is 0.5" in said for said in report.warnings) == 1
+        assert not [w for w in caught if "p-value is 0.5" in str(w.message)]
+        # `chartbook run --check` has no report: there it is still warned
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            check.check_claims(load_manifest(folder), folder)
+        assert [w for w in caught if "p-value is 0.5" in str(w.message)]
