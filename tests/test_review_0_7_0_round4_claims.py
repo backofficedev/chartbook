@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import datetime as dt
 import re
-import shlex
 import subprocess
 import threading
 import warnings
@@ -23,6 +22,7 @@ from chartbook import audit, check, claims, identity, index, reviews, units
 from chartbook.cli import main
 from chartbook.diagnostics import get_active_policy
 from chartbook.manifest import load_manifest
+from chartbook.missing import _quoted
 from tests.test_tables import TestTheDisplayOfAPinnedCommit as _DisplayTests
 from tests.test_tables import shown, store, work  # noqa: F401 - fixtures
 
@@ -284,7 +284,7 @@ def test_a13_a_misspelled_input_fails_everywhere_and_an_ignored_export_is_a_note
     assert "Correct the path if it is misspelled" in failed.message and "export tex my paper" not in failed.message
     (note,) = notes
     # A20: the printed command quotes its path
-    assert f"`chartbook export tex {shlex.quote('my paper/chartbook-values.tex')}`" in note.message
+    assert f"`chartbook export tex {_quoted('my paper/chartbook-values.tex')}`" in note.message
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         report = audit.audit_claims(folder)
@@ -600,10 +600,11 @@ def test_r5_5_where_git_ignores_case_an_ignored_folder_in_another_case_is_ignore
     root = tmp_path / "repo"
     _write(root / "README.md", "x\n")
     _write(root / ".gitignore", "ig/\n")
-    _write(root / "IG" / "x.md", "x\n")
     _write(root / "kept" / "t.md", "x\n")
     _init_git(root)
     _git(root, "config", "core.ignorecase", "true")
+    # made after the first commit: where the disk tells case apart, git would have taken IG/ in by ig/ not matching
+    _write(root / "IG" / "x.md", "x\n")
     status = identity.GitFileStatus(root)
     assert status.status(root / "ig" / "x.md") == "ignored"
     assert status.status(root / "KEPT" / "T.md") == "tracked"

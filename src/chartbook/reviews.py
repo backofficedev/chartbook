@@ -977,6 +977,10 @@ def add_review(
     else:
         safe_name = re.sub(r"[^A-Za-z0-9._-]+", "_", default_name).strip("_") or "reviews"
         target_file = _default_review_file(base, f"{safe_name}.toml")
+    # Windows resolves a file another writer is replacing that moment to its \\?\ form (Python 3.13)
+    from chartbook.store import _plain_path
+
+    target_file = _plain_path(target_file)
 
     if escapes(target_file, base) is not None:
         raise ValueError(f"Review file {target_file} escapes the pipeline directory {base}.")

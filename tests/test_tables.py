@@ -873,10 +873,10 @@ class TestResultsModeOnAFreshMachine:
 
 def _drop_pin_snapshots(store: FolderStore) -> None:
     """Take out every snapshot a pin made: as a lockfile pinned before 0.7.0 left none."""
-    import shutil
+    from chartbook.store import _remove_tree
 
     for path in store.pinned_snapshot_files():
-        shutil.rmtree(Path(path).parent.parent)
+        _remove_tree(Path(path).parent.parent)  # a snapshot's files are read-only, which Windows keeps
 
 
 class TestTheDisplayOfAPinnedCommit:
