@@ -32,6 +32,7 @@ from __future__ import annotations
 
 import contextlib
 import csv
+import difflib
 import io
 import json
 import math
@@ -1172,7 +1173,16 @@ def serialize_toml_payload(items: Mapping[str, Any]) -> str:
     return ("\n\n".join(sections) + "\n") if sections else ""
 
 
-def _atomic_write_text(target: Path, text: str) -> None:
+def _atomic_write_text(target: Path, text: str) -> bool:
+    """Write *text* to *target* by a rename; a file that holds these bytes already is left as it is (False), but in a build."""
+    try:
+        if target.is_file() and target.read_bytes() == text.encode("utf-8"):
+            from chartbook import built
+
+            if not built.building_now(target):  # a build writes it, so that it is the build's (built.finished)
+                return False
+    except OSError:
+        pass
     target.parent.mkdir(parents=True, exist_ok=True)
     tmp = target.with_name(f".{target.name}.{uuid.uuid4().hex}.tmp")
     try:
@@ -1182,6 +1192,7 @@ def _atomic_write_text(target: Path, text: str) -> None:
         with contextlib.suppress(OSError):
             tmp.unlink(missing_ok=True)
         raise
+    return True
 
 
 def _normalize_write_payload(
@@ -1607,6 +1618,11 @@ class TexCheckResult:
     content_hash: Optional[str] = None
     #: What is worth saying of a check that holds (:attr:`chartbook.units.MatchResult.warnings`)
     warnings: tuple[str, ...] = ()
+    #: Not checked, and no failure: it cites a dependency with no pin, which a check does not pin (its warning says so),
+    #: or one pinned at a commit git on this machine does not have, which a check does not fetch
+    unchecked: bool = False
+    #: Why it was not checked, for the summary: "not pinned yet" or "not fetched here"
+    unchecked_why: str = ""
 
 
 _VERBATIM_ENVS = frozenset({"verbatim", "verbatim*", "lstlisting", "minted", "comment"})
@@ -1752,6 +1768,11 @@ def _scan_single_tex(tex_path: Path) -> list[tuple[str, Any]]:
                 i = n if close == -1 else close + 1
             else:
                 i = cmd_end
+            continue
+
+        # Skip \iffalse ... \fi, which LaTeX never typesets
+        if cmd == "iffalse":
+            i = _iffalse_end(text, cmd_end)
             continue
 
         # Skip verbatim / listing / minted / comment environments
@@ -2076,6 +2097,229 @@ def tex_scan_paths(manifest: Mapping[str, Any], base_dir: Union[str, Path], *, s
     return list(dict.fromkeys(p.resolve() for p in paths))
 
 
+@dataclass
+class TexMacroProblem:
+    """A ``\\cbval``, ``\\cbtable`` or ``\\cbchart`` in a paper that names nothing it can give."""
+
+    file: Path
+    line: int
+    written: str
+    message: str
+    #: Which macro: "cbval", "cbtable" or "cbchart"
+    kind: str = "cbval"
+    #: What it names: ``claim/fit#r2`` of a \cbval, ``table/t2`` of a \cbtable
+    ref: Optional[str] = None
+
+
+_CBVAL_AT = re.compile(r"\\cbval\s*\{([^{}]*)\}\s*\{([^{}]*)\}")
+_EXHIBIT_AT = re.compile(r"\\cb(table|chart)\s*(?:\[[^\[\]{}]*\])?\s*\{([^{}]*)\}")
+#: A macro's parameter (``#1``): an argument of a definition's body, which names nothing until the macro is used
+_TEX_PARAMETER = re.compile(r"#+\d")
+#: A conditional's start or its end, as an ``\\iffalse`` block counts them: ``\\ifx``, ``\\ifnum``, ``\\if`` … ``\\fi``
+_TEX_CONDITIONAL = re.compile(r"\\(if[A-Za-z@]*|fi)(?![A-Za-z@])")
+#: Commands that begin with "if" and are no conditional, so take no \fi
+_NOT_CONDITIONALS = frozenset({"iff", "ifthenelse"})
+
+
+def _iffalse_end(text: str, start: int) -> int:
+    """Where the ``\\iffalse`` block whose body begins at *start* ends: past its own ``\\fi``, counting the conditionals nested in it."""
+    depth = 1
+    for found in _TEX_CONDITIONAL.finditer(text, start):
+        if _is_escaped(text, found.start()):
+            continue  # \\fi: a line break, then letters
+        word = found.group(1)
+        if word == "fi":
+            depth -= 1
+            if depth == 0:
+                return found.end()
+        elif word not in _NOT_CONDITIONALS:
+            depth += 1
+    return len(text)
+
+
+def _blank_tex_non_code(text: str) -> str:
+    """*text* with what LaTeX never typesets blanked, newlines kept: comments, ``\\verb`` spans, verbatim environments, ``\\iffalse`` blocks.
+
+    A ``%`` after an even number of backslashes begins a comment (``\\\\%``
+    is a line break, then one); after an odd number it is a percent sign.
+    """
+    out = list(text)
+    n = len(text)
+
+    def blank(start: int, end: int) -> None:
+        for k in range(start, min(end, n)):
+            if out[k] != "\n":
+                out[k] = " "
+
+    i = 0
+    while i < n:
+        ch = text[i]
+        if ch == "%" and not _is_escaped(text, i):
+            nl = text.find("\n", i)
+            end = n if nl == -1 else nl
+            blank(i, end)
+            i = end
+            continue
+        if ch != "\\":
+            i += 1
+            continue
+        if i + 1 < n and text[i + 1] == "\\":
+            i += 2
+            continue
+        m = _CONTROL_RE.match(text, i)
+        if not m:
+            i += 2
+            continue
+        cmd, cmd_end = m.group(1), i + len(m.group(0))
+        if cmd == "verb" and cmd_end < n:
+            close = text.find(text[cmd_end], cmd_end + 1)
+            end = n if close == -1 else close + 1
+            blank(i, end)
+            i = end
+            continue
+        if cmd == "iffalse":
+            end = _iffalse_end(text, cmd_end)
+            blank(i, end)
+            i = end
+            continue
+        if cmd == "begin":
+            j = _skip_ws_and_comments(text, cmd_end)
+            env_name, after = _read_brace_group(text, j)
+            if env_name is not None and env_name.strip() in _VERBATIM_ENVS:
+                found = re.compile(r"\\end\s*\{" + re.escape(env_name.strip()) + r"\}").search(text, after)
+                end = n if found is None else found.end()
+                blank(i, end)
+                i = end
+                continue
+        i = cmd_end
+    return "".join(out)
+
+
+def check_tex_macros(
+    tex_paths: Sequence[Union[str, Path]], project_dir: Union[str, Path], manifest: Mapping[str, Any]
+) -> list[TexMacroProblem]:
+    """Check each ``\\cbval{ref}{part}``, ``\\cbtable{name}`` and ``\\cbchart{name}`` of the paper's files.
+
+    A value must be one the claim or table holds; a table or chart must be
+    one this pipeline declares, with a file LaTeX includes (as ``chartbook
+    export tex`` writes it). Otherwise only pdflatex would say so. The file
+    ``chartbook export tex`` writes is passed over.
+    """
+    from chartbook import export_tex
+    from chartbook.texir import unescape_ref
+
+    base_dir = Path(project_dir).resolve()
+    problems: list[TexMacroProblem] = []
+    loaded: dict[str, Any] = {}
+    for path in tex_paths:
+        path = Path(path)
+        try:
+            text = path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        if text.startswith("% Written by `chartbook export tex`"):
+            continue
+        text = _blank_tex_non_code(text.replace("\r\n", "\n").replace("\r", "\n"))
+        for number, line in enumerate(text.split("\n"), start=1):
+            for found in _CBVAL_AT.finditer(line):
+                if _TEX_PARAMETER.search(found.group(1)) or _TEX_PARAMETER.search(found.group(2)):
+                    continue  # in a macro's definition: what it names is given where the macro is used
+                ref_text, part = unescape_ref(found.group(1)), found.group(2).strip()
+                said = _cbval_problem(ref_text, part, base_dir, loaded)
+                if said:
+                    problems.append(TexMacroProblem(path, number, found.group(0), said, "cbval", f"{ref_text}#{part}"))
+            for found in _EXHIBIT_AT.finditer(line):
+                if _TEX_PARAMETER.search(found.group(2)):
+                    continue
+                kind, name = found.group(1), found.group(2).strip()
+                macro, named = f"cb{kind}", f"{kind}/{name}"
+                section = f"{kind}s"
+                entry = (manifest.get(section) or {}).get(name)
+                if not isinstance(entry, Mapping):
+                    known = sorted((manifest.get(section) or {}).keys())
+                    close = difflib.get_close_matches(name, known, n=1)
+                    problems.append(
+                        TexMacroProblem(
+                            path, number, found.group(0),
+                            f"this pipeline declares no {kind} named {name!r}"
+                            + (f"; did you mean {close[0]!r}?" if close else f"; its {section}: {', '.join(known) or '(none)'}."),
+                            macro, named,
+                        )
+                    )
+                    continue
+                how, _path, why = export_tex._exhibit(dict(entry), base_dir, base_dir)
+                if how is None:
+                    own = entry.get("path") if isinstance(entry.get("path"), str) else ""
+                    if kind == "table" and Path(own).suffix.lower() in export_tex.DATA_SUFFIXES:
+                        why = (
+                            f"it has no display file ({own} is its data), so \\cbtable cannot draw it: give it a .tex "
+                            f"path, or a preview_path LaTeX includes"
+                        )
+                    problems.append(TexMacroProblem(path, number, found.group(0), f"{kind}/{name}: {why}", macro, named))
+    return problems
+
+
+def _cbval_problem(ref_text: str, part: str, base_dir: Path, loaded: dict) -> Optional[str]:
+    """What is wrong with ``\\cbval{ref_text}{part}``; None where it names a value (or cannot be read in a check for want of a pin)."""
+    try:
+        ref = parse_asset_ref(ref_text, require_kind=True)
+    except ValueError as err:
+        return str(err)
+    if ref.kind not in ("claim", "table"):
+        return f"{ref_text!r} names a {ref.kind}; \\cbval reads claims and tables"
+    if ref.part is not None:
+        return f"{ref_text!r}: \\cbval takes the part as its second argument, \\cbval{{{ref_text.split('#', 1)[0]}}}{{{ref.part}}}"
+    try:
+        validate_part(part)
+    except ValueError as err:
+        return str(err)
+    try:
+        if ref_text not in loaded:
+            loc = resolve(ref, kind=ref.kind, start_dirs=[base_dir])
+            if ref.kind == "table":
+                from chartbook import tables as tables_mod
+                from chartbook.resolve import TableBundleLocation
+
+                if not isinstance(loc, TableBundleLocation):
+                    return f"{ref_text!r} is not a table"
+                if loc.data_format == "display":
+                    loaded[ref_text] = None
+                else:
+                    loaded[ref_text] = tables_mod.load_from_location(ref_text, loc)
+            else:
+                if not isinstance(loc, ClaimLocation):
+                    return f"{ref_text!r} is not a claim"
+                loaded[ref_text] = load_from_location(ref_text, loc)
+        data = loaded[ref_text]
+        if data is None:
+            return f"{ref_text} is a display file alone: it has no values for \\cbval to give"
+        data.get_part(part)
+    except Exception as err:  # noqa: BLE001
+        if _not_pinned_in_a_check(err):
+            return None
+        said = str(err.args[0]) if isinstance(err, KeyError) and err.args else str(err)
+        return f"{ref_text} has no value at {part!r}: {said}"
+    return None
+
+
+def _not_pinned_in_a_check(error: BaseException) -> bool:
+    """Whether a read failed only because a check does not pin a dependency that has no pin yet."""
+    from chartbook.errors import AssetNotPinnedError
+    from chartbook.resolve import reading_only
+
+    return reading_only() and isinstance(error, AssetNotPinnedError) and error.reason in ("no_lockfile", "not_fetched")
+
+
+def _unchecked_said(error: BaseException, asset: AssetRef) -> tuple[str, str]:
+    """What a check says of a citation it could not read for want of a pin or a fetch, and the short reason for its summary."""
+    if getattr(error, "reason", None) == "not_fetched":
+        return f"not checked: {error}", "not fetched here"
+    return (
+        f"not checked: {asset.pipeline_id} is not pinned yet, and a check pins nothing. `chartbook pin` pins it.",
+        "not pinned yet",
+    )
+
+
 def check_tex_files(
     tex_paths: Sequence[Union[str, Path]],
     project_dir: Union[str, Path],
@@ -2166,6 +2410,15 @@ def check_tex_files(
             claim_data = loaded_cache[whole_key]
             cv = claim_data.get_part(asset.part)
         except Exception as err:  # noqa: BLE001
+            if _not_pinned_in_a_check(err):
+                said, why = _unchecked_said(err, asset)
+                results.append(
+                    TexCheckResult(
+                        index=idx, hit=hit, ok=True, message="", resolved_ref=str(asset), unchecked=True,
+                        warnings=(said,), unchecked_why=why,
+                    )
+                )
+                continue
             results.append(
                 TexCheckResult(
                     index=idx,

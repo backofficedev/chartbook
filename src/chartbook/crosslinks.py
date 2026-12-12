@@ -407,8 +407,12 @@ def extract_links(
                 )
             )
 
-    # 2. Autolinks: <cb:...>, never the <cb:...> destination of an inline link found above
+    # 2. Autolinks: <cb:...>, never the <cb:...> destination of an inline link found above, nor a
+    # reference definition's, [id]: <cb:...>, which step 3 reads
     inline_spans = [(link.start, link.end) for link in links]
+    inline_spans += [
+        (m.start("angle") - 1, m.end("angle") + 1) for m in _REF_DEF_RE.finditer(blanked) if m.group("angle") is not None
+    ]
     for m in _AUTOLINK_RE.finditer(blanked):
         if any(start <= m.start() < end for start, end in inline_spans):
             continue
@@ -814,7 +818,7 @@ def qualify_ref(
 
 def rewrite_sphinx_links(
     markdown: str,
-    resolve_url: Callable[[ProseLink], Optional[tuple[Optional[str], bool]]],
+    resolve_url: Callable[[ProseLink], Optional[tuple]],
     *,
     owner_claim: Optional[str] = None,
     require_kind: bool = True,
@@ -825,7 +829,8 @@ def rewrite_sphinx_links(
     - ``(target, False)`` for a relative Markdown path (e.g. ``../charts/foo.md``),
     - ``(html_href, True)`` for a raw HTML anchor ``<a href="...">label</a>``
       (used when linking to HTML-only ``#part`` anchors so MyST-Parser emits zero
-      ``myst.xref_missing`` warnings),
+      ``myst.xref_missing`` warnings), or ``(html_href, True, title)`` for one
+      with a title (the value a ``#part`` names),
     - ``(None, False)`` to degrade the link cleanly to plain text (e.g. when
       the target is ``publish = false`` in a published site), or
     - ``None`` to leave unchanged.
@@ -842,7 +847,8 @@ def rewrite_sphinx_links(
         resolved = resolve_url(link)
         if resolved is None:
             continue
-        target, as_raw_html = resolved
+        target, as_raw_html = resolved[0], resolved[1]
+        title = resolved[2] if len(resolved) > 2 and isinstance(resolved[2], str) and resolved[2] else None
         if target is None:
             # Degrade to plain text (no dead link)
             plain_label = link.ref_text if link.style == "autolink" else link.label
@@ -853,7 +859,8 @@ def rewrite_sphinx_links(
         elif as_raw_html:
             label_html = html.escape(link.label)
             href_html = html.escape(target, quote=True)
-            edits[(link.start, link.end)] = f'<a href="{href_html}">{label_html}</a>'
+            title_html = f' title="{html.escape(" ".join(title.split()), quote=True)}"' if title else ""
+            edits[(link.start, link.end)] = f'<a href="{href_html}"{title_html}>{label_html}</a>'
         elif link.style == "autolink":
             edits[(link.start, link.end)] = f"[{link.ref_text}]({target})"
         else:
@@ -983,6 +990,7 @@ def rewrite_embeds(
     *,
     require_kind: bool = True,
     budget: Optional[EmbedBudget] = None,
+    drawable: Optional[Callable[[ProseEmbed], bool]] = None,
 ) -> str:
     """Replace each ``![caption](cb:...)`` in *markdown* with what *render* gives for it.
 
@@ -995,6 +1003,12 @@ def rewrite_embeds(
     a quote continues its marker on each line, and is followed by a blank
     line, so what comes after is not read as part of it. Code, math and
     comments are never touched.
+
+    *drawable* says whether the embed's record has something to draw (a
+    chart, a table, a claim the site has); one that has not (a note, a
+    pinned dependency's asset, an unknown name) is a link and uses none of
+    the cap, as the React shell counts (``web/src/embedBudget.ts``).
+    Without it every block embed counts.
     """
     if not markdown or CB_SCHEME not in markdown:
         return markdown
@@ -1003,7 +1017,7 @@ def rewrite_embeds(
     for embed in extract_embeds(markdown, require_kind=require_kind):
         if embed.error or embed.ref is None:
             continue
-        block = budget.take(embed.is_block)
+        block = budget.take(embed.is_block and (drawable is None or drawable(embed)))
         if embed.start < 0:
             continue
         shown = embed if embed.is_block == block else replace(embed, is_block=block)

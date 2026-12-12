@@ -20,7 +20,7 @@ import string
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 import jinja2
 import polars as pl
@@ -735,9 +735,29 @@ class SphinxWriter:
         from_dir = posixpath.dirname(from_page) or "."
         rel = posixpath.relpath(target_path, from_dir)
         if part is not None:
+            from urllib.parse import quote
+
             html_rel = re.sub(r"\.(?:md|ipynb)$", ".html", rel)
-            return f"{html_rel}#{part}", True
+            # the id of the part's row on its page is the part as written (_data_lines); a browser decodes the fragment
+            return f"{html_rel}#{quote(part, safe=_FRAGMENT_SAFE)}", True
         return rel, False
+
+    def part_title(self, link, pipeline_id: str) -> Optional[str]:
+        """The title of a link to a value of a table or claim (``ols/beta = 0.4213 decimal``); None for any other link."""
+        from chartbook import crosslinks
+        from chartbook.writers.values import part_title
+
+        if link.error or link.ref is None:
+            return None
+        pipeline_ids = {r["id"] for r in self.records.values() if r.get("kind") == "Pipeline"}
+        deps = {d["id"]: d for d in ((self.records.get(pipeline_id) or {}).get("dependencies") or []) if isinstance(d, dict) and d.get("id")}
+        qref, err = crosslinks.qualify_ref(link.ref, pipeline_id, deps, pipeline_ids)
+        if err or qref is None or qref.part is None:
+            return None
+        target = self.records.get(str(qref).split("#", 1)[0])
+        if target is None or target.get("kind") not in ("Table", "Claim"):
+            return None
+        return part_title(target, qref.part)
 
     def _dependency_page_owner(self, qref, pipeline_id: str, deps: dict) -> Optional[str]:
         """The pipeline whose page stands for an asset of a pinned dependency this site has no record of; None for any other ref."""
@@ -793,13 +813,50 @@ class SphinxWriter:
             lambda embed, block: self._embed(embed, block, from_page, pipeline_id),
             require_kind=not stored_version_build(),
             budget=budget,
+            drawable=lambda embed: self._embed_drawable(embed, from_page, pipeline_id),
         )
+        def _resolve(link):
+            resolved = self.resolve_cb_url(link, from_page, pipeline_id)
+            if resolved is None or resolved[0] is None or not resolved[1]:
+                return resolved
+            title = self.part_title(link, pipeline_id)
+            return (*resolved, title) if title else resolved
+
         return crosslinks.rewrite_sphinx_links(
             text,
-            lambda link: self.resolve_cb_url(link, from_page, pipeline_id),
+            _resolve,
             owner_claim=owner_claim,
             require_kind=not stored_version_build(),
         )
+
+    #: What a page draws in place: a chart, a table, a claim (react.py ``_EMBEDDED_KINDS``); anything else is a link
+    _DRAWN_KINDS = ("Chart", "Table", "Claim")
+
+    def _embed_drawable(self, embed, from_page: str, pipeline_id: str) -> bool:
+        """Whether an embed's record has something to draw, so that it counts toward the cap of a page.
+
+        The React shell's rule (``web/src/embedBudget.ts``, from
+        ``ReactWriter._embed_route``): a chart, table or claim this site has a
+        record of. A note, a pinned dependency's asset the site does not
+        show, or a name it does not know is a link and uses none of the cap.
+        """
+        from chartbook import crosslinks
+
+        if embed.ref is None:
+            return False
+        link = crosslinks.ProseLink(
+            label="", raw_href=embed.raw_href, ref_text=embed.ref_text, ref=embed.ref, query=embed.query,
+            line=embed.line, start=0, end=0, href_start=0, href_end=0,
+        )
+        resolved = self.resolve_cb_url(link, from_page, pipeline_id)
+        if resolved is None or resolved[0] is None:
+            return False
+        pipeline_ids = {r["id"] for r in self.records.values() if r.get("kind") == "Pipeline"}
+        deps = {d["id"]: d for d in ((self.records.get(pipeline_id) or {}).get("dependencies") or []) if isinstance(d, dict) and d.get("id")}
+        qref, err = crosslinks.qualify_ref(embed.ref, pipeline_id, deps, pipeline_ids)
+        if err or qref is None:
+            return False
+        return (self.records.get(str(qref).split("#", 1)[0]) or {}).get("kind") in self._DRAWN_KINDS
 
     #: The most values or rows an embedded claim or structured table shows; its page has the rest
     EMBED_ROWS = 20
@@ -860,14 +917,15 @@ class SphinxWriter:
         drawn = self.drawn_html(record, posixpath.dirname(from_page) or ".")
         return None if drawn is None else _one_html_line(drawn)
 
-    def drawn_html(self, record: dict, from_dir: str) -> Optional[str]:
+    def drawn_html(self, record: dict, from_dir: str, *, structured: bool = True) -> Optional[str]:
         """The HTML that draws a chart, table or claim on a page in *from_dir*: what an embed and a table's page show.
 
         A ``.tex`` table from its IR; a table's own file (HTML in a frame
         that runs its scripts, a picture, a PDF); a claim's or table's values
         or rows. A PDF is framed with no sandbox only in a site of the
         user's own files: a sandboxed frame shows no PDF in Chrome, and a
-        site laid out from a store links it instead.
+        site laid out from a store links it instead. With *structured*
+        False, never the values or rows: a table's page lists them itself.
         """
         import html as html_mod
 
@@ -883,7 +941,7 @@ class SphinxWriter:
             return f'<iframe src="{html_mod.escape(src, quote=True)}" height="460px" width="100%" sandbox="allow-scripts"></iframe>'
         if kind == "Table" and texir.well_formed(record.get("tex")):
             return texir.to_html(record["tex"]) or None
-        if kind == "Table" and (markdown := _markdown_table_html(record)) is not None:
+        if kind == "Table" and (markdown := _markdown_table_html(record, lambda href: self._md_table_cb(href, record, from_dir))) is not None:
             # a .md table: its text as Markdown, raw HTML in it escaped (as the React site's safe renderer shows it)
             return markdown
         folder = _pipeline_folders(self.index).get(record.get("pipeline"))
@@ -898,6 +956,9 @@ class SphinxWriter:
                     return f'<p class="cb-embed-pdf"><a href="{src}">Open the PDF of {name}</a></p>'
                 return f'<iframe src="{src}" title="{name}" height="480px" width="100%"></iframe>'
             return f'<iframe src="{src}" title="{name}" height="360px" width="100%" sandbox="allow-scripts"></iframe>'
+        if not structured:
+            # the page itself lists the values or rows (_data_lines): drawn once, there
+            return None
         values = record.get("values") if isinstance(record.get("values"), dict) else None
         if kind in ("Table", "Claim") and values:
             rows = list(_leaves(values).items())[: self.EMBED_ROWS]
@@ -909,13 +970,28 @@ class SphinxWriter:
         table = record.get("table") if isinstance(record.get("table"), dict) else None
         if kind in ("Table", "Claim") and table and isinstance(table.get("columns"), list):
             columns = [c for c in table["columns"] if isinstance(c, str)]
-            head = "".join(f"<th>{_html_line(c)}</th>" for c in columns)
+            units = table.get("units") if isinstance(table.get("units"), dict) else {}
+            head = "".join(f"<th>{_html_line(_column_head(c, units))}</th>" for c in columns)
             body = "".join(
                 "<tr>" + "".join(f"<td>{_html_line(row.get(c, ''))}</td>" for c in columns) + "</tr>"
                 for row in (table.get("rows") or [])[: self.EMBED_ROWS] if isinstance(row, dict)
             )
             return f'<table class="cb-embed-rows docutils"><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>'
         return None
+
+    def _md_table_cb(self, href: str, record: dict, from_dir: str) -> Optional[tuple]:
+        """Where a ``cb:`` link of a ``.md`` table goes on a page in *from_dir*, and its title: as the same link in prose; None when nowhere."""
+        from chartbook import crosslinks
+        from chartbook.config import stored_version_build
+
+        link = crosslinks.link_from_href(href, require_kind=not stored_version_build())
+        if link is None:
+            return None
+        resolved = self.resolve_cb_url(link, posixpath.join(from_dir, "page.md"), record["pipeline"])
+        if resolved is None or resolved[0] is None:
+            return None
+        target, as_html = resolved
+        return (target if as_html else re.sub(r"\.(?:md|ipynb)$", ".html", target)), self.part_title(link, record["pipeline"])
 
     def cited_by_section(self, record: dict, from_page: str) -> str:
         """Render a 'Cited By' Markdown section when other pages or claims link to *record*."""
@@ -966,7 +1042,8 @@ class SphinxWriter:
         for rev in matched:
             scope = _as_text(rev.get("scope") or "value")
             status = rev.get("status") or ("fresh" if rev.get("current") else "stale")
-            badge = "current" if status == "fresh" else ("unbuilt" if status == "unbuilt" else "historical")
+            # the words `chartbook audit` uses: a review of another hash is stale, one of an asset not here unmatched
+            badge = "current" if status == "fresh" else (status if status in ("unbuilt", "unmatched") else "stale")
             thash = str(rev.get("target_hash") or "")
             short_h = thash.split(":", 1)[1][:12] if ":" in thash else thash[:12]
             fields = rev.get("fields") if isinstance(rev.get("fields"), dict) else {}
@@ -1293,42 +1370,54 @@ class SphinxWriter:
         return shown
 
     def _data_lines(self, record: dict) -> list:
-        """A claim's or table's data as its page lists it: its values (TOML or inline), or its keyed CSV rows."""
+        """A claim's or table's data as its page lists it: its values (TOML or inline), or its keyed CSV rows.
+
+        Values as the React pages show them (:mod:`chartbook.writers.values`):
+        a group flattened by ``/``, an estimate one row with its unit and
+        details. Each value row, and each keyed row, has the id of its part
+        (``ols/beta``, ``full/1``), where a link to it lands.
+        """
+        from chartbook.writers import values as values_mod
+
         lines: list = []
         # Structured values (TOML / inline)
         values = record.get("values")
         if isinstance(values, dict) and values:
-            lines += ["## Values", "", "| Key | Value | Unit | Details |", "|---|---|---|---|"]
-            for k in sorted(values):
-                v = values[k]
-                if isinstance(v, dict) and "value" in v:
-                    details = []
-                    for extra in ("se", "ci", "p_value", "n", "bounds", "note"):
-                        if extra in v and v[extra] is not None:
-                            details.append(f"{extra}={v[extra]}")
-                    lines.append(
-                        f"| `{k}` | {_code(v['value'])} | {_code(v.get('unit', ''))} | {_as_text(', '.join(details))} |"
-                    )
-                elif isinstance(v, dict) and "values" in v:
-                    lines.append(
-                        f"| `{k}` | {_code(v['values'])} | {_code(v.get('unit', ''))} | vector |"
-                    )
-                else:
-                    lines.append(f"| `{k}` | {_code(v)} | | |")
-            lines += [""]
+            rows = [values_mod.value_row(part, leaf) for part, leaf in values_mod.leaves(values)]
+            body = "".join(
+                f'<tr id="{_html_line(row["part"])}"><td><code>#{_html_line(row["part"])}</code></td>'
+                f'<td>{_html_line(row["value"])}</td><td>{_html_line(row["unit"])}</td>'
+                f'<td>{_html_line(" · ".join(row["details"]))}</td></tr>'
+                for row in rows
+            )
+            lines += [
+                "## Values", "",
+                _one_html_line(
+                    '<table class="cb-values docutils"><thead><tr><th>Key</th><th>Value</th><th>Unit</th><th>Details</th></tr>'
+                    f"</thead><tbody>{body}</tbody></table>"
+                ),
+                "",
+            ]
 
         # Keyed CSV table
         table = record.get("table")
         if isinstance(table, dict) and table.get("columns"):
-            cols = table["columns"]
-            units_map = table.get("units") or {}
-            lines += [f"## Table (`key_col = {table.get('key_col', '')}`)", ""]
-            hdr = [f"{c} ({units_map[c]})" if c in units_map else str(c) for c in cols]
-            lines.append("| " + " | ".join(hdr) + " |")
-            lines.append("|" + "|".join("---" for _ in cols) + "|")
-            for row in (table.get("rows") or [])[:200]:
-                lines.append("| " + " | ".join(_as_text("" if row.get(c) is None else str(row.get(c))) for c in cols) + " |")
-            lines += [""]
+            cols = [c for c in table["columns"] if isinstance(c, str)]
+            units_map = table.get("units") if isinstance(table.get("units"), dict) else {}
+            key_cols = values_mod.key_columns(table)
+            keyed = ", ".join(_code(c) for c in key_cols)
+            lines += [f"## Table (keyed by {keyed})" if keyed else "## Table", ""]
+            head = "".join(f"<th>{_html_line(_column_head(c, units_map))}</th>" for c in cols)
+            body = "".join(
+                (f'<tr id="{_html_line(values_mod.row_key(row, key_cols))}">' if key_cols else "<tr>")
+                + "".join(f"<td>{_html_line(values_mod.cell_text(row.get(c)) if row.get(c) is not None else '')}</td>" for c in cols)
+                + "</tr>"
+                for row in (table.get("rows") or [])[:200] if isinstance(row, dict)
+            )
+            lines += [
+                _one_html_line(f'<table class="cb-rows docutils"><thead><tr>{head}</tr></thead><tbody>{body}</tbody></table>'),
+                "",
+            ]
 
         return lines
 
@@ -1356,7 +1445,7 @@ class SphinxWriter:
             lines += [_as_text(record["description"]), ""]
         if record.get("tags"):
             lines += ["**Tags:** " + ", ".join(_code(t) for t in record["tags"]), ""]
-        drawn = self.drawn_html(record, from_dir)
+        drawn = self.drawn_html(record, from_dir, structured=False)
         if drawn:
             lines += [_one_html_line(f'<figure class="cb-embed cb-table">{drawn}</figure>'), ""]
         data = self._data_lines(record)
@@ -1542,6 +1631,8 @@ class SphinxWriter:
             dataframe_file_list=[self.dataframe_page_path(r) for r in self.records.values() if r["kind"] == "Dataframe"],
             model_file_list=[self.model_page_path(r) for r in self.records.values() if r["kind"] == "Model"],
             files_file_list=[self.files_page_path(r) for r in self.records.values() if r["kind"] == "File"],
+            table_file_list=[self.table_page_path(r) for r in self.records.values() if r["kind"] == "Table"],
+            claim_file_list=[self.claim_page_path(r) for r in self.records.values() if r["kind"] == "Claim"],
             readme_text=readme_text,
             pipeline_page_link="./index.md",
             dot_or_dotdot="cb",
@@ -2715,6 +2806,7 @@ class SphinxWriter:
                 lambda embed, block: self._embed(replace(embed, caption=html_mod.unescape(embed.caption)), block, from_path, record["pipeline"]),
                 require_kind=False,
                 budget=budget,
+                drawable=lambda embed: self._embed_drawable(embed, from_path, record["pipeline"]),
             )
 
         write_up = _stored_text(record.get("write_up"))
@@ -3283,6 +3375,10 @@ def _slug(pipeline_id: str) -> str:
     return pipeline_id.replace("/", "--")
 
 
+#: What a link's fragment keeps as written: a part's ``/`` and the punctuation a URL fragment allows
+_FRAGMENT_SAFE = "/!$&'()*+,;=:@-._~"
+
+
 def _html_line(value: object) -> str:
     """A value set into raw HTML in a page's Markdown: escaped, its control characters and line ends spaces."""
     import html as html_mod
@@ -3296,7 +3392,7 @@ def _html_line(value: object) -> str:
 MAX_MD_TABLE_BYTES = 1024 * 1024
 
 
-def _markdown_table_html(record: dict) -> Optional[str]:
+def _markdown_table_html(record: dict, resolve_cb: Optional[Callable[[str], Optional[tuple]]] = None) -> Optional[str]:
     """A ``.md`` table's file drawn as HTML: its Markdown read by markdown-it with raw HTML escaped; None for any other table.
 
     A link in it to ``javascript:`` or the like is refused by markdown-it's
@@ -3305,11 +3401,20 @@ def _markdown_table_html(record: dict) -> Optional[str]:
     In a site laid out from a store (:func:`~chartbook.config.untrusted_source`)
     a picture fetched from elsewhere is said by its words, ``(picture: …)``, as
     the React site says it: a page opened fetches nothing from elsewhere.
+
+    A ``cb:`` link goes where the same link in prose goes: *resolve_cb* gives
+    its ``(href, title)``, or None, and then it is its words. A ``cb:``
+    picture is a link too (a table cell draws nothing in place). ``$...$``
+    is math as a ``.tex`` table's (:func:`chartbook.texir.math_html`): a
+    span MathJax reads, or its text when it holds a command that is not
+    safe; nothing else in the table is read by MathJax.
     """
     import html as html_mod
 
     from markdown_it import MarkdownIt
+    from mdit_py_plugins.dollarmath import dollarmath_plugin
 
+    from chartbook import texir
     from chartbook.config import untrusted_source
 
     location = record.get("location") or {}
@@ -3321,21 +3426,61 @@ def _markdown_table_html(record: dict) -> Optional[str]:
         return None
     text = path.read_text(encoding="utf-8", errors="replace")
     md = MarkdownIt("commonmark", {"html": False}).enable("table")
-    if untrusted_source():
-        default_image = md.renderer.rules.get("image")
+    dollarmath_plugin(md, allow_digits=False, allow_labels=False)
+    md.add_render_rule("math_inline", lambda self, tokens, idx, options, env: texir.math_html(tokens[idx].content))
+    md.add_render_rule("math_inline_double", lambda self, tokens, idx, options, env: texir.math_html(tokens[idx].content, display=True))
+    md.add_render_rule("math_block", lambda self, tokens, idx, options, env: texir.math_html(tokens[idx].content, display=True))
 
-        def _image(self, tokens, idx, options, env):
-            token = tokens[idx]
-            if not _fetched_from_elsewhere(token.attrGet("src")):
-                return default_image(tokens, idx, options, env)
-            alt = self.renderInlineAsText(token.children or [], options, env) or token.attrGet("title") or "not shown"
-            return f"<em>(picture: {html_mod.escape(str(alt), quote=True)})</em>"
+    def _cb_target(href: object) -> Optional[tuple]:
+        if not isinstance(href, str) or not href.lower().startswith("cb:"):
+            return None
+        from urllib.parse import unquote
 
-        md.add_render_rule("image", _image)
+        found = resolve_cb(unquote(href)) if resolve_cb is not None else None
+        return found if found else ("", None)
+
+    def _link_open(self, tokens, idx, options, env):
+        token = tokens[idx]
+        target = _cb_target(token.attrGet("href"))
+        dropped = target is not None and not target[0]
+        env.setdefault("cb_dropped", []).append(dropped)
+        if dropped:
+            return ""  # a cb: link this site has no page for: its words
+        if target is not None:
+            token.attrSet("href", target[0])
+            if target[1]:
+                token.attrSet("title", " ".join(str(target[1]).split()))
+        return self.renderToken(tokens, idx, options, env)
+
+    def _link_close(self, tokens, idx, options, env):
+        stack = env.get("cb_dropped") or []
+        if stack and stack.pop():
+            return ""
+        return self.renderToken(tokens, idx, options, env)
+
+    md.add_render_rule("link_open", _link_open)
+    md.add_render_rule("link_close", _link_close)
+    default_image = md.renderer.rules.get("image")
+
+    def _image(self, tokens, idx, options, env):
+        token = tokens[idx]
+        alt = self.renderInlineAsText(token.children or [], options, env) or token.attrGet("title") or ""
+        target = _cb_target(token.attrGet("src"))
+        if target is not None:
+            words = html_mod.escape(str(alt or token.attrGet("src")), quote=True)
+            if not target[0]:
+                return words
+            title = f' title="{html_mod.escape(" ".join(str(target[1]).split()), quote=True)}"' if target[1] else ""
+            return f'<a href="{html_mod.escape(target[0], quote=True)}"{title}>{words}</a>'
+        if untrusted_source() and _fetched_from_elsewhere(token.attrGet("src")):
+            return f"<em>(picture: {html_mod.escape(str(alt or 'not shown'), quote=True)})</em>"
+        return default_image(tokens, idx, options, env)
+
+    md.add_render_rule("image", _image)
     rendered = md.render(text).strip()
     if not rendered:
         return None
-    return _one_html_line(f'<div class="cb-embed-md">{rendered}</div>')
+    return _one_html_line(f'<div class="mathjax_ignore tex2jax_ignore"><div class="cb-embed-md">{rendered}</div></div>')
 
 
 def _fetched_from_elsewhere(src: object) -> bool:
@@ -3365,6 +3510,12 @@ def _one_html_line(fragment: str) -> str:
     from chartbook.texir import no_line_ends
 
     return no_line_ends(fragment)
+
+
+def _column_head(column: str, units: dict) -> str:
+    """A column's head with its unit, as a table's page and its embed both show it: ``mean (pct)``."""
+    unit = units.get(column) if isinstance(units, dict) else None
+    return f"{column} ({unit})" if isinstance(unit, str) and unit else str(column)
 
 
 def _shown_value(v) -> str:

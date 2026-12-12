@@ -2114,10 +2114,20 @@ def run(
 
                 try:
                     _step_manifest = _load_manifest(step.directory)
-                except Exception as error:  # noqa: BLE001 - built past, as before, but never in silence
+                except Exception as error:  # noqa: BLE001 - never in silence
+                    if step.source == "asked":
+                        # The pipeline asked for fails, after its build: its checks vouch for nothing
+                        report.failed, report.exit_code = step, 1
+                        report.undeclared = its_own
+                        report.reason = (
+                            f"it was built, and its {MANIFEST_NAME} does not load, so its series bounds, cb: links and "
+                            f"claims were not checked: {error} `chartbook run --check` says more"
+                        )
+                        break
+                    # An upstream built on the way (an old commit, an unmigrated path): said, and the run goes on
                     _step_manifest = None
                     echo(
-                        f"{step.id}: its series bounds, cb: links and claims were not checked, "
+                        f"{step.id}: warning: its series bounds, cb: links and claims were not checked, "
                         f"since {MANIFEST_NAME} does not load: {error}"
                     )
                 try:

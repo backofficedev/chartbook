@@ -28,7 +28,7 @@ from typing import Any, Optional, Union
 from chartbook import tomlfile
 from chartbook.conf_validation import OUTPUT_FILE_TYPES, built_nothing, validate_source_files
 from chartbook.diagnostics import DOCS_FIELDS, build_diagnostics
-from chartbook.identity import strip_url_credentials
+from chartbook.identity import get_git_remote_url, strip_url_credentials
 from chartbook.manifest import (
     _parse_toml_file,
     _read_manifest_file,
@@ -1060,7 +1060,17 @@ def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
                 )
                 continue
             elsewhere = _elsewhere(pipeline_dir, location.path)
-            if elsewhere:
+            if elsewhere and entry.get("mode") == "results":
+                # Read from git, never from a store: named by its repository, it is read the same on any machine
+                remote = strip_url_credentials(get_git_remote_url(location.path) or "") or "<its repository's address>"
+                warnings.warn(
+                    f"{toml_file}: [{table}] path: {entry['path']} is {elsewhere}, so this works on "
+                    f'this machine only. Name it by its repository, "{key}" = {{ git = "{remote}", mode = "results" }}, '
+                    f"and its results are read from git at the commit pinned on any machine.",
+                    UserWarning,
+                    stacklevel=2,
+                )
+            elif elsewhere:
                 found_id = _id_at(location.path) or key
                 instead = (
                     f'"{key}" = {{}}' if found_id == key else f'"{key}" = {{ id = "{found_id}" }}'
@@ -1084,7 +1094,35 @@ def check_dependencies(manifest: dict, base_dir: Path) -> list[Problem]:
                     UserWarning,
                     stacklevel=2,
                 )
+            elif pinned is not None and entry.get("mode") == "results":
+                # Its results are read from the folder's git at the commit pinned: one git there lacks is not fetched
+                missing = _results_commit_not_here(pipeline_dir, key, location.path)
+                if missing is not None:
+                    warnings.warn(f"{toml_file}: [{table}] path: not checked. {missing}", UserWarning, stacklevel=2)
     return problems
+
+
+def _results_commit_not_here(pipeline_dir: Path, key: str, folder: Path) -> Optional[str]:
+    """What a check says of a ``path`` dependency in ``mode = "results"`` whose pinned commit git in its folder lacks; None if it has it."""
+    from chartbook import lock
+    from chartbook.missing import _quoted  # noqa: F811 - a word of a command, not a TOML key
+
+    try:
+        locked = lock.read_lock(pipeline_dir)
+    except lock.LockError:
+        return None
+    entry = next((listed for listed in (locked.dependencies if locked else []) if listed.get("id") == key), None)
+    if not lock.results_from_path(entry):
+        return None
+    commit = entry["location"]["commit"]
+    top = _repository_top(str(folder))
+    if top is None or lock._has_commit_in(top, commit):
+        return None
+    return (
+        f"Its results are pinned at {commit[:7]}, and git in {folder} does not have that commit; a check fetches "
+        f"nothing. `git -C {_quoted(str(folder), batch=False)} fetch` gets it, or "
+        f"`chartbook pin --update {_quoted(key)}` pins the commit it is at."
+    )
 
 
 def check_dependency_cycles(manifest: dict, base_dir: Path) -> list[Problem]:
@@ -2099,6 +2137,17 @@ def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
                     )
                 )
                 return
+            if is_embed and qref.part is not None:
+                # An embed draws the whole asset, whatever #part says: the value is a link's to give
+                whole = raw_href.split("#", 1)[0]
+                problems.append(
+                    Problem(
+                        source_file, table, field,
+                        f"line {line}: ![...]({raw_href}): an embed draws the whole asset; link the value instead: "
+                        f"[x]({raw_href}), or embed it whole: ![...]({whole})",
+                    )
+                )
+                return
             if qref.part is not None and qref.kind not in ("dataframe", "claim", "table"):
                 problems.append(
                     Problem(
@@ -2297,6 +2346,18 @@ def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
                     if nb_file.is_file():
                         for cell_idx, cell_text in crosslinks.extract_notebook_markdown(nb_file):
                             _check_text(nb_file, f"notebooks.{name}", f"cell[{cell_idx}]", cell_text, pipeline_id, source_publish=src_pub)
+                elif section == "tables":
+                    # A table drawn from a .md file is Markdown the site draws: its cb: links are prose's
+                    for field in ("path", "preview_path"):
+                        written = entry.get(field)
+                        if not (isinstance(written, str) and written.strip().lower().endswith((".md", ".markdown"))):
+                            continue
+                        md_file = (pipeline_dir / written).resolve()
+                        if md_file.is_file():
+                            try:
+                                _check_text(md_file, f"tables.{name}", field, _text_of(md_file, f"tables.{name}", field), pipeline_id, source_publish=src_pub)
+                            except OSError:
+                                pass
 
     return problems
 
@@ -2585,6 +2646,8 @@ def check_claims(
             try:
                 target_data = _load_target_claim(qref.pipeline_id, qref.name, pipeline_dir, ref)
             except Exception as err:  # noqa: BLE001
+                if claims_mod._not_pinned_in_a_check(err):
+                    continue  # not pinned yet: the dependency's own warning says so, and a check pins nothing
                 problems.append(
                     Problem(source_file, table, field, f"line {link.line}: cannot load {link.raw_href!r}: {err}")
                 )
@@ -2628,8 +2691,10 @@ def check_claims(
             try:
                 cv = target_data.get_part(qref.part)
             except (KeyError, ValueError) as err:
+                # A KeyError's str is its repr, in quotes: its message is its first argument
+                said = str(err.args[0]) if isinstance(err, KeyError) and err.args else str(err)
                 problems.append(
-                    Problem(source_file, table, field, f"line {link.line}: {err}")
+                    Problem(source_file, table, field, f"line {link.line}: [{link.label}]({link.raw_href}): {said}")
                 )
                 continue
             match = units_mod.check_prose_match(
@@ -2736,6 +2801,9 @@ def check_claims(
             problems.append(Problem(toml_file, "project", "tex_files", str(err)))
             tex_files = []
         if tex_files:
+            # \cbval, \cbtable and \cbchart: a name or a part that names nothing, which only pdflatex would say
+            for said in claims_mod.check_tex_macros(tex_files, pipeline_dir, pm):
+                problems.append(Problem(said.file, "tex", f"line {said.line}", f"{said.written}: {said.message}"))
             tex_notes: list = []
             tex_results = claims_mod.check_tex_files(tex_files, pipeline_dir, follow_inputs=True, notes=tex_notes)
             # An \input not read (an export not written yet, a file outside the project) is no failure: said
@@ -2747,7 +2815,8 @@ def check_claims(
                 )
             for res in tex_results:
                 # What is worth saying of a citation that holds (stars past p = 0.10) is a warning
-                for said in res.warnings if tex_warnings else ():
+                # One not checked for want of a pin: its dependency's warning says so once
+                for said in res.warnings if tex_warnings and not res.unchecked else ():
                     warnings.warn(
                         f"{display_path(res.hit.file, base_dir)}: line {res.hit.line}: "
                         f"\\cbcheck{{{res.hit.written}}}{{{res.hit.raw_ref}}}: {said}",
@@ -2868,6 +2937,16 @@ def run_checks(
     if manifest["project"]["type"] == "catalog":
         raise ValueError("Catalog member checks are gone. Use snapshot metadata on the Diagnostics page.")
     base_dir = Path(base_dir).resolve()
+    from chartbook.refs import declared_in
+    from chartbook.resolve import reads_only
+
+    # A check writes no lockfile and nothing in the store; a name with no kind is said with the kinds it is declared as
+    with reads_only(), declared_in(base_dir):
+        return _run_checks(manifest, base_dir, within_days, today, policy_label, skip_outputs, not_built, allow_untracked)
+
+
+def _run_checks(manifest, base_dir, within_days, today, policy_label, skip_outputs, not_built, allow_untracked) -> list[Problem]:
+    """The body of :func:`run_checks`."""
     problems = [
         *check_links(manifest, base_dir),
         *check_required_fields(manifest, base_dir, policy_label=policy_label),

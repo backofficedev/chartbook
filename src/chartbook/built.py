@@ -433,6 +433,28 @@ def read(directory: Union[str, Path]) -> Optional[dict]:
     return None
 
 
+def building_now(path: Union[str, Path]) -> bool:
+    """Whether a build of the pipeline that holds *path* is running: ChartBook is running a script, or the pipeline's note says a build began.
+
+    A command that would leave a file as it is because it holds the same
+    bytes writes it all the same then: a build that wrote nothing new would
+    leave a linked build's mark on that file (:func:`finished`).
+    """
+    from chartbook.run import RUN_DIR_ENV_VAR
+
+    if os.environ.get(RUN_DIR_ENV_VAR):
+        return True
+    try:
+        here = Path(path).resolve().parent
+    except OSError:
+        return False
+    for directory in (here, *here.parents):
+        if (directory / "chartbook.toml").is_file():
+            note = read(directory)
+            return isinstance(note, dict) and note.get("state") == "building"
+    return False
+
+
 def _linked_before(directory: Path, earlier: dict) -> dict:
     """The built files that a build before this one made while it read a link, and none since has made again, each with those links' IDs.
 

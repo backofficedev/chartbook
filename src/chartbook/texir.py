@@ -5,7 +5,7 @@ Regression tables come out of ``esttab``, ``fixest::etable``, ``modelsummary``,
 ``.tex`` files, and a site shows them with no TeX installed: this module reads
 the first ``tabular``, ``tabular*``, ``tabularx`` or ``longtable`` of such a
 file into rows of cells, each cell a short list of runs of text, math and
-superscript (``{"t": "text" | "math" | "sup", "v": "..."}``).
+superscript, and bold or italic text (``{"t": "text" | "math" | "sup" | "b" | "i", "v": "..."}``).
 
 The shape is closed and bounded (:func:`well_formed` says whether a value has
 it): a file a store holds was written by anyone, so a page draws only this.
@@ -51,7 +51,9 @@ MAX_TIP = 1000
 SECTIONS = ("head", "body", "foot")
 RULES = ("top", "mid", "bottom", "line", "partial")
 ALIGNS = ("l", "c", "r")
-RUN_TYPES = ("text", "math", "sup")
+RUN_TYPES = ("text", "math", "sup", "b", "i")
+#: Runs of words: plain, bold (``\textbf``) or italic (``\textit``, ``\emph``); drawn only as <strong> and <em>
+_WORD_RUNS = ("text", "b", "i")
 #: Commands a math renderer (MathJax's autoloaded extensions, KaTeX with trust) turns into a link, a style,
 #: an attribute or a definition: math holding one is never given to a renderer, and is shown as its text
 UNSAFE_MATH_RE = re.compile(
@@ -278,6 +280,8 @@ _DROP = {
     "raggedleft": (0, 0), "footnotemark": (1, 0), "linebreak": (1, 0), "nopagebreak": (1, 0),
     "strut": (0, 0), "bigstrut": (1, 0), "relax": (0, 0), "noindent": (0, 0), "vfill": (0, 0), "hfill": (0, 0),
 }
+#: Commands whose argument is bold or italic: kept as a run of that style (one style: bold inside italic stays italic)
+_STYLES = {"textbf": "b", "textit": "i", "emph": "i"}
 #: Commands that are a superscript in a table: significance stars and table notes' marks
 _SUP = frozenset({"sym", "tnote", "textsuperscript"})
 _SYMBOLS = {
@@ -389,7 +393,7 @@ def _inline(text: str, cell: _Cell, depth: int, kind: str = "text") -> None:
             sub = _Cell(depth + 1)
             _inline(arg, sub, depth + 1, "sup")
             for run in sub.runs:
-                cell.add("sup" if run["t"] == "text" else run["t"], run["v"])
+                cell.add("sup" if run["t"] in _WORD_RUNS else run["t"], run["v"])
             i = j
             continue
         if ch == "_":
@@ -434,10 +438,11 @@ def _math(tex: str, cell: _Cell, kind: str) -> None:
     if star:
         cell.add("sup", _SYMBOLS.get(star.group(1).lstrip("\\"), star.group(1)))
         return
-    if body and UNSAFE_MATH_RE.search(body):
+    # Too long to keep whole is shown as its source too: a cut could end in a lone \ or make \hrefx a \href
+    if body and (len(body) > MAX_RUN_TEXT or UNSAFE_MATH_RE.search(body)):
         cell.add(kind, f"${body}$")  # its source, as text: no renderer reads it
     elif body:
-        cell.add("math", body[:MAX_RUN_TEXT])
+        cell.add("math", body)
 
 
 def _do_command(name: str, text: str, i: int, cell: _Cell, depth: int, kind: str) -> int:
@@ -458,7 +463,7 @@ def _do_command(name: str, text: str, i: int, cell: _Cell, depth: int, kind: str
         sub = _Cell(depth + 1)
         _inline(arg, sub, depth + 1, "sup")
         for run in sub.runs:
-            cell.add("sup" if run["t"] == "text" else run["t"], run["v"])
+            cell.add("sup" if run["t"] in _WORD_RUNS else run["t"], run["v"])
         return j
     if name in ("multicolumn", "multirow"):  # nested inside markup: only its text
         j = i
@@ -506,7 +511,7 @@ def _do_command(name: str, text: str, i: int, cell: _Cell, depth: int, kind: str
         arg, j = _group(text, j)
         if arg is None:
             return j
-        _inline(arg, cell, depth + 1, kind)
+        _inline(arg, cell, depth + 1, _STYLES[name] if kind == "text" and name in _STYLES else kind)
         if name in ("SI", "si"):  # \SI{3.2}{\percent}: the unit after
             unit, k = _group(text, j)
             if unit is not None:
@@ -542,10 +547,12 @@ def _finish_runs(cell: _Cell) -> list[dict]:
     runs: list[dict] = []
     for run in cell.runs:
         v = run["v"]
-        if run["t"] == "text":
+        if run["t"] in _WORD_RUNS:
             v = re.sub(r"[ \t\r\f\v]*\n[ \t\r\f\v]*", "\n", v)
             v = re.sub(r"[ \t\r\f\v]+", " ", v)
             v = CONTROL_RE.sub(" ", v)
+            if run["t"] != "text":
+                v = no_line_ends(v)  # a line break is a text run's alone
         else:
             v = no_line_ends(v)
         if not v:
@@ -897,7 +904,7 @@ def _notes(text: str) -> list[list[dict]]:
             sub = _Cell(1)
             _inline(mark, sub, 1, "sup")
             for run in sub.runs:
-                cell.add("sup" if run["t"] == "text" else run["t"], run["v"])
+                cell.add("sup" if run["t"] in _WORD_RUNS else run["t"], run["v"])
             cell.add("text", " ")
         _inline(part[j:], cell, 0)
         runs = _finish_runs(cell)
@@ -1114,10 +1121,33 @@ def _runs_html(runs: list[dict]) -> str:
             out.append(f'<span class="math notranslate nohighlight">\\({text}\\)</span>')
         elif run["t"] == "sup":
             out.append(f"<sup>{html.escape(no_line_ends(run['v']), quote=True)}</sup>")
+        elif run["t"] in ("b", "i"):
+            tag = "strong" if run["t"] == "b" else "em"
+            out.append(f"<{tag}>{html.escape(no_line_ends(run['v']), quote=True)}</{tag}>")
         else:
             lines = run["v"].replace("\r\n", "\n").split("\n")
             out.append("<br>".join(html.escape(no_line_ends(line), quote=True) for line in lines))
     return "".join(out)
+
+
+def math_html(tex: str, *, display: bool = False) -> str:
+    """One formula of a page's own text (a ``.md`` table's ``$...$``) as a run of the IR draws it: a span MathJax reads.
+
+    The same rule as a run of math (:func:`_runs_ok`): math holding a command
+    a renderer turns into a link, a style or a definition
+    (:data:`UNSAFE_MATH_RE`), or too long, is never given to MathJax and is
+    shown as its text, escaped.
+    """
+    import html
+
+    body = re.sub(r"\s+", " ", CONTROL_RE.sub(" ", str(tex))).strip()
+    delimiter = "$$" if display else "$"
+    if not body or len(body) > MAX_RUN_TEXT or UNSAFE_MATH_RE.search(body):
+        return html.escape(f"{delimiter}{no_line_ends(str(tex))}{delimiter}", quote=True)
+    text = html.escape(no_line_ends(body), quote=True)
+    if display:
+        return f'<div class="math notranslate nohighlight">\\[{text}\\]</div>'
+    return f'<span class="math notranslate nohighlight">\\({text}\\)</span>'
 
 
 def to_html(ir: dict) -> str:

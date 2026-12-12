@@ -104,3 +104,27 @@ export function shownColumns(columns: unknown, rows: unknown[]): string[] {
   }
   return seen;
 }
+
+/** A keyed table's key columns: `key_cols`, else `key_col` as a list of one (writers/values.py key_columns). */
+export function keyColumns(table: { key_col?: unknown; key_cols?: unknown } | undefined): string[] {
+  const cols = Array.isArray(table?.key_cols) ? table!.key_cols.filter((c): c is string => typeof c === "string") : [];
+  if (cols.length) return cols;
+  return typeof table?.key_col === "string" ? [table.key_col] : [];
+}
+
+/** A row's part: its key columns' values joined by "/" (`full/1`), as a link names it (writers/values.py row_key). */
+export function rowKey(row: Record<string, any> | undefined, keyCols: string[]): string {
+  return keyCols.map((c) => cellText(row?.[c])).join("/");
+}
+
+/** What a link's part lights in a keyed table: the row (`full/1`), or one cell of it (`full/1/mean`). */
+export function partHit(activePart: string | undefined, key: string, col: string): { row: boolean; cell: boolean } {
+  if (!activePart) return { row: false, cell: false };
+  return { row: activePart === key, cell: activePart === `${key}/${col}` };
+}
+
+/** A column's head with its unit, as a table's page shows it: `mean (pct)` (sphinx.py _column_head). */
+export function columnHead(col: string, units: Record<string, unknown> | undefined): string {
+  const unit = units?.[col];
+  return typeof unit === "string" && unit ? `${col} (${unit})` : col;
+}

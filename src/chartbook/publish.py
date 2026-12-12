@@ -2,7 +2,10 @@
 Copy publishable files to a publish directory.
 """
 
+import json
+import re
 import os
+import shutil
 import time
 from pathlib import Path
 
@@ -479,7 +482,7 @@ def _check_publish_crossrefs(
         raise ValueError(
             "Cannot publish: publishable pages link to assets marked publish = false:\n"
             f"  - {detail}\n"
-            "Pass --allow-unpublished-links to stage anyway (those links will degrade to plain text), "
+            "Pass --allow-unpublished-links to stage anyway (the staged files then give those links as their text alone), "
             "or update the links / publish flags."
         )
 
@@ -531,6 +534,88 @@ def _stage_filtered_reviews(manifest: dict, base_dir: Path, publish_dir: Path) -
             dest.write_text(tomli_w.dumps({"review": kept_items}), encoding="utf-8", newline="\n")
 
 
+def _degrade_unpublished_links(text: str, omitted: set, *, owner_claim=None, own_id=None) -> str:
+    """*text* with each ``cb:`` link to a ``publish = false`` asset set as its label alone, and their reference definitions taken out.
+
+    What ``--allow-unpublished-links`` promises: the staged files name no
+    asset that is not staged. An embed of one never gets here (refused).
+    """
+    from chartbook import crosslinks
+
+    if not omitted or crosslinks.CB_SCHEME not in text:
+        return text
+
+    def unpublished(ref) -> bool:
+        # cb:claim/x and cb:<this pipeline's ID>:claim/x name the same asset
+        mine = ref is not None and (ref.is_local or (own_id is not None and ref.pipeline_id == own_id))
+        return mine and (ref.kind, ref.name) in omitted
+
+    # Inline and reference links first, while each reference's definition is there to be read
+    # (an autolink is left to the last pass: as plain text it would be the asset's name)
+    text = crosslinks.rewrite_sphinx_links(
+        text,
+        lambda link: (None, False) if link.style != "autolink" and unpublished(link.ref) else None,
+        owner_claim=owner_claim,
+        require_kind=True,
+    )
+    # A reference link's definition, `[s]: cb:claim/secret`, names the asset still: its line goes
+    blanked = crosslinks.blank_non_prose(text)
+    cuts = []
+    for found in crosslinks._REF_DEF_RE.finditer(blanked):
+        href = text[found.start("angle"):found.end("angle")] if found.group("angle") else text[found.start("bare"):found.end("bare")]
+        link = crosslinks.link_from_href(href.strip(), owner_claim=owner_claim)
+        if link is not None and unpublished(link.ref):
+            end = text.find("\n", found.end())
+            cuts.append((found.start(), len(text) if end == -1 else end + 1))
+    for start, end in reversed(cuts):
+        text = text[:start] + text[end:]
+    # Last, an autolink standing alone, <cb:claim/secret>: it is its own label, so it would leave the name, and it
+    # says less. One that is a link's destination, [x](<cb:...>), or a definition's, [s]: <cb:...>, is left as it is
+    blanked = crosslinks.blank_non_prose(text)
+    definitions = {found.start("angle") - 1 for found in crosslinks._REF_DEF_RE.finditer(blanked) if found.group("angle")}
+    for found in reversed(list(re.finditer(r"<(cb:[^<>\s]+)>", blanked))):
+        if found.start() in definitions or re.search(r"\]\([ \t]*$", blanked[:found.start()]):
+            continue
+        link = crosslinks.link_from_href(text[found.start(1):found.end(1)], owner_claim=owner_claim)
+        if link is not None and unpublished(link.ref):
+            text = text[:found.start()] + "an unpublished asset" + text[found.end():]
+    return text
+
+
+def _degrade_staged_links(manifest: dict, publish_dir: Path) -> None:
+    """With ``--allow-unpublished-links``: the staged Markdown and notebooks link to no ``publish = false`` asset, by name or otherwise."""
+    omitted = _omitted_local_assets(manifest)
+    if not omitted:
+        return
+    own_id = (manifest.get("project") or {}).get("id")
+    for staged in sorted(p for p in Path(publish_dir).rglob("*") if p.is_file()):
+        suffix = staged.suffix.lower()
+        try:
+            if suffix in (".md", ".markdown"):
+                text = staged.read_text(encoding="utf-8")
+                after = _degrade_unpublished_links(text, omitted, own_id=own_id)
+                if after != text:
+                    staged.write_text(after, encoding="utf-8", newline="")
+            elif suffix == ".ipynb":
+                notebook = json.loads(staged.read_text(encoding="utf-8"))
+                changed = False
+                for cell in notebook.get("cells") or []:
+                    if not isinstance(cell, dict) or cell.get("cell_type") != "markdown":
+                        continue
+                    source = cell.get("source")
+                    text = "".join(source) if isinstance(source, list) else source if isinstance(source, str) else None
+                    if text is None:
+                        continue
+                    after = _degrade_unpublished_links(text, omitted, own_id=own_id)
+                    if after != text:
+                        cell["source"] = after.splitlines(keepends=True) if isinstance(source, list) else after
+                        changed = True
+                if changed:
+                    staged.write_text(json.dumps(notebook, indent=1, ensure_ascii=False) + "\n", encoding="utf-8", newline="\n")
+        except (OSError, UnicodeDecodeError, ValueError):
+            continue
+
+
 def staged_asset_summary(manifest: dict) -> dict[str, list[str]]:
     """Return ``{section: [published_asset_names]}`` for all 8 asset kinds."""
     from chartbook.refs import KIND_TABLES
@@ -547,7 +632,7 @@ def staged_asset_summary(manifest: dict) -> dict[str, list[str]]:
     return summary
 
 
-def revise_published_chartbook_toml(publish_dir: Path, base_dir: Path):
+def revise_published_chartbook_toml(publish_dir: Path, base_dir: Path, *, degrade_links: bool = False):
     """Revise the chartbook.toml file in the publish directory.
 
     Drops ``publish = false`` assets across all 8 kinds, strips ``[project] includes``,
@@ -571,6 +656,14 @@ def revise_published_chartbook_toml(publish_dir: Path, base_dir: Path):
             clean = dict(entry)
             clean.pop("verified_by", None)
             clean.pop("publish", None)
+            if degrade_links:
+                # An inline write-up names no asset that is not staged (--allow-unpublished-links)
+                for field in ("docs", "body"):
+                    if isinstance(clean.get(field), str):
+                        clean[field] = _degrade_unpublished_links(
+                            clean[field], omitted, owner_claim=asset_id if section == "claims" else None,
+                            own_id=(manifest.get("project") or {}).get("id"),
+                        )
             deps = clean.get("depends_on")
             if isinstance(deps, list) and omitted:
                 kept_deps = []
@@ -673,7 +766,9 @@ def publish_pipeline(
         (publish_dir / PUBLISH_MARK).write_text(PUBLISH_MARK_TEXT, encoding="utf-8", newline="\n")
     staged = copy_publishable_pipeline_files(manifest, base_dir, publish_dir, verbose=verbose)
     _stage_filtered_reviews(manifest, Path(base_dir), publish_dir)
-    revise_published_chartbook_toml(publish_dir, base_dir=base_dir)
+    revise_published_chartbook_toml(publish_dir, base_dir=base_dir, degrade_links=allow_unpublished_links)
+    if allow_unpublished_links:
+        _degrade_staged_links(manifest, publish_dir)
     return staged
 
 

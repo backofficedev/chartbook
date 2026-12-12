@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
-import { cellText, leaves, shortText, shownColumns, valueRows } from "../src/claimValues.ts";
+import { cellText, columnHead, keyColumns, leaves, partHit, rowKey, shortText, shownColumns, valueRows } from "../src/claimValues.ts";
 
 test("a TOML table's group is flattened: [ols] beta = {value, se, p_value} is one row with its details", () => {
   const rows = valueRows({ ols: { beta: { value: 0.42, se: 0.08, p_value: 0.001, unit: "pp" } }, n: 120 });
@@ -65,4 +65,23 @@ test("the pages' values views read claimValues, never String() of a value", () =
     assert.ok(text.includes('from "../claimValues"'), file);
     assert.ok(!/fmtClaimNum|function shown\(|const shown = \(v/.test(text), file);
   }
+});
+
+test("a table keyed by two columns: its rows' parts join both, and a link lights its row or its one cell", () => {
+  const table = { key_col: "sample", key_cols: ["sample", "horizon"] };
+  const cols = keyColumns(table);
+  assert.deepEqual(cols, ["sample", "horizon"]);
+  assert.deepEqual(keyColumns({ key_col: "k" }), ["k"]);
+  const key = rowKey({ sample: "full", horizon: 1, mean: 1.25 }, cols);
+  assert.equal(key, "full/1");
+  assert.deepEqual(partHit("full/1/mean", key, "mean"), { row: false, cell: true });
+  assert.deepEqual(partHit("full/1/mean", key, "n"), { row: false, cell: false });
+  assert.deepEqual(partHit("full/1", key, "mean"), { row: true, cell: false });
+  assert.deepEqual(partHit("full/2/mean", key, "mean"), { row: false, cell: false });
+});
+
+test("an embedded rows table heads a column with its unit, as the table's page does", () => {
+  assert.equal(columnHead("mean", { mean: "pct" }), "mean (pct)");
+  assert.equal(columnHead("sample", { mean: "pct" }), "sample");
+  assert.equal(columnHead("n", undefined), "n");
 });

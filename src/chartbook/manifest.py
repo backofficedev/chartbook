@@ -553,7 +553,9 @@ def _read_manifest_file(base_dir: Path) -> dict:
     catalog_path = Path(base_dir) / "catalog.toml"
     chartbook_toml_path = catalog_path if catalog_path.is_file() else Path(base_dir) / "chartbook.toml"
     if not chartbook_toml_path.is_file():
-        raise FileNotFoundError(f"No chartbook.toml found in directory: {base_dir}")
+        raise FileNotFoundError(
+            f"No chartbook.toml found in directory: {base_dir}. Run the command in the project's folder, or name it with --project-dir."
+        )
     raw_manifest = _parse_toml_file(chartbook_toml_path)
     if detect_v1_format(raw_manifest):
         raise V1FormatError(chartbook_toml_path)
@@ -1866,6 +1868,28 @@ def _refuse_backslashes(raw_manifest: dict, base_dir: Path) -> None:
             raise ValueError(_backslash_said(source, where, value))
 
 
+#: The longest name of one file or folder most file systems take, in bytes of UTF-8
+LONGEST_NAME = 255
+
+
+def _refuse_long_names(raw_manifest: dict, base_dir: Path) -> None:
+    """Refuse a path in ``[project]`` or an asset table with a part longer than a file system takes.
+
+    Such a name is not a file anywhere: looking for it raises "File name
+    too long" (an OSError) where a plain "not found" was meant.
+    """
+    source = Path(base_dir) / "chartbook.toml"
+    for where, value in _named_paths(raw_manifest):
+        if not isinstance(value, str):
+            continue
+        for part in value.replace("\\", "/").split("/"):
+            if len(part.encode("utf-8", errors="surrogatepass")) > LONGEST_NAME:
+                raise ValueError(
+                    f"{source}: {where} names a file or folder {part[:24]!r}... of {len(part)} characters; a name "
+                    f"is at most {LONGEST_NAME} (bytes of UTF-8) on most systems, so it names no file. Shorten it."
+                )
+
+
 def _named_paths(raw_manifest: dict) -> list:
     """Each path a pipeline's manifest names, in ``[project]`` and every asset table, with where it is."""
     from chartbook.resolve import ASSET_TABLES
@@ -2388,7 +2412,8 @@ def _translate_or_reject_legacy_keys(
                         if not stored_version:
                             errors.append(
                                 f"{where}: '{bad}' is no longer supported on [claims.*] in ChartBook 0.7.0. "
-                                f"Declare keyed CSV tables as first-class [tables.{key}] assets instead."
+                                f"Declare keyed CSV tables as first-class [tables.{key}] assets instead, and write "
+                                f"the claim body's [x](#<row>/<column>) links as [x](cb:table/{key}#<row>/<column>)."
                             )
                 if "values" in entry:
                     if stored_version:
@@ -2438,6 +2463,7 @@ def _load_pipeline_manifest(raw_manifest):
     stored_version = bool(read_version_file(base_dir))
 
     working = _a_working_folder(base_dir)
+    _refuse_long_names(raw_manifest, base_dir)
     if working:
         _refuse_backslashes(raw_manifest, base_dir)
     if untrusted_source():
@@ -2453,6 +2479,7 @@ def _load_pipeline_manifest(raw_manifest):
     manifest["_include_files"] = include_files
     manifest["_empty_include_patterns"] = empty_includes
 
+    _refuse_long_names(manifest, base_dir)
     if working:
         _refuse_backslashes(manifest, base_dir)
     if untrusted_source():
@@ -2802,7 +2829,9 @@ def read_merged_manifest_with_files(
 
     root_toml = base / "chartbook.toml"
     if raw_root is None and not root_toml.is_file():
-        raise FileNotFoundError(f"No chartbook.toml found in directory: {base_dir}")
+        raise FileNotFoundError(
+            f"No chartbook.toml found in directory: {base_dir}. Run the command in the project's folder, or name it with --project-dir."
+        )
 
     # Fast cache check when reading from disk (not when caller passes an in-memory raw_root override)
     root_stamp: Optional[tuple[int, int]] = None
@@ -4138,7 +4167,10 @@ def load_manifest(base_dir=BASE_DIR):
     raw_manifest["base_dir"] = base_dir
 
     if project_type == "pipeline":
-        manifest = _load_pipeline_manifest(raw_manifest)
+        from chartbook.refs import declared_in
+
+        with declared_in(base_dir):  # a reference with no kind is said with the kind it is declared as
+            manifest = _load_pipeline_manifest(raw_manifest)
     else:
         manifest = _load_catalog_manifest(raw_manifest)
 

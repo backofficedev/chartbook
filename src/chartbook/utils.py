@@ -78,26 +78,52 @@ def _part_matches(name: str, wanted: str) -> bool:
     return fnmatch(name, wanted)  # in this system's letter case, as glob matches
 
 
+def _collapse(wanted) -> tuple:
+    """The pattern's parts with each run of ``**`` made one: ``**/**`` matches what ``**`` does, and a run costs time."""
+    out = []
+    for part in wanted:
+        if not (part == "**" and out and out[-1] == "**"):
+            out.append(part)
+    return tuple(out)
+
+
 def _matches(names: list, wanted: list) -> bool:
-    """Whether the parts of a path match the parts of a pattern, ``**`` among them."""
-    if not wanted:
-        return not names
-    if wanted[0] == "**":
-        if _matches(names, wanted[1:]):
-            return True
-        return bool(names) and not names[0].startswith(".") and _matches(names[1:], wanted)
-    return bool(names) and _part_matches(names[0], wanted[0]) and _matches(names[1:], wanted[1:])
+    """Whether the parts of a path match the parts of a pattern, ``**`` among them.
+
+    Worked out from the ends, each (name, part) pair once, so repeated ``**`` costs no more than one each.
+    """
+    names, wanted = tuple(names), _collapse(wanted)
+    n, m = len(names), len(wanted)
+    # after[j]: whether names[i + 1:] matches wanted[j:]; row[j]: names[i:] against wanted[j:]
+    after = [False] * m + [True]
+    for j in range(m - 1, -1, -1):
+        after[j] = wanted[j] == "**" and after[j + 1]
+    for i in range(n - 1, -1, -1):
+        row = [False] * (m + 1)
+        for j in range(m - 1, -1, -1):
+            if wanted[j] == "**":
+                row[j] = row[j + 1] or (not names[i].startswith(".") and after[j])
+            else:
+                row[j] = after[j + 1] and _part_matches(names[i], wanted[j])
+        after = row
+    return after[0]
 
 
 def _could_begin(names: list, wanted: list) -> bool:
     """Whether a folder's parts can begin a path that *wanted* matches: so that :func:`glob_files` walks no folder it need not."""
-    if not names:
-        return True
-    if not wanted:
-        return False
-    if wanted[0] == "**":
-        return (not names[0].startswith(".") and _could_begin(names[1:], wanted)) or _could_begin(names, wanted[1:])
-    return _part_matches(names[0], wanted[0]) and _could_begin(names[1:], wanted[1:])
+    names, wanted = tuple(names), _collapse(wanted)
+    n, m = len(names), len(wanted)
+    # after[j]: whether names[i + 1:] can begin a path wanted[j:] matches; with no names left, any can
+    after = [True] * (m + 1)
+    for i in range(n - 1, -1, -1):
+        row = [False] * (m + 1)
+        for j in range(m - 1, -1, -1):
+            if wanted[j] == "**":
+                row[j] = (not names[i].startswith(".") and after[j]) or row[j + 1]
+            else:
+                row[j] = after[j + 1] and _part_matches(names[i], wanted[j])
+        after = row
+    return after[0]
 
 
 # Default file size threshold (in MB) above which to use memory-efficient loading

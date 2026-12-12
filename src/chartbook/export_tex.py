@@ -64,6 +64,8 @@ class ExportReport:
     values: int = 0
     exhibits: int = 0
     warnings: list[str] = field(default_factory=list)
+    #: The file held these bytes already, and was left as it was
+    unchanged: bool = False
 
 
 def _latex_text(text: str) -> str:
@@ -352,6 +354,17 @@ def export_tex(
 
     lines.append(MACROS)
     lines.append("\\cbexportrestoreat\n")
+    # An export that would write what the file holds already leaves it as it is: no new time for make or latexmk.
+    # In a build it is written all the same, so that the file is the build's (built.finished)
+    try:
+        if out.is_file() and out.read_bytes() == "".join(lines).encode("utf-8"):
+            from chartbook import built
+
+            if not built.building_now(out):
+                report.unchanged = True
+                return report
+    except OSError:
+        pass
     out.parent.mkdir(parents=True, exist_ok=True)
     # A temporary file of its own beside the export, so two exports at once never write into one, then put in
     # place whole, tried again for a moment where Windows refuses it (a viewer holding the old one open)

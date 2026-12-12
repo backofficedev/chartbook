@@ -377,7 +377,10 @@ class AssetNotPinnedError(LookupError):
             build of yours of the pinned commit does not hold the same
             rows: :mod:`chartbook.standins`), or ``"results_only_no_display"``
             (a structured table pinned as its data alone, whose display file
-            is not in the store: :func:`chartbook.tables.path`).
+            is not in the store: :func:`chartbook.tables.path`), or
+            ``"not_fetched"`` (a check reads a ``mode = "results"`` pin from
+            git at its commit, which git on this machine does not have, and
+            a check fetches nothing).
     """
 
     def __init__(self, asset: str, reason: str, message: str):
