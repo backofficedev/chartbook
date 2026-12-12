@@ -534,7 +534,7 @@ def _stage_filtered_reviews(manifest: dict, base_dir: Path, publish_dir: Path) -
             dest.write_text(tomli_w.dumps({"review": kept_items}), encoding="utf-8", newline="\n")
 
 
-def _degrade_unpublished_links(text: str, omitted: set, *, owner_claim=None) -> str:
+def _degrade_unpublished_links(text: str, omitted: set, *, owner_claim=None, own_id=None) -> str:
     """*text* with each ``cb:`` link to a ``publish = false`` asset set as its label alone, and their reference definitions taken out.
 
     What ``--allow-unpublished-links`` promises: the staged files name no
@@ -546,16 +546,17 @@ def _degrade_unpublished_links(text: str, omitted: set, *, owner_claim=None) -> 
         return text
 
     def unpublished(ref) -> bool:
-        return ref is not None and ref.is_local and (ref.kind, ref.name) in omitted
+        # cb:claim/x and cb:<this pipeline's ID>:claim/x name the same asset
+        mine = ref is not None and (ref.is_local or (own_id is not None and ref.pipeline_id == own_id))
+        return mine and (ref.kind, ref.name) in omitted
 
-    # An autolink, <cb:claim/secret>, is its own label: it would leave the name, so it says less
-    blanked = crosslinks.blank_non_prose(text)
-    for found in reversed(list(re.finditer(r"<(cb:[^<>\s]+)>", blanked))):
-        link = crosslinks.link_from_href(text[found.start(1):found.end(1)], owner_claim=owner_claim)
-        if link is not None and unpublished(link.ref):
-            text = text[:found.start()] + "an unpublished asset" + text[found.end():]
+    # Inline and reference links first, while each reference's definition is there to be read
+    # (an autolink is left to the last pass: as plain text it would be the asset's name)
     text = crosslinks.rewrite_sphinx_links(
-        text, lambda link: (None, False) if unpublished(link.ref) else None, owner_claim=owner_claim, require_kind=True
+        text,
+        lambda link: (None, False) if link.style != "autolink" and unpublished(link.ref) else None,
+        owner_claim=owner_claim,
+        require_kind=True,
     )
     # A reference link's definition, `[s]: cb:claim/secret`, names the asset still: its line goes
     blanked = crosslinks.blank_non_prose(text)
@@ -568,6 +569,16 @@ def _degrade_unpublished_links(text: str, omitted: set, *, owner_claim=None) -> 
             cuts.append((found.start(), len(text) if end == -1 else end + 1))
     for start, end in reversed(cuts):
         text = text[:start] + text[end:]
+    # Last, an autolink standing alone, <cb:claim/secret>: it is its own label, so it would leave the name, and it
+    # says less. One that is a link's destination, [x](<cb:...>), or a definition's, [s]: <cb:...>, is left as it is
+    blanked = crosslinks.blank_non_prose(text)
+    definitions = {found.start("angle") - 1 for found in crosslinks._REF_DEF_RE.finditer(blanked) if found.group("angle")}
+    for found in reversed(list(re.finditer(r"<(cb:[^<>\s]+)>", blanked))):
+        if found.start() in definitions or re.search(r"\]\([ \t]*$", blanked[:found.start()]):
+            continue
+        link = crosslinks.link_from_href(text[found.start(1):found.end(1)], owner_claim=owner_claim)
+        if link is not None and unpublished(link.ref):
+            text = text[:found.start()] + "an unpublished asset" + text[found.end():]
     return text
 
 
@@ -576,12 +587,13 @@ def _degrade_staged_links(manifest: dict, publish_dir: Path) -> None:
     omitted = _omitted_local_assets(manifest)
     if not omitted:
         return
+    own_id = (manifest.get("project") or {}).get("id")
     for staged in sorted(p for p in Path(publish_dir).rglob("*") if p.is_file()):
         suffix = staged.suffix.lower()
         try:
             if suffix in (".md", ".markdown"):
                 text = staged.read_text(encoding="utf-8")
-                after = _degrade_unpublished_links(text, omitted)
+                after = _degrade_unpublished_links(text, omitted, own_id=own_id)
                 if after != text:
                     staged.write_text(after, encoding="utf-8", newline="")
             elif suffix == ".ipynb":
@@ -594,7 +606,7 @@ def _degrade_staged_links(manifest: dict, publish_dir: Path) -> None:
                     text = "".join(source) if isinstance(source, list) else source if isinstance(source, str) else None
                     if text is None:
                         continue
-                    after = _degrade_unpublished_links(text, omitted)
+                    after = _degrade_unpublished_links(text, omitted, own_id=own_id)
                     if after != text:
                         cell["source"] = after.splitlines(keepends=True) if isinstance(source, list) else after
                         changed = True
@@ -649,7 +661,8 @@ def revise_published_chartbook_toml(publish_dir: Path, base_dir: Path, *, degrad
                 for field in ("docs", "body"):
                     if isinstance(clean.get(field), str):
                         clean[field] = _degrade_unpublished_links(
-                            clean[field], omitted, owner_claim=asset_id if section == "claims" else None
+                            clean[field], omitted, owner_claim=asset_id if section == "claims" else None,
+                            own_id=(manifest.get("project") or {}).get("id"),
                         )
             deps = clean.get("depends_on")
             if isinstance(deps, list) and omitted:

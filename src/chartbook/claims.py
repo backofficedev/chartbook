@@ -1174,10 +1174,13 @@ def serialize_toml_payload(items: Mapping[str, Any]) -> str:
 
 
 def _atomic_write_text(target: Path, text: str) -> bool:
-    """Write *text* to *target* by a rename; a file that holds these bytes already is left as it is (False)."""
+    """Write *text* to *target* by a rename; a file that holds these bytes already is left as it is (False), but in a build."""
     try:
         if target.is_file() and target.read_bytes() == text.encode("utf-8"):
-            return False
+            from chartbook import built
+
+            if not built.building_now(target):  # a build writes it, so that it is the build's (built.finished)
+                return False
     except OSError:
         pass
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -1769,8 +1772,7 @@ def _scan_single_tex(tex_path: Path) -> list[tuple[str, Any]]:
 
         # Skip \iffalse ... \fi, which LaTeX never typesets
         if cmd == "iffalse":
-            end_m = _IFFALSE_END.search(text, cmd_end)
-            i = n if end_m is None else end_m.end()
+            i = _iffalse_end(text, cmd_end)
             continue
 
         # Skip verbatim / listing / minted / comment environments
@@ -2113,7 +2115,26 @@ _CBVAL_AT = re.compile(r"\\cbval\s*\{([^{}]*)\}\s*\{([^{}]*)\}")
 _EXHIBIT_AT = re.compile(r"\\cb(table|chart)\s*(?:\[[^\[\]{}]*\])?\s*\{([^{}]*)\}")
 #: A macro's parameter (``#1``): an argument of a definition's body, which names nothing until the macro is used
 _TEX_PARAMETER = re.compile(r"#+\d")
-_IFFALSE_END = re.compile(r"\\fi(?![A-Za-z@])")
+#: A conditional's start or its end, as an ``\\iffalse`` block counts them: ``\\ifx``, ``\\ifnum``, ``\\if`` … ``\\fi``
+_TEX_CONDITIONAL = re.compile(r"\\(if[A-Za-z@]*|fi)(?![A-Za-z@])")
+#: Commands that begin with "if" and are no conditional, so take no \fi
+_NOT_CONDITIONALS = frozenset({"iff", "ifthenelse"})
+
+
+def _iffalse_end(text: str, start: int) -> int:
+    """Where the ``\\iffalse`` block whose body begins at *start* ends: past its own ``\\fi``, counting the conditionals nested in it."""
+    depth = 1
+    for found in _TEX_CONDITIONAL.finditer(text, start):
+        if _is_escaped(text, found.start()):
+            continue  # \\fi: a line break, then letters
+        word = found.group(1)
+        if word == "fi":
+            depth -= 1
+            if depth == 0:
+                return found.end()
+        elif word not in _NOT_CONDITIONALS:
+            depth += 1
+    return len(text)
 
 
 def _blank_tex_non_code(text: str) -> str:
@@ -2157,8 +2178,7 @@ def _blank_tex_non_code(text: str) -> str:
             i = end
             continue
         if cmd == "iffalse":
-            found = _IFFALSE_END.search(text, cmd_end)
-            end = n if found is None else found.end()
+            end = _iffalse_end(text, cmd_end)
             blank(i, end)
             i = end
             continue

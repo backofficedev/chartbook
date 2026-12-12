@@ -407,8 +407,12 @@ def extract_links(
                 )
             )
 
-    # 2. Autolinks: <cb:...>, never the <cb:...> destination of an inline link found above
+    # 2. Autolinks: <cb:...>, never the <cb:...> destination of an inline link found above, nor a
+    # reference definition's, [id]: <cb:...>, which step 3 reads
     inline_spans = [(link.start, link.end) for link in links]
+    inline_spans += [
+        (m.start("angle") - 1, m.end("angle") + 1) for m in _REF_DEF_RE.finditer(blanked) if m.group("angle") is not None
+    ]
     for m in _AUTOLINK_RE.finditer(blanked):
         if any(start <= m.start() < end for start, end in inline_spans):
             continue

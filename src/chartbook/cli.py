@@ -1436,18 +1436,40 @@ def resolve_project_dir(project_dir: Path | None):
     return project_dir
 
 
-def _enclosing_project(project_dir=None) -> Path:
-    """The project a command that reads one pipeline works on: the folder given (the current one by default), or the
-    nearest folder above it with a ``chartbook.toml``, as ``claims get`` and ``path`` find it; the folder itself where none is.
+def _enclosing_project(project_dir=None, *, say: bool = True) -> Path:
+    """The project a command that reads one pipeline works on.
+
+    With ``--project-dir``, that folder, whether or not it holds a
+    ``chartbook.toml`` (the command then says none is found there). Without
+    it, the current folder or the nearest folder above it with a
+    ``chartbook.toml``, as ``claims get`` and ``path`` find it, said in one
+    line on stderr where it is not the current folder (*say*); the current
+    folder itself where none is.
     """
+    import os
+
     from chartbook.errors import ManifestNotFoundError
+    from chartbook.missing import _quoted
     from chartbook.resolve import find_manifest_dir
 
     base = resolve_project_dir(project_dir)
+    if project_dir is not None:
+        return base
     try:
-        return find_manifest_dir(base)
+        found = find_manifest_dir(base)
     except (ManifestNotFoundError, OSError):
         return base
+    try:
+        moved = not os.path.samefile(found, base)
+    except OSError:
+        moved = Path(found) != base
+    if moved and say:
+        try:
+            shown = os.path.relpath(found, base)
+        except ValueError:  # another drive, on Windows
+            shown = str(found)
+        click.echo(f"Using the project in {_quoted(shown)}, found above the current folder.", err=True)
+    return found
 
 
 def _as_named(path=None) -> Path:
@@ -8424,7 +8446,7 @@ def _audit_command(*arguments):
     from chartbook.resolve import reads_only
 
     # A name with no kind is said with the kinds the pipeline declares it as
-    with reads_only(), declared_in(_enclosing_project(arguments[-1])):
+    with reads_only(), declared_in(_enclosing_project(arguments[-1], say=False)):
         _audit_command_body(*arguments)
 
 
@@ -8678,6 +8700,9 @@ def review_add(asset_ref, scope, file_path, set_strings, set_toml, project_dir):
     from chartbook import tomlfile
 
     base = _enclosing_project(project_dir)
+    if file_path is not None and not Path(file_path).is_absolute():
+        # Named from the current folder, as every other file a command is given
+        file_path = str(Path.cwd() / file_path)
     extra: dict = {}
     for raw in set_strings:
         if "=" not in raw:

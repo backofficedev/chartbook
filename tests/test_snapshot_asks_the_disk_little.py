@@ -1773,7 +1773,7 @@ class TestTheRecordsOwnRows:
         """A dataframe that was never a table still has nothing said of its rows, and no warning."""
         from chartbook import snapshot
 
-        manifest = dict(MANIFEST, dataframes={"notes": {"path": "./_data/notes.txt", "docs": "Prose."}}, charts={})
+        manifest = dict(MANIFEST, dataframes={"notes": {"path": "./_data/notes.txt", "docs": "Prose."}})
         project = _pipeline(tmp_path.resolve() / "project", 1, manifest)
         (project / "_data" / "notes.txt").write_text("not a table\n", encoding="utf-8")
         made = snapshot.make(project, store=store, made_at=LONG_AGO.format(0))

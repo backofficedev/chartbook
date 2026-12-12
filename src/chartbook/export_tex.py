@@ -354,11 +354,15 @@ def export_tex(
 
     lines.append(MACROS)
     lines.append("\\cbexportrestoreat\n")
-    # An export that would write what the file holds already leaves it as it is: no new time for make or latexmk
+    # An export that would write what the file holds already leaves it as it is: no new time for make or latexmk.
+    # In a build it is written all the same, so that the file is the build's (built.finished)
     try:
         if out.is_file() and out.read_bytes() == "".join(lines).encode("utf-8"):
-            report.unchanged = True
-            return report
+            from chartbook import built
+
+            if not built.building_now(out):
+                report.unchanged = True
+                return report
     except OSError:
         pass
     out.parent.mkdir(parents=True, exist_ok=True)

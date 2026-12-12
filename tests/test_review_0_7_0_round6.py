@@ -333,7 +333,7 @@ def test_c13_files_written_are_named_from_here_and_quoted(work, store, monkeypat
 # C12 -------------------------------------------------------------------------------------------
 
 
-def test_c12_a_build_whose_manifest_does_not_load_fails_and_is_not_snapshotted(work, store, monkeypatch):
+def test_c12_a_build_whose_manifest_does_not_load_fails_and_its_snapshot_records_no_index(work, store, monkeypatch):
     folder = _paper(work)
     text = (folder / "chartbook.toml").read_text(encoding="utf-8") + '\n[tables.t9]\ndata_path = "./tables/t9.toml"\n\n[scripts]\nbuild = "true"\n'
     _write(folder / "chartbook.toml", text)
@@ -342,9 +342,11 @@ def test_c12_a_build_whose_manifest_does_not_load_fails_and_is_not_snapshotted(w
     monkeypatch.chdir(folder)
     run = _cli("run")
     assert run.exit_code == 1 and "does not load" in run.output and "[tables.t9]" in run.output
+    # The snapshot is made all the same (round 7, F1): the index is not recorded, and it says why in one line
     snap = _cli("snapshot", "--as-is")
-    assert snap.exit_code == 1 and "does not load" in snap.output, snap.output
-    assert "index not recorded" not in snap.output
+    assert snap.exit_code == 0, snap.output
+    said = [line for line in snap.output.splitlines() if "index not recorded" in line]
+    assert len(said) == 1 and "[tables.t9]" in said[0], snap.output
 
 
 # C14, C15 --------------------------------------------------------------------------------------
@@ -427,3 +429,206 @@ def test_c18_an_autolink_to_an_unpublished_asset_leaves_no_name():
     text = "See <cb:claim/secret>, [x](cb:claim/secret) and <cb:claim/ok>.\n"
     after = publish._degrade_unpublished_links(text, {("claim", "secret")})
     assert "secret" not in after and "<cb:claim/ok>" in after
+
+
+# Round 7 ---------------------------------------------------------------------------------------
+
+
+def test_f1_a_commit_with_keys_from_before_070_is_snapshotted_without_its_index(work, store, monkeypatch):
+    """`chartbook snapshot --as-is` of an old commit: its `dataframe =` key no longer loads, and its bytes are kept."""
+    folder = work / "old"
+    _write_toml(folder / "chartbook.toml", {
+        "project": {"id": "acme/old", "name": "Old"},
+        "dataframes": {"prices": {"path": "./prices.csv", "docs": "Prices."}},
+        "charts": {"c": {"path": "./c.html", "docs": "A chart.", "dataframe": "prices"}},
+    })
+    _write(folder / "README.md", "# Old\n")
+    _write(folder / "prices.csv", "a\n1\n")
+    _write(folder / "c.html", "<p>c</p>\n")
+    _git(folder, "init", "--quiet", "-b", "main")
+    _commit(folder, "old keys")
+    monkeypatch.chdir(folder)
+    result = _cli("snapshot", "--as-is")
+    assert result.exit_code == 0, result.output
+    assert "Snapshot made" in result.output
+    said = [line for line in result.output.splitlines() if "index not recorded" in line]
+    assert len(said) == 1 and "depends_on" in said[0], result.output
+    # F6: each warning of the manifest is said once
+    lines = [line for line in result.output.splitlines() if line.strip()]
+    assert len(lines) == len(set(lines)), result.output
+
+
+@pytest.mark.skipif(__import__("os").name == "nt", reason="the scripts here are POSIX shell")
+def test_f1_run_upstream_over_an_unmigrated_upstream_warns_and_goes_on(work, store):
+    from chartbook import run, snapshot
+    from chartbook.store import default_store
+    from tests.test_run import LOG, _commit as _commit_all, _order, _pipeline
+
+    up = _pipeline(
+        work / "up", {"build": LOG},
+        dataframes={"x": {"path": "./x.parquet", "docs": "d"}},
+        charts={"c": {"path": "./c.html", "docs": "c", "dataframe": "x"}},
+    )
+    (up / "x.parquet").write_bytes(b"up")
+    (up / "c.html").write_text("<p>c</p>\n", encoding="utf-8", newline="\n")
+    down = _pipeline(work / "down", {"build": LOG}, {"up": {"path": "../up"}}, dataframes={"x": {"path": "./x.parquet", "docs": "d"}})
+    (down / "x.parquet").write_bytes(b"down")
+    _commit_all(work)
+    said: list = []
+    report = run.run(down, upstream=True, echo=said.append)
+    assert report.failed is None, (report.reason, said)
+    assert _order(work) == ["up", "down"]
+    warned = [line for line in said if line.startswith("up: warning: ") and "does not load" in line]
+    assert len(warned) == 1 and "not checked" in warned[0], said
+    assert [t for t in snapshot.readable_snapshots(default_store())[0] if t.pipeline == "up"]
+
+
+def test_f2_a_link_whose_destination_is_in_angle_brackets_is_its_label():
+    from chartbook import publish
+
+    omitted = {("claim", "secret")}
+    assert publish._degrade_unpublished_links("See [x](<cb:claim/secret>) here.", omitted) == "See x here."
+    text = 'Ref [lbl][S].\n\n[S]: <cb:claim/secret> "title"\n'
+    after = publish._degrade_unpublished_links(text, omitted)
+    assert after == "Ref lbl.\n\n", repr(after)
+    # A published one in either form is left as it is, and an autolink alone still says less
+    kept = '[y](<cb:claim/ok>), [R][T] and <cb:claim/secret>.\n\n[T]: <cb:claim/ok> "t"\n'
+    after = publish._degrade_unpublished_links(kept, omitted)
+    assert after == '[y](<cb:claim/ok>), [R][T] and an unpublished asset.\n\n[T]: <cb:claim/ok> "t"\n', repr(after)
+
+
+def test_f2_an_angle_definition_is_no_autolink_to_the_writers():
+    from chartbook import crosslinks
+
+    links = crosslinks.extract_links('Ref [lbl][S].\n\n[S]: <cb:claim/fit> "t"\n')
+    assert [link.style for link in links] == ["reference"]
+
+
+def test_f3_project_dir_is_the_folder_given_and_the_walk_up_says_where(work, store, monkeypatch):
+    folder = _paper(work)
+    empty = folder / "notapipeline"
+    empty.mkdir()
+    monkeypatch.chdir(work)
+    result = CliRunner().invoke(main, ["audit", "--project-dir", str(empty)])
+    assert result.exit_code == 1 and "No chartbook.toml found" in result.output, result.output
+    for args in (["claims", "check-tex"], ["ls", "claims"], ["review", "add", "claim/fitc"]):
+        refused = CliRunner().invoke(main, [*args, "--project-dir", str(empty)])
+        assert refused.exit_code != 0 and "No chartbook.toml found" in refused.output, (args, refused.output)
+    monkeypatch.chdir(empty)
+    walked = CliRunner().invoke(main, ["ls", "claims"])
+    assert walked.exit_code == 0, walked.output
+    assert walked.stderr.splitlines()[0] == "Using the project in .., found above the current folder.", walked.stderr
+    monkeypatch.chdir(folder)
+    here = CliRunner().invoke(main, ["ls", "claims"])
+    assert "Using the project" not in here.stderr
+    audit = CliRunner().invoke(main, ["audit", "--json"], catch_exceptions=False)
+    assert audit.stderr.count("Using the project") == 0
+
+
+def test_f3_the_walk_up_quotes_a_folder_with_a_space(work, store, monkeypatch):
+    spaced = work / "my work"
+    spaced.mkdir()
+    folder = _paper(spaced)
+    sub = folder / "sub"
+    sub.mkdir()
+    monkeypatch.chdir(sub)
+    walked = CliRunner().invoke(main, ["ls", "claims"])
+    assert walked.exit_code == 0, walked.output
+    assert walked.stderr.count("Using the project in ") == 1 and "Using the project in .., found" in walked.stderr
+    deeper = sub / "a b"
+    deeper.mkdir()
+    monkeypatch.chdir(deeper)
+    walked = CliRunner().invoke(main, ["ls", "claims"])
+    from chartbook.missing import _quoted
+
+    assert f"Using the project in {_quoted('../..')}, found above the current folder." in walked.stderr
+
+
+def test_f4_review_add_file_is_named_from_the_current_folder(work, store, monkeypatch):
+    folder = _paper(work)
+    sub = folder / "reviews"
+    sub.mkdir()
+    monkeypatch.chdir(sub)
+    result = _cli("review", "add", "claim/fitc", "--file", "my.toml")
+    assert result.exit_code == 0, result.output
+    assert (sub / "my.toml").is_file() and not (folder / "my.toml").exists()
+    # Named from here, it is refused as here names it
+    other = folder / "notes_here"
+    other.mkdir()
+    monkeypatch.chdir(other)
+    result = _cli("review", "add", "claim/fitc", "--file", "my.toml")
+    assert result.exit_code == 1 and "notes_here/my.toml is not a file" in result.output, result.output
+    elsewhere = work / "elsewhere"
+    elsewhere.mkdir()
+    monkeypatch.chdir(elsewhere)
+    result = _cli("review", "add", "claim/fitc", "--file", "../paper/reviews/mine.toml", "--project-dir", str(folder))
+    assert result.exit_code == 0, result.output
+    assert (folder / "reviews" / "mine.toml").is_file()
+
+
+def test_f5_in_a_build_identical_bytes_are_written_again(work, store, monkeypatch):
+    from chartbook import built, claims
+    from chartbook.run import RUN_DIR_ENV_VAR
+
+    folder = _paper(work)
+    target = folder / "claims" / "fitc.toml"
+    assert claims._atomic_write_text(target, "r2 = 0.31\n") is True
+    # Outside a build: left as it is
+    assert built.building_now(target) is False
+    assert claims._atomic_write_text(target, "r2 = 0.31\n") is False
+    # While `chartbook run` runs a script
+    monkeypatch.setenv(RUN_DIR_ENV_VAR, str(folder))
+    assert built.building_now(target) is True
+    assert claims._atomic_write_text(target, "r2 = 0.31\n") is True
+    monkeypatch.delenv(RUN_DIR_ENV_VAR)
+    # While the note says a build began (a build tool run under it), and not once it has finished
+    building = built.began(folder, "acme/paper")
+    assert building is not None
+    assert built.building_now(target) is True
+    before = target.stat()
+    assert claims._atomic_write_text(target, "r2 = 0.31\n") is True
+    assert (target.stat().st_ino, target.stat().st_mtime_ns) != (before.st_ino, before.st_mtime_ns)
+    built.finished(building)
+    assert built.building_now(target) is False
+    assert claims._atomic_write_text(target, "r2 = 0.31\n") is False
+
+
+def test_f5_export_tex_writes_again_in_a_build(work, store, monkeypatch):
+    from chartbook.export_tex import export_tex
+    from chartbook.run import RUN_DIR_ENV_VAR
+
+    folder = _paper(work)
+    out = folder / "cb.tex"
+    assert not export_tex(folder, out).unchanged
+    assert export_tex(folder, out).unchanged
+    monkeypatch.setenv(RUN_DIR_ENV_VAR, str(folder))
+    assert not export_tex(folder, out).unchanged
+
+
+@pytest.mark.parametrize(
+    "tex",
+    [
+        "a \\verb*|\\cbval{claim/nope}{x}| b\n",
+        "\\iffalse\n\\ifx\\a\\b x\\fi\n\\cbval{claim/nope}{x}\n\\fi\n",
+        "\\iffalse\n\\ifnum1=1 \\ifdefined\\x y\\fi\\fi\n\\cbtable{nope}\n\\fi\n",
+        "\\iffalse $a \\iff b$ \\cbval{claim/nope}{x} \\fi\n",
+    ],
+)
+def test_f7_verb_star_and_nested_conditionals_in_iffalse(work, store, tex):
+    folder = _paper(work, tex=tex + "R2 \\cbval{claim/fitc}{r2}.\n")
+    result = _cli("claims", "check-tex", "--project-dir", str(folder))
+    assert result.exit_code == 0, result.output
+
+
+def test_f7_after_a_nested_iffalse_block_the_paper_is_checked_again(work, store):
+    folder = _paper(work, tex="\\iffalse\n\\ifx\\a\\b x\\fi\n\\fi\n\\cbval{claim/nope}{x}\n")
+    result = _cli("claims", "check-tex", "--project-dir", str(folder))
+    assert result.exit_code == 1 and "nope" in result.output, result.output
+
+
+def test_c18_a_link_naming_this_pipeline_in_full_leaves_no_name():
+    from chartbook import publish
+
+    text = "See [x](cb:acme/demo:claim/secret) and [y](cb:acme/other:claim/secret).\n"
+    after = publish._degrade_unpublished_links(text, {("claim", "secret")}, own_id="acme/demo")
+    assert "acme/demo:claim/secret" not in after and "cb:acme/other:claim/secret" in after

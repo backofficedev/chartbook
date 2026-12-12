@@ -1130,9 +1130,10 @@ class TestClearingOldSnapshots:
         (directory / "_output").mkdir()
         (directory / "_output" / "m.json").write_bytes(b"v1")
         _commit(work)
-        # A label that names no version is refused, as `run --check` refuses it (round 6, C12): no snapshot keeps it
-        with pytest.raises(snapshot.SnapshotError, match="does not load.*champion"):
-            snapshot.make(directory, made_at=OLDER)
+        first = snapshot.make(directory, made_at=OLDER).snapshot
+        (directory / "_output" / "m.json").write_bytes(b"v2")
+        snapshot.make(directory)
+        assert [t for t, _ in _plan(default_store()).remove] == [first]
 
     def test_a_line_in_origins_that_is_not_a_folder_says_nothing(self, three):
         first, second, third = three

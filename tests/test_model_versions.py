@@ -662,10 +662,14 @@ class TestAnotherPipelinesVersion:
         _train(forecast, b"weights-2", 0.21)
         _manifest(forecast, {"my label": first, "deadbeef": first, "champion": first})
         _commit(forecast)
-        # A label the manifest refuses refuses the snapshot, naming it (round 6, C12)
+        report = snapshot.make(forecast)
+        assert report.skipped_labels == [("model/m", "deadbeef"), ("model/m", "my label")]
         monkeypatch.chdir(forecast)
+        _train(forecast, b"weights-3", 0.1)
         result = CliRunner().invoke(main, ["snapshot", "--as-is"])
-        assert result.exit_code == 1 and "does not load" in result.output and "my label" in result.output, result.output
+        assert result.exit_code == 0, result.output
+        assert "label not recorded: model/m 'my label'" in result.output
+        assert "label not recorded: model/m 'deadbeef'" in result.output
 
     def test_the_remedy_for_a_byteless_label_depends_on_why(self):
         from chartbook.lock import label_remedy
@@ -797,10 +801,12 @@ class TestAnotherPipelinesVersion:
         _train(forecast, b"weights-2", 0.21)
         _manifest(forecast, {"my label": first, "deadbeef": first, "champion": first})
         _commit(forecast)
-        # Refused, as `run --check` refuses it (round 6, C12): no snapshot records it, so no dependant's pin meets it
-        with pytest.raises(snapshot.SnapshotError, match="does not load.*'my label' is not a legal label"):
-            snapshot.make(forecast)
-        assert lock  # the pin side is tested with legal labels elsewhere
+        taken = snapshot.make(forecast).snapshot
+        assert taken.labels == {"model/m": {"champion": first}}
+        serve = _serve(forecast)
+        report = lock.pin(serve)
+        assert _label_statuses(report)["forecast:model/m@champion"] == "pinned"
+        assert (serve / lock.LOCK_FILE).exists()
 
     def test_an_exact_version_through_a_pin_that_names_no_snapshot_says_why(self, forecast):
         """A lockfile from before every pin came from a snapshot, or changed by hand."""

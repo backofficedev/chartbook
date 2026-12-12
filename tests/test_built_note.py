@@ -526,9 +526,7 @@ class TestWhatTheReviewOfTheCodeFound:
         said = result.output.splitlines()
         assert said[0].startswith("Error: acme/demo: whether a run built its files cannot be told: ") and "my build" in said[0]
         assert said[1] == "  Put that right, and `chartbook run`. Or, " + AS_IS.format("")
-        # Its manifest does not load, so no snapshot is made of it, as-is either (round 6, C12)
-        as_is = _snapshot("--as-is")
-        assert as_is.exit_code == 1 and "does not load" in as_is.output and _snapshots(store) == []
+        assert _snapshot("--as-is").exit_code == 0
 
     def test_a_note_whose_folder_is_only_away_is_kept_and_so_is_another_machines(self, demo, store, work, monkeypatch):
         """A drive that is unplugged, a share that is not connected: the folder is away, and its files are as the build left them."""
