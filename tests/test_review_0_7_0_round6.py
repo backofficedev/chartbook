@@ -12,6 +12,7 @@ from click.testing import CliRunner
 
 from chartbook import lock
 from chartbook.cli import main
+from chartbook.missing import _quoted
 from tests.test_claims_lock import _commit, _git, _write_toml
 from tests.test_claims_lock import finm_upstream  # noqa: F401 - fixture
 from tests.test_review_0_7_0_round5 import _files, _paper, _report, _write, cache, store, work  # noqa: F401 - fixtures
@@ -327,7 +328,7 @@ def test_c13_files_written_are_named_from_here_and_quoted(work, store, monkeypat
     assert f"in '{folder / 'reviews' / 'fitc.toml'}'" in result.output or f'in "{folder / "reviews" / "fitc.toml"}"' in result.output
     monkeypatch.chdir(folder)
     result = _cli("review", "add", "claim/fitc", "--scope", "definition")
-    assert "in reviews/fitc.toml" in result.output, result.output
+    assert f"in {_quoted(str(Path('reviews') / 'fitc.toml'))}" in result.output, result.output
 
 
 # C12 -------------------------------------------------------------------------------------------
@@ -541,7 +542,7 @@ def test_f3_the_walk_up_quotes_a_folder_with_a_space(work, store, monkeypatch):
     walked = CliRunner().invoke(main, ["ls", "claims"])
     from chartbook.missing import _quoted
 
-    assert f"Using the project in {_quoted('../..')}, found above the current folder." in walked.stderr
+    assert f"Using the project in {_quoted(str(Path('..') / '..'))}, found above the current folder." in walked.stderr
 
 
 def test_f4_review_add_file_is_named_from_the_current_folder(work, store, monkeypatch):
