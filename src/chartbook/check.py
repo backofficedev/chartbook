@@ -2321,35 +2321,14 @@ def _is_git_repo(directory: Path) -> bool:
 
 
 def _git_claim_file_status(repo_dir: Path, file_path: Path) -> str:
-    """Return ``'tracked'``, ``'ignored'``, or ``'untracked'`` for *file_path* inside *repo_dir*."""
-    import subprocess
-    from chartbook.identity import _git_environment
+    """Return ``'tracked'``, ``'ignored'``, or ``'untracked'`` for *file_path* inside *repo_dir*.
 
-    try:
-        rel = file_path.resolve().relative_to(repo_dir.resolve()).as_posix()
-    except ValueError:
-        return "untracked"
-    env = {**_git_environment(), "GIT_OPTIONAL_LOCKS": "0"}
-    try:
-        tracked = subprocess.run(
-            ["git", "ls-files", "--error-unmatch", "--", rel],
-            cwd=repo_dir,
-            capture_output=True,
-            env=env,
-            check=False,
-        )
-        if tracked.returncode == 0:
-            return "tracked"
-        ignored = subprocess.run(
-            ["git", "check-ignore", "-q", "--", rel],
-            cwd=repo_dir,
-            capture_output=True,
-            env=env,
-            check=False,
-        )
-        return "ignored" if ignored.returncode == 0 else "untracked"
-    except OSError:
-        return "tracked"
+    For one file. :func:`check_claims` asks of many through one
+    :class:`chartbook.identity.GitFileStatus` a pipeline, two git processes in all.
+    """
+    from chartbook.identity import GitFileStatus
+
+    return GitFileStatus(repo_dir).status(file_path)
 
 
 def check_claims(
@@ -2369,6 +2348,7 @@ def check_claims(
     from chartbook import crosslinks, units as units_mod
     from chartbook.manifest import expand_project_globs
     from chartbook.refs import AssetRef
+    from chartbook.identity import GitFileStatus
     from chartbook.resolve import ClaimLocation, resolve
 
     problems: list[Problem] = []
@@ -2385,6 +2365,7 @@ def check_claims(
         claims_table = pm.get("claims") or {}
         toml_file = pipeline_dir / "chartbook.toml"
         in_git = _is_git_repo(pipeline_dir)
+        git_status = GitFileStatus(pipeline_dir)
 
         # 1. Warn on empty [project] includes globs, and check git-tracked invariant on included manifest files
         source_map = pm.get("_source_map") or {}
@@ -2396,7 +2377,7 @@ def check_claims(
             )
         if in_git and not allow_untracked:
             for inc_file in pm.get("_include_files") or ():
-                status = _git_claim_file_status(pipeline_dir, Path(inc_file))
+                status = git_status.status(Path(inc_file))
                 if status != "tracked":
                     detail = (
                         "is gitignored; included manifest files must be tracked in git."
@@ -2423,7 +2404,7 @@ def check_claims(
                     fp = Path(os.path.normpath(pipeline_dir / declared))
                     if not fp.is_file():
                         continue
-                    status = _git_claim_file_status(pipeline_dir, fp)
+                    status = git_status.status(fp)
                     if status != "tracked":
                         detail = (
                             (f"{declared} is gitignored; a table's write-up must be committed in git, since a pipeline "
@@ -2467,7 +2448,7 @@ def check_claims(
                     )
                     continue
                 if in_git and not allow_untracked:
-                    status = _git_claim_file_status(pipeline_dir, fp)
+                    status = git_status.status(fp)
                     if status != "tracked":
                         detail = (
                             f"{declared} is gitignored; claims must be committed raw as plain text in git."
@@ -2479,7 +2460,7 @@ def check_claims(
             docs_declared = entry.get("docs_path")
             if in_git and not allow_untracked and isinstance(docs_declared, str) and docs_declared.strip():
                 fp = Path(os.path.normpath(pipeline_dir / docs_declared))
-                status = _git_claim_file_status(pipeline_dir, fp) if fp.is_file() else "tracked"
+                status = git_status.status(fp) if fp.is_file() else "tracked"
                 if status != "tracked":
                     detail = (
                         f"{docs_declared} is gitignored; a claim's write-up must be committed in git, since a "
@@ -2529,20 +2510,34 @@ def check_claims(
             loaded_claims[(pipeline_id, name)] = cdata
 
     # 3. Verify every inline #part and cb:claim/...#part prose citation across all prose surfaces
-    def _load_target_claim(target_pipe: str, claim_name: str, from_dir: Path, ref_raw: AssetRef) -> Optional[claims_mod.ClaimData]:
-        if (target_pipe, claim_name) in loaded_claims:
-            return loaded_claims[(target_pipe, claim_name)]
+    # A table's values, by (pipeline, name): a numbered link to a cell is checked as a claim's is
+    loaded_tables: dict[tuple[str, str], Any] = {}
+
+    def _load_target_claim(target_pipe: str, claim_name: str, from_dir: Path, ref_raw: AssetRef) -> Optional[Any]:
+        kind = ref_raw.kind
+        cache: dict = loaded_tables if kind == "table" else loaded_claims
+        if (target_pipe, claim_name) in cache:
+            return cache[(target_pipe, claim_name)]
         whole = AssetRef(
             registry=ref_raw.registry,
             scope=ref_raw.scope,
             pipeline=ref_raw.pipeline,
-            kind="claim",
+            kind=kind,
             name=claim_name,
         )
-        loc = resolve(whole, kind="claim", start_dirs=[from_dir])
+        loc = resolve(whole, kind=kind, start_dirs=[from_dir])
+        if kind == "table":
+            from chartbook import tables as tables_mod
+            from chartbook.resolve import TableBundleLocation
+
+            if isinstance(loc, TableBundleLocation):
+                tdata = tables_mod.load_from_location(str(whole), loc)
+                cache[(target_pipe, claim_name)] = tdata
+                return tdata
+            return None
         if isinstance(loc, ClaimLocation):
             cdata = claims_mod.load_from_location(str(whole), loc)
-            loaded_claims[(target_pipe, claim_name)] = cdata
+            cache[(target_pipe, claim_name)] = cdata
             return cdata
         return None
 
@@ -2560,7 +2555,7 @@ def check_claims(
             if link.error or link.ref is None:
                 continue
             ref = link.ref
-            if ref.kind != "claim" or ref.part is None:
+            if ref.kind not in ("claim", "table") or ref.part is None:
                 if link.query:
                     given = ", ".join(f"?{key}" for key in link.query)
                     problems.append(
@@ -2568,8 +2563,8 @@ def check_claims(
                             source_file, table, field,
                             f"line {link.line}: [{link.label}]({link.raw_href}): {given} "
                             + ("check" if len(link.query) > 1 else "checks")
-                            + " a claim's value against its label, so it belongs on a link to one value "
-                            "(cb:claim/<name>#<key>); on this link it would check nothing.",
+                            + " a claim's or a table's value against its label, so it belongs on a link to one value "
+                            "(cb:claim/<name>#<key> or cb:table/<name>#<row>/<column>); on this link it would check nothing.",
                         )
                     )
                 continue

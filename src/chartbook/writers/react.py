@@ -911,6 +911,8 @@ def _typed(view: dict) -> dict:
 # --- the writer ------------------------------------------------------------------
 
 _SEGMENT = REACT_SEGMENT
+#: A ref's kind (``table``) as a record names it (``Table``)
+_KIND_OF_SEGMENT = {segment: kind for kind, segment in REACT_SEGMENT.items()} | {"dataframe": "Dataframe"}
 #: The fields of a record from the store the pages show, beside those every record has.
 _STORED_FIELDS = (
     "frequency", "units", "observation_period", "release_lag", "release_timing", "sources", "providers",
@@ -928,7 +930,7 @@ _SHOWN_FIELDS = (
     "scripts", "dependencies", "file_count", "extensions", "files", "series", "links_out", "cited_by",
     "body", "values", "table", "key_col", "key_cols", "tier", "data_format", "bounds", "verified_by", "provenance",
     "tex",
-    "data_path",
+    "data_path", "preview_path",
 )
 
 #: A store pipeline's words that sphinx._from_the_store writes as Markdown text, and the shell shows as plain text.
@@ -1054,6 +1056,9 @@ class ReactWriter(SphinxWriter):
         whole = str(qref).split("#", 1)[0]
         target = self.records.get(whole)
         if target is None:
+            if payload.get("dependency"):
+                # a pinned dependency's asset the site has no record of: its caption, a link with a title saying why
+                return {**payload, "id": whole, "kind": _KIND_OF_SEGMENT.get(str(qref.kind), str(qref.kind).capitalize()), "drawable": False}
             return None
         if target.get("kind") not in self._EMBEDDED_KINDS:
             # a record with nothing to draw (a note): its picture is a link to it, never drawn
@@ -1102,7 +1107,7 @@ class ReactWriter(SphinxWriter):
             )
             target_rec = self.records.get(str(parent_ref))
         if target_rec is None:
-            return None
+            return self._dependency_route(qref, pipeline_id, deps, pipeline_ids)
         kind = target_rec.get("kind")
         if kind == "Series":
             parent = self.records.get(target_rec.get("dataframe", ""))
@@ -1133,6 +1138,28 @@ class ReactWriter(SphinxWriter):
                 if tip:
                     payload["tooltip"] = tip
         return payload
+
+    def _dependency_route(self, qref, pipeline_id: str, deps: dict, pipeline_ids: set) -> Optional[dict]:
+        """A link to an asset of a pinned dependency this site has no record of; None for any other ref.
+
+        It is a valid ref (``run --check`` reads it against the lockfile), so
+        it is never a dead word: it links the dependency's page when the site
+        has it, else the citing pipeline's page (where its dependencies are
+        listed), with a title saying why nothing is drawn.
+        """
+        dep_id = qref.pipeline_id
+        if dep_id is None or dep_id == pipeline_id or dep_id not in deps or pipeline_id not in self.records:
+            return None
+        whole = str(qref).split("#", 1)[0]
+        shown_pipe = dep_id if dep_id in pipeline_ids and dep_id in self.records else pipeline_id
+        commit = ((deps.get(dep_id) or {}).get("location") or {}).get("commit")
+        pinned = f" at {commit[:12]}" if isinstance(commit, str) and commit else ""
+        return {
+            "to": "/p/$pipe",
+            "params": {"pipe": self.pipeline_key(shown_pipe)},
+            "tooltip": f"{whole} is in the pinned dependency {dep_id}{pinned}, which this site does not show: not drawn here",
+            "dependency": dep_id,
+        }
 
     @staticmethod
     def _claim_part_tooltip(record: dict, part: str) -> Optional[str]:
@@ -1960,43 +1987,68 @@ class ReactWriter(SphinxWriter):
     #: A table's display file the shell shows: in a sandboxed frame, as a picture, or as a PDF in a frame
     _TABLE_FILES = {".html": "html", ".htm": "html", ".png": "image", ".jpg": "image", ".jpeg": "image",
                     ".gif": "image", ".webp": "image", ".svg": "image", ".pdf": "pdf"}
+    #: What else a display file is, by its ending: drawn from its IR (``.tex``), its text (``.md``) or its data
+    _TABLE_SOURCES = {".tex": "tex", ".md": "md", ".markdown": "md", ".csv": "csv", ".toml": "toml", ".json": "json"}
+    #: The largest ``.md`` table whose text the shell renders
+    MAX_MD_TABLE_BYTES = 1024 * 1024
 
     def _table(self, record: dict, view: dict, html_dir: Path) -> None:
-        """A table's display file (or its preview), copied into the site where the shell shows it.
+        """A table's display file and its preview, copied into the site where the shell shows them.
 
-        A ``.tex`` table is drawn from its IR (``tex``, :mod:`chartbook.texir`),
-        and a structured one from its values or rows, with no file. In a site
-        built from a store, an ``.html`` table is copied with the frame policy
-        first in it (:mod:`chartbook.framepolicy`), and an ``.svg`` one is not
-        copied at all: a picture's file can hold a script that would run in the
-        site's origin when the file is opened by its address.
+        ``file_kind`` is what the display file (``path``) is, whatever its
+        preview: ``html``, ``image`` or ``pdf`` (copied, as ``file``), ``tex``
+        (drawn from its IR, ``tex``, :mod:`chartbook.texir`), ``md`` (its
+        text, ``md_text``, rendered as Markdown by the shell's safe renderer)
+        or the ending of a data file. A ``preview_path`` is copied apart, as
+        ``preview_file`` and ``preview_kind``: shown when nothing else draws
+        the table. In a site built from a store, an ``.html`` table is copied
+        with the frame policy first in it (:mod:`chartbook.framepolicy`), an
+        ``.svg`` one is not copied at all (a picture's file can hold a script
+        that would run in the site's origin when the file is opened by its
+        address), nor a preview outside the pipeline's folder.
         """
         from chartbook.config import untrusted_source
+        from chartbook.hashing import escapes
 
         location = record.get("location") or {}
         if location.get("kind") != "file":
             return
+        untrusted = untrusted_source()
+        display = location.get("resolved_path")
+        if isinstance(display, str) and display:
+            path = Path(display)
+            suffix = path.suffix.lower()
+            kind = self._TABLE_FILES.get(suffix) or self._TABLE_SOURCES.get(suffix)
+            if kind is not None and path.is_file():
+                view["file_kind"] = kind
+                size = path.stat().st_size
+                if kind in ("html", "image", "pdf"):
+                    if size > MAX_DATA_BYTES:
+                        view["too_large"] = size
+                    elif not (suffix == ".svg" and untrusted):
+                        copy = html_dir / "_static" / _slug(record["pipeline"]) / "tables" / f"{_local_name(record)}{suffix}"
+                        self._copy(path, copy)
+                        view["file"] = copy.relative_to(html_dir).as_posix()
+                elif kind == "md":
+                    if size > self.MAX_MD_TABLE_BYTES:
+                        view["too_large"] = size
+                    else:
+                        view["md_text"] = path.read_text(encoding="utf-8", errors="replace")
         base = self._base_dir(record)
-        candidates = [location.get("resolved_path")]
-        if base is not None and isinstance(record.get("preview_path"), str):
-            candidates.append(str(base / record["preview_path"]))
-        for found in candidates:
-            if not isinstance(found, str):
-                continue
-            path = Path(found)
-            shown = self._TABLE_FILES.get(path.suffix.lower())
-            if shown is None or not path.is_file():
-                continue
-            if path.suffix.lower() == ".svg" and untrusted_source():
-                continue
-            if path.stat().st_size > MAX_DATA_BYTES:
-                view["too_large"] = path.stat().st_size
-                return
-            copy = html_dir / "_static" / _slug(record["pipeline"]) / "tables" / f"{_local_name(record)}{path.suffix.lower()}"
-            self._copy(path, copy)
-            view["file"] = copy.relative_to(html_dir).as_posix()
-            view["file_kind"] = shown
+        preview = record.get("preview_path")
+        if base is None or not isinstance(preview, str) or not preview:
             return
+        path = base / preview
+        suffix = path.suffix.lower()
+        kind = self._TABLE_FILES.get(suffix)
+        if kind is None or not path.is_file() or path.stat().st_size > MAX_DATA_BYTES:
+            return
+        if untrusted and (suffix == ".svg" or escapes(path, base) is not None):
+            return
+        copy = html_dir / "_static" / _slug(record["pipeline"]) / "tables" / f"{_local_name(record)}.preview{suffix}"
+        self._copy(path, copy)
+        view["preview_file"] = copy.relative_to(html_dir).as_posix()
+        view["preview_kind"] = kind
 
     @staticmethod
     def _read_chart(path: Path, data_file: Path, key: str) -> dict:

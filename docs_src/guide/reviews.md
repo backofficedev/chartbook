@@ -126,6 +126,10 @@ Policy: 1 finding(s)
 ```
 
 `match` checks for equal values; a list (`role = ["ivv", "lead"]`) accepts any of its entries.
+A value of one TOML type matches only that type: `true` is not `1`, and a date
+(`reviewed_on = 2026-12-08`) matches the date a review records.
+`min_count` counts reviewers, by the `reviewer` field: two reviews by `jeremy` are one toward
+`min_count = 2`. A review with no `reviewer` counts on its own.
 Because `reviewer_type` is just a field, an agent's `reviewer_type = "ai"` review is recorded and
 shown without counting toward a rule that asks for a person.
 
@@ -181,8 +185,10 @@ verdict = "approved"
 ```
 
 It vouches for every asset of `acme/rates` at that commit, definitions and values, and meets any
-rule its other fields match. For a dependency pinned from a snapshot in the store, `snapshot` says
-which one: a new snapshot of the same commit, its data built again, is another version.
+rule its other fields match. Where `chartbook.lock` pins a snapshot, `snapshot` says
+which one: a new snapshot of the same commit, its data built again, is another version. A
+review written by hand without `snapshot` vouches for no snapshot, and is stale while the pin is one;
+`chartbook audit` says why, and `review add` writes the field.
 `chartbook pin --update` moves the pin, and the review goes stale
 until someone records a new one. It counts under either `reviews` setting.
 

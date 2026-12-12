@@ -704,6 +704,79 @@ def _tracked_by_git(base: Path, name: str) -> bool:
     return result.returncode == 0
 
 
+class GitFileStatus:
+    """Whether git tracks, ignores, or does not know each file of one folder, asked of git twice at most.
+
+    One ``git ls-files`` lists what is tracked, one more lists what is
+    ignored (an ignored folder once, not each file in it), so a pipeline of
+    thousands of files costs two git processes, not two a file. Paths are
+    compared literally: ``t[1].csv`` is that file, never a pattern.
+    """
+
+    def __init__(self, repo_dir: Path | str):
+        self.repo_dir = Path(repo_dir).resolve()
+        self._tracked: Optional[set] = None
+        self._ignored: Optional[tuple] = None
+
+    def _list(self, *arguments: str) -> Optional[list]:
+        try:
+            result = subprocess.run(
+                ["git", "-c", "core.quotepath=off", "ls-files", "-z", *arguments],
+                cwd=self.repo_dir,
+                capture_output=True,
+                timeout=120,
+                env={**_git_environment(), "GIT_OPTIONAL_LOCKS": "0", "GIT_LITERAL_PATHSPECS": "1"},
+                check=False,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return None
+        if result.returncode != 0:
+            return None
+        return [item for item in result.stdout.decode("utf-8", errors="surrogateescape").split("\0") if item]
+
+    def status(self, file_path: Path | str) -> str:
+        """``'tracked'``, ``'ignored'``, or ``'untracked'``; ``'tracked'`` where git cannot be asked."""
+        try:
+            rel = Path(file_path).resolve().relative_to(self.repo_dir).as_posix()
+        except ValueError:
+            return "untracked"
+        if self._tracked is None:
+            listed = self._list()
+            if listed is None:
+                return "tracked"
+            self._tracked = set(listed)
+        if rel in self._tracked:
+            return "tracked"
+        if self._ignored is None:
+            listed = self._list("--others", "--ignored", "--exclude-standard", "--directory")
+            if listed is None:
+                return "untracked"
+            files = frozenset(item for item in listed if not item.endswith("/"))
+            folders = tuple(item for item in listed if item.endswith("/"))
+            self._ignored = (files, folders)
+        files, folders = self._ignored
+        if rel in files or any(rel.startswith(folder) for folder in folders):
+            return "ignored"
+        return "untracked"
+
+
+def git_ignores(repo_dir: Path | str, file_path: Path | str) -> bool:
+    """Whether git ignores *file_path* (made or not) in the repository holding *repo_dir*; False where there is no git."""
+    try:
+        result = subprocess.run(
+            # check-ignore reads a path, never a pattern (it refuses literal pathspec magic)
+            ["git", "check-ignore", "-q", "--no-index", "--", str(Path(file_path))],
+            cwd=str(repo_dir),
+            capture_output=True,
+            timeout=15,
+            env={**_git_environment(), "GIT_OPTIONAL_LOCKS": "0"},
+            check=False,
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return result.returncode == 0
+
+
 def derive_pipeline_id(project: dict, base_dir: Path | str) -> str:
     """Derive a pipeline's canonical ID.
 

@@ -102,6 +102,10 @@ export interface Rec {
     bounds?: Record<string, string>;
     rows: Record<string, any>[];
     row_count?: number;
+    /** How many columns the table has: more than `columns` names when `columns_truncated` (the index keeps so many) */
+    column_count?: number;
+    columns_truncated?: boolean;
+    truncated?: boolean;
   };
   verified_by?: { tool: string; target?: string; file?: string; theorem?: string; run?: string; note?: string; timeout?: number }[];
   reviews?: ReviewRecord[];
@@ -119,8 +123,13 @@ export interface Rec {
   page_cb_embeds?: Record<string, Record<string, CbEmbed>>;
   /** A table's .tex file, read by chartbook.texir: drawn here, never as TeX */
   tex?: TexTable;
-  /** How a chart's or table's copied file is shown */
-  file_kind?: "html" | "image" | "pdf";
+  /** What a chart's or table's display file is: shown from `file` (html, image, pdf), its IR (tex), its text (md, `md_text`), or its data */
+  file_kind?: "html" | "image" | "pdf" | "tex" | "md" | "csv" | "toml" | "json";
+  /** A .md table's text, rendered as Markdown by the safe renderer */
+  md_text?: string;
+  /** A table's preview (its preview_path), copied into the site: shown when nothing else draws it */
+  preview_file?: string;
+  preview_kind?: "html" | "image" | "pdf";
   /** Resolved internal cb: cross-links per pipeline site page */
   page_cb_links?: Record<string, Record<string, CbLink>>;
   /** Assets or site pages linking to this record via cb: links */

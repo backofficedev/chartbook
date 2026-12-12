@@ -223,7 +223,7 @@ def test_a_query_on_a_link_to_no_value_is_said(tmp_path):
                                 "notes": {"n": {"name": "N", "description": "d", "path": "./n.md"}}})
     _write(base / "n.md", "# N\n\n[999 bps](cb:claim/peak?as=bps).\n")
     found = _messages(check.check_claims(load_manifest(base), base, allow_untracked=True))
-    assert any("?as checks a claim's value" in m for m in found)
+    assert any("?as checks a claim's or a table's value" in m for m in found)
 
 
 def test_a_part_on_a_note_is_said(tmp_path):

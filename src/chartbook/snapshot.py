@@ -2774,7 +2774,7 @@ def plan_removals(
     for group, _, _, _, marks in planned:
         if not marks:
             continue
-        holders: dict[tuple[str, str, str], Snapshot] = {}
+        holders: dict[tuple[str, str], Snapshot] = {}
         # Not one dated after now where another holds the version: a record
         # written to win would otherwise be the holder for ever, and the
         # genuine holder let go. One dated a little ahead (a clock ahead,
@@ -2784,27 +2784,23 @@ def plan_removals(
         ahead = [t for t in ordered if made_in_the_future(t, now) and _ahead(t, now) <= KEEP_DAYS * 86400]
         for taken in ahead + [t for t in ordered if not made_in_the_future(t, now)]:
             for name in marks:
-                record = taken.assets.get(name) or {}
-                content_hash = record.get("content_hash")
+                content_hash = (taken.assets.get(name) or {}).get("content_hash")
                 if content_hash:
-                    holders[(name, "", content_hash)] = taken
-                    # A structured table's display file and preview are versions of it too: a display redrawn
-                    # over the same bundle is kept, as the bundle's own versions are
-                    for which, part in record_companions(record):
-                        if isinstance(part.get("content_hash"), str):
-                            holders[(name, which, part["content_hash"])] = taken
-        for (name, which, content_hash), taken in sorted(
-            holders.items(), key=lambda item: (item[0][0], item[1].made_at, item[0][1], item[0][2])
-        ):
+                    holders[(name, content_hash)] = taken
+        for (name, content_hash), taken in sorted(holders.items(), key=lambda item: (item[0][0], item[1].made_at, item[0][1])):
+            by_keep.setdefault(id(taken), f"it holds a version of {name}, which is kept (`keep = true` in its chartbook.toml)")
             record = taken.assets.get(name) or {}
-            if which:
-                by_keep.setdefault(id(taken), f"it holds a version of {name}'s {which} file, which is kept (`keep = true` in its chartbook.toml)")
-                size = (record.get(which) or {}).get("size_bytes")
-            else:
-                by_keep.setdefault(id(taken), f"it holds a version of {name}, which is kept (`keep = true` in its chartbook.toml)")
-                size = record.get("size_bytes")
-            shown = f"{name}#{which}" if which else name
-            plan.kept_versions.append(KeptVersion(taken.pipeline, shown, content_hash, size if isinstance(size, int) else 0, taken))
+            size = record.get("size_bytes")
+            plan.kept_versions.append(KeptVersion(taken.pipeline, name, content_hash, size if isinstance(size, int) else 0, taken))
+            # A structured table's display file and preview are kept as drawn from each version of its data: the
+            # newest drawing, in the snapshot that holds that version. A display redrawn over the same data (a PDF's
+            # creation date, an HTML file's random ids) is not a version of its own, or every build would be kept
+            for which, part in record_companions(record):
+                if isinstance(part.get("content_hash"), str):
+                    part_size = part.get("size_bytes")
+                    plan.kept_versions.append(
+                        KeptVersion(taken.pipeline, f"{name}#{which}", part["content_hash"], part_size if isinstance(part_size, int) else 0, taken)
+                    )
     for group, newest, labels, pinnable, _ in planned:
         for taken in group:
             if (taken.commit, taken.made_at) in pinned:

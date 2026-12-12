@@ -730,3 +730,111 @@ def test_a_tables_page_from_a_store_draws_its_ir_and_refuses_a_bad_one(tmp_path)
     t2["stored"] = {"tex": bad}
     page = SphinxWriter(built, theme="pipeline").page(t2)
     assert "cb-tex" not in page and "literalinclude" not in page
+
+
+# ---- round 4 review, 2026-12-12: .md tables, a preview beside a .tex table, a dependency's table ---------
+
+
+def _react_site(folder: Path, tmp_path, monkeypatch) -> dict:
+    from tests.test_writer_mkdocs import _set_writer
+    from tests.test_writer_react import _site, stand_in_shell
+
+    stand_in_shell(tmp_path, monkeypatch)
+    _set_writer(folder, "react")
+    monkeypatch.chdir(folder)
+    result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f"])
+    assert result.exit_code == 0, result.output
+    return _site(folder / "docs")
+
+
+MD_TABLE = "| a | b |\n|---|---|\n| 1 | <script>x</script> |\n\n[bad](javascript:alert(1))\n"
+
+
+def test_a_md_table_is_drawn_from_its_text_in_react(tmp_path, monkeypatch):
+    folder = _paper(tmp_path)
+    _with_table(folder, "mdt", "t.md", MD_TABLE.encode("utf-8"))
+    site = _react_site(folder, tmp_path, monkeypatch)
+    table = {r["id"]: r for r in site["records"]}["acme/paper:table/mdt"]
+    assert table["file_kind"] == "md" and table["md_text"] == MD_TABLE
+    assert "file" not in table  # its text is rendered by the shell's safe renderer, never framed or opened
+
+
+def test_a_md_table_is_drawn_as_html_in_sphinx_with_its_html_escaped(tmp_path):
+    folder = _paper(tmp_path)
+    _with_table(folder, "mdt", "t.md", MD_TABLE.encode("utf-8"))
+    built = index.build_index(load_manifest(folder))
+    writer = SphinxWriter(built, theme="pipeline")
+    out = writer.rewrite_cb("![T](cb:table/mdt)\n", "index.md", "acme/paper")
+    assert '<div class="cb-embed-md"><table>' in out and "<td>1</td>" in out
+    assert "<script>" not in out and "&lt;script&gt;" in out and 'href="javascript' not in out
+    assert "\n\n" not in out.strip()
+    page = writer.page(writer.records["acme/paper:table/mdt"])
+    assert "cb-embed-md" in page and "<script>" not in page
+
+
+def test_a_tex_table_with_a_preview_keeps_its_kind_and_the_preview_apart(tmp_path, monkeypatch):
+    folder = _paper(tmp_path)
+    (folder / "_output" / "t2_preview.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+    raw = (folder / "chartbook.toml").read_text(encoding="utf-8")
+    raw = raw.replace('path = "./_output/t2.tex"', 'path = "./_output/t2.tex"\npreview_path = "./_output/t2_preview.png"', 1)
+    assert "preview_path" in raw
+    (folder / "chartbook.toml").write_text(raw, encoding="utf-8", newline="\n")
+    site = _react_site(folder, tmp_path, monkeypatch)
+    table = {r["id"]: r for r in site["records"]}["acme/paper:table/t2"]
+    # the display file says what the table is (so its page keeps a Source tab); the preview is its own
+    assert table["file_kind"] == "tex" and "file" not in table and table["tex"]
+    assert table["preview_kind"] == "image" and table["preview_file"].endswith("tables/t2.preview.png")
+    assert (folder / "docs" / table["preview_file"]).is_file()
+    assert table["preview_path"] == "./_output/t2_preview.png"
+
+
+def test_a_csv_table_shows_its_preview_and_says_it_is_csv(tmp_path, monkeypatch):
+    folder = _paper(tmp_path)
+    (folder / "_output" / "t3.csv").write_text("k,v\na,1\n", encoding="utf-8", newline="\n")
+    (folder / "_output" / "t3_preview.png").write_bytes(b"\x89PNG\r\n\x1a\n")
+    raw = (folder / "chartbook.toml").read_text(encoding="utf-8")
+    (folder / "chartbook.toml").write_text(
+        raw + '\n[tables.t3]\npath = "./_output/t3.csv"\nkey_col = "k"\npreview_path = "./_output/t3_preview.png"\n', encoding="utf-8", newline="\n"
+    )
+    table = {r["id"]: r for r in _react_site(folder, tmp_path, monkeypatch)["records"]}["acme/paper:table/t3"]
+    assert table["file_kind"] == "csv" and table["preview_kind"] == "image" and "file" not in table
+
+
+def _with_dependency(tmp_path: Path) -> Path:
+    folder = _paper(tmp_path)
+    raw = (folder / "chartbook.toml").read_text(encoding="utf-8")
+    raw = raw.replace("[tables.", '[dependencies]\n"acme/up" = { path = "../up" }\n\n[tables.', 1)
+    (folder / "chartbook.toml").write_text(raw, encoding="utf-8", newline="\n")
+    (folder / "README.md").write_text("# paper\n\n![upstream](cb:acme/up:table/upt)\n\nSee [it](cb:acme/up:table/upt).\n", encoding="utf-8", newline="\n")
+    return folder
+
+
+def test_an_embed_of_a_dependencys_table_is_a_link_saying_why_it_is_not_drawn(tmp_path):
+    from chartbook.writers.react import ReactWriter
+
+    folder = _with_dependency(tmp_path)
+    built = index.build_index(load_manifest(folder))
+    writer = ReactWriter(built, theme="pipeline")
+    link = crosslinks.link_from_href("cb:acme/up:table/upt")
+    embed = writer._embed_route(link, "acme/paper")
+    assert embed is not None and embed["drawable"] is False and embed["id"] == "acme/up:table/upt" and embed["kind"] == "Table"
+    assert embed["to"] == "/p/$pipe" and embed["params"] == {"pipe": writer.pipeline_key("acme/paper")}
+    assert "pinned dependency acme/up" in embed["tooltip"] and "not drawn" in embed["tooltip"]
+    # a pipeline that is no dependency is never linked so
+    assert writer._embed_route(crosslinks.link_from_href("cb:acme/other:table/upt"), "acme/paper") is None
+    embeds = crosslinks.build_react_cb_embeds(
+        (folder / "README.md").read_text(encoding="utf-8"), lambda lnk: writer._embed_route(lnk, "acme/paper")
+    )
+    assert "cb:acme/up:table/upt" in embeds
+
+
+def test_sphinx_links_a_dependencys_table_with_a_title_never_a_bare_word(tmp_path):
+    folder = _with_dependency(tmp_path)
+    built = index.build_index(load_manifest(folder))
+    writer = SphinxWriter(built, theme="pipeline")
+    out = writer.rewrite_cb((folder / "README.md").read_text(encoding="utf-8"), "index.md", "acme/paper")
+    assert "*upstream*" not in out and "cb:acme/up" not in out
+    assert '<a href="index.html" title="acme/up:table/upt is in the pinned dependency acme/up' in out and ">upstream</a>" in out
+    assert "[it](index.md)" in out
+    # a pipeline that is no dependency is left as it was
+    assert writer.rewrite_cb("![x](cb:acme/other:table/upt)\n", "index.md", "acme/paper") == "*x*\n"

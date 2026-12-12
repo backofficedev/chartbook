@@ -96,6 +96,11 @@ these are read as the number they show:
 | `0.42\sym{***}`, `0.42$^{***}$`, `\mathbf{0.42}^{***}`, `0.42**`, `0.42\tnote{a}`, `.42\dagger` | 0.42 (stars noted) |
 | `(0.08)`, `{(0.08)}`, for a `/se` part | 0.08 |
 
+`\sym{...}` and `\textsuperscript{...}` are read as decorations only when they hold stars, daggers
+or one note letter (`\textsuperscript{a}`); `10\textsuperscript{3}` is not a plain number, and fails.
+A zero keeps the value's sign: `-0.0` for −0.04, never `0.0`. Digits grouped by commas start
+with 1 to 3 digits, never 0: `0,500` is refused, not read as 500.
+
 A value with stars whose `p_value` is above 0.10 is a warning: the stars say more than the data.
 `chartbook run --check`, `chartbook claims check-tex` and `chartbook audit` say it, and none of them
 fails for it.
@@ -173,9 +178,11 @@ subprocess.run(["chartbook", "export", "tex", "paper/chartbook-values.tex"], che
 
 Commit it or let git ignore it, as you do other outputs. Where the paper is in `[project] tex_files`
 and the file is not there yet (a fresh clone, with the export ignored by git), `chartbook run --check`
-fails nothing for it: it warns that `\input{chartbook-values.tex}` names a file not there yet, that
-the citations in it are unchecked, and names the export command that writes it. An `\input` of a
-file outside the project is never read, and warned of the same way. Nothing about the export needs
+fails nothing for it: it warns that `\input{chartbook-values.tex}` names a file git ignores and the
+build has not written yet, that the citations in it are unchecked, and names the export command
+that writes it. An `\input` of any other project file that is not there, a misspelled
+`\input{sections/intor}`, fails `chartbook run --check`, `chartbook claims check-tex` and
+`chartbook audit --check`. An `\input` of a file outside the project is never read, and warned of. Nothing about the export needs
 TeX installed until you compile the paper.
 
 ## Auditing a table

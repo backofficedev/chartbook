@@ -123,15 +123,58 @@ def _blank_preserving_newlines(text: str) -> str:
 _FENCE_CLOSE_RE = re.compile(r"^[ \t]*(`+|~+|:+)[ \t]*$")
 
 
+class _FirstAtLeast:
+    """The first of a list of numbers, from a place on, that is at least a given one.
+
+    A tree of maxima over the list answers each question in a number of steps that
+    grows with the logarithm of its length, never with how far the answer is.
+    """
+
+    def __init__(self, values: list[int]):
+        size = 1
+        while size < max(len(values), 1):
+            size *= 2
+        self.size = size
+        self.tree = [0] * (2 * size)
+        self.tree[size:size + len(values)] = values
+        for node in range(size - 1, 0, -1):
+            self.tree[node] = max(self.tree[2 * node], self.tree[2 * node + 1])
+
+    def find(self, start: int, least: int) -> int:
+        """The first place >= *start* holding a number >= *least*, or -1."""
+        tree, size = self.tree, self.size
+        if start >= size:
+            return -1
+        node = start + size
+        if tree[node] >= least:
+            return start
+        # climb while the subtrees to the right of the path cannot hold the answer
+        while True:
+            if node & 1 == 0 and tree[node + 1] >= least:
+                node += 1
+                break
+            node //= 2
+            if node <= 1:
+                return -1
+        # come down to the leftmost leaf that holds it
+        while node < size:
+            node *= 2
+            if tree[node] < least:
+                node += 1
+        return node - size
+
+
 def _blank_fences(text: str) -> str:
     """Blank code/math fenced blocks while preserving non-code MyST directive bodies.
 
     A directive's body is read as the text around it is, nested fences in
     it included. That is done with a list of the stretches still to read,
     never by recursion, which ~1000 nested ``:::{note}`` lines took past
-    Python's limit; and the closing fence of each opening one is looked up
-    among the lines that can close a fence, so many fences never left open
-    cost no reading of every line after each.
+    Python's limit. The closing fence of each opening one is the first line
+    after it, of the same character and at least as long, that can close a
+    fence: looked up in a tree of maxima over those lines, so that no
+    reading, however many fences are left open or never closed, costs more
+    than a logarithm per line.
     """
     from bisect import bisect_left
 
@@ -146,15 +189,16 @@ def _blank_fences(text: str) -> str:
             at, counts = closers.setdefault(c.group(1)[0], ([], []))
             at.append(k)
             counts.append(len(c.group(1)))
+    trees = {char: _FirstAtLeast(counts) for char, (_at, counts) in closers.items()}
 
     def closing(fence_char: str, fence_len: int, after: int, stop: int) -> int:
-        at, counts = closers.get(fence_char, ((), ()))
-        for pos in range(bisect_left(at, after), len(at)):
-            if at[pos] >= stop:
-                break
-            if counts[pos] >= fence_len:
-                return at[pos]
-        return stop
+        if fence_char not in closers:
+            return stop
+        at = closers[fence_char][0]
+        pos = trees[fence_char].find(bisect_left(at, after), fence_len)
+        if pos < 0 or pos >= len(at) or at[pos] >= stop:
+            return stop
+        return at[pos]
 
     todo = [(0, n)]
     while todo:

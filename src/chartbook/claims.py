@@ -591,26 +591,44 @@ class ClaimTable:
                     errors.append(f"{rkey}/{col}: {err}")
         return errors
 
-    def to_index_dict(self, *, max_rows: int = 500) -> dict[str, Any]:
-        """Serialize for ``index.json`` (bounded so zero-data-read catalogs stay fast)."""
-        all_rows = [
-            {c: _json_scalar(row.get(c)) for c in self.columns}
-            for row in self.rows_by_key.values()
+    def to_index_dict(self, *, max_rows: int = 500, max_cols: int = 50) -> dict[str, Any]:
+        """Serialize for ``index.json`` (bounded so zero-data-read catalogs stay fast).
+
+        At most *max_rows* rows and *max_cols* columns (the key columns
+        always among them, as ``texir`` bounds a display table); ``columns``
+        names the columns the rows hold, ``column_count`` how many the table
+        has. ``numeric_columns`` is read from every row and column, so a
+        check of units (``[policy.units]``) sees the whole table.
+        """
+        key_cols = list(self.key_cols or [self.key_col])
+        others = [c for c in self.columns if c not in key_cols][:max(max_cols - len(key_cols), 0)]
+        kept = {*key_cols, *others}
+        shown = [c for c in self.columns if c in kept]
+        numeric = [
+            c for c in self.columns
+            if c not in key_cols and any(_is_number(row.get(c)) for row in self.rows_by_key.values())
         ]
-        truncated = len(all_rows) > max_rows
+        rows = [
+            {c: _json_scalar(row.get(c)) for c in shown}
+            for _, row in zip(range(max_rows), self.rows_by_key.values())
+        ]
         out: dict[str, Any] = {
             "key_col": self.key_col,
-            "key_cols": list(self.key_cols or [self.key_col]),
-            "columns": list(self.columns),
-            "row_count": len(all_rows),
-            "rows": all_rows[:max_rows],
+            "key_cols": key_cols,
+            "columns": shown,
+            "column_count": len(self.columns),
+            "numeric_columns": numeric,
+            "row_count": len(self.rows_by_key),
+            "rows": rows,
         }
         if self.units:
             out["units"] = dict(self.units)
         if self.bounds:
             out["bounds"] = dict(self.bounds)
-        if truncated:
+        if len(self.rows_by_key) > max_rows:
             out["truncated"] = True
+        if len(shown) < len(self.columns):
+            out["columns_truncated"] = True
         return out
 
 
@@ -916,6 +934,10 @@ def _coerce_csv_cell(raw_val: str, *, is_key_col: bool, has_unit: bool) -> Any:
     return text
 
 
+class NotUtf8Error(ValueError):
+    """A data file that is not UTF-8 text: said with how to save it as UTF-8."""
+
+
 def parse_csv_payload(
     source: Union[str, Path, bytes],
     key_col: Union[str, Sequence[str]],
@@ -926,12 +948,16 @@ def parse_csv_payload(
     warn_size: bool = True,
 ) -> ClaimTable:
     """Parse a small keyed CSV claim payload (Section 3.2 of ``docs_src/design/claims.md``)."""
-    if isinstance(source, Path):
-        raw_bytes = source.read_bytes()
-        text = raw_bytes.decode("utf-8-sig")
-    elif isinstance(source, bytes):
-        raw_bytes = source
-        text = raw_bytes.decode("utf-8-sig")
+    if isinstance(source, (Path, bytes)):
+        raw_bytes = source.read_bytes() if isinstance(source, Path) else source
+        try:
+            text = raw_bytes.decode("utf-8-sig")
+        except UnicodeDecodeError as err:
+            raise NotUtf8Error(
+                f"{where}: the file is not UTF-8 (byte {raw_bytes[err.start]:#04x} at position {err.start} is not "
+                f"UTF-8 text), as a file saved in a Windows code page such as cp1252 is. Save it as UTF-8: "
+                f"in Excel, Save As \"CSV UTF-8 (Comma delimited)\"."
+            ) from None
     else:
         text = source.lstrip("\ufeff")
         raw_bytes = text.encode("utf-8")
@@ -1901,14 +1927,18 @@ class TexNote:
     message: str
 
 
-def _unread_input_note(target: str, including: Path, line: int, main_dir: Path, root_dir: Path) -> Optional[TexNote]:
-    """The note for an ``\\input`` that found no file to read; None for a name TeX finds on its own path.
+def _unread_input_note(target: str, including: Path, line: int, main_dir: Path, root_dir: Path) -> Union[TexNote, str, None]:
+    """What is said of an ``\\input`` that found no file to read; None for a name TeX finds on its own path.
 
-    A file of the project not made yet (``chartbook-values.tex`` before
-    ``chartbook export tex`` writes it, as in a fresh clone where the export
-    is git-ignored) is said with the command that writes it. A file outside
-    the project is never read, and said as such.
+    A file of the project that git ignores, as the export ``chartbook export
+    tex`` writes is in a fresh clone before the build, is a note with the
+    command that writes it. A file outside the project is never read: a
+    note. Any other file of the project that is not there (a misspelled
+    ``\\input{sections/intor}``) is a failure: the message (a str) is returned.
     """
+    from chartbook.identity import git_ignores
+    from chartbook.missing import _quoted
+
     text = target.strip()
     if not text:
         return None
@@ -1920,11 +1950,17 @@ def _unread_input_note(target: str, including: Path, line: int, main_dir: Path, 
             shown = written.resolve().relative_to(root_dir.resolve()).as_posix()
         except ValueError:
             shown = text
-        return TexNote(
-            including, line,
-            f"\\input{{{target}}} names {shown}, which is not there yet, so its citations are unchecked. "
-            f"If it is the export of this pipeline's values, write it with `chartbook export tex {shown}` "
-            f"(at the end of the build script, so `chartbook run` makes it).",
+        if git_ignores(root_dir, written.resolve()):
+            return TexNote(
+                including, line,
+                f"\\input{{{target}}} names {shown}, which git ignores and the build has not written yet, so its "
+                f"citations are unchecked. If it is the export of this pipeline's values, `chartbook export tex "
+                f"{_quoted(shown)}` writes it (at the end of the build script, so `chartbook run` makes it).",
+            )
+        return (
+            f"\\input{{{target}}} names {shown}, which is not in the project, so its citations were not checked. "
+            f"Correct the path if it is misspelled. If it is a file the build writes, such as the export of "
+            f"`chartbook export tex`, git-ignore it, and it is noted until the build writes it."
         )
     if ("/" in text or "\\" in text or text.lower().endswith(".tex")) and (
         Path(text).is_absolute() or hashing.escapes(main_dir / text, root_dir) is not None
@@ -1969,9 +2005,12 @@ def scan_tex_cbchecks(
                     target, at = payload
                     child = _resolve_tex_include(target, resolved, root, main_dir)
                     if child is None:
-                        # Not a failure: an export not written yet (a fresh clone), or a file outside the project
+                        # Not a failure: an export git ignores and the build has not written (a fresh clone),
+                        # or a file outside the project. Any other project file not there is one
                         note = _unread_input_note(target, resolved, at, main_dir, root)
-                        if note is not None and notes is not None:
+                        if isinstance(note, str):
+                            hits.append(TexCheckHit(file=resolved, line=at, written="", raw_ref="", problem=note))
+                        elif note is not None and notes is not None:
                             notes.append(note)
                     elif child not in active_stack:
                         _walk(child, root, active_stack, main_dir)

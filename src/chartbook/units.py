@@ -605,7 +605,11 @@ class MatchResult:
 #: What a regression table puts after a number: significance stars, daggers and a table note's mark.
 #: ``^{...}`` is one only when it holds nothing else, so ``10^{-3}`` keeps its power.
 _TEX_DECORATION_RE = re.compile(
-    r"(?:\\(?:sym|tnote|textsuperscript)\s*\{[^{}]*\}"
+    # \tnote{...} is a note's mark whatever it holds; \sym{...} and \textsuperscript{...} are one only when
+    # they hold stars, daggers or one note letter: 10\textsuperscript{3} is a power, never 10
+    r"(?:\\tnote\s*\{[^{}]*\}"
+    r"|\\(?:sym|textsuperscript)\s*\{(?:[\s$^]*(?:(?:\*|\\ast(?![A-Za-z])|\\star(?![A-Za-z])|\\dagger(?![A-Za-z])"
+    r"|\\ddagger(?![A-Za-z])|†|‡)[\s$^]*)+|\s*[a-z]\s*)\}"
     r"|\$?\s*(?:\{\})?\^\s*\{?\s*(?:(?:\*|\\ast|\\star|\\dagger|\\ddagger|†|‡)\s*)+\}?\$?"
     r"|\\(?:ast|star|dagger|ddagger)(?![A-Za-z])|\*|†|‡|\$\s*\$|\{\s*\})\s*$"
 )
@@ -746,7 +750,8 @@ _NUMERIC_LABEL_RE = re.compile(
     r"(?:(?P<sign1>[+\-−])\s*)?"
     r"(?P<curr>[$€£¥])?"
     r"(?:(?P<sign2>[+\-−])\s*)?"
-    r"(?P<num>(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)"
+    # A thousands group never starts with 0: 0,500 is a European decimal, refused (below), never 500
+    r"(?P<num>(?:[1-9]\d{0,2}(?:,\d{3})+|\d+)(?:\.\d+)?)"
     r"(?P<tail>.*)$"
 )
 
@@ -802,6 +807,17 @@ def parse_prose_value(label: str, *, latex: bool = False) -> ParsedLabel:
             error=(
                 f"Mixed digits and prose in link label {label!r}. Put only the number inside "
                 f"brackets (e.g. 'rose [0.83 pp](...)') or use pure prose with no digits."
+            ),
+        )
+
+    if re.match(r",\d", m.group("tail")):
+        return ParsedLabel(
+            kind="mixed",
+            raw=label,
+            error=(
+                f"{label!r} is not a number ChartBook reads: digits grouped by commas start with 1 to 3 digits, "
+                f"never 0, then groups of 3 (14,200), and a comma is never a decimal point. Write it with a "
+                f"decimal point ('0.500') or with no comma."
             ),
         )
 
@@ -1136,6 +1152,23 @@ def check_prose_match(
     # Default rounding tolerance from written decimal places (accepting half-up AND half-to-even ties)
     half_ulp = Fraction(1, 2 * (10**parsed.decimals))
     diff = abs(written - expected)
+    # A zero written for a value that rounds to it keeps the value's sign: 0.0 for -0.04 hides that the
+    # estimate is negative, and -0.0 for 0.03 says it is when it is not
+    if parsed.value == 0 and expected != 0 and diff <= half_ulp:
+        written_negative = parsed.value.is_signed()
+        if written_negative != (expected < 0):
+            zero = f"{'0' if parsed.decimals == 0 else '0.' + '0' * parsed.decimals}"
+            wanted = f"-{zero}" if expected < 0 else zero
+            unit_hint = f" {disp_unit}" if disp_unit else ""
+            return MatchResult(
+                ok=False,
+                message=(
+                    f"Sign mismatch: prose wrote '{label}' for a "
+                    f"{'negative' if expected < 0 else 'positive'} value (exact {float(expected):.6g}{unit_hint}); "
+                    f"write {wanted!r}, which keeps its sign."
+                ),
+                expected_display=f"{wanted}{unit_hint}",
+            )
     if diff < half_ulp:
         return MatchResult(ok=True, expected_display=f"{float(expected):.6g} {disp_unit}".strip())
     if diff == half_ulp:

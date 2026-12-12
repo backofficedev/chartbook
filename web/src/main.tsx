@@ -1,5 +1,5 @@
 import "./index.css";
-import { createHashHistory, createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
+import { createRootRoute, createRoute, createRouter, RouterProvider } from "@tanstack/react-router";
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { Shell } from "./components/Shell";
@@ -9,6 +9,7 @@ import { NotebookPage } from "./pages/NotebookPage";
 import { Home } from "./pages/Home";
 import { ChartsPage, ClaimsPage, NotesPage, TablesPage, DataListPage, DiagnosticsPage, FilesPage, LineagePage, ModelsPage, NotebooksPage, PipelinesPage } from "./pages/Lists";
 import { PipelinePage } from "./pages/PipelinePage";
+import { relativeHashHistory } from "./hashHistory";
 
 document.title = siteName;
 
@@ -78,7 +79,10 @@ const tree = root.addChildren([
 ]);
 
 // Hash history: every page works from a folder of files, opened with file://, with no server.
-const router = createRouter({ routeTree: tree, history: createHashHistory(), defaultPreload: "intent" });
+// It is createHashHistory's, but with links written "#/p/…", relative to the page they are on
+// (createHashHistory writes "/#/p/…" on a site served from its root, a dead link in a new tab
+// from a copy in a folder or under a sub-path)
+const router = createRouter({ routeTree: tree, history: relativeHashHistory(), defaultPreload: "intent" });
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

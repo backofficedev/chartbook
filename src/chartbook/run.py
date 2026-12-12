@@ -464,6 +464,55 @@ def _a_store_to_send_it_to(store: Optional[Store], pipeline: str) -> Optional[st
     return next((entry.name for entry in entries if not entry.read_only), None)
 
 
+@contextlib.contextmanager
+def _checks_warnings(said: list):
+    """Record the warnings the post-build checks give, into *said*, for the run to say in its own words.
+
+    Each of ChartBook's own ``UserWarning`` is recorded every time it is
+    given, not once per line of code, and whatever filter would hide it:
+    these are the run's lines. A filter that makes it an error
+    (``PYTHONWARNINGS=error``) is never overridden, and still raises. Every
+    other warning meets the filters as they are.
+    """
+    import warnings
+
+    def an_error() -> bool:
+        # The first filter that would take one of ChartBook's own UserWarnings, as Python reads them, says "error"
+        for action, _, category, module, _ in warnings.filters:
+            if issubclass(UserWarning, category) and (module is None or module.match("chartbook.check")):
+                return action == "error"
+        return warnings.defaultaction == "error"
+
+    with warnings.catch_warnings(record=True) as recorded:
+        if not an_error():
+            warnings.filterwarnings("always", category=UserWarning, module=r"chartbook(\.|$)")
+        try:
+            yield
+        finally:
+            said.extend(recorded)
+
+
+def _said_of_checks(recorded: list) -> list[str]:
+    """Of the warnings :func:`_checks_warnings` recorded, ChartBook's own ``UserWarning`` messages, each once; every other is given again as it was."""
+    import warnings
+
+    import chartbook
+
+    package = Path(chartbook.__file__).resolve().parent
+    ours = []
+    for one in recorded:
+        try:
+            from_here = Path(one.filename).resolve().is_relative_to(package)
+        except (OSError, ValueError, TypeError):
+            from_here = False
+        if issubclass(one.category, UserWarning) and from_here:
+            ours.append(str(one.message))
+        else:
+            # A library's DeprecationWarning, ResourceWarning...: not the run's to say, and not swallowed
+            warnings.warn_explicit(one.message, one.category, one.filename, one.lineno, source=one.source)
+    return list(dict.fromkeys(ours))
+
+
 def way_out_said(store: Optional[Store], pipeline: str) -> str:
     """How to send a pipeline to a store that can be written, where the catalog's first store refused its snapshot because it may only be read: one sentence, or nothing where there is no such way.
 
@@ -1875,9 +1924,15 @@ def run(
                 # every pin can be had, or nothing runs. Checked whether or not
                 # the manifest has dependencies now: a lockfile may still list
                 # one it dropped.
-                checked = lock.verify(step.directory, store, note=True)
+                # It builds, and needs its inputs: a mode = "results" pin from git the store lacks is read from
+                # git at the commit pinned (lock.fill_results_from_git), the one check that fetches
+                checked = lock.verify(step.directory, store, note=True, fetch=True)
                 if on_verify is not None:
                     on_verify(step, checked)
+                else:
+                    # A display no snapshot holds stops nothing: only a read of that file needs it
+                    for warned in checked.warnings:
+                        echo(f"{step.id}: warning: {warned.asset or warned.dependency} {warned.message}")
                 if checked.problems:
                     report.failed, report.exit_code = step, 1
                     report.reason = (
@@ -2066,19 +2121,18 @@ def run(
                         f"since {MANIFEST_NAME} does not load: {error}"
                     )
                 try:
-                    import warnings as _warnings
-
-                    # A check's warnings (an \input the export has yet to write, stars past p = 0.10) are said in
-                    # the run's own words, one a line, not in Python's warning format
-                    with _warnings.catch_warnings(record=True) as _said:
-                        _warnings.simplefilter("always")
-                        _post_problems = [] if _step_manifest is None else [
-                            *_check.check_series_bounds(_step_manifest, step.directory),
-                            *_check.check_crosslinks(_step_manifest, step.directory),
-                            *_check.check_claims(_step_manifest, step.directory, allow_untracked=True),
-                        ]
-                    for _one in dict.fromkeys(str(w.message) for w in _said):
-                        echo(f"{step.id}: warning: {_one}")
+                    _said: list = []
+                    try:
+                        with _checks_warnings(_said):
+                            _post_problems = [] if _step_manifest is None else [
+                                *_check.check_series_bounds(_step_manifest, step.directory),
+                                *_check.check_crosslinks(_step_manifest, step.directory),
+                                *_check.check_claims(_step_manifest, step.directory, allow_untracked=True),
+                            ]
+                    finally:
+                        # Said whether or not a check raised after them
+                        for _one in _said_of_checks(_said):
+                            echo(f"{step.id}: warning: {_one}")
                 except Exception as error:  # noqa: BLE001 - said, never passed over: a check that could not run vouches for nothing
                     report.failed, report.exit_code = step, 1
                     report.undeclared = its_own

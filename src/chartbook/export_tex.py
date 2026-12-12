@@ -32,13 +32,17 @@ changes ``@``'s catcode while it is read and puts it back as it found it.
 
 from __future__ import annotations
 
+import contextlib
 import os
 import re
+import uuid
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Any, Iterator, Optional, Union
+
+from chartbook.replacing import replace_when_let
 
 #: The files LaTeX includes: ``\\input`` the first, ``\\includegraphics`` the rest
 TEX_SUFFIXES = (".tex",)
@@ -175,8 +179,26 @@ def _load(ref_text: str, base: Path):
     raise ValueError(f"{ref_text!r} names a {ref.kind}; \\cbval reads claims and tables")
 
 
-def _exhibit(entry: dict, base: Path, relative_to: Path) -> tuple[Optional[str], Optional[str], Optional[str]]:
-    """``(how, path, why not)``: how LaTeX includes an exhibit (``input`` or ``graphic``) and by what path, or why it cannot."""
+def _written_path(target: Path, relative_to: Path) -> tuple[str, bool]:
+    """*target* as the export writes it, with forward slashes: relative to *relative_to*; and whether it had to be absolute.
+
+    On Windows no relative path leads from one drive to another (a paper on
+    ``D:``, the pipeline on ``C:``): the absolute path is written then.
+    """
+    try:
+        return Path(os.path.relpath(target, relative_to)).as_posix(), False
+    except ValueError:
+        return target.as_posix(), True
+
+
+def _exhibit(
+    entry: dict, base: Path, relative_to: Path, notes: Optional[list] = None
+) -> tuple[Optional[str], Optional[str], Optional[str]]:
+    """``(how, path, why not)``: how LaTeX includes an exhibit (``input`` or ``graphic``) and by what path, or why it cannot.
+
+    A path that could not be made relative to *relative_to* is written
+    absolute, and said in *notes*.
+    """
     for key in ("path", "preview_path"):
         rel = entry.get(key)
         if not isinstance(rel, str) or not rel.strip():
@@ -185,9 +207,14 @@ def _exhibit(entry: dict, base: Path, relative_to: Path) -> tuple[Optional[str],
         how = "input" if suffix in TEX_SUFFIXES else ("graphic" if suffix in GRAPHIC_SUFFIXES else None)
         if how is None:
             continue
-        written = Path(os.path.relpath((base / rel).resolve(), relative_to)).as_posix()
+        written, absolute = _written_path((base / rel).resolve(), relative_to)
         if _UNSAFE_PATH.search(written):
             return None, None, f"its path {written!r} holds a character LaTeX reads as a command"
+        if absolute and notes is not None:
+            notes.append(
+                f"its file is written as {written}, an absolute path: it is on another drive than {relative_to}, "
+                "so no relative path leads to it, and the paper compiles only on this machine"
+            )
         return how, written, None
     shown = entry.get("path") if isinstance(entry.get("path"), str) else "(none)"
     return None, None, f"its file {shown} is not one LaTeX includes, and it gives no preview_path that is (.pdf, .png, .eps, .jpg)"
@@ -300,8 +327,10 @@ def export_tex(
     cited_tables = _cited_tables(scanned)
     for section, prefix in (("tables", "cb@table@"), ("charts", "cb@chart@")):
         for name, entry in (manifest.get(section) or {}).items():
-            how, path, why = _exhibit(entry, base, rel_dir)
+            notes: list[str] = []
+            how, path, why = _exhibit(entry, base, rel_dir, notes)
             noun = section[:-1]
+            warnings.extend(f"{noun}/{name}: {note}" for note in notes)
             own = entry.get("path") if isinstance(entry.get("path"), str) else ""
             if how is None and section == "tables" and Path(own).suffix.lower() in DATA_SUFFIXES:
                 # A table of data alone: its values are exported, and \cbtable has nothing to include
@@ -324,7 +353,16 @@ def export_tex(
     lines.append(MACROS)
     lines.append("\\cbexportrestoreat\n")
     out.parent.mkdir(parents=True, exist_ok=True)
-    tmp = out.with_name(out.name + ".tmp")
-    tmp.write_text("".join(lines), encoding="utf-8", newline="\n")
-    os.replace(tmp, out)
+    # A temporary file of its own beside the export, so two exports at once never write into one, then put in
+    # place whole, tried again for a moment where Windows refuses it (a viewer holding the old one open)
+    # (opened "x", with the folder's usual permissions, which a mkstemp file would not have)
+    tmp_name = out.with_name(f".{out.name}.{uuid.uuid4().hex[:12]}.tmp")
+    try:
+        with open(tmp_name, "x", encoding="utf-8", newline="\n") as f:
+            f.write("".join(lines))
+        replace_when_let(tmp_name, out)
+    except BaseException:
+        with contextlib.suppress(OSError):
+            os.unlink(tmp_name)
+        raise
     return report

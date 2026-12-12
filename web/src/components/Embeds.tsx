@@ -5,8 +5,10 @@
 import { Link } from "@tanstack/react-router";
 import { createElement, type ReactNode } from "react";
 import { byId, site, type CbEmbed, type Rec, type TexRun, type TexTable as TexIR } from "../data";
-import { pdfShown, titleOf } from "../exhibit";
+import { pdfShown, tableDisplayKind, titleOf } from "../exhibit";
 import { useMyst } from "../mystLoader";
+import { cellText, leaves as flatLeaves, shortText, shownColumns } from "../claimValues";
+import { Markdown } from "./Myst";
 import { Plot } from "./Plot";
 import { cx } from "./ui";
 
@@ -145,25 +147,7 @@ export function TexTable({ ir, className }: { ir: TexIR; className?: string }) {
 }
 
 /** A claim's or table's values as `part = value unit`, nested tables flattened by "/", an estimate ({value, se, …}) one leaf. */
-export function leaves(values: Record<string, any>, prefix = "", out: [string, any][] = []): [string, any][] {
-  for (const [k, v] of Object.entries(values)) {
-    if (out.length >= EMBED_ROWS) break;
-    const part = prefix ? `${prefix}/${k}` : k;
-    if (v && typeof v === "object" && !Array.isArray(v) && !("value" in v) && !("values" in v)) leaves(v, part, out);
-    else out.push([part, v]);
-  }
-  return out;
-}
-
-const shown = (v: any): string => {
-  if (v && typeof v === "object" && !Array.isArray(v)) {
-    if ("value" in v) return `${shown(v.value)}${typeof v.unit === "string" ? ` ${v.unit}` : ""}`;
-    if ("values" in v) return `${shown(v.values)}${typeof v.unit === "string" ? ` ${v.unit}` : ""}`;
-    return JSON.stringify(v);
-  }
-  if (Array.isArray(v)) return `[${v.map(shown).join(", ")}]`;
-  return v == null ? "—" : String(v);
-};
+export const leaves = (values: Record<string, any>): [string, any][] => flatLeaves(values, EMBED_ROWS);
 
 function ValuesTable({ values }: { values: Record<string, any> }) {
   return (
@@ -172,7 +156,7 @@ function ValuesTable({ values }: { values: Record<string, any> }) {
         {leaves(values).map(([part, v]) => (
           <tr key={part}>
             <td className="whitespace-nowrap px-3 py-1.5 font-mono text-[12.5px] text-ink-3">#{part}</td>
-            <td className="px-3 py-1.5 font-mono text-ink">{shown(v)}</td>
+            <td className="px-3 py-1.5 font-mono text-ink">{shortText(v)}</td>
           </tr>
         ))}
       </tbody>
@@ -181,7 +165,7 @@ function ValuesTable({ values }: { values: Record<string, any> }) {
 }
 
 function RowsTable({ table }: { table: NonNullable<Rec["table"]> }) {
-  const cols = (table.columns ?? []).filter((c) => typeof c === "string");
+  const cols = shownColumns(table.columns, table.rows ?? []);
   return (
     <table className="tnum w-full text-[13px]">
       <thead>
@@ -198,7 +182,7 @@ function RowsTable({ table }: { table: NonNullable<Rec["table"]> }) {
           <tr key={i}>
             {cols.map((c) => (
               <td key={c} className="whitespace-nowrap px-3 py-1.5 font-mono text-ink-2">
-                {shown(row?.[c])}
+                {cellText(row?.[c])}
               </td>
             ))}
           </tr>
@@ -213,21 +197,49 @@ function RowsTable({ table }: { table: NonNullable<Rec["table"]> }) {
  * is framed with no sandbox in the user's own site (Chrome shows none in a sandboxed frame), and is a link in a site
  * laid out from a store (pdfShown).
  */
-export function ExhibitFile({ r, height = 460 }: { r: Rec; height?: number }) {
-  if (!r.file) return null;
+export function ExhibitFile({ r, height = 460, preview = false }: { r: Rec; height?: number; preview?: boolean }) {
+  const file: string | undefined = preview ? r.preview_file : r.file;
+  const kind = preview ? r.preview_kind : r.file_kind;
+  if (!file) return null;
   const title = titleOf(r);
-  if (r.file_kind === "image") return <img src={r.file} alt={title} className="mx-auto max-w-full rounded-lg" />;
-  if (r.file_kind === "pdf") {
+  if (kind === "image") return <img src={file} alt={title} className="mx-auto max-w-full rounded-lg" />;
+  if (kind === "pdf") {
     if (pdfShown(site.untrusted, r.from_store) === "link") {
       return (
-        <a href={r.file} target="_blank" rel="noopener noreferrer" className="text-[13px] text-accent underline">
+        <a href={file} target="_blank" rel="noopener noreferrer" className="text-[13px] text-accent underline">
           Open the PDF of {title}
         </a>
       );
     }
-    return <iframe src={r.file} title={title} style={{ height }} className="w-full rounded-lg bg-white" />;
+    return <iframe src={file} title={title} style={{ height }} className="w-full rounded-lg bg-white" />;
   }
-  return <iframe src={r.file} title={title} sandbox="allow-scripts" style={{ height }} className="w-full rounded-lg bg-white" />;
+  if (kind !== "html") return null;
+  return <iframe src={file} title={title} sandbox="allow-scripts" style={{ height }} className="w-full rounded-lg bg-white" />;
+}
+
+/** A .md table's text, as Markdown through the site's safe renderer (with no links of its own: a cb: in it is its words). */
+export function MarkdownTable({ text, className }: { text: string; className?: string }) {
+  return (
+    <div className={cx("overflow-x-auto scrollbar-thin", className)}>
+      <Markdown text={text} links={{}} numbered={false} />
+    </div>
+  );
+}
+
+/** How a table is drawn: its IR, its own file, its Markdown, or its preview; null when none of these is in the site. */
+export function tableDisplay(r: Rec, height: number): ReactNode {
+  switch (tableDisplayKind(r)) {
+    case "tex":
+      return <TexTable ir={r.tex!} />;
+    case "file":
+      return <ExhibitFile r={r} height={height} />;
+    case "md":
+      return <MarkdownTable text={r.md_text!} />;
+    case "preview":
+      return <ExhibitFile r={r} height={height} preview />;
+    default:
+      return null;
+  }
 }
 
 /** What a record draws in an embed; null when it has nothing to draw, and the embed is its caption, a link. */
@@ -237,10 +249,12 @@ function drawn(r: Rec): ReactNode {
     if (r.figure) return <Plot chartKey={r.key} height={380} />;
     return null;
   }
-  if (r.kind === "Table" && r.tex) return <TexTable ir={r.tex} />;
-  if (r.kind === "Table" && r.file && r.file_kind) return <ExhibitFile r={r} height={360} />;
+  if (r.kind === "Table") {
+    const display = tableDisplay(r, 360);
+    if (display) return display;
+  }
   if (r.values && typeof r.values === "object" && Object.keys(r.values).length) return <ValuesTable values={r.values} />;
-  if (r.table?.columns?.length) return <RowsTable table={r.table} />;
+  if (r.table && shownColumns(r.table.columns, r.table.rows ?? []).length) return <RowsTable table={r.table} />;
   return null;
 }
 

@@ -4,8 +4,9 @@ import { AlertTriangle, ArrowRight, BookOpen, CheckCircle2, Database, Download, 
 import { useState } from "react";
 import { ago, assetsOf, byId, fmtBytes, fmtDate, fmtDateTime, fmtInt, linkOf, pipeKey, pipelineColor, pipelineOf, recordAt, shortHash, usedBy, type Kind, type Rec, type ReviewRecord } from "../data";
 import { Markdown } from "../components/Myst";
-import { ExhibitFile, TexTable } from "../components/Embeds";
-import { titleOf } from "../exhibit";
+import { tableDisplay } from "../components/Embeds";
+import { cellText, fmtNum, shownColumns, valueRows } from "../claimValues";
+import { hasSourceTab, titleOf } from "../exhibit";
 import { ChartCard, Coverage, Lineage, Snapshots } from "../components/parts";
 import { Plot } from "../components/Plot";
 import { Spark } from "../components/Thumb";
@@ -816,21 +817,10 @@ export function NotePage({ pipe, name }: { pipe: string; name: string }) {
 
 // ---- claim -----------------------------------------------------------------------
 
-function fmtClaimNum(v: unknown): string {
-  if (v == null) return "—";
-  if (typeof v === "boolean") return v ? "true" : "false";
-  if (typeof v === "number") {
-    if (Number.isInteger(v)) return v.toLocaleString("en-US");
-    if (Math.abs(v) > 0 && Math.abs(v) < 1e-4) return v.toPrecision(4);
-    return String(v);
-  }
-  return String(v);
-}
-
 function ClaimValuesTable({ values, activePart }: { values: Record<string, any>; activePart?: string }) {
-  const entries = Object.entries(values);
-  if (!entries.length) return null;
-  const activeKey = activePart?.split("/")[0];
+  // a group ([ols] beta = {value, se, p_value}) is flattened by "/", as an embed shows it: each estimate one row
+  const rows = valueRows(values);
+  if (!rows.length) return null;
   return (
     <Card className="overflow-hidden">
       <div className="overflow-x-auto scrollbar-thin">
@@ -844,55 +834,31 @@ function ClaimValuesTable({ values, activePart }: { values: Record<string, any>;
             </tr>
           </thead>
           <tbody className="divide-y divide-line">
-            {entries.map(([key, entry]) => {
-              const isHighlighted = activeKey === key;
-              const isEstimate = entry && typeof entry === "object" && !Array.isArray(entry) && "value" in entry;
-              const isVector = entry && typeof entry === "object" && !Array.isArray(entry) && "values" in entry;
-              const unit = (isEstimate || isVector) && typeof entry.unit === "string" ? entry.unit : "";
-              let valueNode: React.ReactNode;
-              const details: string[] = [];
-              if (isEstimate) {
-                valueNode = <span className="tnum font-mono font-medium text-ink">{fmtClaimNum(entry.value)}</span>;
-                if (entry.se != null) details.push(`SE ${fmtClaimNum(entry.se)}`);
-                if (Array.isArray(entry.ci) && entry.ci.length === 2) details.push(`CI [${fmtClaimNum(entry.ci[0])}, ${fmtClaimNum(entry.ci[1])}]`);
-                if (entry.p_value != null) details.push(`p = ${fmtClaimNum(entry.p_value)}`);
-                if (entry.n != null) details.push(`n = ${fmtClaimNum(entry.n)}`);
-                if (entry.bounds) details.push(`bounds ${entry.bounds}`);
-              } else if (isVector) {
-                const vec = entry.values;
-                if (Array.isArray(vec)) {
-                  valueNode = <span className="tnum font-mono text-[12.5px] text-ink">[{vec.map(fmtClaimNum).join(", ")}]</span>;
-                } else if (vec && typeof vec === "object") {
-                  valueNode = (
-                    <div className="flex flex-wrap gap-1.5">
-                      {Object.entries(vec).map(([label, val]) => (
-                        <span
-                          key={label}
-                          className={cx(
-                            "tnum inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[12px]",
-                            activePart === `${key}/${label}` ? "border-accent bg-accent-soft text-accent-ink" : "border-line bg-surface-2 text-ink",
-                          )}
-                        >
-                          <span className="text-ink-3">{label}:</span> {fmtClaimNum(val)}
-                        </span>
-                      ))}
-                    </div>
-                  );
-                } else {
-                  valueNode = <span className="font-mono text-ink">{fmtClaimNum(vec)}</span>;
-                }
-                if (entry.bounds) details.push(`bounds ${entry.bounds}`);
-              } else if (Array.isArray(entry)) {
-                valueNode = <span className="tnum font-mono text-[12.5px] text-ink">[{entry.map(fmtClaimNum).join(", ")}]</span>;
-              } else {
-                valueNode = <span className="tnum font-mono font-medium text-ink">{fmtClaimNum(entry)}</span>;
-              }
+            {rows.map((row) => {
+              const isHighlighted = !!activePart && (activePart === row.part || activePart.startsWith(`${row.part}/`) || row.part.startsWith(`${activePart}/`));
+              const valueNode = row.labelled ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {row.labelled.map(([label, val]) => (
+                    <span
+                      key={label}
+                      className={cx(
+                        "tnum inline-flex items-center gap-1 rounded-md border px-2 py-0.5 font-mono text-[12px]",
+                        activePart === `${row.part}/${label}` ? "border-accent bg-accent-soft text-accent-ink" : "border-line bg-surface-2 text-ink",
+                      )}
+                    >
+                      <span className="text-ink-3">{label}:</span> {val}
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <span className="tnum font-mono font-medium text-ink">{row.value}</span>
+              );
               return (
-                <tr key={key} id={`claim-part-${key}`} className={cx("hover:bg-surface-2/60", isHighlighted && "bg-accent-soft/40")}>
-                  <td className="whitespace-nowrap px-5 py-2.5 font-mono text-[12.5px] text-ink">#{key}</td>
+                <tr key={row.part} id={`claim-part-${row.part}`} className={cx("hover:bg-surface-2/60", isHighlighted && "bg-accent-soft/40")}>
+                  <td className="whitespace-nowrap px-5 py-2.5 font-mono text-[12.5px] text-ink">#{row.part}</td>
                   <td className="px-3 py-2.5">{valueNode}</td>
-                  <td className="whitespace-nowrap px-3 py-2.5 font-mono text-[12px] text-ink-2">{unit}</td>
-                  <td className="px-5 py-2.5 text-[12.5px] text-ink-3">{details.join(" · ")}</td>
+                  <td className="whitespace-nowrap px-3 py-2.5 font-mono text-[12px] text-ink-2">{row.unit}</td>
+                  <td className="px-5 py-2.5 text-[12.5px] text-ink-3">{row.details.join(" · ")}</td>
                 </tr>
               );
             })}
@@ -904,8 +870,10 @@ function ClaimValuesTable({ values, activePart }: { values: Record<string, any>;
 }
 
 function ClaimCsvTable({ table, activePart }: { table: NonNullable<Rec["table"]>; activePart?: string }) {
-  const cols = table.columns ?? [];
   const rows = table.rows ?? [];
+  // the columns the rows hold: the index may keep fewer than the table has (columns_truncated)
+  const cols = shownColumns(table.columns, rows);
+  const allCols = typeof table.column_count === "number" && table.column_count > cols.length ? table.column_count : undefined;
   const units = table.units ?? {};
   const bounds = table.bounds ?? {};
   const keyCol = table.key_col;
@@ -913,9 +881,15 @@ function ClaimCsvTable({ table, activePart }: { table: NonNullable<Rec["table"]>
   if (!cols.length) return null;
   return (
     <Card className="overflow-hidden">
-      {table.row_count != null && table.row_count > rows.length && (
+      {((table.row_count != null && table.row_count > rows.length) || table.columns_truncated || allCols) && (
         <div className="border-b border-line px-5 py-2.5 text-[12.5px] text-ink-3">
-          Showing {rows.length} of {fmtInt(table.row_count)} rows · keyed by <code className="font-mono">{keyCol}</code>
+          {table.row_count != null && table.row_count > rows.length ? `Showing ${rows.length} of ${fmtInt(table.row_count)} rows` : `${fmtInt(rows.length)} rows`}
+          {(table.columns_truncated || allCols) && ` · the first ${cols.length}${allCols ? ` of ${fmtInt(allCols)}` : ""} columns`}
+          {keyCol && (
+            <>
+              {" "}· keyed by <code className="font-mono">{keyCol}</code>
+            </>
+          )}
         </div>
       )}
       <div className="overflow-x-auto scrollbar-thin">
@@ -938,7 +912,7 @@ function ClaimCsvTable({ table, activePart }: { table: NonNullable<Rec["table"]>
           </thead>
           <tbody className="divide-y divide-line">
             {rows.map((row, idx) => {
-              const rkey = String(row[keyCol] ?? idx);
+              const rkey = cellText(row?.[keyCol] ?? idx);
               const rowHit = activeRowKey === rkey;
               return (
                 <tr key={rkey} className={cx("hover:bg-surface-2/60", rowHit && !activeCol && "bg-accent-soft/40")}>
@@ -953,7 +927,7 @@ function ClaimCsvTable({ table, activePart }: { table: NonNullable<Rec["table"]>
                           cellHit && "bg-accent-soft font-semibold text-accent-ink",
                         )}
                       >
-                        {fmtClaimNum(row[col])}
+                        {fmtNum(row?.[col])}
                       </td>
                     );
                   })}
@@ -1131,7 +1105,8 @@ export function TablePage({ pipe, name }: { pipe: string; name: string }) {
   const inputs = (r.inputs ?? []).map((i) => ({ id: i, rec: byId.get(i) }));
   const hasValues = !!r.values && typeof r.values === "object" && Object.keys(r.values).length > 0;
   const hasData = hasValues || !!r.table;
-  const display = r.tex ? <TexTable ir={r.tex} /> : r.file && r.file_kind ? <ExhibitFile r={r} height={520} /> : null;
+  // drawn from its IR, its own file, its Markdown, or its preview (tableDisplay); the Source tab is the display file's
+  const display = tableDisplay(r, 520);
   const data = (
     <div className="space-y-8">
       {hasValues && <ClaimValuesTable values={r.values!} activePart={activePart} />}
@@ -1142,7 +1117,8 @@ export function TablePage({ pipe, name }: { pipe: string; name: string }) {
   const tabs: { id: TableTab; label: string }[] = [
     { id: "table", label: "Table" },
     ...(display && hasData ? [{ id: "data" as TableTab, label: "Data" }] : []),
-    ...(r.file_kind !== "image" && r.file_kind !== "pdf" ? [{ id: "source" as TableTab, label: "Source" }] : []),
+    // the display file's kind, never its preview's: a .tex table with a picture preview keeps its Source
+    ...(hasSourceTab(r) ? [{ id: "source" as TableTab, label: "Source" }] : []),
   ];
   // an explicit ?tab= wins; a ?part= opens the tab that has the part
   const fallback: TableTab = activePart && display && hasData ? "data" : "table";
@@ -1174,6 +1150,7 @@ export function TablePage({ pipe, name }: { pipe: string; name: string }) {
               rows={[
                 ["Display file", r.location?.path && <span className="font-mono text-[12.5px]">{r.location.path.replace(/^\.\//, "")}</span>],
                 ["Data file", typeof r.data_path === "string" && <span className="font-mono text-[12.5px]">{r.data_path.replace(/^\.\//, "")}</span>],
+                ["Preview", typeof r.preview_path === "string" && <span className="font-mono text-[12.5px]">{r.preview_path.replace(/^\.\//, "")}</span>],
                 ["Format", r.location?.data_format],
               ]}
             />

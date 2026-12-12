@@ -14,3 +14,30 @@ export function titleOf(r: { name?: unknown; id: string }): string {
   if (typeof r.name === "string" && r.name.trim()) return r.name;
   return r.id.split(":").pop()!.split("/").pop()!;
 }
+
+/** What a table record holds that draws it. */
+export interface TableShown {
+  tex?: unknown;
+  file?: string;
+  file_kind?: string;
+  md_text?: string;
+  preview_file?: string;
+  preview_kind?: string;
+}
+
+/**
+ * How a table is drawn, first that it has: its .tex IR, its own file (HTML, picture, PDF), its Markdown text (a .md
+ * table), its preview; null when the site has none of these (its data, if any, is then the table).
+ */
+export function tableDisplayKind(r: TableShown): "tex" | "file" | "md" | "preview" | null {
+  if (r.tex) return "tex";
+  if (r.file && (r.file_kind === "html" || r.file_kind === "image" || r.file_kind === "pdf")) return "file";
+  if (typeof r.md_text === "string" && r.md_text.trim()) return "md";
+  if (r.preview_file && (r.preview_kind === "html" || r.preview_kind === "image" || r.preview_kind === "pdf")) return "preview";
+  return null;
+}
+
+/** Whether a table's page has a Source tab: by its display file's kind, never its preview's (a .tex table with a picture preview has one). */
+export function hasSourceTab(r: TableShown): boolean {
+  return r.file_kind !== "image" && r.file_kind !== "pdf";
+}

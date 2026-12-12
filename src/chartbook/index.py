@@ -1182,6 +1182,8 @@ def _asset_records(
                         warn_size=False,
                     )
                     record["table"] = tbl.to_index_dict()
+        except claims_mod.NotUtf8Error as error:
+            warnings.warn(f"[claims.{name}]: its data is left out of the index: {error}", UserWarning, stacklevel=2)
         except (OSError, ValueError):
             pass
 
@@ -1257,6 +1259,9 @@ def _table_facts(record: dict, entry: dict, base_dir: Path, ref: AssetRef, name:
             values = claims_mod.ClaimData(ref=str(ref), name=name, body="", data_format=data_format, items=items).values_for_index()
             if values is not None:
                 record["values"] = values
+    except claims_mod.NotUtf8Error as error:
+        # Not left out unsaid: the site would show the table with no data and no word why
+        warnings.warn(f"[tables.{name}]: its data is left out of the index: {error}", UserWarning, stacklevel=2)
     except (OSError, ValueError):
         pass  # `chartbook run --check` says what is wrong with the data
 
@@ -1289,13 +1294,27 @@ def _tex_facts(record: dict, entry: dict, base_dir: Path) -> None:
             results = claims_mod.check_tex_files([path], base_dir, follow_inputs=False)
         except Exception:  # noqa: BLE001 - a tip is a help; `chartbook run --check` says what is wrong
             results = []
-        by_ref: dict[str, object] = {}
+        # Each cell is given its own citation's result, never another's of the same ref: the cells citing
+        # one ref and the citations of it are each in reading order, so the i-th cell is the i-th citation.
+        # Where the file cites it elsewhere too (outside the table), they cannot be paired: a cell is then
+        # said to be checked only if every citation of the ref is
+        by_ref: dict[str, list] = {}
         for result in results:
-            by_ref.setdefault(texir.unescape_ref(result.hit.raw_ref), result)
+            by_ref.setdefault(texir.unescape_ref(result.hit.raw_ref), []).append(result)
+        cells_by_ref: dict[str, int] = {}
         for cell in checked:
-            result = by_ref.get(cell["check"])
-            if result is None:
+            cells_by_ref[cell["check"]] = cells_by_ref.get(cell["check"], 0) + 1
+        seen: dict[str, int] = {}
+        for cell in checked:
+            ref_results = by_ref.get(cell["check"]) or []
+            if not ref_results:
                 continue
+            at = seen.get(cell["check"], 0)
+            seen[cell["check"]] = at + 1
+            if len(ref_results) == cells_by_ref[cell["check"]]:
+                result = ref_results[at]
+            else:
+                result = next((r for r in ref_results if not r.ok), ref_results[0])
             if result.resolved_ref is not None and result.stored_value is not None:
                 unit = f" {result.stored_unit}" if result.stored_unit else ""
                 said = f"{result.resolved_ref} = {result.stored_value}{unit}"

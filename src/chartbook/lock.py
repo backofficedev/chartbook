@@ -1221,6 +1221,13 @@ NOT_COMMITTED = (
     "is not in the commit: git ignores it, or it was never committed. Its owner commits it (a write-up is part "
     "of what the claim or table means, and is hashed with it)"
 )
+#: As :data:`NOT_COMMITTED`, for a dependency's files on disk (:func:`_sync_dependency`): its checkout at the commit
+#: pinned, or the folder ChartBook built it in (`chartbook run`), which holds what its build wrote beside the commit
+NOT_IN_ITS_FILES = (
+    "is not in its files at the commit pinned: the commit does not hold it (git ignores it, or it was never "
+    "committed), and no build of it there wrote it. Its owner commits it (a write-up is part of what the claim "
+    "or table means, and is hashed with it)"
+)
 
 
 #: What to do about an object a snapshot names that the store does not have.
@@ -2468,6 +2475,10 @@ class FrozenReport:
             to compare: what to say of it once, in lines
             (:func:`not_in_store_said`). Each such pin is a problem of
             kind ``"not_in_store"`` as well.
+        warnings: What is said and stops nothing, each of kind
+            ``"display"``: a pinned table's display file or preview that
+            no snapshot in the store holds, which only a read of that
+            file needs (:func:`_displays_no_snapshot_holds`).
         kept_earlier: How many records of an earlier lockfile that this
             version would leave out are checked all the same, as the pins
             they stay when it is written again (:func:`still_pinned`).
@@ -2490,6 +2501,7 @@ class FrozenReport:
     passed_over: int = 0
     stood_in: dict = field(default_factory=dict)
     not_in_store: dict = field(default_factory=dict)
+    warnings: list[FrozenProblem] = field(default_factory=list)
 
     @property
     def by_your_build(self) -> int:
@@ -3048,17 +3060,22 @@ def write_note(lock_path: Path, locked: Lock, store: Store, machine: Optional[st
     _put_note(store, lock_path, pins, noted_as, if_changed=False)
 
 
-def verify(project_dir: Union[str, Path] = ".", store: Optional[Store] = None, note: bool = False) -> FrozenReport:
+def verify(
+    project_dir: Union[str, Path] = ".", store: Optional[Store] = None, note: bool = False, fetch: bool = False
+) -> FrozenReport:
     """Say whether a pipeline can be built from its lockfile alone.
 
     This is ``pin --check``, and the gate ``run --frozen`` passes before it
     builds: what CI runs, and what anyone with a store they may only read
-    runs. It pins nothing and does not write the lockfile, and it opens a
-    repository only for a ``mode = "results"`` dependency pinned from git
-    whose claims and tables the store lacks: those are its committed
-    files, read from git at the commit pinned, hashed against the
-    lockfile and put in the store (:func:`fill_results_from_git`), as no
-    build of it is needed. It reads the manifest's
+    runs. It pins nothing and does not write the lockfile. With *fetch*
+    (``run --frozen`` alone, which builds and needs its inputs) it opens a
+    repository for a ``mode = "results"`` dependency pinned from git whose
+    claims and tables the store lacks: those are its committed files, read
+    from git at the commit pinned, hashed against the lockfile and put in
+    the store (:func:`fill_results_from_git`), as no build of it is needed.
+    Without it (``pin --check``, ``chartbook audit``, lineage) nothing is
+    fetched and nothing written: such a pin is said to be missing, with
+    ``chartbook pin`` to fetch it. It reads the manifest's
     ``[dependencies]``, the lockfile and the store, and reports a problem
     for
 
@@ -3069,10 +3086,14 @@ def verify(project_dir: Union[str, Path] = ".", store: Optional[Store] = None, n
     - a dependency with nothing pinned: no asset of it, and no snapshot
       named for what the lockfile does not hold of it (:func:`in_lockfile`);
     - an asset that was declared and not built when it was pinned;
-    - a pinned asset that the store does not have;
-    - a pinned table's display file or preview that git tracks at the
-      commit a ``git`` dependency is pinned at, and that no snapshot of
-      that commit in the store holds (:func:`_displays_no_snapshot_holds`).
+    - a pinned asset that the store does not have.
+
+    A pinned table's display file or preview that git tracks at the commit
+    a ``git`` dependency is pinned at, and that no snapshot of that commit
+    in the store holds (:func:`_displays_no_snapshot_holds`), is a warning
+    (:attr:`FrozenReport.warnings`), not a problem: a build that reads the
+    table's data reads no display, and a read of the display itself
+    (``tables.path``) fails then, saying so.
 
     The stricter choice the design kept for this check: where ``pin``
     records an unbuilt asset and goes on, ``verify`` counts it a problem,
@@ -3085,6 +3106,9 @@ def verify(project_dir: Union[str, Path] = ".", store: Optional[Store] = None, n
         ``store gc`` on another machine keeps it: the one thing ``run
         --frozen`` writes, and only when the note lacks something. ``pin
         --check`` passes False. Nothing is written without it.
+    :param fetch: Whether a ``mode = "results"`` pin from git that the
+        store lacks is read from git at its commit and put in the store:
+        ``run --frozen`` alone passes True.
     :returns: What was found. No problems means the build can go ahead.
     :raises LockError: If *project_dir* is not a pipeline, or its lockfile
         is there and cannot be read.
@@ -3193,7 +3217,10 @@ def verify(project_dir: Union[str, Path] = ".", store: Optional[Store] = None, n
                     )
                 )
         # A results pin from git needs no store of its own: what the store lacks of it is read from git at its commit
-        from_git = fill_results_from_git(project_dir, key, dependencies[key], entry, assets, store) if results_from_git(entry) else None
+        from_git = (
+            fill_results_from_git(project_dir, key, dependencies[key], entry, assets, store)
+            if fetch and results_from_git(entry) else None
+        )
         # Pinned bytes the store does not have, nor the snapshot they are of: a
         # snapshot of yours of that commit may hold the same rows, and stand in for it
         stood = your_build(entry, assets, store, snapshots_in_store, dependencies[key].get("_resolved_path"))
@@ -3252,6 +3279,16 @@ def verify(project_dir: Union[str, Path] = ".", store: Optional[Store] = None, n
                         "not_built",
                     )
                 )
+            elif not store.has(content_hash, pinned_pipeline(entry)) and results_from_git(entry) and not fetch:
+                # Read from git and not from a store: no sync is waited for, and a check fetches nothing
+                report.problems.append(
+                    FrozenProblem(
+                        key, asset_id,
+                        f"is pinned at {content_hash[:19]}… from {strip_url_credentials(entry['location'].get('url') or key)} "
+                        f"at {entry['location']['commit'][:7]} (mode = \"results\"), and is not in the store at {store}. "
+                        f"`chartbook pin` fetches it from git at the pinned commit.",
+                    )
+                )
             elif not store.has(content_hash, pinned_pipeline(entry)) and results_from_git(entry):
                 # Read from git and not from a store: no sync is waited for
                 report.problems.append(
@@ -3308,12 +3345,14 @@ def verify(project_dir: Union[str, Path] = ".", store: Optional[Store] = None, n
             else:
                 report.pins += 1
         for asset_id, which, declared in _displays_no_snapshot_holds(project_dir, entry, assets, store, snapshots_in_store, dependencies[key].get("_resolved_path")):
-            report.problems.append(
+            # A warning: a build that reads the table's data reads no display. A read of it (tables.path) fails, and says so
+            report.warnings.append(
                 FrozenProblem(
                     key, asset_id,
                     f"has its {which} file {declared}, which git tracks at {entry['location']['commit'][:7]}, in no snapshot "
-                    f"of the store at {store} (a `store gc` removed the one that held it), so a read of it fails. "
-                    f"`chartbook pin` puts it back from the repository.",
+                    f"of the store at {store} (a `store gc` removed the one that held it), so a read of that file "
+                    f"(tables.path) fails; its data reads as before. `chartbook pin` puts it back from the repository.",
+                    "display",
                 )
             )
         absent = [problem.asset for problem in report.problems if problem.dependency == key and problem.kind == "not_in_store"]
@@ -5638,9 +5677,9 @@ def _sync_dependency(
                         escaped = (field_name, rel, reached)
                         break
                 if not abs_p.is_file():
-                    # A write-up the checkout lacks (git ignores it) would give the claim another hash than its
-                    # owner's snapshot, which hashes the one its working tree has
-                    missing_parts.append(f"{field_name}: {rel} {NOT_COMMITTED}" if field_name == "docs_path" else f"{field_name}: {rel}")
+                    # A write-up its files lack would give the claim another hash than its owner's snapshot,
+                    # which hashes the one its working tree has
+                    missing_parts.append(f"{field_name}: {rel} {NOT_IN_ITS_FILES}" if field_name == "docs_path" else f"{field_name}: {rel}")
             if escaped is not None:
                 field_name, rel, reached = escaped
                 report.events.append(
@@ -5792,7 +5831,7 @@ def _pin_table_from_checkout(
         detail = (
             f"{'path' if data_file == entry.get('path') else 'data_path'}: {data_file}"
             if data_file is not None and not (directory / data_file).is_file()
-            else f"docs_path: {docs_path} {NOT_COMMITTED}"
+            else f"docs_path: {docs_path} {NOT_IN_ITS_FILES}"
         )
         if old is not None and not commit_moved and may_move:
             _report_kept(before, key, store, report)
@@ -6195,6 +6234,17 @@ class _PutLater:
         report.events[:] = [as_put(event) for event in report.events]
 
 
+    @staticmethod
+    def _bundles_shown(companions: dict, after: "Lock", stored: dict) -> set:
+        """The bundles of the tables whose display files are put: a display is read beside the bundle it was drawn from."""
+        bundles = set()
+        for asset_id in companions:
+            content_hash = (after.assets.get(asset_id) or {}).get("content_hash")
+            if isinstance(content_hash, str):
+                put = stored.get(content_hash)
+                bundles.add(put.content_hash if put is not None else content_hash)
+        return bundles
+
     def _put_from_clone(self, key: str, held: list, after: "Lock") -> dict:
         """Put what was held from one dependency's clone, as a snapshot a pin made in its pipeline's folder; what was put, by stand-in.
 
@@ -6253,10 +6303,13 @@ class _PutLater:
             shown = {put.content_hash for parts in companions.values() for _, _, put in parts}
             # It adds nothing only where one recorded snapshot of the pipeline holds every asset put,
             # whole: not where each file is whole in some snapshot or other, which no read can use. With
-            # a display file, one of this commit: a display is read from a snapshot of the commit pinned
+            # a display file, one of this commit: a display is read from a snapshot of the commit pinned,
+            # and one a pin made, though the owner's holds it too. `store gc` keeps the owner's snapshot
+            # whole while it alone holds a display of a pinned commit; this small one, which names the
+            # owner's files and copies none, lets it go. One a pin made already is enough: one a commit
             if not pending.placed and self._store.holds_whole(
                 pipeline, wanted | shown, **({"commit": commit} if shown else {})
-            ):
+            ) and (not shown or self._store.holds_whole(pipeline, shown | self._bundles_shown(companions, after, stored), commit=commit, made_by="pin")):
                 pending.discard()
                 return stored
             records = []
@@ -7224,11 +7277,12 @@ def _keep_a_display_of_each_pinned_commit(plan: "GcPlan", keep: set, pinned_comm
     """Keep, for each ``(pipeline, commit)`` a lockfile pins (a ``git`` dependency), a snapshot holding each display file and preview of that commit.
 
     A pinned table's display is read from a snapshot of the commit pinned,
-    its owner's or one a pin made (:func:`chartbook.resolve.pinned_companion`),
-    and a pin writes no snapshot of its own where its owner's of that commit
-    holds the display already. So a snapshot of the owner's that holds the
-    only copy is kept, though a later one holds the same bundle: newest
-    first, each while it holds a display of a pinned bundle that no
+    its owner's or one a pin made (:func:`chartbook.resolve.pinned_companion`).
+    A pin writes a small snapshot of its own holding each display of its
+    commit (:meth:`_PutLater._put_from_clone`), so a pin's snapshot is
+    taken first: the owner's whole snapshot is kept only where no pin's
+    holds the display (a lockfile pinned before 0.7.0 wrote one). Then
+    newest first, each while it holds a display of a pinned bundle that no
     snapshot that stays holds at that commit.
     """
     if not pinned_commits:
@@ -7250,7 +7304,10 @@ def _keep_a_display_of_each_pinned_commit(plan: "GcPlan", keep: set, pinned_comm
             covered.setdefault(moment, set()).update(shown(taken))
     going = [(taken, why, plan.snapshots_delete, plan.snapshots_kept) for taken, why in plan.snapshots_delete]
     going += [(taken, why, plan.pinned_delete, plan.pinned_kept) for taken, why in plan.pinned_delete]
-    for taken, why, delete, keeping in sorted(going, key=lambda item: item[0].made_at, reverse=True):
+    # A pin's snapshot before an owner's: it names the display and its bundle, not every file of the pipeline
+    going.sort(key=lambda item: item[0].made_at, reverse=True)
+    going.sort(key=lambda item: item[2] is not plan.pinned_delete)
+    for taken, why, delete, keeping in going:
         moment = (taken.pipeline, taken.commit)
         if moment not in pinned_commits:
             continue

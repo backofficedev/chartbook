@@ -31,6 +31,7 @@ import tomli
 from chartbook import formats, tomlfile
 from chartbook.identity import (
     ID_COMPONENT_PATTERN,
+    RESERVED_ON_WINDOWS,
     _git_environment,
     UnsupportedRevisionError,
     derive_pipeline_id,
@@ -2092,6 +2093,37 @@ def names_only_case_tells_apart(manifest: dict, source: str) -> Optional[str]:
     return None
 
 
+def name_windows_cannot_hold(manifest: dict, source: str) -> Optional[str]:
+    """What is wrong with the first asset name no file or folder on Windows can have, in a sentence; None if all can.
+
+    A name is a folder's and a file's in the store and a page's in a site:
+    Windows keeps ``con``, ``prn``, ``aux``, ``nul``, ``com0``-``com9`` and
+    ``lpt0``-``lpt9`` for devices, with any ending (``aux.csv``, ``con.x``),
+    and drops a dot or a space a name ends with (``t.`` is ``t``). Refused on
+    every system, since a snapshot made on one is read on another.
+    """
+    for table, kind in _ENTITY_KINDS:
+        entries = manifest.get(table)
+        if not isinstance(entries, dict):
+            continue
+        for key in entries:
+            name = str(key)
+            stem = name.split(".", 1)[0].casefold()
+            if stem in RESERVED_ON_WINDOWS:
+                return (
+                    f"{source}: [{table}.{name}]: {name!r} is a name Windows keeps for a device ({stem.upper()}), "
+                    f"with any ending, so no file or folder there can have it, and a {kind}'s name is the name of "
+                    f"its folder in the store and of its page in a site. Rename it (for example {name + '_' if '.' not in name else stem + '_' + name.split('.', 1)[1]!r})."
+                )
+            if name.endswith((".", " ")):
+                return (
+                    f"{source}: [{table}.{name}]: {name!r} ends with a {'dot' if name.endswith('.') else 'space'}, "
+                    f"which Windows drops from a file's or a folder's name, so it would be another name there. "
+                    f"Rename it (for example {name.rstrip('. ')!r})."
+                )
+    return None
+
+
 #: The most bytes a file's name may have on every system, less the longest ending a site gives a page (`.doctree`)
 _PAGE_NAME_LIMIT = 255 - len(".doctree")
 
@@ -2482,6 +2514,10 @@ def _load_pipeline_manifest(raw_manifest):
     alike = names_only_case_tells_apart(manifest, str(base_dir / "chartbook.toml"))
     if alike and not stored_version:
         raise ValueError(alike)
+    # And a name every disk can hold: not `aux`, `con.x`, or `t.`
+    unheld = name_windows_cannot_hold(manifest, str(base_dir / "chartbook.toml"))
+    if unheld and not stored_version:
+        raise ValueError(unheld)
     too_long = chart_page_too_long(manifest, str(base_dir / "chartbook.toml"))
     if too_long and not stored_version:
         raise ValueError(too_long)
@@ -3562,11 +3598,14 @@ def _resolve_policy(raw_manifest: dict, source: str) -> dict:
             match = rule.get("match", {})
             if not isinstance(match, dict):
                 raise ValueError(f"{r_where}: 'match' must be a table of field constraints.")
+            from chartbook.reviews import normalize_review_value
+
             normalized_rule: dict = {
                 "kinds": list(kinds),
                 "scope": scope,
                 "min_count": min_count,
-                "match": dict(match),
+                # As a review's own fields are held: a TOML date as ISO text, a datetime in UTC with `Z`
+                "match": {str(k): normalize_review_value(v, where=f"{r_where}.match.{k}") for k, v in match.items()},
             }
             if "label" in rule:
                 if not isinstance(rule["label"], str) or not rule["label"].strip():

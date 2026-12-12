@@ -247,3 +247,31 @@ def test_many_fences_left_open_are_read_once():
     crosslinks.blank_non_prose("```\n" * 50_000)
     crosslinks.blank_non_prose("````\n```\n" * 25_000)
     assert time.monotonic() - started < 2
+
+
+# ---- round 4 review, 2026-12-12: long fences left open, then many short closers --------------------
+
+
+def test_long_fences_never_closed_by_short_closers_are_read_in_linear_time():
+    import time
+
+    n = 24_000
+    text = "::::::::::{note}\n" * n + ":::\n" * n  # about 0.5 MB
+    assert len(text) > 500_000
+    started = time.monotonic()
+    blanked = crosslinks.blank_non_prose(text)
+    assert time.monotonic() - started < 1
+    assert len(blanked) == len(text)
+
+
+def test_first_at_least_finds_the_first_long_enough_closer():
+    import random
+
+    rng = random.Random(4)
+    for _ in range(300):
+        values = [rng.randint(3, 12) for _ in range(rng.randint(0, 40))]
+        tree = crosslinks._FirstAtLeast(values)
+        for start in range(len(values) + 2):
+            for least in (3, 5, 8, 12, 13):
+                want = next((k for k in range(start, len(values)) if values[k] >= least), -1)
+                assert tree.find(start, least) == want

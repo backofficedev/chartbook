@@ -721,7 +721,13 @@ class SphinxWriter:
             )
             target_rec = self.records.get(str(parent_ref))
         if target_rec is None:
-            return None
+            # a pinned dependency's asset this site has no page of: the dependency's page when the site has it,
+            # else the citing pipeline's (where its dependencies are listed); never a dead cb: link
+            shown_pipe = self._dependency_page_owner(qref, pipeline_id, deps)
+            if shown_pipe is None:
+                return None
+            target_rec = self.records[shown_pipe]
+            part = None
         try:
             target_path = self.page_path(target_rec)
         except KeyError:
@@ -732,6 +738,32 @@ class SphinxWriter:
             html_rel = re.sub(r"\.(?:md|ipynb)$", ".html", rel)
             return f"{html_rel}#{part}", True
         return rel, False
+
+    def _dependency_page_owner(self, qref, pipeline_id: str, deps: dict) -> Optional[str]:
+        """The pipeline whose page stands for an asset of a pinned dependency this site has no record of; None for any other ref."""
+        dep_id = qref.pipeline_id
+        if dep_id is None or dep_id == pipeline_id or dep_id not in deps:
+            return None
+        if (self.records.get(dep_id) or {}).get("kind") == "Pipeline":
+            return dep_id
+        return pipeline_id if (self.records.get(pipeline_id) or {}).get("kind") == "Pipeline" else None
+
+    def dependency_note(self, ref, pipeline_id: str) -> Optional[str]:
+        """Why an embed of a pinned dependency's asset is not drawn (a link's title); None when the site has its record."""
+        from chartbook import crosslinks
+
+        pipeline_ids = {r["id"] for r in self.records.values() if r.get("kind") == "Pipeline"}
+        deps = {d["id"]: d for d in ((self.records.get(pipeline_id) or {}).get("dependencies") or []) if isinstance(d, dict) and d.get("id")}
+        qref, err = crosslinks.qualify_ref(ref, pipeline_id, deps, pipeline_ids)
+        if err or qref is None or str(qref).split("#", 1)[0] in self.records:
+            return None
+        if self._dependency_page_owner(qref, pipeline_id, deps) is None:
+            return None
+        dep_id = qref.pipeline_id
+        commit = ((deps.get(dep_id) or {}).get("location") or {}).get("commit")
+        pinned = f" at {commit[:12]}" if isinstance(commit, str) and commit else ""
+        whole = str(qref).split("#", 1)[0]
+        return f"{whole} is in the pinned dependency {dep_id}{pinned}, which this site does not show: not drawn here"
 
     def rewrite_cb(
         self,
@@ -799,7 +831,9 @@ class SphinxWriter:
         drawn = self._embed_block(embed, from_page, pipeline_id) if block else None
         shown_caption = _html_line(caption or embed.ref_text)
         if drawn is None:
-            return _one_html_line(f'<a href="{_html_line(page_href)}">{shown_caption}</a>')
+            note = self.dependency_note(embed.ref, pipeline_id)
+            title = f' title="{_html_line(note)}"' if note else ""
+            return _one_html_line(f'<a href="{_html_line(page_href)}"{title}>{shown_caption}</a>')
         return _one_html_line(
             f'<figure class="cb-embed">{drawn}<figcaption><a href="{_html_line(page_href)}">'
             f"{shown_caption}</a></figcaption></figure>"
@@ -849,6 +883,9 @@ class SphinxWriter:
             return f'<iframe src="{html_mod.escape(src, quote=True)}" height="460px" width="100%" sandbox="allow-scripts"></iframe>'
         if kind == "Table" and texir.well_formed(record.get("tex")):
             return texir.to_html(record["tex"]) or None
+        if kind == "Table" and (markdown := _markdown_table_html(record)) is not None:
+            # a .md table: its text as Markdown, raw HTML in it escaped (as the React site's safe renderer shows it)
+            return markdown
         folder = _pipeline_folders(self.index).get(record.get("pipeline"))
         if kind == "Table" and (shown := table_display_file(record, folder)) is not None:
             # its own file, copied by copy_plan: as the React site's ExhibitFile shows it
@@ -3253,6 +3290,33 @@ def _html_line(value: object) -> str:
     from chartbook.texir import no_line_ends
 
     return html_mod.escape(no_line_ends(str(value)), quote=True)
+
+
+#: The largest ``.md`` table a Sphinx or MkDocs page draws from its text
+MAX_MD_TABLE_BYTES = 1024 * 1024
+
+
+def _markdown_table_html(record: dict) -> Optional[str]:
+    """A ``.md`` table's file drawn as HTML: its Markdown read by markdown-it with raw HTML escaped; None for any other table.
+
+    A link in it to ``javascript:`` or the like is refused by markdown-it's
+    own check; the result is set on one line (:func:`_one_html_line`), so a
+    blank line in the file never ends the HTML block of the page it is in.
+    """
+    from markdown_it import MarkdownIt
+
+    location = record.get("location") or {}
+    found = location.get("resolved_path")
+    if location.get("kind") != "file" or not isinstance(found, str) or not found:
+        return None
+    path = Path(found)
+    if path.suffix.lower() not in (".md", ".markdown") or not path.is_file() or path.stat().st_size > MAX_MD_TABLE_BYTES:
+        return None
+    text = path.read_text(encoding="utf-8", errors="replace")
+    rendered = MarkdownIt("commonmark", {"html": False}).enable("table").render(text).strip()
+    if not rendered:
+        return None
+    return _one_html_line(f'<div class="cb-embed-md">{rendered}</div>')
 
 
 def _one_html_line(fragment: str) -> str:

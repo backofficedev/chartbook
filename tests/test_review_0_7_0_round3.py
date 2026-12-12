@@ -80,6 +80,9 @@ def test_check_tex_notes_an_export_not_written_yet_and_passes(tmp_path):
         "\\input{chartbook-values.tex}\n\\input{../../shared/macros.tex}\nN \\cbcheck{600}{claim/n#n}.\n",
     )
     _write(tmp_path / "shared" / "macros.tex", "\\cbcheck{1}{claim/n#n}\n")
+    # The export is git-ignored, as the build writes it (round 4: a project file git does not ignore is a typo, failed)
+    _write(folder / ".gitignore", "chartbook-values.tex\n")
+    _init_git(folder)
     result = CliRunner().invoke(main, ["claims", "check-tex", str(folder / "paper" / "main.tex"), "--project-dir", str(folder)])
     assert result.exit_code == 0, result.output
     assert "OK: 1 \\cbcheck citation(s) verified." in result.output

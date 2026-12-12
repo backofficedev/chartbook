@@ -3586,6 +3586,9 @@ def _echo_frozen_report(step, report):
         click.echo(f"{who}{key}: read from your own build of {standins.build_said(stood.snapshot)}")
         for line in _met_by_rows(stood):
             click.echo(f"  {line}")
+    # A pinned table's display no snapshot holds: said, and stops nothing (lock.FrozenReport.warnings)
+    for warned in getattr(report, "warnings", []):
+        click.echo(f"{who}warning: {warned.asset or warned.dependency} {warned.message}", err=True)
     if not report.problems:
         by_build = getattr(report, "by_your_build", 0)
         where = (

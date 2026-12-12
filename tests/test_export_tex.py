@@ -210,3 +210,47 @@ def test_a_data_only_table_has_no_cbtable_and_is_said_only_when_cited(paper):
     report = export_tex(paper, paper / "paper" / "values.tex")
     (said,) = [w for w in report.warnings if w.startswith("table/returns")]
     assert "data alone" in said
+
+
+def test_an_exhibit_on_another_drive_is_written_absolute_and_said(paper, tmp_path, monkeypatch):
+    """On Windows os.path.relpath raises across drives (a paper on D:, the pipeline on C:): the export goes on."""
+    from chartbook import export_tex as module
+
+    def across_drives(path, start=None):
+        raise ValueError("path is on mount 'C:', start on mount 'D:'")
+
+    monkeypatch.setattr(module.os.path, "relpath", across_drives)
+    report = export_tex(paper, tmp_path / "out" / "v.tex", relative_to=paper)
+    wanted = (paper / "_output" / "t2.tex").resolve().as_posix()
+    assert r"\input{" + wanted + "}" in report.output.read_text(encoding="utf-8")
+    assert report.exhibits == 2
+    assert any(w.startswith("table/t2: ") and "absolute path" in w and "another drive" in w for w in report.warnings)
+
+
+def test_the_export_is_put_in_place_whole_by_a_temporary_file_of_its_own(paper, tmp_path, monkeypatch):
+    from chartbook import export_tex as module
+
+    out = tmp_path / "out" / "v.tex"
+    out.parent.mkdir()
+    (out.parent / "v.tex.tmp").write_text("another export's\n", encoding="utf-8", newline="\n")  # the old fixed name
+    moved = []
+    real = module.replace_when_let
+
+    def recorded(source, target):
+        moved.append((Path(source), Path(target)))
+        real(source, target)
+
+    monkeypatch.setattr(module, "replace_when_let", recorded)
+    export_tex(paper, out, relative_to=paper)
+    assert len(moved) == 1 and moved[0][1] == out and moved[0][0].parent == out.parent
+    assert moved[0][0].name != "v.tex.tmp" and moved[0][0].name.endswith(".tmp")
+    assert (out.parent / "v.tex.tmp").read_text(encoding="utf-8") == "another export's\n"
+    assert sorted(path.name for path in out.parent.iterdir()) == ["v.tex", "v.tex.tmp"]
+
+    def refused(source, target):
+        raise PermissionError("held open")
+
+    monkeypatch.setattr(module, "replace_when_let", refused)
+    with pytest.raises(PermissionError):
+        export_tex(paper, out, relative_to=paper)
+    assert sorted(path.name for path in out.parent.iterdir()) == ["v.tex", "v.tex.tmp"]  # no temporary file left
