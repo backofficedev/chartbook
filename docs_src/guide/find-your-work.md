@@ -1,0 +1,99 @@
+# Find Your Work Again
+
+> "My charts live in scripts nobody can find. Six months later I don't know which file made Figure 3, or what the columns mean."
+
+When every script writes to ad-hoc folders, you lose track of which script produced which chart and what the columns mean. A single `chartbook.toml` manifest fixes that: it declares what each output is, where it lives, and what it came from; every project renders identically on the site; and `chartbook run` fails immediately if a declared output was not created.
+
+## Declare what your pipeline makes
+
+In `examples/fred_charts/chartbook.toml`, a pipeline declares a build script, a dataframe, and a chart built from it:
+
+```toml
+[project]
+name = "Example Charts from FRED"
+description = "Macroeconomic series and charts from FRED."
+
+[scripts]
+build = "doit"
+
+[dataframes.fred]
+name = "FRED Economic Data"
+path = "./_data/fred.parquet"
+date_col = "DATE"
+docs_path = "./docs_src/dataframes/fred.md"
+
+[dataframes.fred.series.GDPC1]
+name = "Real GDP"
+unit = "USD:B"
+
+[charts.gdp_chart]
+name = "GDP Over Time"
+description = "Interactive line chart showing US Real GDP over time."
+depends_on = ["dataframe/fred"]
+units = "Billions of Dollars"
+path = "./_output/01_gdp_chart.html"
+docs_path = "./docs_src/charts/gdp_chart.md"
+```
+
+### Asset kinds
+
+Every output you declare has an explicit kind:
+
+| Kind | Section | Typical files |
+|---|---|---|
+| Dataframe | `[dataframes.<id>]` | `.parquet`, `.csv`, or a partitioned folder |
+| Chart | `[charts.<id>]` | `.html`, `.png`, `.svg`, `.pdf` |
+| Table | `[tables.<id>]` | `.tex`, `.html`, `.csv`, `.toml` |
+| Claim | `[claims.<id>]` | Prose statement + optional `.toml` values |
+| Model | `[models.<id>]` | Trained model artifacts (`.pkl`, `.joblib`, …) |
+| Notebook | `[notebooks.<id>]` | `.ipynb` |
+| Note | `[notes.<id>]` | Markdown write-up (`docs_path`) |
+| File | `[files.<id>]` | Any other output |
+
+- Use `depends_on = ["dataframe/fred"]` on any asset to record what it was built from.
+- Set `publish = false` on any asset you want to keep private when publishing a site (by default, every asset has `publish = true`).
+- For all manifest keys, see {doc}`../reference/configuration`.
+
+## Write outputs by name
+
+Instead of hardcoding `./_data/fred.parquet` in your Python script, ask ChartBook where the asset lives:
+
+```python
+from chartbook import data
+
+df.to_parquet(data.path("fred"))
+```
+
+If you need temporary space for intermediate files that are not declared assets, use `data.scratch_dir()` so they stay out of your asset folders.
+
+## Check your declarations
+
+Run the pipeline, then run `chartbook run --check` to verify that every declared output exists, cross-links resolve, and documentation is present:
+
+```console
+$ chartbook run
+backofficedev/fred_charts: build
+OK: 1 dataframe, 1 chart built.
+
+$ chartbook run --check
+Warning: chart/gdp_chart has no docs or docs_path.
+```
+
+Once `docs_path` (or inline `docs = """..."""`) is added, `chartbook run --check` passes cleanly.
+
+## Link and embed assets in Markdown
+
+In your `README.md` or any note (`docs_path`), link to assets with `cb:` links so ChartBook checks them and turns them into navigable links on the site:
+
+```markdown
+See the [FRED dataset](cb:dataframe/fred) for the underlying series.
+
+![US Real GDP over time](cb:chart/gdp_chart)
+```
+
+A `![caption](cb:chart/...)` or `![caption](cb:table/...)` on its own line embeds the interactive chart or rendered table directly in the page. On the catalog site, every asset page also lists **Cited by**—every note or claim that links to it.
+
+## Next
+
+- {doc}`depending-on-pipelines` — read this pipeline's cleaned data from another project
+- {doc}`agents` — let your coding agent search these docs without loading the data

@@ -26,6 +26,8 @@ extensions = [
     "sphinx.ext.intersphinx",
     "sphinx.ext.napoleon",
     "sphinx_design",
+    "sphinx_click",
+    "sphinx_reredirects",
     "sphinx_copybutton",
     "sphinx.ext.viewcode",
     "sphinx.ext.githubpages",
@@ -158,6 +160,22 @@ html_context = {
 
 html_title = "ChartBook Documentation"
 html_logo = "_static/logo-light.png"
+
+# Redirects for pages moved or merged in the 0.7.0 docs redesign
+redirects = {
+    "guide/documenting-a-pipeline": "find-your-work.html",
+    "guide/reading-and-writing-data": "find-your-work.html",
+    "guide/starting-a-project": "../getting-started.html",
+    "guide/claims": "numbers-in-a-paper.html",
+    "guide/tables": "numbers-in-a-paper.html",
+    "guide/reviews": "audit-a-result.html",
+    "guide/how-the-build-works": "../reference/sites.html",
+    "guide/plotting-backends": "../reference/plotting.html",
+    "guide/gallery": "../reference/plotting.html",
+    "guide/reading-a-warehouse": "../reference/databricks.html",
+    "guide/vocabulary": "../reference/vocabulary.html",
+    "examples": "tutorials/explore-a-catalog.html",
+}
 html_favicon = "_static/logo.png"
 
 

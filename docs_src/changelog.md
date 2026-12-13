@@ -49,7 +49,7 @@ A picture whose address is `cb:chart/...`, `cb:table/...` or `cb:claim/...`, alo
 
 ### Added — an example paper: `examples/rates_paper`
 
-A fourth example pipeline, a short LaTeX paper that cites a claim of `yield_curve` and a table of `rate_forecast` with `mode = "results"`, and makes claims, a table and a chart of its own from them. Its build runs `chartbook export tex` and `chartbook claims check-tex --appendix`, and compiles the PDF only where `pdflatex` is installed. `yield_curve` gains the claim `curve_at_end`, and `rate_forecast` the table `forecast_eval` and the claim `forecast_vs_random_walk`, each written by the build from the data. See {doc}`examples`.
+A fourth example pipeline, a short LaTeX paper that cites a claim of `yield_curve` and a table of `rate_forecast` with `mode = "results"`, and makes claims, a table and a chart of its own from them. Its build runs `chartbook export tex` and `chartbook claims check-tex --appendix`, and compiles the PDF only where `pdflatex` is installed. `yield_curve` gains the claim `curve_at_end`, and `rate_forecast` the table `forecast_eval` and the claim `forecast_vs_random_walk`, each written by the build from the data. See {doc}`tutorials/explore-a-catalog`.
 
 ### Fixed — found building the example paper
 
@@ -536,7 +536,7 @@ Error: acme/rates: these differ from what it was built from: load_rates.py.
 - **The note** is of each source file's bytes (a plain hash; a source file is one git tracks or would add) and of `chartbook.lock`, as they were when the run's script was about to start, and of the size and time of every file the build declares. It is kept with ChartBook's own things, `~/.chartbook/cache/built/`, and nothing is written in the project or in `.git`.
 - **What it costs:** any change after a build is a difference, a word in the README among them (a second `chartbook run` takes a moment where the build has nothing to do); and `chartbook run` rebuilds what your build tool finds out of date and no more.
 - `chartbook run --snapshot` is as it was, and is held against the note of its own build. The list of what is not in your store calls a folder `built already` only where its snapshot would be made.
-- **The repository's examples show both ways** ({doc}`examples`): `yield_curve` and `rate_forecast` are built with `chartbook run` and their snapshots take no option; `fred_charts` is built by its own `doit` and taken with `--as-is`. So `doit` in `examples/` needs the examples trusted first: `chartbook trust .` there, once.
+- **The repository's examples show both ways** ({doc}`tutorials/explore-a-catalog`): `yield_curve` and `rate_forecast` are built with `chartbook run` and their snapshots take no option; `fred_charts` is built by its own `doit` and taken with `--as-is`. So `doit` in `examples/` needs the examples trusted first: `chartbook trust .` there, once.
 - In Python: `chartbook.built` (`began`, `finished`, `check`, `NotHeld`); `run.what_a_build_writes()` lists what a build is to write with its files.
 
 ### Changed — `chartbook run` builds, and looks for what it was to make; `chartbook snapshot` is typed
@@ -920,7 +920,7 @@ A project scaffolded with a data source declared no dataframe and no chart unles
 
 New: {doc}`getting-started`, five minutes from an empty folder to a pipeline that makes a dataset and a chart and a site that shows both, with what each was made from; {doc}`tutorials/explore-a-catalog`, fifteen minutes with a catalog of three pipelines built on public data, downloaded with the release (`chartbook-tutorial-store.zip`), browsed, traced back to its sources, asked about by an agent and built on; and {doc}`guide/agents`, how an agent finds what exists, reads what it is, uses it and checks it, with `chartbook ls --json` and `chartbook get-docs`. The home page opens with a chart and a replay of browsing a catalog.
 
-Each guide page opens with a complete example to run in a template project, then the next most common scenarios, and stops. New: {doc}`guide/reading-and-writing-data`, how you write your own outputs by name, read any pipeline's data in any shape, and what to do when a dataset has files and no one path. The dependencies, catalogs (now "Catalogs and Stores"), documenting and build pages are cut to the common path, with the reference carrying the rest.
+Each guide page opens with a complete example to run in a template project, then the next most common scenarios, and stops. New: {doc}`guide/find-your-work`, how you write your own outputs by name, read any pipeline's data in any shape, and what to do when a dataset has files and no one path. The dependencies, catalogs (now "Catalogs and Stores"), documenting and build pages are cut to the common path, with the reference carrying the rest.
 
 ### Added — standalone and shared snapshots, in words a person reads; a gc reminder
 
@@ -1422,7 +1422,7 @@ A design page, {design}`stores-and-backends`, for keeping the same experience fr
 
 ### Documentation — the site, in the vocabulary, with diagrams
 
-The front page now says what ChartBook is in the words of the vocabulary page, with two diagrams: the chain *repository → index → pages → site*, and the four documents and what each records. {doc}`guide/how-the-build-works` is rewritten around the three steps the build actually takes (resolve the index, write the pages, build the site) and what the index holds; it had still described the generator and said nothing read the index. A new page, {doc}`guide/depending-on-pipelines`, gathers snapshots, pins, the lockfile, `chartbook run`, the frozen check for CI and model versions in one place, with a diagram, where they had been two sections of the pipeline guide. Getting Started ends by pointing at the index the build wrote.
+The front page now says what ChartBook is in the words of the vocabulary page, with two diagrams: the chain *repository → index → pages → site*, and the four documents and what each records. {doc}`reference/sites` is rewritten around the three steps the build actually takes (resolve the index, write the pages, build the site) and what the index holds; it had still described the generator and said nothing read the index. A new page, {doc}`guide/depending-on-pipelines`, gathers snapshots, pins, the lockfile, `chartbook run`, the frozen check for CI and model versions in one place, with a diagram, where they had been two sections of the pipeline guide. Getting Started ends by pointing at the index the build wrote.
 
 ### Changed — **breaking: the build calls the Sphinx writer; the Markdown generator is gone**
 

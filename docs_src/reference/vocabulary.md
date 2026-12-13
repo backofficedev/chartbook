@@ -90,7 +90,7 @@ lists every snapshot on its Versions page, and builds a site of its own, under `
 each pipeline's newest and for any that is pinned or tagged (`chartbook catalog build
 --all-versions` builds one for every snapshot). The catalog's own index has each pipeline's
 record listing its snapshots, with the comparisons only a site can make
-({doc}`catalogs-and-data`). The reasoning is in {design}`versioned-catalog`.
+({doc}`../guide/catalogs-and-data`). The reasoning is in {design}`versioned-catalog`.
 
 ## The rest of the words
 

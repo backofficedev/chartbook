@@ -148,7 +148,7 @@ template and the examples build with React.
 ## Experimental: Databricks
 
 A dataframe can be a table or a query in a Databricks SQL warehouse
-({doc}`guide/reading-a-warehouse`). It is an early experiment, more so than the rest of ChartBook: it
+({doc}`reference/databricks`). It is an early experiment, more so than the rest of ChartBook: it
 has been tested against a stand-in for the warehouse, not yet against a real workspace, and how it
 works may change. It is here to make sure ChartBook can grow adapters for other warehouses: the
 engine behind a source is a plugin (`chartbook.backends`), as a kind of store is

@@ -1,0 +1,120 @@
+# Claims, Tables, and Reviews Reference
+
+Detailed rules for units, `cb:` links, LaTeX tables and `\cbcheck`, review policies, `verified_by`, and auditor plugins. For the workflow, see {doc}`../guide/numbers-in-a-paper` and {doc}`../guide/audit-a-result`.
+
+## Units and conversions
+
+A declared unit lets ChartBook convert across conventions (`4.94 pct` vs `0.0494 decimal` vs `494 bps`) and refuses to guess when none is declared.
+
+| Kind | Units |
+|---|---|
+| Ratios and returns | `decimal`, `pct` (or `%`), `pp`, `bps` |
+| Money | `USD`, `USD:k`, `USD:M`, `USD:B`, `USD:T` (any ISO 4217 code, and `BTC`, `ETH`; currencies never convert into each other. Other capitals, `ROE` or `GDP`, are labels) |
+| Counts | `count`, `count:k`, `count:M`, `count:B` |
+| Time | `sec`, `min`, `hr`, `day`, `wk`; and `mo`, `qtr`, `yr`, which never convert to days |
+| Test statistics | `stat` |
+
+Any unit can be per period: `pct/mo`, `USD:B/yr`. Values in the same period convert (`pct/mo` to `bps/mo`); different periods never do, since annualizing a return is a modeling choice. A unit ChartBook does not know (`"index (2015=100)"`) is kept as a label and never converted.
+
+### Units and bounds on dataframe columns
+
+```toml
+[dataframes.yields.series.dgs10]
+name = "10-year yield"
+unit = "pct"
+range = { min = 0, max = 25 }
+```
+
+`bounds = "probability"`, `"correlation"`, or `"nonnegative"` are shorthands. Missing values are skipped; `NaN` and infinities fail `chartbook run --check`. The older `units = "Percent"` still loads as `pct`.
+
+## `cb:` links and query parameters
+
+- Inside a claim's own `body`, `#key` names one of its values.
+- Everywhere else (notes, site pages, write-ups, notebook Markdown), use `cb:` with the asset kind: `cb:dataframe/yields`, `cb:claim/peak_10y#peak`, `cb:table/fit#ols/beta`.
+- `?tol=0.05` widens the numeric match tolerance.
+- `?as=bps` checks against a converted value when the stored value has a unit.
+- `?scale=100` checks a unitless value multiplied by that factor (`[42](cb:claim/fit#share?scale=100)` for a stored `0.42`). A value with a unit takes `?as=`, never `?scale=`.
+- Only digits are checked; a label with no digit (`[the peak](#peak)`) checks only that the key exists. Mixing digits and words (`[about 5 percent](#peak)`) is refused.
+- A standalone `![Caption](cb:chart/curve)` embeds a chart, table, or claim in place (up to 50 embeds per page; notes cannot be embedded).
+
+## Tables: display, data, and `.tex` limits
+
+A table can declare a display file (`path = "./_output/t2.tex"`), structured data in git (`path = "./tables/summary.csv"` or `.toml`), or both (`path` + `data_path` or `[tables.t2.data]`).
+
+- `tables.write` writes a `.toml` data file or a `.csv` keyed by one `key_col`. A `.csv` keyed by several `key_cols` is written by your own script (`df.write_csv(tables.path("summary"))` or `.toml`).
+- Addressing a cell: `table/t2#ols/beta` (or `table/t2#ols/beta/se` for a standard error) in `.toml`; `table/summary#full/1/mean` in `.csv` with `key_cols = ["sample", "horizon"]`.
+- **`.tex` rendering limits:** ChartBook reads `tabular`, `tabularx`, `longtable`, `threeparttable`, booktabs rules, `\multicolumn`, `\multirow`, siunitx columns, `\sym{***}` stars, captions, and table notes without TeX installed. It does not read `tblr` (tabularray; use `output = "latex_tabular"` in `modelsummary`). Files are bounded to 512 KB, 500 rows, and 50 columns; `\input` and `\include` inside a table file are not followed.
+
+## LaTeX checking: `\cbcheck`, decorations, and `export tex`
+
+In LaTeX, `\cbcheck{written}{ref}` checks `written` against a claim value or table cell (`claim/...` or `table/...`). `\#` and `\_` inside `ref` are read as `#` and `_`.
+
+Common regression-table decorations are stripped when parsing `written`:
+
+| Written | Read as |
+|---|---|
+| `.42`, `{-}.42`, `{0.42}`, `\num[round-precision=2]{0.42}` | 0.42, −0.42 |
+| `0.42\sym{***}`, `0.42$^{***}$`, `\mathbf{0.42}^{***}`, `0.42**`, `0.42\tnote{a}`, `.42\dagger` | 0.42 (stars noted) |
+| `(0.08)`, `{(0.08)}`, for a `/se` part | 0.08 |
+
+`\sym{...}` and `\textsuperscript{...}` are read as decorations only for stars, daggers, or a single note letter (`\textsuperscript{a}`). A value with stars whose `p_value` is above 0.10 produces a warning (not a failure).
+
+- **Checking:** `chartbook claims check-tex paper.tex --appendix appendix.tex` checks all `\cbcheck` citations (following `\input`) and writes a numbered fact-checker appendix (LaTeX when ending in `.tex`, Markdown otherwise). Listing `tex_files = ["paper/main.tex"]` in `[project]` makes `chartbook run --check` check them automatically.
+- **Exporting macros:** `chartbook export tex paper/chartbook-values.tex` writes `\cbval{claim/...}{key}`, `\cbtable{...}`, and `\cbchart{...}` macros for `\input` in LaTeX.
+- **Splitting manifests:** `[project] includes = ["./claims/*.toml"]` lets you split asset declarations across TOML files; paths inside them remain relative to the pipeline folder.
+
+## Reading claims and tables from Python or CLI
+
+```python
+from chartbook import claims, tables
+
+c = claims.load("peak_10y")
+c["peak"].value          # 5.0213
+c["peak"].as_unit("bps") # 502.13
+
+tables.get("table/table6#S1B1/alpha").as_unit("bps/mo")
+tables.load("table/table6").to_dataframe()  # polars DataFrame
+```
+
+CLI commands: `chartbook ls claims`, `chartbook claims show <name>`, `chartbook claims get claim/<name>#<key> --as bps`, `chartbook claims write`, `chartbook ls tables`, `chartbook tables show <name>`, `chartbook tables get table/<name>#<row>/<col>`, `chartbook tables write`.
+
+## Reviews: scopes, policies, `verified_by`, and auditors
+
+| `--scope` | Vouches for | Goes stale when |
+|---|---|---|
+| `value` (default) | these exact numbers | the data changes, or the definition changes (write-up included) |
+| `definition` | the method: text, lineage, units, and checks | the definition changes; a data refresh leaves it current |
+
+- **Where reviews live:** `./reviews/<asset>.toml` by default (or `[project] reviews`). Files are append-only in git and never change the asset's own hash.
+- **Policies (`[[policy.reviews]]` and `[policy.units]`):**
+
+```toml
+[[policy.reviews]]
+kinds = ["claim"]
+scope = "value"
+min_count = 1
+match = { reviewer_type = "human", verdict = "approved" }
+label = "A person approved the current numbers"
+
+[policy.units]
+require_units = true  # or ["claims", "tables"]
+```
+
+- **Dependencies (`[policy.dependencies]`):**
+  - `reviews = "own"` (default): only reviews in this repository count; review dependency assets locally with `chartbook review add dep:claim/name ...`.
+  - `reviews = "adopt"`: adopt current reviews from the dependency's pinned commit or snapshot.
+  - Whole-dependency review: `chartbook review add acme/rates --set reviewer=desk ...` vouches for all of `acme/rates` at the pinned commit/snapshot.
+
+- **Automated verifiers (`verified_by`):**
+
+```toml
+verified_by = [
+    { tool = "pytest", target = "tests/test_spreads.py::test_bounds" },
+    { tool = "command", run = "Rscript tests/check_spreads.R" },
+    { tool = "lean", file = "proofs/Bounds.lean", theorem = "spread_nonneg" },
+]
+```
+
+  `chartbook run --check` verifies the files exist; `chartbook audit --run-verifiers` executes them (only in trusted folders; dependency verifiers are never run).
+
+- **Auditor plugins:** Packages can register `chartbook.auditors` entry points, run via `chartbook audit --auditor NAME` or enabled in `~/.chartbook/settings.toml` (`[auditors] enabled = ["my_auditor"]`).

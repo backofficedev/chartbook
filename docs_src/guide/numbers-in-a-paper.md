@@ -1,0 +1,100 @@
+# Keep the Numbers in Your Paper True
+
+> "My paper says the 10-year yield peaked at 4.98%. The data is refreshed, the peak is now 5.02%, and nothing tells me the sentence is wrong."
+
+When a paper's numbers are typed by hand, a data refresh silently turns prose stale. In ChartBook, a number is a **claim** or a **table cell** committed in git by your build. `chartbook run` and `chartbook run --check` check every linked number in Markdown and LaTeX to the precision you wrote—and a paper can cite another pipeline's numbers without ever touching its raw data.
+
+## 1. Declare a claim and write its values
+
+In `examples/rates_paper/chartbook.toml`, a claim pairs a human-readable sentence with a small TOML data file committed in git:
+
+```toml
+[claims.forecast_band]
+name = "A band around the twenty-day forecast"
+body = "From [4.26%](#ten_year) on [December 31, 2025](#as_of), the AR(1) forecast puts the 10-year yield twenty trading days later at [4.26%](#forecast). Two root mean squared errors either side, [48 bps](#half_width), give [3.78%](#low) to [4.74%](#high)."
+depends_on = ["yield_curve:claim/curve_at_end", "rate_forecast:table/forecast_eval"]
+data_path = "./claims/forecast_band.toml"
+```
+
+Your build script writes the values with `claims.write`:
+
+```python
+from chartbook import claims
+
+claims.write("forecast_band", {
+    "ten_year": claims.val(4.2568, unit="pct"),
+    "as_of": date(2025, 12, 31),
+    "forecast": claims.val(4.26, unit="pct"),
+    "half_width": claims.val(47.6, unit="bps"),
+    "low": claims.val(3.78, unit="pct"),
+    "high": claims.val(4.74, unit="pct"),
+})
+```
+
+`chartbook run --check` checks `[4.26%](#ten_year)` against the stored `4.2568 pct` to the two decimals written in the prose. If a data refresh moves the value, the build stops immediately:
+
+```console
+$ chartbook run
+backofficedev/rates_paper: build
+Error: backofficedev/rates_paper: post-build check failed:
+  chartbook.toml: [claims.forecast_band] body: line 1: [4.26%](#ten_year): Value mismatch: prose wrote
+  '4.26%', expected 4.31 pct (exact 4.3120 pct, stored 4.3120 pct). Nothing after it was run.
+```
+
+Fix the prose, not just the number—ChartBook never rewrites your sentences.
+
+## 2. Declare a table
+
+A results table (for example, a regression or summary table) is declared under `[tables.<id>]` with its display file and structured data:
+
+```toml
+[tables.rmse_by_horizon]
+name = "Table 1: forecast errors by horizon"
+path = "./_output/rmse_by_horizon.tex"
+data_path = "./tables/rmse_by_horizon.csv"
+key_cols = ["model", "horizon"]
+units = { rmse = "bps", mae = "bps" }
+depends_on = ["rate_forecast:table/forecast_eval"]
+```
+
+You can address any cell as `table/rmse_by_horizon#ar1/20/rmse`, both in Markdown `cb:` links and in LaTeX.
+
+## 3. Cite another pipeline's numbers without its data
+
+When a paper cites results from another pipeline whose underlying data you do not want to copy or rebuild, depend on it with `mode = "results"`:
+
+```toml
+[dependencies]
+"backofficedev/yield_curve" = { path = "../yield_curve", mode = "results" }
+"backofficedev/rate_forecast" = { path = "../rate_forecast", mode = "results" }
+```
+
+`chartbook pin` reads only the committed claims and tables from the pinned commit—no store, no build, and no raw data needed.
+
+## 4. Export values and check your LaTeX paper
+
+As the last step of your build, export macros for LaTeX:
+
+```bash
+chartbook export tex paper/chartbook-values.tex
+```
+
+In `paper/main.tex`, `\input{chartbook-values.tex}` and use:
+
+- `\cbval{rate_forecast:table/forecast_eval}{h1/slope}` — inserts the formatted value directly from the build.
+- `\cbtable{rmse_by_horizon}` — inputs the generated `.tex` table.
+- `\cbchart{rmse_by_horizon}` — inserts the figure's PDF/PNG.
+- `\cbcheck{3.47\%}{yield_curve:claim/curve_at_end\#two_year}` — checks a number you typed in prose against its source.
+
+Add `tex_files = ["paper/main.tex"]` under `[project]` in `chartbook.toml`, and `chartbook run --check` verifies every `\cbcheck` and `\cbval` in `main.tex` (and any file it `\input`s):
+
+```console
+$ chartbook run --check
+OK: 24 \cbcheck citation(s) verified.
+```
+
+For units, `?tol`/`?as`/`?scale` modifiers, regression-table decorations (`\sym{***}`, standard errors in parentheses), `.tex` rendering limits, and `chartbook claims check-tex --appendix`, see {doc}`../reference/claims-and-tables`.
+
+## Next
+
+- {doc}`audit-a-result` — trace what every number in the paper rests on and record reviews
