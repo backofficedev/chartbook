@@ -5,7 +5,9 @@ Each test names its finding by number.
 
 from __future__ import annotations
 
+import os
 import shutil
+import stat
 from pathlib import Path
 
 import pytest
@@ -66,7 +68,10 @@ def test_2_a_pipeline_below_its_repositorys_top(tmp_path):
     folder = repo / "examples" / "paper"
     _with_results(folder)
     # One repository at the top, not one in the pipeline's folder
-    shutil.rmtree(folder / ".git")
+    shutil.rmtree(
+        folder / ".git",
+        onerror=lambda function, path, _: (os.chmod(path, stat.S_IWRITE | stat.S_IREAD), function(path)),
+    )
     _git(repo, "init", "--quiet", "-b", "main")
     _commit(repo, "init")
     _write(folder / "tables" / "t.csv", "k,v\na,3\n")

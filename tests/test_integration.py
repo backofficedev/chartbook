@@ -648,14 +648,15 @@ class TestExampleProjects:
 
             # A number typed wrong in the paper is caught, with its line
             paper = example_path / "paper" / "main.tex"
-            text = paper.read_text(encoding="utf-8")
+            raw = paper.read_bytes()
+            text = raw.decode("utf-8")
             paper.write_text(text.replace(r"\cbcheck{3.47\%}", r"\cbcheck{3.57\%}", 1), encoding="utf-8", newline="\n")
             try:
                 wrong = run("claims", "check-tex")
                 assert wrong.returncode == 1
                 assert "3.57" in wrong.stdout + wrong.stderr
             finally:
-                paper.write_text(text, encoding="utf-8", newline="\n")
+                paper.write_bytes(raw)
 
             # Its snapshot, for the catalog
             self._snapshot(example_path, env)

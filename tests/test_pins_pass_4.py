@@ -210,6 +210,7 @@ def test_a_results_path_that_now_names_another_folder_is_said_by_the_check_and_r
     assert CliRunner().invoke(main, ["pin"]).exit_code == 0
     assert CliRunner().invoke(main, ["pin", "--check"]).exit_code == 0
     pinned = (repo / "paper" / "chartbook.lock").read_bytes()
+    monkeypatch.chdir(repo)
     (repo / "other").mkdir()
     _git(repo, "mv", "paper", "other/paper")
     _write_toml(repo / "other" / "dep" / "chartbook.toml", {"project": {"id": "acme/otherdep"}, "claims": {"c": {"body": "x", "data": {"v": 2}}}})
@@ -241,6 +242,7 @@ def test_a_results_path_whose_folder_moved_with_its_pipeline_is_moved_by_an_upda
     repo = _a_repository_whose_paper_moves(work)
     monkeypatch.chdir(repo / "paper")
     assert CliRunner().invoke(main, ["pin"]).exit_code == 0
+    monkeypatch.chdir(repo)
     (repo / "other").mkdir()
     _git(repo, "mv", "paper", "other/paper")
     _git(repo, "mv", "dep", "other/dep")
