@@ -616,7 +616,7 @@ class TestWhatANewUserFound:
         # What may be overridden still is, and the build guide's table names each one
         (catalog / "pipeline_manifest.md").write_text("OUR OWN PIPELINE TABLE\\n", encoding="utf-8", newline="\n")
         assert "OUR OWN PIPELINE TABLE" in writer.catalog_page("cb/pipelines.md")
-        guide = (P(__file__).parent.parent / "docs_src" / "guide" / "how-the-build-works.md").read_text(encoding="utf-8")
+        guide = (P(__file__).parent.parent / "docs_src" / "reference" / "sites.md").read_text(encoding="utf-8")
         assert all(f"`{name}`" in guide for name in OVERRIDABLE_TEMPLATES)
 
     def test_a_chart_with_a_category_still_has_one(self, pipeline_project, monkeypatch):

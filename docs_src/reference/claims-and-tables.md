@@ -60,7 +60,7 @@ Common regression-table decorations are stripped when parsing `written`:
 `\sym{...}` and `\textsuperscript{...}` are read as decorations only for stars, daggers, or a single note letter (`\textsuperscript{a}`). A value with stars whose `p_value` is above 0.10 produces a warning (not a failure).
 
 - **Checking:** `chartbook claims check-tex paper.tex --appendix appendix.tex` checks all `\cbcheck` citations (following `\input`) and writes a numbered fact-checker appendix (LaTeX when ending in `.tex`, Markdown otherwise). Listing `tex_files = ["paper/main.tex"]` in `[project]` makes `chartbook run --check` check them automatically.
-- **Exporting macros:** `chartbook export tex paper/chartbook-values.tex` writes `\cbval{claim/...}{key}`, `\cbtable{...}`, and `\cbchart{...}` macros for `\input` in LaTeX.
+- **Exporting macros:** `chartbook export tex paper/chartbook-values.tex` writes `\cbval{claim/...}{key}`, `\cbtable{...}`, and `\cbchart{...}` macros for `\input` in LaTeX (see also JSON `kind` values `cbcheck`, `cbval`, `cbtable`, `cbchart` in `chartbook claims check-tex --json`, and `asset`, `kind`, `name` in `chartbook audit --json`).
 - **Splitting manifests:** `[project] includes = ["./claims/*.toml"]` lets you split asset declarations across TOML files; paths inside them remain relative to the pipeline folder.
 
 ## Reading claims and tables from Python or CLI
@@ -85,7 +85,7 @@ CLI commands: `chartbook ls claims`, `chartbook claims show <name>`, `chartbook 
 | `value` (default) | these exact numbers | the data changes, or the definition changes (write-up included) |
 | `definition` | the method: text, lineage, units, and checks | the definition changes; a data refresh leaves it current |
 
-- **Where reviews live:** `./reviews/<asset>.toml` by default (or `[project] reviews`). Files are append-only in git and never change the asset's own hash.
+- **Where reviews live:** `./reviews/<asset>.toml` by default (or `[project] reviews`: e.g., `reviews = ["./audit/*.toml"]` writes `./audit/<asset>.toml`). Files are append-only in git and never change the asset's own hash.
 - **Policies (`[[policy.reviews]]` and `[policy.units]`):**
 
 ```toml

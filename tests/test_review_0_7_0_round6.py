@@ -381,7 +381,7 @@ def test_c15_json_keys(work, store):
     assert by_kind["cbcheck"]["index"] == 1
     failed = _cli("claims", "get", "claim/nope#x", "--json", "--project-dir", str(folder))
     assert failed.exit_code == 1 and failed.stdout == ""
-    reference = (Path(__file__).resolve().parents[1] / "docs_src" / "reference" / "cli.md").read_text(encoding="utf-8")
+    reference = (Path(__file__).resolve().parents[1] / "docs_src" / "reference" / "claims-and-tables.md").read_text(encoding="utf-8")
     assert "`asset`, `kind`, `name`" in reference and "`cbcheck`, `cbval`, `cbtable`, `cbchart`" in reference
 
 

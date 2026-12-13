@@ -276,7 +276,7 @@ class TestUsingABackend:
 class TestGuideMatchesTheCode:
     """Facts the guide states that would silently go stale."""
 
-    GUIDE = EXAMPLE.parent.parent / "guide" / "plotting-backends.md"
+    GUIDE = EXAMPLE.parent.parent / "reference" / "plotting.md"
 
     def test_guide_includes_the_tested_example(self):
         assert "{literalinclude} ../_examples/vegalite_backend.py" in self.GUIDE.read_text(encoding="utf-8")

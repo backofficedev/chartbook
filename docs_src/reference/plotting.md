@@ -83,8 +83,14 @@ get_backend("vegalite").create_chart(
 )
 ```
 
-### Configuration dataclasses
+### `ChartConfig`
 
-- **`ChartConfig`**: `chart_type`, `x`, `y` (`list[str]`), `title`, `caption`, `note`, `source`, `color`, `labels`, `x_title`, `y_title`, `x_range`, `y_range`, `x_tickformat`, `y_tickformat`, `stacked`, `size`, `color_by`, `names`, `values`, `chart_id`, `extra_kwargs`.
-- **`OverlayConfig`**: `nber_recessions`, `hlines`, `vlines`, `shaded_regions`, `bands`, `regression_line`.
-- **`DualAxisConfig`**: `x`, `left_y`, `right_y`, `left_type`, `right_type`, `left_y_title`, `right_y_title`, `x_title`, `left_y_range`, `right_y_range`, `left_y_tickformat`, `right_y_tickformat`, `left_colors`, `right_colors`, `title`, `caption`, `note`, `source`, `chart_id`, `extra_kwargs`.
+Fields: `chart_type`, `x`, `y` (`list[str]`), `title`, `caption`, `note`, `source`, `color`, `labels`, `x_title`, `y_title`, `x_range`, `y_range`, `x_tickformat`, `y_tickformat`, `stacked`, `size`, `color_by`, `names`, `values`, `chart_id`, `extra_kwargs`.
+
+### `OverlayConfig`
+
+Fields: `nber_recessions`, `hlines`, `vlines`, `shaded_regions`, `bands`, `regression_line`.
+
+### `DualAxisConfig`
+
+Fields: `x`, `left_y`, `right_y`, `left_type`, `right_type`, `left_y_title`, `right_y_title`, `x_title`, `left_y_range`, `right_y_range`, `left_y_tickformat`, `right_y_tickformat`, `left_colors`, `right_colors`, `title`, `caption`, `note`, `source`, `chart_id`, `extra_kwargs`.
