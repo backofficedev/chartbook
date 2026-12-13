@@ -1,0 +1,18 @@
+[[review]]
+asset = "claim/forecast_band"
+target_hash = "sha256:4206054eef86bf13f166032853df5178fe5350aff97b1560faed0416ff5c0151"
+scope = "definition"
+reviewer = "jeremy"
+reviewer_type = "human"
+verdict = "approved"
+reviewed_at = "2026-12-13T02:12:13Z"
+[[review]]
+asset = "claim/forecast_band"
+target_hash = "sha256:bcb867026bcbe8bb5acb242e7cb5604543b91d7adb007b255d9a014f9adcc40b"
+scope = "value"
+spec_hash = "sha256:4206054eef86bf13f166032853df5178fe5350aff97b1560faed0416ff5c0151"
+reviewer = "factcheck-agent"
+reviewer_type = "ai"
+verdict = "approved"
+notes = "Recomputed the band from the two pinned inputs."
+reviewed_at = "2026-12-13T02:12:13Z"

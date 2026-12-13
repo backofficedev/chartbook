@@ -1,0 +1,8 @@
+[[review]]
+asset = "backofficedev/rate_forecast:claim/forecast_vs_random_walk"
+target_hash = "sha256:0849cf6ff6ec1eabe28baa940927c2786b2af9b26539911cbac97f6f1834f729"
+scope = "definition"
+reviewer = "jeremy"
+reviewer_type = "human"
+verdict = "approved"
+reviewed_at = "2026-12-13T02:12:13Z"

@@ -1,0 +1,94 @@
+\documentclass[11pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage[margin=1in]{geometry}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{siunitx}
+\usepackage[skip=6pt]{caption}
+\usepackage[hidelinks]{hyperref}
+
+% The values and exhibits of this pipeline, and the values it cites from
+% others. `chartbook export tex` writes this file; the build runs it.
+\input{chartbook-values.tex}
+
+% A number typed in the prose, with where it comes from. LaTeX prints the
+% number; `chartbook claims check-tex` checks it against its source.
+\newcommand{\cbcheck}[2]{#1}
+
+\title{A short note on Treasury yields and our rate forecast}
+\author{The ChartBook examples}
+\date{}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+A first-order autoregression forecasts the 10-year Treasury yield no better
+than assuming it will not move. Its error grows with the horizon a little
+more slowly than it would if daily changes were independent. Every number
+here comes from the pipeline that made it, and is checked against it.
+\end{abstract}
+
+\section{The curve at the end of the sample}
+
+On \cbcheck{December 31, 2025}{yield_curve:claim/curve_at_end\#as_of}, the
+10-year zero-coupon Treasury yield was
+\cbcheck{4.26\%}{yield_curve:claim/curve_at_end\#ten_year} and the 2-year
+yield \cbcheck{3.47\%}{yield_curve:claim/curve_at_end\#two_year}. The curve
+sloped up, by \cbcheck{79 bps}{yield_curve:claim/curve_at_end\#slope_10y_2y}
+between the two.\footnote{The yields are the Federal Reserve's zero-coupon
+estimates (G\"urkaynak, Sack and Wright, 2007), from the \texttt{yield\_curve}
+pipeline.}
+
+\section{A simple forecast}
+
+The \texttt{rate\_forecast} pipeline regresses the 10-year yield $h$ trading
+days ahead on today's yield, on the first 80\% of the sample, and forecasts
+the last 20\%. At one day the slope is
+\cbval{rate_forecast:table/forecast_eval}{h1/slope} (standard error
+\cbval{rate_forecast:table/forecast_eval}{h1/slope/se}): the yield is almost a
+random walk.
+
+Table~\ref{tab:rmse} and Figure~\ref{fig:rmse} compare the forecast with no
+change. At one day the two miss by the same
+\cbcheck{5.47}{rate_forecast:table/forecast_eval\#h1/rmse} basis points; at
+twenty days the AR(1) misses by
+\cbcheck{23.80}{table/rmse_by_horizon\#ar1/20/rmse} and no change by
+\cbcheck{23.88}{table/rmse_by_horizon\#no_change/20/rmse}.
+
+\begin{table}[htbp]
+  \centering
+  \caption{Forecast errors of the 10-year yield, by horizon}
+  \label{tab:rmse}
+  \cbtable{rmse_by_horizon}
+\end{table}
+
+\begin{figure}[htbp]
+  \centering
+  \cbchart[width=0.65\textwidth]{rmse_by_horizon}
+  \caption{Root mean squared error of the AR(1) forecast and of no change}
+  \label{fig:rmse}
+\end{figure}
+
+The error at twenty days is \cbcheck{4.35}{claim/error_growth\#growth} times
+the error at one day. Were daily changes independent it would be
+$\sqrt{20} \approx \cbval{claim/error_growth}{independent_growth}$ times: the
+10-year yield reverts to its mean, if only a little, over a month.
+
+\section{A band for the next month}
+
+From \num[round-mode=places, round-precision=2]{\cbval{claim/forecast_band}{ten_year}}\%
+at the end of the sample, the twenty-day forecast is \cbcheck{4.26\%}{claim/forecast_band\#forecast}. Two
+root mean squared errors either side,
+\cbcheck{48 bps}{claim/forecast_band\#half_width}, put the 10-year yield a
+month later between \cbcheck{3.78\%}{claim/forecast_band\#low} and
+\cbcheck{4.74\%}{claim/forecast_band\#high}.
+
+% Every \cbcheck above, numbered, with the value it was checked against:
+% `chartbook claims check-tex --appendix paper/fact-check.tex` writes it.
+\clearpage
+{\raggedright\small
+\input{fact-check.tex}
+}
+
+\end{document}

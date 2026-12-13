@@ -13,7 +13,7 @@ The data is the Federal Reserve's zero-coupon yield curve. The `yield_curve` exa
 
 [models.rate_forecast]
 path = "./_models/rate_forecast.json"
-trained_on = ["yield_curve:fed_yield_curve"]
+depends_on = ["yield_curve:dataframe/fed_yield_curve"]
 ```
 
 and its training script asks for the dataframe by name:
@@ -88,6 +88,15 @@ doit
 ```
 
 `doit` retrains exactly when `chartbook.lock` changes, because the lockfile is the training task's dependency.
+
+## A table and a claim, for others to cite
+
+`src/evaluate_forecasts.py` fits the same kind of line at 1, 5 and 20 trading days and compares its out-of-sample errors with those of no change. It writes:
+
+- the table `forecast_eval`: `_output/forecast_eval.tex`, built, and its numbers in `tables/forecast_eval.toml`, committed. Each number in the `.tex` is a `\cbcheck` of that file, which `chartbook run --check` checks.
+- the claim `forecast_vs_random_walk`: `claims/forecast_vs_random_walk.toml`, committed.
+
+`../rates_paper` cites both, from git, with `mode = "results"`. When new data moves these numbers, the files change, and git shows the new numbers in a diff. Commit them before `chartbook snapshot`.
 
 ## A note on `chartbook.lock`
 

@@ -10,7 +10,7 @@ on and where its scores are:
 
     [models.term_premium_ar1]
     path = "./_models/term_premium_ar1.json"
-    trained_on = ["term_premium"]
+    depends_on = ["dataframe/term_premium"]
     metrics_path = "./_output/term_premium_ar1_metrics.json"
 """
 

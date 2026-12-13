@@ -168,3 +168,16 @@ def test_one_spelling_keeps_a_share_and_an_empty_path():
     assert lock._one_spelling("") == "" and lock._one_spelling("file://") == "file://"
     assert lock._one_spelling("/") == "/" and lock._one_spelling(".") == "." and lock._one_spelling("./") == "."
     assert lock._one_spelling("file:///srv/a/") == "file:///srv/a"
+
+
+def test_a_results_pin_of_a_folder_below_its_repositorys_top_is_where_the_manifest_says():
+    """Found building examples/rates_paper, 2026-12-12: a `path` dependency with `mode = "results"` in a folder
+    below its repository's top is pinned with that folder (`subdirectory`), which no manifest writes. Every
+    later `chartbook pin` and `chartbook run` said "[dependencies] now says ../rate_forecast", and `pin --check`
+    refused the pipeline it had just pinned."""
+    listed = {"id": "acme/rates", "via": "path", "location": {"kind": "path", "path": "../rates"}, "mode": "results"}
+    pinned = {**listed, "location": {**listed["location"], "commit": "a" * 40, "subdirectory": "examples/rates"}}
+    assert not lock._declared_elsewhere(pinned, listed)
+    # Another folder, or another mode, is still another place
+    assert lock._declared_elsewhere(pinned, {**listed, "location": {"kind": "path", "path": "../other"}})
+    assert lock._declared_elsewhere(pinned, {k: v for k, v in listed.items() if k != "mode"})

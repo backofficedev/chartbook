@@ -1,0 +1,81 @@
+[project]
+requires_chartbook = ">=0.7.0.dev0"
+name = "Rates Paper"
+description = "A short note on Treasury yields and our rate forecast, with every number taken from the pipeline that made it."
+contributors = [
+    "Jeremy Bejarano",
+]
+copyright = "2025"
+os_compatibility = [
+    "Windows",
+    "Linux",
+    "MacOS",
+]
+# The paper. `chartbook run --check` and `chartbook claims check-tex` check
+# each \cbcheck and \cbval in it, and in the files it \input's.
+tex_files = ["paper/main.tex"]
+
+# Named commands. `chartbook run` pins what this pipeline depends on, if
+# nothing is pinned yet, and then runs `build`.
+[scripts]
+build = "doit"
+
+# The pipelines this one cites. `mode = "results"`: only their committed
+# claims and tables are read, from git at the commit chartbook.lock pins.
+# Nothing of theirs is built, and no snapshot of theirs is needed.
+[dependencies]
+"backofficedev/yield_curve" = { path = "../yield_curve", mode = "results" }
+"backofficedev/rate_forecast" = { path = "../rate_forecast", mode = "results" }
+
+[claims.error_growth]
+name = "How the forecast error grows with the horizon"
+body = "The AR(1) forecast misses the 10-year yield by [5.47 bps](#rmse_1d) at one day and by [23.8 bps](#rmse_20d) at twenty: [4.35](#growth) times as much, a little less than the [4.47](#independent_growth) that independent daily changes would give."
+depends_on = ["rate_forecast:table/forecast_eval"]
+data_path = "./claims/error_growth.toml"
+tags = ["Forecast"]
+
+[claims.forecast_band]
+name = "A band around the twenty-day forecast"
+body = "From [4.26%](#ten_year) on [December 31, 2025](#as_of), the AR(1) forecast puts the 10-year yield twenty trading days later at [4.26%](#forecast). Two root mean squared errors either side, [48 bps](#half_width), give [3.78%](#low) to [4.74%](#high)."
+depends_on = ["yield_curve:claim/curve_at_end", "rate_forecast:table/forecast_eval"]
+data_path = "./claims/forecast_band.toml"
+tags = ["Forecast"]
+
+# Table 1 of the paper: a .tex file the paper inputs, and its numbers in a
+# CSV keyed by two columns. `table/rmse_by_horizon#ar1/20/rmse` is one cell.
+[tables.rmse_by_horizon]
+name = "Table 1: forecast errors by horizon"
+description = "Root mean squared and mean absolute errors of the AR(1) forecast and of no change, at 1, 5 and 20 trading days."
+path = "./_output/rmse_by_horizon.tex"
+data_path = "./tables/rmse_by_horizon.csv"
+key_cols = ["model", "horizon"]
+units = { rmse = "bps", mae = "bps" }
+depends_on = ["rate_forecast:table/forecast_eval"]
+tags = ["Forecast"]
+
+# Figure 1: an HTML chart for the site, and a PNG of it for the paper
+[charts.rmse_by_horizon]
+name = "Figure 1: forecast errors by horizon"
+description = "Root mean squared error of the AR(1) forecast and of no change, at 1, 5 and 20 trading days."
+path = "./_output/rmse_by_horizon.html"
+preview_path = "./_output/rmse_by_horizon.png"
+depends_on = ["table/rmse_by_horizon"]
+units = "bps"
+frequency = "Daily"
+observation_period = "Trading day"
+release_lag = "None: drawn from rate_forecast's committed results"
+release_timing = "When rate_forecast commits new results and this pipeline moves its pin"
+docs_path = "./docs_src/charts/rmse_by_horizon.md"
+tags = ["Forecast"]
+
+# What this pipeline holds itself to when it is checked by itself.
+# Every claim it cites, its own and the two it pins from other pipelines,
+# needs a current definition review by a person: `chartbook audit --check`
+# and `chartbook run --check` fail without one. Record one with
+# `chartbook review add claim/NAME --scope definition --set reviewer=... --set reviewer_type=human`.
+[[policy.reviews]]
+kinds = ["claim"]
+scope = "definition"
+min_count = 1
+match = { reviewer_type = "human" }
+label = "A person approved how the claim is defined"

@@ -47,6 +47,10 @@ A picture whose address is `cb:chart/...`, `cb:table/...` or `cb:claim/...`, alo
 
 `chartbook export tex paper/values.tex` writes a file a LaTeX paper inputs: `\cbval{claim/fit}{r2}` expands to the value (inside `\num`, a caption, with babel or `underscore`), `\cbtable{t2}` inputs a table and `\cbchart{yields}` includes a chart's preview, by paths relative to the paper. A name the export does not have stops the paper with an error naming it. `chartbook audit [KIND/NAME]` audits any asset; with no target it audits every claim and table, and `--impact` lists the `\cbcheck` citations of tables downstream of a change as well as of claims.
 
+### Added — an example paper: `examples/rates_paper`
+
+A fourth example pipeline, a short LaTeX paper that cites a claim of `yield_curve` and a table of `rate_forecast` with `mode = "results"`, and makes claims, a table and a chart of its own from them. Its build runs `chartbook export tex` and `chartbook claims check-tex --appendix`, and compiles the PDF only where `pdflatex` is installed. `yield_curve` gains the claim `curve_at_end`, and `rate_forecast` the table `forecast_eval` and the claim `forecast_vs_random_walk`, each written by the build from the data. See {doc}`examples`.
+
 ### Fixed — a store's files are held to more
 
 On a site built from a store, every `.html` chart and table is copied with a content-security policy first in the file: it runs in its sandboxed frame and fetches nothing from the web. A write-up from a store keeps a `cb:` embed only in its full form, its caption as plain text.

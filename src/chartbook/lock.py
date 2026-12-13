@@ -3740,9 +3740,11 @@ def _declared_elsewhere(was: dict, now: dict) -> bool:
     named = "repository" in now.get("location", {}) and bool(was.get("location", {}).get("commit"))
 
     def declared(entry: dict) -> dict:
+        # A results pin of a folder below its repository's top records that folder (`subdirectory`), which no
+        # manifest writes: a folder that moved in its repository is told by _source_moved, not here
         location = {
             k: v for k, v in entry.get("location", {}).items()
-            if k not in ("commit", "first_commit") and (named or k != "repository")
+            if k not in ("commit", "first_commit", "subdirectory") and (named or k != "repository")
         }
         if "repository" in location:
             location["repository"] = repository_key(location["repository"])

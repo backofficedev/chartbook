@@ -1,7 +1,8 @@
 """Build the rate_forecast example. This file uses the `doit` Python package.
 
-Three steps: pin what this pipeline reads from yield_curve, train the model
-on the pinned copy, and build the documentation site.
+Four steps: pin what this pipeline reads from yield_curve, train the model
+on the pinned copy, evaluate its forecasts (a table and a claim), and build
+the documentation site.
 """
 
 from chartbook import assets
@@ -14,6 +15,8 @@ DOIT_CONFIG = {
 
 LOCK_FILE = "./chartbook.lock"
 METRICS_FILE = "./_output/rate_forecast_metrics.json"
+#: What the evaluation writes that is committed in git
+RESULTS = ["./tables/forecast_eval.toml", "./claims/forecast_vs_random_walk.toml"]
 
 
 def task_pin():
@@ -41,6 +44,17 @@ def task_train_rate_forecast():
     }
 
 
+def task_evaluate_forecasts():
+    """Evaluate the forecast at three horizons: a table and a claim"""
+    return {
+        "actions": ["python ./src/evaluate_forecasts.py"],
+        # Run again exactly when a pin moves, as the training is
+        "file_dep": ["./src/evaluate_forecasts.py", LOCK_FILE],
+        # The table's numbers and the claim's are committed; the .tex is built
+        "targets": [assets.path("table/forecast_eval"), *RESULTS],
+    }
+
+
 def task_compile_sphinx_docs():
     """Compile the documentation site"""
     return {
@@ -52,6 +66,8 @@ def task_compile_sphinx_docs():
             LOCK_FILE,
             assets.path("model/rate_forecast"),
             METRICS_FILE,
+            assets.path("table/forecast_eval"),
+            *RESULTS,
         ],
         "clean": True,
     }

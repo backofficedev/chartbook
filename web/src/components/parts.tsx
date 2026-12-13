@@ -175,6 +175,8 @@ function graph(focus?: Rec, only?: string) {
       }
     }
   }
+  // An input that has no box here (a table or a claim a chart is made from) draws no line: a line needs both ends
+  for (let i = edges.length - 1; i >= 0; i--) if (!nodes.has(edges[i][0]) || !nodes.has(edges[i][1])) edges.splice(i, 1);
   let keep = new Set(nodes.keys());
   if (focus) {
     keep = new Set([focus.id]);

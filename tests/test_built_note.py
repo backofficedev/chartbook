@@ -64,9 +64,10 @@ class TestTheExamplesShowBothWays:
     """The maintainer, 2026-11-20, on building the examples with `chartbook run`: "Yes, but also show an
     'as is' example as well." """
 
-    BY_A_RUN = ("yield_curve", "rate_forecast")
+    # rates_paper too, 2026-12-12: the 0.7.0 example of a paper that cites the others' results
+    BY_A_RUN = ("yield_curve", "rate_forecast", "rates_paper")
 
-    def test_two_are_built_by_a_run_and_their_snapshots_take_no_option(self):
+    def test_those_built_by_a_run_have_snapshots_that_take_no_option(self):
         examples = _examples()
         for name in self.BY_A_RUN:
             folder = examples.BASE_DIR / name
