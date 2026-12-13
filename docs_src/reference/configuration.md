@@ -64,8 +64,8 @@ Every field is optional. Types and defaults:
 | `scratch` | path inside the pipeline: where `data.scratch()` puts throwaway files, which are not assets and ignore themselves in git. Not at or inside a declared dataset, files asset or model, nor where a glob's folders reach (`./_data/**/*.parquet` reaches `_data/_scratch`), whose files it would join and go to the store with; and not holding one, which deleting the scratch folder would delete. Such a value is refused, and so is `data.scratch()` when the default would be there (name one outside, e.g. `"./_scratch"`) | `"./_data/_scratch"` |
 | `enable_data_download` | bool | `false` |
 | `includes` | list of paths or globs: more files of asset tables, of any kind (`[claims.*]`, `[tables.*]`, `[charts.*]`, …). Paths inside them are relative to the pipeline's folder. An included file holds asset tables only (no `[project]`, no `[[review]]`, no `includes` of its own), and a name may not be declared twice. `claims = [...]`, its name before 0.7.0, is refused with a message to rename it | `[]` |
-| `reviews` | list of paths or globs: the review files to read ({doc}`../guide/reviews`) | `["./reviews/*.toml"]` when that folder exists |
-| `tex_files` | list of paths or globs: LaTeX files whose `\cbcheck` citations `chartbook run --check` checks, in this order ({doc}`../guide/claims`) | `[]` |
+| `reviews` | list of paths or globs: the review files to read ({doc}`../guide/audit-a-result`) | `["./reviews/*.toml"]` when that folder exists |
+| `tex_files` | list of paths or globs: LaTeX files whose `\cbcheck` citations `chartbook run --check` checks, in this order ({doc}`../guide/numbers-in-a-paper`) | `[]` |
 
 Each field has the one type the table gives, and a value of another type is refused by `chartbook run --check` and `chartbook docs build` (a `catalog build` leaves that version's site out, with a warning): the error names the file, the table and the key, says what the value is, and shows the form to write. Nothing is guessed. `chartbook run` builds such a pipeline and then fails, saying its checks were not run and why (an upstream that `--upstream` builds on the way gets a `warning:` line instead); a read does not check it; and a snapshot of such a manifest is made with its bytes and documents but records no index, and says so (`index not recorded: …`); what this page says "does not load" below is refused in the same places. A list is written in brackets even with one item: `contributors = "Alice Smith"` is refused, not read as a list of one (it would otherwise be read letter by letter); write `contributors = ["Alice Smith"]`. The same holds in every table below: `path`, every `*_path` and `docs` are strings, and `tags`, `sources`, `providers` and `provider_links` are lists of strings.
 
@@ -110,7 +110,7 @@ doit
 
 On Windows the lines go in a batch file, and a line that runs another batch file, as `conda activate` does (`conda.bat`), must begin with `call`, or the lines after it do not run: `call conda activate myenv`.
 
-It is shown on the pipeline's documentation page, and {ref}`chartbook run <chartbook-run>` executes it. `build` in `[project]` means the same and is still read; {ref}`[scripts] <scripts>` is where it and any other named command go.
+It is shown on the pipeline's documentation page, and {doc}`chartbook run <cli>` executes it. `build` in `[project]` means the same and is still read; {ref}`[scripts] <scripts>` is where it and any other named command go.
 
 (pipeline-identity)=
 ## Pipeline Identity
@@ -244,7 +244,7 @@ reviews = "own"     # default: only reviews in this repository count
 
 With `"adopt"`, a dependency's reviews are read at the commit `chartbook.lock` pins, and judged
 against the pinned assets. A review of the whole dependency (`chartbook review add acme/rates`)
-counts under either setting. See {doc}`../guide/reviews`.
+counts under either setting. See {doc}`claims-and-tables`.
 
 To enforce a pipeline's policy in CI, run {doc}`chartbook run --check <cli>`. `chartbook run
 --check --policy FILE` replaces its own policy; otherwise the machine catalog's policy supplies a
@@ -262,7 +262,7 @@ Every kind of asset, `[dataframes]`, `[charts]`, `[tables]`, `[notebooks]`, `[no
 | `description` | string | left out | One line |
 | `tags` | list of strings | `[]` | For filtering and grouping |
 | `depends_on` | list of references | `[]` | What the asset was made from. Each reference names its kind: `"dataframe/yields"`, `"chart/curve"`, `"claim/peak_10y"`, or `"acme/rates:dataframe/yields"` for an asset of a pipeline in {ref}`[dependencies] <dependencies>`. Whole assets only, no `#part`; a local name must be declared, and a cycle is an error |
-| `verified_by` | list of tables | `[]` | Tests that back the asset: `{ tool = "pytest", target = "…" }`, `{ tool = "command", run = "…" }`, `{ tool = "lean", file = "…", theorem = "…" }` ({doc}`../guide/reviews`) |
+| `verified_by` | list of tables | `[]` | Tests that back the asset: `{ tool = "pytest", target = "…" }`, `{ tool = "command", run = "…" }`, `{ tool = "lean", file = "…", theorem = "…" }` ({doc}`claims-and-tables`) |
 | `publish` | `true` or `false` | `true` | `false` leaves the asset out of `chartbook publish` and of a catalog's site. It is still snapshotted, so your own pipelines can read it, and it is on the pipeline's own site. A published page that draws it with `![...](cb:...)` fails `chartbook run --check` |
 | `keep` | `true` | left out | Keep every version in the store ({doc}`../guide/keeping-costly-outputs`) |
 | `lock` | `true` | left out | A pipeline that depends on this one pins it in its `chartbook.lock` ({ref}`lock = true <lock-true>`) |
@@ -302,7 +302,7 @@ A chart's `depends_on` names the data it draws (see {ref}`config-universal`), an
 `keep = true` says every version of the chart is kept in the store; it is the one value the key takes, and it is left out otherwise. The same key goes on an asset of any kind: {doc}`../guide/keeping-costly-outputs`.
 
 (lock-true)=
-`lock = true` says a pipeline that depends on this one pins the chart in its `chartbook.lock`. It is the one value the key takes, and it is left out otherwise. A dataframe, a model, a claim and a table with data (a `.csv`, a `.toml` or `data`) are in a lockfile whatever the key says, since they are what code reads. A chart, a display-only table, a notebook, a note or a files asset is in it only with the key: each is drawn from the data, and drawn anew by every build, so a pin of its bytes can be met only by someone who shares a store with whoever pinned it. Without the key it is read from the snapshot the lockfile names, and not pinned ({ref}`chartbook pin <chartbook-pin>`). (A pipeline that depends on this one as a `git` repository pins every asset of it, with the key or without.) Use it for a file that is an input and not an output, a spreadsheet of parameters kept by hand, say:
+`lock = true` says a pipeline that depends on this one pins the chart in its `chartbook.lock`. It is the one value the key takes, and it is left out otherwise. A dataframe, a model, a claim and a table with data (a `.csv`, a `.toml` or `data`) are in a lockfile whatever the key says, since they are what code reads. A chart, a display-only table, a notebook, a note or a files asset is in it only with the key: each is drawn from the data, and drawn anew by every build, so a pin of its bytes can be met only by someone who shares a store with whoever pinned it. Without the key it is read from the snapshot the lockfile names, and not pinned (`chartbook pin`, {doc}`cli`). (A pipeline that depends on this one as a `git` repository pins every asset of it, with the key or without.) Use it for a file that is an input and not an output, a spreadsheet of parameters kept by hand, say:
 
 ```toml
 [files.parameters]
@@ -350,7 +350,7 @@ A dataset kept as one file a period is a glob too, so that a new year's file is 
 path = "./_data/transcripts_*.parquet"
 ```
 
-`chartbook run --check` warns when a `path` names one such file (`transcripts_2026.parquet`) and no asset declares the rest ({ref}`chartbook run --check <chartbook-check>`, "One file of a set").
+`chartbook run --check` warns when a `path` names one such file (`transcripts_2026.parquet`) and no asset declares the rest (`chartbook run --check`, {doc}`cli`).
 
 A glob, like a folder, is one dataframe, and `data.load` reads it in every `format=` it offers. As with charts, exactly one of `docs_path` / `docs` is required.
 
@@ -442,7 +442,7 @@ Exactly one of `path`, `table` and `query`. A dataframe in a source has no file,
 
 **Credentials never enter the manifest.** A `url` with a user name or a password in it does not load. The machine supplies the rest, in this order: the environment variable `CHARTBOOK_SOURCE_<NAME>_URL` holding a complete URL (`CHARTBOOK_SOURCE_LOCAL_URL` for `local`); `url` under `[local]` in `~/.chartbook/sources.toml`; the manifest's URL alone, which is all a DuckDB file needs. The machine says where the engine is, not which it is: a machine URL for another engine than `backend` is refused. The index and the pages record the manifest's URL only.
 
-**A Databricks source**, an early experiment ({doc}`../roadmap`), takes its workspace and token from the machine: the machine's URL for the source above (`databricks://token:<token>@<host>?http_path=…`), or else `DATABRICKS_HOST` and `DATABRICKS_TOKEN`, Databricks' own variables; `DATABRICKS_HTTP_PATH` gives the warehouse when no URL does, and `auth=oauth` in the machine's URL signs in through the browser instead of a token, once per process. A manifest's URL names no user, no token and no way of signing in. The manifest's host is a check: if the machine names another, the read stops, so that a token is never sent to a host a manifest or another pipeline's record chose. {doc}`../guide/reading-a-warehouse` walks through it, with Databricks Free Edition.
+**A Databricks source**, an early experiment ({doc}`../roadmap`), takes its workspace and token from the machine: the machine's URL for the source above (`databricks://token:<token>@<host>?http_path=…`), or else `DATABRICKS_HOST` and `DATABRICKS_TOKEN`, Databricks' own variables; `DATABRICKS_HTTP_PATH` gives the warehouse when no URL does, and `auth=oauth` in the machine's URL signs in through the browser instead of a token, once per process. A manifest's URL names no user, no token and no way of signing in. The manifest's host is a check: if the machine names another, the read stops, so that a token is never sent to a host a manifest or another pipeline's record chose. {doc}`databricks` walks through it, with Databricks Free Edition.
 
 **No writes.** ChartBook runs only `select` in a warehouse, and the SQL you run with `data.sql()` or `data.connect()` is yours. A DuckDB file is opened read-only, afresh for each load, so a rebuilt file is seen on the next call. The pipeline's own tools make the tables (`src/build_duckdb.py` in the `yield_curve` example); ChartBook names them. A LazyFrame from a DuckDB source keeps its own connection while it lives, and DuckDB locks the file against writers for that long: drop the frame before rebuilding the file in the same process. A `:memory:` source is the one exception: it holds nothing but what you put in it through `data.connect()`, so it is one writable connection for the life of the process.
 
@@ -451,7 +451,7 @@ Exactly one of `path`, `table` and `query`. A dataframe in a source has no file,
 **What it does not do.**
 
 - **DuckDB and Databricks.** Snowflake and Postgres are not built. A manifest that names one is refused.
-- **A table is pinned as parquet.** A snapshot holds files, so `chartbook snapshot` writes a table or query in a DuckDB file out as a parquet file into the store, and another pipeline reads that copy by name, as it reads any pinned dataframe. A query's rows are written sorted on every column, so that the same rows give the same bytes. A table in `:memory:`, or one whose DuckDB file is not there, is recorded as not built, and the snapshot says why. A table or a query that cannot be read from a DuckDB file that is there stops the snapshot ({ref}`chartbook snapshot <chartbook-snapshot>`). A table or query in Databricks is recorded and not copied, and another pipeline cannot pin it yet.
+- **A table is pinned as parquet.** A snapshot holds files, so `chartbook snapshot` writes a table or query in a DuckDB file out as a parquet file into the store, and another pipeline reads that copy by name, as it reads any pinned dataframe. A query's rows are written sorted on every column, so that the same rows give the same bytes. A table in `:memory:`, or one whose DuckDB file is not there, is recorded as not built, and the snapshot says why. A table or a query that cannot be read from a DuckDB file that is there stops the snapshot (`chartbook snapshot`, {doc}`cli`). A table or query in Databricks is recorded and not copied, and another pipeline cannot pin it yet.
 - **One source per query.** `data.sql()` runs in one engine: the source its tables and queries are in, with any files it names read alongside, if the engine reads files; DuckDB does and a warehouse does not. A query that names two sources is refused.
 - A catalog has no `[sources]`.
 
@@ -475,7 +475,7 @@ frequency = "Daily"
 docs_path = "./docs_src/series/dgs10.md"
 ```
 
-**Units and bounds.** `unit` takes a unit ChartBook converts (`pct`, `bps`, `decimal`, `USD:M`, `pct/mo`, …; the table is in {doc}`../guide/claims`), or any other text, which is kept as a label. A known unit over something other than a time period (`GBP/USD`, `USD/bbl`) is a label too. The older `units` key is still read, and a known name in it (`"Percent"`) is understood as that unit; give one of the two, not both. `bounds` is `"probability"`, `"correlation"` or `"nonnegative"`, and `range = { min = …, max = … }` gives limits in the column's unit, either end optional. `chartbook run --check` and the check after `chartbook run` test the built data against them: missing values are skipped, and `NaN` or an infinity fails. A chart's `units` stays free text.
+**Units and bounds.** `unit` takes a unit ChartBook converts (`pct`, `bps`, `decimal`, `USD:M`, `pct/mo`, …; the table is in {doc}`claims-and-tables`), or any other text, which is kept as a label. A known unit over something other than a time period (`GBP/USD`, `USD/bbl`) is a label too. The older `units` key is still read, and a known name in it (`"Percent"`) is understood as that unit; give one of the two, not both. `bounds` is `"probability"`, `"correlation"` or `"nonnegative"`, and `range = { min = …, max = … }` gives limits in the column's unit, either end optional. `chartbook run --check` and the check after `chartbook run` test the built data against them: missing values are skipped, and `NaN` or an infinity fails. A chart's `units` stays free text.
 
 The key (`dgs10`) is the series' address inside the dataframe, `treasury_rates#dgs10`, so it may only contain letters, digits, `.`, `_` and `-`. If the column already has a code-friendly name, use it as the key and leave `column` out:
 
@@ -501,7 +501,7 @@ A series' `docs_path` that points at no file is reported by `chartbook run --che
 (config-claims)=
 ## `[claims]` — Numbers and Statements Checked Against Your Prose
 
-A claim is a statement, with optional values, committed in git as plain text. Links to its values in prose and LaTeX are checked. The guide is {doc}`../guide/claims`.
+A claim is a statement, with optional values, committed in git as plain text. Links to its values in prose and LaTeX are checked. The guide is {doc}`../guide/numbers-in-a-paper`.
 
 ```toml
 [claims.peak_10y]
@@ -575,7 +575,7 @@ tables.write("returns", {"n_obs": 240})
 `tables.write` writes a `.toml` table, or a `.csv` keyed by one `key_col`; a `.csv` keyed by
 several `key_cols` is refused, and is written by your own script (`df.write_csv(tables.path("table6"))`).
 
-The guide is {doc}`../guide/tables`; the commands are `chartbook ls tables` and `chartbook tables show/get/write` ({doc}`cli`).
+The guide is {doc}`../guide/numbers-in-a-paper`; the commands are `chartbook ls tables` and `chartbook tables show/get/write` ({doc}`cli`).
 
 (config-notebooks)=
 ## `[notebooks]` — Jupyter Notebooks
@@ -821,7 +821,7 @@ The **key** is the name this pipeline knows the other one by. It is a pipeline I
 | `first_commit` | With neither `path` nor `git`: the same for a repository with no remote, which only its first commit tells from another: that commit in full (40 hex digits), as `git rev-list --max-parents=0 HEAD` prints it there, and as `chartbook pin` prints it when it asks which is meant. Not with `repository` |
 | `path` | A directory holding the other pipeline's `chartbook.toml`. Relative to this pipeline's root, or absolute |
 | `git` | A git repository holding it. Any host: an `https://` or `ssh://` URL, `git@host:owner/name`, or a path on disk (relative to this pipeline's root) |
-| `mode` | `"results"`, with `git` or `path`: pin only the dependency's committed claims and tables with data (a `.csv`, a `.toml` or `data`), read from git at that commit, with no build, no store and no trust asked. Any other asset of it is refused, with a message. `"claims"`, its name before 0.7.0, is refused with a message to write `"results"`. See {doc}`../guide/claims` |
+| `mode` | `"results"`, with `git` or `path`: pin only the dependency's committed claims and tables with data (a `.csv`, a `.toml` or `data`), read from git at that commit, with no build, no store and no trust asked. Any other asset of it is refused, with a message. `"claims"`, its name before 0.7.0, is refused with a message to write `"results"`. See {doc}`../guide/numbers-in-a-paper` |
 | `rev` | With `git`: the branch, tag or commit to use. Optional; without it, the repository's default branch. With neither `path` nor `git`: a branch or tag of the pipeline's repository (the one `repository` names, or on `[resolve] default_host`); pin asks the repository what commit it is, and takes the newest snapshot of that repository at or before it, or, with none, the repository at that commit. Not with `commit` |
 
 An entry has `path` or `git`, not both, or neither. Named by its ID alone, "newest" means the snapshot made last, by its owner's clock, on any branch; one dated after now (more than ten minutes ahead of this machine's clock) is never taken.
@@ -849,7 +849,7 @@ An entry has `path` or `git`, not both, or neither. Named by its ID alone, "newe
 - **A `git` dependency has only what its repository commits, until it is built.** `chartbook pin` clones it and pins the declared files that are in git, and only files inside the repository: a path in its manifest that reaches outside is not pinned. `chartbook run` builds it, which runs that repository's code with your environment, so depend on repositories you would run code from. Data the other pipeline builds and git-ignores is not in a clone, and `pin` does not run another pipeline's build, so those assets are listed as not built. `chartbook run` does build it, in a copy of its checkout, and then they can be pinned. An entry with neither is read from the store, and, when the store has no snapshot of it and a default host is set, from its repository on that host. A `rev` with no `git` asks the repository what it means, so it needs `repository` or a default host; a read never asks.
 - `data.load(pipeline=…, dataframe=…)`, with two arguments, finds the pipeline in a catalog and reads it by the same rules: its pin, if this table declares it; otherwise its newest snapshot; with no snapshot, an error, since a catalog reads no working folder. In Python, which pipeline the call is in is found from the calling file, then the working directory, as for a reference; `chartbook data get-path` is in the working directory's pipeline.
 
-- `chartbook run` pins what has no pin yet, and then builds this pipeline. It never builds in a `path` dependency's folder, and never reads one: that folder is its owner's to build and to declare ready; with `--upstream`, one with no snapshot to pin is built and snapshotted first. It builds a `git` dependency once, in a clean copy. See {ref}`chartbook run <chartbook-run>`.
+- `chartbook run` pins what has no pin yet, and then builds this pipeline. It never builds in a `path` dependency's folder, and never reads one: that folder is its owner's to build and to declare ready; with `--upstream`, one with no snapshot to pin is built and snapshotted first. It builds a `git` dependency once, in a clean copy. See {doc}`cli`.
 
 A catalog has no `[dependencies]`. It reads from no pipeline; it lists them in `[pipelines]`. The design is {design}`asset-graph`.
 
@@ -868,7 +868,7 @@ python src/pull_wrds.py
 """
 ```
 
-`chartbook run` runs the first, `chartbook run test` the second. See {ref}`chartbook run <chartbook-run>`.
+`chartbook run` runs the first, `chartbook run test` the second. See {doc}`cli`.
 
 | Rule | Example |
 |------|---------|
@@ -941,7 +941,7 @@ path = "/absolute/path/to/catalog/catalog.toml"
 
 A relative `path` is relative to the settings file's own folder, as `[store] url`, `[git] path` and `[cache] path` are, never to the folder a command is run from; `~` is your home. The organization's settings file (below) may name a catalog the same way, read where the user's file names none. A catalog the settings name that is not there (on a synced or network folder not mounted) stops a snapshot, anything else that writes to a store, `chartbook ls stores` and `chartbook store info`, naming it, so that nothing goes to another store meanwhile; a read of what a lockfile pins goes on from the settings' store. A catalog made over a relative `CHARTBOOK_STORE` records the folder it names from where the command ran.
 
-`data.load()` and `data.get_data_path()` work without an explicit `catalog_path` argument: they read the catalog the settings name, or `~/.chartbook/catalog.toml`, which the first command or read that needs it makes over the machine's store ({ref}`chartbook catalog <chartbook-catalog>`):
+`data.load()` and `data.get_data_path()` work without an explicit `catalog_path` argument: they read the catalog the settings name, or `~/.chartbook/catalog.toml`, which the first command or read that needs it makes over the machine's store (`chartbook catalog`, {doc}`cli`):
 
 ```python
 from chartbook import data
@@ -1062,7 +1062,7 @@ path = "/a/bigger/disk/chartbook-git"
 
 Nothing in it is precious. Delete it and the next `chartbook pin` or `chartbook pin --update` that needs a repository fetches it again.
 
-**Trust.** A build of a folder on this machine runs as your own only once you have said the pipeline is yours to build: the first build of it asks you at a terminal, or {ref}`chartbook trust <chartbook-trust>` in its folder says it beforehand. Until then `chartbook docs build` renders it as it renders a version from a store (no query run, no template or file from outside the folder, every template in Jinja's sandbox), and `chartbook run` refuses to run its build script. The record is `~/.chartbook/trust.toml`, this user's, beside `settings.toml`:
+**Trust.** A build of a folder on this machine runs as your own only once you have said the pipeline is yours to build: the first build of it asks you at a terminal, or `chartbook trust` ({doc}`cli`) in its folder says it beforehand. Until then `chartbook docs build` renders it as it renders a version from a store (no query run, no template or file from outside the folder, every template in Jinja's sandbox), and `chartbook run` refuses to run its build script. The record is `~/.chartbook/trust.toml`, this user's, beside `settings.toml`:
 
 ```toml
 [[pipeline]]
@@ -1080,7 +1080,7 @@ since = "2026-10-18T22:14:05Z"
 
 A folder's level is the highest of every entry that covers it: a `[[pipeline]]` entry whose path is the folder or a parent of it (in any letter case, on a disk that does not tell case apart, as macOS's and Windows' do not), and a `[[repository]]` entry whose url is the repository the folder's `origin` remote names (in any spelling: `git@github.com:Acme/Rates.git` is `https://github.com/acme/rates`). Trust a repository only for clones you made yourself: a folder that arrived with a `.git/` inside (an unpacked archive) may name any repository in its `.git/config`, and is trusted by its path. `render` lets queries run and the files the manifest names be read wherever they are; `run` lets the build script run too. The file is read as the settings are: one that cannot be read stops the command, naming the file; an entry of another shape (a relative `path` is one) is passed over with a warning that names it, and kept as it was; a `pipeline` or `repository` key that is a table rather than an array stops a write, which would otherwise drop it. It is written by `chartbook trust`, by a yes to the question a first build asks at a terminal, and by `chartbook init` for the project it makes (at `run`), whole or not at all; a hand edit is read, and the next write rewrites the file without its comments. Two environment variables sit above it. Under `CI` (set to anything but `false`, `0`, `no`, `off` or nothing) the checkout is trusted to run: the top of the git repository the working directory is in, or the working directory itself when it is in none. `CHARTBOOK_TRUST=all` trusts every folder to run, for a container that is nothing but your own code, and is the one value the variable takes. A build of files from a store (`CHARTBOOK_UNTRUSTED_SOURCE=1`) is never trusted, whatever the record says. The reasoning is {design}`trust`.
 
-**Set by ChartBook for its own child processes.** Six more variables are not settings: ChartBook sets them for a process it starts, and a build script may read them. `CHARTBOOK_RUN_DIR` and `CHARTBOOK_RUN_SCRIPT` are set for a script that {ref}`chartbook run <chartbook-run>` runs: the pipeline's directory, and the script's name (`build`, or the one named). They are how `chartbook run`, called from inside the script it is running, tells that it was, and stops with an error rather than run the script again without end, and how `chartbook snapshot` typed into the build refuses, since that build has not ended; `CHARTBOOK_RUN_STACK` is the whole chain of scripts being run, outermost first, as a JSON list of `[directory, script]` pairs. For `build`, `CHARTBOOK_BATCH=1` is set with them, and CI may set that one itself. `CHARTBOOK_RUN_UNDECLARED` is set for `build` as well, and is the run's own: it names a file in which a read of a pipeline that `[dependencies]` does not declare is noted as it is refused, which is how the run comes to {ref}`offer to add it <run-asks-to-add>`. A script has no use for it. `CHARTBOOK_UNTRUSTED_SOURCE=1` is set by a catalog's build for its build of a version laid out from the store, whose files anyone who can write to the store may have written: that build takes no template from the project's folder, copies only pages and pictures of its site folder, runs no table or query, and lets no page take in a file from outside the site (the whole list is under Versions in {doc}`../guide/catalogs-and-data`). `chartbook docs build` sets it for itself, too, in a pipeline folder you have not trusted (above).
+**Set by ChartBook for its own child processes.** Six more variables are not settings: ChartBook sets them for a process it starts, and a build script may read them. `CHARTBOOK_RUN_DIR` and `CHARTBOOK_RUN_SCRIPT` are set for a script that `chartbook run` ({doc}`cli`) runs: the pipeline's directory, and the script's name (`build`, or the one named). They are how `chartbook run`, called from inside the script it is running, tells that it was, and stops with an error rather than run the script again without end, and how `chartbook snapshot` typed into the build refuses, since that build has not ended; `CHARTBOOK_RUN_STACK` is the whole chain of scripts being run, outermost first, as a JSON list of `[directory, script]` pairs. For `build`, `CHARTBOOK_BATCH=1` is set with them, and CI may set that one itself. `CHARTBOOK_RUN_UNDECLARED` is set for `build` as well, and is the run's own: it names a file in which a read of a pipeline that `[dependencies]` does not declare is noted as it is refused, which is how the run comes to offer to add it. A script has no use for it. `CHARTBOOK_UNTRUSTED_SOURCE=1` is set by a catalog's build for its build of a version laid out from the store, whose files anyone who can write to the store may have written: that build takes no template from the project's folder, copies only pages and pictures of its site folder, runs no table or query, and lets no page take in a file from outside the site (the whole list is under Versions in {doc}`../guide/catalogs-and-data`). `chartbook docs build` sets it for itself, too, in a pipeline folder you have not trusted (above).
 
 **The default host.** A dependency named by its ID alone, `"acme/rates" = {}`, is read from the store. When the store has no snapshot of it at all, its repository is wanted, and the ID says where it is on a git host the machine or the organization sets:
 

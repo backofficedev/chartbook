@@ -17,7 +17,7 @@ DOCS = Path(__file__).resolve().parent.parent / "docs_src"
 
 def test_the_keep_guide_example_loads(tmp_path):
     text = (DOCS / "guide" / "keeping-costly-outputs.md").read_text(encoding="utf-8")
-    block = re.search(r"## Mark it\s+```toml\n(.*?)```", text, re.S).group(1)
+    block = re.search(r"## .*Mark.*\s+```toml\n(.*?)```", text, re.S).group(1)
     (tmp_path / "chartbook.toml").write_text('[project]\nid = "acme/demo"\n\n' + block, encoding="utf-8", newline="\n")
     manifest = load_manifest(tmp_path)
     assert manifest is not None

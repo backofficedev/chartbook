@@ -26,16 +26,16 @@ One install includes everything: the CLI, data loading, plotting, and the catalo
 - **Expose:** `chartbook install agents` teaches your coding agents to use the catalog: a skill for Claude Code, and an `AGENTS.md` section for Cursor, Codex and others. They search it, read the docs and load data by name instead of guessing paths.
 - **Unify:** every project uses the same small manifest and looks the same in the catalog. There is nothing you have to design per project.
 
-## Four commands cover 95% of your day
+## The everyday commands
 
-| Command | What it does |
+| You type | It does |
 |---|---|
-| `chartbook run` | Pins any new dependencies, runs your build script, and verifies every declared output |
-| `chartbook snapshot` | Freezes a committed build into your store so other pipelines, teammates, and agents can use it |
-| `chartbook pin --update` | Moves your lockfile forward to the newest upstream snapshots when *you* choose |
-| `chartbook catalog open` | Opens one searchable website covering every pipeline, dataset, chart, and version in your stores |
-
-Two one-time helpers: `chartbook install agents` teaches your coding agent ChartBook, and `chartbook init` scaffolds a batteries-included project template if you want one.
+| `chartbook init` | Once: starts a project from the template, in a new folder |
+| `chartbook run` | Builds this pipeline: pins what it reads, runs its build script, and looks for everything `chartbook.toml` declares |
+| `chartbook snapshot` | Puts that build in your store, labelled with its commit, where other pipelines read it and the catalog shows it. Commit first |
+| `chartbook pin --update` | Takes the newest snapshot of each pipeline it reads |
+| `chartbook catalog open` | Opens the catalog in your browser: every snapshot in your stores |
+| `chartbook install agents` | Once per project: teaches your coding agent ChartBook |
 
 ## Minimal by design: a pipeline in three files
 
@@ -62,7 +62,7 @@ docs = "365 daily observations of two cumulative-sum series."
 [charts.random_walks]
 name = "Two Random Walks"
 description = "Cumulative sums of daily standard-normal draws"
-dataframe = "walks"
+depends_on = ["dataframe/walks"]
 path = "./_output/random_walks.html"
 docs = "Both series are pure noise. Any pattern you see is your brain's doing."
 ```

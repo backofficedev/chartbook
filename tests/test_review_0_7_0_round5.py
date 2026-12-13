@@ -307,10 +307,9 @@ class TestA9Tables:
         assert "Files:       data file (csv)" in shown and "Tier" not in shown
 
     def test_the_guides_show_a_row_by_its_key_cols_and_scale(self, work, store):
-        docs = Path(__file__).resolve().parents[1] / "docs_src" / "guide"
-        tables_guide = (docs / "tables.md").read_text(encoding="utf-8")
-        assert "table/summary#full/1/mean" in tables_guide
-        assert "?scale=" in (docs / "claims.md").read_text(encoding="utf-8")
+        ref = (Path(__file__).resolve().parents[1] / "docs_src" / "reference" / "claims-and-tables.md").read_text(encoding="utf-8")
+        assert "table/summary#full/1/mean" in ref
+        assert "?scale=" in ref
         folder = _paper(work)
         assert _cli("tables", "get", "table/summary#full/1/mean", "--project-dir", str(folder)).output.strip() == "0.42"
 
@@ -339,7 +338,7 @@ def test_a4_u1_u3_u5_the_changelog_examples_are_ones_the_code_takes():
 
 
 def test_a3_the_reviews_guide_says_where_review_add_writes():
-    guide = (Path(__file__).resolve().parents[1] / "docs_src" / "guide" / "reviews.md").read_text(encoding="utf-8")
+    guide = (Path(__file__).resolve().parents[1] / "docs_src" / "reference" / "claims-and-tables.md").read_text(encoding="utf-8")
     assert "writes to `./reviews/<asset>.toml`, and refuses" not in guide
     assert "`./audit/<asset>.toml`" in guide
 

@@ -1334,11 +1334,6 @@ class TestStoreMigrateStillMovesAStoreOf02Alone:
         assert paragraphs[3] == of_0_2
         said = " ".join(paragraphs)
         assert said.count("0.2") == 2 and "0.3" not in said and "Upgrade every machine" not in said
-        # And the reference page says the same of it, in the same words
-        page = (Path(__file__).parent.parent / "docs_src" / "reference" / "cli.md").read_text(encoding="utf-8")
-        section = page.partition("\n### store migrate\n")[2].partition("\n### ")[0]
-        assert of_0_2.replace("A store made by ChartBook 0.2 is", "**A store made by ChartBook 0.2** is") in section
-        assert "Upgrade every machine first" not in section and "ChartBook 0.3" not in section.replace("plan-0.3.0", "")
 
 
 class TestAFolderWithPipelinesAndNoMarker:

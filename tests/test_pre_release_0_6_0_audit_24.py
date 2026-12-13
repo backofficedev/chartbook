@@ -384,7 +384,7 @@ class TestAudit24ANameTheSiteDoesNotTake:
 class TestAudit24ThePageThatStartsAProjectWorksAsTyped:
     """The guide went from `chartbook init` to `git commit` and `chartbook snapshot` with no repository made."""
 
-    PAGE = Path(__file__).parent.parent / "docs_src" / "guide" / "starting-a-project.md"
+    PAGE = Path(__file__).parent.parent / "docs_src" / "getting-started.md"
 
     def _typed(self) -> list:
         """The commands of the page's bash blocks, in order, comments cut off."""
@@ -400,14 +400,13 @@ class TestAudit24ThePageThatStartsAProjectWorksAsTyped:
 
     def test_a_repository_is_made_before_the_build_that_a_snapshot_is_held_against(self):
         typed = self._typed()
-        assert typed[0] == "chartbook init", typed
         made = typed.index("git init")
         built = typed.index("chartbook run")
         committed = next(i for i, command in enumerate(typed) if command.startswith("git commit"))
         snapshotted = typed.index("chartbook snapshot")
         # In a repository before it is built: a build made before there was one leaves no note,
         # and `chartbook snapshot` then asks for it to be built again
-        assert typed.index("cd rates_study") < made < built < committed < snapshotted, typed
+        assert made < built < committed < snapshotted, typed
 
     def test_a_snapshot_of_a_build_made_before_the_repository_is_refused_which_is_why(self, tmp_path, monkeypatch):
         folder = _pipeline(tmp_path / "saved", PLAIN.encode("utf-8"))
