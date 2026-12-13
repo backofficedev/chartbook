@@ -1174,9 +1174,19 @@ def serialize_toml_payload(items: Mapping[str, Any]) -> str:
 
 
 def _atomic_write_text(target: Path, text: str) -> bool:
-    """Write *text* to *target* by a rename; a file that holds these bytes already is left as it is (False), but in a build."""
+    """Write *text* to *target* by a rename; a file that holds these bytes already is left as it is (False), but in a build.
+
+    With LF line endings, or CRLF where the file there has them throughout:
+    a committed file git checked out in CRLF (``core.autocrlf`` on Windows)
+    and written again in LF shows as changed to ``git status``, though it
+    is the same, and a snapshot would stop for it.
+    """
+    newline = "\n"
     try:
-        if target.is_file() and target.read_bytes() == text.encode("utf-8"):
+        existing = target.read_bytes() if target.is_file() else None
+        if existing and b"\r\n" in existing and existing.count(b"\r\n") == existing.count(b"\n"):
+            newline = "\r\n"
+        if existing is not None and existing == text.replace("\n", newline).encode("utf-8"):
             from chartbook import built
 
             if not built.building_now(target):  # a build writes it, so that it is the build's (built.finished)
@@ -1186,7 +1196,7 @@ def _atomic_write_text(target: Path, text: str) -> bool:
     target.parent.mkdir(parents=True, exist_ok=True)
     tmp = target.with_name(f".{target.name}.{uuid.uuid4().hex}.tmp")
     try:
-        tmp.write_text(text, encoding="utf-8", newline="\n")
+        tmp.write_text(text, encoding="utf-8", newline=newline)
         replace_when_let(tmp, target)
     except BaseException:
         with contextlib.suppress(OSError):
@@ -1946,6 +1956,19 @@ class TexNote:
     file: Path
     line: int
     message: str
+    #: The file the ``\\input`` names, where it is one of the project's
+    target: Optional[Path] = None
+
+
+def _who_writes_it(shown: str) -> str:
+    """What writes a file a paper inputs that the build makes: the export of the values, or the fact-checker's appendix."""
+    from chartbook.missing import _quoted
+
+    return (
+        f"If it is the export of this pipeline's values, `chartbook export tex {_quoted(shown)}` writes it; if it is "
+        f"the fact-checker's appendix, `chartbook claims check-tex --appendix {_quoted(shown)}` does. Either goes "
+        f"in the build script, so `chartbook run` makes it."
+    )
 
 
 def _unread_input_note(target: str, including: Path, line: int, main_dir: Path, root_dir: Path) -> Union[TexNote, str, None]:
@@ -1977,8 +2000,8 @@ def _unread_input_note(target: str, including: Path, line: int, main_dir: Path, 
             return TexNote(
                 including, line,
                 f"\\input{{{target}}} names {shown}, which is not there yet, so its citations are unchecked. "
-                f"If it is the export of this pipeline's values, `chartbook export tex {_quoted(shown)}` writes it "
-                f"(at the end of the build script, so `chartbook run` makes it); else correct the path.",
+                f"{_who_writes_it(shown)} Else correct the path.",
+                written.resolve(),
             )
         # The path as written, from the project's folder: resolved, a mapped drive may become a UNC path git refuses
         try:
@@ -1989,8 +2012,8 @@ def _unread_input_note(target: str, including: Path, line: int, main_dir: Path, 
             return TexNote(
                 including, line,
                 f"\\input{{{target}}} names {shown}, which git ignores and the build has not written yet, so its "
-                f"citations are unchecked. If it is the export of this pipeline's values, `chartbook export tex "
-                f"{_quoted(shown)}` writes it (at the end of the build script, so `chartbook run` makes it).",
+                f"citations are unchecked. {_who_writes_it(shown)}",
+                written.resolve(),
             )
         return (
             f"\\input{{{target}}} names {shown}, which is not in the project, so its citations were not checked. "
@@ -2489,6 +2512,51 @@ def _latex_escaped(text: str) -> str:
     return "".join(_LATEX_SPECIALS.get(char, char) for char in text)
 
 
+#: Control words a citation's text may keep as written in the appendix: they print a character, and need no package
+_TEX_SAFE_WORDS = frozenset({"textendash", "textemdash", "ldots", "dots", "textasciitilde", "textbackslash"})
+
+
+def _tex_as_written(text: str) -> Optional[str]:
+    """A citation's text as the paper wrote it, in a group, where it is TeX that is safe to set anywhere; else None.
+
+    The text of a ``\\cbcheck`` is LaTeX already (``4.26\\%``), and the
+    appendix should print what the paper prints, not its source. It is
+    kept only with its braces balanced, no character that changes TeX's
+    mode or ends the line (``$ # ^ _ & %`` unescaped), and no control
+    sequence but an escaped character or a word of :data:`_TEX_SAFE_WORDS`.
+    Anything else is written to print literally (:func:`_latex_escaped`).
+    """
+    if re.search(r"\n\s*\n", text):
+        return None  # a blank line ends the paragraph, inside \\texttt too
+    depth, i = 0, 0
+    while i < len(text):
+        char = text[i]
+        if char == "\\":
+            following = text[i + 1:i + 2]
+            if following.isascii() and following.isalpha():
+                end = i + 1
+                while end < len(text) and text[end].isascii() and text[end].isalpha():
+                    end += 1
+                if text[i + 1:end] not in _TEX_SAFE_WORDS:
+                    return None
+                i = end
+                continue
+            if not following or following not in "%$&#_{},;!: ":
+                return None
+            i += 2
+            continue
+        if char in "$#^_&%" or (ord(char) < 32 and char not in "\n\t"):
+            return None
+        if char == "{":
+            depth += 1
+        elif char == "}":
+            depth -= 1
+            if depth < 0:
+                return None
+        i += 1
+    return "{" + text + "}" if depth == 0 else None
+
+
 def _appendix_rows(results: Sequence[TexCheckResult], base_dir: Optional[Path]) -> list[dict]:
     rows = []
     for res in results:
@@ -2505,7 +2573,8 @@ def _appendix_rows(results: Sequence[TexCheckResult], base_dir: Optional[Path]) 
                 "index": res.index,
                 "status": "OK" if res.ok else "FAIL",
                 "source": f"{src}:{res.hit.line}",
-                "written": res.hit.written,
+                # On one line, as the paper prints it: a blank line in it would end the appendix's paragraph
+                "written": " ".join(res.hit.written.split()),
                 "ref": res.resolved_ref or res.hit.raw_ref,
                 "stored": "" if res.stored_value is None else str(res.stored_value),
                 "unit": res.stored_unit or "",
@@ -2533,7 +2602,8 @@ def render_tex_appendix_latex(results: Sequence[TexCheckResult], *, base_dir: Op
     for row in rows:
         unit = f" {_latex_escaped(row['unit'])}" if row["unit"] else ""
         lines.append(
-            f"\\item[{row['index']}.] {row['status']}: \\texttt{{{_latex_escaped(row['written'])}}} "
+            f"\\item[{row['index']}.] {row['status']}: "
+            f"\\texttt{{{_tex_as_written(row['written']) or _latex_escaped(row['written'])}}} "
             f"({_latex_escaped(row['source'])}) is \\texttt{{{_latex_escaped(row['ref'])}}}, "
             f"stored {_latex_escaped(row['stored'])}{unit} "
             f"(\\texttt{{{_latex_escaped(row['hash'])}}})."

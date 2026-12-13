@@ -1,0 +1,7 @@
+model,horizon,rmse,mae
+ar1,1,5.47,4.11
+ar1,5,11.78,8.9
+ar1,20,23.8,18.02
+no_change,1,5.47,4.11
+no_change,5,11.79,8.89
+no_change,20,23.88,18.08

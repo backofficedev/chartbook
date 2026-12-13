@@ -3,6 +3,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { ArrowUpRight, GitCommitHorizontal } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import { ago, assetsOf, byId, fmtDate, fmtDateTime, fmtInt, linkOf, pipelineColor, pipelineOf, records, site, type Rec, type Snapshot } from "../data";
+import { drawnEdges } from "../lineageEdges";
 import { changeWords } from "../snapshotWords";
 import { ChartPreview } from "./Thumb";
 import { Badge, cx, RecLink } from "./ui";
@@ -175,6 +176,10 @@ function graph(focus?: Rec, only?: string) {
       }
     }
   }
+  // An input that has no box here (a table or a claim a chart is made from) is followed up to the nearest
+  // inputs that have one, so a chart made from a table is drawn from the data the table is made from
+  const drawn = drawnEdges(edges, (id) => nodes.has(id), (id) => byId.get(id)?.inputs ?? []);
+  edges.splice(0, edges.length, ...drawn);
   let keep = new Set(nodes.keys());
   if (focus) {
     keep = new Set([focus.id]);

@@ -3286,6 +3286,13 @@ def require_committed(
         )
     changes = uncommitted(directory, ignoring)
     if changes:
+        rewritten = _results_the_build_wrote(directory, code, changes)
+        if rewritten and len(rewritten) == len(changes):
+            # Claims and tables are committed and written by the build: new data (mock data, a revision) rewrites them
+            raise SnapshotError(
+                f"{pipeline} has changes that are not committed: the build rewrote {', '.join(rewritten)}. "
+                f"Review the diff (`git diff`) and commit, then snapshot."
+            )
         shown = "\n".join(f"  {line}" for line in changes[:10])
         more = f"\n  and {len(changes) - 10} more" if len(changes) > 10 else ""
         raise SnapshotError(
@@ -3293,8 +3300,46 @@ def require_committed(
             f"A snapshot is labelled with the commit it was built from, so "
             f"everything in the pipeline's folder must be committed first."
             + _ignore_hint(changes)
+            + (
+                f" The build rewrote {', '.join(rewritten)}: review the diff (`git diff`) and commit them."
+                if rewritten else ""
+            )
         )
     return code
+
+
+def _results_the_build_wrote(directory: Union[str, Path], code: Code, changes: list) -> list:
+    """Which of *changes* (``git status`` lines) are the data files of the pipeline's own claims and tables, as the pipeline's folder names them.
+
+    Those are committed, and its build writes them: a build on other data
+    rewrites them, and the change is one to review and commit, not a
+    mistake. Empty where the manifest cannot be read.
+    """
+    try:
+        raw, _ = read_merged_manifest(directory)
+    except (OSError, ValueError):
+        return []
+    declared = set()
+    for kind, fields in (("claims", ("data_path",)), ("tables", ("data_path", "path"))):
+        section = raw.get(kind) if isinstance(raw.get(kind), dict) else {}
+        for entry in section.values():
+            if not isinstance(entry, dict):
+                continue
+            for field_name in fields:
+                # A table's display file (its `path` beside a `data_path`) is built and git-ignored, not committed
+                if kind == "tables" and field_name == "path" and entry.get("data_path"):
+                    continue
+                plain = safe_relative(entry[field_name]) if isinstance(entry.get(field_name), str) else None
+                if plain:
+                    declared.add(plain)
+    prefix = (code.subdirectory.strip("/") + "/") if code.subdirectory else ""
+    found = []
+    for line in changes:
+        path = line[3:].split(" -> ")[-1]
+        local = path[len(prefix):] if prefix and path.startswith(prefix) else path
+        if line[:2] != "??" and local in declared:
+            found.append(local)
+    return found
 
 
 def _manifest_tracked(directory: Union[str, Path]) -> bool:

@@ -1,0 +1,6 @@
+# The results each build writes and git keeps (its claims' and tables' data): written with LF on every
+# system, so checked out with LF too. A Windows checkout (core.autocrlf) would have them in CRLF, and a
+# build that writes the same numbers again would show them changed, and its snapshot would stop.
+*/claims/*.toml text eol=lf
+*/tables/*.toml text eol=lf
+*/tables/*.csv text eol=lf
