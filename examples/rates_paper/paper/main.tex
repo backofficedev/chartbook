@@ -11,9 +11,8 @@
 % others. `chartbook export tex` writes this file; the build runs it.
 \input{chartbook-values.tex}
 
-% A number typed in the prose, with where it comes from. LaTeX prints the
-% number; `chartbook claims check-tex` checks it against its source.
-\newcommand{\cbcheck}[2]{#1}
+% \cbcheck is provided by chartbook-values.tex (links to the catalog when
+% `chartbook export tex --catalog-url ...` is used; toggle off with \cbLinksfalse).
 
 \title{A short note on Treasury yields and our rate forecast}
 \author{The ChartBook examples}

@@ -27,6 +27,7 @@ LOCK_FILE = "./chartbook.lock"
 PAPER = Path("./paper/main.tex")
 EXPORT = "./paper/chartbook-values.tex"
 APPENDIX = "./paper/fact-check.tex"
+APPENDIX_XLSX = "./paper/fact-check.xlsx"
 #: What the build writes that is committed in git: the numbers of the paper's claims and of Table 1
 RESULTS = ["./claims/error_growth.toml", "./claims/forecast_band.toml", "./tables/rmse_by_horizon.csv"]
 #: Reviews, recorded with `chartbook review add`: the site shows them
@@ -85,9 +86,9 @@ def task_fact_check():
     return {
         # Fails the build on a number that no longer matches its source. After
         # the export, so that Table 1, which the paper inputs through it, is read too
-        "actions": [f"chartbook claims check-tex --appendix {APPENDIX}"],
+        "actions": [f"chartbook claims check-tex --appendix {APPENDIX} --appendix {APPENDIX_XLSX}"],
         "file_dep": ["./chartbook.toml", LOCK_FILE, PAPER, EXPORT, *RESULTS, *EXHIBITS],
-        "targets": [APPENDIX],
+        "targets": [APPENDIX, APPENDIX_XLSX],
     }
 
 

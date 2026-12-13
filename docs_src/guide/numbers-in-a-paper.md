@@ -81,10 +81,10 @@ chartbook export tex paper/chartbook-values.tex
 
 In `paper/main.tex`, `\input{chartbook-values.tex}` and use:
 
-- `\cbval{rate_forecast:table/forecast_eval}{h1/slope}` — inserts the formatted value directly from the build.
+- `\cbval{rate_forecast:table/forecast_eval}{h1/slope}` — inserts the formatted value directly from the build (purely expandable, safe in `\num{...}` and captions). Use `\cbvallink{...}{...}` for a clickable catalog link when `--catalog-url` is passed to `chartbook export tex` (toggle links off for camera-ready PDFs with `\cbLinksfalse` in your preamble).
 - `\cbtable{rmse_by_horizon}` — inputs the generated `.tex` table.
 - `\cbchart{rmse_by_horizon}` — inserts the figure's PDF/PNG.
-- `\cbcheck{3.47\%}{yield_curve:claim/curve_at_end\#two_year}` — checks a number you typed in prose against its source.
+- `\cbcheck{3.47\%}{yield_curve:claim/curve_at_end\#two_year}` — checks a number you typed in prose against its source (and links to the catalog when `--catalog-url` is set).
 
 Add `tex_files = ["paper/main.tex"]` under `[project]` in `chartbook.toml`, and `chartbook run --check` verifies every `\cbcheck` and `\cbval` in `main.tex` and any file it `\input`s (or run `chartbook claims check-tex` directly):
 

@@ -35,6 +35,7 @@ from __future__ import annotations
 import contextlib
 import os
 import re
+import urllib.parse
 import uuid
 from dataclasses import dataclass, field
 from datetime import date, datetime
@@ -49,7 +50,7 @@ TEX_SUFFIXES = (".tex",)
 GRAPHIC_SUFFIXES = (".pdf", ".png", ".eps", ".jpg", ".jpeg")
 #: What a path written into a macro cannot hold
 _UNSAFE_PATH = re.compile(r"[%#{}\\~^&$\s]")
-_CBVAL_RE = re.compile(r"\\cbval\s*\{([^{}]*)\}\s*\{([^{}]*)\}")
+_CBVAL_RE = re.compile(r"\\cbval(?:link)?\s*\{([^{}]*)\}\s*\{([^{}]*)\}")
 _CBTABLE_RE = re.compile(r"\\cbtable\s*(?:\[[^\[\]{}]*\])?\s*\{([^{}]*)\}")
 #: A table whose own file is one of these is data alone: ``\\cbtable`` has nothing to include for it
 DATA_SUFFIXES = (".csv", ".toml")
@@ -222,6 +223,55 @@ def _exhibit(
     return None, None, f"its file {shown} is not one LaTeX includes, and it gives no preview_path that is (.pdf, .png, .eps, .jpg)"
 
 
+def _validate_catalog_url(catalog_url: str) -> str:
+    """Validate and normalize *catalog_url* to a base ``http(s)://`` URL without trailing slash."""
+    cleaned = catalog_url.strip()
+    if not cleaned or any(ord(c) < 32 or ord(c) == 127 or c.isspace() for c in cleaned):
+        raise ValueError(f"Invalid catalog URL {catalog_url!r}: must be an http:// or https:// URL without whitespace.")
+    parsed = urllib.parse.urlsplit(cleaned)
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        raise ValueError(f"Invalid catalog URL {catalog_url!r}: must start with http:// or https://.")
+    return cleaned.rstrip("/")
+
+
+def catalog_asset_url(catalog_url: str, canonical_ref: str, *, default_kind: Optional[str] = None) -> str:
+    """Return the React catalog URL for *canonical_ref* under *catalog_url*."""
+    from chartbook.refs import parse_asset_ref
+    from chartbook.writers.sphinx import _REACT_SEGMENT, _slug
+
+    base = _validate_catalog_url(catalog_url)
+    ref = parse_asset_ref(canonical_ref, require_kind=default_kind is None)
+    if not ref.pipeline_id:
+        raise ValueError(f"Canonical reference {canonical_ref!r} must include a pipeline ID.")
+    kind_key = (ref.kind or default_kind or "").lower()
+    seg = _REACT_SEGMENT.get(kind_key)
+    if not seg:
+        raise ValueError(f"Unsupported asset kind {kind_key!r} in {canonical_ref!r}.")
+    url = f"{base}/#/p/{_slug(ref.pipeline_id)}/{seg}/{urllib.parse.quote(ref.name, safe='')}"
+    if ref.part:
+        url += f"?part={urllib.parse.quote(ref.part, safe='/')}"
+    return url
+
+
+def _tex_url(url: str) -> str:
+    """Escape ``#`` and ``%`` in *url* for safe storage inside a LaTeX ``\\def`` and use in ``\\href``."""
+    return url.replace("\\", r"\textbackslash{}").replace("%", r"\%").replace("#", r"\#")
+
+
+def _qualify_for_url(raw_ref: str, pipeline_id: str, deps: dict[str, Any], known_ids: set[str]) -> Optional[str]:
+    from chartbook.crosslinks import qualify_ref
+    from chartbook.refs import parse_asset_ref
+
+    try:
+        ref = parse_asset_ref(raw_ref, require_kind=True)
+    except ValueError:
+        return None
+    qref, err = qualify_ref(ref, pipeline_id, deps, known_ids)
+    if err or qref is None or not qref.pipeline_id:
+        return None
+    return str(qref)
+
+
 def _csname(prefix: str, *names: str) -> str:
     return r"\csname " + prefix + "@".join(r"\detokenize{" + n + "}" for n in names) + r"\endcsname"
 
@@ -233,21 +283,34 @@ HEADER = r"""% Written by `chartbook export tex`: values and exhibits of {pipeli
 \catcode64=11\relax
 """
 
-MACROS = r"""\newcommand\cbval[2]{%
-  \ifcsname cb@val@\detokenize{#1}@\detokenize{#2}\endcsname
+MACROS = r"""\newif\ifcbLinks
+{links_flag}
+\newcommand\cb@href[2]{{%
+  \ifcbLinks\ifdefined\href\href{{#1}}{{#2}}\else#2\fi\else#2\fi}}
+\newcommand\cbval[2]{{%
+  \ifcsname cb@val@\detokenize{{#1}}@\detokenize{{#2}}\endcsname
     \expandafter\@firstoftwo\else\expandafter\@secondoftwo\fi
-  {\csname cb@val@\detokenize{#1}@\detokenize{#2}\endcsname}%
-  {\PackageError{chartbook}{No value \detokenize{#2} of \detokenize{#1} in the export}{Export again with chartbook export tex, or check the name.}}}
-\newcommand\cbtable[2][]{%
-  \ifcsname cb@table@\detokenize{#2}\endcsname
+  {{\csname cb@val@\detokenize{{#1}}@\detokenize{{#2}}\endcsname}}%
+  {{\PackageError{{chartbook}}{{No value \detokenize{{#2}} of \detokenize{{#1}} in the export}}{{Export again with chartbook export tex, or check the name.}}}}}}
+\newcommand\cbvallink[2]{{%
+  \ifcsname cb@url@\detokenize{{#1}}@\detokenize{{#2}}\endcsname
+    \expandafter\cb@href\expandafter{{\csname cb@url@\detokenize{{#1}}@\detokenize{{#2}}\endcsname}}{{\cbval{{#1}}{{#2}}}}%
+  \else\cbval{{#1}}{{#2}}\fi}}
+\newcommand\cbchecklink[2]{{%
+  \ifcsname cb@url@\detokenize{{#2}}\endcsname
+    \expandafter\cb@href\expandafter{{\csname cb@url@\detokenize{{#2}}\endcsname}}{{#1}}%
+  \else#1\fi}}
+\AtBeginDocument{{\providecommand\cbcheck[2]{{\cbchecklink{{#1}}{{#2}}}}}}
+\newcommand\cbtable[2][]{{%
+  \ifcsname cb@table@\detokenize{{#2}}\endcsname
     \expandafter\@firstoftwo\else\expandafter\@secondoftwo\fi
-  {\begingroup\providecommand\cbcheck[2]{##1}\csname cb@table@\detokenize{#2}\endcsname{#1}\endgroup}%
-  {\PackageError{chartbook}{No table \detokenize{#2} in the export}{Export again with chartbook export tex, or check the name.}}}
-\newcommand\cbchart[2][]{%
-  \ifcsname cb@chart@\detokenize{#2}\endcsname
+  {{\begingroup{table_cbcheck}\csname cb@table@\detokenize{{#2}}\endcsname{{#1}}\endgroup}}%
+  {{\PackageError{{chartbook}}{{No table \detokenize{{#2}} in the export}}{{Export again with chartbook export tex, or check the name.}}}}}}
+\newcommand\cbchart[2][]{{%
+  \ifcsname cb@chart@\detokenize{{#2}}\endcsname
     \expandafter\@firstoftwo\else\expandafter\@secondoftwo\fi
-  {\csname cb@chart@\detokenize{#2}\endcsname{#1}}%
-  {\PackageError{chartbook}{No chart \detokenize{#2} in the export}{Export again with chartbook export tex, or check the name.}}}
+  {{\csname cb@chart@\detokenize{{#2}}\endcsname{{#1}}}}%
+  {{\PackageError{{chartbook}}{{No chart \detokenize{{#2}} in the export}}{{Export again with chartbook export tex, or check the name.}}}}}}
 """
 
 
@@ -256,6 +319,7 @@ def export_tex(
     output: Union[str, Path],
     *,
     relative_to: Optional[Union[str, Path]] = None,
+    catalog_url: Optional[str] = None,
 ) -> ExportReport:
     """Write the ``.tex`` file of macros (module docstring) for the pipeline in *project_dir* to *output*.
 
@@ -267,6 +331,7 @@ def export_tex(
     from chartbook.manifest import load_manifest
 
     base = Path(project_dir).resolve()
+    norm_catalog = _validate_catalog_url(catalog_url) if catalog_url is not None else None
     manifest = load_manifest(base)
     pipeline_id = (manifest.get("project") or {}).get("id") or base.name
     out = Path(output)
@@ -322,8 +387,38 @@ def export_tex(
             warnings.append(f"{written}: cited in the paper and not exported: {err}")
 
     lines = [HEADER.format(pipeline=pipeline_id, relative_to=rel_dir)]
+    url_defs: dict[str, str] = {}
+    deps: dict[str, Any] = {}
+    known_ids: set[str] = {pipeline_id}
+    if norm_catalog is not None:
+        from chartbook.reviews import with_pinned_ids
+
+        deps = with_pinned_ids(manifest.get("dependencies") or {}, base)
+        known_ids.update(deps)
     for (asset, part), text in values.items():
         lines.append(r"\expandafter\def" + _csname("cb@val@", asset, part) + "{" + text + "}\n")
+        if norm_catalog is not None:
+            q = _qualify_for_url(f"{asset}#{part}", pipeline_id, deps, known_ids)
+            if q:
+                url = _tex_url(catalog_asset_url(norm_catalog, q))
+                url_defs[f"{asset}@{part}"] = url
+                url_defs[f"{asset}#{part}"] = url
+                escaped_ref = f"{asset}\\#{part}".replace("_", r"\_")
+                url_defs[f"{asset}\\#{part}"] = url
+                url_defs[escaped_ref] = url
+    if norm_catalog is not None:
+        for hit in claims_mod.scan_tex_cbchecks(scanned, follow_inputs=True):
+            if hit.raw_ref and hit.raw_ref not in url_defs:
+                q = _qualify_for_url(hit.raw_ref, pipeline_id, deps, known_ids)
+                if q:
+                    url = _tex_url(catalog_asset_url(norm_catalog, q))
+                    url_defs[hit.raw_ref] = url
+                    if "#" in hit.raw_ref:
+                        a, p = hit.raw_ref.split("#", 1)
+                        url_defs[f"{a}\\#{p}"] = url
+                        url_defs[f"{a}\\#{p}".replace("_", r"\_")] = url
+        for key, url in url_defs.items():
+            lines.append(r"\expandafter\def" + _csname("cb@url@", key) + "{" + url + "}\n")
     report.values = len(values)
 
     cited_tables = _cited_tables(scanned)
@@ -352,7 +447,16 @@ def export_tex(
             lines.append(r"\expandafter\def" + _csname(prefix, name) + "#1{" + body + "}\n")
             report.exhibits += how is not None
 
-    lines.append(MACROS)
+    lines.append(
+        MACROS.format(
+            links_flag=r"\cbLinkstrue" if norm_catalog is not None else r"\cbLinksfalse",
+            table_cbcheck=(
+                r"\providecommand\cbcheck[2]{\cbchecklink{##1}{##2}}"
+                if norm_catalog is not None
+                else r"\providecommand\cbcheck[2]{##1}"
+            ),
+        )
+    )
     lines.append("\\cbexportrestoreat\n")
     # An export that would write what the file holds already leaves it as it is: no new time for make or latexmk.
     # In a build it is written all the same, so that the file is the build's (built.finished)

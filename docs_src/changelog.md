@@ -45,7 +45,7 @@ A picture whose address is `cb:chart/...`, `cb:table/...` or `cb:claim/...`, alo
 
 ### Added — `chartbook export tex` and `chartbook audit`
 
-`chartbook export tex paper/values.tex` writes a file a LaTeX paper inputs: `\cbval{claim/fit}{r2}` expands to the value (inside `\num`, a caption, with babel or `underscore`), `\cbtable{t2}` inputs a table and `\cbchart{yields}` includes a chart's preview, by paths relative to the paper. A name the export does not have stops the paper with an error naming it. `chartbook audit [KIND/NAME]` audits any asset; with no target it audits every claim and table, and `--impact` lists the `\cbcheck` citations of tables downstream of a change as well as of claims.
+`chartbook export tex paper/values.tex` writes a file a LaTeX paper inputs: `\cbval{claim/fit}{r2}` expands to the value (inside `\num`, a caption, with babel or `underscore`), `\cbtable{t2}` inputs a table and `\cbchart{yields}` includes a chart's preview, by paths relative to the paper. Pass `--catalog-url URL` to enable toggleable catalog hyperlinks in `\cbvallink` and `\cbcheck` (`\cbLinkstrue` / `\cbLinksfalse`). `chartbook claims check-tex --appendix` now accepts multiple outputs including `.xlsx` IV&V / legal fact-checking workbooks (`--catalog-url` adds clickable links). A name the export does not have stops the paper with an error naming it. `chartbook audit [KIND/NAME]` audits any asset; with no target it audits every claim and table, and `--impact` lists the `\cbcheck` citations of tables downstream of a change as well as of claims.
 
 ### Added — an example paper: `examples/rates_paper`
 

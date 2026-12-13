@@ -20,6 +20,7 @@ chartbook
 ../apidocs/chartbook/chartbook.tables
 ../apidocs/chartbook/chartbook.texir
 ../apidocs/chartbook/chartbook.export_tex
+../apidocs/chartbook/chartbook.factcheck_xlsx
 ../apidocs/chartbook/chartbook.framepolicy
 ../apidocs/chartbook/chartbook.units
 ../apidocs/chartbook/chartbook.crosslinks

@@ -76,7 +76,7 @@ The 10-year yield was \cbcheck{4.26\%}{yield_curve:claim/curve_at_end\#ten_year}
 - `\cbcheck` prints the number as written, and `chartbook claims check-tex` checks it against its source, to the precision written. `79 bps` is checked against a value stored in percentage points.
 - `\cbtable` and `\cbchart` include this pipeline's Table 1 and Figure 1. Each number in Table 1's `.tex` is itself a `\cbcheck` of `rate_forecast`'s table.
 
-The build then writes `paper/fact-check.tex`, a numbered list of every `\cbcheck` and what it was checked against, which the paper prints as an appendix.
+The build then writes `paper/fact-check.tex` (a numbered list of every `\cbcheck` and what it was checked against, printed as an appendix) and `paper/fact-check.xlsx` (an Excel IV&V / legal fact-checking workbook listing every citation, review status, and upstream asset). Pass `--catalog-url https://your-catalog.example/` to `chartbook export tex` and `chartbook claims check-tex` to make numbers in both the PDF (`\cbvallink`, `\cbcheck`, toggled off with `\cbLinksfalse`) and Excel link straight back to your catalog.
 
 ## Reviews
 
