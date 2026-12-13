@@ -830,9 +830,11 @@ What it changes:
 - A notebook's or a note's `docs`, and an asset's `provenance_path`, are left as a comment where they were, to move by hand.
 - A manifest in the v1 format (`[config]`, `[site]`, `[pipeline]`) gets a `[project]` table and the v2 names of its keys first, so one command takes it to 0.7.0.
 
-A notebook with neither `publish` nor `publishable` was left out of what ChartBook 0.6 published, and 0.7.0 publishes it. Where the manifest has one, even with nothing else to change, the diff lists them, and `--write` writes nothing until you choose: `--private-notebooks` writes `publish = false` on each, as 0.6 had it, and `--publish-notebooks` leaves them to be published. A manifest whose `requires_chartbook` admits no 0.6 was written for 0.7.0, where such a notebook is published as meant, and is not asked about.
+In ChartBook 0.6 a notebook with neither `publish` nor `publishable` was left out of `chartbook publish` but shown on sites and catalogs. In 0.7.0 it is published everywhere unless it says `publish = false`, which also keeps it off shared catalogs. Where the manifest has one, even with nothing else to change, the diff lists them, and `--write` writes nothing until you choose: `--private-notebooks` writes `publish = false` on each, and `--publish-notebooks` writes `publish = true`, so a later run has nothing to ask. A manifest whose `requires_chartbook` admits no 0.6 was written for 0.7.0, where such a notebook is published as meant, and is not asked about.
 
-What no rule can decide is listed after the diff for you to do by hand: a claim's `table_path`, `key_col` or `key_cols` (the table is a `[tables.*]` asset now), a reference with no kind that the manifest does not settle, and `publishable` on an asset other than a notebook.
+What no rule can decide is listed after the diff for you to do by hand: a claim's `table_path`, `key_col` or `key_cols` (the table is a `[tables.*]` asset now), a reference with no kind that the manifest does not settle, a `publishable` that is not `true` or `false`, `publishable` on an asset other than a notebook, and comments in a list it merged into another, which are not kept. An old catalog in a `chartbook.toml` is upgraded, and then `chartbook catalog migrate` makes it a `catalog.toml`.
+
+`--write` writes every file or none: one that cannot be written, or that is outside the project's folder (a `chartbook.toml` that links elsewhere), stops it before anything is written.
 
 ```console
 $ chartbook upgrade

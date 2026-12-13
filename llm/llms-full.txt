@@ -67,7 +67,7 @@ Six commands cover most of what people do. The middle four are typed in a pipeli
 | `create-data-glimpses` | Create a data glimpse report for the dataframes declared in chartbook.toml |
 | `snapshot` | Declare this pipeline's build ready for others: its built assets into the store, labelled with the commit |
 | `restore` | Put this pipeline's assets back on disk from its snapshots: every `keep = true` asset that is missing, or the ones named; never over a file |
-| `upgrade` | Rewrite a `chartbook.toml` from an older ChartBook (v1 too) in 0.7.0's grammar: prints the diff; `--write` makes it, comments kept; `--private-notebooks` or `--publish-notebooks` for notebooks 0.6 kept private |
+| `upgrade` | Rewrite a `chartbook.toml` from an older ChartBook (v1 too) in 0.7.0's grammar: prints the diff; `--write` makes it, comments kept; `--private-notebooks` or `--publish-notebooks` for notebooks with neither `publish` nor `publishable` |
 | `add PIPELINE` | Declare a dependency by its ID (`"acme/rates" = {}` under `[dependencies]`, written as text so the file's comments stay; `--as NAME`, `--commit C`) and pin its newest snapshot from the store |
 | `pin` | Freeze what the pipelines in `[dependencies]` have: each one's newest snapshot, hashes and commit into `chartbook.lock`; a pin whose new or moved entries would lead back to the pipeline, or into pipelines that depend on each other, is not written (so for `pin --update`, `add` and a first read); a cycle reached only through pins made before does not stop it, and `pin --check` exits 1 on it |
 | `pin --update` | Move pins forward to each dependency's newest snapshot |

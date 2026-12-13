@@ -612,7 +612,7 @@ batching the renames into this break; the approved list is in
 No backward compatibility. The v2 loader detects v1 files (presence of
 `[config]`) and fails with a message pointing at the migration script.
 
-A one-shot script (`scripts/migrate_toml_v2.py`, deleted after use) rewrites
+A one-shot script (`scripts/migrate_toml_v2.py`, deleted after use; now `chartbook upgrade`) rewrites
 v1 → v2 mechanically:
 
 | v1 | v2 |
@@ -681,7 +681,7 @@ this repo.
   against the active policy.
 
 **Phase 5 — Migration & fleet update**
-- `scripts/migrate_toml_v2.py` implementing the mapping table above
+- `scripts/migrate_toml_v2.py` (now `chartbook upgrade`) implementing the mapping table above
   (drift-variant normalization included, `--check` dry-run mode).
 - Run over: test fixtures, `examples/`, cookiecutter template + `example/`,
   all 19 ftsfr repos + catalog, `~/.chartbook/`. Delete the orphaned

@@ -311,7 +311,8 @@ class TestNotebookChoice:
         result = _run("--project-dir", "p")
         assert result.exit_code == 1
         assert f"2 notebooks have neither publish nor publishable: solutions, tour (in {os.path.join('p', 'chartbook.toml')})" in result.output
-        assert "--private-notebooks writes publish = false on each" in result.output
+        assert "In ChartBook 0.6 a notebook with neither key was left out of `chartbook publish` but shown on sites and catalogs." in result.output
+        assert "Choose: --private-notebooks (publish = false) or --publish-notebooks (publish = true)." in result.output
         assert "To make these changes: chartbook upgrade --write --private-notebooks --project-dir p (or --publish-notebooks)" in result.output
 
     def test_write_refuses_until_a_choice_is_made_and_writes_nothing(self, here):
@@ -332,12 +333,26 @@ class TestNotebookChoice:
         assert manifest["notebooks"]["solutions"]["publish"] is False
         assert _run("--project-dir", "p").output.startswith("Nothing to change:")
 
-    def test_publish_notebooks_leaves_them(self, here):
+    def test_publish_notebooks_writes_publish_true_on_each_and_a_plain_run_then_has_nothing_to_ask(self, here):
         folder = _folder(here, NOTEBOOKS + OLD_KEY)
         result = _run("--write", "--publish-notebooks", "--project-dir", "p")
         assert result.exit_code == 0
-        assert _text(folder / "chartbook.toml") == NOTEBOOKS + OLD_KEY.replace('dataframe = "d"', 'depends_on = ["dataframe/d"]')
-        again = _run("--publish-notebooks", "--project-dir", "p")
+        assert _text(folder / "chartbook.toml") == (
+            NOTEBOOKS.replace('solutions.ipynb"\n', 'solutions.ipynb"\npublish = true\n').replace('tour.ipynb"\n', 'tour.ipynb"\npublish = true\n')
+            + OLD_KEY.replace('dataframe = "d"', 'depends_on = ["dataframe/d"]')
+        )
+        for args in ((), ("--publish-notebooks",), ("--private-notebooks",)):
+            again = _run(*args, "--project-dir", "p")
+            assert again.exit_code == 0 and again.output.startswith("Nothing to change:"), (args, again.output)
+
+    @pytest.mark.parametrize(("flag", "written"), [("--private-notebooks", "false"), ("--publish-notebooks", "true")])
+    def test_a_manifest_already_in_the_new_grammar_is_asked_once(self, here, flag, written):
+        """No old key and no requires_chartbook: asked, and after either flag settled."""
+        folder = _folder(here, NOTEBOOKS)
+        assert _run("--project-dir", "p").exit_code == 1
+        assert _run("--write", flag, "--project-dir", "p").exit_code == 0
+        assert _text(folder / "chartbook.toml").count(f"publish = {written}") == 2 + (written == "true")
+        again = _run("--project-dir", "p")
         assert again.exit_code == 0 and again.output.startswith("Nothing to change:")
 
     def test_a_file_with_nothing_else_to_change_is_asked_of_too(self, here):
@@ -355,7 +370,7 @@ class TestNotebookChoice:
         assert again.exit_code == 0 and again.output.startswith("Nothing to change:")
 
     def test_publishable_true_is_written_publish_true_and_no_later_run_makes_it_private(self, here):
-        """Found on the dry-run copies: had `publishable = true` been removed, a second run would take the notebook for one 0.6 kept private."""
+        """Found on the dry-run copies: had `publishable = true` been removed, a second run would take the notebook for one with neither key."""
         folder = _folder(here, SIXTH + '\n[notebooks.solutions]\npath = "_output/solutions.ipynb"\n')
         assert _run("--write", "--private-notebooks", "--project-dir", "p").exit_code == 0
         written = _text(folder / "chartbook.toml")
@@ -573,69 +588,104 @@ def test_the_plan_is_what_the_command_writes(tmp_path):
     assert _text(folder / "chartbook.toml") == plan.files[0].after
 
 
-# --- a snapshot made by 0.6: its notebooks published as 0.6 had it -----------------------------
+# --- found in the eleventh review --------------------------------------------------------
 
 
-STORED_0_6 = """\
-[project]
-id = "acme/rates"
+@pytest.mark.skipif(os.name == "nt", reason="a read-only file is written over on Windows by os.replace's rules of its own")
+class TestWritingIsAllOrNothing:
+    def test_a_read_only_included_file_stops_it_before_anything_is_written(self, here):
+        folder = _folder(here, '[project]\nid = "acme/rates"\nincludes = ["b.toml"]\n\n[charts.c]\npath = "c.html"\ndataframe = "d"\n')
+        (folder / "b.toml").write_text('[dataframes.d]\npath = "d.parquet"\n\n[charts.e]\npath = "e.html"\ndataframe = "d"\n', encoding="utf-8", newline="\n")
+        (folder / "b.toml").chmod(0o444)
+        before = {p.name: p.read_bytes() for p in folder.iterdir()}
+        try:
+            result = _run("--write", "--project-dir", "p")
+        finally:
+            (folder / "b.toml").chmod(0o644)
+        assert result.exit_code == 1
+        assert f"Nothing was written. {os.path.join('p', 'b.toml')} cannot be written (it is read-only)." in result.output
+        assert "Traceback" not in result.output
+        assert {p.name: p.read_bytes() for p in folder.iterdir()} == before
 
-[notebooks.hidden]
-path = "_output/hidden.ipynb"
-publishable = false
+    def test_a_file_keeps_its_mode(self, here):
+        folder = _folder(here, SIXTH)
+        (folder / "chartbook.toml").chmod(0o640)
+        assert _run("--write", "--project-dir", "p").exit_code == 0
+        assert (folder / "chartbook.toml").stat().st_mode & 0o777 == 0o640
+        assert sorted(p.name for p in folder.iterdir()) == ["chartbook.toml"]
 
-[notebooks.plain]
-path = "_output/plain.ipynb"
-
-[notebooks.shown]
-path = "_output/shown.ipynb"
-publishable = true
-"""
-
-
-def _laid_out(tmp_path, text, made_by):
-    folder = _folder(tmp_path, text, name="v")
-    marker = {"pipeline": "acme/rates", "commit": "0" * 40}
-    if made_by is not None:
-        marker["chartbook"] = made_by
-    (folder / VERSION_FILE).write_text(json.dumps(marker), encoding="utf-8", newline="\n")
-    return folder
+    def test_a_linked_chartbook_toml_is_not_written_through_to_another_folder(self, here):
+        outer = _folder(here, SIXTH, name="outer", file="real.toml")
+        (here / "p").mkdir()
+        (here / "p" / "chartbook.toml").symlink_to(outer / "real.toml")
+        result = _run("--write", "--project-dir", "p")
+        assert result.exit_code == 1
+        assert "is outside the project's folder" in result.output and "Nothing was written." in result.output
+        assert _text(outer / "real.toml") == SIXTH
 
 
-class TestStored0_6Notebooks:
-    @pytest.mark.parametrize("made_by", ["0.6.1", None])
-    def test_a_notebook_0_6_kept_private_stays_out_of_what_is_published(self, tmp_path, made_by):
-        """A version that does not say which ChartBook made it is judged by its manifest: `publishable` is 0.6's."""
-        from chartbook.publish import staged_asset_summary
+class TestNothingSilent:
+    def test_an_entry_written_with_dotted_keys_is_upgraded_in_place(self, here):
+        folder = _folder(here, '[project]\nid = "acme/rates"\n\n[dataframes.prices]\npath = "p.parquet"\n\n'
+                                '[charts]\nc.path = "c.html"\nc.dataframe = "prices"  # cm\n')
+        assert _run("--write", "--project-dir", "p").exit_code == 0
+        assert 'c.path = "c.html"\nc.depends_on = ["dataframe/prices"]  # cm\n' in _text(folder / "chartbook.toml")
+        assert load_manifest(folder)["charts"]["c"]["depends_on"] == ["dataframe/prices"]
 
-        manifest = load_manifest(_laid_out(tmp_path, STORED_0_6, made_by))
-        assert manifest["notebooks"]["hidden"]["publish"] is False
-        assert manifest["notebooks"]["plain"]["publish"] is False
-        assert manifest["notebooks"]["shown"].get("publish", True) is True
-        assert staged_asset_summary(manifest)["notebooks"] == ["shown"]
+    def test_a_notebook_written_with_dotted_keys_is_asked_of(self, here):
+        folder = _folder(here, '[project]\nid = "acme/rates"\n\n[notebooks]\nn.path = "n.ipynb"\nm.path = "m.ipynb"\nm.publishable = true\n')
+        result = _run("--project-dir", "p")
+        assert result.exit_code == 1 and "1 notebook has neither publish nor publishable: n" in result.output
+        assert _run("--write", "--private-notebooks", "--project-dir", "p").exit_code == 0
+        assert _text(folder / "chartbook.toml").endswith('n.path = "n.ipynb"\nn.publish = false\nm.path = "m.ipynb"\nm.publish = true\n')
+        manifest = load_manifest(folder)
+        assert manifest["notebooks"]["n"]["publish"] is False and manifest["notebooks"]["m"]["publish"] is True
 
-    def test_a_snapshot_0_7_made_publishes_a_notebook_with_no_key(self, tmp_path):
-        manifest = load_manifest(_laid_out(tmp_path, '[project]\nid = "acme/rates"\n\n[notebooks.plain]\npath = "p.ipynb"\n', "0.7.0.dev0"))
-        assert manifest["notebooks"]["plain"].get("publish", True) is True
+    @pytest.mark.parametrize("value", ['"false"', '"true"', "1"])
+    def test_a_publishable_that_is_not_true_or_false_is_left_by_hand(self, here, value):
+        folder = _folder(here, f'[project]\nid = "acme/rates"\n\n[notebooks.n]\npath = "n.ipynb"\npublishable = {value}\n')
+        result = _run("--write", "--project-dir", "p")
+        assert result.exit_code == 1
+        assert f"[notebooks.n]: publishable = {value} is not true or false: write publish = true or publish = false in its place" in result.output
+        assert "publish = true" not in _text(folder / "chartbook.toml")
 
-    def test_a_shared_catalog_leaves_out_what_0_6_kept_private(self, tmp_path):
-        """The records of a 0.6 snapshot's index, and its stored manifest, which a catalog of published assets reads."""
-        from chartbook import snapshot
-        from chartbook.index import _apply_published_only_projection
+    def test_comments_in_a_list_of_references_are_kept(self, here):
+        folder = _folder(here, '[project]\nid = "acme/rates"\n\n[dataframes.a]\npath = "a.parquet"\n\n[dataframes.b]\npath = "b.parquet"\n\n'
+                                '[models.m]\npath = "m.pkl"\ntrained_on = [\n  "a",  # the first\n  # between\n  "b",  # the second\n]\n')
+        assert _run("--write", "--project-dir", "p").exit_code == 0
+        assert ('depends_on = [\n  "dataframe/a",  # the first\n  # between\n  "dataframe/b",  # the second\n]\n'
+                in _text(folder / "chartbook.toml"))
 
-        class Taken:
-            built_with = {"chartbook": "0.6.1"}
+    def test_comments_in_a_depends_on_an_old_key_is_merged_into_are_kept(self, here):
+        folder = _folder(here, '[project]\nid = "acme/rates"\n\n[dataframes.a]\npath = "a.parquet"\n\n[dataframes.b]\npath = "b.parquet"\n\n'
+                                '[charts.c]\npath = "c.html"\ndepends_on = [\n  "dataframe/a",  # keep me\n]\ndataframe = "b"\n')
+        assert _run("--write", "--project-dir", "p").exit_code == 0
+        text = _text(folder / "chartbook.toml")
+        assert '"dataframe/a",  # keep me\n' in text and '"dataframe/b"' in text and "dataframe = " not in text
+        assert load_manifest(folder)["charts"]["c"]["depends_on"] == ["dataframe/a", "dataframe/b"]
 
-        records = [
-            {"kind": "Notebook", "id": f"acme/rates:notebook/{name}", **extra}
-            for name, extra in (("hidden", {"publishable": False}), ("plain", {}), ("shown", {"publishable": True}))
-        ]
-        kept, unpublished = _apply_published_only_projection(snapshot._as_0_6_published(records, Taken()))
-        assert [r["id"] for r in kept] == ["acme/rates:notebook/shown"]
-        Taken.built_with = {"chartbook": "0.7.0.dev0"}
-        assert snapshot._as_0_6_published(records, Taken()) == records
+    def test_comments_that_cannot_be_kept_are_said(self, here):
+        folder = _folder(here, '[project]\nid = "acme/rates"\n\n[dataframes.a]\npath = "a.parquet"\n\n[charts.b]\npath = "b.html"\n\n'
+                                '[models.m]\npath = "m.pkl"\ntrained_on = ["a"]\nderived_from = [\n  "b",  # the chart\n]\n')
+        result = _run("--project-dir", "p")
+        assert "[models.m]: 'derived_from' was merged into depends_on, and the comments in its list were not kept" in result.output
+        assert '+depends_on = ["dataframe/a", "chart/b"]' in result.output
 
-        stored = _folder(tmp_path, STORED_0_6, name="docs")
-        names, _ = snapshot._unpublished_in_documents({"chartbook.toml": str(stored / "chartbook.toml")}, True)
-        assert {"notebook/hidden", "notebook/plain"} <= names and "notebook/shown" not in names
-        assert snapshot._unpublished_in_documents({"chartbook.toml": str(stored / "chartbook.toml")}, False)[0] == set()
+    def test_project_claims_as_one_file_is_merged_into_includes_and_its_file_upgraded(self, here):
+        folder = _folder(here, '[project]\nid = "acme/rates"\nincludes = ["a.toml"]\nclaims = "b.toml"\n')
+        (folder / "a.toml").write_text('[dataframes.d]\npath = "d.parquet"\n', encoding="utf-8", newline="\n")
+        (folder / "b.toml").write_text('[claims.k]\nbody = "k"\nvalues = { v = 1 }\n', encoding="utf-8", newline="\n")
+        assert _run("--write", "--project-dir", "p").exit_code == 0
+        assert 'includes = ["a.toml", "b.toml"]\n' in _text(folder / "chartbook.toml")
+        assert "claims" not in _text(folder / "chartbook.toml")
+        assert "data = { v = 1 }" in _text(folder / "b.toml")
+        assert load_manifest(folder)["claims"]["k"]["data"] == {"v": 1}
+
+    def test_an_old_catalog_names_catalog_migrate_as_the_next_step(self, here):
+        _folder(here, '[config]\ntype = "catalog"\n\n[site]\ntitle = "Catalog"\n\n[pipelines.a]\npath_to_pipeline = "../a"\n')
+        result = _run("--write", "--project-dir", "p")
+        assert result.exit_code == 0, result.output
+        assert f"{os.path.join('p', 'chartbook.toml')} is an old catalog: chartbook catalog migrate --catalog p makes it a catalog.toml." in result.output
+        assert "run --check" not in result.output
+        again = _run("--project-dir", "p")
+        assert again.exit_code == 1 and "chartbook catalog migrate --catalog p" in again.output and "Nothing to change" not in again.output

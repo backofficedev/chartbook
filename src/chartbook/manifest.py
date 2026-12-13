@@ -2315,50 +2315,6 @@ def _check_entity_fields(manifest: dict, source: str) -> None:
                     )
 
 
-def made_before_070(made_by) -> Optional[bool]:
-    """Whether the ChartBook a snapshot says made it is from before 0.7.0 (:data:`chartbook.lock.SINCE`); None where it says none."""
-    from packaging.version import InvalidVersion, Version
-
-    from chartbook.lock import SINCE
-
-    if not isinstance(made_by, str) or not made_by.strip():
-        return None
-    try:
-        return Version(made_by) < Version(SINCE)
-    except InvalidVersion:
-        return None
-
-
-def private_in_0_6(entry) -> bool:
-    """Whether ChartBook 0.6 kept a notebook (its manifest entry, or its record in an index) out of what it published.
-
-    0.6 published a notebook only where it said ``publishable = true``. One
-    that says ``publish`` was written by 0.7.0, and says it itself.
-    """
-    return isinstance(entry, dict) and "publish" not in entry and entry.get("publishable") is not True
-
-
-def _made_by_0_6(manifest: dict, base_dir: Path) -> bool:
-    """Whether a version laid out from a snapshot was made by a ChartBook from before 0.7.0.
-
-    The version file says which ChartBook made it. One laid out before it
-    said is judged by its manifest: a key only 0.6 wrote says 0.6.
-    """
-    from chartbook.identity import read_version_file
-
-    said = made_before_070(read_version_file(base_dir).get("chartbook"))
-    if said is not None:
-        return said
-    old_keys = ("publishable", "dataframe", "trained_on", "inputs", "derived_from", "provenance_path", "values", "table_path")
-    project = manifest.get("project")
-    return (isinstance(project, dict) and "claims" in project) or any(
-        isinstance(entry, dict) and any(key in entry for key in old_keys)
-        for table, _ in _ENTITY_KINDS
-        if isinstance(manifest.get(table), dict)
-        for entry in manifest[table].values()
-    )
-
-
 def claim_table_key_said(bad: str, key: str) -> str:
     """What to do by hand with a claim's ``table_path``, ``key_col`` or ``key_cols``: ``chartbook upgrade`` says it too."""
     return (
@@ -2383,7 +2339,6 @@ def _translate_or_reject_legacy_keys(
     errors: list[str] = []
     # A name written with no kind (derived_from) is of the kind this manifest declares it as, never a dataframe for saying nothing
     declared = declared_kinds_of(manifest)
-    made_by_0_6 = stored_version and _made_by_0_6(manifest, base_dir)
 
     def _to_explicit_refs(raw_val, *, default_kind: Optional[str], unknown: Optional[list] = None) -> list[str]:
         items = [raw_val] if isinstance(raw_val, str) else (list(raw_val) if isinstance(raw_val, list) else [])
@@ -2451,10 +2406,7 @@ def _translate_or_reject_legacy_keys(
                     + (f", and {'; '.join(unknown)}." if unknown else "")
                 )
 
-            # 2. Legacy publishable -> universal publish. A notebook of a snapshot 0.6 made is published as 0.6
-            # had it: only where it said publishable = true
-            if stored_version and table == "notebooks" and made_by_0_6 and private_in_0_6(entry):
-                entry["publish"] = False
+            # 2. Legacy publishable -> universal publish (preserve historical 0.6.0 notebook visibility!)
             if "publishable" in entry:
                 if stored_version:
                     entry.pop("publishable", None)

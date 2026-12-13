@@ -19,10 +19,12 @@ endings stay as they were.
 
 What no rule can decide is said, and left: a name ``derived_from`` gives
 with no kind that the manifest declares as no kind or as two; a claim's
-``table_path`` (a ``[tables.*]`` asset now). And one thing is asked: a
-notebook with neither ``publish`` nor ``publishable`` was left out of
-what 0.6 published, and 0.7.0 publishes it. Writing waits until the
-person says which (``--private-notebooks`` or ``--publish-notebooks``).
+``table_path`` (a ``[tables.*]`` asset now); a ``publishable`` that is not
+true or false. And one thing is asked: a notebook with neither ``publish``
+nor ``publishable`` was left out of ``chartbook publish`` in 0.6 (and
+shown on sites and catalogs), and 0.7.0 publishes it everywhere. Writing
+waits until the person says which (``--private-notebooks`` writes
+``publish = false``, ``--publish-notebooks`` ``publish = true``).
 """
 
 from __future__ import annotations
@@ -30,13 +32,16 @@ from __future__ import annotations
 import difflib
 import os
 import re
+import tempfile
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import datetime
 from pathlib import Path
 from typing import Optional, Union
 
 import tomlkit
-from tomlkit.items import AoT, Comment, InlineTable, SingleKey, Table, Whitespace
+from tomlkit.container import OutOfOrderTableProxy
+from tomlkit.items import AoT, Array, Comment, InlineTable, SingleKey, Table, Whitespace
 
 #: The old lineage keys: (key, the kind it named, the only table it was read in)
 LEGACY_LINEAGE = (
@@ -93,9 +98,13 @@ class Plan:
     """What ``chartbook upgrade`` would write, file by file."""
 
     files: list
-    #: (file, notebook name) of each notebook with neither publish nor publishable, which 0.6 kept private
-    #: and 0.7.0 publishes; none where requires_chartbook admits no 0.6 (written for 0.7.0, where it is meant)
+    #: (file, notebook name) of each notebook with neither publish nor publishable, which 0.6 left out of
+    #: `chartbook publish` and 0.7.0 publishes; none where requires_chartbook admits no 0.6 (written for 0.7.0)
     keyless: list = field(default_factory=list)
+    #: The project's folder: nothing outside it is written
+    folder: Optional[Path] = None
+    #: Whether the root is a catalog in a chartbook.toml, which 0.7.0 reads only as catalog.toml (`chartbook catalog migrate`)
+    old_catalog: bool = False
 
     @property
     def changed(self) -> list:
@@ -133,15 +142,68 @@ def _dumps(doc, before: str) -> str:
     return text
 
 
+class NotWritten(ValueError):
+    """Raised when ``chartbook upgrade --write`` writes nothing: a file it would change cannot be written."""
+
+
+def _inside(path: Path, folder: Path) -> bool:
+    try:
+        path.relative_to(folder)
+    except ValueError:
+        return False
+    return True
+
+
 def write(plan: Plan) -> list:
-    """Write each file that changes. :returns: the files written."""
+    """Write each file that changes, all or none.
+
+    Every file is checked first: one outside the project's folder (a link
+    to elsewhere) or one that cannot be written stops it before anything is
+    written. Each is written to a file beside it and moved into place.
+
+    :returns: the files written.
+    :raises NotWritten: If a file cannot be written; then none is.
+    """
+    import shutil
+
     from chartbook.tomlfile import BOM
 
-    written = []
+    folder = plan.folder.resolve() if plan.folder is not None else None
+    refused = []
     for upgraded in plan.changed:
-        with open(upgraded.path, "w", encoding="utf-8", newline="") as handle:
-            handle.write((BOM if upgraded.bom else "") + upgraded.after)
-        written.append(upgraded.path)
+        path = upgraded.path
+        if folder is not None and not _inside(path.resolve(), folder):
+            refused.append(f"{shown(path)} is outside the project's folder ({path.resolve()}): change it there by hand")
+        elif not os.access(path, os.W_OK):
+            refused.append(f"{shown(path)} cannot be written (it is read-only)")
+        elif not os.access(path.parent, os.W_OK | os.X_OK):
+            refused.append(f"{shown(path)} cannot be written: its folder is read-only")
+    if refused:
+        raise NotWritten("Nothing was written. " + "; ".join(refused) + ".")
+    staged: list = []  # (temporary file, file)
+    try:
+        for upgraded in plan.changed:
+            handle, temporary = tempfile.mkstemp(prefix=f".{upgraded.path.name}.", suffix=".upgrade", dir=upgraded.path.parent)
+            staged.append((Path(temporary), upgraded.path))
+            with open(handle, "w", encoding="utf-8", newline="") as out:
+                out.write((BOM if upgraded.bom else "") + upgraded.after)
+            shutil.copymode(upgraded.path, temporary)
+    except OSError as error:
+        for temporary, _ in staged:
+            temporary.unlink(missing_ok=True)
+        raise NotWritten(f"Nothing was written: {error}") from None
+    written = []
+    for n, (temporary, path) in enumerate(staged):
+        try:
+            os.replace(temporary, path)
+        except OSError as error:
+            for left, _ in staged[n:]:
+                left.unlink(missing_ok=True)
+            done = ", ".join(shown(p) for p in written)
+            raise NotWritten(
+                f"{shown(path)} was not written: {error}." + (f" Already written: {done}." if done else " Nothing was written.")
+            ) from None
+        written.append(path)
     return written
 
 
@@ -217,6 +279,25 @@ def _replace_key(tbl, old: str, new: str, value=None) -> None:
     if isinstance(item, Table):
         item.name = new
         item.display_name = None  # its header is written anew, with the new name
+
+
+def _parts(entry) -> list:
+    """The tables an entry is written in: itself, or, written with dotted keys (``c.path = ...``), each line's own."""
+    if isinstance(entry, OutOfOrderTableProxy):
+        return list(entry._tables)
+    return [entry]
+
+
+def _holder(entry, key: str):
+    """The table of *entry* whose line says *key*: the one to edit, so that the line stays where it is."""
+    for part in _parts(entry):
+        if key in part:
+            return part
+    return entry
+
+
+def _has_comments(value) -> bool:
+    return isinstance(value, Array) and any(isinstance(x, Comment) for x in value._iter_items())
 
 
 def _body_index(tbl, key: str) -> Optional[int]:
@@ -461,19 +542,20 @@ def _v1_to_v2(doc, base_dir: Path, by_hand: list):
             )
     for section, renames in RENAMES.items():
         entries = new.get(section)
-        if not isinstance(entries, dict):
+        if not isinstance(entries, Mapping):
             continue
-        for entry in entries.values():
-            if not isinstance(entry, (Table, InlineTable)):
+        for name in list(entries.keys()):
+            if not isinstance(entries[name], Mapping):
                 continue
-            for key in list(entry.keys()):
+            for key in list(entries[name].keys()):
+                entry = new[section][name]  # anew each time: one written with dotted keys is a view of its lines
                 if _is_empty(entry[key]):
-                    del entry[key]
+                    del _holder(entry, key)[key]
                 elif key in renames:
                     if renames[key] in entry:
-                        del entry[key]  # two v1 spellings of one key: the first is kept
+                        del _holder(entry, key)[key]  # two v1 spellings of one key: the first is kept
                     else:
-                        _replace_key(entry, key, renames[key])
+                        _replace_key(_holder(entry, key), key, renames[key])
     return new
 
 
@@ -495,100 +577,157 @@ def _now_published_as_meant(doc) -> bool:
     return not any(specifiers.contains(v, prereleases=True) for v in ("0.6.0", "0.6.1", "0.6.99"))
 
 
-def _to_070(doc, *, declared: dict, root: bool, by_hand: list, keyless: list, path: Path) -> None:
-    from chartbook.manifest import claim_table_key_said
+def _project_claims(project, by_hand: list) -> None:
+    """``[project] claims`` (a list, or one file) as ``includes``, merged into one that is there."""
+    raw = project["claims"]
+    olds = [str(p) for p in raw] if isinstance(raw, list) else [str(raw)] if isinstance(raw, str) else None
+    if olds is None:
+        by_hand.append("[project] claims is not a list of files: move what it names into [project] includes")
+        return
+    if "includes" not in project:
+        _replace_key(project, "claims", "includes", None if isinstance(raw, list) else olds)
+        return
+    have = project["includes"]
+    if isinstance(have, Array):
+        for p in olds:
+            if p not in [str(h) for h in have]:
+                have.append(p)
+    elif isinstance(have, str):
+        project["includes"] = [str(have)] + [p for p in olds if p != str(have)]
+    else:
+        by_hand.append("[project] includes is not a list of files: move what [project] claims names into it")
+        return
+    if _has_comments(raw):
+        by_hand.append("[project] claims was merged into includes, and the comments in its list were not kept")
+    del project["claims"]
+
+
+def _lineage_to_070(doc, section: str, key: str, present: list, *, declared: dict, by_hand: list, where: str) -> None:
+    """The old lineage keys of one entry as ``depends_on``, each reference with its kind, edited in place:
+    a list keeps its comments, and one that is there keeps its own."""
     from chartbook.refs import legacy_ref_explicit
 
-    project = doc.get("project")
-    if root and isinstance(project, dict) and "claims" in project:
-        olds = list(project["claims"]) if isinstance(project["claims"], list) else []
-        if "includes" in project:
-            have = list(project["includes"])
-            project["includes"] = have + [p for p in olds if p not in have]
-            del project["claims"]
+    def entry():
+        return doc[section][key]  # anew after each edit: one written with dotted keys is a view of its lines
+
+    def explicit(item, kind):
+        if not isinstance(item, str) or not item.strip():
+            return None
+        text, why = legacy_ref_explicit(str(item), kind, declared)
+        if why is not None:
+            by_hand.append(f"{where}: depends_on has {text!r} with no kind ({why}): write its kind before it")
+        return text
+
+    olds = list(present)
+    had = entry().get("depends_on")
+    if "depends_on" in entry() and not isinstance(had, Array):
+        # depends_on = "x", one reference: a list of it
+        _holder(entry(), "depends_on")["depends_on"] = [str(had)] if isinstance(had, str) and had.strip() else []
+    elif "depends_on" not in entry():
+        first, kind = olds.pop(0)
+        raw = entry()[first]
+        if isinstance(raw, Array):
+            # The list itself, so that its comments stay: each item with its kind, the empty and the repeated taken out
+            seen: list = []
+            n = 0
+            while n < len(raw):
+                text = explicit(_plain(raw[n]), kind)
+                if text is None or text in seen:
+                    del raw[n]
+                    continue
+                seen.append(text)
+                if text != str(raw[n]):
+                    raw[n] = text
+                n += 1
+            _replace_key(_holder(entry(), first), first, "depends_on")
         else:
-            _replace_key(project, "claims", "includes")
+            array = tomlkit.array()
+            text = explicit(_plain(raw), kind)
+            if text is not None:
+                array.append(text)
+            _replace_key(_holder(entry(), first), first, "depends_on", array)
+    target = entry()["depends_on"]
+    for old, kind in olds:
+        raw = entry()[old]
+        for item in [raw] if isinstance(raw, str) else list(raw) if isinstance(raw, list) else []:
+            text = explicit(_plain(item), kind)
+            if text is not None and text not in [str(r) for r in target]:
+                target.append(text)
+        if _has_comments(raw):
+            by_hand.append(f"{where}: '{old}' was merged into depends_on, and the comments in its list were not kept")
+        del _holder(entry(), old)[old]
+
+
+def _to_070(doc, *, declared: dict, root: bool, by_hand: list, keyless: list, path: Path) -> None:
+    from chartbook.manifest import claim_table_key_said
+
+    project = doc.get("project")
+    if root and isinstance(project, Mapping) and "claims" in project:
+        _project_claims(project, by_hand)
 
     deps = doc.get("dependencies")
-    if root and isinstance(deps, dict):
+    if root and isinstance(deps, Mapping):
         for dep in deps.values():
-            if isinstance(dep, (dict, Table, InlineTable)) and dep.get("mode") == "claims":
-                dep["mode"] = "results"
+            if isinstance(dep, Mapping) and dep.get("mode") == "claims":
+                _holder(dep, "mode")["mode"] = "results"
 
     for section in SECTIONS:
         entries = doc.get(section)
-        if not isinstance(entries, dict):
+        if not isinstance(entries, Mapping):
             continue
         for key in list(entries.keys()):
-            entry = entries[key]
-            if not isinstance(entry, (Table, InlineTable)):
+            if not isinstance(doc[section][key], Mapping):
                 continue
             where = f"[{section}.{key}]"
 
-            # 1. The old lineage keys -> depends_on, each reference with its kind
-            present = [(old, kind) for old, kind, only in LEGACY_LINEAGE if old in entry and only in (None, section)]
-            if present:
-                had = entry.get("depends_on")
-                refs = [str(r) for r in had] if isinstance(had, list) else []
-                for old, kind in present:
-                    raw = entry[old]
-                    items = [raw] if isinstance(raw, str) else list(raw) if isinstance(raw, list) else []
-                    for item in items:
-                        if not isinstance(item, str) or not item.strip():
-                            continue
-                        text, why = legacy_ref_explicit(str(item), kind, declared)
-                        if why is not None:
-                            by_hand.append(f"{where}: depends_on has {text!r} with no kind ({why}): write its kind before it")
-                        if text not in refs:
-                            refs.append(text)
-                array = tomlkit.array()
-                for ref in refs:
-                    array.append(ref)
-                first, *rest = [old for old, _ in present]
-                if "depends_on" in entry:
-                    entry["depends_on"] = array
-                    del entry[first]
-                else:
-                    _replace_key(entry, first, "depends_on", array)
-                for old in rest:
-                    del entry[old]
+            def entry():
+                return doc[section][key]  # anew after each edit: one written with dotted keys is a view of its lines
 
-            # 2. publishable -> publish; a notebook with neither was private in 0.6
+            # 1. The old lineage keys -> depends_on, each reference with its kind
+            present = [(old, kind) for old, kind, only in LEGACY_LINEAGE if old in entry() and only in (None, section)]
+            if present:
+                _lineage_to_070(doc, section, key, present, declared=declared, by_hand=by_hand, where=where)
+
+            # 2. publishable -> publish; a notebook with neither was left out of `chartbook publish` in 0.6
             if section == "notebooks":
-                if "publishable" in entry:
-                    if _plain(entry["publishable"]) is False and "publish" not in entry:
-                        _replace_key(entry, "publishable", "publish", False)
-                    elif "publish" in entry:
-                        del entry["publishable"]
+                if "publishable" in entry():
+                    value = _plain(entry()["publishable"])
+                    if "publish" in entry():
+                        del _holder(entry(), "publishable")["publishable"]
+                    elif value is True or value is False:
+                        # publish = true, said: a later run tells it from a notebook with neither key
+                        _replace_key(_holder(entry(), "publishable"), "publishable", "publish", value)
                     else:
-                        # publish = true, said: a later run tells it from a notebook 0.6 kept private
-                        _replace_key(entry, "publishable", "publish", True)
-                elif "publish" not in entry:
-                    keyless.append((path, str(key), entry))
-            elif "publishable" in entry:
+                        by_hand.append(
+                            f"{where}: publishable = {tomlkit.item(value).as_string()} is not true or false: "
+                            f"write publish = true or publish = false in its place"
+                        )
+                elif "publish" not in entry():
+                    keyless.append((path, str(key), _parts(entry())[-1]))
+            elif "publishable" in entry():
                 by_hand.append(
                     f"{where}: 'publishable' was never read on [{section}.*] before 0.7.0: remove it, "
                     f"or write publish = false to keep this {section[:-1]} out of what is published"
                 )
 
             # 3. Keys that are gone: kept as a comment where they were
-            if "provenance_path" in entry:
-                _comment_out(entry, "provenance_path", "provenance comes from depends_on and chartbook.lock")
+            if "provenance_path" in entry():
+                _comment_out(_holder(entry(), "provenance_path"), "provenance_path", "provenance comes from depends_on and chartbook.lock")
             if section in ("notes", "notebooks"):
                 for bad in ("docs", "docs_path"):
-                    if bad in entry:
-                        _comment_out(entry, bad, f"a {section[:-1]} is its own write-up; move this text into it")
+                    if bad in entry():
+                        _comment_out(_holder(entry(), bad), bad, f"a {section[:-1]} is its own write-up; move this text into it")
                         by_hand.append(f"{where}: '{bad}' is left as a comment: move its text into the {section[:-1]}")
 
             # 4. A claim's values -> data; its CSV table is a person's to declare
             if section == "claims":
-                if "values" in entry:
-                    if "data" in entry:
+                if "values" in entry():
+                    if "data" in entry():
                         by_hand.append(f"{where}: has both 'values' and 'data': keep one, as 'data'")
                     else:
-                        _replace_key(entry, "values", "data")
+                        _replace_key(_holder(entry(), "values"), "values", "data")
                 for bad in ("table_path", "key_col", "key_cols"):
-                    if bad in entry:
+                    if bad in entry():
                         by_hand.append(f"{where}: {claim_table_key_said(bad, str(key))}")
 
 
@@ -610,8 +749,8 @@ def plan(project_dir: Union[str, Path], notebooks: Optional[str] = None) -> Plan
     """What ``chartbook upgrade`` would write in *project_dir*, written nowhere.
 
     :param notebooks: ``"private"`` to write publish = false on each
-        notebook with neither publish nor publishable (as 0.6 had it), in
-        ``"publish"`` to leave them to be published, or None to list them
+        notebook with neither publish nor publishable, ``"publish"`` to
+        write publish = true on each, or None to list them
         (:attr:`Plan.keyless`).
     :raises FileNotFoundError: If the folder holds no manifest.
     :raises ValueError: If a file is not TOML, or ``[project] includes`` is not what 0.7.0 reads.
@@ -619,6 +758,7 @@ def plan(project_dir: Union[str, Path], notebooks: Optional[str] = None) -> Plan
     from chartbook.manifest import _expand_include_files, detect_v1_format
     from chartbook.refs import declared_kinds_of
 
+    folder = Path(project_dir).resolve()
     root_path = manifest_of(project_dir).resolve()
     base = root_path.parent
     docs: list = []  # (Upgraded, document)
@@ -636,8 +776,10 @@ def plan(project_dir: Union[str, Path], notebooks: Optional[str] = None) -> Plan
     patterns: list = []
     if isinstance(project, dict):
         for key in ("includes", "claims"):
-            if isinstance(project.get(key), list):
-                patterns.extend(str(p) for p in project[key] if str(p) not in patterns)
+            named = project.get(key)
+            for p in [named] if isinstance(named, str) else named if isinstance(named, list) else []:
+                if str(p) not in patterns:
+                    patterns.append(str(p))
     if patterns:
         included, _ = _expand_include_files(patterns, base, root_path, field="includes", source=str(root_path))
         for path in included:
@@ -650,18 +792,23 @@ def plan(project_dir: Union[str, Path], notebooks: Optional[str] = None) -> Plan
         for name, kinds in declared_kinds_of(doc).items():
             declared.setdefault(name, []).extend(k for k in kinds if k not in declared.get(name, []))
 
-    result = Plan(files=[])
+    result = Plan(files=[], folder=folder)
     keyless: list = []
     for n, (upgraded, doc) in enumerate(docs):
         _to_070(doc, declared=declared, root=n == 0, by_hand=upgraded.by_hand, keyless=keyless, path=upgraded.path)
         upgraded.after = _dumps(doc, upgraded.before)
         result.files.append(upgraded)
+    project = root.get("project")
+    result.old_catalog = root_path.name == "chartbook.toml" and (
+        (isinstance(project, Mapping) and project.get("type") == "catalog") or "pipelines" in root
+    )
     # A manifest whose requires_chartbook admits no 0.6 was written for 0.7.0: its notebooks are published as meant
     if not _now_published_as_meant(root):
         result.keyless = [(path, name) for path, name, _ in keyless]
-        if notebooks == "private" and keyless:
+        if notebooks in ("private", "publish") and keyless:
+            # The choice, written on each: a later run has nothing to ask
             for _, _, entry in keyless:
-                _append_kv(entry, "publish", False)
+                _append_kv(entry, "publish", notebooks == "publish")
             for upgraded, doc in docs:
                 upgraded.after = _dumps(doc, upgraded.before)
     return result
