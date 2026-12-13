@@ -19,15 +19,15 @@ chartbook upgrade --write
 If your `chartbook.toml` has `[notebooks.*]` sections that do not set `publish` or `publishable`, `--write` asks you to choose explicitly—because in 0.7.0, **every asset defaults to `publish = true`** (including notebooks, which previously defaulted to `publishable = false`):
 
 ```bash
-chartbook upgrade --write --private-notebooks   # adds publish = false to notebooks
+chartbook upgrade --write --private-notebooks   # writes publish = false on each keyless notebook
 # or
-chartbook upgrade --write --publish-notebooks   # leaves them at the default publish = true
+chartbook upgrade --write --publish-notebooks   # writes publish = true on each keyless notebook
 ```
 
 ## What changed in 0.7.0
 
 - **`publish` replaces `publishable`:** All asset kinds (`dataframes`, `charts`, `tables`, `claims`, `models`, `notebooks`, `notes`, `files`) use `publish = true | false` and default to `true`.
-- **`depends_on` replaces `dataframe`, `dataframes`, and `derived_from`:** Dependencies on local or upstream assets use explicit kinds: `depends_on = ["dataframe/yields"]` or `depends_on = ["acme/rates:dataframe/yields"]`.
+- **`depends_on` replaces `dataframe`, `dataframes`, `inputs`, `trained_on`, and `derived_from`:** Dependencies on local or upstream assets use explicit kinds: `depends_on = ["dataframe/yields"]` or `depends_on = ["acme/rates:dataframe/yields"]`.
 - **`mode = "results"` replaces `mode = "claims"`:** In `[dependencies]`, pin another pipeline's committed claims and tables with `mode = "results"`.
 - **Reviews move to `./reviews/*.toml`:** If you used a pre-0.7.0 development build that wrote `./claims/reviews/*.toml`, move them with `git mv claims/reviews/*.toml reviews/` and re-record any review whose `definition_hash` was replaced by `spec_hash`.
 - **Stores:** Stores from 0.6 work unchanged; `lock.SINCE` is 0.7.0. See {doc}`changelog` for the full list of changes.

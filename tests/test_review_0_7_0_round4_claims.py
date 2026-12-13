@@ -166,6 +166,21 @@ def test_a4_review_adds_at_once_lose_nothing_and_each_returns_its_own(tmp_path):
     assert all(entry.fields["reviewer"] == who for who, entry in results.items())
 
 
+def test_a4_escapes_strips_windows_extended_prefix(monkeypatch):
+    from pathlib import PureWindowsPath
+
+    from chartbook import hashing
+
+    monkeypatch.setattr(hashing, "Path", PureWindowsPath)
+    monkeypatch.setattr(
+        hashing.os.path,
+        "realpath",
+        lambda p: r"\\?\C:\Users\runner\rates\reviews\n.toml" if "n.toml" in str(p) else r"C:\Users\runner\rates",
+    )
+    monkeypatch.setattr(hashing, "find_files", lambda _text: None)
+    assert hashing.escapes(r"C:\Users\runner\rates\reviews\n.toml", r"C:\Users\runner\rates") is None
+
+
 # A5 --------------------------------------------------------------------------------------------
 
 
