@@ -62,7 +62,7 @@ docs = "365 daily observations of two cumulative-sum series."
 [charts.random_walks]
 name = "Two Random Walks"
 description = "Cumulative sums of daily standard-normal draws"
-dataframe = "walks"
+depends_on = ["dataframe/walks"]
 path = "./_output/random_walks.html"
 docs = "Both series are pure noise. Any pattern you see is your brain's doing."
 ```

@@ -64,7 +64,7 @@ from chartbook import data
 df.to_parquet(data.path("fred"))
 ```
 
-If you need temporary space for intermediate files that are not declared assets, use `data.scratch_dir()` so they stay out of your asset folders.
+If you need temporary space for intermediate files that are not declared assets, use `data.scratch()` so they stay out of your asset folders.
 
 ## Check your declarations
 

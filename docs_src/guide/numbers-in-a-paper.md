@@ -57,7 +57,7 @@ units = { rmse = "bps", mae = "bps" }
 depends_on = ["rate_forecast:table/forecast_eval"]
 ```
 
-You can address any cell as `table/rmse_by_horizon#ar1/20/rmse`, both in Markdown `cb:` links and in LaTeX.
+You can address any cell as `table/rmse_by_horizon#ar1/20/rmse`—written as `cb:table/rmse_by_horizon#ar1/20/rmse` in Markdown links and with `\#` escaped (`table/rmse_by_horizon\#ar1/20/rmse`) in LaTeX.
 
 ## 3. Cite another pipeline's numbers without its data
 
