@@ -89,7 +89,7 @@ In `paper/main.tex`, `\input{chartbook-values.tex}` and use:
 Add `tex_files = ["paper/main.tex"]` under `[project]` in `chartbook.toml`, and `chartbook run --check` verifies every `\cbcheck` and `\cbval` in `main.tex` (and any file it `\input`s):
 
 ```console
-$ chartbook run --check
+$ chartbook claims check-tex
 OK: 24 \cbcheck citation(s) verified.
 ```
 

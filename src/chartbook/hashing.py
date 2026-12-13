@@ -551,10 +551,17 @@ def escapes(path: Union[str, Path], root: Union[str, Path]) -> Optional[Path]:
     :returns: The real path of the first file outside *root*, or None if
         every file is inside it or there are no files.
     """
-    inside = Path(os.path.realpath(root))
+    def _plain(p: str) -> Path:
+        if p.startswith("\\\\?\\UNC\\"):
+            return Path("\\\\" + p[len("\\\\?\\UNC\\"):])
+        if p.startswith("\\\\?\\"):
+            return Path(p[len("\\\\?\\"):])
+        return Path(p)
+
+    inside = _plain(os.path.realpath(root))
 
     def outside(candidate) -> Optional[Path]:
-        real = Path(os.path.realpath(candidate))
+        real = _plain(os.path.realpath(candidate))
         if real.is_relative_to(inside):
             return None
         return real
