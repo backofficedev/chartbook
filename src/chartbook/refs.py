@@ -489,3 +489,50 @@ def parse_asset_ref(
         part=part,
         rev=rev,
     )
+
+
+def declared_kinds_of(manifest: dict) -> dict:
+    """Each name a manifest declares, with the kinds it declares it as: ``{"yields": ["dataframe"], ...}``."""
+    out: dict = {}
+    for kind, table in KIND_TABLES.items():
+        entries = manifest.get(table)
+        if isinstance(entries, dict):
+            for name in entries:
+                out.setdefault(str(name), []).append(kind)
+    return out
+
+
+def legacy_ref_explicit(text: str, kind: Optional[str], declared: dict) -> tuple:
+    """A reference from a key of before 0.7.0 (``dataframe``, ``trained_on``, ``inputs``, ``derived_from``), with its kind.
+
+    *kind* is the kind the old key named (``dataframe`` for all but
+    ``derived_from``, which named none). A reference that says its kind
+    keeps it. One with no kind, under ``derived_from``, takes the kind the
+    manifest declares the name as (*declared*, from
+    :func:`declared_kinds_of`); it is never taken for a dataframe because it
+    says nothing.
+
+    :returns: ``(text, None)`` with the kind written, or ``(text as it was,
+        why)`` where the kind cannot be known: the name is declared as no
+        kind, or as more than one, or it is another pipeline's.
+    """
+    text = text.strip()
+    try:
+        if kind is not None:
+            return parse_asset_ref(text, kind=kind).explicit_str(), None
+        return parse_asset_ref(text, require_kind=True).explicit_str(), None
+    except KindMismatchError as error:
+        return text, str(error)
+    except ValueError as error:
+        try:
+            ref = parse_asset_ref(text)
+        except ValueError:
+            return text, str(error)
+    if not ref.is_local:
+        return text, f"{text!r} is another pipeline's asset, whose kind this manifest does not say"
+    kinds = declared.get(ref.name, [])
+    if len(kinds) == 1:
+        return replace(ref, kind=kinds[0]).explicit_str(), None
+    if kinds:
+        return text, f"{ref.name!r} is declared as {' and '.join(kinds)}"
+    return text, f"{ref.name!r} is not declared in this manifest"

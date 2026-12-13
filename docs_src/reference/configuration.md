@@ -921,10 +921,11 @@ Entries are page names relative to the site folder, with or without `.md`; `Titl
 
 ## Migrating from v1
 
-The old `[config]`/`[site]`/`[pipeline]` format is not supported; loading a v1 file fails with a pointer to the migration script:
+The old `[config]`/`[site]`/`[pipeline]` format is not supported; loading a v1 file fails and names `chartbook upgrade`, which shows the changes that take it to 0.7.0, comments kept, and makes them with `--write`:
 
 ```console
-python scripts/migrate_toml_v2.py /path/to/project
+chartbook upgrade --project-dir /path/to/project
+chartbook upgrade --write --project-dir /path/to/project
 ```
 
 The full v1 → v2 field mapping is in the {design}`design doc <toml-format-v2>`.
