@@ -1,6 +1,6 @@
 # Concepts
 
-> A manifest asks, a lockfile records what was got, a snapshot records what was made, and an index records what a site shows.
+> A manifest asks, a lockfile records what was got, a snapshot records what was made, and a catalog shows it all.
 
 Six words cover the whole model:
 

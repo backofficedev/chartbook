@@ -246,10 +246,7 @@ With `"adopt"`, a dependency's reviews are read at the commit `chartbook.lock` p
 against the pinned assets. A review of the whole dependency (`chartbook review add acme/rates`)
 counts under either setting. See {doc}`claims-and-tables`.
 
-To enforce a pipeline's policy in CI, run {doc}`chartbook run --check <cli>`. `chartbook run
---check --policy FILE` replaces its own policy; otherwise the machine catalog's policy supplies a
-fallback. Catalogs compare stored metadata with their `[policy]` on the Diagnostics page. A catalog
-never checks working folders, and building the docs never stops on a policy.
+To enforce a pipeline's policy in CI, run `chartbook run --check` ({doc}`cli`). `--policy FILE` replaces the pipeline's policy; otherwise the machine catalog's policy supplies a fallback. Catalogs compare stored metadata with their `[policy]` on the Diagnostics page. See {doc}`claims-and-tables` for review scopes and `[policy]` examples.
 
 (config-universal)=
 ## Keys Every Asset Takes
@@ -519,11 +516,11 @@ tags = ["Rates"]
 | `data_path` | A TOML file of the claim's values, which `claims.write` or `chartbook claims write` writes |
 | `data` | A `[claims.<name>.data]` table, for a few fixed values written in place |
 
-`data_path` and `data` exclude one another; a claim with neither is a statement only. Every file a claim names must be tracked by git: `chartbook run --check` fails otherwise, unless given `--allow-untracked`. A keyed CSV is a table, not a claim: `table_path`, `key_col` and `key_cols` on a claim are refused with a message to declare `[tables.<name>]` instead ({ref}`config-tables`). From before 0.7.0, `values` (now `data`) and `provenance_path` (removed: what a claim came from is its `depends_on`) are refused too.
+A claim's data files must be tracked by git (`--allow-untracked` lets you draft). Keyed CSVs belong in `[tables.<name>]` ({ref}`config-tables`), not `[claims.*]`. Legacy keys `values` (now `data`) and `provenance_path` (now `depends_on`) are refused.
 
-**Values in TOML.** A plain value (`n_obs = 14200`, `peak_date = 2023-10-19`), a value with a unit and, if you like, its statistics (`alpha = { value = -0.0034, unit = "decimal", se = 0.0014, p_value = 0.016, n = 348 }`), or a vector (`irf = { values = [0.0, -0.12], unit = "pct" }`, or `values` as a table of labels). A value's table takes `value`, `unit`, `se`, `ci`, `p_value`, `n`, `bounds`, `range` and `note`, and any other key is refused. Values can be grouped, `[ols]` holding `beta = …`. `#alpha/se`, `#irf/1`, `#curve/10y` and `#ols/beta` address one entry. A `#part` always names a value, never a field like `name` or `body`.
+**Values in TOML** can be plain scalars (`n_obs = 14200`), tables with units/statistics (`{ value = -0.0034, unit = "decimal", se = 0.0014, p_value = 0.016, n = 348 }`), vectors (`{ values = [0.0, -0.12], unit = "pct" }`), or grouped tables (`[ols] beta = ...`). Address entries with `#alpha/se`, `#irf/1`, or `#ols/beta`.
 
-**Claims in other files.** `[project] includes = ["./claims/*.toml"]` reads `[claims.*]` tables, and asset tables of any other kind, from those files as well. A name may not be used twice.
+**Splitting across files:** `[project] includes = ["./claims/*.toml"]` reads asset tables from additional TOML files; duplicate names are errors. See {doc}`claims-and-tables` for units, `cb:` links, and LaTeX checking.
 
 (config-tables)=
 ## `[tables]` — Tables in a Paper or a Report
@@ -558,24 +555,18 @@ depends_on = ["dataframe/crsp_monthly"]
 | `units`, `bounds` | A CSV's unit and bound for each column, e.g. `units = { alpha = "pct/mo", r2 = "decimal" }`. In a `.toml`, each value carries its own (`{ value = 0.42, unit = "pct" }`) |
 | `name`, `description`, `tags`, `depends_on`, `verified_by`, `publish`, `keep`, `lock`, `docs`/`docs_path` | As for every asset ({ref}`config-universal`) |
 
-A table's data files, a `.csv` or `.toml` `path` and a `data_path`, must be tracked by git, as a claim's are; `--allow-untracked` lets you draft. A CSV's key cells are letters, digits, `.`, `_` and `-`. `table/table6#S1B1/alpha` is one cell (with `key_cols`, the row key is the key cells joined by `/`); `table/returns#ols/beta` is one value of a `.toml`. `\cbcheck` in LaTeX checks a table's cell as it checks a claim's value, and `chartbook run --check` reads the `\cbcheck` citations in a `.tex` table as it does those in `[project] tex_files`.
-
-A table with data is pinned by a pipeline that depends on this one, and by a `mode = "results"` dependency; a display-only table follows a chart's rule (`lock = true`).
+Data files (`.csv`/`.toml` `path` or `data_path`) must be tracked by git (`--allow-untracked` while drafting). Address cells via `table/table6#S1B1/alpha` (with `key_cols`, join key values with `/`) or `table/returns#ols/beta`. Tables with data are pinned by downstream dependencies and `mode = "results"`; display-only tables follow `lock = true`.
 
 ```python
 from chartbook import tables
 
 tables.load("table/table6")["S1B1/alpha"].value
 tables.get("table/table6#S1B1/alpha", as_unit="bps/mo")
-tables.path("table/returns")           # the display file
-tables.data_path("table/returns")      # the data file
-tables.write("returns", {"n_obs": 240})
+tables.path("table/returns")
+tables.write("returns", {"n_obs": 240})  # .toml or single-key_col .csv
 ```
 
-`tables.write` writes a `.toml` table, or a `.csv` keyed by one `key_col`; a `.csv` keyed by
-several `key_cols` is refused, and is written by your own script (`df.write_csv(tables.path("table6"))`).
-
-The guide is {doc}`../guide/numbers-in-a-paper`; the commands are `chartbook ls tables` and `chartbook tables show/get/write` ({doc}`cli`).
+See {doc}`../guide/numbers-in-a-paper` and {doc}`claims-and-tables` for `.tex` rendering limits, `\cbcheck`, and CLI commands.
 
 (config-notebooks)=
 ## `[notebooks]` — Jupyter Notebooks
@@ -978,118 +969,62 @@ accent_color = "#1f6feb"  # the React site's accent; "" (the default) for the lo
 
 | Key | What it says | Default |
 |-----|--------------|---------|
-| `writer` | The site tool the pages are written for. `"react"` lays the site out for the React shell that comes with ChartBook: no site tool runs, and the pages are drawn in the browser. Sphinx needs `pip install "chartbook[sphinx]"` and MkDocs `pip install "chartbook[mkdocs]"`; the build says so when one is missing | `"react"` |
-| `theme` | The writer's look. Sphinx: `"classic"`, or `"report"`, which reads like a research note (serif text, a title page with a numbered list of contents, each chart a figure with its source under it, tables with rules above and below; it shows everything the classic look does). React: `"mono"` (white and neutral greys, black as the accent, flat), `"navy"` (white with a deep navy sidebar), `"slate"` (a faint cool grey under white cards, a blue accent, sans-serif titles), or `"warm"` (an off-white page and warm greys). MkDocs has one, `"material"`. A theme of another writer stops the build, naming the writer's themes. A catalog built with Sphinx or MkDocs has one look whatever the theme; a React catalog takes any React look | the writer's first: `"mono"`, `"classic"`, `"material"` |
-| `accent_color` | A CSS hex colour, `#rgb` or `#rrggbb`: the React site's accent, for links, tags and highlights, over any look. The site mixes from it the shades it needs, darker for text in light mode and lighter in dark mode | `""` |
+| `writer` | `"react"` (default, bundled React shell), `"sphinx"` (`pip install "chartbook[sphinx]"`), or `"mkdocs"` (`pip install "chartbook[mkdocs]"`) | `"react"` |
+| `theme` | React: `"mono"`, `"navy"`, `"slate"`, `"warm"`. Sphinx: `"classic"`, `"report"`. MkDocs: `"material"` | `"mono"` / `"classic"` / `"material"` |
+| `accent_color` | CSS hex colour (`#rgb` or `#rrggbb`) for React links, tags, and highlights | `""` |
 
-Each key is read in layers, each only where the one above it is silent, as the store is:
-`CHARTBOOK_SITE_WRITER`, `CHARTBOOK_SITE_THEME` and `CHARTBOOK_SITE_ACCENT_COLOR` (for one shell or
-one CI job, such as one that publishes a site; one that is set decides, and set to nothing it says
-the default); the user's `~/.chartbook/settings.toml`, where a key set to `""` says the default too
-(`accent_color = ""` is the look's own, over the organization's accent); the
-organization's settings file (`/etc/chartbook/settings.toml` on Unix and macOS, `%ProgramData%\chartbook\settings.toml` on
-Windows, or the file `CHARTBOOK_SYSTEM_SETTINGS` names); then the defaults. Every build says, in one line, the look it
-uses and where each part of it was set. A value that is not one stops the build and names
-the layer it came from, except in the organization's file, whose faults never stop a machine's builds:
-one there is warned about and passed over, that table alone (a fault in its `[cache]` keeps its `[store]`). `chartbook run --check` says the same before a build does. A
-`[site]` table put in a project's own file, rather than the settings, is said to belong in the settings. A theme said in a lower layer than the writer, and of another writer, gives
-way to that writer's first: with the organization's `writer = "react"` and `theme = "navy"`,
-`CHARTBOOK_SITE_WRITER=sphinx` builds one site in the classic look. A change of look rebuilds every page, and a catalog's sites of its
-snapshots, on the next build; `chartbook docs build --watch` rebuilds when a settings file changes.
+Keys are resolved in order: `CHARTBOOK_SITE_WRITER` / `CHARTBOOK_SITE_THEME` / `CHARTBOOK_SITE_ACCENT_COLOR` env vars → `~/.chartbook/settings.toml` → system settings (`/etc/chartbook/settings.toml` or `%ProgramData%\chartbook\settings.toml` or `CHARTBOOK_SYSTEM_SETTINGS`) → defaults. Putting `[site]` or `writer`/`theme`/`accent_color` inside `chartbook.toml` or `catalog.toml` is refused; `logo` and `favicon` stay in `[project]`.
 
-A `chartbook.toml` or `catalog.toml` whose `[project]` still sets `writer`, `theme` or
-`accent_color` stops every build of its site (`chartbook docs build`, a catalog's build), with the
-`[site]` lines to put here instead. A read of its data does not stop: it looks at no site.
-A snapshot's site, which a catalog builds from the store, passes those lines over: it is history,
-and takes the look of whoever builds the catalog. `logo` and `favicon` stay in `[project]`: the
-React site shows them when each is a picture (png, jpg, gif, svg, webp, ico; an SVG as a picture,
-never as part of the page), and in a catalog only the catalog's own manifest sets them.
-
-**Recently worked on.** A catalog built with `writer = "react"` opens with the pipelines that had commits in the last few days, and the last ten worked on, each a link to its page. The browser counts the days when the page opens, and offers 7, 30 and 90. A catalog is built from the store, which knows only when each snapshot was made; where it can, the build also reads each pipeline's git history, in this order:
-
-1. a folder of the pipeline's repository on this machine: one you have trusted (`chartbook trust`), matched by its first commit or its remote, read on every branch at the pipeline's place in the repository, unpushed work included;
-2. with `recent = "remote"`, the repository's remote, as the newest snapshot recorded it, fetched into the git cache (`~/.chartbook/git`, over the network);
-3. the snapshots in the store.
-
-A pipeline whose ID changed (it got a remote, or a `[project] id`) is read under its new ID only: its old ID, whose snapshots are older than a snapshot of the same repository and folder under the new one, shows its own snapshots. Two repositories made from one template share a first commit: where one of them has no remote, they are told apart by nothing else, and the older pipeline shows its snapshots too.
-
-Three settings of this machine choose, never of the catalog:
+**Recently worked on.** A React catalog lists pipelines with recent commits (7/30/90 days) from trusted local folders, `remote` (when `recent = "remote"`), or store snapshots, controlled per machine under `[catalog]`:
 
 ```toml
 [catalog]
-recent = "local"      # "local" (the default), "remote" (local, then the remote), or "snapshots"
-recent_days = 7       # the window the page opens with, 1 to 90
-recent_count = 10     # how many pipelines "last worked on" lists, 1 to 100
+recent = "local"      # "local" (default), "remote", or "snapshots"
+recent_days = 7       # 1 to 90
+recent_count = 10     # 1 to 100
 ```
 
-The page shows each commit's date and first line. A catalog you publish therefore shows them too, unpushed branches included; `recent = "snapshots"` shows only what the store already does.
-
-The same file says where the store is, if it is not at `~/.chartbook/store/`:
+### Stores: `[store]`
 
 ```toml
 [store]
 url = "/a/bigger/disk/chartbook-store"
 ```
 
-The store is a setting of the machine or the organization, never of a pipeline, so it is read in layers, each only where the one above it is silent, key by key: the `CHARTBOOK_STORE` environment variable; the user's `~/.chartbook/settings.toml`; the organization's settings file, `/etc/chartbook/settings.toml` on Unix and macOS, `%ProgramData%\chartbook\settings.toml` on Windows, or the file `CHARTBOOK_SYSTEM_SETTINGS` names; then the default. An organization sets the store once for every machine, and a user keeps their own choices for everything else. The value is a URL: a bare path or `file://` is a folder; `s3://bucket/prefix` is a bucket; another scheme names a kind of store a plugin provides, and the setting says so when none does. `[store] path` is still read as a folder, with a warning.
+Resolved in layers: `CHARTBOOK_STORE` → `~/.chartbook/settings.toml` → system settings → `~/.chartbook/store/`. Values can be a local path, `file://`, or a plugin scheme. `chartbook store verify` checks integrity and `chartbook store gc` removes unreferenced snapshots ({doc}`cli`).
 
-The store is a folder of files kept under the hash of their content. It is where `chartbook pin` keeps its copies of other pipelines' data, and it is shared by all your projects. The `CHARTBOOK_STORE` environment variable overrides the setting, for one shell or one CI job. `chartbook store verify` checks a store and `chartbook store gc` clears out what no project needs ({doc}`cli`).
+**Synced folders (Google Drive, Dropbox, OneDrive):**
+- Keep files mirrored locally (not online-only / streamed) and point each machine's `[store] url` at the synced folder.
+- ChartBook checks file names and byte sizes before reading or pinning, waits out partial syncs, and skips OS/sync metadata (`.DS_Store`, `Thumbs.db`, `desktop.ini`, dotfiles, conflict copies).
+- Lockfile notes under `_chartbook/roots/` are keyed by `~/.chartbook/machine-id` (or `CHARTBOOK_MACHINE_ID` in CI); never copy `machine-id` or sync `~/.chartbook` itself.
 
-**A store in a synced folder.** A folder that a sync service such as Google Drive, Dropbox or OneDrive keeps in step between your machines is a store those machines share: point each machine's `[store] url` at the folder's local path, and check with `chartbook store info` on each that they name it. A pipeline cloned on another machine then reads what its committed `chartbook.lock` pins from the store (`chartbook run --frozen`, `data.load("other:name")`), with no folder of the other pipeline there and no build of it, and a catalog there shows every snapshot. Each of those leaves the store a note that this machine reads those pins, replacing its note of that lockfile with what it pins now, so that `chartbook store gc` on another machine keeps them; where the store is read-only for this machine, `run --frozen` says the note could not be written (`pin --check` only checks, and writes no note), and nothing then keeps those pins but what other machines pin. Under CI (the `CI` environment variable, and no `CHARTBOOK_MACHINE_ID`), `pin`, `pin --update`, `run`, `--frozen` and a read write their note under the lockfile's path alone, with no machine name, so that each run at the same checkout path replaces the last one's note, and `store gc` on a runner whose store lasts reads its lockfile and keeps what it pins. A dependency named by its ID (`"acme/rates" = {}`) is pinned and updated from the store alone too, so that is how a pipeline in another repository is named. A `path` dependency needs its folder to choose a snapshot (the first `chartbook pin`, `chartbook pin --update`), since its snapshots are found by the commit the folder is on; and a `git` dependency is built from its clone. Things to know:
-
-- **Keep the files on this disk**, not online-only (in Google Drive, "Mirror files" rather than "Stream files"). A store is many small files, read often.
-- **A project that pinned its dependencies with another store** (the default `~/.chartbook/store`, say) runs `chartbook pin --update` once with the new store, so that `chartbook.lock` names snapshots this store holds; until then, `store gc` there keeps the objects its pins name but not those snapshots.
-- **A snapshot made on one machine is whole on another only once all its files have synced.** Every record says which files an asset has and how many bytes, and `chartbook pin`, `chartbook pin --update`, `chartbook pin --check`, every read, and a catalog's build of a version's site compare that with the files on disk (only names and sizes are looked at, so this costs next to nothing). When they differ, the object is not fully synced yet, and the command says to wait for the sync and run it again; `pin --update` does not move to that snapshot meanwhile, and a catalog builds that version's site again next time. An object that is not there at all is most likely a sync not finished as well, on this machine or on the one that made the snapshot. A directory pinned from another pipeline is read as the files its record lists, and nothing else in its folder: a file that is plainly not a table (one ending `.txt`, `.md`, `.rst`, `.json`, `.yaml`, `.yml`, `.csv`, `.tsv`, `.xml`, `.html`, `.log` or `.crc`, such as a `README.txt` or a `schema.json`) is not read, a file named `.parquet` is read, and so is any other that begins or ends as a parquet file does (with `PAR1`; eight bytes are read), such as Hive's `000000_0` or a `.pq`, or one half written (or still zero bytes at its start), so that the read says it is broken rather than its rows going missing, while one that does neither (a `schema.avsc`, a `plot.png`, an Iceberg `snap-1.avro`) is passed over, as DuckDB's read of a folder took only its parquet files; and a Finder `.DS_Store`, Windows' `Thumbs.db` or `desktop.ini`, or any name starting `.` (a Syncthing `.syncthing.*.tmp`) is passed over, by checks and by reads. A name a sync between macOS and Linux wrote in Unicode's other form (`é` as `e` and an accent) is the name its record lists. Any other file there that its record does not list (a sync service's copy, `part-0 (1).parquet`) is said, since `data.path()` gives the folder and a reader of it would read that file as data: remove it. A folder whose listed files are none of them a table (a folder of CSVs, or of a `README.txt` and a `schema.json`) is still what `data.path()` gives, for a reader of what it holds, while `data.load` and `data.sql` say so and read nothing in its place. And since anyone who can write to the store wrote its records, a path a reader would lay onto the object is refused unless it is a plain path inside it: a glob whose part after its wildcard climbs with `..`, or a listed file named with `..` or from the root, makes the snapshot one that is not read, and a lockfile with such a pin is not read either. A folder store does not hash what it reads again; `chartbook store verify` does.
-- **A sync service's conflict copies.** A file changed on two machines at once is kept twice, the second under a name of the service's, such as `20261017T163232.294414Z (1).json` or `origins (1)`. A copy of a snapshot record, or of an `origins` note, is passed over: ChartBook lists them by the names it gives them, so such a copy is not counted as another snapshot. A copy of a note of a lockfile under `_chartbook/roots/` is read, as another machine's note is, since it may hold what the note held before the conflict: what it recorded is kept, and `gc` names its file; a note, a record or a copy that cannot be read (half synced, or empty) stops `gc`, which names it and says what to do: run it again once the sync has finished, and remove the file if it stays unreadable. To tidy them away, delete the copies of records under `snapshots/` whose names the service has marked (` (1)`, `conflicted copy`, and the like); a copy of a note once no machine needs what it recorded; and a copy of an `origins` note once its lines are in `origins`, since it may name a folder the note itself lacks and `gc` reads that folder for branches and labels.
-- **Each machine's lockfiles are noted apart.** A note under `_chartbook/roots/` names its machine as well as the lockfile's path, since your two machines may have a project at the same path. A machine's name is made once, at random, and kept in `~/.chartbook/machine-id` beside what the operating system calls the machine, so a home folder that reaches another machine (a migration, a restored backup) gets a name of its own there. A cloned virtual machine or an image is told apart the same way if its operating system made its identity anew (`/etc/machine-id`, or Windows' sysprep). Machines are told apart by that identity, or by `CHARTBOOK_MACHINE_ID`, and by nothing else: a note records the host name and a hardware address for you to read, and nothing goes by them. So a clone that kept the operating system's identity, with a copied home, is not told apart from its original: they share a name and one note per path. Each machine that lasts needs an identity of its own, or a `CHARTBOOK_MACHINE_ID` of its own. Never copy `machine-id` between machines, and never keep `~/.chartbook` itself in a synced folder. `CHARTBOOK_MACHINE_ID` also names a machine that comes and goes with a fresh home folder, such as a CI runner, which should check its project out at the same path every run. A note records the snapshots its lockfile pinned, and `chartbook store gc` on one machine keeps those, and their objects, for another machine's lockfile, `--forget-missing` or not; it never opens another machine's path. A note from before notes named their machine is kept the same way until you remove it, since it may be any machine's, except in your own store under `~/.chartbook`, where it can only be this machine's: there its lockfile is read, and `--forget-missing` forgets it when the lockfile is gone. Run `gc` from the machine the snapshots are made on: a label given on another machine is known there only once a snapshot has recorded it.
-- **Anyone who can write to the folder can put snapshots in it**, and the store keeps every snapshot until `gc` removes it. What a user put there is theirs to remove where the folder's permissions say so: `store gc` run by another user removes what it can, lists what it could not remove with what to do, and exits `1`.
-
-**A store in S3 is not available in ChartBook 0.6.0.** It has not been brought to this version's store layout yet, and is on the {doc}`roadmap <../roadmap>`: a command that meets one stops and says so, and says to use a store in a folder (one on a network drive or in a synced folder is shared between machines). The bucket is as it was, and ChartBook 0.5 still reads and writes it. The rest of this part describes a store in a bucket as ChartBook 0.5 has it, for a machine that still runs 0.5 against one; none of it works in 0.6.0. There: `pip install chartbook[s3]`, and
+**A store in S3 is not available in ChartBook 0.6.0 / 0.7.0.** It is on the {doc}`roadmap <../roadmap>`: commands targeting an S3 store stop and suggest a folder store. The legacy 0.5 S3 layout (none of it works in 0.6.0) used `pip install chartbook[s3]` and:
 
 ```toml
 [store]
 url = "s3://bucket/prefix"
 ```
 
-The bucket is laid out as a folder store of ChartBook 0.5 is, under the prefix (`pipelines/`, `roots/`, each file kept once), so `aws s3 sync` of such a store into a bucket is this store. A folder store of this version (`snapshots/`, `increments/` and `_chartbook/`) is not, until a bucket has that layout too. Credentials are the AWS SDK's own, from the environment, `~/.aws` or an instance role; the URL never carries them. A bucket that is not at AWS is named with `?endpoint=https://minio.example.org`, and a region with `?region=`. Everything a pipeline reads from the store is read through a copy on this machine, under `~/.chartbook/cache/` (`[cache] path`, or `CHARTBOOK_CACHE`, moves it; it can be emptied whenever nothing is reading from it): the first `data.load()` of a pinned asset downloads its files, checks that they hash to the object's name, and keeps them; each later read while online is one listing request, so that a name another pipeline added for the same bytes is seen, and the files come from disk; offline, what was read and checked before is served. `data.path()` is the path of that copy. A bucket that is read-only for a machine (`s3:ListBucket` and `s3:GetObject`) serves `chartbook pin`, `chartbook run --frozen` and `data.load()`; a command that would write says that it was refused, and `pin` leaves only its note for `store gc` unwritten. Writing (`chartbook snapshot`, a `git` dependency's first pin) needs `s3:PutObject`, and `store gc` `s3:DeleteObject`. A key under an object's prefix that is not a plain path inside it (a `..`, an empty part or a leading `/`; on Windows also a name Windows cannot hold: a backslash, a colon, any of `<>"|?*`, a name ending in `.` or a space, or a device name such as `con`) is not one of the object's files and is never downloaded, nor is such a key under `snapshots/`: anyone who can write to the bucket chooses its keys, and a reader makes a file of each. An object of several files is uploaded one file at a time, so a snapshot interrupted while uploading leaves a partial object, and one being made has keys still arriving: `chartbook pin`, `chartbook pin --update`, `chartbook pin --check`, every read and a catalog's build of a version's site compare the keys under the object and their sizes with what the record says (one listing request; nothing is downloaded), as they compare a synced folder's files, and say the object is not fully uploaded yet; `pin --update` does not move to that snapshot meanwhile, and making the snapshot again uploads what is missing. A key of another size than the record gives was written over, which no upload mends, and `chartbook store verify` is what checks it. Nothing else changes: the manifest, the lockfile and the snapshots are the same, and so are the commands.
+### Git cache: `[git]`
 
-`git` dependencies are cloned into `~/.chartbook/git/`: one clone per repository, and one checkout per commit that something has pinned. A checkout has the commit's own bytes on every machine: your git's `core.autocrlf` (on by default in Git for Windows), `core.eol` and your own file of git attributes change no line ending in it, so a file the repository commits is pinned at one hash everywhere; the repository's own `.gitattributes` is followed. One thing there still depends on the machine: a filter that `.gitattributes` names and your own git defines, as Git LFS does. Where git-lfs is installed the checkout has the file; where it is not, it has the pointer that is committed, and the two are pinned at different hashes. Install the filter on every machine that pins such a repository, or have its build fetch the file. A checkout that ChartBook made before 0.6.0 on a machine whose git changed line endings stays as it is: remove that repository's folders under `checkouts/` and `work/` there, then `chartbook pin --update`. To keep them elsewhere, set `CHARTBOOK_GIT_CACHE`, or:
+`git` dependencies are cloned into `~/.chartbook/git/` (override with `CHARTBOOK_GIT_CACHE` or `[git] path = "..."`). You can delete the cache safely; the next `chartbook pin` or `pin --update` re-fetches as needed.
 
-```toml
-[git]
-path = "/a/bigger/disk/chartbook-git"
-```
+### Trust: `~/.chartbook/trust.toml`
 
-Nothing in it is precious. Delete it and the next `chartbook pin` or `chartbook pin --update` that needs a repository fetches it again.
+A pipeline's build script runs only after you trust its folder (`chartbook trust` or confirming the first-run prompt; see {design}`trust`). Under `CI`, the working repository is trusted; `CHARTBOOK_TRUST=all` trusts every folder (for isolated containers). Stored-snapshot builds always run untrusted (`CHARTBOOK_UNTRUSTED_SOURCE=1`).
 
-**Trust.** A build of a folder on this machine runs as your own only once you have said the pipeline is yours to build: the first build of it asks you at a terminal, or `chartbook trust` ({doc}`cli`) in its folder says it beforehand. Until then `chartbook docs build` renders it as it renders a version from a store (no query run, no template or file from outside the folder, every template in Jinja's sandbox), and `chartbook run` refuses to run its build script. The record is `~/.chartbook/trust.toml`, this user's, beside `settings.toml`:
+### Child process environment variables
 
-```toml
-[[pipeline]]
-path = "/Users/me/GitRepositories/ftsfr/rates"   # resolved; the folders inside it too
-level = "run"                                     # "render" or "run"
-id = "ftsfr/rates"                                # for you to read; nothing goes by it
-repository = "https://github.com/ftsfr/rates"
-since = "2026-10-18T22:14:05Z"
+ChartBook sets `CHARTBOOK_RUN_DIR`, `CHARTBOOK_RUN_SCRIPT`, `CHARTBOOK_RUN_STACK`, `CHARTBOOK_BATCH=1`, `CHARTBOOK_RUN_UNDECLARED`, and (for store/untrusted builds) `CHARTBOOK_UNTRUSTED_SOURCE=1`.
 
-[[repository]]
-url = "https://github.com/ftsfr/rates"            # any clone whose origin remote is this
-level = "run"
-since = "2026-10-18T22:14:05Z"
-```
-
-A folder's level is the highest of every entry that covers it: a `[[pipeline]]` entry whose path is the folder or a parent of it (in any letter case, on a disk that does not tell case apart, as macOS's and Windows' do not), and a `[[repository]]` entry whose url is the repository the folder's `origin` remote names (in any spelling: `git@github.com:Acme/Rates.git` is `https://github.com/acme/rates`). Trust a repository only for clones you made yourself: a folder that arrived with a `.git/` inside (an unpacked archive) may name any repository in its `.git/config`, and is trusted by its path. `render` lets queries run and the files the manifest names be read wherever they are; `run` lets the build script run too. The file is read as the settings are: one that cannot be read stops the command, naming the file; an entry of another shape (a relative `path` is one) is passed over with a warning that names it, and kept as it was; a `pipeline` or `repository` key that is a table rather than an array stops a write, which would otherwise drop it. It is written by `chartbook trust`, by a yes to the question a first build asks at a terminal, and by `chartbook init` for the project it makes (at `run`), whole or not at all; a hand edit is read, and the next write rewrites the file without its comments. Two environment variables sit above it. Under `CI` (set to anything but `false`, `0`, `no`, `off` or nothing) the checkout is trusted to run: the top of the git repository the working directory is in, or the working directory itself when it is in none. `CHARTBOOK_TRUST=all` trusts every folder to run, for a container that is nothing but your own code, and is the one value the variable takes. A build of files from a store (`CHARTBOOK_UNTRUSTED_SOURCE=1`) is never trusted, whatever the record says. The reasoning is {design}`trust`.
-
-**Set by ChartBook for its own child processes.** Six more variables are not settings: ChartBook sets them for a process it starts, and a build script may read them. `CHARTBOOK_RUN_DIR` and `CHARTBOOK_RUN_SCRIPT` are set for a script that `chartbook run` ({doc}`cli`) runs: the pipeline's directory, and the script's name (`build`, or the one named). They are how `chartbook run`, called from inside the script it is running, tells that it was, and stops with an error rather than run the script again without end, and how `chartbook snapshot` typed into the build refuses, since that build has not ended; `CHARTBOOK_RUN_STACK` is the whole chain of scripts being run, outermost first, as a JSON list of `[directory, script]` pairs. For `build`, `CHARTBOOK_BATCH=1` is set with them, and CI may set that one itself. `CHARTBOOK_RUN_UNDECLARED` is set for `build` as well, and is the run's own: it names a file in which a read of a pipeline that `[dependencies]` does not declare is noted as it is refused, which is how the run comes to offer to add it. A script has no use for it. `CHARTBOOK_UNTRUSTED_SOURCE=1` is set by a catalog's build for its build of a version laid out from the store, whose files anyone who can write to the store may have written: that build takes no template from the project's folder, copies only pages and pictures of its site folder, runs no table or query, and lets no page take in a file from outside the site (the whole list is under Versions in {doc}`../guide/catalogs-and-data`). `chartbook docs build` sets it for itself, too, in a pipeline folder you have not trusted (above).
-
-**The default host.** A dependency named by its ID alone, `"acme/rates" = {}`, is read from the store. When the store has no snapshot of it at all, its repository is wanted, and the ID says where it is on a git host the machine or the organization sets:
+### Default git host: `[resolve]`
 
 ```toml
 [resolve]
-default_host = "github.com"          # acme/rates is https://github.com/acme/rates
+default_host = "github.com"          # acme/rates resolves to https://github.com/acme/rates
 ```
 
-`default_host` is a host name, perhaps with a path under it (`github.com`, `gitlab.example.org/group`, cloned over `https`), an address the repositories are under (`https://…`, `ssh://…`, `git@gitlab.example.org:`), or a folder of repositories (`/srv/git`, `~/repos`, or `./repos` relative to the settings file). `default_host = ""` sets none, over the organization's. It is read from the user's settings, then the organization's, and never from a pipeline: the host is not part of a pipeline's identity, so a repository that moves changes this one line. With it set, `chartbook pin` clones a dependency named by its ID that the store has no snapshot of at all (or none at the commit its entry names with `commit`), from that host (or from the repository its entry names with `repository`, as written there, ssh and port included), checks that the clone calls itself by that ID, and pins from it; `chartbook run` checks the same and builds it first, as it does a `git` dependency, except a pipeline the same run builds itself, such as another of a catalog's, which is built before it and never cloned. The lockfile lists it as from its repository (`via: rev`) by the pipeline's ID, with no address, which each machine works out from its own setting. A pin keeps where a dependency was pinned from, the store or its repository, and puts back what the store has lost; an entry with nothing pinned yet, as a failed first read leaves, is looked at afresh. `chartbook pin --update` looks again, takes the store's newest snapshot once there is one, and keeps a pin from the repository when it finds nothing better. Either way it keeps to the repository the dependency was pinned from, by that repository's first commit: a snapshot of another that gives itself the same ID is passed over, and a clone whose history does not begin where the pinned one's did (another repository at the default host, or a history rewritten) is not taken, and is said, as is one that lacks the commit a pin with no first commit recorded was made at; `repository = "..."` names the one to take, or remove the dependency from `chartbook.lock` and update. On a machine with no default host, a pin from its repository is kept as it is, and what the store has lost of it is said. A read never clones: `data.load` of such a dependency before it is pinned says that `chartbook pin` gets it. A pipeline with a bare ID (no scope) has no owner to find it under, and is read from the store only; with no default host, so is every dependency named by its ID.
+When a store has no snapshot for an ID-only dependency (`"acme/rates" = {}`), `chartbook pin` and `chartbook run` clone from `default_host` (or `repository` if set) and verify the repo's first commit and `[project] id`. Set `default_host = ""` to disable.
 
 ## Best Practices
 

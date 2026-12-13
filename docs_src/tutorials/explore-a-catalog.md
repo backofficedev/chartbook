@@ -70,7 +70,7 @@ chartbook audit
 
 ## 6. Open the catalog and query it as an agent
 
-Build and open the catalog site over all four pipelines:
+`examples/catalog` is a standalone catalog project (`catalog.toml`) pre-configured to bundle all four examples, so build and open it with `chartbook docs`:
 
 ```bash
 cd ../catalog

@@ -106,7 +106,7 @@ No catalog yet, to show it in.
 Create one over your store at /Users/you/.chartbook/store? [Y/n]:
 ```
 
-Press **Enter** to create your local catalog over `~/.chartbook/store`.
+Press **Enter** to create your local catalog over your store (the folder at `~/.chartbook/store` where ChartBook saves snapshots).
 
 ## 5. Open your catalog
 

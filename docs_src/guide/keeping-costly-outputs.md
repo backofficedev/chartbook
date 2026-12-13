@@ -20,9 +20,10 @@ When `keep = true` is set:
 
 ```console
 $ chartbook run
-Error: dataframe/filings_extracted is marked keep = true and is missing on disk,
-but a snapshot exists in your store.
-Run `chartbook restore` to put it back, or `chartbook run --remake` to rebuild it.
+Error: acme/filings: filings_extracted is kept, and is not on disk (./_data/filings_extracted.parquet). The store has its version from 630dfac, made 2026-12-13 16:38 UTC.
+  chartbook restore           puts it back
+  chartbook run --remake      runs the build without it, which makes it again
+Nothing was built.
 ```
 
 ## 2. Restore on a fresh clone

@@ -16,7 +16,7 @@ depends_on = ["yield_curve:claim/curve_at_end", "rate_forecast:table/forecast_ev
 data_path = "./claims/forecast_band.toml"
 ```
 
-Your build script writes the values with `claims.write`:
+Write each number in `body` as `[displayed value](#key)` so ChartBook can check it against that key in `data_path`. Your build script writes the values with `claims.write`:
 
 ```python
 from chartbook import claims
@@ -57,7 +57,7 @@ units = { rmse = "bps", mae = "bps" }
 depends_on = ["rate_forecast:table/forecast_eval"]
 ```
 
-You can address any cell as `table/rmse_by_horizon#ar1/20/rmse`—written as `cb:table/rmse_by_horizon#ar1/20/rmse` in Markdown links and with `\#` escaped (`table/rmse_by_horizon\#ar1/20/rmse`) in LaTeX.
+You can address any cell using its `key_cols` values and column name (`table/rmse_by_horizon#ar1/20/rmse`)—written as `cb:table/rmse_by_horizon#ar1/20/rmse` in Markdown links and with `\#` escaped (`table/rmse_by_horizon\#ar1/20/rmse`) in LaTeX.
 
 ## 3. Cite another pipeline's numbers without its data
 
@@ -86,11 +86,20 @@ In `paper/main.tex`, `\input{chartbook-values.tex}` and use:
 - `\cbchart{rmse_by_horizon}` — inserts the figure's PDF/PNG.
 - `\cbcheck{3.47\%}{yield_curve:claim/curve_at_end\#two_year}` — checks a number you typed in prose against its source.
 
-Add `tex_files = ["paper/main.tex"]` under `[project]` in `chartbook.toml`, and `chartbook run --check` verifies every `\cbcheck` and `\cbval` in `main.tex` (and any file it `\input`s):
+Add `tex_files = ["paper/main.tex"]` under `[project]` in `chartbook.toml`, and `chartbook run --check` verifies every `\cbcheck` and `\cbval` in `main.tex` and any file it `\input`s (or run `chartbook claims check-tex` directly):
 
 ```console
 $ chartbook claims check-tex
 OK: 24 \cbcheck citation(s) verified.
+```
+
+If a number in `paper/main.tex` drifts from its source, the check fails with the exact line and expected value:
+
+```console
+$ chartbook claims check-tex
+FAIL [3] paper/main.tex:37: \cbcheck{3.57\%}{yield_curve:claim/curve_at_end#two_year}: Value mismatch: prose wrote '3.57\%', expected 3.47 pct (exact 3.4717 pct, stored 3.4717 pct).
+
+1 of 24 \cbcheck citation(s) failed.
 ```
 
 For units, `?tol`/`?as`/`?scale` modifiers, regression-table decorations (`\sym{***}`, standard errors in parentheses), `.tex` rendering limits, and `chartbook claims check-tex --appendix`, see {doc}`../reference/claims-and-tables`.
