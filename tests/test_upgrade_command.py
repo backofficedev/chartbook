@@ -511,13 +511,15 @@ class TestRefusals:
         )
 
     def test_outside_the_current_folder_the_folder_is_named_whole(self, tmp_path, monkeypatch):
+        from chartbook.missing import _quoted
+
         folder = _folder(tmp_path, '[project]\nid = "acme/rates"\n\n[notebooks.n]\npath = "n.ipynb"\npublishable = true\n', name="far")
         elsewhere = tmp_path / "elsewhere"
         elsewhere.mkdir()
         monkeypatch.chdir(elsewhere)
         with pytest.raises(ValueError) as refused:
             load_manifest(folder)
-        assert f"`chartbook upgrade --write --project-dir {folder}` makes them" in str(refused.value)
+        assert f"`chartbook upgrade --write --project-dir {_quoted(str(folder))}` makes them" in str(refused.value)
 
     def test_the_refusal_still_shows_the_line_to_write(self, here):
         folder = _folder(here, '[project]\nid = "acme/rates"\n\n[dataframes.d]\npath = "d.parquet"\n\n[charts.c]\npath = "c.html"\ndataframe = "d"\n')
