@@ -49,8 +49,8 @@ the last 20\%. At one day the slope is
 \cbval{rate_forecast:table/forecast_eval}{h1/slope/se}): the yield is almost a
 random walk.
 
-Table~\ref{tab:rmse} and Figure~\ref{fig:rmse} compare the forecast with no
-change. At one day the two miss by the same
+Table~\ref{tab:rmse} compares the forecast with no change. At one day the
+two miss by the same
 \cbcheck{5.47}{rate_forecast:table/forecast_eval\#h1/rmse} basis points; at
 twenty days the AR(1) misses by
 \cbcheck{23.80}{table/rmse_by_horizon\#ar1/20/rmse} and no change by
@@ -63,17 +63,19 @@ twenty days the AR(1) misses by
   \cbtable{rmse_by_horizon}
 \end{table}
 
+The error at twenty days is \cbcheck{4.35}{claim/error_growth\#growth} times
+the error at one day. Were daily changes independent it would be
+$\sqrt{20} \approx \cbval{claim/error_growth}{independent_growth}$ times.
+Figure~\ref{fig:rmse} draws that benchmark: both forecasts stay just below
+it, so the 10-year yield reverts to its mean, if only a little, over a month.
+
 \begin{figure}[htbp]
   \centering
   \cbchart[width=0.65\textwidth]{rmse_by_horizon}
-  \caption{Root mean squared error of the AR(1) forecast and of no change}
+  \caption{Root mean squared error by horizon, against the one-day error
+  times the square root of the horizon (dashed)}
   \label{fig:rmse}
 \end{figure}
-
-The error at twenty days is \cbcheck{4.35}{claim/error_growth\#growth} times
-the error at one day. Were daily changes independent it would be
-$\sqrt{20} \approx \cbval{claim/error_growth}{independent_growth}$ times: the
-10-year yield reverts to its mean, if only a little, over a month.
 
 \section{A band for the next month}
 
@@ -86,9 +88,11 @@ month later between \cbcheck{3.78\%}{claim/forecast_band\#low} and
 
 % Every \cbcheck above, numbered, with the value it was checked against:
 % `chartbook claims check-tex --appendix paper/fact-check.tex` writes it.
-\clearpage
-{\raggedright\small
-\input{fact-check.tex}
-}
+% Before the build has written it, the paper compiles without it.
+\IfFileExists{fact-check.tex}{%
+  {\raggedright\small
+  \input{fact-check.tex}
+  }%
+}{}
 
 \end{document}

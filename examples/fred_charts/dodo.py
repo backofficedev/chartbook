@@ -259,6 +259,8 @@ def task_compile_sphinx_docs():
         "./README.md",
         "./chartbook.toml",
         *notebook_scripts,
+        # The write-ups the site shows
+        *sorted(path for path in Path("./docs_src").rglob("*") if path.is_file()),
     ]
 
     return {

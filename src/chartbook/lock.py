@@ -3179,6 +3179,18 @@ def verify(
                     f"`chartbook pin --update {key}` follows it.",
                 )
             )
+        elif moved := _results_folder_moved(entry, dependencies[key].get("_resolved_path")):
+            from chartbook.missing import _quoted  # here: that module reads this one
+
+            report.problems.append(
+                FrozenProblem(
+                    key,
+                    None,
+                    f"is pinned from the folder {moved[0]} of its repository, and its path, "
+                    f"{entry['location'].get('path')}, now names {moved[1]}. "
+                    f"`chartbook pin --update {_quoted(key)}` follows it.",
+                )
+            )
         assets = locked.assets_of(key)
         if locked.earlier:
             # Checked as this version would write it: what stays a pin then is one now
@@ -3506,6 +3518,26 @@ def _source_moved(was: Optional[dict], now: Optional[dict]) -> bool:
     if after.get("kind") == "path":
         return (before.get("subdirectory") or "").strip("/") != (after.get("subdirectory") or "").strip("/")
     return bool(before.get("url") and after.get("url") and before.get("url") != after.get("url"))
+
+
+def _results_folder_moved(was: Optional[dict], resolved: Optional[Union[str, Path]]) -> Optional[tuple[str, str]]:
+    """Where a results pin of a ``path`` now is in its repository, when its ``path`` names another folder than the one pinned.
+
+    Such a pin records its folder in the repository (``subdirectory``),
+    which no manifest writes, so :func:`_declared_elsewhere` cannot tell
+    it: ``../dep`` names another folder once the pipeline that cites it
+    has moved. The folder pinned and the folder now, each relative to the
+    repository's top ("the top" for the top itself); None when it is the
+    folder pinned, or git cannot say.
+    """
+    if not results_from_path(was) or not resolved or not Path(resolved).is_dir():
+        return None
+    try:
+        now = (snapshot.code_of(Path(resolved)).subdirectory or "").strip("/")
+    except (snapshot.SnapshotError, GitError, OSError, ValueError):
+        return None
+    before = (was["location"].get("subdirectory") or "").strip("/")
+    return None if before == now else (before or "the top", now or "the top")
 
 
 def results_from_path(entry: Optional[dict]) -> bool:
@@ -5622,8 +5654,10 @@ def _sync_results_only_path(
     locked_commit = (was or {}).get("location", {}).get("commit")
 
     if is_pinned and not may_move:
-        if was is not None and _declared_elsewhere(was, listed):
-            report.events.append(PinEvent("relocated", key, detail=_describe_entry(listed)))
+        moved = None if was is None or _declared_elsewhere(was, listed) else _results_folder_moved(was, dep_dir)
+        if was is not None and (moved or _declared_elsewhere(was, listed)):
+            detail = _describe_entry(listed) + (f", now the folder {moved[1]} of its repository, not {moved[0]}" if moved else "")
+            report.events.append(PinEvent("relocated", key, detail=detail))
             kept_entry = {**was, "location": dict(was["location"])}
             for record in had_all.values():
                 if record.get("content_hash"):
@@ -5719,6 +5753,27 @@ def _sync_results_only_path(
                 _report_kept(record, key, store, report)
         return dict(had_all), (was if was is not None else listed)
 
+    of_pipeline = _derive_pipeline_id_from_raw(raw, {"_resolved_path": dep_dir}, dep_dir, key)
+    pinned_before = (was or {}).get("pinned_from") or key
+    if was is not None and of_pipeline and of_pipeline not in (pinned_before, key):
+        # Its path names another pipeline now (the folder that cites it moved, say): taking that one under
+        # this key would read another pipeline's results as this one's
+        report.events.append(
+            PinEvent(
+                "unreachable",
+                key,
+                detail=(
+                    f"{listed['location'].get('path')} is now {of_pipeline}, not {pinned_before}"
+                    + (f" (the folder {code.subdirectory} of its repository)" if code.subdirectory else "")
+                    + f". Point it at {pinned_before} in [dependencies], or rename the dependency to {of_pipeline}"
+                ),
+            )
+        )
+        for record in had_all.values():
+            if record.get("content_hash"):
+                _report_kept(record, key, store, report)
+        return dict(had_all), was
+
     # Hashed anew ("rehashed") only at the same commit of the same folder: another folder of the repository is a move
     commit_moved = bool(locked_commit and locked_commit != code.commit) or _source_moved(
         was, {"location": {**listed.get("location", {}), "subdirectory": code.subdirectory}}
@@ -5736,7 +5791,6 @@ def _sync_results_only_path(
     location = {**listed["location"], "commit": code.commit}
     if code.subdirectory:
         location["subdirectory"] = code.subdirectory
-    of_pipeline = _derive_pipeline_id_from_raw(raw, {"_resolved_path": dep_dir}, dep_dir, key)
     new_listed = {k: v for k, v in listed.items() if k not in ("snapshot", "pinned_from")}
     new_listed["location"] = location
     if of_pipeline:

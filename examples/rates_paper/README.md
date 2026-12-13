@@ -1,9 +1,13 @@
 Rates Paper
 ===========
 
-## About this project
+## Why this example
 
-A short note on Treasury yields and our rate forecast, written in LaTeX. Every number in it comes from the pipeline that made it, and is checked against it.
+A paper's numbers come from code that keeps running after the text is written. The data moves: the Fed revises a yield, a coauthor refits the model on a longer sample. The tables are made again, but the abstract still has last quarter's number, and it is a referee or a coauthor who catches it, if anyone does.
+
+This is a short note on Treasury yields, written in LaTeX, in which every number is tied to the pipeline that made it. ChartBook checks each one when the paper is built. When the data moves, the build stops at the line whose number no longer matches, and says what it should be.
+
+## About this project
 
 This pipeline has no data. It cites the results of two others:
 
@@ -22,13 +26,17 @@ The paper is [`paper/main.tex`](paper/main.tex).
 
 ## Quick start
 
+It needs a git checkout of the repository, not a downloaded copy: it reads the other two pipelines from git.
+
 ```bash
 chartbook run
 ```
 
 That pins the two pipelines it cites, makes the paper's own results, writes the values the paper inputs, checks every number in it, and compiles the PDF where `pdflatex` is installed. Without TeX, the PDF is skipped and the rest is built: ChartBook needs no TeX.
 
-Nothing of `yield_curve` or `rate_forecast` is built, and no snapshot of theirs is needed: `chartbook pin` reads what it cites from git and keeps a copy in your store. In `chartbook.toml`:
+## Why `mode = "results"`
+
+A coauthor who edits the prose should not need the Fed's data, a licence for it, or the upstream builds to make the PDF. In `chartbook.toml`:
 
 ```toml
 [dependencies]
@@ -36,7 +44,7 @@ Nothing of `yield_curve` or `rate_forecast` is built, and no snapshot of theirs 
 "backofficedev/rate_forecast" = { path = "../rate_forecast", mode = "results" }
 ```
 
-`mode = "results"` reads only their committed claims and tables, from git at the commit `chartbook.lock` pins.
+`mode = "results"` reads only what those pipelines committed, their claims and tables, from git at the commit `chartbook.lock` pins. Nothing of theirs is built, and no snapshot of theirs is needed: `chartbook pin` reads what the paper cites from git and keeps a copy in your store.
 
 ## What to try
 
@@ -49,7 +57,7 @@ chartbook tables show table/rmse_by_horizon
 chartbook claims get claim/forecast_band#half_width --as pp
 ```
 
-Change a number in `paper/main.tex`, say `4.26\%` to `4.30\%`, and `chartbook claims check-tex` names the line and the value it should be.
+Change a number in `paper/main.tex`: in Section 1, the 10-year yield, `\cbcheck{4.26\%}{yield_curve:claim/curve_at_end\#ten_year}`, to `4.30\%`. `chartbook claims check-tex` names the line and the value it should be.
 
 ## How the paper gets its numbers
 
@@ -72,7 +80,7 @@ The build then writes `paper/fact-check.tex`, a numbered list of every `\cbcheck
 
 ## Reviews
 
-`[[policy.reviews]]` in `chartbook.toml` asks for a current definition review by a person of every claim the paper cites, its own and the two it pins. They are in `reviews/`, recorded with:
+A check that a number matches its source says nothing of whether it is the right number. Is "the 10-year yield" the zero-coupon yield, on the last day of the sample, in percent? That is a judgement about what the claim means, so `[[policy.reviews]]` in `chartbook.toml` asks a person for it: a current definition review of every claim the paper cites, its own and the two it pins. Whether the values are the ones the source holds is mechanical, and an AI agent may check that. The reviews are in `reviews/`, recorded with:
 
 ```bash
 chartbook review add claim/forecast_band --scope definition --set reviewer=jeremy --set reviewer_type=human --set verdict=approved
@@ -91,6 +99,16 @@ chartbook run
 ```
 
 If a number the paper typed no longer matches, the build stops at that line.
+
+## When the build rewrites committed files
+
+The paper's claims (`claims/*.toml`) and Table 1's numbers (`tables/rmse_by_horizon.csv`) are committed, and the build writes them. Built on other data (the examples' mock data, or after the Fed revises a yield), they change, and `chartbook snapshot` refuses:
+
+```text
+the build rewrote claims/forecast_band.toml, tables/rmse_by_horizon.csv. Review the diff (`git diff`) and commit, then snapshot.
+```
+
+That diff is worth reading: it is which of the paper's numbers moved.
 
 ## A note on `chartbook.lock`
 

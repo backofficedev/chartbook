@@ -51,6 +51,15 @@ A picture whose address is `cb:chart/...`, `cb:table/...` or `cb:claim/...`, alo
 
 A fourth example pipeline, a short LaTeX paper that cites a claim of `yield_curve` and a table of `rate_forecast` with `mode = "results"`, and makes claims, a table and a chart of its own from them. Its build runs `chartbook export tex` and `chartbook claims check-tex --appendix`, and compiles the PDF only where `pdflatex` is installed. `yield_curve` gains the claim `curve_at_end`, and `rate_forecast` the table `forecast_eval` and the claim `forecast_vs_random_walk`, each written by the build from the data. See {doc}`examples`.
 
+### Fixed — found building the example paper
+
+- `chartbook pin --check` fails, and `chartbook pin` says so, when a `mode = "results"` `path` dependency now names another folder of its repository than the one pinned (the pipeline that cites it moved, say). `chartbook pin --update` follows it, and refuses where the folder is now another pipeline.
+- A snapshot refused because the build rewrote the pipeline's own committed claim or table data says so: review the diff (`git diff`) and commit, then snapshot.
+- `chartbook claims check-tex` with no paths reads the `.tex` files of the pipeline's own tables too, as `chartbook run --check` does: the same citations whether or not the paper's export is written yet. With `--appendix`, the appendix it is writing is not noted as missing, and a citation is typeset as the paper typesets it (`4.26\%` prints 4.26%).
+- `chartbook run --check` says how many `\cbcheck` citations and review rules it checked.
+- `chartbook audit --impact` shows a pipeline by its ID.
+- The React lineage draws a chart made from a table from what the table is made from, not as an island.
+
 ### Fixed — a store's files are held to more
 
 On a site built from a store, every `.html` chart and table is copied with a content-security policy first in the file: it runs in its sandboxed frame and fetches nothing from the web. A write-up from a store keeps a `cb:` embed only in its full form, its caption as plain text.

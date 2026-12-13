@@ -161,6 +161,27 @@ def store_and_snapshots():
     return str(STORE_DIR) + "\n" + hashlib.sha256(listing.encode("utf-8")).hexdigest()
 
 
+def its_snapshots(pipeline_dir):
+    """An uptodate check for a pipeline's snapshot: the store, and which snapshots of that pipeline are in it.
+
+    Of that pipeline alone: another pipeline's snapshot, made later in the
+    same run, is nothing this one's snapshot is of, and would have it run
+    again on the next build to say "No new snapshot".
+    """
+
+    def fingerprint():
+        from chartbook.store import FolderStore
+
+        # A snapshot's record is at <kind>/<scope>+<name>/<made>/_chartbook/snapshot.json
+        mine = [
+            str(path) for path in FolderStore(STORE_DIR).all_snapshot_files()
+            if len(path.parts) > 3 and path.parts[-4].endswith(f"+{pipeline_dir.name}")
+        ]
+        return str(STORE_DIR) + "\n" + hashlib.sha256("\n".join(mine).encode("utf-8")).hexdigest()
+
+    return unchanged(f"snapshots of {pipeline_dir.name}", fingerprint)
+
+
 def lockfiles():
     """What each pipeline has pinned, as its lockfile says.
 
@@ -389,7 +410,7 @@ def task_snapshot_yield_curve():
         # snapshot is held against the note that run left.
         "actions": [typed(f"chartbook snapshot --project-dir {YIELD_CURVE_DIR}")],
         "file_dep": [*git_files(YIELD_CURVE_DIR), *made_by(YIELD_CURVE_DIR)],
-        "uptodate": [AT_COMMIT, IN_STORE],
+        "uptodate": [AT_COMMIT, its_snapshots(YIELD_CURVE_DIR)],
         "task_dep": ["build_yield_curve"],
         "verbosity": 2,
     }
@@ -424,7 +445,7 @@ def task_snapshot_fred_charts():
         # `chartbook run` or to type `--as-is`.
         "actions": [typed(f"chartbook snapshot --as-is --project-dir {FRED_CHARTS_DIR}")],
         "file_dep": [*git_files(FRED_CHARTS_DIR), *made_by(FRED_CHARTS_DIR)],
-        "uptodate": [AT_COMMIT, IN_STORE],
+        "uptodate": [AT_COMMIT, its_snapshots(FRED_CHARTS_DIR)],
         "task_dep": ["build_fred_charts"],
         "verbosity": 2,
     }
@@ -436,7 +457,7 @@ def task_snapshot_rate_forecast():
         # No option, as for yield_curve: `chartbook run` built it
         "actions": [typed(f"chartbook snapshot --project-dir {RATE_FORECAST_DIR}")],
         "file_dep": [*git_files(RATE_FORECAST_DIR), *made_by(RATE_FORECAST_DIR)],
-        "uptodate": [AT_COMMIT, IN_STORE],
+        "uptodate": [AT_COMMIT, its_snapshots(RATE_FORECAST_DIR)],
         "task_dep": ["build_rate_forecast"],
         "verbosity": 2,
     }
@@ -467,7 +488,7 @@ def task_snapshot_rates_paper():
         # No option: `chartbook run` built it
         "actions": [typed(f"chartbook snapshot --project-dir {RATES_PAPER_DIR}")],
         "file_dep": [*git_files(RATES_PAPER_DIR), *made_by(RATES_PAPER_DIR)],
-        "uptodate": [AT_COMMIT, IN_STORE],
+        "uptodate": [AT_COMMIT, its_snapshots(RATES_PAPER_DIR)],
         "task_dep": ["build_rates_paper"],
         "verbosity": 2,
     }

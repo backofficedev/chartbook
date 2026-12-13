@@ -1648,6 +1648,7 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
         f"{sum(len(p.get(section) or {}) for p in pipelines)} {'files assets' if section == 'files' else section}"
         for section in sections
     )
+    counts += _papers_checked(manifest, project_dir)
     shown = display_path(manifest_path, relative_to=Path.cwd())
     note = f"; {outputs}" if outputs else ""
     click.echo(f"{shown}: OK ({len(pipelines)} pipeline(s), {counts}{note})")
@@ -1655,6 +1656,23 @@ def _check_pipeline(project_dir, within_days, policy_path, allow_untracked=False
         # A project just made, a fresh clone: one line on what builds it
         click.echo(not_built_hint(manifest, _in_its_folder(project_dir)), err=True)
     _say_trust_level(manifest, project_dir)
+
+
+def _papers_checked(manifest, project_dir) -> str:
+    """What else `run --check` held a pipeline to, for its OK line: the paper's citations and the review rules; empty where none."""
+    said = []
+    try:
+        from chartbook import claims as claims_mod
+
+        if (manifest.get("project") or {}).get("tex_files"):
+            hits = claims_mod.scan_tex_cbchecks(claims_mod.tex_scan_paths(manifest, project_dir), root_dir=Path(project_dir), notes=[])
+            said.append(f"{len(hits)} \\cbcheck citation{'' if len(hits) == 1 else 's'}")
+    except Exception:  # noqa: BLE001 - the check itself has said what it could not read
+        pass
+    rules = (manifest.get("policy") or {}).get("reviews") if isinstance(manifest.get("policy"), dict) else None
+    if isinstance(rules, list) and rules:
+        said.append(f"{len(rules)} review rule{'' if len(rules) == 1 else 's'}")
+    return "".join(f", {part}" for part in said)
 
 
 def _say_trust_level(manifest, project_dir):
@@ -7980,6 +7998,7 @@ def claims_get(ref, as_unit, as_json, project_dir):
             if as_json:
                 _echo_json({"ref": ref, "value": converted, "unit": as_unit, "source_value": cv.value, "source_unit": cv.unit})
             else:
+                # The bare number, for a script: the unit is the one --as named
                 click.echo(str(converted))
             return
     except Exception as error:  # noqa: BLE001
@@ -8274,6 +8293,7 @@ def tables_get(ref, as_unit, as_json, project_dir):
             if as_json:
                 _echo_json({"ref": ref, "value": converted, "unit": as_unit, "source_value": cv.value, "source_unit": cv.unit})
             else:
+                # The bare number, for a script: the unit is the one --as named
                 click.echo(str(converted))
             return
     except Exception as error:  # noqa: BLE001
@@ -8322,7 +8342,7 @@ def tables_write(name, sets, from_json, project_dir):
 def claims_check_tex(paths, appendix, no_follow_inputs, as_json, project_dir):
     """Check \\cbcheck{val}{ref} citations in LaTeX files against declared claims."""
     from chartbook import claims as claims_mod
-    from chartbook.manifest import expand_project_globs, load_manifest
+    from chartbook.manifest import load_manifest
 
     base = _enclosing_project(project_dir)
     tex_files: list[Path] = [Path(p).resolve() for p in paths]
@@ -8332,7 +8352,9 @@ def claims_check_tex(paths, appendix, no_follow_inputs, as_json, project_dir):
             patterns = (manifest.get("project") or {}).get("tex_files") or []
             if not patterns:
                 raise click.UsageError("Provide one or more .tex paths, or declare [project] tex_files in chartbook.toml.")
-            tex_files = expand_project_globs(patterns, base, field="tex_files", source=str(base / "chartbook.toml"))
+            # And the .tex display files of its own tables, as `chartbook run --check` reads them: the same
+            # citations whether or not the paper's export, through which it inputs them, is written yet
+            tex_files = claims_mod.tex_scan_paths(manifest, base)
         except click.ClickException:
             raise
         except click.UsageError:
@@ -8354,7 +8376,10 @@ def claims_check_tex(paths, appendix, no_follow_inputs, as_json, project_dir):
         # \cbval, \cbtable and \cbchart that name nothing: only pdflatex would say so
         macro_problems = claims_mod.check_tex_macros(tex_files, base, macro_manifest) if macro_manifest is not None else []
     # An \input not read (an export not written yet) fails nothing: said, its citations unchecked
+    writing = Path(appendix).resolve() if appendix is not None else None
     for note in tex_notes:
+        if writing is not None and note.target == writing:
+            continue  # the appendix this very check writes, below
         try:
             where = note.file.relative_to(base).as_posix()
         except ValueError:

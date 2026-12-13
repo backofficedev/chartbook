@@ -55,14 +55,14 @@ tags = ["Forecast"]
 
 # Figure 1: an HTML chart for the site, and a PNG of it for the paper
 [charts.rmse_by_horizon]
-name = "Figure 1: forecast errors by horizon"
-description = "Root mean squared error of the AR(1) forecast and of no change, at 1, 5 and 20 trading days."
+name = "Figure 1: how the forecast error grows with the horizon"
+description = "Root mean squared error of the AR(1) forecast and of no change, at 1, 5 and 20 trading days, against the one-day error times the square root of the horizon: how it would grow were daily changes independent."
 path = "./_output/rmse_by_horizon.html"
 preview_path = "./_output/rmse_by_horizon.png"
 depends_on = ["table/rmse_by_horizon"]
 units = "bps"
-frequency = "Daily"
-observation_period = "Trading day"
+frequency = "None: one value for each forecast horizon"
+observation_period = "The test sample, the last 20% of trading days"
 release_lag = "None: drawn from rate_forecast's committed results"
 release_timing = "When rate_forecast commits new results and this pipeline moves its pin"
 docs_path = "./docs_src/charts/rmse_by_horizon.md"

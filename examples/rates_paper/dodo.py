@@ -13,6 +13,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
+from doit.tools import config_changed
+
 from chartbook import assets
 
 DOIT_CONFIG = {
@@ -29,6 +31,8 @@ APPENDIX = "./paper/fact-check.tex"
 RESULTS = ["./claims/error_growth.toml", "./claims/forecast_band.toml", "./tables/rmse_by_horizon.csv"]
 #: Reviews, recorded with `chartbook review add`: the site shows them
 REVIEWS = sorted(Path("./reviews").glob("*.toml"))
+#: The write-ups the site shows
+DOCS = sorted(path for path in Path("./docs_src").rglob("*") if path.is_file())
 #: What it writes that is not
 EXHIBITS = [
     assets.path("table/rmse_by_horizon"),
@@ -37,13 +41,22 @@ EXHIBITS = [
 ]
 
 
+def pins_hold(task, values):
+    """An uptodate check: whether `chartbook pin --check` passes, so that `chartbook pin` would change nothing."""
+    chartbook = shutil.which("chartbook")
+    return bool(chartbook) and subprocess.run([chartbook, "pin", "--check"], capture_output=True).returncode == 0
+
+
 def task_pin():
     """Pin the commits of yield_curve and rate_forecast whose results the paper cites"""
     return {
         # `mode = "results"`: the pin is a commit, and reads committed files
         # there. `chartbook pin` never moves a pin; `chartbook pin --update` does.
+        # Up to date while the lockfile pins every dependency, from where
+        # [dependencies] says: `chartbook run` pins before it runs doit the first time
         "actions": ["chartbook pin"],
         "targets": [LOCK_FILE],
+        "uptodate": [pins_hold],
     }
 
 
@@ -78,6 +91,11 @@ def task_fact_check():
     }
 
 
+def tex():
+    """The TeX this machine has to compile the paper with: latexmk, pdflatex, or None."""
+    return next((name for name in ("latexmk", "pdflatex") if shutil.which(name)), None)
+
+
 def compile_pdf():
     """Compile paper/main.tex where TeX is installed; otherwise say it is skipped."""
     if shutil.which("latexmk"):
@@ -104,6 +122,10 @@ def task_paper_pdf():
     return {
         "actions": [compile_pdf],
         "file_dep": [PAPER, EXPORT, APPENDIX, *EXHIBITS],
+        # With no TeX there is no PDF to make, and nothing is out of date: the
+        # step is not run again until TeX is installed, which changes this
+        "targets": [PAPER.with_suffix(".pdf")] if tex() else [],
+        "uptodate": [config_changed({"tex": tex()})],
     }
 
 
@@ -112,6 +134,6 @@ def task_compile_sphinx_docs():
     return {
         "actions": ["chartbook docs build -f"],
         "targets": ["./docs/index.html"],
-        "file_dep": ["./README.md", "./chartbook.toml", LOCK_FILE, *RESULTS, *EXHIBITS, *REVIEWS],
+        "file_dep": ["./README.md", "./chartbook.toml", LOCK_FILE, PAPER, *RESULTS, *EXHIBITS, *REVIEWS, *DOCS],
         "clean": True,
     }

@@ -374,6 +374,8 @@ def task_compile_sphinx_docs():
         DATA_DIR / "yield_curve.duckdb",  # the page of `yield_slopes` reads it
         "./claims/curve_at_end.toml",
         *notebook_scripts,
+        # The write-ups the site shows
+        *sorted(path for path in Path("./docs_src").rglob("*") if path.is_file()),
     ]
 
     return {

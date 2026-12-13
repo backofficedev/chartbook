@@ -219,7 +219,9 @@ class TestTheExamplesShowBothWays:
         for name in self.BY_A_RUN:
             for check in getattr(examples, f"task_build_{name}")()["uptodate"]:
                 check(SimpleNamespace(value_savers=[]), {})
-        assert asked == [(examples.BASE_DIR / name, f"backofficedev/{name}") for name in self.BY_A_RUN]
+        # The scope is the clone's own (its origin's owner, as the examples' IDs are derived), not always backofficedev
+        expected = [(examples.BASE_DIR / name, built.pipeline_of(examples.BASE_DIR / name)) for name in self.BY_A_RUN]
+        assert asked == expected and all(pipeline.endswith(f"/{name}") for (_, pipeline), name in zip(expected, self.BY_A_RUN))
         # And the one that no run builds asks for no note
         assert not examples.task_build_fred_charts().get("uptodate")
 

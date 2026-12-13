@@ -27,9 +27,11 @@ Individual pipelines have their own inputs (`fred_charts` and `yield_curve` pull
 
 A snapshot needs everything in the pipeline's folder to be committed, so if you edit `examples/yield_curve`, commit before running `doit` in `examples/`.
 
+Some of what a build writes is committed: the claims and tables of `yield_curve`, `rate_forecast` and `rates_paper` (`claims/*.toml`, `tables/*`), which other pipelines read from git. Built on other data (the mock data of the tests, or after the Fed revises a yield), they change, and the snapshot refuses with "the build rewrote ...: review the diff (`git diff`) and commit, then snapshot". The diff shows which numbers moved.
+
 ## A paper that checks its numbers
 
-`rates_paper` is a short note on Treasury yields, written in LaTeX. It has no data: it cites a claim of `yield_curve` and a table of `rate_forecast`, read from git at the commit `chartbook.lock` pins (`mode = "results"`), and makes two claims, a table and a chart of its own from them. Its build runs `chartbook export tex`, so the paper takes its numbers with `\cbval`, `\cbtable` and `\cbchart`; checks every number typed in the prose with `\cbcheck`, including those of the other pipelines; and compiles the PDF where `pdflatex` is installed. ChartBook needs no TeX: without it, that step says it skipped and the rest is built.
+A paper's numbers outlive the run that made them: the data moves, the tables are made again, and the abstract keeps a number that is no longer true. `rates_paper` is a short note on Treasury yields, written in LaTeX, whose build checks every number in it against the pipeline that made it. It has no data: it cites a claim of `yield_curve` and a table of `rate_forecast`, read from git at the commit `chartbook.lock` pins (`mode = "results"`), and makes two claims, a table and a chart of its own from them. Its build runs `chartbook export tex`, so the paper takes its numbers with `\cbval`, `\cbtable` and `\cbchart`; checks every number typed in the prose with `\cbcheck`, including those of the other pipelines; and compiles the PDF where `pdflatex` is installed. ChartBook needs no TeX: without it, that step says it skipped and the rest is built.
 
 ```console
 cd examples/rates_paper

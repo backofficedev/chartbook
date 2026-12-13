@@ -20,8 +20,9 @@ What this writes:
   (`claims/*.toml`, committed);
 - Table 1, `rmse_by_horizon`: its numbers (`tables/rmse_by_horizon.csv`,
   committed) and its `.tex` (built);
-- Figure 1, `rmse_by_horizon`: an HTML chart for the site, and a PNG of it
-  for the paper.
+- Figure 1, `rmse_by_horizon`: the error by horizon against the square
+  root of the horizon, an HTML chart for the site and a PNG of it for the
+  paper.
 """
 
 import csv
@@ -113,22 +114,26 @@ table_file = tables.path("rmse_by_horizon")
 table_file.parent.mkdir(parents=True, exist_ok=True)
 table_file.write_text("\n".join(lines) + "\n", encoding="utf-8", newline="\n")
 
-# Figure 1: the HTML for the site, a PNG for the paper
-labels = [f"{h} {'day' if h == 1 else 'days'}" for h in HORIZONS]
+# Figure 1: how the error grows with the horizon, against how it would grow
+# were daily changes independent (the one-day error times the square root of
+# the horizon). The HTML for the site, a PNG for the paper.
 ar1 = [row["rmse"] for row in rows if row["model"] == "ar1"]
 no_change = [row["rmse"] for row in rows if row["model"] == "no_change"]
+steps = list(range(1, HORIZONS[-1] + 1))
+independent = [rmse_1d * math.sqrt(h) for h in steps]
+BENCHMARK = "One-day error × √horizon"
 
 fig = go.Figure(
     [
-        go.Bar(name="AR(1)", x=labels, y=ar1, marker_color=AR1_COLOR),
-        go.Bar(name="No change", x=labels, y=no_change, marker_color=NO_CHANGE_COLOR),
+        go.Scatter(name=BENCHMARK, x=steps, y=independent, mode="lines", line=dict(color=NO_CHANGE_COLOR, dash="dash")),
+        go.Scatter(name="No change", x=list(HORIZONS), y=no_change, mode="lines+markers", line=dict(color=NO_CHANGE_COLOR)),
+        go.Scatter(name="AR(1)", x=list(HORIZONS), y=ar1, mode="lines+markers", line=dict(color=AR1_COLOR)),
     ]
 )
 fig.update_layout(
-    barmode="group",
     template="plotly_white",
     yaxis_title="Root mean squared error (bp)",
-    xaxis_title="Forecast horizon (trading days)",
+    xaxis=dict(title="Forecast horizon (trading days)", tickvals=list(HORIZONS)),
     legend=dict(orientation="h", y=1.08),
     margin=dict(l=60, r=20, t=40, b=50),
 )
@@ -136,10 +141,10 @@ fig.write_html(assets.path("chart/rmse_by_horizon"), include_plotlyjs="cdn")
 
 png = assets.path("chart/rmse_by_horizon").with_suffix(".png")
 figure, ax = plt.subplots(figsize=(6, 3.2), dpi=150)
-x = range(len(HORIZONS))
-ax.bar([i - 0.2 for i in x], ar1, width=0.4, label="AR(1)", color=AR1_COLOR)
-ax.bar([i + 0.2 for i in x], no_change, width=0.4, label="No change", color=NO_CHANGE_COLOR)
-ax.set_xticks(list(x), labels)
+ax.plot(steps, independent, linestyle="--", color=NO_CHANGE_COLOR, label=BENCHMARK)
+ax.plot(HORIZONS, no_change, marker="o", color=NO_CHANGE_COLOR, label="No change")
+ax.plot(HORIZONS, ar1, marker="o", color=AR1_COLOR, label="AR(1)")
+ax.set_xticks(list(HORIZONS))
 ax.set_xlabel("Forecast horizon (trading days)")
 ax.set_ylabel("RMSE (bp)")
 ax.spines[["top", "right"]].set_visible(False)

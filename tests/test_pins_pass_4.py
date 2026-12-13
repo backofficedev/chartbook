@@ -181,3 +181,73 @@ def test_a_results_pin_of_a_folder_below_its_repositorys_top_is_where_the_manife
     # Another folder, or another mode, is still another place
     assert lock._declared_elsewhere(pinned, {**listed, "location": {"kind": "path", "path": "../other"}})
     assert lock._declared_elsewhere(pinned, {k: v for k, v in listed.items() if k != "mode"})
+
+
+def _a_repository_whose_paper_moves(work: Path) -> Path:
+    """One repository: acme/dep and a paper that cites its results by ``../dep``. Returns the repository."""
+    from tests.test_claims_lock import _commit, _write_toml
+
+    repo = work / "mono"
+    _write_toml(repo / "dep" / "chartbook.toml", {"project": {"id": "acme/dep"}, "claims": {"c": {"body": "x", "data": {"v": 1}}}})
+    _write_toml(
+        repo / "paper" / "chartbook.toml",
+        {"project": {"id": "acme/paper"}, "dependencies": {"acme/dep": {"path": "../dep", "mode": "results"}}},
+    )
+    (repo / ".gitignore").write_text("chartbook.lock\n", encoding="utf-8", newline="\n")
+    _git(repo, "init", "--quiet", "-b", "main")
+    _commit(repo, "init")
+    return repo
+
+
+def test_a_results_path_that_now_names_another_folder_is_said_by_the_check_and_refused_by_an_update(work, store, monkeypatch):  # noqa: F811
+    """Review of PR #329, 2026-12-12: once a results pin of a folder below its repository's top was taken, a
+    `path` that now named another folder (the paper moved; `../dep` is now `other/dep`, another pipeline) was
+    not said: `pin --check` passed, and `pin --update` repointed acme/dep at acme/otherdep without a word."""
+    from tests.test_claims_lock import _commit, _write_toml
+
+    repo = _a_repository_whose_paper_moves(work)
+    monkeypatch.chdir(repo / "paper")
+    assert CliRunner().invoke(main, ["pin"]).exit_code == 0
+    assert CliRunner().invoke(main, ["pin", "--check"]).exit_code == 0
+    pinned = (repo / "paper" / "chartbook.lock").read_bytes()
+    (repo / "other").mkdir()
+    _git(repo, "mv", "paper", "other/paper")
+    _write_toml(repo / "other" / "dep" / "chartbook.toml", {"project": {"id": "acme/otherdep"}, "claims": {"c": {"body": "x", "data": {"v": 2}}}})
+    _commit(repo, "move")
+    monkeypatch.chdir(repo / "other" / "paper")
+    assert (repo / "other" / "paper" / "chartbook.lock").read_bytes() == pinned
+
+    checked = CliRunner().invoke(main, ["pin", "--check"])
+    assert checked.exit_code == 1, checked.output
+    assert "acme/dep" in checked.output and "other/dep" in checked.output, checked.output
+
+    kept = CliRunner().invoke(main, ["pin"])
+    assert "other/dep" in kept.output and "pin --update" in kept.output, kept.output
+    assert (repo / "other" / "paper" / "chartbook.lock").read_bytes() == pinned
+
+    updated = CliRunner().invoke(main, ["pin", "--update"])
+    assert "acme/otherdep" in updated.output, updated.output
+    assert updated.exit_code == 1 and "is unchanged" in updated.output, updated.output
+    after = json.loads((repo / "other" / "paper" / "chartbook.lock").read_text(encoding="utf-8"))
+    (entry,) = [r for r in after["records"] if r.get("kind") == "Pipeline"][0]["dependencies"]
+    assert entry.get("pinned_from", "acme/dep") == "acme/dep", entry
+    assert entry["location"]["subdirectory"] == "dep", entry
+
+
+def test_a_results_path_whose_folder_moved_with_its_pipeline_is_moved_by_an_update(work, store, monkeypatch):  # noqa: F811
+    """The same move where `../dep` still names acme/dep (both folders moved): the check says it, and an update follows it."""
+    from tests.test_claims_lock import _commit
+
+    repo = _a_repository_whose_paper_moves(work)
+    monkeypatch.chdir(repo / "paper")
+    assert CliRunner().invoke(main, ["pin"]).exit_code == 0
+    (repo / "other").mkdir()
+    _git(repo, "mv", "paper", "other/paper")
+    _git(repo, "mv", "dep", "other/dep")
+    _commit(repo, "move both")
+    monkeypatch.chdir(repo / "other" / "paper")
+    checked = CliRunner().invoke(main, ["pin", "--check"])
+    assert checked.exit_code == 1 and "other/dep" in checked.output, checked.output
+    updated = CliRunner().invoke(main, ["pin", "--update"])
+    assert updated.exit_code == 0, updated.output
+    assert CliRunner().invoke(main, ["pin", "--check"]).exit_code == 0
