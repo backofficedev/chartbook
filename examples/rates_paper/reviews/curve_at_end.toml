@@ -1,0 +1,8 @@
+[[review]]
+asset = "backofficedev/yield_curve:claim/curve_at_end"
+target_hash = "sha256:a215934264a418ad706e5b7b99bd69b5a86a6894a600ad3ed358746e4c38f4a9"
+scope = "definition"
+reviewer = "jeremy"
+reviewer_type = "human"
+verdict = "approved"
+reviewed_at = "2026-12-13T02:12:13Z"

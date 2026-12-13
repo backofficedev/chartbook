@@ -36,3 +36,22 @@ tags = [
     "Yield Curve",
     "Forecast",
 ]
+
+# A results table: the display file a paper shows, and the numbers behind it,
+# which are committed. src/evaluate_forecasts.py writes both.
+[tables.forecast_eval]
+name = "AR(1) forecasts of the 10-year yield, by horizon"
+description = "The AR(1) regression of the 10-year yield h days ahead on today's, and its out-of-sample errors against no change, for h of 1, 5 and 20 trading days."
+path = "./_output/forecast_eval.tex"
+data_path = "./tables/forecast_eval.toml"
+depends_on = ["yield_curve:dataframe/fed_yield_curve"]
+docs_path = "./docs_src/tables/forecast_eval.md"
+tags = ["Yield Curve", "Forecast"]
+
+# A claim drawn from the same evaluation, for a note or a paper to cite
+[claims.forecast_vs_random_walk]
+name = "The AR(1) forecast against no change"
+body = "Out of sample, the AR(1) forecast of the 10-year yield misses by about as much as assuming the yield will not move, at one day and at twenty."
+depends_on = ["table/forecast_eval"]
+data_path = "./claims/forecast_vs_random_walk.toml"
+tags = ["Yield Curve", "Forecast"]

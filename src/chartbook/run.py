@@ -2219,6 +2219,14 @@ def run(
                         echo(f"{step.id}: its build left files that are not committed:")
                         for line in changed[:10]:
                             echo(f"  {line}")
+                        results = snapshots._results_the_build_wrote(
+                            step.directory, snapshots.code_of(step.directory), changed
+                        )
+                        if results and len(results) == len(changed):
+                            raise snapshots.SnapshotError(
+                                f"the build rewrote {', '.join(results)}, so no snapshot was made. Review the "
+                                f"diff (`git diff`) and commit, then snapshot"
+                            )
                         rewritten = any(not line.startswith("??") for line in changed)
                         raise snapshots.SnapshotError(
                             "its build left changes that are not committed, so no snapshot was made. Have the build "

@@ -1,0 +1,7 @@
+# Dependencies for Rates Paper
+# Install with: pip install -r requirements.txt
+# Compiling the PDF also needs a TeX distribution (pdflatex or latexmk); the rest does not.
+chartbook>=0.7.0  # the release this example is written for
+doit==0.36.0
+matplotlib
+plotly

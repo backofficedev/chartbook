@@ -2111,7 +2111,9 @@ def format_impact_report(report: ImpactReport) -> str:
     if report.impacted_assets:
         lines.append(f"  Assets ({len(report.impacted_assets)}):")
         for item in report.impacted_assets:
-            lines.append(f"    - {item['kind']} {_shown(item['id'])} (via {item['via']}, depth {item['depth']})")
+            # A pipeline's ID is no asset's: read as one, `rates_paper` would show as dataframe/rates_paper
+            shown = item["id"] if item["kind"] == "Pipeline" else _shown(item["id"])
+            lines.append(f"    - {item['kind']} {shown} (via {item['via']}, depth {item['depth']})")
     if report.impacted_tex:
         lines.append(f"  LaTeX \\cbcheck hits ({len(report.impacted_tex)}):")
         for hit in report.impacted_tex:

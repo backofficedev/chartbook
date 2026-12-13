@@ -64,9 +64,10 @@ class TestTheExamplesShowBothWays:
     """The maintainer, 2026-11-20, on building the examples with `chartbook run`: "Yes, but also show an
     'as is' example as well." """
 
-    BY_A_RUN = ("yield_curve", "rate_forecast")
+    # rates_paper too, 2026-12-12: the 0.7.0 example of a paper that cites the others' results
+    BY_A_RUN = ("yield_curve", "rate_forecast", "rates_paper")
 
-    def test_two_are_built_by_a_run_and_their_snapshots_take_no_option(self):
+    def test_those_built_by_a_run_have_snapshots_that_take_no_option(self):
         examples = _examples()
         for name in self.BY_A_RUN:
             folder = examples.BASE_DIR / name
@@ -218,7 +219,9 @@ class TestTheExamplesShowBothWays:
         for name in self.BY_A_RUN:
             for check in getattr(examples, f"task_build_{name}")()["uptodate"]:
                 check(SimpleNamespace(value_savers=[]), {})
-        assert asked == [(examples.BASE_DIR / name, f"backofficedev/{name}") for name in self.BY_A_RUN]
+        # The scope is the clone's own (its origin's owner, as the examples' IDs are derived), not always backofficedev
+        expected = [(examples.BASE_DIR / name, built.pipeline_of(examples.BASE_DIR / name)) for name in self.BY_A_RUN]
+        assert asked == expected and all(pipeline.endswith(f"/{name}") for (_, pipeline), name in zip(expected, self.BY_A_RUN))
         # And the one that no run builds asks for no note
         assert not examples.task_build_fred_charts().get("uptodate")
 
