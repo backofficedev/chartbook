@@ -42,6 +42,8 @@ DEPTH = 6
 _STRUCTURE = re.compile(r"(- |\d+\. |> |>$|\||`{3}|#{2,6} |\*{3}$)")
 _INFO = re.compile(r"[A-Za-z0-9_+-]{1,20}\Z")
 _INDENT = "    "
+#: A ``cb:`` href as ChartBook writes one: what a page built from a store may hold of someone else's link or embed
+CANONICAL_CB = re.compile(r"cb:[A-Za-z0-9_./:@+-]+(?:#[A-Za-z0-9_./-]+)?(?:\?[A-Za-z0-9_=&./:+-]+)?\Z")
 
 
 def inert(text: object) -> str:
@@ -69,12 +71,18 @@ def fenced(text: object, info: str = "text") -> list:
     return [f"{fence}{info if _INFO.match(info or '') else 'text'}", *shown.rstrip("\n").split("\n"), fence]
 
 
-def inert_markdown(text: object, *, resolve_cb=None) -> str:
+def inert_markdown(text: object, *, resolve_cb=None, resolve_cb_embed=None) -> str:
     """A write-up from a store as Markdown a catalog's page can hold: its structure kept, its text inert.
 
     When *resolve_cb* is provided (a callable mapping a trusted ``cb:`` href to
     a safe internal site URL or ``None``), validated internal ``cb:`` links are
-    preserved while all unknown or unsafe links degrade to plain text.
+    preserved while all unknown or unsafe links degrade to plain text. A target
+    that is itself a ``cb:`` href (the React shell resolves those) is written as
+    a Markdown link, and only when it is canonical (:data:`CANONICAL_CB`).
+
+    When *resolve_cb_embed* is provided (a ``cb:`` href to its canonical form,
+    or ``None``), a picture ``![caption](cb:...)`` of a target the site has is
+    kept as one, its caption inert; any other picture is its words.
     """
     if not isinstance(text, str) or not text.strip():
         return ""
@@ -83,13 +91,13 @@ def inert_markdown(text: object, *, resolve_cb=None) -> str:
 
         # Deeper than the reader's own default limit, below which it drops what is nested: what is too deep is written flat here
         tokens = MarkdownIt("commonmark", {"html": False, "maxNesting": 200}).enable("table").parse(text)
-        lines, _ = _blocks(tokens, 0, len(tokens), [BLOCKS_SHOWN], 0, resolve_cb=resolve_cb)
+        lines, _ = _blocks(tokens, 0, len(tokens), [BLOCKS_SHOWN], 0, resolve_cb=resolve_cb, embed=resolve_cb_embed)
     except Exception:  # noqa: BLE001 - someone else's text: shown as text rather than not at all
         return "\n".join(fenced(text)) + "\n"
     return "\n".join(lines).strip("\n") + "\n"
 
 
-def _blocks(tokens, start: int, end: int, left: list, depth: int, *, resolve_cb=None) -> tuple:
+def _blocks(tokens, start: int, end: int, left: list, depth: int, *, resolve_cb=None, embed=None) -> tuple:
     """The lines of the blocks from *start* to *end*, a blank line between blocks; and where it stopped.
 
     *left* counts the blocks still to be written, for the whole write-up;
@@ -109,13 +117,13 @@ def _blocks(tokens, start: int, end: int, left: list, depth: int, *, resolve_cb=
         block: list = []
         if kind == "heading_open":
             level = max(2, min(6, int(token.tag[1:]) if token.tag[1:].isdigit() else 2))
-            said = _inline(tokens[i + 1], resolve_cb=resolve_cb) if i + 1 < end else ""
+            said = _inline(tokens[i + 1], resolve_cb=resolve_cb, embed=embed) if i + 1 < end else ""
             if said:
                 # A heading is a heading only at the margin: in a list or a quotation it is said in bold
                 block = [f"{'#' * level} {said}"] if depth == 0 else [f"<strong>{said}</strong>"]
             i = _close(tokens, i, end)
         elif kind == "paragraph_open":
-            said = _inline(tokens[i + 1], resolve_cb=resolve_cb) if i + 1 < end else ""
+            said = _inline(tokens[i + 1], resolve_cb=resolve_cb, embed=embed) if i + 1 < end else ""
             if said:
                 block = [said]
             i = _close(tokens, i, end)
@@ -129,7 +137,7 @@ def _blocks(tokens, start: int, end: int, left: list, depth: int, *, resolve_cb=
                     j += 1
                     continue
                 item_close = _close(tokens, j, close)
-                inner, _ = _blocks(tokens, j + 1, item_close, left, depth + 1, resolve_cb=resolve_cb)
+                inner, _ = _blocks(tokens, j + 1, item_close, left, depth + 1, resolve_cb=resolve_cb, embed=embed)
                 inner = _without_blank_ends(inner)
                 number += 1
                 marker = "- " if kind == "bullet_list_open" else f"{number}. "
@@ -144,7 +152,7 @@ def _blocks(tokens, start: int, end: int, left: list, depth: int, *, resolve_cb=
             i = close
         elif kind == "blockquote_open" and depth < DEPTH:
             close = _close(tokens, i, end)
-            inner, _ = _blocks(tokens, i + 1, close, left, depth + 1, resolve_cb=resolve_cb)
+            inner, _ = _blocks(tokens, i + 1, close, left, depth + 1, resolve_cb=resolve_cb, embed=embed)
             block = [("> " + line) if line else ">" for line in _without_blank_ends(inner)]
             i = close
         elif kind in ("fence", "code_block"):
@@ -154,16 +162,16 @@ def _blocks(tokens, start: int, end: int, left: list, depth: int, *, resolve_cb=
             block = ["***"]
         elif kind == "table_open":
             close = _close(tokens, i, end)
-            block = _table(tokens, i + 1, close, resolve_cb=resolve_cb)
+            block = _table(tokens, i + 1, close, resolve_cb=resolve_cb, embed=embed)
             i = close
         elif kind == "inline":
-            said = _inline(token, resolve_cb=resolve_cb)
+            said = _inline(token, resolve_cb=resolve_cb, embed=embed)
             if said:
                 block = [said]
         elif token.nesting == 1:
             # A block this does not know, or a list or quotation past the depth kept: what is inside it, as blocks
             close = _close(tokens, i, end)
-            block, _ = _blocks(tokens, i + 1, close, left, depth)
+            block, _ = _blocks(tokens, i + 1, close, left, depth, resolve_cb=resolve_cb, embed=embed)
             block = _without_blank_ends(block)
             i = close
             if block:
@@ -210,7 +218,7 @@ def _without_blank_ends(lines: list) -> list:
     return lines[start:stop]
 
 
-def _table(tokens, start: int, end: int, *, resolve_cb=None) -> list:
+def _table(tokens, start: int, end: int, *, resolve_cb=None, embed=None) -> list:
     """A table as a pipe table: each cell its inline text, a header row first."""
     rows: list = []
     row = None
@@ -222,7 +230,7 @@ def _table(tokens, start: int, end: int, *, resolve_cb=None) -> list:
             rows.append(row)
             row = None
         elif kind == "inline" and row is not None:
-            row.append(_inline(tokens[i], in_table=True, resolve_cb=resolve_cb))
+            row.append(_inline(tokens[i], in_table=True, resolve_cb=resolve_cb, embed=embed))
     if not rows:
         return []
     width = max(len(r) for r in rows)
@@ -232,7 +240,7 @@ def _table(tokens, start: int, end: int, *, resolve_cb=None) -> list:
     return lines
 
 
-def _inline(token, in_table: bool = False, *, resolve_cb=None) -> str:
+def _inline(token, in_table: bool = False, *, resolve_cb=None, embed=None) -> str:
     """The text of an inline token: its words inert, its emphasis and code kept, a link only to a plain web address or resolved ``cb:`` target."""
     from chartbook.identity import web_link
     from chartbook.writers.sphinx import _literal
@@ -256,19 +264,32 @@ def _inline(token, in_table: bool = False, *, resolve_cb=None) -> str:
         elif kind == "link_open":
             raw_href = child.attrGet("href")
             target = None
-            if isinstance(raw_href, str) and raw_href.startswith("cb:") and resolve_cb is not None:
+            if isinstance(raw_href, str) and raw_href.startswith(("cb:", "#")) and resolve_cb is not None:
                 target = resolve_cb(raw_href)
             if target is None:
                 target = web_link(raw_href)
-            links.append(bool(target))
-            if target:
+            if isinstance(target, str) and target.startswith("cb:"):
+                # a cb: href the shell resolves: a Markdown link, of a canonical href only
+                if CANONICAL_CB.match(target):
+                    links.append(f"]({target})")
+                    said.append("[")
+                else:
+                    links.append("")
+            elif target:
+                links.append("</a>")
                 said.append(f'<a href="{html.escape(target, quote=True)}">')
+            else:
+                links.append("")
         elif kind == "link_close":
-            if links and links.pop():
-                said.append("</a>")
+            if links:
+                said.append(links.pop())
         elif kind == "image":
-            alt = inert(child.content)
-            if alt:
+            alt = inert(child.content)  # first: the caption is someone else's words, and never Markdown
+            src = child.attrGet("src")
+            canonical = embed(src) if embed is not None and isinstance(src, str) and src.startswith("cb:") else None
+            if isinstance(canonical, str) and CANONICAL_CB.match(canonical):
+                said.append(f"![{alt}]({canonical})")
+            elif alt:
                 said.append(f"<em>(picture: {alt})</em>")
         elif child.content:
             said.append(_keeping_edges(child.content))

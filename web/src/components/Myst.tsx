@@ -2,14 +2,16 @@ import { safeDecode } from "../text";
 import "katex/dist/katex.min.css";
 import { AlertTriangle, Info, Lightbulb, OctagonAlert } from "lucide-react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { createContext, createElement, useContext, type ReactNode } from "react";
+import { createContext, createElement, useContext, useMemo, type ReactNode } from "react";
 import type { MystNode } from "../myst";
 import { useMyst } from "../mystLoader";
 import { isRemote, safeUrl, sanitizeHtml } from "../safe";
 import { glued, glueMarkdown, glueText, isWebEntry, notebookRoute, pageTitle, plainText, resolveEntry, toctreeEntries, type Glued, type SiteNotebook } from "../sitePages";
 import { CodeBlock, cx } from "./ui";
 import { ScriptedHtml } from "./Frame";
-import { site, type CbLink } from "../data";
+import { site, type CbEmbed, type CbLink } from "../data";
+import { CbEmbedView } from "./Embeds";
+import { drawnEmbeds, embedKey } from "../embedBudget";
 
 /** Scroll to an anchor on this page. The URL's hash is the router's, so anchors cannot use it. */
 function Anchor({ id, className, children, title }: { id?: string; className?: string; children: ReactNode; title?: string }) {
@@ -49,6 +51,8 @@ export interface WriteUpLinks {
   glue?: Record<string, Glued>;
   /** Resolved internal cb: cross-links emitted by ReactWriter into site.js */
   cbLinks?: Record<string, CbLink>;
+  /** Each `![caption](cb:...)` the writer resolved: drawn in place when it stands alone in its paragraph */
+  cbEmbeds?: Record<string, CbEmbed>;
 }
 export const LinksContext = createContext<WriteUpLinks>({});
 
@@ -134,7 +138,7 @@ const BLOCKISH = new Set(["div", "section", "figure", "p", "center", "details", 
 
 /** A link's text; a link written with none (a {doc} role's) shows where it goes. */
 function LinkText({ n }: { n: MystNode }) {
-  return n.children?.length ? <Kids n={n} /> : <>{n.url}</>;
+  return n.children?.length ? <InlineKids n={n} /> : <>{n.url}</>;
 }
 
 type TocItem = { page?: string; notebook?: string; url?: string; missing?: string; title: string };
@@ -250,28 +254,62 @@ function GlueBlock({ n, glue }: { n: MystNode; glue?: Record<string, Glued> }) {
   );
 }
 
+/**
+ * The cb: pictures of the page drawn in place (embedBudget.drawnEmbeds, a pass over the trees before
+ * any is drawn): a page of several trees (a notebook's cells) gives one for them all; a MystTree given
+ * none reads its own.
+ */
+export const EmbedsDrawnContext = createContext<WeakSet<MystNode> | undefined>(undefined);
+/** How many embeds the texts above this one on its page drew (a claim's body, above its write-up): they share the cap. */
+const EmbedsBeforeContext = createContext(0);
+
+/** The embed a picture names, by its URL as written (only the map's own keys), drawn when the page's pass drew it. */
+function embedOf(n: MystNode, embeds: Record<string, CbEmbed> | undefined, drawn: WeakSet<MystNode> | undefined): CbEmbed | undefined {
+  const key = embedKey(n, embeds);
+  if (key === undefined) return undefined;
+  return { ...embeds![key], block: drawn?.has(n) === true };
+}
+
+/** Whether a node is inside a paragraph, heading, table cell or link: a cb: picture there is a link, never drawn. */
+const InlineContext = createContext(false);
+
+function InlineKids({ n }: { n: MystNode }) {
+  return (
+    <InlineContext.Provider value={true}>
+      <Kids n={n} />
+    </InlineContext.Provider>
+  );
+}
+
 function Kids({ n }: { n: MystNode }) {
   return <>{(n.children ?? []).map((c, i) => <Node key={i} n={c} />)}</>;
 }
 
 function Node({ n }: { n: MystNode }): ReactNode {
-  const { links, pipe, page, pages, glue, notebooks, cbLinks } = useContext(LinksContext);
+  const { links, pipe, page, pages, glue, notebooks, cbLinks, cbEmbeds } = useContext(LinksContext);
+  const inline = useContext(InlineContext);
+  const drawn = useContext(EmbedsDrawnContext);
   switch (n.type) {
     case "root":
     case "block":
       return <Kids n={n} />;
     case "text":
       return n.value;
-    case "paragraph":
-      return <p>{<Kids n={n} />}</p>;
+    case "paragraph": {
+      // a cb: picture alone in its paragraph: the asset, drawn in place (not inside a <p>)
+      const only = n.children?.length === 1 && n.children[0].type === "image" ? n.children[0] : undefined;
+      const embed = only ? embedOf(only, cbEmbeds, drawn) : undefined;
+      if (only && embed?.block) return <CbEmbedView embed={embed} alt={only.alt ?? ""} />;
+      return <p>{<InlineKids n={n} />}</p>;
+    }
     case "heading": {
       const id = n.html_id ?? n.identifier;
-      return createElement(`h${Math.min(6, n.depth ?? 2)}`, { id }, <Kids n={n} />);
+      return createElement(`h${Math.min(6, n.depth ?? 2)}`, { id }, <InlineKids n={n} />);
     }
     case "emphasis":
-      return <em><Kids n={n} /></em>;
+      return <em><InlineKids n={n} /></em>;
     case "strong":
-      return <strong><Kids n={n} /></strong>;
+      return <strong><InlineKids n={n} /></strong>;
     case "underline":
       return <u><Kids n={n} /></u>;
     case "delete":
@@ -378,9 +416,25 @@ function Node({ n }: { n: MystNode }): ReactNode {
     case "tableRow":
       return <tr><Kids n={n} /></tr>;
     case "tableCell":
-      return createElement(n.header ? "th" : "td", { style: n.align ? { textAlign: n.align } : undefined }, <Kids n={n} />);
+      return createElement(n.header ? "th" : "td", { style: n.align ? { textAlign: n.align } : undefined }, <InlineKids n={n} />);
     case "image":
       {
+        // a cb: picture anywhere else (in a sentence, a table, past the page's limit): a link to the asset, its alt the words
+        // (MyST lifts a picture alone in its paragraph out of it: one met outside inline content stands alone)
+        const embed = embedOf(n, cbEmbeds, drawn);
+        if (embed) return <CbEmbedView embed={embed} alt={n.alt ?? ""} inline={inline} />;
+        if (typeof n.url === "string" && /^cb:/i.test(n.url)) {
+          // one the writer has no record to draw of: a link to it when the site has it, else its words
+          const key = embedKey(n, cbLinks);
+          const to = key !== undefined ? cbLinks![key] : undefined;
+          if (to)
+            return (
+              <Link to={to.to as any} params={to.params as any} search={to.search as any} title={to.tooltip ?? n.title}>
+                {n.alt || n.url}
+              </Link>
+            );
+          return <em>{n.alt || n.url}</em>;
+        }
         const to = linked(n.url, n, links);
         const src = to !== undefined && !to.startsWith("page:") ? to : safeUrl(n.url);
         // a site laid out from a store fetches nothing from elsewhere: a picture at a web address is said by its words
@@ -516,12 +570,21 @@ function Node({ n }: { n: MystNode }): ReactNode {
 }
 
 export function MystTree({ node, className = "" }: { node: MystNode; className?: string }) {
+  const given = useContext(EmbedsDrawnContext);
+  const before = useContext(EmbedsBeforeContext);
+  const { cbEmbeds } = useContext(LinksContext);
+  const drawn = useMemo(() => given ?? drawnEmbeds([{ tree: node, embeds: cbEmbeds }], before).drawn, [given, node, cbEmbeds, before]);
   return (
-    <div className={`prose-cb ${className}`}>
-      <Node n={node} />
-    </div>
+    <EmbedsDrawnContext.Provider value={drawn}>
+      <div className={`prose-cb ${className}`}>
+        <Node n={node} />
+      </div>
+    </EmbedsDrawnContext.Provider>
   );
 }
+
+/** A text above another on the same page (a claim's body, above its write-up): what it draws counts toward the page's cap. */
+export type EarlierText = { text?: string; cbEmbeds?: Record<string, CbEmbed> };
 
 /**
  * A write-up, README or notebook cell, in MyST, as the Sphinx sites read it. A write-up's
@@ -531,11 +594,17 @@ export function Markdown({
   text,
   className = "",
   numbered = true,
+  earlier,
   ...given
-}: { text: string; className?: string; numbered?: boolean } & WriteUpLinks) {
+}: { text: string; className?: string; numbered?: boolean; earlier?: EarlierText[] } & WriteUpLinks) {
   const myst = useMyst();
   if (!myst) return <div className="h-24 animate-pulse rounded-lg bg-surface-2" />;
-  const tree = <MystTree node={myst.parseMyst(text, numbered)} className={className} />;
+  // the texts above it on its page drew so many: the page draws MAX_EMBEDS_PER_PAGE in all
+  const before = earlier?.length
+    ? drawnEmbeds(earlier.map((e) => ({ tree: e.text ? myst.parseMyst(e.text, numbered) : null, embeds: e.cbEmbeds }))).count
+    : 0;
+  const parsed = <MystTree node={myst.parseMyst(text, numbered)} className={className} />;
+  const tree = before ? <EmbedsBeforeContext.Provider value={before}>{parsed}</EmbedsBeforeContext.Provider> : parsed;
   // what the caller gives is this write-up's; one given nothing (a glued figure's caption) reads its page's
   return Object.values(given).some((v) => v !== undefined) ? <LinksContext.Provider value={given}>{tree}</LinksContext.Provider> : tree;
 }

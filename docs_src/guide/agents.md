@@ -79,7 +79,7 @@ from chartbook import data
 yields = data.load("treasury_curve:zero_coupon_yields", format="pandas")
 ```
 
-Working in R, Stata, or a shell script? `chartbook path treasury_curve:zero_coupon_yields` prints the exact path to the pinned file.
+Working in R, Stata, or a shell script? `chartbook path treasury_curve:dataframe/zero_coupon_yields` prints the exact path to the pinned file.
 
 ## 3. How *you* verify what your agents built
 

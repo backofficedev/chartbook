@@ -23,7 +23,7 @@ transformation of the one before:
 | **repository** | A pipeline's folder in git: its manifest, its code, its write-ups and the data it builds. For a catalog, several of these. The **source**: when anything disagrees with the repository, the repository is right | People |
 | **index** | One JSON file, `index.json`, describing everything a site contains: every pipeline and asset by ID, where each is, its content hash, what it was made from and at which hashes, what pins what. The record of what was true when the build ran | `chartbook docs build`, which a build script usually runs last. Never `chartbook snapshot` or `chartbook pin` |
 | **pages** | The files a site tool reads: Markdown for Sphinx or MkDocs. Text, never data | A **writer**: one per site tool, reading the index and the write-ups it points at |
-| **site** | HTML | The site tool, by its name: Sphinx by default, MkDocs when the settings say `[site] writer = "mkdocs"`, or the React shell when they say `[site] writer = "react"` |
+| **site** | HTML | The site tool, by its name: the React shell by default, Sphinx when the settings say `[site] writer = "sphinx"` (`pip install chartbook[sphinx]`), or MkDocs when they say `[site] writer = "mkdocs"` |
 
 Two roles, named by what each does and not by what it produces:
 

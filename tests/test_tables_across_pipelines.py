@@ -46,7 +46,7 @@ def work(tmp_path):
             {
                 "project": {"id": "acme/forecast"},
                 "dependencies": {"rates": {"path": "../rates"}},
-                "models": {"m": {"path": "./_models/m.json", "trained_on": ["rates:curve", "rates:slopes"], "docs": "A model."}},
+                "models": {"m": {"path": "./_models/m.json", "depends_on": ["rates:dataframe/curve", "rates:dataframe/slopes"], "docs": "A model."}},
             }
         ), encoding="utf-8", newline="\n"
     )
@@ -263,7 +263,7 @@ class TestAnotherPipelineReadsThem:
         pinned = CliRunner().invoke(main, ["pin"])
         assert pinned.exit_code == 0, pinned.output
         assert "rates: 3 pinned" in pinned.output
-        shown = CliRunner().invoke(main, ["path", "rates:slopes"])
+        shown = CliRunner().invoke(main, ["path", "rates:dataframe/slopes"])
         assert shown.exit_code == 0 and shown.output.strip().endswith("slopes.parquet")
         locked = json.loads((forecast / "chartbook.lock").read_text(encoding="utf-8"))
         (record,) = [r for r in locked["records"] if r["id"] == "rates:curve"]

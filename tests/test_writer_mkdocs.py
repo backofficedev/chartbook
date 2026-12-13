@@ -303,7 +303,7 @@ class TestWhatABugHuntFound:
         def change(manifest):
             manifest["charts"]["rates_chart"]["name"] = "Rates | chart"
             manifest["dataframes"]["rates"]["name"] = "Rates | frame"
-            manifest["models"] = {"m": {"name": "Model | one", "description": "Fits | predicts", "path": "./_data/m.bin", "trained_on": ["rates"]}}
+            manifest["models"] = {"m": {"name": "Model | one", "description": "Fits | predicts", "path": "./_data/m.bin", "depends_on": ["dataframe/rates"]}}
             manifest["files"] = {"f": {"name": "Files | one", "description": "Kept | as is", "path": "./_data/f.txt"}}
 
         _edit_manifest(project, change)

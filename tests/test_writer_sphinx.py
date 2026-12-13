@@ -472,7 +472,7 @@ class TestTheChartPage:
                     "project": {"id": "acme/rates", "name": "Rates"},
                     "sources": {"local": {"backend": "duckdb", "url": "duckdb:///./_data/local.duckdb"}},
                     "dataframes": {"curve": {"source": "local", "table": "curve", "docs": "A table.", "date_col": "d"}},
-                    "charts": {"curve": {"dataframe": "curve", "path": "./_data/curve.html", "docs": "Its chart: {{ not_a_template }}.", "tags": ["rates"], "series": ["y02", "y10"]}},
+                    "charts": {"curve": {"depends_on": ["dataframe/curve"], "path": "./_data/curve.html", "docs": "Its chart: {{ not_a_template }}.", "tags": ["rates"], "series": ["y02", "y10"]}},
                 }
             ), encoding="utf-8", newline="\n"
         )
@@ -544,7 +544,7 @@ def first_pipeline(tmp_path):
             {
                 "project": {"id": "first_pipeline", "name": "First"},
                 "dataframes": {"rates": {"name": "Rates", "path": "./_data/rates.parquet", "docs": "Rates.", "date_col": "date"}},
-                "charts": {"rates_chart": {"name": "Rates chart", "dataframe": "rates", "path": "./_output/rates_chart.html", "docs": "A chart."}},
+                "charts": {"rates_chart": {"name": "Rates chart", "depends_on": ["dataframe/rates"], "path": "./_output/rates_chart.html", "docs": "A chart."}},
             }
         ), encoding="utf-8", newline="\n"
     )

@@ -196,9 +196,10 @@ def _check_record(document: dict) -> None:
 
 
 def _parts(document: dict) -> list[dict]:
-    """What a record names in the store: its assets, its index and its documents."""
-    parts = [record for record in document.get("records") or [] if isinstance(record, dict)]
-    return parts + [document[name] for name in ("index", "documents") if isinstance(document.get(name), dict)]
+    """What a record names in the store: its assets, their companions, its index and its documents."""
+    from chartbook.store import snapshot_parts
+
+    return snapshot_parts(document)
 
 
 def plan(root) -> MigrationPlan:

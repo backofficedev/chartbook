@@ -1,0 +1,87 @@
+// Run with `npm test`.
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+import { cellText, columnHead, keyColumns, leaves, partHit, rowKey, shortText, shownColumns, valueRows } from "../src/claimValues.ts";
+
+test("a TOML table's group is flattened: [ols] beta = {value, se, p_value} is one row with its details", () => {
+  const rows = valueRows({ ols: { beta: { value: 0.42, se: 0.08, p_value: 0.001, unit: "pp" } }, n: 120 });
+  assert.deepEqual(
+    rows.map((r) => [r.part, r.value, r.unit, r.details]),
+    [
+      ["ols/beta", "0.42", "pp", ["SE 0.08", "p = 0.001"]],
+      ["n", "120", "", []],
+    ],
+  );
+  assert.equal(shortText({ value: 0.42, se: 0.08, unit: "pp" }), "0.42 pp · SE 0.08");
+});
+
+test("an embed and a page flatten alike; the embed stops at its limit", () => {
+  const values = { a: { b: { c: 1 }, d: [1, 2] }, e: { values: { x: 1, y: 2 }, unit: "%" } };
+  assert.deepEqual(leaves(values).map(([p]) => p), ["a/b/c", "a/d", "e"]);
+  assert.deepEqual(leaves(values, 2).map(([p]) => p), ["a/b/c", "a/d"]);
+  const vector = valueRows(values)[2];
+  assert.deepEqual(vector.labelled, [["x", "1"], ["y", "2"]]);
+  assert.equal(vector.unit, "%");
+});
+
+// Every shape a store's owner could write: nested groups, lists of tables, estimates of tables, empty tables
+function randomValue(rng: () => number, depth: number): any {
+  const pick = Math.floor(rng() * 9);
+  if (depth > 3 || pick < 3) return [1.5, "x", true, null, 0, -2e-7][Math.floor(rng() * 6)];
+  if (pick === 3) return [randomValue(rng, depth + 1), { a: randomValue(rng, depth + 1) }];
+  if (pick === 4) return { value: randomValue(rng, depth + 1), se: { odd: 1 }, ci: [{ a: 1 }, 2], unit: { u: 1 }, bounds: { b: 1 } };
+  if (pick === 5) return { values: rng() < 0.5 ? { k: { deep: 1 } } : [{ x: 1 }], unit: "u" };
+  if (pick === 6) return {};
+  const out: Record<string, any> = {};
+  for (let i = 0; i < 3; i++) out[`k${i}`] = randomValue(rng, depth + 1);
+  return out;
+}
+
+test("no values view ever writes [object Object]", () => {
+  let seed = 7;
+  const rng = () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31);
+  for (let i = 0; i < 2000; i++) {
+    const values = { root: randomValue(rng, 0), other: randomValue(rng, 0) };
+    for (const row of valueRows(values)) {
+      const text = [row.part, row.value, row.unit, ...row.details, ...(row.labelled ?? []).flat()].join(" ");
+      assert.ok(!text.includes("[object Object]"), text);
+    }
+    for (const [, v] of leaves(values)) assert.ok(!shortText(v).includes("[object Object]"));
+    assert.ok(!cellText(values).includes("[object Object]"));
+  }
+});
+
+test("a rows view tolerates fewer columns than declared, and none declared", () => {
+  assert.deepEqual(shownColumns(["k", "a"], [{ k: 1, a: 2, b: 3 }]), ["k", "a"]);
+  assert.deepEqual(shownColumns(undefined, [{ k: 1, a: 2 }, { b: 3 }]), ["k", "a", "b"]);
+  assert.deepEqual(shownColumns(["k", 3, null], []), ["k"]);
+  assert.equal(cellText(undefined), "—");
+});
+
+test("the pages' values views read claimValues, never String() of a value", () => {
+  for (const file of ["../src/pages/AssetPages.tsx", "../src/components/Embeds.tsx"]) {
+    const text = readFileSync(new URL(file, import.meta.url), { encoding: "utf8" });
+    assert.ok(text.includes('from "../claimValues"'), file);
+    assert.ok(!/fmtClaimNum|function shown\(|const shown = \(v/.test(text), file);
+  }
+});
+
+test("a table keyed by two columns: its rows' parts join both, and a link lights its row or its one cell", () => {
+  const table = { key_col: "sample", key_cols: ["sample", "horizon"] };
+  const cols = keyColumns(table);
+  assert.deepEqual(cols, ["sample", "horizon"]);
+  assert.deepEqual(keyColumns({ key_col: "k" }), ["k"]);
+  const key = rowKey({ sample: "full", horizon: 1, mean: 1.25 }, cols);
+  assert.equal(key, "full/1");
+  assert.deepEqual(partHit("full/1/mean", key, "mean"), { row: false, cell: true });
+  assert.deepEqual(partHit("full/1/mean", key, "n"), { row: false, cell: false });
+  assert.deepEqual(partHit("full/1", key, "mean"), { row: true, cell: false });
+  assert.deepEqual(partHit("full/2/mean", key, "mean"), { row: false, cell: false });
+});
+
+test("an embedded rows table heads a column with its unit, as the table's page does", () => {
+  assert.equal(columnHead("mean", { mean: "pct" }), "mean (pct)");
+  assert.equal(columnHead("sample", { mean: "pct" }), "sample");
+  assert.equal(columnHead("n", undefined), "n");
+});

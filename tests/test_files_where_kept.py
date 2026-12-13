@@ -166,8 +166,8 @@ class TestADatasetSpreadOverTwoSnapshots:
         found = data.files("news:articles", project_dir=forecast)
         assert found == [f.location for f in old.files(second.assets["articles"]["content_hash"]).files]
         assert {p.parents[3] for p in found} == {_snapshot_folder(first), _snapshot_folder(second)}
-        assert assets.files("news:articles", project_dir=forecast) == found
-        table = assets.index("news:articles", project_dir=forecast).collect()
+        assert assets.files("news:dataframe/articles", project_dir=forecast) == found
+        table = assets.index("news:dataframe/articles", project_dir=forecast).collect()
         assert table["path"].to_list() == [str(p) for p in found] and table["year"].to_list() == ["2023", "2024"]
 
     def test_path_has_no_one_folder_to_give(self, grown, monkeypatch):
@@ -176,13 +176,13 @@ class TestADatasetSpreadOverTwoSnapshots:
             data.path("news:articles", project_dir=forecast)
         assert "data.load('news:articles')" in str(e.value) and "data.files('news:articles')" in str(e.value)
         with pytest.raises(NoSinglePathError):
-            assets.path("news:articles", project_dir=forecast)
+            assets.path("news:dataframe/articles", project_dir=forecast)
         # The pipeline's own folder is a path, as before: it is where the files are written
         assert data.path("articles", project_dir=news) == news / "_data" / "articles"
         monkeypatch.chdir(forecast)
-        result = CliRunner().invoke(main, ["path", "news:articles"])
-        assert result.exit_code == 1 and "chartbook path news:articles --files" in result.output
-        result = CliRunner().invoke(main, ["path", "news:articles", "--files"])
+        result = CliRunner().invoke(main, ["path", "news:dataframe/articles"])
+        assert result.exit_code == 1 and "chartbook path news:dataframe/articles --files" in result.output
+        result = CliRunner().invoke(main, ["path", "news:dataframe/articles", "--files"])
         assert result.exit_code == 0, result.output
         assert result.stdout.splitlines() == [str(p) for p in data.files("news:articles", project_dir=forecast)]
 
@@ -256,7 +256,7 @@ class TestTheOldViewsFolderGoes:
         folder = work / "pipeline"
         folder.mkdir()
         (folder / "chartbook.toml").write_text(tomli_w.dumps({"project": {"id": "p"}, "dataframes": {"x": {"path": "./x.parquet", "docs": "d"}}}), encoding="utf-8", newline="\n")
-        result = CliRunner().invoke(main, ["path", "x", "--project-dir", str(folder)])
+        result = CliRunner().invoke(main, ["path", "dataframe/x", "--project-dir", str(folder)])
         assert result.exit_code == 0, result.output
         assert not (cache / "views").exists() and (cache / "hashes" / "x.json").is_file()
         assert "Removed" in result.output and "views" in result.output and "reads files where the store keeps them" in result.output
@@ -265,7 +265,7 @@ class TestTheOldViewsFolderGoes:
         assert (cache / ".views-removed").is_file()
         view.mkdir(parents=True)
         (view / "part-0.parquet").write_bytes(b"gathered again")
-        result = CliRunner().invoke(main, ["path", "x", "--project-dir", str(folder)])
+        result = CliRunner().invoke(main, ["path", "dataframe/x", "--project-dir", str(folder)])
         assert "Removed" not in result.output and (view / "part-0.parquet").is_file()
 
 

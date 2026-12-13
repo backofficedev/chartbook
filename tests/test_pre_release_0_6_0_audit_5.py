@@ -289,6 +289,7 @@ class TestPlottingWritersAndCli:
 
     def test_sphinx_trained_on_handles_missing_pin_commit(self):
         writer = object.__new__(SphinxWriter)
+        writer.unpublished_ids = set()  # set by __init__ from the index (0.7.0)
         writer.records = {
             "pipe": {
                 "dependencies": [{"id": "dep", "location": {}, "snapshot": "2026-01-01T00:00:00Z"}]

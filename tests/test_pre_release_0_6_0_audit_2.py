@@ -350,14 +350,22 @@ def test_manifest_edge_cases(tmp_path):
     loaded2 = manifest.load_manifest(p1)
     assert loaded2["project"]["id"] == "acme/nb"
 
-    # Non-string charts.<id>.dataframe raises ValueError (not TypeError)
+    # A non-list charts.<id>.depends_on raises ValueError (not TypeError)
     p2 = _init_pipeline(
         tmp_path / "bad_chart",
         pid="acme/bad",
-        extra_toml='\n[charts.c1]\ndocs = "hi"\ndataframe = ["df1"]\n',
+        extra_toml='\n[charts.c1]\ndocs = "hi"\ndepends_on = "dataframe/df1"\n',
     )
-    with pytest.raises(ValueError, match="as a string"):
+    with pytest.raises(ValueError, match="depends_on is a list of strings"):
         manifest.load_manifest(p2)
+    # ... and so does a list holding something that is not a string
+    p2b = _init_pipeline(
+        tmp_path / "bad_chart_b",
+        pid="acme/badb",
+        extra_toml='\n[charts.c1]\ndocs = "hi"\ndepends_on = [1]\n',
+    )
+    with pytest.raises(ValueError, match="depends_on is a list of strings"):
+        manifest.load_manifest(p2b)
 
     # Non-string series.docs_path raises ValueError
     p3 = _init_pipeline(

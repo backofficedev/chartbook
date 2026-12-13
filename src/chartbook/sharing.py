@@ -31,6 +31,7 @@ from pathlib import Path
 from typing import Callable, Iterable, Optional, Union
 
 from chartbook.store import (
+    snapshot_parts,
     OWN_DIR,
     RECORD_FILE,
     V2_LAYOUT,
@@ -223,11 +224,8 @@ def _logical_document(path: Path) -> dict:
     if not isinstance(raw, dict):
         raise ValueError("record is not a JSON object")
     raw.pop("stored", None)
-    records = raw.get("records")
-    parts = [*(records if isinstance(records, list) else []), raw.get("index"), raw.get("documents")]
-    for part in parts:
-        if isinstance(part, dict):
-            part.pop("stored", None)
+    for part in snapshot_parts(raw):
+        part.pop("stored", None)
     return raw
 
 
@@ -290,9 +288,7 @@ def _not_to_copy(record: KeptRecord) -> Optional[str]:
 
 def _copy_parts(document: dict, record: KeptRecord, pending, done: Copied, *, allow_held: bool = False) -> Optional[str]:
     """Put each part a record names into the snapshot being written, and give the record where each is kept now; why not, if not."""
-    parts = [part for part in document.get("records") or [] if isinstance(part, dict)]
-    parts += [document[name] for name in ("index", "documents") if isinstance(document.get(name), dict)]
-    for part in parts:
+    for part in snapshot_parts(document):
         if not isinstance(part.get("content_hash"), str):
             continue  # declared and not built
         if "stored" not in part:

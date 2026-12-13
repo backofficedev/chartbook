@@ -654,7 +654,7 @@ class GitCache:
     def resolve_bare(self, url: str, rev: Optional[str] = None, fetch: bool = True) -> str:
         """Fetch a repository into its bare clone and resolve *rev* to a commit hash with ZERO working-tree checkout.
 
-        Used by ``mode = "claims"`` dependencies so no files are ever checked out to disk.
+        Used by ``mode = "results"`` dependencies so no files are ever checked out to disk.
         """
         check_git_url(url)
         check_rev(rev)

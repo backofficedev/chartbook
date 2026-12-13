@@ -15,10 +15,17 @@
 {% endif %}| HTML Chart             | [HTML](../download_chart/{{pipeline_id | replace('/', '--')}}/{{chart_id | cell}}.html)    |
 {% if excel_chart_exists %}| Excel Chart             | [Excel]({{excel_chart_download_path}})    |{% endif %}
 
+{% if depends_on_inputs %}
+## Inputs
+
+{% for inp in depends_on_inputs %}{% if inp.unpublished %}- `{{inp.label}}` *(unpublished)*
+{% elif inp.link %}- [{{inp.label}}]({{inp.link}})
+{% else %}- `{{inp.label}}`
+{% endif %}{% endfor %}{% endif %}{% if dataframe_manifest %}
 ## Dataframe Manifest
 
 {% include "dataframe_manifest.md" %}
-
+{% endif %}
 ## Pipeline Manifest
 
 {% include "pipeline_manifest.md" %}

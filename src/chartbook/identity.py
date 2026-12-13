@@ -23,8 +23,8 @@ from __future__ import annotations
 
 import json
 import re
-import unicodedata
 import subprocess
+import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Iterable, Optional
@@ -698,6 +698,105 @@ def _tracked_by_git(base: Path, name: str) -> bool:
             text=True,
             timeout=15,
             env={**_git_environment(), "GIT_OPTIONAL_LOCKS": "0", "GIT_LITERAL_PATHSPECS": "1"}, encoding="utf-8", errors="replace"
+        )
+    except (OSError, subprocess.SubprocessError):
+        return False
+    return result.returncode == 0
+
+
+class GitFileStatus:
+    """Whether git tracks, ignores, or does not know each file of one folder, asked of git twice at most.
+
+    One ``git ls-files`` lists what is tracked, one more lists what is
+    ignored (an ignored folder once, not each file in it), so a pipeline of
+    thousands of files costs two git processes, not two a file. Paths are
+    compared literally: ``t[1].csv`` is that file, never a pattern. Names are
+    compared in Unicode NFC (macOS gives a found name in NFD, git prints it
+    in NFC), and in either case where git's ``core.ignorecase`` is on.
+    """
+
+    def __init__(self, repo_dir: Path | str):
+        self.repo_dir = Path(repo_dir).resolve()
+        self._tracked: Optional[set] = None
+        self._ignored: Optional[tuple] = None
+        self._fold: Optional[bool] = None
+
+    def _run(self, *arguments: str) -> Optional[bytes]:
+        try:
+            result = subprocess.run(
+                ["git", "-c", "core.quotepath=off", *arguments],
+                cwd=self.repo_dir,
+                capture_output=True,
+                timeout=120,
+                env={**_git_environment(), "GIT_OPTIONAL_LOCKS": "0", "GIT_LITERAL_PATHSPECS": "1"},
+                check=False,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return None
+        return result.stdout if result.returncode == 0 else None
+
+    def _list(self, *arguments: str) -> Optional[list]:
+        out = self._run("ls-files", "-z", *arguments)
+        if out is None:
+            return None
+        return [self._key(item) for item in out.decode("utf-8", errors="surrogateescape").split("\0") if item]
+
+    def _key(self, name: str) -> str:
+        """*name* as it is compared: NFC, and folded where the repository ignores case."""
+        if self._fold is None:
+            out = self._run("config", "--bool", "core.ignorecase")
+            self._fold = bool(out) and out.strip() == b"true"
+        name = unicodedata.normalize("NFC", name)
+        return name.casefold() if self._fold else name
+
+    def status(self, file_path: Path | str) -> str:
+        """``'tracked'``, ``'ignored'``, or ``'untracked'``; ``'tracked'`` where git cannot be asked."""
+        try:
+            rel = Path(file_path).resolve().relative_to(self.repo_dir).as_posix()
+        except ValueError:
+            return "untracked"
+        if self._tracked is None:
+            listed = self._list()
+            if listed is None:
+                return "tracked"
+            self._tracked = set(listed)
+        rel = self._key(rel)
+        if rel in self._tracked:
+            return "tracked"
+        if self._ignored is None:
+            listed = self._list("--others", "--ignored", "--exclude-standard", "--directory")
+            if listed is None:
+                # git refuses this listing inside a folder an ignored folder above holds ("directory entry not
+                # superset of prefix"): then the whole folder is ignored, which check-ignore can say
+                listed = ["./"] if git_ignores(self.repo_dir, self.repo_dir) else None
+            if listed is None:
+                return "untracked"
+            files = frozenset(item for item in listed if not item.endswith("/"))
+            folders = tuple(item for item in listed if item.endswith("/"))
+            self._ignored = (files, folders)
+        files, folders = self._ignored
+        # "./" is the folder itself: git ignores the whole pipeline folder
+        if rel in files or any(folder == "./" or rel.startswith(folder) for folder in folders):
+            return "ignored"
+        return "untracked"
+
+
+def in_git_work_tree(directory: Path | str) -> bool:
+    """Whether a directory is in a git work tree; False where there is no git."""
+    return _ask_git(str(directory), "rev-parse", "--is-inside-work-tree") == "true"
+
+
+def git_ignores(repo_dir: Path | str, file_path: Path | str) -> bool:
+    """Whether git ignores *file_path* (made or not) in the repository holding *repo_dir*; False where there is no git."""
+    try:
+        result = subprocess.run(
+            # check-ignore reads a path, never a pattern (it refuses literal pathspec magic)
+            ["git", "check-ignore", "-q", "--no-index", "--", str(Path(file_path))],
+            cwd=str(repo_dir),
+            capture_output=True,
+            timeout=15,
+            env={**_git_environment(), "GIT_OPTIONAL_LOCKS": "0"},
+            check=False,
         )
     except (OSError, subprocess.SubprocessError):
         return False

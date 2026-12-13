@@ -43,6 +43,9 @@ DATA_FIELDS = (
 #: Kinds whose file is a rendering, which a renderer may write differently each time.
 RENDERED_KINDS = ("Chart", "Notebook")
 
+#: Kinds whose records carry their values (``values``, ``table``): a change is said value by value and cell by cell.
+VALUED_KINDS = ("Claim", "Table")
+
 #: Fields that are worked out, not declared, with the words for a change in each.
 COMPUTED_WORDS = {
     "docs": "write-up changed",
@@ -88,14 +91,17 @@ class Change:
     def words(self) -> list[str]:
         """What the change is, in a reviewer's words, in order of weight."""
         said = []
-        if self.kind == "Claim":
+        if self.kind in VALUED_KINDS:
+            noun = self.kind.lower()
             spec_changed = "spec_hash" in self.fields
             values_changed = any(name in self.fields for name in ("values", "table"))
             content_changed = any(name in self.fields for name in DATA_FIELDS)
             if spec_changed:
-                said.append("claim definition changed")
-            if values_changed or (content_changed and not spec_changed):
-                said.append("claim values changed")
+                said.append(f"{noun} definition changed")
+            if self.kind == "Table" and content_changed and not values_changed and not spec_changed:
+                said.append("rendered differently")  # a display-only table: its file is a rendering
+            elif values_changed or (content_changed and not spec_changed):
+                said.append(f"{noun} values changed")
             if "body" in self.fields:
                 said.append("claim prose changed")
             if "provenance" in self.fields:
@@ -157,8 +163,11 @@ class Change:
             "inputs_now",  # said by stale_inputs when it matters; the inputs' own records say the rest
             "spec_hash",   # derived from declared fields & docs; those fields explain what changed (Claim handles it explicitly)
         }
-        if self.kind == "Claim":
+        if self.kind in VALUED_KINDS:
             handled |= {"values", "table", "body", "provenance", "verified_by", "links_out", "cited_by"}
+        if self.kind == "Table":
+            # How its data is kept, said by its definition's hash where it matters
+            handled |= {"tier", "data_format", "key_cols", "data_path", "preview_path"}
         elif self.kind == "Review":
             if "current" in self.fields or "status" in self.fields:
                 _, after_current = self.fields.get("current", (None, None))
@@ -326,13 +335,37 @@ def _fmt_claim_scalar(entry) -> str:
     return _short(entry)
 
 
+def _is_leaf(item: object) -> bool:
+    """Whether an index ``values`` entry is one value or a vector, and not a group (the shared leaf predicate, spec §3.3)."""
+    if not isinstance(item, dict):
+        return True
+    if "value" in item:
+        return not isinstance(item["value"], (dict, list))
+    if "values" in item:
+        values = item["values"]
+        return isinstance(values, list) or (isinstance(values, dict) and not any(isinstance(v, dict) for v in values.values()))
+    return False
+
+
+def _leaves(values: dict, prefix: str = "") -> dict:
+    """An index ``values`` mapping with its groups walked: each value and vector by its path (``ols/beta``)."""
+    found: dict = {}
+    for key, item in values.items():
+        path = f"{prefix}{key}"
+        if _is_leaf(item):
+            found[path] = item
+        else:
+            found.update(_leaves(item, f"{path}/"))
+    return found
+
+
 def _format_claim_deltas(change: Change) -> list[str]:
     """Format key-by-key numeric/vector and keyed-CSV cell deltas from ``index.json`` alone (zero data-store reads)."""
     lines: list[str] = []
     if "values" in change.fields:
         before_raw, after_raw = change.fields["values"]
-        before = before_raw if isinstance(before_raw, dict) else {}
-        after = after_raw if isinstance(after_raw, dict) else {}
+        before = _leaves(before_raw) if isinstance(before_raw, dict) else {}
+        after = _leaves(after_raw) if isinstance(after_raw, dict) else {}
         for key in sorted(set(before) | set(after)):
             if key not in before:
                 lines.append(f"    value +{key}: {_fmt_claim_scalar(after[key])}")
@@ -363,13 +396,24 @@ def _format_claim_deltas(change: Change) -> list[str]:
         before_tbl, after_tbl = change.fields["table"]
         b_dict = before_tbl if isinstance(before_tbl, dict) else {}
         a_dict = after_tbl if isinstance(after_tbl, dict) else {}
-        key_col = a_dict.get("key_col") or b_dict.get("key_col")
+        key_cols = a_dict.get("key_cols") or b_dict.get("key_cols")
+        if not key_cols:
+            key_col = a_dict.get("key_col") or b_dict.get("key_col")
+            key_cols = [key_col] if isinstance(key_col, str) and key_col else []
+        key_cols = [str(column) for column in key_cols if isinstance(column, str)] if isinstance(key_cols, list) else []
         b_rows_list = b_dict.get("rows") if isinstance(b_dict.get("rows"), list) else []
         a_rows_list = a_dict.get("rows") if isinstance(a_dict.get("rows"), list) else []
         a_units = a_dict.get("units") if isinstance(a_dict.get("units"), dict) else {}
-        if isinstance(key_col, str) and key_col:
-            b_rows = {str(r[key_col]): r for r in b_rows_list if isinstance(r, dict) and key_col in r}
-            a_rows = {str(r[key_col]): r for r in a_rows_list if isinstance(r, dict) and key_col in r}
+
+        def keyed(rows: list) -> dict:
+            # A row's key is its key columns' values joined by "/", as a reference names it (#S1/B1/alpha)
+            return {
+                "/".join(str(r[column]) for column in key_cols): r
+                for r in rows if isinstance(r, dict) and all(column in r for column in key_cols)
+            }
+
+        if key_cols:
+            b_rows, a_rows = keyed(b_rows_list), keyed(a_rows_list)
             for rkey in sorted(set(b_rows) | set(a_rows)):
                 if rkey not in b_rows:
                     lines.append(f"    row +{rkey}")
@@ -377,7 +421,7 @@ def _format_claim_deltas(change: Change) -> list[str]:
                     lines.append(f"    row -{rkey}")
                 else:
                     brow, arow = b_rows[rkey], a_rows[rkey]
-                    for col in sorted((set(brow) | set(arow)) - {key_col}):
+                    for col in sorted((set(brow) | set(arow)) - set(key_cols)):
                         if brow.get(col) != arow.get(col):
                             u_suffix = f" {a_units[col]}" if a_units.get(col) else ""
                             lines.append(
@@ -409,7 +453,7 @@ def format_diff(found: IndexDiff) -> str:
                 if name in change.fields:
                     b, a = change.fields[name]
                     lines.append(f"    {name}: {_short(b)} -> {_short(a)}")
-            if change.kind == "Claim":
+            if change.kind in VALUED_KINDS:
                 lines.extend(_format_claim_deltas(change))
             if "columns" in change.fields:
                 b, a = (_column_names(v) for v in change.fields["columns"])

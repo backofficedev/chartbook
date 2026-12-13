@@ -105,6 +105,7 @@ export function PipelineGrid() {
         const parts = [
           [count("Chart"), "chart"],
           [count("Dataframe"), "dataset"],
+          [count("Table"), "table"],
           [count("Claim"), "claim"],
           [count("Model"), "model"],
           [count("Notebook"), "notebook"],

@@ -26,7 +26,7 @@ $ open docs/index.html                                  # 3. the site
    for every pipeline, dataframe, column, chart, notebook, note, model and files asset.
 2. **Write.** A **writer** turns the index into Markdown **pages** for one site tool. It reads the
    index and the write-ups the index names, and nothing else.
-3. **Build.** The site tool, Sphinx by default, turns the pages into HTML. The published index is
+3. **Build.** The site tool turns the pages into HTML: the React shell by default, or Sphinx or MkDocs when the settings name one. The published index is
    written beside the site.
 
 Before the three steps comes one question: whose folder this is. A folder you did not make is

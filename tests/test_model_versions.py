@@ -409,7 +409,7 @@ def trained(tmp_path):
                 "project": {"id": "acme/forecast"},
                 "dependencies": {"rates": {"path": "../rates"}},
                 "dataframes": {"d": {"path": "./_data/d.parquet", "docs": "d"}},
-                "models": {"m": {"path": "./_models/m.json", "trained_on": ["d", "rates:treasury"], "docs": "A model."}},
+                "models": {"m": {"path": "./_models/m.json", "depends_on": ["dataframe/d", "rates:dataframe/treasury"], "docs": "A model."}},
             }
         ), encoding="utf-8", newline="\n"
     )

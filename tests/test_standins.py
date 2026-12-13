@@ -56,7 +56,7 @@ MANIFEST = {
         "treasury": {"path": "./_data/treasury.parquet", "date_col": "ds", "docs": "d"},
         "codes": {"path": "./_data/codes.parquet", "docs": "d"},
     },
-    "charts": {"curve": {"path": "./_output/curve.html", "dataframe": "treasury", "docs": "d"}},
+    "charts": {"curve": {"path": "./_output/curve.html", "depends_on": ["dataframe/treasury"], "docs": "d"}},
     "models": {"ar1": {"path": "./_models/ar1.joblib"}},
 }
 
@@ -173,15 +173,15 @@ class TestARebuildAWeekLater:
         assert lock.verify(report, student).problems == []
         monkeypatch.setattr(rowhash, "hash_in", lambda *arguments, **options: pytest.fail("hashed again"))
         assert lock.verify(report, student).problems == []
-        assert assets.path("acme/rates:treasury", project_dir=report).is_file()
+        assert assets.path("acme/rates:dataframe/treasury", project_dir=report).is_file()
         # And not by another process either: what was found is in the cache folder
         standins._compared.clear()
         assert lock.verify(report, student).problems == []
 
     def test_a_read_gives_your_build_and_says_so_once(self, report, built, student, rates, capsys):
-        path = assets.path("acme/rates:treasury", project_dir=report)
+        path = assets.path("acme/rates:dataframe/treasury", project_dir=report)
         assert rates not in path.parents and pl.read_parquet(path).height == 96  # the file as it is, in the store
-        assets.path("acme/rates:treasury", project_dir=report)
+        assets.path("acme/rates:dataframe/treasury", project_dir=report)
         said = capsys.readouterr().err
         assert said.count(f"acme/rates: read from your own build of {_said(built)}. The store does not have") == 1
         location = resolve_module.resolve("acme/rates:treasury", start_dirs=[report])
@@ -293,7 +293,7 @@ class TestTheSourceChangedItsPast:
 
     def test_a_read_stops_with_the_period(self, report, built, student):
         with pytest.raises(AssetNotPinnedError) as raised:
-            assets.path("acme/rates:treasury", project_dir=report)
+            assets.path("acme/rates:dataframe/treasury", project_dir=report)
         assert raised.value.reason == "differs"
         said = str(raised.value)
         assert f"Your build of 'acme/rates' at {_said(built)}, does not match the pin: the rows of 2025-12-01 to 2025-12-31 differ" in said
@@ -302,7 +302,7 @@ class TestTheSourceChangedItsPast:
     def test_update_reads_your_build(self, report, built, student):
         assert not lock.update(report, store=student).problems
         assert lock.verify(report, student).problems == []
-        assert pl.read_parquet(assets.path("acme/rates:treasury", project_dir=report)).height == 96
+        assert pl.read_parquet(assets.path("acme/rates:dataframe/treasury", project_dir=report)).height == 96
 
 
 class TestOtherDifferences:
@@ -370,7 +370,7 @@ class TestOtherDifferences:
         result = CliRunner().invoke(main, ["pin", "--project-dir", str(report)])
         assert result.exit_code == 1 and "  treasury: has the column pandas makes of an index with no name" in result.output
         with pytest.raises(AssetNotPinnedError, match="treasury: has the column pandas makes of an index with no name"):
-            assets.path("acme/rates:treasury", project_dir=report)
+            assets.path("acme/rates:dataframe/treasury", project_dir=report)
 
     def test_a_pin_whose_rows_were_not_hashed(self, report, rates, student, work, monkeypatch):
         monkeypatch.setenv(config.STORE_ENV_VAR, str(work / "author"))
@@ -438,7 +438,7 @@ class TestWithNoBuildOfYours:
     def test_a_read_says_how_to_build_it(self, report, student):
         commit = lock.read_lock(report).dependencies[0]["location"]["commit"][:7]
         with pytest.raises(AssetNotPinnedError) as raised:
-            assets.path("acme/rates:treasury", project_dir=report)
+            assets.path("acme/rates:dataframe/treasury", project_dir=report)
         assert raised.value.reason == "not_in_store"
         assert f"Or build 'acme/rates' yourself, in ../rates, `git checkout {commit}` and `chartbook snapshot --as-is`" in str(raised.value)
 
@@ -515,7 +515,7 @@ class TestAStandInIsWholeOrNotAtAll:
         assert second.made_at > first.made_at
         assert lock.verify(report, student).stood_in["acme/rates"].snapshot.made_at == first.made_at
         assert assets.path("acme/rates:chart/curve", project_dir=report).read_bytes() == b"<html>the student's</html>"
-        assert pl.read_parquet(assets.path("acme/rates:treasury", project_dir=report)).height == 96
+        assert pl.read_parquet(assets.path("acme/rates:dataframe/treasury", project_dir=report)).height == 96
 
     def test_an_entry_that_does_not_say_which_pipeline_it_was_pinned_from(self, report, rates, student):
         """As one written before 0.3.0: the folder says whose snapshots they are, for the check as for a read."""
@@ -530,7 +530,7 @@ class TestAStandInIsWholeOrNotAtAll:
         built = _rebuild(rates, student, _yields(48))
         checked = lock.verify(report, student)
         assert checked.problems == [] and checked.stood_in["acme/rates"].snapshot.made_at == built.made_at
-        assert pl.read_parquet(assets.path("acme/rates:treasury", project_dir=report)).height == 96
+        assert pl.read_parquet(assets.path("acme/rates:dataframe/treasury", project_dir=report)).height == 96
         assert lineage.walk(report, student).gaps() == []
 
     def test_a_dependency_pinned_from_its_repository_has_no_stand_in(self, report, rates, student):
@@ -700,7 +700,7 @@ class TestWhatIsRemembered:
         real = rowhash.hash_in
         monkeypatch.setattr(rowhash, "hash_in", lambda *arguments, **options: hashed.append(1) or real(*arguments, **options))
         assert lock.verify(report, student).problems == []
-        for name in ("treasury", "codes", "model/ar1", "chart/curve", "treasury"):
+        for name in ("dataframe/treasury", "dataframe/codes", "model/ar1", "chart/curve", "dataframe/treasury"):
             assert assets.path(f"acme/rates:{name}", project_dir=report).exists()
         assert lock.verify(report, student).problems == []
         assert len(hashed) == 1
@@ -730,7 +730,7 @@ class TestWhereTheStoreHasThePinnedSnapshot:
         result = CliRunner().invoke(main, ["pin", "--project-dir", str(report)])
         assert result.exit_code == 1 and "  lost: acme/rates:treasury" in result.output and "your" not in result.output
         with pytest.raises(AssetNotPinnedError) as raised:
-            assets.path("acme/rates:treasury", project_dir=report)
+            assets.path("acme/rates:dataframe/treasury", project_dir=report)
         assert raised.value.reason == "not_in_store" and "yourself" not in str(raised.value)
 
     def test_a_pinned_file_half_synced_is_said_to_be(self, report, author):
@@ -742,7 +742,7 @@ class TestWhereTheStoreHasThePinnedSnapshot:
         (event,) = lock.pin(report, author).problems
         assert event.status == "unsynced"
         with pytest.raises(AssetNotPinnedError) as raised:
-            assets.path("acme/rates:treasury", project_dir=report)
+            assets.path("acme/rates:dataframe/treasury", project_dir=report)
         assert raised.value.reason == "not_synced"
 
     def test_a_hash_changed_by_hand_is_not_met_by_another_build(self, report, author):
@@ -890,7 +890,7 @@ class TestAVersionPinnedByItsLabel:
         assert "Read from your own build" not in result.output and "chartbook pin --update" not in result.output
         # Nor is it read
         with pytest.raises(AssetNotPinnedError) as raised:
-            assets.path("acme/rates:treasury", project_dir=labelled)
+            assets.path("acme/rates:dataframe/treasury", project_dir=labelled)
         assert raised.value.reason == "differs" and "model/ar1@champion" in str(raised.value)
 
     def test_with_its_file_in_the_store_the_check_the_lineage_and_a_snapshot_agree(self, labelled, rates, student):

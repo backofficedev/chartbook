@@ -4,6 +4,8 @@ from unittest.mock import patch
 
 import re
 import pytest
+
+from chartbook.refs import AssetRef
 import tomli_w
 
 from chartbook.identity import (
@@ -227,9 +229,10 @@ class TestLoadManifestPipelineWorkflow:
         assert "_resolved_path" in df_manifest
         assert df_manifest["_resolved_path"].exists()
 
-        # Verify charts linked to dataframes
-        assert "linked_charts" in df_manifest
-        assert "chart_0_0" in df_manifest["linked_charts"]
+        # Charts point at their dataframes through depends_on; 0.7.0 drops the
+        # precomputed linked_charts back-reference (spec section 2.3)
+        assert "linked_charts" not in df_manifest
+        assert AssetRef(kind="dataframe", name="dataframe_0") in manifest["charts"]["chart_0_0"]["_depends_on"]
 
         # Verify tags normalized to Title Case
         assert "Test Tag" in df_manifest["tags"]
@@ -275,21 +278,22 @@ class TestLoadManifestPipelineWorkflow:
         # Should have 2 dataframes
         assert len(manifest["dataframes"]) == 2
 
-        # Dataframe 0 should have charts chart_0_0 and chart_0_1
-        df0_charts = manifest["dataframes"]["dataframe_0"]["linked_charts"]
-        assert len(df0_charts) == 2
-        assert "chart_0_0" in df0_charts
-        assert "chart_0_1" in df0_charts
+        def charts_of(dataframe):
+            return sorted(
+                name
+                for name, chart in manifest["charts"].items()
+                if AssetRef(kind="dataframe", name=dataframe) in chart["_depends_on"]
+            )
 
-        # Dataframe 1 should have charts chart_1_0 and chart_1_1
-        df1_charts = manifest["dataframes"]["dataframe_1"]["linked_charts"]
-        assert len(df1_charts) == 2
-        assert "chart_1_0" in df1_charts
-        assert "chart_1_1" in df1_charts
+        # Dataframe 0 feeds charts chart_0_0 and chart_0_1
+        assert charts_of("dataframe_0") == ["chart_0_0", "chart_0_1"]
+        # Dataframe 1 feeds charts chart_1_0 and chart_1_1
+        assert charts_of("dataframe_1") == ["chart_1_0", "chart_1_1"]
 
-        # Verify chart manifest references correct dataframe
-        assert manifest["charts"]["chart_0_0"]["dataframe"] == "dataframe_0"
-        assert manifest["charts"]["chart_1_0"]["dataframe"] == "dataframe_1"
+        # Each chart's depends_on names its dataframe explicitly
+        assert manifest["charts"]["chart_0_0"]["depends_on"] == ["dataframe/dataframe_0"]
+        assert manifest["charts"]["chart_1_0"]["depends_on"] == ["dataframe/dataframe_1"]
+        assert "linked_charts" not in manifest["dataframes"]["dataframe_0"]
 
     def test_load_manifest_with_notes(self, pipeline_project_with_notes):
         """Test reading pipeline manifest that include notes section."""
@@ -643,9 +647,9 @@ class TestWhatTheReleaseReviewFound:
         "table, entry, said",
         [
             ("notebooks", {"path": 5}, "[notebooks.x]: path = 5 is an integer, and path is a string. Write path = \"./_output/x.ipynb\"."),
-            ("charts", {"path": True, "docs": "d", "dataframe": "d"}, "[charts.x]: path = True is a boolean, and path is a string. Write path = \"./_output/x.html\"."),
+            ("charts", {"path": True, "docs": "d", "depends_on": ["dataframe/d"]}, "[charts.x]: path = True is a boolean, and path is a string. Write path = \"./_output/x.html\"."),
             ("dataframes", {"path": "./x.parquet", "docs": "d", "excel_path": [1]}, "[dataframes.x]: excel_path = [1] is an array, and excel_path is a string. Write excel_path = \"./_output/x.xlsx\"."),
-            ("charts", {"path": "./x.html", "docs": 7, "dataframe": "d"}, "[charts.x]: docs = 7 is an integer, and docs is a string."),
+            ("charts", {"path": "./x.html", "docs": 7, "depends_on": ["dataframe/d"]}, "[charts.x]: docs = 7 is an integer, and docs is a string."),
             ("models", {"path": "./m.json", "docs": 7}, "[models.x]: docs = 7 is an integer, and docs is a string."),
         ],
     )
@@ -709,7 +713,7 @@ class TestWhatTheReleaseReviewFound:
             ({"dataframes": {"x": {"path": "./x.parquet", "docs": "d", "sources": "FRED"}}}, "[dataframes.x]: sources = 'FRED' is a string, and sources is a list of strings. Write sources = [\"FRED\"]."),
             ({"dataframes": {"x": {"path": "./x.parquet", "docs": "d", "providers": 5}}}, "[dataframes.x]: providers = 5 is an integer, and providers is a list of strings. Write providers = [\"Federal Reserve Board\"]."),
             ({"dataframes": {"x": {"path": "./x.parquet", "docs": "d", "provider_links": [1]}}}, "[dataframes.x]: provider_links = [1] is an array with an item that is not a string"),
-            ({"charts": {"x": {"path": "./x.html", "docs": "d", "dataframe": "d", "tags": "Rates"}}}, "[charts.x]: tags = 'Rates' is a string"),
+            ({"charts": {"x": {"path": "./x.html", "docs": "d", "depends_on": ["dataframe/d"], "tags": "Rates"}}}, "[charts.x]: tags = 'Rates' is a string"),
             ({"models": {"x": {"path": "./m.json", "tags": "ml"}}}, "[models.x]: tags = 'ml' is a string"),
         ],
     )

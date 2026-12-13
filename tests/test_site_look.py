@@ -330,7 +330,8 @@ def test_a_folder_the_user_has_not_trusted_still_stops(pipeline_project, monkeyp
 
 def test_a_catalog_build_marks_each_version_as_one_from_the_store():
     source = (ROOT / "src" / "chartbook" / "versions.py").read_text(encoding="utf-8")
-    assert 'UNTRUSTED_ENV_VAR: "1", STORED_VERSION_ENV_VAR: "1"' in source
+    for marker in ('UNTRUSTED_ENV_VAR: "1"', 'STORED_VERSION_ENV_VAR: "1"', 'PUBLISHED_ONLY_ENV_VAR: "1"'):
+        assert marker in source
 
 
 def test_a_site_table_put_in_a_project_is_said_to_belong_in_the_settings(pipeline_project):

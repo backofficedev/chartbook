@@ -230,7 +230,7 @@ class TestADependencyThatNamesItsOwnStore:
             f"set to use."
         )
 
-    @pytest.mark.parametrize("typed", [["pin"], ["pin", "--check"], ["path", "acme/rates:treasury"], ["lineage"]])
+    @pytest.mark.parametrize("typed", [["pin"], ["pin", "--check"], ["path", "acme/rates:dataframe/treasury"], ["lineage"]])
     def test_a_command_says_the_line_and_where_that_url_is(self, project, typed):
         result = CliRunner().invoke(main, typed)
         assert result.exception is None or isinstance(result.exception, SystemExit), (typed, repr(result.exception))

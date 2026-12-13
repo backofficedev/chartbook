@@ -69,6 +69,8 @@ myst_enable_extensions = [
     "tasklist",
 ]
 myst_url_schemes = ["mailto", "http", "https"]
+# "$5M to $3M" stays text, and the links between such amounts stay links
+myst_dmath_allow_digits = False
 nb_execution_allow_errors = False
 nb_execution_cache_path = ""
 nb_execution_in_temp = False
@@ -229,7 +231,19 @@ def _no_substitutions(app, config):
     DocutilsRenderer.render_substitution = render_substitution
 
 
+def _tex_table_math(app, pagename, templatename, context, doctree):
+    """A .tex table drawn as HTML (chartbook.texir) writes its math as \\( \\) spans: its page loads MathJax as one with an equation does."""
+    if 'class="math notranslate nohighlight"' not in (context.get("body") or ""):
+        return
+    context["has_maths_elements"] = True  # Sphinx 9
+    try:
+        app.env.get_domain("math").data.setdefault("has_equations", {})[pagename] = True  # Sphinx 7 and 8
+    except Exception:
+        pass
+
+
 def setup(app):
+    app.connect("html-page-context", _tex_table_math, priority=400)
     app.connect("config-inited", _never_execute)
     app.connect("config-inited", _no_substitutions)
     app.connect("html-page-context", _no_feed_link)

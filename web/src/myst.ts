@@ -13,6 +13,7 @@ import {
   ReferenceState,
   resolveReferencesPlugin,
 } from "myst-transforms";
+import katex from "katex";
 import { unified } from "unified";
 import { VFile } from "vfile";
 
@@ -264,4 +265,13 @@ export function latexOutputAsMyst(src: string) {
   return s
     .replace(/\\\[([\s\S]*?)\\\]/g, (_, m) => `\n$$\n${m}\n$$\n`)
     .replace(/\\\(([\s\S]*?)\\\)/g, (_, m) => `$${m}$`);
+}
+
+/**
+ * One formula of a table's cell (chartbook.texir's math run), as KaTeX's HTML. KaTeX is held to
+ * what a table needs: no \\href or \\url (trust), a bounded expansion and size, and an error
+ * shown as the formula's own text rather than thrown.
+ */
+export function renderMath(tex: string, displayMode = false): string {
+  return katex.renderToString(String(tex).slice(0, 2000), { displayMode, trust: false, maxExpand: 100, maxSize: 10, throwOnError: false, strict: "ignore" });
 }

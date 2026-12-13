@@ -74,4 +74,4 @@ def test_ls_lists_assets_with_no_names_by_id_alone(tmp_path, monkeypatch):
     result = CliRunner().invoke(main, ["ls"])
     assert result.exit_code == 0, result.output
     assert "Unknown" not in result.output
-    assert "  [dataframe] acme/upstream:dataframe_0\n" in result.output
+    assert "  [dataframe] acme/upstream:dataframe/dataframe_0\n" in result.output

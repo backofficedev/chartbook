@@ -57,7 +57,7 @@ class TestDiff:
         _manifest(
             directory,
             {**RATES, "spreads": {"path": "./_data/spreads.parquet", "docs": "Spreads."}},
-            {"curve": {"path": "./_output/curve.html", "dataframe": "rates", "docs": "A chart."}},
+            {"curve": {"path": "./_output/curve.html", "depends_on": ["dataframe/rates"], "docs": "A chart."}},
         )
         second = index.build_index(load_manifest(directory))
         found = indexdiff.diff(first, second)

@@ -62,9 +62,9 @@ class TestManifestToGeneratorPipelineWorkflow:
         assert "dataframes" in manifest
         assert "charts" in manifest
 
-        # Verify chart-dataframe linking
-        for df_id in manifest["dataframes"]:
-            assert "linked_charts" in manifest["dataframes"][df_id]
+        # Verify chart-dataframe lineage (depends_on; no precomputed linked_charts in 0.7.0)
+        for chart in manifest["charts"].values():
+            assert all(ref.name in manifest["dataframes"] for ref in chart["_depends_on"] if ref.kind == "dataframe")
 
         # Verify pipeline ID list works
         pipeline_ids = get_pipeline_ids(manifest)
@@ -457,7 +457,7 @@ class TestExampleProjects:
                 )
 
             # ...and what it reads is the pinned copy, not the upstream's file
-            pinned_path = Path(run("chartbook", "path", "yield_curve:fed_yield_curve").stdout.strip())
+            pinned_path = Path(run("chartbook", "path", "yield_curve:dataframe/fed_yield_curve").stdout.strip())
             assert pinned_path.read_bytes() == original
             assert yield_curve_path not in pinned_path.parents
 
@@ -466,7 +466,7 @@ class TestExampleProjects:
             smaller.to_parquet(upstream)
             assert upstream.read_bytes() != original
 
-            again = run("chartbook", "path", "yield_curve:fed_yield_curve").stdout.strip()
+            again = run("chartbook", "path", "yield_curve:dataframe/fed_yield_curve").stdout.strip()
             assert Path(again) == pinned_path
             assert pinned_path.read_bytes() == original
 
@@ -481,12 +481,12 @@ class TestExampleProjects:
             assert said_made(self._snapshot(yield_curve_path, env, as_is=True).stdout, INCREMENT)
             pin = run("chartbook", "pin")
             assert "changed upstream" in pin.stdout, pin.stdout + pin.stderr
-            assert Path(run("chartbook", "path", "yield_curve:fed_yield_curve").stdout.strip()) == pinned_path
+            assert Path(run("chartbook", "path", "yield_curve:dataframe/fed_yield_curve").stdout.strip()) == pinned_path
 
             # Until `chartbook pin --update`
             update = run("chartbook", "pin", "--update")
             assert update.returncode == 0, update.stdout + update.stderr
-            moved = Path(run("chartbook", "path", "yield_curve:fed_yield_curve").stdout.strip())
+            moved = Path(run("chartbook", "path", "yield_curve:dataframe/fed_yield_curve").stdout.strip())
             assert moved != pinned_path
             assert len(pd.read_parquet(moved)) == 500
         finally:

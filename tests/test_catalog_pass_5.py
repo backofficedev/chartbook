@@ -115,8 +115,8 @@ def test_a_stored_versions_too_long_chart_is_left_out_with_a_warning(tmp_path):
     (tmp_path / "chartbook.toml").write_text(
         tomli_w.dumps({"project": {"id": "acme/" + "m" * 195, "name": "M"},
                        "dataframes": {"d": {"path": "./d.parquet", "docs": "D."}},
-                       "charts": {"k" * 60: {"path": "./c.html", "dataframe": "d", "docs": "C."},
-                                  "ok": {"path": "./c.html", "dataframe": "d", "docs": "C."}}}),
+                       "charts": {"k" * 60: {"path": "./c.html", "depends_on": ["dataframe/d"], "docs": "C."},
+                                  "ok": {"path": "./c.html", "depends_on": ["dataframe/d"], "docs": "C."}}}),
         encoding="utf-8", newline="\n",
     )
     (tmp_path / "c.html").write_text("<div/>", encoding="utf-8")

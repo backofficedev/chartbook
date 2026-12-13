@@ -25,7 +25,8 @@ import jsonschema
 import pytest
 from click.testing import CliRunner
 
-from chartbook import assets, claims, hashing, index, manifest, resolve, run
+from chartbook import assets, claims, hashing, index, manifest, resolve, run, tables
+from chartbook.manifest import load_manifest
 from chartbook.check import check_claims, run_checks
 from chartbook.cli import main
 from chartbook.resolve import UnsupportedReferenceError
@@ -118,7 +119,7 @@ body_path = "./claims/headline.md"
             """
 [project]
 id = "acme/research"
-claims = ["./claims/*.toml"]
+includes = ["./claims/*.toml"]
 
 [claims.local_one]
 body = "Declared in chartbook.toml."
@@ -130,7 +131,7 @@ body = "Declared in chartbook.toml."
 [claims.from_a]
 name = "From A"
 body = "First external claim."
-values = { alpha = 1.25 }
+data = { alpha = 1.25 }
 """,
         )
         _write(
@@ -152,7 +153,7 @@ body = "Second external claim."
 [claims.from_a]
 name = "From A"
 body = "First external claim."
-values = { alpha = 2.5 }
+data = { alpha = 2.5 }
 """,
         )
         assert claims.get("claim/from_a#alpha", project_dir=tmp_path).value == 2.5
@@ -163,7 +164,7 @@ values = { alpha = 2.5 }
             """
 [project]
 id = "acme/research"
-claims = ["./claims/*.toml"]
+includes = ["./claims/*.toml"]
 
 [claims.dup]
 body = "First copy."
@@ -204,7 +205,7 @@ id = "acme/research"
 
 [claims.big_inline]
 body = "Many inline keys."
-[claims.big_inline.values]
+[claims.big_inline.data]
 {keys}
 """,
         )
@@ -214,7 +215,7 @@ body = "Many inline keys."
         assert "big_inline" in m["claims"]
         assert any("data_path" in str(w.message) for w in caught)
 
-    def test_claim_derived_from_cycle_rejected(self, tmp_path):
+    def test_claim_depends_on_cycle_rejected(self, tmp_path):
         _write(
             tmp_path / "chartbook.toml",
             """
@@ -223,11 +224,11 @@ id = "acme/research"
 
 [claims.a]
 body = "Claim A"
-derived_from = ["claim/b"]
+depends_on = ["claim/b"]
 
 [claims.b]
 body = "Claim B"
-derived_from = ["claim/a"]
+depends_on = ["claim/a"]
 """,
         )
         with pytest.raises(ValueError, match="[Cc]ycl"):
@@ -303,7 +304,7 @@ id = "acme/research"
 name = "Metadata Name"
 description = "Metadata Description"
 body = "Metadata Body"
-[claims.collision.values]
+[claims.collision.data]
 name = "data_name_value"
 body = 42
 description = "data_description_value"
@@ -328,8 +329,9 @@ description = "data_description_value"
             claims.write("claim/collision", {"x": 1}, project_dir=tmp_path)
 
     def test_keyed_csv_table_fama_french_fixture(self, tmp_path):
+        # A keyed CSV is a [tables.*] asset in 0.7.0; a claim cites its cells
         _write(
-            tmp_path / "claims" / "_data" / "ff_table6.csv",
+            tmp_path / "tables" / "ff_table6.csv",
             "portfolio,alpha,t_stat,r2\n"
             "small_low,-0.34,-2.85,0.91\n"
             "big_high,0.12,1.10,0.88\n",
@@ -340,52 +342,65 @@ description = "data_description_value"
 [project]
 id = "acme/paperlib"
 
-[claims.ff_table6]
+[tables.ff_table6]
 name = "Fama-French Table 6"
-body = "Small-low alpha is [-0.34%/mo](#small_low/alpha) with R2 of [0.91](#small_low/r2)."
-table_path = "./claims/_data/ff_table6.csv"
+path = "./tables/ff_table6.csv"
 key_col = "portfolio"
 units = { alpha = "percent/month", r2 = "ratio" }
 bounds = { r2 = "probability" }
 """,
         )
-        loaded = claims.load("claim/ff_table6", project_dir=tmp_path)
-        assert isinstance(loaded, claims.ClaimData)
-        assert isinstance(loaded.table, claims.ClaimTable)
+        loaded = tables.load("table/ff_table6", project_dir=tmp_path)
+        assert isinstance(loaded.table, tables.TableFrame)
         cell = loaded["small_low/alpha"]
         assert isinstance(cell, claims.ClaimValue)
         assert cell.value == pytest.approx(-0.34)
         assert cell.unit == "pct/mo"
         assert cell.as_unit("bp/month") == pytest.approx(-34.0)
 
-        assert claims.get("claim/ff_table6#small_low/alpha", as_unit="bp/month", project_dir=tmp_path) == pytest.approx(-34.0)
-        assert claims.get("claim/ff_table6#big_high/t_stat", project_dir=tmp_path).value == pytest.approx(1.10)
+        assert tables.get("table/ff_table6#small_low/alpha", as_unit="bp/month", project_dir=tmp_path) == pytest.approx(-34.0)
+        assert tables.get("table/ff_table6#big_high/t_stat", project_dir=tmp_path).value == pytest.approx(1.10)
 
         df = loaded.to_dataframe()
         assert df.height == 2
         assert list(df.columns) == ["portfolio", "alpha", "t_stat", "r2"]
 
-        # assets.path returns the CSV file for table_path claims
-        assert assets.path("claim/ff_table6", project_dir=tmp_path) == (tmp_path / "claims" / "_data" / "ff_table6.csv").resolve()
+        assert tables.path("table/ff_table6", project_dir=tmp_path) == (tmp_path / "tables" / "ff_table6.csv").resolve()
 
-    def test_csv_guardrail_warning_over_5000_cells(self, tmp_path):
-        rows = ["k,v"] + [f"r{i},{i}" for i in range(2600)]
-        _write(tmp_path / "claims" / "big.csv", "\n".join(rows) + "\n")
+    def test_a_claim_refuses_table_path(self, tmp_path):
+        _write(tmp_path / "claims" / "t.csv", "k,v\nr,1\n")
         _write(
             tmp_path / "chartbook.toml",
             """
 [project]
 id = "acme/paperlib"
 
-[claims.big_table]
-body = "Large table."
-table_path = "./claims/big.csv"
+[claims.old]
+body = "Old."
+table_path = "./claims/t.csv"
+key_col = "k"
+""",
+        )
+        with pytest.raises(ValueError, match=r"\[tables\.old\]"):
+            load_manifest(tmp_path)
+
+    def test_csv_guardrail_warning_over_5000_cells(self, tmp_path):
+        rows = ["k,v"] + [f"r{i},{i}" for i in range(2600)]
+        _write(tmp_path / "tables" / "big.csv", "\n".join(rows) + "\n")
+        _write(
+            tmp_path / "chartbook.toml",
+            """
+[project]
+id = "acme/paperlib"
+
+[tables.big_table]
+path = "./tables/big.csv"
 key_col = "k"
 """,
         )
         with warnings.catch_warnings(record=True) as caught:
             warnings.simplefilter("always")
-            tbl = claims.load("claim/big_table", project_dir=tmp_path)
+            tbl = tables.load("table/big_table", project_dir=tmp_path)
         assert len(tbl) == 2600
         assert any("5,000" in str(w.message) or "dataframe" in str(w.message).lower() for w in caught)
 
@@ -399,18 +414,15 @@ id = "acme/finm"
 [claims.c1]
 body = "Built claim."
 data_path = "./claims/_data/c1.toml"
-provenance_path = "./claims/_data/c1.prov.toml"
 
-[claims.c2]
-body = "Built table."
-table_path = "./claims/_data/c2.csv"
+[tables.c2]
+path = "./claims/_data/c2.csv"
 key_col = "k"
 """,
         )
         writable = run.what_a_build_writes(tmp_path)
         declared_paths = {p for _asset, p, _files in writable}
         assert "./claims/_data/c1.toml" in declared_paths
-        assert "./claims/_data/c1.prov.toml" in declared_paths
         assert "./claims/_data/c2.csv" in declared_paths
 
 
@@ -502,7 +514,7 @@ id = "acme/finm"
 
 [claims.slope]
 body = "Intercept is [-0.34%](#intercept)."
-[claims.slope.values.intercept]
+[claims.slope.data.intercept]
 value = -0.0034
 unit = "ratio"
 
@@ -525,10 +537,10 @@ tex_files = ["./paper/main.tex"]
 [claims.ff_table6]
 name = "FF Table 6"
 body = "Small-low alpha is [-0.34%](#alpha)."
-[claims.ff_table6.values.alpha]
+[claims.ff_table6.data.alpha]
 value = -0.0034
 unit = "ratio"
-[claims.ff_table6.values.n]
+[claims.ff_table6.data.n]
 value = 600
 """,
         )
@@ -673,9 +685,10 @@ data_path = "./claims/_data/slope.toml"
 
 class TestClaimsIndexHashingAndWriters:
     def test_index_schema_and_hashing_bundle_parity(self, tmp_path):
+        # 0.7.0: a keyed CSV is a [tables.*] asset; a claim's structured data is TOML
         _write(
-            tmp_path / "claims" / "_data" / "ff.csv",
-            "portfolio,alpha\nsmall_low,-0.34\n",
+            tmp_path / "claims" / "_data" / "ff.toml",
+            '[small_low.alpha]\nvalue = -0.34\nunit = "percent/month"\n',
         )
         _write(
             tmp_path / "chartbook.toml",
@@ -691,10 +704,8 @@ body = "A qualitative methodological assumption."
 [claims.ff_table]
 name = "FF Table"
 body = "Alpha is [-0.34%](#small_low/alpha)."
-table_path = "./claims/_data/ff.csv"
-key_col = "portfolio"
-units = { alpha = "percent/month" }
-derived_from = ["claim/prose_only"]
+data_path = "./claims/_data/ff.toml"
+depends_on = ["claim/prose_only"]
 [[claims.ff_table.verified_by]]
 tool = "pytest"
 target = "tests/test_ff.py::test_alpha"
@@ -726,9 +737,10 @@ target = "tests/test_ff.py::test_alpha"
         from tests.test_writer_react import stand_in_shell
 
         stand_in_shell(tmp_path, monkeypatch)  # the React shell, as CI builds none for these
+        # 0.7.0: a keyed CSV is a [tables.*] asset; a claim's structured data is TOML
         _write(
-            tmp_path / "claims" / "_data" / "ff.csv",
-            "portfolio,alpha\nsmall_low,-0.34\n",
+            tmp_path / "claims" / "_data" / "ff.toml",
+            '[alpha]\nvalue = -0.34\nunit = "percent/month"\n',
         )
         _write(
             tmp_path / "chartbook.toml",
@@ -739,15 +751,13 @@ name = "PaperLib"
 
 [claims.headline]
 name = "Headline Claim"
-body = "See [FF alpha -0.34%](cb:claim/ff_table#small_low/alpha)."
+body = "See [FF alpha -0.34%](cb:claim/ff_table#alpha)."
 tags = ["empirical"]
 
 [claims.ff_table]
 name = "FF Table"
-body = "Alpha is [-0.34%](#small_low/alpha)."
-table_path = "./claims/_data/ff.csv"
-key_col = "portfolio"
-units = { alpha = "percent/month" }
+body = "Alpha is [-0.34%](#alpha)."
+data_path = "./claims/_data/ff.toml"
 """,
         )
         m = manifest.load_manifest(tmp_path)
@@ -763,16 +773,16 @@ units = { alpha = "percent/month" }
         assert len(claims_out) == 2
 
         ff_view = claims_out["acme/paperlib:claim/ff_table"]
-        assert ff_view["units"] == {"alpha": "percent/month"}
-        assert ff_view["table"]["rows"][0]["portfolio"] == "small_low"
+        # A keyed CSV's rows ([tables.*]) are not a claim's any more: no table on the claim view
+        assert "table" not in ff_view or not ff_view["table"]
         assert "acme/paperlib:claim/headline" in (ff_view.get("cited_by") or [])
 
         head_view = claims_out["acme/paperlib:claim/headline"]
         cb_map = head_view.get("body_cb_links") or {}
-        assert "cb:claim/ff_table#small_low/alpha" in cb_map
-        cb_entry = cb_map["cb:claim/ff_table#small_low/alpha"]
+        assert "cb:claim/ff_table#alpha" in cb_map
+        cb_entry = cb_map["cb:claim/ff_table#alpha"]
         assert cb_entry["to"] == "/p/$pipe/claim/$name"
-        assert cb_entry["part"] == "small_low/alpha"
+        assert cb_entry["part"] == "alpha"
         assert "-0.34" in cb_entry.get("tooltip", "")
         assert "pct/mo" in cb_entry.get("tooltip", "")
 
@@ -780,7 +790,7 @@ units = { alpha = "percent/month" }
         sw = SphinxWriter(idx, theme="pipeline")
         md = sw.claim_page("acme/paperlib:claim/ff_table")
         assert "FF Table" in md
-        assert "small_low" in md
+        assert "-0.34" in md
         assert "Cited By" in md or "Cited by" in md
 
 

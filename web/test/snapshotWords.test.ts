@@ -1,7 +1,7 @@
 // Run with `npm test`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { activityWords, changeWords } from "../src/snapshotWords.ts";
+import { activityWords, changeWords, reviewStatusLabel } from "../src/snapshotWords.ts";
 
 test("a snapshot says what changed in it", () => {
   assert.equal(changeWords({ changes: 0 }, false), "Nothing changed.");
@@ -31,4 +31,12 @@ test("the catalog's Activity names the assets that changed, and says a later sna
   assert.equal(activityWords({ changes: 0 }, [], false), "Nothing changed.");
   assert.equal(activityWords({}, [], true), "First snapshot in this store");
   assert.equal(activityWords({}, [], false), "Not compared with the snapshot before.");
+});
+
+test("a review's badge says what `chartbook audit` says: stale, never historical", () => {
+  assert.equal(reviewStatusLabel({ current: true, status: "fresh" }), "current");
+  assert.equal(reviewStatusLabel({ current: false, status: "stale" }), "stale");
+  assert.equal(reviewStatusLabel({ current: false, status: "unmatched" }), "unmatched");
+  assert.equal(reviewStatusLabel({ current: false, status: "unbuilt" }), "unbuilt");
+  assert.equal(reviewStatusLabel({ current: false }), "stale");
 });

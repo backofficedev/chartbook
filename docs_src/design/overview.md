@@ -143,6 +143,7 @@ Decided by the maintainer, 2026-10-12.
 | 20 | {doc}`claims` | First-class `[claims.*]` committed in git as TOML + small keyed CSV, `{ value / values, unit }`, `chartbook.claims`, LaTeX `\cbcheck`, `chartbook.lock` & `mode = "claims"`, catalog diffs | Decided 2026-12-07 for 0.7.0 (Slices 2–3) |
 | 21 | {doc}`reviews-and-audit` | Append-only free-form `[[review]]` logs (`definition` vs. `value` scope) across all assets, `verified_by`, Layer 1 deterministic pedigree audit, `[policy.reviews]`, and `chartbook.auditors` seam | Decided 2026-12-07 for 0.7.0 (Slice 4) |
 | 22 | {doc}`plan-0.7.0` | Master 0.7.0 release & phased PR plan (Slices 0–4: React default + Sphinx extra, units & `cb:`, claims, `mode = "claims"`, reviews & Layer 1 audit) | Reviewed 2026-12-07; implementing |
+| 23 | {doc}`tables-and-unified-grammar-0.7.0` | `[tables.*]` in three tiers, zero-TeX `.tex` IR, `![caption](cb:...)` live embeds, `chartbook export tex`, top-level `chartbook audit`, one asset grammar (`depends_on`, `publish`, `[project] includes`), snapshot/v3 and lock/v3 with `mode = "results"` (its review is {doc}`tables-and-unified-grammar-0.7.0-review`) | Rev 3 decided 2026-12-10; built on the 0.7.0 branch 2026-12-11 |
 
 For how the existing build works, read {doc}`../guide/how-the-build-works`. For every command
 and field, {doc}`../reference/cli` and {doc}`../reference/configuration`.

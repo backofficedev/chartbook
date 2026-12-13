@@ -128,7 +128,9 @@ ChartBook stores snapshots in human-readable folders under `~/.chartbook/store` 
 - **Clean up safely:** Never delete snapshot folders by hand. Use `chartbook store gc` to preview and remove unpinned snapshots older than 7 days.
 
 :::{dropdown} What gets pinned in `chartbook.lock`?
-`chartbook.lock` pins **dataframes** and **models** by content hash (and row hashes by year for dataframes). Charts, notebooks, and notes aren't hash-pinned by default because re-rendering them produces different metadata bytes, though you can opt any asset in with `lock = true` in `chartbook.toml` ({ref}`configuration <lock-true>`).
+`chartbook.lock` pins **dataframes**, **models**, **claims** and **tables with data** (a `.csv`, a `.toml` or `data`) by content hash (and row hashes by year for dataframes). Charts, display-only tables, notebooks, and notes aren't hash-pinned by default because re-rendering them produces different metadata bytes, though you can opt any asset in with `lock = true` in `chartbook.toml` ({ref}`configuration <lock-true>`).
 
-When ChartBook's lockfile format requires a minimum version, `chartbook pin` updates `requires_chartbook = ">=0.6.0"` in `chartbook.toml` so teammates get a clear upgrade message.
+The lockfile's format is `chartbook/lock/v3`. When it needs a newer ChartBook than `requires_chartbook` in `chartbook.toml` admits, `chartbook pin` raises that line so teammates get a clear upgrade message.
+
+A dependency declared with `mode = "results"` pins its claims and tables with data, read from its committed files at a commit, with no build and no store: for citing another pipeline's numbers when you cannot have its data ({doc}`claims`).
 :::

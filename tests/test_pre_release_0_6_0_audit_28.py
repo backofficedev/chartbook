@@ -164,7 +164,7 @@ def _set_notebook(project, publishable):
     (project / "notebooks").mkdir(exist_ok=True)
     _write(project / "notebooks" / "nb.ipynb", '{"cells": [], "metadata": {}, "nbformat": 4, "nbformat_minor": 5}')
     manifest = tomli.loads((project / "chartbook.toml").read_text(encoding="utf-8"))
-    manifest["notebooks"] = {"nb": {"path": "notebooks/nb.ipynb", "docs": "A notebook.", "publishable": publishable}}
+    manifest["notebooks"] = {"nb": {"path": "notebooks/nb.ipynb", "publish": publishable}}
     (project / "chartbook.toml").write_text(tomli_w.dumps(manifest), encoding="utf-8", newline="\n")
 
 

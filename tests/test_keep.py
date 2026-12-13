@@ -373,7 +373,7 @@ class TestRestore:
             f"embeddings: put back at ./_data/embeddings.parquet from the snapshot at {taken.commit[:7]}, "
             f"made {taken.made_at[:10]} {taken.made_at[11:16]} UTC (5 bytes)\n"
         )
-        result = CliRunner().invoke(main, ["restore", "summary", "chart/none"])
+        result = CliRunner().invoke(main, ["restore", "dataframe/summary", "chart/none"])
         assert result.exit_code == 1
         assert "summary: not put back: on disk at ./_data/summary.parquet; nothing is written over" in result.output
         assert "chart/none: not put back: not declared with a path in chartbook.toml" in result.output
@@ -615,7 +615,7 @@ class TestAfterReview:
         assert result.exit_code == 0, result.output
         assert "embeddings: not put back: no snapshot of this pipeline holds it" in result.output
         assert "t:" not in result.output
-        result = CliRunner().invoke(main, ["restore", "t"])
+        result = CliRunner().invoke(main, ["restore", "dataframe/t"])
         assert result.exit_code == 1
         assert "t: not put back: a table or a query in a source: it has no file to put back" in result.output
 

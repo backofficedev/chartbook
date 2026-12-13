@@ -57,7 +57,7 @@ def _rates(folder: Path, pipeline: str = "acme/rates") -> Path:
         tomli_w.dumps({
             "project": {"id": pipeline},
             "dataframes": {"treasury": {"path": "./_data/treasury.parquet", "docs": "d"}},
-            "charts": {"curve": {"path": "./_output/curve.html", "dataframe": "treasury", "docs": "d"}},
+            "charts": {"curve": {"path": "./_output/curve.html", "depends_on": ["dataframe/treasury"], "docs": "d"}},
         }),
         encoding="utf-8", newline="\n",
     )

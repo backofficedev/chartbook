@@ -23,7 +23,9 @@ from chartbook import hashing, migrate_0_5
 from chartbook import store as store_module
 from tests.rich_store_of_0_5 import COMMIT, empty_store, folder_of
 
-SIZES = (2500, 5000)
+#: Four times the files: about four times the time, and sixteen the square. Twice was too close to tell from a busy
+#: CI runner's noise (3.3 times once, 2026-12-11 and 12)
+SIZES = (2000, 8000)
 
 
 def _record(root, folder: str, day: str, letter: str, files: list, kept_in: str) -> None:
@@ -67,7 +69,7 @@ def found_shape(root, count: int, same_bytes: bool = False) -> None:
 def _timed(root) -> tuple:
     """A plan and its check, each with the time this process spent on it: the better of two, so that what else the machine does counts for less."""
     planned = checked = None
-    for _ in range(2):
+    for _ in range(3):  # the least of three: a runner's pauses only ever add
         store_module._read_records.clear()
         began = time.process_time()
         found = migrate_0_5.plan(root)
@@ -91,10 +93,10 @@ def test_the_time_of_a_plan_grows_with_the_files_and_not_with_their_square(tmp_p
         assert found.second_folders == [] and found.no_record == [("acme+news", folder_of("2025-10-01", "a"), (count + 1) // 2)]
         seconds[count] = planned
         print(f"\n{'the same bytes' if same_bytes else 'its own bytes  '} {count:6d} files in the dataset: plan {planned:6.2f} s, check {checked:5.2f} s, {len(found.steps)} steps, {found.renamed} renamed, {found.copied} copied")
-    # Twice the files in twice the time, give or take; twice that is the square
+    # Four times the files in four times the time, give or take; four times that is the square
     times, ratio = SIZES[-1] / SIZES[0], seconds[SIZES[-1]] / seconds[SIZES[0]]
     print(f"\n{times:g} times the files took {ratio:.1f} times the time")
-    assert ratio < 1.6 * times, f"{times:g} times the files took {ratio:.1f} times as long: {seconds}"
+    assert ratio < 2 * times, f"{times:g} times the files took {ratio:.1f} times as long: {seconds}"
 
 
 # The whole command, where what it carries from one run to the next is as long as the store's files (the second review

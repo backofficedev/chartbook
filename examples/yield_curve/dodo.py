@@ -70,7 +70,7 @@ OS_TYPE = get_os_type()
 # Where a declared dataframe or chart lives is stated once, in chartbook.toml.
 # data.path("name") reads a dataframe's path from there, and
 # assets.path("chart/name") a chart's (they are the Python forms of the
-# `chartbook path name` and `chartbook path chart/name` commands), so the
+# `chartbook path dataframe/name` and `chartbook path chart/name` commands), so the
 # targets below cannot drift from the manifest. Files the manifest does not
 # declare are still spelled out by hand.
 USER = get("USER", default="")

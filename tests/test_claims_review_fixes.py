@@ -110,7 +110,7 @@ def _paper(root: Path) -> Path:
         root,
         {
             "project": {"id": "acme/paper"},
-            "claims": {"n": {"name": "N", "body": "N is [600](#n).", "values": {"n": {"value": 600}}}},
+            "claims": {"n": {"name": "N", "body": "N is [600](#n).", "data": {"n": {"value": 600}}}},
         },
     )
     return root
@@ -130,18 +130,27 @@ def test_an_input_is_read_against_the_main_files_folder(tmp_path):
     assert results[0].hit.file.parent.name == "paper"
 
 
-def test_an_input_that_names_no_file_fails_and_says_where(tmp_path):
-    """3: an ``\\input`` of a file not there was passed over, so its citations went unchecked."""
+def test_an_input_that_names_no_file_is_a_note_and_says_where(tmp_path):
+    """3, round 3 and round 4: an ``\\input`` of a file git ignores and the build has not written (an export
+    a fresh clone lacks) fails nothing; any other project file not there (a typo) is a failure.
+
+    The note is said with its line and the command that writes it, and its citations are unchecked.
+    """
     root = _paper(tmp_path / "proj")
     main = _write(root / "paper" / "main.tex", "\\begin{document}\n\n\\input{sections/gone}\n\\end{document}\n")
-    (result,) = claims.check_tex_files([main], root)
-    assert not result.ok
-    assert result.hit.line == 3
-    assert result.message == "\\input{sections/gone} names no file inside the project, so its citations were not checked"
-    # And `chartbook run --check` says it as it is, not as a \cbcheck
+    _write(root / ".gitignore", "paper/sections/gone.tex\n")
+    _init_git(root)
+    notes: list = []
+    assert claims.check_tex_files([main], root, notes=notes) == []
+    (note,) = notes
+    assert note.line == 3
+    assert note.message.startswith("\\input{sections/gone} names paper/sections/gone.tex, which git ignores and the build has not written yet")
+    assert "`chartbook export tex paper/sections/gone.tex`" in note.message
+    # And `chartbook run --check` warns of it, with no problem
     _write_toml(root / "chartbook.toml", {**tomli.loads((root / "chartbook.toml").read_text(encoding="utf-8")), "project": {"id": "acme/paper", "tex_files": ["./paper/main.tex"]}})
-    (problem,) = [p for p in check.check_claims(load_manifest(root), root, allow_untracked=True) if "names no file" in p.message]
-    assert problem.message.startswith("\\input{sections/gone}")
+    with pytest.warns(UserWarning, match="has not written yet"):
+        problems = check.check_claims(load_manifest(root), root, allow_untracked=True)
+    assert not [p for p in problems if "gone" in p.message]
 
 
 def test_an_input_tex_finds_itself_or_outside_the_project_is_not_a_fault(tmp_path):
@@ -220,7 +229,7 @@ def test_a_review_of_a_whole_dependency_is_of_its_snapshot(isolated_env):
     assert not lock.pin(report, store=store).problems
 
     entry = reviews.add_review(report, "rates", extra_fields=_APPROVED)
-    written = tomli.loads((report / "claims" / "reviews" / "rates.toml").read_text(encoding="utf-8"))["review"][0]
+    written = tomli.loads((report / "reviews" / "rates.toml").read_text(encoding="utf-8"))["review"][0]
     assert written["snapshot"] == reviews.pinned_snapshots(report)["rates"]
     assert entry.target_hash.endswith("@" + written["snapshot"])
     assert _violations(report, store) == []
@@ -234,16 +243,25 @@ def test_a_review_of_a_whole_dependency_is_of_its_snapshot(isolated_env):
     assert len(_violations(report, store)) == 1
 
 
-def test_a_review_of_a_whole_dependency_written_before_snapshots_holds_on_its_commit(isolated_env):
-    """4: a review with no ``snapshot`` key, as 0.7.0's first builds wrote it, is of the commit alone."""
+def test_a_review_of_a_whole_dependency_written_without_its_snapshot_is_stale_and_says_why(isolated_env):
+    """4, round 4: a review with no ``snapshot`` key vouches for no snapshot, so it is stale while the pin is one.
+
+    Before round 4 it held on its commit alone, and a new snapshot of the same commit (data built
+    again) left it current. The audit says why, with the line that records it again.
+    """
     root, store = isolated_env["root"], isolated_env["store"]
     rates = _rates(root)
     commit = _init_git(rates)
     snapshot.make(rates, store=store)
     report = _report(root, {"id": "acme/rates"})
     assert not lock.pin(report, store=store).problems
-    _write_toml(report / "claims" / "reviews" / "rates.toml", {"review": [{"pipeline": "rates", "commit": commit, **_APPROVED}]})
-    assert _violations(report, store) == []
+    _write_toml(report / "reviews" / "rates.toml", {"review": [{"pipeline": "rates", "commit": commit, **_APPROVED}]})
+    assert len(_violations(report, store)) == 1
+    (entry,) = reviews.load_reviews(load_manifest(report), report)
+    assert not entry.current and entry.status == "stale"
+    assert "names no snapshot" in entry.why and "`chartbook review add rates`" in entry.why
+    text = audit.format_audit_report(audit.audit_claims(report, store=store))
+    assert "Whole-dependency review by" in text and "names no snapshot" in text
 
 
 @pytest.mark.parametrize("named", ["rates:claim/peak", "acme/rates:claim/peak"])
@@ -285,7 +303,7 @@ def _alpha(base: Path, extra_project: dict | None = None) -> Path:
                     "series": {"spread": {"unit": "bps"}},
                 }
             },
-            "claims": {"n": {"name": "N", "body": "N is [3](#n).", "values": {"n": {"value": 3, "unit": "count"}}}},
+            "claims": {"n": {"name": "N", "body": "N is [3](#n).", "data": {"n": {"value": 3, "unit": "count"}}}},
         },
     )
     (base / "_data").mkdir(exist_ok=True)
@@ -294,26 +312,26 @@ def _alpha(base: Path, extra_project: dict | None = None) -> Path:
 
 
 def test_review_add_writes_where_project_reviews_says(tmp_path):
-    """6: with ``[project] reviews``, `review add` wrote to ./claims/reviews/, which is then not read."""
+    """6: with ``[project] reviews``, `review add` wrote to ./reviews/, which is then not read."""
     base = _alpha(tmp_path / "alpha", {"reviews": ["./audit/*.toml"]})
     entry = reviews.add_review(base, "claim/n", scope="definition", extra_fields=_APPROVED)
     assert (base / "audit" / "n.toml").is_file()
-    assert not (base / "claims" / "reviews").exists()
+    assert not (base / "reviews").exists()
     assert [e.id for e in reviews.load_reviews(load_manifest(base), base)] == [entry.id]
 
 
 def test_review_add_writes_to_the_one_file_project_reviews_names(tmp_path):
     base = _alpha(tmp_path / "alpha", {"reviews": ["./REVIEWS.toml"]})
     reviews.add_review(base, "claim/n", scope="definition", extra_fields=_APPROVED)
-    reviews.add_review(base, "rates", scope="value", extra_fields=_APPROVED)
+    reviews.add_review(base, "dataframe/rates", scope="value", extra_fields=_APPROVED)
     assert len(tomli.loads((base / "REVIEWS.toml").read_text(encoding="utf-8"))["review"]) == 2
 
 
 def test_review_add_refuses_a_file_reviews_are_not_read_from(tmp_path):
     base = _alpha(tmp_path / "alpha", {"reviews": ["./audit/*.toml"]})
     with pytest.raises(ValueError, match="is not a file this pipeline's reviews are read from"):
-        reviews.add_review(base, "claim/n", scope="definition", file_path=base / "claims" / "reviews" / "x.toml")
-    assert not (base / "claims" / "reviews").exists()
+        reviews.add_review(base, "claim/n", scope="definition", file_path=base / "reviews" / "x.toml")
+    assert not (base / "reviews").exists()
 
 
 def test_review_add_refuses_patterns_it_cannot_write_to(tmp_path):
@@ -328,10 +346,10 @@ def test_review_add_refuses_patterns_it_cannot_write_to(tmp_path):
 def test_a_value_review_goes_stale_when_the_definition_changes(tmp_path):
     """7: a value review of a dataframe stayed fresh when its unit changed and its bytes did not."""
     base = _alpha(tmp_path / "alpha")
-    entry = reviews.add_review(base, "rates", scope="value", extra_fields=_APPROVED)
-    assert entry.definition_hash and entry.definition_hash.startswith("sha256:")
+    entry = reviews.add_review(base, "dataframe/rates", scope="value", extra_fields=_APPROVED)
+    assert entry.spec_hash and entry.spec_hash.startswith("sha256:")
     assert _records(base)[entry.id]["status"] == "fresh"
-    assert _records(base)[entry.id]["definition_hash"] == entry.definition_hash
+    assert _records(base)[entry.id]["spec_hash"] == entry.spec_hash
 
     raw = tomli.loads((base / "chartbook.toml").read_text(encoding="utf-8"))
     raw["dataframes"]["rates"]["series"]["spread"]["unit"] = "pct"
@@ -343,26 +361,38 @@ def test_a_value_review_goes_stale_when_the_definition_changes(tmp_path):
 def test_a_value_review_without_a_definition_hash_is_of_the_data_alone(tmp_path):
     """7: a value review written before ``definition_hash`` keeps its meaning."""
     base = _alpha(tmp_path / "alpha")
-    reviews.add_review(base, "rates", scope="value", extra_fields=_APPROVED)
-    file = base / "claims" / "reviews" / "rates.toml"
+    reviews.add_review(base, "dataframe/rates", scope="value", extra_fields=_APPROVED)
+    file = base / "reviews" / "rates.toml"
     file.write_text(
-        "\n".join(line for line in file.read_text(encoding="utf-8").splitlines() if not line.startswith("definition_hash")) + "\n",
+        "\n".join(line for line in file.read_text(encoding="utf-8").splitlines() if not line.startswith("spec_hash")) + "\n",
         encoding="utf-8",
     )
     raw = tomli.loads((base / "chartbook.toml").read_text(encoding="utf-8"))
     raw["dataframes"]["rates"]["series"]["spread"]["unit"] = "pct"
     _write_toml(base / "chartbook.toml", raw)
     (record,) = [r for r in _records(base).values() if r.get("kind") == "Review"]
-    assert record["status"] == "fresh" and "definition_hash" not in record
+    assert record["status"] == "fresh" and "spec_hash" not in record
 
 
 def test_definition_hash_goes_on_a_value_review_only(tmp_path):
     base = _alpha(tmp_path / "alpha")
-    reviews.add_review(base, "rates", scope="definition", extra_fields=_APPROVED)
-    file = base / "claims" / "reviews" / "rates.toml"
-    file.write_text(file.read_text(encoding="utf-8") + 'definition_hash = "sha256:' + "0" * 64 + '"\n', encoding="utf-8")
-    with pytest.raises(ValueError, match="'definition_hash' goes on a value review only"):
+    reviews.add_review(base, "dataframe/rates", scope="definition", extra_fields=_APPROVED)
+    file = base / "reviews" / "rates.toml"
+    file.write_text(file.read_text(encoding="utf-8") + 'spec_hash = "sha256:' + "0" * 64 + '"\n', encoding="utf-8")
+    with pytest.raises(ValueError, match="'spec_hash' goes on a value review only"):
         reviews.load_reviews(load_manifest(base), base)
+
+
+def test_a_0_6_review_file_with_definition_hash_still_reads(tmp_path):
+    """0.6 wrote ``definition_hash``; 0.7 reads it as ``spec_hash``."""
+    base = _alpha(tmp_path / "alpha")
+    reviews.add_review(base, "dataframe/rates", scope="value", extra_fields=_APPROVED)
+    file = base / "reviews" / "rates.toml"
+    file.write_text(file.read_text(encoding="utf-8").replace("spec_hash", "definition_hash"), encoding="utf-8")
+    (entry,) = reviews.load_reviews(load_manifest(base), base)
+    assert entry.spec_hash
+    (record,) = [r for r in _records(base).values() if r.get("kind") == "Review"]
+    assert record["status"] == "fresh" and record["spec_hash"] == entry.spec_hash
 
 
 # 8 ---------------------------------------------------------------------------
@@ -407,17 +437,16 @@ def test_series_bounds_on_a_glob_that_matches_nothing_say_nothing(tmp_path):
 # 9 ---------------------------------------------------------------------------
 
 
-def test_require_units_covers_a_csv_claims_columns(tmp_path):
-    """9: ``[policy.units] require_units`` passed over a ``table_path`` claim's columns."""
+def test_require_units_covers_a_csv_tables_columns(tmp_path):
+    """9: ``[policy.units] require_units`` passed over a keyed CSV's columns (a [tables.*] asset in 0.7.0)."""
     base = _pipeline(
         tmp_path / "p",
         {
             "project": {"id": "acme/p"},
-            "claims": {
+            "tables": {
                 "t": {
                     "name": "Table",
-                    "body": "Alpha is [-0.3](#S1/alpha).",
-                    "table_path": "./claims/t.csv",
+                    "path": "./claims/t.csv",
                     "key_col": "row",
                     "units": {"alpha": "pct/mo"},
                 }
@@ -427,7 +456,8 @@ def test_require_units_covers_a_csv_claims_columns(tmp_path):
     )
     _write(base / "claims" / "t.csv", "row,alpha,r2,label\nS1,-0.3,0.41,small\n")
     found = [(v.asset, v.message) for v in audit.audit_claims(base).policy_violations]
-    assert found == [("acme/p:claim/t#r2", "numeric column 'r2' of the claim's table has no declared unit (policy.units.require_units).")]
+    assert [asset for asset, _ in found] == ["acme/p:table/t#r2"], found
+    assert "numeric column 'r2'" in found[0][1] and "policy.units.require_units" in found[0][1]
 
 
 # 10 --------------------------------------------------------------------------
@@ -475,7 +505,7 @@ def test_a_catalog_keeps_a_value_reviews_definition(isolated_env):
     base = _alpha(root / "alpha")
     _write(base / ".gitignore", "_data/\n")
     _init_git(base)
-    entry = reviews.add_review(base, "rates", scope="value", extra_fields=_APPROVED)
+    entry = reviews.add_review(base, "dataframe/rates", scope="value", extra_fields=_APPROVED)
     raw = tomli.loads((base / "chartbook.toml").read_text(encoding="utf-8"))
     raw["dataframes"]["rates"]["series"]["spread"]["unit"] = "pct"
     _write_toml(base / "chartbook.toml", raw)
@@ -483,7 +513,7 @@ def test_a_catalog_keeps_a_value_reviews_definition(isolated_env):
     _git(base, "commit", "--quiet", "-m", "A review, then a new unit")
     snapshot.make(base, store=store)
     record = _catalog(root, store)[entry.id]
-    assert record["definition_hash"] == entry.definition_hash
+    assert record["spec_hash"] == entry.spec_hash
     assert (record["current"], record["status"]) == (False, "stale")
 
 
@@ -495,7 +525,7 @@ def test_a_catalog_names_a_reviewed_dependency_asset_by_its_id(isolated_env):
     snapshot.make(rates, store=store)
     report = _report(root, {"id": "acme/rates"})
     raw = tomli.loads((report / "chartbook.toml").read_text(encoding="utf-8"))
-    raw["claims"] = {"own": {"name": "Own", "body": "It is [1](#n).", "values": {"n": {"value": 1, "unit": "count"}}}}
+    raw["claims"] = {"own": {"name": "Own", "body": "It is [1](#n).", "data": {"n": {"value": 1, "unit": "count"}}}}
     _write_toml(report / "chartbook.toml", raw)
     _write(report / ".gitignore", "chartbook.lock\n")
     assert not lock.pin(report, store=store).problems

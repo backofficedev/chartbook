@@ -19,7 +19,7 @@ from chartbook.writers.stored import inert_markdown
 
 def test_extract_links_handles_inline_reference_autolink_and_ignores_code_and_math():
     md = """\
-See [the data](cb:fred), [Exhibit 1](cb:chart/ex1), and <cb:note/method>.
+See [the data](cb:dataframe/fred), [Exhibit 1](cb:chart/ex1), and <cb:note/method>.
 Also [ref style][f].
 
 Ignore inline code `[nope](cb:missing)` and `$a[0](cb:math_fake)$`.
@@ -42,15 +42,15 @@ Inside a MyST note directive, [this link](cb:model/ar1) MUST be found!
 
 <!-- [commented](cb:comment_fake) -->
 
-[f]: cb:fred#dgs10?as=bps&tol=0.5
+[f]: cb:dataframe/fred#dgs10?as=bps&tol=0.5
 """
     found = crosslinks.extract_links(md)
     hrefs = [lnk.raw_href for lnk in found]
     assert hrefs == [
-        "cb:fred",
+        "cb:dataframe/fred",
         "cb:chart/ex1",
         "cb:note/method",
-        "cb:fred#dgs10?as=bps&tol=0.5",
+        "cb:dataframe/fred#dgs10?as=bps&tol=0.5",
         "cb:model/ar1",
     ]
     assert all(lnk.error is None for lnk in found)
@@ -97,15 +97,15 @@ def test_crosslinks_check_backlinks_sphinx_and_react(pipeline_project_with_notes
     note_file = notes_dir / "note1.md"
     note_file.write_text(
         "# Methodology Note\n\n"
-        "Built from [the main dataset](cb:dataframe_0) and plotted in [Chart 0](cb:chart/chart_0_0).\n"
-        "Also checks [a specific column](cb:dataframe_0#col_a) and [this note](cb:note/note1).\n",
+        "Built from [the main dataset](cb:dataframe/dataframe_0) and plotted in [Chart 0](cb:chart/chart_0_0).\n"
+        "Also checks [a specific column](cb:dataframe/dataframe_0#col_a) and [this note](cb:note/note1).\n",
         encoding="utf-8",
     )
     # Add a site page citing note1 and dataframe_0
     site_dir = project / "docs_src" / "site"
     site_dir.mkdir(parents=True, exist_ok=True)
     (site_dir / "guide.md").write_text(
-        "# Guide\n\nRead [Methodology](cb:note/note1) and [Data](cb:dataframe_0).\n",
+        "# Guide\n\nRead [Methodology](cb:note/note1) and [Data](cb:dataframe/dataframe_0).\n",
         encoding="utf-8",
     )
     # Declare series col_a on dataframe_0 so cb:dataframe_0#col_a validates cleanly
@@ -155,8 +155,8 @@ def test_crosslinks_check_backlinks_sphinx_and_react(pipeline_project_with_notes
     views_by_id = {v["id"]: v for v in payload["records"]}
     assert f"{pid}:note/note1" in views_by_id
     note_view = views_by_id[f"{pid}:note/note1"]
-    assert note_view["cb_links"]["cb:dataframe_0"]["to"] == "/p/$pipe/data/$name"
-    assert note_view["cb_links"]["cb:dataframe_0#col_a"]["search"] == {"tab": "columns", "part": "col_a"}
+    assert note_view["cb_links"]["cb:dataframe/dataframe_0"]["to"] == "/p/$pipe/data/$name"
+    assert note_view["cb_links"]["cb:dataframe/dataframe_0#col_a"]["search"] == {"tab": "columns", "part": "col_a"}
     assert note_view["cb_links"]["cb:note/note1"]["to"] == "/p/$pipe/note/$name"
     df_view = views_by_id[f"{pid}:dataframe_0"]
     assert f"{pid}:note/note1" in df_view["cited_by"]
@@ -167,7 +167,7 @@ def test_broken_crosslinks_and_undeclared_deps_reported(pipeline_project_with_no
     project = pipeline_project_with_notes
     note_file = project / "docs_src" / "note1.md"
     note_file.write_text(
-        "Broken [missing](cb:chart/does_not_exist) and [undeclared](cb:other_pipe:df).\n",
+        "Broken [missing](cb:chart/does_not_exist) and [undeclared](cb:other_pipe:dataframe/df).\n",
         encoding="utf-8",
     )
     manifest = load_manifest(project)
@@ -179,11 +179,11 @@ def test_broken_crosslinks_and_undeclared_deps_reported(pipeline_project_with_no
 
 def test_a_link_into_a_path_dependency_finds_what_it_declares(tmp_path):
     # check looked names up by kind ("chart") in a table keyed by table ("charts"), so every
-    # cb: link into a dependency's folder was called broken; claims in [project] claims files too
+    # cb: link into a dependency's folder was called broken; claims in [project] includes files too
     upstream = tmp_path / "rates"
     (upstream / "claims").mkdir(parents=True)
     (upstream / "chartbook.toml").write_text(
-        '[project]\nid = "acme/rates"\nclaims = ["./claims/*.toml"]\n\n'
+        '[project]\nid = "acme/rates"\nincludes = ["./claims/*.toml"]\n\n'
         '[charts.curve]\npath = "./curve.html"\n\n'
         '[claims.inline_claim]\nbody = "Inline."\n',
         encoding="utf-8",
@@ -209,3 +209,69 @@ def test_a_link_into_a_path_dependency_finds_what_it_declares(tmp_path):
     ) == []
     found = problems("[x](cb:acme/rates:chart/no_such_chart)\n")
     assert len(found) == 1 and "chart 'no_such_chart' is not declared in dependency 'acme/rates'" in found[0]
+
+
+# ---- round 3 review, 2026-12-12: no quadratic or recursive reading -------------------------------
+
+
+def test_many_pictures_on_one_line_are_read_once():
+    import time
+
+    text = "![a](cb:chart/x) " * (200_000 // 17)
+    started = time.monotonic()
+    embeds = crosslinks.extract_embeds(text)
+    assert time.monotonic() - started < 8  # linear: well under a second here; the quadratic reading took 38 s (a slow CI runner may take a few)
+    assert len(embeds) == 200_000 // 17 and all(e.prefix == "" and not e.is_block for e in embeds)
+
+
+def test_a_block_in_a_quote_still_has_its_prefix():
+    (embed,) = crosslinks.extract_embeds("> ![a](cb:chart/x)\n")
+    assert embed.is_block and embed.prefix == "> "
+
+
+def test_deeply_nested_directives_are_read_without_recursion():
+    text = ":::{note}\n" * 2000 + "See [x](cb:chart/x).\n"
+    (link,) = crosslinks.extract_links(text)
+    assert link.ref_text == "chart/x"
+    # a code fence inside a directive is still code, at any depth
+    nested = "::::{note}\n:::{tip}\n[w](cb:chart/w)\n```\n[y](cb:chart/y)\n```\n:::\n::::\n[z](cb:chart/z)\n"
+    assert [l.ref_text for l in crosslinks.extract_links(nested)] == ["chart/w", "chart/z"]
+    assert len(crosslinks.blank_non_prose(nested)) == len(nested)
+
+
+def test_many_fences_left_open_are_read_once():
+    import time
+
+    started = time.monotonic()
+    crosslinks.blank_non_prose(":::{note}\n" * 50_000)
+    crosslinks.blank_non_prose("```\n" * 50_000)
+    crosslinks.blank_non_prose("````\n```\n" * 25_000)
+    assert time.monotonic() - started < 8  # the quadratic reading took 20 s
+
+
+# ---- round 4 review, 2026-12-12: long fences left open, then many short closers --------------------
+
+
+def test_long_fences_never_closed_by_short_closers_are_read_in_linear_time():
+    import time
+
+    n = 24_000
+    text = "::::::::::{note}\n" * n + ":::\n" * n  # about 0.5 MB
+    assert len(text) > 500_000
+    started = time.monotonic()
+    blanked = crosslinks.blank_non_prose(text)
+    assert time.monotonic() - started < 8  # a slow CI runner took 1.08 s once (2026-12-12): the bound is what tells linear from quadratic
+    assert len(blanked) == len(text)
+
+
+def test_first_at_least_finds_the_first_long_enough_closer():
+    import random
+
+    rng = random.Random(4)
+    for _ in range(300):
+        values = [rng.randint(3, 12) for _ in range(rng.randint(0, 40))]
+        tree = crosslinks._FirstAtLeast(values)
+        for start in range(len(values) + 2):
+            for least in (3, 5, 8, 12, 13):
+                want = next((k for k in range(start, len(values)) if values[k] >= least), -1)
+                assert tree.find(start, least) == want

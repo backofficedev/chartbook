@@ -42,7 +42,7 @@ def test_a_notebook_that_asks_to_run_is_not_run_by_a_site_build(pipeline_project
     _notebook_that_runs(pipeline_project / "_output" / "nb.ipynb", marker, asks)
     path = pipeline_project / "chartbook.toml"
     table = tomlfile.read(path)
-    table["notebooks"] = {"nb": {"path": "./_output/nb.ipynb", "docs": "A notebook."}}
+    table["notebooks"] = {"nb": {"path": "./_output/nb.ipynb"}}
     path.write_text(tomli_w.dumps(table), encoding="utf-8", newline="\n")
     monkeypatch.chdir(pipeline_project)
     generate_docs(output_dir=pipeline_project / "docs_test", project_dir=Path("."), keep_build_dirs=False)
@@ -87,7 +87,7 @@ def _writes(marker: Path) -> str:
 def _build_with(pipeline_project, monkeypatch, kind, name, relative):
     path = pipeline_project / "chartbook.toml"
     table = tomlfile.read(path)
-    table[kind] = {name: {"path": relative, "docs": "A page."} if kind == "notebooks" else {"path": relative}}
+    table[kind] = {name: {"path": relative}}
     path.write_text(tomli_w.dumps(table), encoding="utf-8", newline="\n")
     monkeypatch.chdir(pipeline_project)
     generate_docs(output_dir=pipeline_project / "docs_test", project_dir=Path("."), keep_build_dirs=False)

@@ -41,13 +41,20 @@ def test_no_write_up_is_refused_naming_the_file_and_table(tmp_path, monkeypatch,
     if table == "dataframes":
         del manifest["dataframes"]["out"]["docs"]
     else:
-        manifest["charts"] = {"c": {"path": "./c.html", "dataframe": "out"}}
+        manifest["charts"] = {"c": {"path": "./c.html", "depends_on": ["dataframe/out"]}}
     (tmp_path / "chartbook.toml").write_text(tomli_w.dumps(manifest), encoding="utf-8")
     monkeypatch.chdir(tmp_path)
+    name = "out" if table == "dataframes" else "c"
+    # 0.7.0: docs is no longer mandatory; a missing write-up is not refused by itself
+    result = CliRunner().invoke(main, ["run", "--check"])
+    assert result.exit_code == 0, result.output
+    assert f"[{table}.{name}] docs: required" not in result.output
+    # ... only when [policy.required] asks for it, naming the file and the table
+    manifest["policy"] = {"required": {table: ["docs"]}}
+    (tmp_path / "chartbook.toml").write_text(tomli_w.dumps(manifest), encoding="utf-8")
     result = CliRunner().invoke(main, ["run", "--check"])
     assert result.exit_code == 1
-    name = "out" if table == "dataframes" else "c"
-    assert f"chartbook.toml: [{table}.{name}]: " in result.output and 'write docs = "What it is."' in result.output
+    assert f"chartbook.toml: [{table}.{name}] docs: required by the pipeline's policy" in result.output
 
 
 def test_a_name_that_reads_as_a_hash_is_read_as_one(forecast):  # noqa: F811

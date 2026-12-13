@@ -1841,14 +1841,40 @@ class Store(abc.ABC):
         """
         return None
 
-    def holds_whole(self, pipeline: str, content_hashes: Iterable[str]) -> bool:
+    def holds_whole(
+        self, pipeline: str, content_hashes: Iterable[str], commit: Optional[str] = None, made_by: Optional[str] = None
+    ) -> bool:
         """Whether one recorded snapshot of a pipeline holds every one of these assets whole, its own files at the sizes its record says.
 
         What says that a pin from a clone would add nothing. A store that
         keeps each file once has one place for each: there, whether it has
         them all.
+
+        :param commit: Where given, only a snapshot of that commit counts:
+            a table's display file is read from a snapshot of the commit
+            its pin names (:func:`chartbook.resolve.pinned_companion`).
+            A store that cannot list its records then says no: the pin's
+            snapshot is written rather than lost.
+        :param made_by: Where given (``pin``), only a snapshot made so
+            counts: a pin keeps the displays of its commit in a small
+            snapshot of its own, so that ``store gc`` need not keep the
+            owner's whole snapshot for a display file.
         """
-        return all(self.has(content_hash) for content_hash in content_hashes)
+        wanted = set(content_hashes)
+        if commit is None and made_by is None:
+            return all(self.has(content_hash) for content_hash in wanted)
+        if not wanted:
+            return True
+        records = getattr(self, "records", None)
+        if not callable(records):
+            return False
+        # One snapshot of that commit names every asset, and its files are there
+        return any(
+            record.readable and record.pipeline == pipeline and (commit is None or record.commit == commit)
+            and (made_by is None or record.made_by == made_by)
+            and wanted <= {asset.content_hash for asset in record.assets}
+            for record in records()
+        ) and all(self.has(content_hash, pipeline) for content_hash in wanted)
 
     def verify_snapshot(
         self, record: Path, content_hashes: Iterable[str], only: bool = False, read: Optional[dict] = None
@@ -2404,6 +2430,42 @@ def _increments_bytes_of(document: dict) -> int:
     return count if isinstance(count, int) and not isinstance(count, bool) and count > 0 else 0
 
 
+#: The snapshot versions whose records the store follows. v3 (ChartBook 0.7) adds companions to a record
+#: (:data:`COMPANIONS`): a 0.6 store reads a v3 record as one of another version, and so never sweeps a companion's files.
+SNAPSHOT_SCHEMAS = ("chartbook/snapshot/v1", "chartbook/snapshot/v2", "chartbook/snapshot/v3")
+
+#: The parts a ``chartbook/snapshot/v3`` record keeps beside its asset's own object: a structured
+#: ``[tables.*]``'s display file and its preview, each ``{"path", "content_hash", "size_bytes", "stored"}``.
+#: Of a snapshot only: a lockfile never copies them.
+COMPANIONS = ("display", "preview")
+
+
+def record_companions(record: dict) -> list[tuple[str, dict]]:
+    """The companions a record carries (:data:`COMPANIONS`), each ``(its name, its part)``."""
+    if not isinstance(record, dict):
+        return []
+    return [(name, record[name]) for name in COMPANIONS if isinstance(record.get(name), dict)]
+
+
+def snapshot_parts(document: dict) -> list[dict]:
+    """Every part of a snapshot's record that names an object the store keeps: each asset's record, each record's companions, the index and the documents.
+
+    The one walk of a record's parts: what the store keeps, verifies, moves,
+    copies and sweeps is what this gives. The parts are the document's own
+    dictionaries, so a caller may change them in place (pop ``stored``).
+    """
+    parts: list[dict] = []
+    records = document.get("records") if isinstance(document, dict) else None
+    for record in records if isinstance(records, list) else ():
+        if isinstance(record, dict):
+            parts.append(record)
+            parts.extend(part for _, part in record_companions(record))
+    for name in ("index", "documents"):
+        if isinstance(document, dict) and isinstance(document.get(name), dict):
+            parts.append(document[name])
+    return parts
+
+
 def read_kept_record(path: Path) -> KeptRecord:
     """What the store reads of one snapshot's record (:class:`KeptRecord`), once while it is unchanged."""
     stamp = _record_stamp(path)
@@ -2414,7 +2476,7 @@ def read_kept_record(path: Path) -> KeptRecord:
     try:
         with open(_any_length(path), encoding="utf-8") as f:
             document = json.load(f)
-        if document.get("schema") not in ("chartbook/snapshot/v1", "chartbook/snapshot/v2"):
+        if document.get("schema") not in SNAPSHOT_SCHEMAS:
             raise ValueError("a record of another version")  # its dictionary is not this version's to follow
         code = document["code"]
         commit = code["commit"]
@@ -2426,13 +2488,7 @@ def read_kept_record(path: Path) -> KeptRecord:
         if not all(isinstance(value, str) for value in (pipeline, made_at, subdirectory)):
             raise ValueError("not a record")
         made_by = document.get("made_by", "snapshot")
-        parts = []
-        for record in document.get("records") or []:
-            if isinstance(record, dict):
-                parts.append(record)
-        for name in ("index", "documents"):
-            if isinstance(document.get(name), dict):
-                parts.append(document[name])
+        parts = snapshot_parts(document)
     except (OSError, ValueError, KeyError, TypeError, AttributeError):
         found = KeptRecord(path, readable=False, stamp=stamp or ())
         _read_records[str(path)] = found
@@ -4263,11 +4319,16 @@ class FolderStore(Store):
         """The files one snapshot's record names that are not where it says, or are there at another size, by their paths in the pipeline (:meth:`Store.holes_of`)."""
         return _holes(read_kept_record(Path(record)), asked=asked)
 
-    def holds_whole(self, pipeline: str, content_hashes: Iterable[str]) -> bool:
+    def holds_whole(
+        self, pipeline: str, content_hashes: Iterable[str], commit: Optional[str] = None, made_by: Optional[str] = None
+    ) -> bool:
         """Whether one recorded snapshot of the pipeline holds every one of these assets whole (:meth:`Store.holds_whole`): one snapshot, not a file from each."""
         wanted = set(content_hashes)
         for record in self.records():
-            if record.readable and record.pipeline == pipeline:
+            if (
+                record.readable and record.pipeline == pipeline and (commit is None or record.commit == commit)
+                and (made_by is None or record.made_by == made_by)
+            ):
                 held = [asset for asset in record.assets if asset.content_hash in wanted]
                 if wanted <= {asset.content_hash for asset in held} and all(
                     _is_whole(file, record.folder.parent) for asset in held for file in asset.files

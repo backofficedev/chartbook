@@ -220,11 +220,10 @@ def _scratch_declared(root: Path) -> Path:
 
 def _scratch_in_no_asset(root: Path, relative: Path) -> None:
     """Refuse the scratch folder, the default too, where it would join a declared asset (:func:`chartbook.manifest._refuse_scratch_in_an_asset`)."""
-    from chartbook import tomlfile
-    from chartbook.manifest import _refuse_scratch_in_an_asset
+    from chartbook.manifest import _refuse_scratch_in_an_asset, read_merged_manifest
 
     try:
-        raw = tomlfile.read(root / "chartbook.toml")
+        raw, _ = read_merged_manifest(root)
     except (OSError, ValueError):
         return
     _refuse_scratch_in_an_asset(raw, root, relative.as_posix())

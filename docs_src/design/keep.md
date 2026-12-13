@@ -61,6 +61,12 @@ marked asset is a model whose every version is labelled. The snapshot stays whol
 keeps its commit, its date, its data dictionary and its page in the catalog, and `chartbook restore`
 has a record to read.
 
+A structured table (`[tables.*]` with data) is versioned by its data. Each version of its data keeps
+its newest snapshot, and with it the display file and preview drawn from that version, so the
+drawing of every kept version survives. A display redrawn over the same data (a PDF's creation date,
+an HTML file's random ids) is no version of its own: five builds that redraw it over unchanged data
+keep one snapshot, not five (*decided 2026-12-12*).
+
 "Every version" was chosen over "the newest only" (*decided 2026-10-18*). What it costs is bounded by
 how many times the costly thing was in fact made, which is what was paid for; a version made twice
 to the same bytes is one object, by content hash. The newest alone would lose the point: a bad

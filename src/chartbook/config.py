@@ -68,6 +68,9 @@ UNTRUSTED_ENV_VAR = "CHARTBOOK_UNTRUSTED_SOURCE"
 #: look are passed over (:func:`chartbook.manifest._site_keys_said`). A folder the user has not
 #: trusted is untrusted too, but it is theirs to edit, and is not passed over.
 STORED_VERSION_ENV_VAR = "CHARTBOOK_STORED_VERSION"
+#: Set by a catalog version build (:mod:`chartbook.versions`) so ``publish = false`` assets,
+#: their Series, Reviews, and cross-link references are hard-excluded from version sites.
+PUBLISHED_ONLY_ENV_VAR = "CHARTBOOK_PUBLISHED_ONLY"
 
 
 def untrusted_source() -> bool:
@@ -83,6 +86,11 @@ def untrusted_source() -> bool:
 def stored_version_build() -> bool:
     """Whether this build is of a version laid out from the store by a catalog build (:data:`STORED_VERSION_ENV_VAR`)."""
     return untrusted_source() and os.environ.get(STORED_VERSION_ENV_VAR, "").strip() == "1"
+
+
+def published_only_build() -> bool:
+    """Whether this build excludes ``publish = false`` assets (catalog version sub-sites)."""
+    return os.environ.get(PUBLISHED_ONLY_ENV_VAR, "").strip() == "1"
 
 
 def get_global_config_dir() -> Path:

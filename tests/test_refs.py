@@ -150,6 +150,45 @@ class TestExpectedKind:
             parse_asset_ref("gdp", kind="charts")
 
 
+class TestRequireKind:
+    """0.7.0: user-authored cross-kind surfaces name the kind (``require_kind=True``)."""
+
+    @pytest.mark.parametrize("text", ["gdp", "rates:gdp", "acme/rates:gdp", "gdp#dgs10", "rates:gdp@v2"])
+    def test_a_bare_name_is_refused(self, text):
+        with pytest.raises(ValueError, match="must include an explicit asset kind") as excinfo:
+            parse_asset_ref(text, require_kind=True)
+        prefix = text.split(":")[0] + ":" if ":" in text else ""
+        assert f"{prefix}dataframe/gdp" in str(excinfo.value)
+
+    def test_a_named_kind_is_accepted(self):
+        assert parse_asset_ref("dataframe/gdp", require_kind=True) == AssetRef(name="gdp")
+        assert parse_asset_ref("rates:table/gdp", require_kind=True).kind == "table"
+
+    def test_kind_given_by_the_caller_satisfies_it(self):
+        assert parse_asset_ref("gdp", kind="chart", require_kind=True) == AssetRef(kind="chart", name="gdp")
+
+    def test_a_bare_name_is_still_a_dataframe_by_default(self):
+        assert parse_asset_ref("gdp") == AssetRef(kind=DEFAULT_KIND, name="gdp")
+
+
+class TestExplicitStr:
+    """Human output always says ``kind/name``; ``str()`` stays the wire ID."""
+
+    def test_a_dataframe_says_its_kind(self):
+        ref = parse_asset_ref("acme/rates:treasury")
+        assert ref.explicit_str() == "acme/rates:dataframe/treasury"
+        assert str(ref) == "acme/rates:treasury"
+
+    def test_other_kinds_read_the_same_both_ways(self):
+        ref = parse_asset_ref("rates:chart/curve#a@v1")
+        assert ref.explicit_str() == str(ref) == "rates:chart/curve#a@v1"
+
+    def test_it_parses_back_to_the_same_reference(self):
+        for text in ("gdp", "chart/gdp", "acme/rates:gdp#x", "rates:model/m@champion"):
+            ref = parse_asset_ref(text)
+            assert parse_asset_ref(ref.explicit_str(), require_kind=True) == ref
+
+
 class TestRejected:
     def test_empty(self):
         with pytest.raises(ValueError, match="cannot be empty"):
@@ -243,6 +282,7 @@ class TestAssetRef:
         assert [AssetRef(kind=kind, name="x").table for kind in KINDS] == [
             "dataframes",
             "charts",
+            "tables",
             "notebooks",
             "notes",
             "models",

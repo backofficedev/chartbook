@@ -71,9 +71,24 @@ _SCALE_SUFFIXES: dict[str, int] = {
     "T": 10**12,
 }
 
-#: Standard ISO 4217 currency codes recognized directly (any 3 uppercase ASCII letters
-#: are accepted as a currency code unless they match a non-currency built-in unit).
+#: Built-in units spelled with three capital letters, never a currency.
 _NON_CURRENCY_3LETTER = frozenset({"PCT", "BPS", "BBL", "KWH", "MWH", "GWH", "TWH", "SEC", "MIN", "DAY", "QTR", "YRS"})
+
+#: The ISO 4217 currency codes (and BTC, ETH): only these three capital letters are a currency.
+#: Any other (ROE, GDP, EPS) is a label, kept as written, as any other unit ChartBook does not know.
+_CURRENCY_CODES = frozenset(
+    """
+    AED AFN ALL AMD ANG AOA ARS AUD AWG AZN BAM BBD BDT BGN BHD BIF BMD BND BOB BOV BRL BSD BTN BWP
+    BYN BZD CAD CDF CHE CHF CHW CLF CLP CNH CNY COP COU CRC CUC CUP CVE CZK DJF DKK DOP DZD EGP ERN
+    ETB EUR FJD FKP GBP GEL GHS GIP GMD GNF GTQ GYD HKD HNL HRK HTG HUF IDR ILS INR IQD IRR ISK JMD
+    JOD JPY KES KGS KHR KMF KPW KRW KWD KYD KZT LAK LBP LKR LRD LSL LYD MAD MDL MGA MKD MMK MNT MOP
+    MRU MUR MVR MWK MXN MXV MYR MZN NAD NGN NIO NOK NPR NZD OMR PAB PEN PGK PHP PKR PLN PYG QAR RON
+    RSD RUB RWF SAR SBD SCR SDG SEK SGD SHP SLE SLL SOS SRD SSP STN SVC SYP SZL THB TJS TMT TND TOP
+    TRY TTD TWD TZS UAH UGX USD USN UYI UYU UYW UZS VED VES VND VUV WST XAF XAG XAU XBA XBB XBC XBD
+    XCD XCG XDR XOF XPD XPF XPT XSU XUA YER ZAR ZMW ZWG ZWL
+    BTC ETH
+    """.split()
+)
 
 #: Allowed symbolic domain bounds.
 VALID_BOUNDS = frozenset({"probability", "correlation", "nonnegative"})
@@ -250,12 +265,12 @@ def _parse_numerator(raw: str) -> Optional[tuple[str, str, int, int, Optional[st
             return f"count:{suffix}", "count", mult, 1, None, f"count:{suffix}"
         if base.lower() == "bbl" and suffix in ("k", "M", "B"):
             return f"bbl:{suffix}", "oil_volume", mult, 1, None, f"bbl:{suffix}"
-        if len(base) == 3 and base.isalpha() and base.isupper() and base not in _NON_CURRENCY_3LETTER:
+        if base in _CURRENCY_CODES:
             return f"{base}:{suffix}", f"currency:{base}", mult, 1, base, f"{base}:{suffix}"
         return None
 
     # Unscaled 3-letter uppercase ISO currency code (USD, EUR, GBP, JPY, CAD, ...)
-    if len(stripped) == 3 and stripped.isalpha() and stripped.isupper() and stripped not in _NON_CURRENCY_3LETTER:
+    if stripped in _CURRENCY_CODES:
         return stripped, f"currency:{stripped}", 1, 1, stripped, stripped
 
     return None
@@ -363,6 +378,35 @@ def parse_unit(text: str) -> UnitSpec:
     )
 
 
+#: A written number's power of ten stays within this many places either way: 1e400 or 1e-999999999 is
+#: refused, since an exact fraction of it is huge (or slow to build) and no real value needs it.
+MAX_DECIMAL_EXPONENT = 100
+
+
+def _decimal_to_fraction(dec: Decimal, shown: Any) -> Fraction:
+    """An exact fraction of a finite *dec*, refused past :data:`MAX_DECIMAL_EXPONENT`."""
+    if not dec.is_finite():
+        raise UnitError(f"Non-finite numeric value: {shown!r}")
+    if dec and abs(dec.adjusted()) > MAX_DECIMAL_EXPONENT:
+        raise UnitError(
+            f"The number {shown!r} is too large or too small: its power of ten is past "
+            f"{MAX_DECIMAL_EXPONENT} either way."
+        )
+    return Fraction(dec)
+
+
+def _display_number(value: Fraction) -> str:
+    """*value* to 6 significant digits, as '%.6g' writes it; never raises for a value past a float's range."""
+    try:
+        return f"{float(value):.6g}"
+    except OverflowError:
+        from decimal import localcontext
+
+        with localcontext() as ctx:
+            ctx.prec = 12
+            return f"{Decimal(value.numerator) / Decimal(value.denominator):.6g}"
+
+
 def _to_fraction(value: Union[int, float, Decimal, Fraction, str]) -> Fraction:
     """Convert any finite numeric value to an exact :class:`Fraction`.
 
@@ -376,9 +420,7 @@ def _to_fraction(value: Union[int, float, Decimal, Fraction, str]) -> Fraction:
     if isinstance(value, int):
         return Fraction(value, 1)
     if isinstance(value, Decimal):
-        if not value.is_finite():
-            raise UnitError(f"Non-finite numeric value: {value}")
-        return Fraction(value)
+        return _decimal_to_fraction(value, value)
     if isinstance(value, float):
         if not math.isfinite(value):
             raise UnitError(f"Non-finite numeric value: {value}")
@@ -388,9 +430,7 @@ def _to_fraction(value: Union[int, float, Decimal, Fraction, str]) -> Fraction:
             dec = Decimal(value.strip())
         except InvalidOperation as error:
             raise UnitError(f"Cannot parse numeric value {value!r}.") from error
-        if not dec.is_finite():
-            raise UnitError(f"Non-finite numeric value: {value!r}")
-        return Fraction(dec)
+        return _decimal_to_fraction(dec, value)
     raise UnitError(f"Expected numeric value, got {type(value).__name__}.")
 
 
@@ -416,6 +456,12 @@ def convert(
     if src.custom or dst.custom:
         if src.custom and dst.custom and src.canonical.lower() == dst.canonical.lower():
             return _to_fraction(value)
+        if not src.custom:
+            colon = " (a scaled currency is written with a colon, e.g. 'USD:B')" if "_" in dst.canonical else ""
+            raise UnitError(
+                f"Cannot convert {src.canonical!r} to {dst.canonical!r}: {dst.canonical!r} is not a unit "
+                f"chartbook knows, so it is display-only and nothing converts to it{colon}."
+            )
         raise UnitError(
             f"Cannot convert custom display-only unit {src.canonical!r} to {dst.canonical!r}."
         )
@@ -455,7 +501,7 @@ def validate_bounds_spec(
             raise UnitError(
                 f"{prefix}unknown bounds {bounds!r}; expected one of: {', '.join(sorted(VALID_BOUNDS))}."
             )
-        if bounds in ("probability", "correlation") and spec is not None and spec.dimension != "ratio":
+        if bounds in ("probability", "correlation") and spec is not None and not spec.custom and spec.dimension != "ratio":
             raise UnitError(
                 f"{prefix}bounds = {bounds!r} requires a dimensionless ratio unit (decimal/pct/bps) "
                 f"or untyped value, not {spec.canonical!r} ({spec.dimension})."
@@ -577,14 +623,64 @@ class MatchResult:
     ok: bool
     message: str = ""
     expected_display: Optional[str] = None
+    #: What is worth saying of a match that holds, such as stars on a value whose p-value is past 0.10
+    warnings: tuple[str, ...] = ()
+
+
+#: One significance or note mark as tables write it: stars, plus, daggers, section and paragraph signs, #
+_TEX_MARK = (
+    r"(?:[*+†‡§¶#]|\\[#*]"
+    r"|\\(?:ast|star|dagger|ddagger|dag|ddag|textdagger|textdaggerdbl|S|P|textsection|textparagraph)"
+    r"(?![A-Za-z])(?:\s*\{\})?)"
+)
+#: What a regression table puts after a number: significance stars, daggers and a table note's mark.
+#: ``^{...}`` is one only when it holds nothing else, so ``10^{-3}`` keeps its power.
+_TEX_DECORATION_RE = re.compile(
+    # \tnote{...} is a note's mark whatever it holds; \sym{...} and \textsuperscript{...} are one only when
+    # they hold nothing, marks, or note letters (a, ab, b,c, A): 10\textsuperscript{3} is a power, never 10
+    r"(?:\\tnote\s*\{[^{}]*\}"
+    r"|\\(?:sym|textsuperscript)\s*\{(?:[\s$^]*(?:" + _TEX_MARK + r"[\s$^]*)+"
+    r"|\s*[A-Za-z]{1,3}(?:\s*,\s*[A-Za-z]{1,3}){0,5}\s*|\s*)\}"
+    r"|\$?\s*(?:\{\})?\^\s*\{?\s*(?:" + _TEX_MARK + r"\s*)+\}?\$?"
+    r"|\\(?:ast|star|dagger|ddagger|dag|ddag|textdagger|textdaggerdbl|S|P|textsection|textparagraph)"
+    r"(?![A-Za-z])(?:\s*\{\})?|\\#|§|¶"
+    # a bare + is modelsummary's mark for p < 0.10, but only right after a number: 1e+ is no value
+    r"|\*|†|‡|(?<=[\d.])\+|\$\s*\$|\{\s*\})\s*$"
+)
+#: The longest written value whose decorations are read: past it, the text is matched as it is
+MAX_DECORATED = 200
+_STARS_RE = re.compile(r"\*|\\ast|\\star|\\sym\s*\{\s*\*")
+
+
+def strip_tex_decorations(raw: str) -> tuple[str, bool]:
+    """*raw* with the significance stars, daggers and note marks after its number taken off, and whether stars were.
+
+    Taken off one at a time from the end, as many as there are:
+    ``-0.421\\sym{***}``, ``0.421$^{***}$``, ``0.421\\tnote{a}``, ``0.421**``.
+    """
+    s = raw.rstrip()
+    stars = False
+    if len(s) > MAX_DECORATED:
+        return s, False  # no number written in a table is this long: read as it is
+    for _ in range(32):
+        m = _TEX_DECORATION_RE.search(s)
+        if m is None or m.start() == 0:
+            break
+        stars = stars or bool(_STARS_RE.search(m.group(0)))
+        s = s[: m.start()].rstrip()
+    return s, stars
 
 
 def _normalize_latex_value(raw: str) -> str:
     """Normalize common LaTeX numeric/unit escapes inside ``\\cbcheck{val}{ref}``."""
     s = raw.strip()
-    # Unwrap single inline math $...$
-    if len(s) >= 2 and s[0] == "$" and s[-1] == "$" and not s.startswith("$$"):
-        s = s[1:-1].strip()
+    # Math shifts are markup, wherever they are ($-5.02$\%, $14{,}200$); an escaped \$ is a dollar sign
+    s = re.sub(r"(?<!\\)\$", "", s).strip()
+    # Digit groups as LaTeX writes them: 14\,200 (a thin space), 14{,}200 (a comma in math)
+    s = re.sub(r"(?<=\d)\\[,;:!](?=\d)", "", s)
+    s = s.replace("{,}", ",")
+    # siunitx's options are not the number: \num[round-precision=3]{0.421}
+    s = re.sub(r"\\(num|tablenum)\s*\[[^\]]*\]", r"\\\1", s)
     # Unwrap formatting / unit wrappers like \mathbf{...}, \textbf{...}, \text{...}, \num{...}
     for _ in range(3):
         updated = re.sub(
@@ -598,6 +694,10 @@ def _normalize_latex_value(raw: str) -> str:
     s = s.replace(r"\%", "%").replace(r"\$", "$").replace(r"\,", " ").replace("~", " ")
     s = re.sub(r"\\(?:approx|sim)\b", "~", s)
     s = s.replace("--", "-")
+    # The braces siunitx's S columns read a cell's text in: {0.421}, {(0.083)}, {-}0.421
+    s = re.sub(r"(?<!\\)[{}]", "", s)
+    # A decimal written with no leading zero, as regression tables do: .421, -.421, (.083)
+    s = re.sub(r"(?<![\d.])\.(?=\d)", "0.", s)
     return re.sub(r"\s+", " ", s).strip()
 
 
@@ -674,13 +774,18 @@ def _try_parse_date(s: str) -> tuple[Optional[ParsedDate], Optional[str]]:
 
 
 # Numeric literal pattern with optional approximate marker, sign, currency, number, scale/unit
-_ACCOUNTING_PARENS_RE = re.compile(r"^\(\s*[+\-−$€£¥]?\s*\d[\d,]*(?:\.\d+)?\s*[^)]*\)$")
+# Linear: a digit, then anything up to the closing parenthesis. (Written as ``\d[\d,]*(?:\.\d+)?\s*[^)]*``
+# it matched the same texts, and backtracked over each digit run twice: a written ``(111...`` of 500 KB took minutes.)
+_ACCOUNTING_PARENS_RE = re.compile(r"^\(\s*(?:[+\-−$€£¥]\s*)?\d[^)]*\)$")
+#: The longest label with a digit in it read as a value: a longer one is never a number someone wrote, and is refused unread
+MAX_VALUE_CHARS = 256
 _NUMERIC_LABEL_RE = re.compile(
     r"^(?P<approx>[~≈]\s*)?"
     r"(?:(?P<sign1>[+\-−])\s*)?"
     r"(?P<curr>[$€£¥])?"
     r"(?:(?P<sign2>[+\-−])\s*)?"
-    r"(?P<num>(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?)"
+    # A thousands group never starts with 0: 0,500 is a European decimal, refused (below), never 500
+    r"(?P<num>(?:[1-9]\d{0,2}(?:,\d{3})+|\d+)(?:\.\d+)?)"
     r"(?P<tail>.*)$"
 )
 
@@ -695,6 +800,11 @@ def parse_prose_value(label: str, *, latex: bool = False) -> ParsedLabel:
     - ``"mixed"``: digits mixed with prose words, accounting parentheses, ambiguous
       currency/dates, etc. — always treated as a validation error.
     """
+    if len(label) > MAX_VALUE_CHARS and any(ch.isdigit() for ch in label):  # long words with no digit stay prose
+        return ParsedLabel(
+            kind="mixed", raw=label[:MAX_VALUE_CHARS] + "…",
+            error=f"The written value is {len(label)} characters long, more than the {MAX_VALUE_CHARS} a number may be.",
+        )
     text = _normalize_latex_value(label) if latex else label.strip()
     if not text:
         return ParsedLabel(kind="mixed", raw=label, error="Empty link label.")
@@ -734,6 +844,17 @@ def parse_prose_value(label: str, *, latex: bool = False) -> ParsedLabel:
             ),
         )
 
+    if re.match(r",\d", m.group("tail")):
+        return ParsedLabel(
+            kind="mixed",
+            raw=label,
+            error=(
+                f"{label!r} is not a number ChartBook reads: digits grouped by commas start with 1 to 3 digits, "
+                f"never 0, then groups of 3 (14,200), and a comma is never a decimal point. Write it with a "
+                f"decimal point ('0.500') or with no comma."
+            ),
+        )
+
     approx = bool(m.group("approx"))
     sign1, sign2 = m.group("sign1"), m.group("sign2")
     if sign1 and sign2:
@@ -767,19 +888,28 @@ def parse_prose_value(label: str, *, latex: bool = False) -> ParsedLabel:
             scale_part, slash, period_part = tail.partition("/")
             scale_part = scale_part.strip()
             period_part = period_part.strip()
+            unit_str = None
             if scale_part in _PROSE_SCALE_MAP:
                 unit_str = f"{iso}:{_PROSE_SCALE_MAP[scale_part]}"
                 if slash:
                     unit_str = f"{unit_str}/{period_part}"
+            elif not scale_part and slash:
+                unit_str = f"{iso}/{period_part}"
+            if unit_str is not None:
                 try:
                     unit_spec = parse_unit(unit_str)
                 except UnitError as err:
                     return ParsedLabel(kind="mixed", raw=label, error=str(err))
-            elif not scale_part and slash:
-                try:
-                    unit_spec = parse_unit(f"{iso}/{period_part}")
-                except UnitError as err:
-                    return ParsedLabel(kind="mixed", raw=label, error=str(err))
+                # $1.2/1.5 or $0.5B/q3 is not a unit ChartBook knows: never read it as a display-only one
+                if unit_spec.custom:
+                    return ParsedLabel(
+                        kind="mixed",
+                        raw=label,
+                        error=(
+                            f"{period_part!r} after the slash in link label {label!r} is not a period ChartBook "
+                            f"knows (such as yr, qtr or mo). Put extra words outside the link brackets."
+                        ),
+                    )
             else:
                 return ParsedLabel(
                     kind="mixed",
@@ -795,7 +925,7 @@ def parse_prose_value(label: str, *, latex: bool = False) -> ParsedLabel:
             candidate = parse_unit(tail)
         except UnitError as err:
             return ParsedLabel(kind="mixed", raw=label, error=str(err))
-        if candidate.custom:
+        if candidate.custom or tail.partition("/")[0].strip() == "1":  # '5 1' is a stray digit, never a count
             return ParsedLabel(
                 kind="mixed",
                 raw=label,
@@ -871,6 +1001,20 @@ def _fraction_to_decimal_quantized(value: Fraction, decimals: int, rounding: str
     return Decimal(signed_q).scaleb(-decimals)
 
 
+def _zero_with_sign(label: str, *, negative: bool, latex: bool) -> str:
+    """The written zero *label* with its sign put right, its unit and currency kept: '-0.00%', '-$0.00', '0.0 pp'."""
+    text = label.strip()
+    digit = next((i for i, ch in enumerate(text) if ch.isdigit()), len(text))
+    head, rest = re.sub(r"[+\-−]", "", text[:digit]), text[digit:]
+    if not negative:
+        return head + rest
+    # The minus goes right before the number, or before a currency sign there: about -0.0, (-0.00), -$0.00;
+    # in LaTeX a bare $ is the math shift, so the minus goes inside it: $-0.00$\%, but -\$0.00
+    currency = re.search(r"(?:\\\$|[€£¥])\s*$" if latex else r"[$€£¥]\s*$", head)
+    cut = currency.start() if currency else len(head)
+    return f"{head[:cut]}-{head[cut:]}{rest}"
+
+
 def check_prose_match(
     stored_value: Any,
     label: str,
@@ -932,7 +1076,7 @@ def check_prose_match(
                 return MatchResult(ok=True, expected_display=stored_dt.isoformat())
             return MatchResult(
                 ok=False,
-                message=f"Date mismatch: prose wrote {label!r}, stored value is {stored_dt.isoformat()!r}.",
+                message=f"Date mismatch: prose wrote '{label}', stored value is {stored_dt.isoformat()!r}.",
                 expected_display=stored_dt.isoformat(),
             )
         if stored_ym is not None:
@@ -940,7 +1084,7 @@ def check_prose_match(
             if pd.granularity == "day":
                 return MatchResult(
                     ok=False,
-                    message=f"Date precision mismatch: prose wrote day {label!r}, stored value {stored_value!r} has month granularity only.",
+                    message=f"Date precision mismatch: prose wrote day '{label}', stored value {stored_value!r} has month granularity only.",
                 )
             elif pd.granularity == "month":
                 ok = (sy, sm) == (pd.year, pd.month)
@@ -952,19 +1096,19 @@ def check_prose_match(
                 return MatchResult(ok=True, expected_display=str(stored_value))
             return MatchResult(
                 ok=False,
-                message=f"Date mismatch: prose wrote {label!r}, stored value is {stored_value!r}.",
+                message=f"Date mismatch: prose wrote '{label}', stored value is {stored_value!r}.",
                 expected_display=str(stored_value),
             )
         return MatchResult(
             ok=False,
-            message=f"Type mismatch: prose wrote date {label!r}, but stored value {stored_value!r} is not a date.",
+            message=f"Type mismatch: prose wrote date '{label}', but stored value {stored_value!r} is not a date.",
         )
 
     # --- Numeric matching ---
     if isinstance(stored_value, bool) or not isinstance(stored_value, (int, float, Decimal, Fraction)):
         return MatchResult(
             ok=False,
-            message=f"Type mismatch: prose wrote numeric {label!r}, but stored value is {stored_value!r}.",
+            message=f"Type mismatch: prose wrote numeric '{label}', but stored value is {stored_value!r}.",
         )
 
     if parsed.approximate and "tol" not in q:
@@ -976,7 +1120,10 @@ def check_prose_match(
             ),
         )
 
-    src_spec = parse_unit(stored_unit) if isinstance(stored_unit, str) else stored_unit
+    try:
+        src_spec = parse_unit(stored_unit) if isinstance(stored_unit, str) else stored_unit
+    except UnitError as err:
+        return MatchResult(ok=False, message=str(err))
     as_unit: Optional[UnitSpec] = None
     if "as" in q:
         try:
@@ -1052,26 +1199,43 @@ def check_prose_match(
             return MatchResult(ok=False, message=f"Tolerance '?tol={q['tol']}' must be non-negative.")
         diff = abs(written - expected)
         if diff <= tol:
-            return MatchResult(ok=True, expected_display=f"{float(expected):.6g} {disp_unit}".strip())
+            return MatchResult(ok=True, expected_display=f"{_display_number(expected)} {disp_unit}".strip())
         return MatchResult(
             ok=False,
             message=(
-                f"Value mismatch: prose wrote {label!r}, expected {float(expected):.6g}"
-                f"{(' ' + disp_unit) if disp_unit else ''} (diff {float(diff):.6g} > tol {q['tol']})."
+                f"Value mismatch: prose wrote '{label}', expected {_display_number(expected)}"
+                f"{(' ' + disp_unit) if disp_unit else ''} (diff {_display_number(diff)} > tol {q['tol']})."
             ),
-            expected_display=f"{float(expected):.6g} {disp_unit}".strip(),
+            expected_display=f"{_display_number(expected)} {disp_unit}".strip(),
         )
 
     # Default rounding tolerance from written decimal places (accepting half-up AND half-to-even ties)
     half_ulp = Fraction(1, 2 * (10**parsed.decimals))
     diff = abs(written - expected)
+    # A zero written for a value that rounds to it keeps the value's sign: 0.0 for -0.04 hides that the
+    # estimate is negative, and -0.0 for 0.03 says it is when it is not
+    if parsed.value == 0 and expected != 0 and diff <= half_ulp:
+        written_negative = parsed.value.is_signed()
+        if written_negative != (expected < 0):
+            wanted = _zero_with_sign(label, negative=expected < 0, latex=latex)
+            unit_hint = f" {disp_unit}" if disp_unit else ""
+            return MatchResult(
+                ok=False,
+                message=(
+                    f"Sign mismatch: prose wrote '{label}' for a "
+                    f"{'negative' if expected < 0 else 'positive'} value (exact {_display_number(expected)}{unit_hint}); "
+                    f"write '{wanted}', which keeps its sign."
+                ),
+                # the suggestion keeps the unit written; a bare number gets the value's
+                expected_display=wanted if parsed.unit is not None or not wanted[-1:].isdigit() else f"{wanted}{unit_hint}",
+            )
     if diff < half_ulp:
-        return MatchResult(ok=True, expected_display=f"{float(expected):.6g} {disp_unit}".strip())
+        return MatchResult(ok=True, expected_display=f"{_display_number(expected)} {disp_unit}".strip())
     if diff == half_ulp:
         r_up = _fraction_to_decimal_quantized(expected, parsed.decimals, ROUND_HALF_UP)
         r_even = _fraction_to_decimal_quantized(expected, parsed.decimals, ROUND_HALF_EVEN)
         if parsed.value in (r_up, r_even):
-            return MatchResult(ok=True, expected_display=f"{float(expected):.6g} {disp_unit}".strip())
+            return MatchResult(ok=True, expected_display=f"{_display_number(expected)} {disp_unit}".strip())
 
     rounded = _fraction_to_decimal_quantized(expected, parsed.decimals, ROUND_HALF_UP)
     unit_hint = f" {disp_unit}" if disp_unit else ""
@@ -1079,8 +1243,8 @@ def check_prose_match(
     return MatchResult(
         ok=False,
         message=(
-            f"Value mismatch: prose wrote {label!r}, expected {rounded}{unit_hint} "
-            f"(exact {float(expected):.6g}{unit_hint}, stored {stored_hint})."
+            f"Value mismatch: prose wrote '{label}', expected {rounded}{unit_hint} "
+            f"(exact {_display_number(expected)}{unit_hint}, stored {stored_hint})."
         ),
         expected_display=f"{rounded}{unit_hint}",
     )

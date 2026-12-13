@@ -483,20 +483,23 @@ class TestCheckRequiredFields:
     def test_missing_docs_is_reported_as_one_field(self, pipeline_project):
         manifest = load_manifest(pipeline_project)
         manifest["policy"] = load_policy_dict()
+        manifest["policy"]["required"]["dataframes"].append("docs")
         manifest["dataframes"]["dataframe_0"].pop("docs_path")
         (problem,) = check_required_fields(manifest, pipeline_project)
-        assert problem.field == "docs_path or docs"
+        assert problem.field == "docs"
 
-    def test_a_missing_write_up_is_a_problem_with_no_policy_too(self, pipeline_project):
-        """Found by a reviewer: with no policy, a blank write-up became a recommendation,
-        though the format requires exactly one of docs_path and docs."""
+    def test_a_missing_write_up_is_optional_unless_a_policy_requires_it(self, pipeline_project):
+        """0.7.0: a write-up is optional on every kind; [policy.required] can ask for one."""
         manifest = load_manifest(pipeline_project)
         manifest["dataframes"]["dataframe_0"]["docs_path"] = "  "
-        with pytest.warns(UserWarning, match="recommended, but missing or empty"):
-            problems = check_required_fields(manifest, pipeline_project)
-        (problem,) = problems
-        assert (problem.table, problem.field) == ("dataframes.dataframe_0", "docs_path or docs")
-        assert problem.message == "required by the format, but missing or empty"
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            assert check_required_fields(manifest, pipeline_project) == []
+        manifest["policy"] = load_policy_dict()
+        manifest["policy"]["required"]["dataframes"].append("docs")
+        (problem,) = check_required_fields(manifest, pipeline_project)
+        assert (problem.table, problem.field) == ("dataframes.dataframe_0", "docs")
+        assert problem.message == "required by the active policy, but missing or empty"
 
     def test_catalog_policy_points_at_each_member_manifest(self, catalog_project):
         from chartbook.diagnostics import build_diagnostics
@@ -789,14 +792,14 @@ class TestCheckCommand:
     @pytest.mark.parametrize(
         "value, said",
         [
-            ("nope", "dataframe = 'nope' names no dataframe of the pipeline; its dataframes are: dataframe_0."),
-            (["dataframe_0"], "dataframe = ['dataframe_0'] is an array, and dataframe is the name of one of"),
+            (["dataframe/nope"], "depends_on names 'dataframe/nope', which is not declared in [dataframes] (declared: dataframe_0)."),
+            ("dataframe/dataframe_0", "depends_on = 'dataframe/dataframe_0' is a string, and depends_on is a list of strings."),
         ],
     )
     def test_a_chart_of_a_dataframe_not_declared_names_the_file_and_the_chart(self, pipeline_project, value, said):
         # It said "Dataframe nope not found in dataframes section": no file, no chart, no list
         def edit(config):
-            config["charts"]["chart_0_0"]["dataframe"] = value
+            config["charts"]["chart_0_0"]["depends_on"] = value
 
         _edit_toml(pipeline_project, edit)
         result = _invoke("--project-dir", pipeline_project)

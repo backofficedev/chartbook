@@ -262,11 +262,12 @@ def staleness(
     if not trained_with:
         return None
     hashes = [content_hash for content_hash, _ in versions]
+    from chartbook.refs import KIND_TABLES
+
     try:
         raw = _read_raw_manifest(directory / MANIFEST_NAME)
     except (OSError, ValueError):
         raw = {}
-    dataframes = raw.get("dataframes") if isinstance(raw.get("dataframes"), dict) else {}
     try:
         locked = read_lock(directory / LOCK_FILE)
     except LockError:
@@ -274,21 +275,34 @@ def staleness(
     now: dict = {}
     for key in trained_with:
         try:
-            ref = parse_declared_ref(key, kind="dataframe")
+            ref = parse_declared_ref(key, kind=None, require_kind=False)
         except ValueError:
             continue
         if ref.is_local:
-            path = (dataframes.get(ref.name) or {}).get("path") if isinstance(dataframes.get(ref.name), dict) else None
-            if not isinstance(path, str) or not path.strip():
+            section = raw.get(KIND_TABLES[ref.kind])
+            dep_entry = section.get(ref.name) if isinstance(section, dict) else None
+            if not isinstance(dep_entry, dict):
                 continue
-            try:
-                content = hashing.hash_path(directory / path)
-            except OSError:
-                continue
-            if content is not None:
-                now[key] = content.content_hash
+            if ref.kind == "claim":
+                try:
+                    _, content = hashing.hash_claim(dep_entry, directory)
+                except OSError:
+                    continue
+                if content is not None:
+                    now[key] = content.content_hash
+            else:
+                path = dep_entry.get("path")
+                if not isinstance(path, str) or not path.strip():
+                    continue
+                try:
+                    content = hashing.hash_path(directory / path)
+                except OSError:
+                    continue
+                if content is not None:
+                    now[key] = content.content_hash
         else:
-            record = (locked.assets.get(key) if locked else None) or {}
+            assets_map = locked.assets if locked else {}
+            record = assets_map.get(key) or assets_map.get(str(ref)) or assets_map.get(ref.explicit_str()) or {}
             if record.get("content_hash"):
                 now[key] = record["content_hash"]
     return Staleness(snapshot.version_name(current.content_hash, hashes), dict(trained_with), now)

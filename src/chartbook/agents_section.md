@@ -9,7 +9,7 @@ This project is a ChartBook pipeline. `chartbook.toml` declares what it builds (
 - **Take newer data of what it reads:** `chartbook pin --update`. Never edit `chartbook.lock` by hand.
 - **Add an output:** declare it in `chartbook.toml` first (a `[dataframes.NAME]` table with `path` and `docs`, or `[charts.NAME]`, `[notebooks.NAME]`, `[models.NAME]`, `[claims.NAME]`), then have the build write that path.
 - **Read or write claims:** `chartbook claims show`, `chartbook claims get`, `chartbook claims write`, and `chartbook claims check-tex`, or in Python `from chartbook import claims` (`claims.load()`, `claims.get()`, `claims.write()`). Keep LaTeX `tabular` formatting in your own Python scripts reading `claims.load()`.
-- **Audit claims and log reviews:** `chartbook claims audit` checks pedigree, freshness, shared sources, and policies (`--impact` for blast radius; `--run-verifiers` only on trusted folders); `chartbook review add` appends a hash-bound `[[review]]` entry to `./claims/reviews/`.
+- **Audit claims and log reviews:** `chartbook claims audit` checks pedigree, freshness, shared sources, and policies (`--impact` for blast radius; `--run-verifiers` only on trusted folders); `chartbook review add` appends a hash-bound `[[review]]` entry to `./reviews/`.
 - **Find what there is to read:** `chartbook ls --json` lists every pipeline and asset in the catalog, and `chartbook get-docs ID` prints one's page. Neither changes anything in this project.
 - **When a command stops,** its message says what is wrong and what a person would type next. Show it to the person. Do not answer a question it asks, add `--force` or `-f`, or run `chartbook trust` on your own: each of those can replace files or run code the person has not looked at.
 

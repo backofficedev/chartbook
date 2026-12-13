@@ -908,15 +908,19 @@ class TestWhatWasDeclared:
         monkeypatch.chdir(_committed(directory))
         why = f"acme/arrays cannot have a snapshot: chartbook.toml: {said} `chartbook run --check` says more."
         result = _run()
-        assert result.exit_code == 0 and result.exception is None, result.output
-        # It means to declare something, so it is told what makes a snapshot, which says what is wrong with how
-        assert result.output.splitlines() == ["acme/arrays: build", "Ran build in 1 pipeline(s).", *_closing("acme/arrays")]
-        by_hand = CliRunner().invoke(main, ["snapshot"])
+        # The checks after the build cannot run on it, and no snapshot can be made of it: the run fails (round 6, C12),
+        # so `chartbook run && chartbook snapshot` stops here
+        assert result.exit_code == 1 and isinstance(result.exception, SystemExit), result.output
+        unchecked = "Error: acme/arrays: it was built, and its chartbook.toml does not load, so its series bounds, cb: links and claims were not checked"
+        lines = result.output.splitlines()
+        assert lines[0] == "acme/arrays: build"
+        assert lines[1].startswith(unchecked) and said in lines[1]
+        by_hand = CliRunner().invoke(main, ["snapshot", "--as-is"])
         assert by_hand.exit_code == 1 and isinstance(by_hand.exception, SystemExit)
         assert by_hand.output.splitlines() == [f"Error: {why}"]
         strict = _run("--snapshot", "--no-gc-reminder")
         assert strict.exit_code == 1 and isinstance(strict.exception, SystemExit)
-        assert f"Error: {why.rstrip('.')}. Nothing after it was run." in strict.output.splitlines()
+        assert any(line.startswith(unchecked) and said in line for line in strict.output.splitlines()), strict.output
         assert _snapshots(store) == []
 
     @posix
@@ -954,7 +958,7 @@ class TestWhatWasDeclared:
                 # A table in a source has no file of its own: not asked of a build
                 "in_source": {"source": "local", "table": "t", "docs": "d"},
             },
-            "charts": {"curve": {"path": "./_output/curve.html", "dataframe": "table", "docs": "d"}},
+            "charts": {"curve": {"path": "./_output/curve.html", "depends_on": ["dataframe/table"], "docs": "d"}},
             "notebooks": {"analysis": {"path": "./_output/analysis.html", "name": "Analysis", "docs": "d"}},
             "models": {"ar1": {"path": "./_models/ar1.joblib", "metrics_path": "./_models/ar1.json"}},
             "files": {"raw": {"path": "./_data/raw.txt", "docs": "d"}},
