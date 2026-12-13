@@ -8,6 +8,7 @@ __pycache__/
 # The values `chartbook export tex` writes for the paper, and what LaTeX makes
 /paper/chartbook-values.tex
 /paper/fact-check.tex
+/paper/fact-check.xlsx
 /paper/*.pdf
 /paper/*.aux
 /paper/*.log

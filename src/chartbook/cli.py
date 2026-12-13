@@ -8284,18 +8284,23 @@ def export_group():
     "--relative-to", type=click.Path(file_okay=False), default=None,
     help="The folder the paper is compiled from (default: the first tex_files file's, else OUTPUT's)",
 )
-def export_tex_cmd(output, project_dir, relative_to):
+@click.option(
+    "--catalog-url", default=None,
+    help="Base URL of your ChartBook catalog for clickable LaTeX links (toggle with \\cbLinkstrue / \\cbLinksfalse)",
+)
+def export_tex_cmd(output, project_dir, relative_to, catalog_url):
     """Write OUTPUT, a .tex file of \\cbval, \\cbtable and \\cbchart macros a paper \\inputs.
 
     \b
     \\cbval{claim/fit}{r2}     a claim's or a table's value, expandable (works in \\num{...})
+    \\cbvallink{claim/fit}{r2} the same value wrapped in a catalog hyperlink when --catalog-url is set
     \\cbtable{returns}        a table: \\input of its .tex, or \\includegraphics of its .pdf/.png
     \\cbchart[width=\\linewidth]{yields}   a chart's .pdf/.png (or its preview_path)
     """
     from chartbook.export_tex import export_tex
 
     try:
-        report = export_tex(_enclosing_project(project_dir), output, relative_to=relative_to)
+        report = export_tex(_enclosing_project(project_dir), output, relative_to=relative_to, catalog_url=catalog_url)
     except (ValueError, OSError) as err:
         raise click.ClickException(str(err)) from None
     for warning in report.warnings:
@@ -8441,11 +8446,12 @@ def tables_write(name, sets, from_json, project_dir):
 
 @claims_group.command("check-tex")
 @click.argument("paths", nargs=-1, type=click.Path(exists=True, dir_okay=False))
-@click.option("--appendix", type=click.Path(dir_okay=False), default=None, help="Write an auto-numbered fact-checker appendix to this file")
+@click.option("--appendix", "appendices", multiple=True, type=click.Path(dir_okay=False), help="Write an auto-numbered fact-checker appendix (.tex, .md, or .xlsx); may be repeated")
+@click.option("--catalog-url", default=None, help="Base URL of your ChartBook catalog for clickable links in .xlsx appendices")
 @click.option("--no-follow-inputs", is_flag=True, default=False, help="Do not recursively follow \\input / \\include files")
 @click.option("--json", "as_json", is_flag=True, help="Output structured JSON results")
 @click.option("--project-dir", type=click.Path(), default=None, help="Path to the pipeline")
-def claims_check_tex(paths, appendix, no_follow_inputs, as_json, project_dir):
+def claims_check_tex(paths, appendices, catalog_url, no_follow_inputs, as_json, project_dir):
     """Check \\cbcheck{val}{ref} citations in LaTeX files against declared claims."""
     from chartbook import claims as claims_mod
     from chartbook.manifest import load_manifest
@@ -8482,21 +8488,30 @@ def claims_check_tex(paths, appendix, no_follow_inputs, as_json, project_dir):
         # \cbval, \cbtable and \cbchart that name nothing: only pdflatex would say so
         macro_problems = claims_mod.check_tex_macros(tex_files, base, macro_manifest) if macro_manifest is not None else []
     # An \input not read (an export not written yet) fails nothing: said, its citations unchecked
-    writing = Path(appendix).resolve() if appendix is not None else None
+    writing = {Path(a).resolve() for a in appendices}
     for note in tex_notes:
-        if writing is not None and note.target == writing:
-            continue  # the appendix this very check writes, below
+        if note.target in writing:
+            continue  # an appendix this very check writes, below
         try:
             where = note.file.relative_to(base).as_posix()
         except ValueError:
             where = str(note.file)
         click.echo(f"note: {where}:{note.line}: {note.message}", err=True)
-    if appendix is not None:
-        out = Path(appendix)
+    for appendix_path in appendices:
+        out = Path(appendix_path)
         out.parent.mkdir(parents=True, exist_ok=True)
-        # A .tex appendix is \input into the paper, so it is LaTeX; any other file gets Markdown
-        render = claims_mod.render_tex_appendix_latex if out.suffix.lower() == ".tex" else claims_mod.render_tex_appendix
-        out.write_text(render(results, base_dir=base), encoding="utf-8", newline="\n")
+        suffix = out.suffix.lower()
+        if suffix == ".xlsx":
+            from chartbook.factcheck_xlsx import write_factcheck_xlsx
+
+            try:
+                write_factcheck_xlsx(out, results, base_dir=base, tex_files=tex_files, catalog_url=catalog_url)
+            except ValueError as error:
+                raise click.ClickException(_said(error)) from None
+        else:
+            # A .tex appendix is \input into the paper, so it is LaTeX; any other file gets Markdown
+            render = claims_mod.render_tex_appendix_latex if suffix == ".tex" else claims_mod.render_tex_appendix
+            out.write_text(render(results, base_dir=base), encoding="utf-8", newline="\n")
 
     failures = [r for r in results if not r.ok]
     if as_json:
