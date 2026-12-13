@@ -5459,7 +5459,27 @@ class Materialized:
 DATA_KINDS = frozenset({"Dataframe", "File", "Model"})
 
 
-def _unpublished_in_documents(kept: dict) -> tuple[set[str], set[str]]:
+def _made_by_0_6(taken) -> bool:
+    """Whether a snapshot was made by a ChartBook from before 0.7.0; one that does not say is from before snapshots said."""
+    from chartbook.manifest import made_before_070
+
+    said = made_before_070((getattr(taken, "built_with", None) or {}).get("chartbook"))
+    return True if said is None else said
+
+
+def _as_0_6_published(records: list, taken) -> list:
+    """A snapshot's index records, a notebook of one made by 0.6 marked ``publish = false`` where 0.6 kept it private."""
+    from chartbook.manifest import private_in_0_6
+
+    if not _made_by_0_6(taken):
+        return records
+    return [
+        {**record, "publish": False} if isinstance(record, dict) and record.get("kind") == "Notebook" and private_in_0_6(record) else record
+        for record in records
+    ]
+
+
+def _unpublished_in_documents(kept: dict, made_by_0_6: bool = False) -> tuple[set[str], set[str]]:
     """Inspect a snapshot's stored ``chartbook.toml`` (+ ``[project] includes``) for ``publish = false`` assets.
 
     Returns ``(unpublished_local_names, private_doc_paths)`` where:
@@ -5488,6 +5508,13 @@ def _unpublished_in_documents(kept: dict) -> tuple[set[str], set[str]]:
     for section_name in ENTITY_SECTIONS:
         if isinstance(merged.get(section_name), dict):
             merged[section_name] = dict(merged[section_name])
+    if made_by_0_6 and isinstance(merged.get("notebooks"), dict):
+        # 0.6 published a notebook only where it said publishable = true
+        from chartbook.manifest import private_in_0_6
+
+        merged["notebooks"] = {
+            name: {**entry, "publish": False} if private_in_0_6(entry) else entry for name, entry in merged["notebooks"].items()
+        }
 
     public_docs: set[str] = {MANIFEST_NAME, "chartbook.lock"}
     proj = raw.get("project") if isinstance(raw.get("project"), dict) else {}
@@ -5631,7 +5658,7 @@ def materialize(
     if published_only and docs_present:
         try:
             kept_docs_preview = store.files(docs_hash, taken.pipeline, snapshot=(taken.commit, taken.made_at)).by_relative()
-            unpublished_names, private_doc_paths = _unpublished_in_documents(kept_docs_preview)
+            unpublished_names, private_doc_paths = _unpublished_in_documents(kept_docs_preview, _made_by_0_6(taken))
         except StoreError:
             kept_docs_preview = None
 
@@ -5718,6 +5745,9 @@ def materialize(
     code_changed_at = _code_changed_at(taken, store)
     if code_changed_at:
         marker["code_changed_at"] = code_changed_at
+    made_by = (taken.built_with or {}).get("chartbook")
+    if isinstance(made_by, str) and made_by:
+        marker["chartbook"] = made_by  # the manifest is read as that ChartBook read it (a 0.6 notebook's publishing)
     (folder / VERSION_FILE).write_text(json.dumps(marker, indent=2) + "\n", encoding="utf-8", newline="\n")
 
     # Each document where the store keeps it; a file that is a link, or under one, the store never hands out
@@ -6385,7 +6415,7 @@ def stored_index(taken: Snapshot, store: Store) -> tuple:
     except (OSError, ValueError, KeyError, TypeError, RecursionError, StoreError):
         return [], INDEX_NOT_READ
     records = recorded.get("records") if isinstance(recorded, dict) else None
-    return (records, "") if isinstance(records, list) else ([], INDEX_NOT_READ)
+    return (_as_0_6_published(records, taken), "") if isinstance(records, list) else ([], INDEX_NOT_READ)
 
 
 def _stored_records(taken: Snapshot, store: Store) -> list:

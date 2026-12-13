@@ -41,6 +41,7 @@ Every command has a section below. These are the ones reached for most after tho
 | `chartbook create-data-glimpses` | Summarize every dataframe the manifest declares |
 | `chartbook snapshot` | Declare this pipeline's build ready for the pipelines that depend on it |
 | `chartbook restore` | Put this pipeline's own assets back on disk from its snapshots: a costly output, after a clean or a clone |
+| `chartbook upgrade` | Rewrite a `chartbook.toml` from an older ChartBook in 0.7.0's grammar, keeping its comments |
 | `chartbook add PIPELINE` | Declare a dependency by its ID, read from the store, and pin it |
 | `chartbook pin` | Freeze what this pipeline depends on, in `chartbook.lock` |
 | `chartbook pin --update` | Move pins forward to each dependency's newest snapshot |
@@ -811,6 +812,45 @@ Each comes from the newest snapshot of this pipeline that holds it built, with i
 The snapshots are found through the commits the clone has: a shallow clone (`fetch-depth: 1` in a CI checkout) finds none of them. Fetch the whole history where `restore` is to run.
 
 Whether the build tool then skips the step that makes the asset is its own rule: doit skips a task whose target exists only if it has no `file_dep` or has seen them before. The guide gives the recipe.
+
+(chartbook-upgrade)=
+## chartbook upgrade
+
+```console
+chartbook upgrade [--project-dir PATH] [--write] [--private-notebooks | --publish-notebooks]
+```
+
+Rewrite a `chartbook.toml` written for an older ChartBook in 0.7.0's grammar. By default it prints the changes as a unified diff, with paths from the current folder, and changes nothing; `--write` makes them. The files `[project] includes` names (or the old `[project] claims`) are upgraded with it. The files are edited in place: comments, the order of the keys and the line endings stay as they were. When 0.7.0 refuses a manifest for an old key, the message names this command.
+
+What it changes:
+
+- `dataframe` on a chart, `trained_on` on a model, `inputs` on a dataframe and `derived_from` on any asset become `depends_on`, each reference with its kind: `dataframe = "yields"` becomes `depends_on = ["dataframe/yields"]`. A name `derived_from` gives with no kind takes the kind the manifest declares it as; one declared as no kind, or as two, is left for you to name.
+- `publishable = true` on a notebook becomes `publish = true`, and `publishable = false` becomes `publish = false`.
+- `[project] claims` becomes `[project] includes`; a claim's `values` becomes `data`; `mode = "claims"` on a dependency becomes `mode = "results"`.
+- A notebook's or a note's `docs`, and an asset's `provenance_path`, are left as a comment where they were, to move by hand.
+- A manifest in the v1 format (`[config]`, `[site]`, `[pipeline]`) gets a `[project]` table and the v2 names of its keys first, so one command takes it to 0.7.0.
+
+A notebook with neither `publish` nor `publishable` was left out of what ChartBook 0.6 published, and 0.7.0 publishes it. Where the manifest has one, even with nothing else to change, the diff lists them, and `--write` writes nothing until you choose: `--private-notebooks` writes `publish = false` on each, as 0.6 had it, and `--publish-notebooks` leaves them to be published. A manifest whose `requires_chartbook` admits no 0.6 was written for 0.7.0, where such a notebook is published as meant, and is not asked about.
+
+What no rule can decide is listed after the diff for you to do by hand: a claim's `table_path`, `key_col` or `key_cols` (the table is a `[tables.*]` asset now), a reference with no kind that the manifest does not settle, and `publishable` on an asset other than a notebook.
+
+```console
+$ chartbook upgrade
+--- chartbook.toml
++++ chartbook.toml
+@@ -9,7 +9,7 @@
+ [charts.curve]
+ path = "./_output/curve.html"
+-dataframe = "yields"  # the fitted curve
++depends_on = ["dataframe/yields"]  # the fitted curve
+1 notebook has neither publish nor publishable: solutions (in chartbook.toml). ...
+Nothing was written. To make these changes: chartbook upgrade --write --private-notebooks (or --publish-notebooks)
+$ chartbook upgrade --write --private-notebooks
+Upgraded chartbook.toml
+Check it with: chartbook run --check
+```
+
+Exits 0 when there is nothing to change, and 1 when there is, when a choice is to be made, or when something is left to do by hand.
 
 (chartbook-add)=
 ## chartbook add

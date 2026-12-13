@@ -2375,11 +2375,11 @@ def _load_raw_catalog(catalog_toml_path):
 
     data = tomlfile.read(catalog_toml_path)
     if detect_v1_format(data):
-        from chartbook.missing import _quoted
+        from chartbook.upgrade import upgrade_said
 
         raise click.UsageError(
             f"{catalog_toml_path} uses the old v1 format. "
-            f"Run: python scripts/migrate_toml_v2.py {_quoted(catalog_toml_path.parent)}"
+            f"{upgrade_said(catalog_toml_path.parent)}"
         )
     if catalog_toml_path.name == "catalog.toml":
         project = data.get("project")
@@ -5126,6 +5126,98 @@ def restore_command(names, project_dir):
     # nothing more, so that a CI step may run this before every build. One a
     # snapshot holds and the store could not give back is an error either way
     if (names and report.left) or report.lost:
+        raise SystemExit(1)
+
+
+@main.command("upgrade")
+@click.option("--project-dir", type=click.Path(), help="Path to the pipeline (default: the current directory)")
+@click.option("--write", is_flag=True, help="Make the changes (by default they are only shown)")
+@click.option("--private-notebooks", is_flag=True, help="Write publish = false on each notebook with neither publish nor publishable, as 0.6 had it")
+@click.option("--publish-notebooks", is_flag=True, help="Leave those notebooks as they are: 0.7.0 publishes them")
+def upgrade_command(project_dir, write, private_notebooks, publish_notebooks):
+    """Rewrite chartbook.toml from an older ChartBook in 0.7.0's grammar.
+
+    Shows the changes as a diff and changes nothing; --write makes them.
+    The files [project] includes names are upgraded with it, and comments,
+    the order of the keys and the line endings are kept. A manifest in the
+    v1 format ([config], [site], [pipeline]) is taken to 0.7.0 in one go.
+
+    A notebook with neither publish nor publishable was left out of what
+    ChartBook 0.6 published; 0.7.0 publishes it. Where there is one,
+    --write waits for a choice: --private-notebooks keeps them private
+    (publish = false), --publish-notebooks lets them be published.
+    publishable = true becomes publish = true.
+
+    What no rule can decide is listed for you to do by hand. Exits 0 when
+    there is nothing to change, and 1 when there is (or something is left).
+
+    \b
+    Examples:
+        chartbook upgrade
+        chartbook upgrade --write --private-notebooks
+    """
+    from chartbook import missing
+    from chartbook import upgrade as upgrading
+
+    if private_notebooks and publish_notebooks:
+        raise click.UsageError("Choose one: --private-notebooks or --publish-notebooks.")
+    directory = resolve_project_dir(project_dir)
+    notebooks = "private" if private_notebooks else "publish" if publish_notebooks else None
+    try:
+        plan = upgrading.plan(directory, notebooks)
+    except (ValueError, OSError) as error:
+        click.echo(click.style("Error: ", fg="red", bold=True) + _said(error), err=True)
+        raise SystemExit(1)
+
+    def typed(*words) -> str:
+        return missing.typed(
+            ["chartbook", "upgrade", *words, *(("--project-dir", project_dir) if project_dir else ())]
+        )
+
+    # A notebook with neither publish nor publishable: 0.6 kept it private, 0.7.0 publishes it. Asked of
+    # until a choice is made (publishable = true is written publish = true, so no upgraded one is asked of)
+    asked = bool(plan.keyless and not notebooks)
+    said = ""
+    if asked:
+        names: dict = {}
+        for path, name in plan.keyless:
+            names.setdefault(upgrading.shown(path), []).append(name)
+        listed = "; ".join(f"{', '.join(found)} (in {where})" for where, found in names.items())
+        count = len(plan.keyless)
+        said = (
+            f"{count} notebook{'s have' if count != 1 else ' has'} neither publish nor publishable: {listed}. "
+            f"ChartBook 0.6 left such a notebook out of what it published, and 0.7.0 publishes it. Choose: "
+            f"--private-notebooks writes publish = false on each, as 0.6 had it; --publish-notebooks lets them be published."
+        )
+
+    if write and asked:
+        click.echo(click.style("Error: ", fg="red", bold=True) + said + " Nothing was written.", err=True)
+        raise SystemExit(1)
+
+    if write:
+        for path in upgrading.write(plan):
+            click.echo(f"Upgraded {upgrading.shown(path)}")
+    else:
+        click.echo(upgrading.diff(plan), nl=False)
+    if plan.by_hand:
+        click.echo("Left for you to do by hand:")
+        for path, line in plan.by_hand:
+            click.echo(f"  {upgrading.shown(path)}: {line}")
+    if said:
+        click.echo(said)
+    if not plan.changed and not plan.by_hand and not asked:
+        click.echo(f"Nothing to change: {upgrading.shown(plan.files[0].path)} is written for ChartBook 0.7.0.")
+        return
+    if write:
+        if plan.files[0].path.name == "chartbook.toml" and not plan.by_hand:
+            click.echo(f"Check it with: {missing.typed(['chartbook', 'run', '--check', *(('--project-dir', project_dir) if project_dir else ())])}")
+    elif plan.changed or asked:
+        flag = ("--publish-notebooks",) if publish_notebooks else ("--private-notebooks",) if private_notebooks or asked else ()
+        click.echo(
+            f"Nothing was written. To make {'these changes' if plan.changed else 'the choice'}: {typed('--write', *flag)}"
+            + (" (or --publish-notebooks)" if asked else "")
+        )
+    if plan.by_hand or (not write and (plan.changed or asked)):
         raise SystemExit(1)
 
 

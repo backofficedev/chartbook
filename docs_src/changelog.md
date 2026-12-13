@@ -27,7 +27,7 @@ Every kind of asset takes the same fields: `name`, `description`, `tags`, `depen
 - A claim's inline values are written under `data`, as a table's are; `table_path`, `key_col` and `provenance_path` are gone from claims. A small CSV of results is now a table (below).
 - Reviews are kept in `./reviews/` by default, and a review's hash of the method is `spec_hash`. A review recorded by a development version before 0.7.0 is stale: 0.7.0 hashes claims and tables anew (a claim's values are kept as `data.json`, not `values.json`), so no hash such a review recorded matches. `chartbook audit` says which; record each again with `chartbook review add KIND/NAME`.
 
-What to do: change those keys in `chartbook.toml` as the errors say; move any `table_path` claim to `[tables.<name>]`, and write its body's `[x](#<row>/<column>)` links as `[x](cb:table/<name>#<row>/<column>)`; record again any review made before 0.7.0; and write `publish = false` on each notebook that is not to be published.
+What to do: run `chartbook upgrade` in each pipeline's folder to see the changes, then `chartbook upgrade --write --private-notebooks` (or `--publish-notebooks`, to let notebooks with neither `publish` nor `publishable` be published) to make them. It keeps comments, and lists what it cannot do: move any `table_path` claim to `[tables.<name>]`, and write its body's `[x](#<row>/<column>)` links as `[x](cb:table/<name>#<row>/<column>)`. Then record again any review made before 0.7.0.
 
 ### Changed — snapshot and lockfile formats
 
@@ -99,6 +99,7 @@ Each with a test in `tests/test_overnight_fixes.py` where one could be written:
 
 ### Added
 
+- **`chartbook upgrade` rewrites a `chartbook.toml` from an older ChartBook in 0.7.0's grammar.** It prints the diff and changes nothing; `--write` makes the changes, keeping comments, key order and line endings, in the files `[project] includes` names too. It takes a v1 manifest (`[config]`/`[site]`/`[pipeline]`) to 0.7.0 in one go, which replaces `scripts/migrate_toml_v2.py`, a script that dropped comments and was not installed with ChartBook. `publishable = true` becomes `publish = true`. A notebook with neither `publish` nor `publishable` (private in 0.6, published in 0.7.0) is listed, and `--write` waits for `--private-notebooks` or `--publish-notebooks`. Every refusal of an old key names it.
 - **A second look for a pipeline's Sphinx site: `[site] theme = "report"`.** The site reads like a research note: serif text on warm paper with one navy accent, a front page set as a title page with the description as its abstract and a numbered list of contents (notebooks, charts, dataframes, models), each chart a figure between thin rules with its source under it, and tables with rules above and below and none between columns. Dark mode is a warm charcoal. Every fact the classic look shows is still there. `"classic"` stays the default and is unchanged. A Sphinx catalog keeps its one look. A theme is a folder of `chartbook/docs_src_pipeline/themes/` laid over the classic one, so more can follow.
 - **The React site (`writer = "react"`) does four things the Sphinx site did and it did not:**
   - Its search reads the words of write-ups, READMEs, a pipeline's own site pages and a notebook's markdown, after names, tags and descriptions. A result found in the text shows the words around the match.
@@ -114,6 +115,8 @@ Each with a test in `tests/test_overnight_fixes.py` where one could be written:
 
 ### Fixed
 
+- **`derived_from` with a name of no kind is read as the kind the manifest declares it as.** The refusal of `derived_from = ["yields", "c1"]`, with `c1` a chart, said to write `depends_on = ["dataframe/yields", "dataframe/c1"]`, which then failed as `dataframe/c1` is not declared; it now says `"chart/c1"`, and names a name declared as no kind or as two for you to fix. A snapshot made by 0.6 is read the same way, where it was read as a dataframe before.
+- **A notebook of a snapshot made by 0.6 is published as 0.6 had it.** 0.6 published a notebook only where it said `publishable = true`; 0.7.0 read every such notebook of an old snapshot as published, in a shared catalog and in `chartbook publish` of a laid-out version. One with `publishable = false`, or with neither key, is now `publish = false` there. A laid-out version's `.chartbook-version.json` records which ChartBook made the snapshot.
 - **Found in a sixth review of 0.7.0** (`tests/test_review_0_7_0_round6.py`):
   - `chartbook publish` stopped with a `NameError` on any pipeline with review files. With `--allow-unpublished-links`, the staged Markdown, notebooks and inline write-ups kept `[secret](cb:claim/secret)` as written, naming what was not staged: such a link is now its label alone, and its reference definition is taken out.
   - `run --check` and `claims check-tex` failed on a fresh machine for a `mode = "results"` dependency whose pinned commit git there lacks. A check fetches nothing, so what cites it is not checked, with a `warning:` line naming what fetches it (`chartbook pin` for a `git` dependency, `git fetch` in the folder for a `path` one), and the check passes.

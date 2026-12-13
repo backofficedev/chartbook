@@ -64,6 +64,7 @@ chartbook
 ../apidocs/chartbook/chartbook.errors
 ../apidocs/chartbook/chartbook.manifest
 ../apidocs/chartbook/chartbook.refs
+../apidocs/chartbook/chartbook.upgrade
 ../apidocs/chartbook/chartbook.resolve
 ../apidocs/chartbook/chartbook.scaffold
 ../apidocs/chartbook/chartbook.sitefiles

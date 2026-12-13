@@ -449,7 +449,7 @@ class TestLoadManifestValidationErrors:
 
     def test_load_manifest_v1_format_rejected(self, invalid_project_v1_format):
         """v1-format files raise a friendly migration error."""
-        with pytest.raises(V1FormatError, match="migrate_toml_v2"):
+        with pytest.raises(V1FormatError, match="chartbook upgrade --write"):
             load_manifest(invalid_project_v1_format)
 
     def test_load_manifest_type_conflict(self, invalid_project_type_conflict):
@@ -595,7 +595,7 @@ class TestLegacyMembersReadForMigration:
             tomli_w.dump({"config": {"type": "pipeline"}}, f)
         catalog = self._make_catalog(tmp_path, {"members": ["../repos/*"]})
 
-        with pytest.raises(ValueError, match=r"(?s)v1.*migrate_toml_v2"):
+        with pytest.raises(ValueError, match=r"(?s)v1.*chartbook upgrade --write"):
             _migration_entries(catalog)
 
     def test_glob_matching_nothing_warns(self, tmp_path):

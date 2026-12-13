@@ -98,17 +98,17 @@ V1_MARKER_SECTIONS = ("config", "site", "pipeline")
 
 _V1_HINT = (
     "This chartbook.toml uses the old v1 format ([config]/[site]/[pipeline] "
-    "sections), which is no longer supported. Run the migration script to "
-    "rewrite it: python scripts/migrate_toml_v2.py <path>. "
-    "See docs_src/design/toml-format-v2.md for the v2 format."
+    "sections), which is no longer supported."
 )
 
 
 class V1FormatError(ValueError):
     """Raised when a v1-format chartbook.toml is loaded."""
 
-    def __init__(self, source: Union[str, Path]):
-        super().__init__(f"{source}: {_V1_HINT}")
+    def __init__(self, source: Union[str, Path], project_dir: Optional[Union[str, Path]] = None):
+        from chartbook.upgrade import upgrade_said
+
+        super().__init__(f"{source}: {_V1_HINT} {upgrade_said(project_dir or Path(source).parent)}")
 
 
 def detect_v1_format(raw_manifest: dict) -> bool:
@@ -1226,9 +1226,11 @@ def validate_dependencies(dependencies, base_dir: Union[str, Path]) -> dict:
             if name in entry and (not isinstance(value, str) or not value.strip()):
                 raise ValueError(f"{where}: '{name}' must be a non-empty string.")
         if entry.get("mode") == "claims":
+            from chartbook.upgrade import upgrade_said
+
             raise ValueError(
                 f'{where}: mode = "claims" was renamed to mode = "results" in ChartBook 0.7.0: it pins claims and '
-                f'structured tables. Write mode = "results".'
+                f'structured tables. Write mode = "results". {upgrade_said(base_dir)}'
             )
         if "mode" in entry and entry["mode"] not in DEPENDENCY_MODES:
             allowed = ", ".join(repr(m) for m in DEPENDENCY_MODES)
@@ -2313,6 +2315,59 @@ def _check_entity_fields(manifest: dict, source: str) -> None:
                     )
 
 
+def made_before_070(made_by) -> Optional[bool]:
+    """Whether the ChartBook a snapshot says made it is from before 0.7.0 (:data:`chartbook.lock.SINCE`); None where it says none."""
+    from packaging.version import InvalidVersion, Version
+
+    from chartbook.lock import SINCE
+
+    if not isinstance(made_by, str) or not made_by.strip():
+        return None
+    try:
+        return Version(made_by) < Version(SINCE)
+    except InvalidVersion:
+        return None
+
+
+def private_in_0_6(entry) -> bool:
+    """Whether ChartBook 0.6 kept a notebook (its manifest entry, or its record in an index) out of what it published.
+
+    0.6 published a notebook only where it said ``publishable = true``. One
+    that says ``publish`` was written by 0.7.0, and says it itself.
+    """
+    return isinstance(entry, dict) and "publish" not in entry and entry.get("publishable") is not True
+
+
+def _made_by_0_6(manifest: dict, base_dir: Path) -> bool:
+    """Whether a version laid out from a snapshot was made by a ChartBook from before 0.7.0.
+
+    The version file says which ChartBook made it. One laid out before it
+    said is judged by its manifest: a key only 0.6 wrote says 0.6.
+    """
+    from chartbook.identity import read_version_file
+
+    said = made_before_070(read_version_file(base_dir).get("chartbook"))
+    if said is not None:
+        return said
+    old_keys = ("publishable", "dataframe", "trained_on", "inputs", "derived_from", "provenance_path", "values", "table_path")
+    project = manifest.get("project")
+    return (isinstance(project, dict) and "claims" in project) or any(
+        isinstance(entry, dict) and any(key in entry for key in old_keys)
+        for table, _ in _ENTITY_KINDS
+        if isinstance(manifest.get(table), dict)
+        for entry in manifest[table].values()
+    )
+
+
+def claim_table_key_said(bad: str, key: str) -> str:
+    """What to do by hand with a claim's ``table_path``, ``key_col`` or ``key_cols``: ``chartbook upgrade`` says it too."""
+    return (
+        f"'{bad}' is no longer supported on [claims.*] in ChartBook 0.7.0. "
+        f"Declare keyed CSV tables as first-class [tables.{key}] assets instead, and write "
+        f"the claim body's [x](#<row>/<column>) links as [x](cb:table/{key}#<row>/<column>)."
+    )
+
+
 def _translate_or_reject_legacy_keys(
     manifest: dict,
     base_dir: Path,
@@ -2321,22 +2376,31 @@ def _translate_or_reject_legacy_keys(
     stored_version: bool,
 ) -> None:
     """Translate historical pre-0.7.0 manifest keys on ``stored_version`` snapshots, or refuse them on working folders."""
-    from chartbook.refs import parse_asset_ref
+    from chartbook.refs import declared_kinds_of, legacy_ref_explicit, parse_asset_ref
 
     default_source = Path(base_dir) / "chartbook.toml"
     # Every old key in a working folder, said in one run, not one a run
     errors: list[str] = []
+    # A name written with no kind (derived_from) is of the kind this manifest declares it as, never a dataframe for saying nothing
+    declared = declared_kinds_of(manifest)
+    made_by_0_6 = stored_version and _made_by_0_6(manifest, base_dir)
 
-    def _to_explicit_refs(raw_val, *, default_kind: Optional[str]) -> list[str]:
+    def _to_explicit_refs(raw_val, *, default_kind: Optional[str], unknown: Optional[list] = None) -> list[str]:
         items = [raw_val] if isinstance(raw_val, str) else (list(raw_val) if isinstance(raw_val, list) else [])
         out: list[str] = []
         for item in items:
             if not isinstance(item, str) or not item.strip():
                 continue
-            try:
-                out.append(parse_asset_ref(item.strip(), kind=default_kind, require_kind=False).explicit_str())
-            except ValueError:
-                out.append(item.strip())
+            text, why = legacy_ref_explicit(item, default_kind, declared)
+            if why is not None and stored_version:
+                # A snapshot is read as it was written: as 0.6 read a name with no kind
+                try:
+                    text = parse_asset_ref(item.strip(), kind=default_kind, require_kind=False).explicit_str()
+                except ValueError:
+                    pass
+            elif why is not None and unknown is not None:
+                unknown.append(f"write the kind before {text!r} ({why})")
+            out.append(text)
         return out
 
     def _merge_deps(entry: dict, added: list[str]) -> None:
@@ -2376,16 +2440,21 @@ def _translate_or_reject_legacy_keys(
                     _merge_deps(entry, _to_explicit_refs(entry.pop(old_key), default_kind=default_kind))
             elif legacy:
                 written = {"depends_on": list(entry["depends_on"]) if isinstance(entry.get("depends_on"), list) else []}
+                unknown: list[str] = []
                 for old_key, default_kind in legacy:
-                    _merge_deps(written, _to_explicit_refs(entry[old_key], default_kind=default_kind))
+                    _merge_deps(written, _to_explicit_refs(entry[old_key], default_kind=default_kind, unknown=unknown))
                 olds = " and ".join(f"'{old_key}'" for old_key, _ in legacy)
                 line = "depends_on = [" + ", ".join(_toml_text(ref) for ref in written["depends_on"]) + "]"
                 errors.append(
                     f"{where}: {olds} {'was' if len(legacy) == 1 else 'were'} replaced by 'depends_on' in ChartBook 0.7.0. "
                     f"In place of {'it' if len(legacy) == 1 else 'them'}, write: {line}"
+                    + (f", and {'; '.join(unknown)}." if unknown else "")
                 )
 
-            # 2. Legacy publishable -> universal publish (preserve historical 0.6.0 notebook visibility!)
+            # 2. Legacy publishable -> universal publish. A notebook of a snapshot 0.6 made is published as 0.6
+            # had it: only where it said publishable = true
+            if stored_version and table == "notebooks" and made_by_0_6 and private_in_0_6(entry):
+                entry["publish"] = False
             if "publishable" in entry:
                 if stored_version:
                     entry.pop("publishable", None)
@@ -2410,11 +2479,7 @@ def _translate_or_reject_legacy_keys(
                 for bad in ("table_path", "key_col", "key_cols"):
                     if bad in entry:
                         if not stored_version:
-                            errors.append(
-                                f"{where}: '{bad}' is no longer supported on [claims.*] in ChartBook 0.7.0. "
-                                f"Declare keyed CSV tables as first-class [tables.{key}] assets instead, and write "
-                                f"the claim body's [x](#<row>/<column>) links as [x](cb:table/{key}#<row>/<column>)."
-                            )
+                            errors.append(f"{where}: {claim_table_key_said(bad, key)}")
                 if "values" in entry:
                     if stored_version:
                         raw_vals = entry.pop("values")
@@ -2437,7 +2502,10 @@ def _translate_or_reject_legacy_keys(
                         f"{where}: '{bad}' is not allowed on [{table}.*] (a {kind} is its own write-up)."
                     )
     if errors:
-        raise ValueError(errors[0] if len(errors) == 1 else f"{len(errors)} keys from before ChartBook 0.7.0:\n  " + "\n  ".join(errors))
+        from chartbook.upgrade import upgrade_said
+
+        said = errors[0] if len(errors) == 1 else f"{len(errors)} keys from before ChartBook 0.7.0:\n  " + "\n  ".join(errors)
+        raise ValueError(f"{said}\n{upgrade_said(base_dir)}")
 
 
 def _load_pipeline_manifest(raw_manifest):
@@ -2870,9 +2938,11 @@ def read_merged_manifest_with_files(
     patterns: list = []
     if "claims" in project:
         if not stored_version:
+            from chartbook.upgrade import upgrade_said
+
             raise ValueError(
                 f"{root_toml}: [project] claims was replaced by [project] includes in ChartBook 0.7.0 "
-                f"(supporting all 8 asset kinds). Rename claims = [...] to includes = [...]."
+                f"(supporting all 8 asset kinds). Rename claims = [...] to includes = [...]. {upgrade_said(base)}"
             )
         legacy_claims = project.get("claims")
         if isinstance(legacy_claims, list):
@@ -2929,7 +2999,7 @@ def read_merged_manifest_with_files(
             rel_name = inc_file.relative_to(base).as_posix()
             parsed = _parse_toml_file(inc_file)
             if detect_v1_format(parsed):
-                raise V1FormatError(inc_file)
+                raise V1FormatError(inc_file, base)
             bad_sections = sorted(k for k in parsed if k not in allowed_sections)
             if bad_sections:
                 if "project" in bad_sections:
@@ -3790,14 +3860,13 @@ def _discover_member_pipelines(
                 raise ValueError(f"{source}: catalog member {error}") from None
 
             if detect_v1_format(member_raw):
-                from chartbook.missing import _quoted  # here: that module reads this one's
+                from chartbook.upgrade import upgrade_said
 
                 raise ValueError(
                     f"{source}: catalog member {member_dir} uses the old v1 "
                     f"chartbook.toml format.\n"
                     f"To fix, do one of:\n"
-                    f"  - migrate it: python scripts/migrate_toml_v2.py {_quoted(member_dir)}\n"
-                    f"    (script lives in the chartbook repo)\n"
+                    f"  - upgrade it: {upgrade_said(member_dir)}\n"
                     f"  - exclude it from this catalog: add "
                     f"\"{pattern if not is_glob else member_dir}\" to pipelines.exclude"
                 )
