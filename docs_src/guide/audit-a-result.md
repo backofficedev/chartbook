@@ -20,10 +20,11 @@ This appends an entry to `./reviews/error_growth.toml` (committed in git):
 
 ```console
 $ chartbook audit
-backofficedev/rates_paper:claim/error_growth  (spec: aab7dda1…  val: a7a95cdf…)
+rates_paper:claim/error_growth  (spec: 0a8bb365…  val: 82f81eb1…)
   Inline checks:  OK
+  LaTeX checks:   OK (1 \cbcheck)
   Reviews:        1 current  def: jeremy
-  Upstream cone:  1 table, 1 pipeline
+  Upstream cone:  1 table
     ✓ backofficedev/rate_forecast:table/forecast_eval
   Licenses:       OK (0 expired)
 ```
@@ -34,8 +35,15 @@ If a data refresh changes the numbers, `chartbook audit` immediately flags any `
 
 Before editing an upstream table or dataset, ask what downstream claims and tables depend on it:
 
-```bash
-chartbook audit --impact table/rmse_by_horizon
+```console
+$ chartbook audit --impact table/rmse_by_horizon
+Downstream impact of rates_paper:table/rmse_by_horizon:
+  Assets (2):
+    - Pipeline rates_paper (via cb_link, depth 1)
+    - Chart rates_paper:chart/rmse_by_horizon (via depends_on, depth 1)
+  LaTeX \cbcheck hits (2):
+    - paper/main.tex:56: \cbcheck{23.80}{table/rmse_by_horizon#ar1/20/rmse}
+    - paper/main.tex:57: \cbcheck{23.88}{table/rmse_by_horizon#no_change/20/rmse}
 ```
 
 ## 4. Trace upstream pins with `chartbook lineage`
@@ -44,9 +52,10 @@ To inspect the exact upstream commits and snapshot hashes a pipeline depends on:
 
 ```console
 $ chartbook lineage
-backofficedev/rates_paper
-├── backofficedev/yield_curve  (mode = results, commit 4f2a91c)
-└── backofficedev/rate_forecast  (mode = results, commit 9b3e10a)
+rates_paper (this folder)
+├── backofficedev/rate_forecast: claims and tables pinned from git at e55e6be (mode = "results"); not walked further
+└── backofficedev/yield_curve: claims and tables pinned from git at e55e6be (mode = "results"); not walked further
+0 snapshot(s) upstream; no gaps.
 ```
 
 For review policies (`[[policy.reviews]]`), adopting dependency reviews (`[policy.dependencies]`), `verified_by` automated checks, and custom auditor plugins, see {doc}`../reference/claims-and-tables`.

@@ -61,7 +61,7 @@ The diff in `chartbook.lock` shows the exact upstream commit and hash change in 
 
 ## Cloning without a shared store
 
-If a teammate clones `rate_forecast` on a fresh machine without your store, `chartbook run` stops and prints the exact commands—in topological order—to fetch and build the missing upstream snapshots:
+If a teammate clones `rate_forecast` on a fresh machine without your store, `chartbook run` stops and prints the exact commands—in dependency order—to fetch and build the missing upstream snapshots:
 
 ```console
 $ chartbook run

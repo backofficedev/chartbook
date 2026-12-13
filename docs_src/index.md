@@ -155,7 +155,7 @@ Turn your catalog into a skills layer for Claude Code, Cursor, and other agents.
 :::{grid-item-card} {octicon}`check-circle;1.4em` Keep Numbers True in a Paper
 :link: guide/numbers-in-a-paper
 :link-type: doc
-Tie claims, tables, and `\cbcheck` in LaTeX directly to your build.
+Tie claims, tables, and numbers in LaTeX directly to your build.
 :::
 
 :::{grid-item-card} {octicon}`book;1.4em` Explore a Catalog

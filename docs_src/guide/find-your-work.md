@@ -14,7 +14,7 @@ name = "Example Charts from FRED"
 description = "Macroeconomic series and charts from FRED."
 
 [scripts]
-build = "doit"
+build = "doit"  # or "python src/build.py", "make", etc.
 
 [dataframes.fred]
 name = "FRED Economic Data"
