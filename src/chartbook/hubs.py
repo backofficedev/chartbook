@@ -64,10 +64,14 @@ def _write_up(record: dict, taken, stores) -> str:
     text = docs.get("text")
     if not isinstance(text, str) or not text.strip():
         doc_path = docs.get("path")
-        if not isinstance(doc_path, str) and record.get("kind") == "Note":
-            loc = record.get("location") if isinstance(record.get("location"), dict) else {}
-            doc_path = loc.get("path") if isinstance(loc.get("path"), str) else None
         text = snapshot.stored_document(taken, stores, doc_path, WRITE_UP_LIMIT * 4) if isinstance(doc_path, str) else None
+    if (not isinstance(text, str) or not text.strip()) and record.get("kind") == "Note":
+        loc = record.get("location") if isinstance(record.get("location"), dict) else {}
+        note_path = loc.get("path") if isinstance(loc.get("path"), str) else None
+        if isinstance(note_path, str):
+            text = snapshot.stored_document(taken, stores, note_path, WRITE_UP_LIMIT * 4)
+        if not isinstance(text, str) or not text.strip():
+            text = snapshot.stored_asset_text(taken, stores, record.get("content_hash"), WRITE_UP_LIMIT * 4)
     return text[:WRITE_UP_LIMIT] if isinstance(text, str) else ""
 
 
