@@ -127,3 +127,25 @@ def test_dependency_route_links_to_catalog_url_when_configured(monkeypatch):
     res_cat = writer._resolve_cb_route(link, "acme/paper")
     assert res_cat is not None
     assert res_cat["href"] == "http://127.0.0.1:18766/catalog-site/#/p/acme--upstream/claim/gdp?part=trend"
+
+    index_alias = {
+        "schema": "chartbook/index/v1",
+        "generated_at": "2026-01-01T00:00:00Z",
+        "records": [
+            {
+                "kind": "Pipeline",
+                "id": "org/paper",
+                "name": "Paper",
+                "location": {"kind": "path", "value": "/x"},
+                "dependencies": [
+                    {"id": "upstream", "pinned_from": "org/upstream", "location": {"commit": "abc123456789"}}
+                ],
+            }
+        ],
+    }
+    writer_alias = ReactWriter(index_alias, theme="pipeline")
+    link_alias = crosslinks.link_from_href("cb:upstream:claim/gdp#trend", require_kind=True)
+    res_alias = writer_alias._resolve_cb_route(link_alias, "org/paper")
+    assert res_alias is not None
+    assert res_alias["href"] == "http://127.0.0.1:18766/catalog-site/#/p/org--upstream/claim/gdp?part=trend"
+    assert "org/upstream" in res_alias["tooltip"]

@@ -37,6 +37,7 @@ import os
 import re
 import urllib.parse
 import uuid
+from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
@@ -234,7 +235,13 @@ def _validate_catalog_url(catalog_url: str) -> str:
     return cleaned.rstrip("/")
 
 
-def catalog_asset_url(catalog_url: str, canonical_ref: str, *, default_kind: Optional[str] = None) -> str:
+def catalog_asset_url(
+    catalog_url: str,
+    canonical_ref: str,
+    *,
+    default_kind: Optional[str] = None,
+    deps: Optional[Mapping[str, Any]] = None,
+) -> str:
     """Return the React catalog URL for *canonical_ref* under *catalog_url*."""
     from chartbook.refs import parse_asset_ref
     from chartbook.writers.sphinx import _REACT_SEGMENT, _slug
@@ -243,11 +250,20 @@ def catalog_asset_url(catalog_url: str, canonical_ref: str, *, default_kind: Opt
     ref = parse_asset_ref(canonical_ref, require_kind=default_kind is None)
     if not ref.pipeline_id:
         raise ValueError(f"Canonical reference {canonical_ref!r} must include a pipeline ID.")
+    target_pipe = ref.pipeline_id
+    if deps and isinstance(deps.get(target_pipe), Mapping):
+        dep_entry = deps[target_pipe]
+        pinned_from = dep_entry.get("pinned_from")
+        loc_pipe = (dep_entry.get("location") or {}).get("pipeline") if isinstance(dep_entry.get("location"), Mapping) else None
+        if isinstance(pinned_from, str) and pinned_from:
+            target_pipe = pinned_from
+        elif isinstance(loc_pipe, str) and loc_pipe:
+            target_pipe = loc_pipe
     kind_key = (ref.kind or default_kind or "").lower()
     seg = _REACT_SEGMENT.get(kind_key)
     if not seg:
         raise ValueError(f"Unsupported asset kind {kind_key!r} in {canonical_ref!r}.")
-    url = f"{base}/#/p/{_slug(ref.pipeline_id)}/{seg}/{urllib.parse.quote(ref.name, safe='')}"
+    url = f"{base}/#/p/{_slug(target_pipe)}/{seg}/{urllib.parse.quote(ref.name, safe='')}"
     if ref.part:
         url += f"?part={urllib.parse.quote(ref.part, safe='/')}"
     return url

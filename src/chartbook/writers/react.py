@@ -1172,10 +1172,11 @@ class ReactWriter(SphinxWriter):
         if self.theme == "pipeline" and not stored_version_build():
             catalog_url = get_site_catalog_url()
             if catalog_url:
-                href = export_tex.catalog_asset_url(catalog_url, str(qref), default_kind=qref.kind)
+                href = export_tex.catalog_asset_url(catalog_url, str(qref), default_kind=qref.kind, deps=deps)
+                target_dep = (deps.get(dep_id) or {}).get("pinned_from") or dep_id
                 return {
                     "href": href,
-                    "tooltip": f"Open {whole} in the catalog ({dep_id}{pinned})",
+                    "tooltip": f"Open {whole} in the catalog ({target_dep}{pinned})",
                     "dependency": dep_id,
                 }
         return {
