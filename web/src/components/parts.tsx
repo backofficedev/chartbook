@@ -161,15 +161,32 @@ function parseExternalRef(id: string): { label: string; sub: string } {
   return { label: name, sub: `${kind} · ${pipe}` };
 }
 
-function graph(focus?: Rec, only?: string) {
+type LineageOpts = { showClaims: boolean; showTables: boolean; showOutputs: boolean };
+
+function graph(focus: Rec | undefined, only: string | undefined, opts: LineageOpts) {
   const hasDataframes = records.some((r) => r.kind === "Dataframe");
-  const assets = hasDataframes
-    ? records.filter((r) => r.kind === "Dataframe" || r.kind === "Chart" || r.kind === "Model")
-    : records.filter((r) => r.kind === "Table" || r.kind === "Chart" || r.kind === "Model" || r.kind === "Claim");
+  const show = (r: Rec) => {
+    if (r.kind === "Dataframe") return true;
+    if (r.kind === "Table") return Boolean(focus) || opts.showTables;
+    if (r.kind === "Claim") return Boolean(focus) || opts.showClaims;
+    if (r.kind === "Chart" || r.kind === "Model") return Boolean(focus) || opts.showOutputs;
+    return false;
+  };
+  const assets = records.filter(show);
+  const shownIds = new Set(assets.map((r) => r.id));
+  const feedsOther = new Set<string>();
+  for (const r of assets) {
+    for (const i of r.inputs ?? []) {
+      if (shownIds.has(i)) feedsOther.add(i);
+    }
+  }
   const edges: [string, string][] = [];
   const nodes = new Map<string, Node>();
   for (const r of assets) {
-    const isMiddle = hasDataframes ? r.kind === "Dataframe" : r.kind === "Table";
+    const isMiddle =
+      (hasDataframes && r.kind === "Dataframe") ||
+      (!hasDataframes && r.kind === "Table") ||
+      (r.kind === "Claim" && feedsOther.has(r.id));
     const col = isMiddle ? 1 : 2;
     const sub = r.kind === "Dataframe" ? "Data" : r.kind;
     nodes.set(r.id, { id: r.id, label: r.name, sub, col, rec: r, color: pipelineColor(r.pipeline) });
@@ -210,10 +227,15 @@ function graph(focus?: Rec, only?: string) {
       }
     }
   }
-  // An input that has no box here (a table or a claim a chart is made from) is followed up to the nearest
+  // An input that has no box here (a hidden claim or a table a chart is made from) is followed up to the nearest
   // inputs that have one, so a chart made from a table is drawn from the data the table is made from
   const drawn = drawnEdges(edges, (id) => nodes.has(id), (id) => byId.get(id)?.inputs ?? []);
   edges.splice(0, edges.length, ...drawn);
+  // Drop col-0 nodes that no longer connect to any shown node (e.g. when Claims are toggled off)
+  const touched = new Set(edges.flatMap(([a, b]) => [a, b]));
+  for (const [id, n] of [...nodes.entries()]) {
+    if (n.col === 0 && !touched.has(id) && edges.length > 0) nodes.delete(id);
+  }
   let keep = new Set(nodes.keys());
   if (focus) {
     keep = new Set([focus.id]);
@@ -244,11 +266,22 @@ function graph(focus?: Rec, only?: string) {
   };
   cols[2].sort((a, b) => bary(a, 1) - bary(b, 1));
   cols[0].sort((a, b) => bary(a, 0) - bary(b, 0));
-  return { cols, edges: edges.filter(([a, b]) => keep.has(a) && keep.has(b)) };
+  return { cols, edges: edges.filter(([a, b]) => keep.has(a) && keep.has(b)), hasDataframes };
 }
 
 export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
-  const { cols, edges } = useMemo(() => graph(focus, only), [focus, only]);
+  const scoped = useMemo(() => (only ? records.filter((r) => r.pipeline === only) : records), [only]);
+  const claimCount = useMemo(() => scoped.filter((r) => r.kind === "Claim").length, [scoped]);
+  const tableCount = useMemo(() => scoped.filter((r) => r.kind === "Table").length, [scoped]);
+  const outputCount = useMemo(() => scoped.filter((r) => r.kind === "Chart" || r.kind === "Model").length, [scoped]);
+  const [showClaims, setShowClaims] = useState(() => claimCount > 0 && claimCount <= 6);
+  const [showTables, setShowTables] = useState(true);
+  const [showOutputs, setShowOutputs] = useState(true);
+
+  const { cols, edges, hasDataframes } = useMemo(
+    () => graph(focus, only, { showClaims, showTables, showOutputs }),
+    [focus, only, showClaims, showTables, showOutputs],
+  );
   const wrap = useRef<HTMLDivElement>(null);
   const [w, setW] = useState(900);
   const [hover, setHover] = useState<string | null>(null);
@@ -302,46 +335,74 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
     return s;
   }, [hover, edges]);
 
-  const hasDataframes = records.some((r) => r.kind === "Dataframe");
-  const headers = hasDataframes ? [BY_PIPELINE ? "Pipelines" : "Sources", "Data", "Charts & models"] : ["Upstream", "Tables", "Charts & claims"];
+  const headers = hasDataframes
+    ? [BY_PIPELINE ? "Pipelines" : "Sources", showClaims && claimCount > 0 ? "Data & base claims" : "Data", showClaims && claimCount > 0 ? "Charts, models & claims" : "Charts & models"]
+    : ["Upstream", showClaims && claimCount > 0 ? "Tables & base claims" : "Tables", showClaims && claimCount > 0 ? "Charts & derived claims" : "Charts"];
+  const showFilters = !focus && (claimCount > 0 || tableCount > 0);
   return (
-    <div className="overflow-x-auto scrollbar-thin">
-      <div ref={wrap} className="min-w-[760px]">
-        <div className="relative mb-3 h-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-3">
-          {headers.map((h, i) => (
-            <span key={h} className="absolute" style={{ left: colX[i], width: NODE_W }}>
-              {h}
-            </span>
-          ))}
+    <div>
+      {showFilters && (
+        <div className="mb-4 flex flex-wrap items-center gap-4 border-b border-line pb-3 text-[12.5px] text-ink-2">
+          <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-3">Show</span>
+          {claimCount > 0 && (
+            <label className="inline-flex cursor-pointer select-none items-center gap-1.5 hover:text-ink">
+              <input type="checkbox" checked={showClaims} onChange={(e) => setShowClaims(e.target.checked)} className="size-3.5 accent-accent" />
+              <span>Claims ({claimCount})</span>
+            </label>
+          )}
+          {tableCount > 0 && (
+            <label className="inline-flex cursor-pointer select-none items-center gap-1.5 hover:text-ink">
+              <input type="checkbox" checked={showTables} onChange={(e) => setShowTables(e.target.checked)} className="size-3.5 accent-accent" />
+              <span>Tables ({tableCount})</span>
+            </label>
+          )}
+          {outputCount > 0 && (
+            <label className="inline-flex cursor-pointer select-none items-center gap-1.5 hover:text-ink">
+              <input type="checkbox" checked={showOutputs} onChange={(e) => setShowOutputs(e.target.checked)} className="size-3.5 accent-accent" />
+              <span>Charts &amp; models ({outputCount})</span>
+            </label>
+          )}
         </div>
-        <div className="relative" style={{ height: H }}>
-          <svg className="absolute inset-0" width={w} height={H} aria-hidden>
-            {edges.map(([a, b]) => {
-              const p = at.get(a)!;
-              const q = at.get(b)!;
-              const x1 = p.x + NODE_W;
-              const y1 = p.y + NODE_H / 2;
-              const x2 = q.x;
-              const y2 = q.y + NODE_H / 2;
-              const mx = (x1 + x2) / 2;
-              const on = lit ? lit.has(a) && lit.has(b) : true;
-              const cross =
-                (byId.get(a)?.pipeline && byId.get(b)?.pipeline && byId.get(a)!.pipeline !== byId.get(b)!.pipeline) ||
-                (!byId.has(a) && !a.startsWith("source:"));
-              return (
-                <path
-                  key={a + b}
-                  d={`M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`}
-                  fill="none"
-                  stroke={on && lit ? "var(--ink-2)" : "var(--line-strong)"}
-                  strokeWidth={on && lit ? 1.6 : 1.2}
-                  strokeDasharray={cross ? "4 3" : undefined}
-                  opacity={on ? 1 : 0.25}
-                  style={{ transition: "opacity .15s, stroke .15s" }}
-                />
-              );
-            })}
-          </svg>
+      )}
+      <div className="overflow-x-auto scrollbar-thin">
+        <div ref={wrap} className="min-w-[760px]">
+          <div className="relative mb-3 h-4 text-[11px] font-semibold uppercase tracking-[0.08em] text-ink-3">
+            {headers.map((h, i) => (
+              <span key={h} className="absolute" style={{ left: colX[i], width: NODE_W }}>
+                {h}
+              </span>
+            ))}
+          </div>
+          <div className="relative" style={{ height: H }}>
+            <svg className="absolute inset-0" width={w} height={H} aria-hidden>
+              {edges.map(([a, b]) => {
+                const p = at.get(a)!;
+                const q = at.get(b)!;
+                const sameCol = p.x === q.x;
+                const x1 = p.x + NODE_W;
+                const y1 = p.y + NODE_H / 2;
+                const x2 = sameCol ? q.x + NODE_W : q.x;
+                const y2 = q.y + NODE_H / 2;
+                const mx = (x1 + x2) / 2;
+                const d = sameCol ? `M${x1},${y1} C${x1 + 36},${y1} ${x1 + 36},${y2} ${x2},${y2}` : `M${x1},${y1} C${mx},${y1} ${mx},${y2} ${x2},${y2}`;
+                const on = lit ? lit.has(a) && lit.has(b) : true;
+                const cross =
+                  (byId.get(a)?.pipeline && byId.get(b)?.pipeline && byId.get(a)!.pipeline !== byId.get(b)!.pipeline) ||
+                  (!byId.has(a) && !a.startsWith("source:"));
+                return (
+                  <path
+                    key={a + b}
+                    d={d}
+                    fill="none"
+                    stroke={on && lit ? "var(--ink-2)" : "var(--line-strong)"}
+                    strokeWidth={on && lit ? 1.6 : 1.2}
+                    strokeDasharray={cross ? "4 3" : undefined}
+                    opacity={on ? 1 : 0.25}
+                    style={{ transition: "opacity .15s, stroke .15s" }}
+                  />
+                );
+              })}
+            </svg>
           {cols.flat().map((n) => {
             const p = at.get(n.id)!;
             const dim = lit && !lit.has(n.id);
@@ -371,6 +432,7 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
               </button>
             );
           })}
+          </div>
         </div>
       </div>
     </div>

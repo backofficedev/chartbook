@@ -1,0 +1,8 @@
+[[review]]
+asset = "claim/headline_risk_summary"
+target_hash = "sha256:e22ae31f529bb1475e193ae9ad0ff1376d575dab77b5c7cbbe06619e05efdad5"
+scope = "definition"
+reviewer = "jeremy"
+reviewer_type = "human"
+verdict = "approved"
+reviewed_at = "2026-12-14T05:34:18Z"

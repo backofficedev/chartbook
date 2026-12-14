@@ -77,6 +77,51 @@ claims.write(
     },
 )
 
+# Tier 1 claims from upstream results
+two_year = claims.get(f"{CURVE}#two_year").value
+slope_10y_2y = claims.get(f"{CURVE}#slope_10y_2y").value
+claims.write(
+    "curve_slope",
+    {
+        "as_of": claims.get(f"{CURVE}#as_of").value,
+        "ten_year": claims.val(round(ten_year, 2), unit="pct"),
+        "two_year": claims.val(round(two_year, 2), unit="pct"),
+        "slope_10y_2y": claims.val(round(slope_10y_2y, 4), unit="pct"),
+    },
+)
+
+rmse_1d_rw = get("h1/rmse_rw")
+claims.write(
+    "short_horizon_parity",
+    {
+        "rmse_ar1": claims.val(round(rmse_1d, 2), unit="bps"),
+        "rmse_rw": claims.val(round(rmse_1d_rw, 2), unit="bps"),
+        "diff_bps": claims.val(round(rmse_1d - rmse_1d_rw, 2), unit="bps"),
+    },
+)
+
+rmse_5d, rmse_5d_rw, mae_5d = get("h5/rmse"), get("h5/rmse_rw"), get("h5/mae")
+claims.write(
+    "medium_horizon_accuracy",
+    {
+        "rmse_5d": claims.val(round(rmse_5d, 2), unit="bps"),
+        "rmse_rw_5d": claims.val(round(rmse_5d_rw, 2), unit="bps"),
+        "mae_5d": claims.val(round(mae_5d, 2), unit="bps"),
+        "diff_bps": claims.val(round(rmse_5d - rmse_5d_rw, 2), unit="bps"),
+    },
+)
+
+rmse_20d_rw, mae_20d = get("h20/rmse_rw"), get("h20/mae")
+claims.write(
+    "long_horizon_accuracy",
+    {
+        "rmse_20d": claims.val(round(rmse_20d, 2), unit="bps"),
+        "rmse_rw_20d": claims.val(round(rmse_20d_rw, 2), unit="bps"),
+        "mae_20d": claims.val(round(mae_20d, 2), unit="bps"),
+        "diff_bps": claims.val(round(rmse_20d - rmse_20d_rw, 2), unit="bps"),
+    },
+)
+
 # Table 1: one row for each model and horizon, keyed by both
 rows = [
     {"model": model, "horizon": h, "rmse": get(f"h{h}/{rmse}"), "mae": get(f"h{h}/{mae}")}
@@ -89,6 +134,61 @@ with open(data_file, "w", encoding="utf-8", newline="") as f:
     writer = csv.DictWriter(f, fieldnames=["model", "horizon", "rmse", "mae"], lineterminator="\n")
     writer.writeheader()
     writer.writerows(rows)
+
+# Claim depending on local table rmse_by_horizon
+ar1_rows = {r["horizon"]: r for r in rows if r["model"] == "ar1"}
+claims.write(
+    "mae_to_rmse_ratio",
+    {
+        "ratio_1d": round(ar1_rows[1]["mae"] / ar1_rows[1]["rmse"], 3),
+        "ratio_5d": round(ar1_rows[5]["mae"] / ar1_rows[5]["rmse"], 3),
+        "ratio_20d": round(ar1_rows[20]["mae"] / ar1_rows[20]["rmse"], 3),
+        "gaussian_benchmark": 0.798,
+    },
+)
+
+# Tier 2 derived claims (claim -> claim dependencies)
+eg_actual = claims.get("claim/error_growth#growth").value
+eg_indep = claims.get("claim/error_growth#independent_growth").value
+claims.write(
+    "sub_random_walk_scaling",
+    {
+        "actual_growth": round(eg_actual, 2),
+        "independent_growth": round(eg_indep, 2),
+        "gap": round(eg_indep - eg_actual, 2),
+        "pct_below_rw": claims.val(round((1 - eg_actual / eg_indep) * 100, 1), unit="pct"),
+    },
+)
+
+fb_low = claims.get("claim/forecast_band#low").value
+fb_high = claims.get("claim/forecast_band#high").value
+cs_ten = claims.get("claim/curve_slope#ten_year").value
+lh_rmse = claims.get("claim/long_horizon_accuracy#rmse_20d").value
+claims.write(
+    "band_asymmetry_check",
+    {
+        "ten_year": claims.val(round(cs_ten, 2), unit="pct"),
+        "low": claims.val(round(fb_low, 2), unit="pct"),
+        "high": claims.val(round(fb_high, 2), unit="pct"),
+        "span_bps": claims.val(round((fb_high - fb_low) * 100, 1), unit="bps"),
+        "rmse_20d": claims.val(round(lh_rmse, 1), unit="bps"),
+    },
+)
+
+cs_slope = claims.get("claim/curve_slope#slope_10y_2y").value
+fb_hw = claims.get("claim/forecast_band#half_width").value
+srw_pct = claims.get("claim/sub_random_walk_scaling#pct_below_rw").value
+claims.write(
+    "headline_risk_summary",
+    {
+        "ten_year": claims.val(round(cs_ten, 2), unit="pct"),
+        "slope_10y_2y": claims.val(round(cs_slope, 4), unit="pct"),
+        "band_half_width": claims.val(round(fb_hw, 1), unit="bps"),
+        "pct_below_rw": claims.val(round(srw_pct, 1), unit="pct"),
+        "low": claims.val(round(fb_low, 2), unit="pct"),
+        "high": claims.val(round(fb_high, 2), unit="pct"),
+    },
+)
 
 # Its .tex. Each number is checked against rate_forecast's table, where it comes from.
 def cell(h, part):

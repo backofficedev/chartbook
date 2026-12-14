@@ -1,0 +1,8 @@
+[[review]]
+asset = "claim/short_horizon_parity"
+target_hash = "sha256:905aca3d2b4805670d7e97455c168aee23ffea8d937fbf217a3a7a9e0eda1cd1"
+scope = "definition"
+reviewer = "jeremy"
+reviewer_type = "human"
+verdict = "approved"
+reviewed_at = "2026-12-14T05:34:15Z"
