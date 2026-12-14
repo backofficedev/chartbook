@@ -143,3 +143,63 @@ test("a table's math is KaTeX with no links and no thrown error", () => {
   // its own text is escaped
   assert.doesNotMatch(renderMath("\\text{<img src=x onerror=alert(1)>}"), /<img/);
 });
+
+const collect = (n: MystNode, type: string, acc: MystNode[] = []): MystNode[] => {
+  if (n.type === type) acc.push(n);
+  for (const c of n.children ?? []) collect(c, type, acc);
+  return acc;
+};
+
+test("currency dollars in prose and cb: links do not trigger inline math", () => {
+  const [p1] = blocks("Value-weighted $1 grew to [$1.84](cb:dep/equities_and_vol/claim/sp500_vw_ew#vw_cum).");
+  assert.equal(collect(p1, "inlineMath").length, 0);
+  const links1 = collect(p1, "link");
+  assert.equal(links1.length, 1);
+  assert.equal(links1[0].url, "cb:dep/equities_and_vol/claim/sp500_vw_ew#vw_cum");
+  assert.equal(text(links1[0]), "$1.84");
+
+  const [p2] = blocks(
+    "Fed balance sheet at [$3.0T](cb:dep/financial_system/claim/fed_balance_sheet#assets) and deposits healed to [$17.2T](cb:dep/financial_system/claim/bank_deposits#latest).",
+  );
+  assert.equal(collect(p2, "inlineMath").length, 0);
+  const links2 = collect(p2, "link");
+  assert.equal(links2.length, 2);
+  assert.equal(text(links2[0]), "$3.0T");
+  assert.equal(text(links2[1]), "$17.2T");
+
+  const [p3] = blocks("T-bills ([$1.19](#bills_dollar)) beat long bonds ([$1.04](#long_dollar)).");
+  assert.equal(collect(p3, "inlineMath").length, 0);
+  const links3 = collect(p3, "link");
+  assert.equal(links3.length, 2);
+  assert.equal(links3[0].url, "#bills_dollar");
+  assert.equal(links3[1].url, "#long_dollar");
+
+  const [p4] = blocks("Price is $100, then $200, then $300.");
+  assert.equal(collect(p4, "inlineMath").length, 0);
+  assert.equal(text(p4), "Price is $100, then $200, then $300.");
+});
+
+test("mixed currency and genuine inline math, display math, and code spans", () => {
+  const [mixed1] = blocks("Cost is $100 and profit is $x + y$.");
+  assert.equal(collect(mixed1, "inlineMath").map((m) => m.value).join("|"), "x + y");
+  assert.ok(text(mixed1).includes("Cost is $100"));
+
+  const [mixed2] = blocks("[$100](cb:claim/a) vs ($x$)");
+  assert.equal(collect(mixed2, "link").length, 1);
+  assert.equal(text(collect(mixed2, "link")[0]), "$100");
+  assert.deepEqual(collect(mixed2, "inlineMath").map((m) => m.value), ["x"]);
+
+  const [mathLine] = blocks("Inline math $x + y = 2$, $\\alpha_1$, $2*3=6$, and $1 / x$.");
+  assert.deepEqual(
+    collect(mathLine, "inlineMath").map((m) => m.value),
+    ["x + y = 2", "\\alpha_1", "2*3=6", "1 / x"],
+  );
+
+  const disp = blocks("$$\n\\sum_{i=1}^n x_i\n$$");
+  assert.equal(collect({ type: "root", children: disp }, "math").length, 1);
+
+  const code = blocks("Code `$100 and $200` and\n\n```\n$100 and $200\n```");
+  assert.equal(collect({ type: "root", children: code }, "inlineMath").length, 0);
+  assert.equal(collect({ type: "root", children: code }, "inlineCode")[0].value, "$100 and $200");
+  assert.equal(collect({ type: "root", children: code }, "code")[0].value, "$100 and $200");
+});
