@@ -6476,6 +6476,23 @@ def stored_document(taken: Snapshot, store: Store, path: object, limit: int = 10
         return None
 
 
+def stored_asset_text(taken: Snapshot, store: Store, content_hash: object, limit: int = 1024 * 1024) -> Optional[str]:
+    """The UTF-8 text of a single-file asset a snapshot holds (e.g. a Note), by its content hash.
+
+    Reads only a regular file (never through a symlink), bounded by *limit* bytes.
+    """
+    if not isinstance(content_hash, str) or not content_hash:
+        return None
+    try:
+        kept = store.files(content_hash, taken.pipeline, snapshot=(taken.commit, taken.made_at)).by_relative()
+        if len(kept) != 1:
+            return None
+        held = next(iter(kept.values()))
+        return _read_regular_file(held, limit).decode("utf-8") if held is not None else None
+    except (OSError, ValueError, KeyError, TypeError, StoreError):
+        return None
+
+
 #: How many of a pipeline's assets known from the store alone a page or ``chartbook ls`` lists,
 #: of each pipeline: anyone who can write to the store chose how many there are
 STORED_ASSETS_SHOWN = 100
