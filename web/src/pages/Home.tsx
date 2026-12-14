@@ -1,10 +1,10 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
-import { activity, ago, allSnapshots, assetsOf, byId, charts, claims, dataframes, fmtDateTime, models, newestSnapshot, pipelineColor, pipelines, site, siteName } from "../data";
+import { activity, ago, assetsOf, byId, charts, fmtDateTime, newestSnapshot, pipelineColor, pipelines, site, siteName } from "../data";
 import { ChartCard } from "../components/parts";
 import { activityWords } from "../snapshotWords";
 import { RecentWork } from "../components/Recent";
-import { Card, RecLink, SectionTitle, Stat } from "../components/ui";
+import { Card, RecLink, SectionTitle } from "../components/ui";
 import { PipelinePage } from "./PipelinePage";
 
 export function Home() {
@@ -33,26 +33,6 @@ export function Home() {
           {maintainer && <> Maintained by {maintainer}.</>}
         </p>
       </section>
-
-      <Card className={`mb-14 grid grid-cols-2 gap-6 p-6 sm:grid-cols-3 ${claims.length > 0 ? "lg:grid-cols-6" : "lg:grid-cols-5"}`}>
-        <Stat label="Pipelines" value={pipelines.length} />
-        <Stat label="Charts" value={charts.length} />
-        <Stat label="Datasets" value={dataframes.length} sub={`${dataframes.reduce((n, d) => n + (d.row_count ?? 0), 0).toLocaleString()} rows`} />
-        {claims.length > 0 && <Stat label="Claims" value={claims.length} />}
-        <Stat label="Models" value={models.length} />
-        <Stat
-          label="Snapshots"
-          value={allSnapshots.length}
-          sub={
-            site.stores.length === 0
-              ? undefined
-              : site.stores.length === 1
-                ? `store “${site.stores[0].name}”`
-                : `${site.stores.length} stores`
-          }
-          subTitle={site.stores.length > 1 ? site.stores.map((s) => s.name).join(", ") : undefined}
-        />
-      </Card>
 
       <RecentWork />
 
