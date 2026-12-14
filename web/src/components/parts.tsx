@@ -2,7 +2,7 @@ import { yearOf } from "../text";
 import { useNavigate } from "@tanstack/react-router";
 import { ArrowUpRight, GitCommitHorizontal } from "lucide-react";
 import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { ago, assetsOf, byId, fmtDate, fmtDateTime, fmtInt, linkOf, pipelineColor, pipelineOf, records, site, type Rec, type Snapshot } from "../data";
+import { ago, assetsOf, byId, fmtDate, fmtDateTime, fmtInt, linkOf, pipelineColor, pipelineOf, pipelines, records, site, type Rec, type Snapshot } from "../data";
 import { drawnEdges } from "../lineageEdges";
 import { changeWords } from "../snapshotWords";
 import { ChartPreview } from "./Thumb";
@@ -150,14 +150,40 @@ type Node = { id: string; label: string; sub: string; col: number; rec?: Rec; co
 /** A catalog's lineage starts at its pipelines; a pipeline's own site, at the sources its data name. */
 const BY_PIPELINE = site.mode === "catalog";
 
+function parseExternalRef(id: string): { label: string; sub: string } {
+  const colon = id.indexOf(":");
+  if (colon < 0) return { label: id, sub: "Upstream" };
+  const pipe = id.slice(0, colon);
+  const rest = id.slice(colon + 1);
+  const slash = rest.indexOf("/");
+  const kind = slash >= 0 ? rest.slice(0, slash) : "asset";
+  const name = slash >= 0 ? rest.slice(slash + 1) : rest;
+  return { label: name, sub: `${kind} · ${pipe}` };
+}
+
 function graph(focus?: Rec, only?: string) {
-  const assets = records.filter((r) => r.kind === "Dataframe" || r.kind === "Chart" || r.kind === "Model");
+  const hasDataframes = records.some((r) => r.kind === "Dataframe");
+  const assets = hasDataframes
+    ? records.filter((r) => r.kind === "Dataframe" || r.kind === "Chart" || r.kind === "Model")
+    : records.filter((r) => r.kind === "Table" || r.kind === "Chart" || r.kind === "Model" || r.kind === "Claim");
   const edges: [string, string][] = [];
   const nodes = new Map<string, Node>();
   for (const r of assets) {
-    const col = r.kind === "Dataframe" ? 1 : 2;
-    nodes.set(r.id, { id: r.id, label: r.name, sub: r.kind === "Dataframe" ? "Data" : r.kind, col, rec: r, color: pipelineColor(r.pipeline) });
-    for (const i of r.inputs ?? []) if (byId.has(i)) edges.push([i, r.id]);
+    const isMiddle = hasDataframes ? r.kind === "Dataframe" : r.kind === "Table";
+    const col = isMiddle ? 1 : 2;
+    const sub = r.kind === "Dataframe" ? "Data" : r.kind;
+    nodes.set(r.id, { id: r.id, label: r.name, sub, col, rec: r, color: pipelineColor(r.pipeline) });
+    for (const i of r.inputs ?? []) {
+      if (byId.has(i)) {
+        edges.push([i, r.id]);
+      } else if (!BY_PIPELINE) {
+        if (!nodes.has(i)) {
+          const ext = parseExternalRef(i);
+          nodes.set(i, { id: i, label: ext.label, sub: ext.sub, col: 0, color: "var(--ink-3)" });
+        }
+        edges.push([i, r.id]);
+      }
+    }
     if (r.kind === "Dataframe" && BY_PIPELINE) {
       // in a catalog the first column is the pipelines: each one a box that opens its page
       const p = pipelineOf(r);
@@ -173,6 +199,14 @@ function graph(focus?: Rec, only?: string) {
         const sid = `source:${s}`;
         if (!nodes.has(sid)) nodes.set(sid, { id: sid, label: s, sub: "Source", col: 0, color: "var(--ink-3)" });
         edges.push([sid, r.id]);
+      }
+    }
+  }
+  if (!hasDataframes && ![...nodes.values()].some((n) => n.col === 0)) {
+    for (const d of pipelines[0]?.dependencies ?? []) {
+      const did = typeof d === "string" ? d : d?.id;
+      if (did && !nodes.has(did)) {
+        nodes.set(did, { id: did, label: did.split("/").pop() ?? did, sub: "Upstream", col: 0, color: "var(--ink-3)" });
       }
     }
   }
@@ -237,11 +271,11 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
   const data = new Set(cols[1].map((n) => n.id));
   for (const ci of [0, 2]) {
     const ideal = (n: Node) => {
-      const ys = edges
+      const neighbors = edges
         .filter((e) => e[0] === n.id || e[1] === n.id)
-        .map((e) => (e[0] === n.id ? e[1] : e[0]))
-        .filter((id) => data.has(id))
-        .map((id) => at.get(id)!.y);
+        .map((e) => (e[0] === n.id ? e[1] : e[0]));
+      const midYs = neighbors.filter((id) => data.has(id)).map((id) => at.get(id)!.y);
+      const ys = midYs.length ? midYs : neighbors.filter((id) => at.has(id)).map((id) => at.get(id)!.y);
       return ys.length ? ys.reduce((a, b) => a + b, 0) / ys.length : 0;
     };
     let next = 4;
@@ -268,7 +302,8 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
     return s;
   }, [hover, edges]);
 
-  const headers = [BY_PIPELINE ? "Pipelines" : "Sources", "Data", "Charts & models"];
+  const hasDataframes = records.some((r) => r.kind === "Dataframe");
+  const headers = hasDataframes ? [BY_PIPELINE ? "Pipelines" : "Sources", "Data", "Charts & models"] : ["Upstream", "Tables", "Charts & claims"];
   return (
     <div className="overflow-x-auto scrollbar-thin">
       <div ref={wrap} className="min-w-[760px]">
@@ -290,7 +325,9 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
               const y2 = q.y + NODE_H / 2;
               const mx = (x1 + x2) / 2;
               const on = lit ? lit.has(a) && lit.has(b) : true;
-              const cross = byId.get(a)?.pipeline && byId.get(b)?.pipeline && byId.get(a)!.pipeline !== byId.get(b)!.pipeline;
+              const cross =
+                (byId.get(a)?.pipeline && byId.get(b)?.pipeline && byId.get(a)!.pipeline !== byId.get(b)!.pipeline) ||
+                (!byId.has(a) && !a.startsWith("source:"));
               return (
                 <path
                   key={a + b}

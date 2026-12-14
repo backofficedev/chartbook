@@ -2,7 +2,7 @@ import { yearOf } from "../text";
 import { Link, useSearch } from "@tanstack/react-router";
 import { AlertTriangle, ArrowRight, BookOpen, CheckCircle2, Database, Download, ExternalLink, Quote, ShieldCheck } from "lucide-react";
 import { useState } from "react";
-import { ago, assetsOf, byId, fmtBytes, fmtDate, fmtDateTime, fmtInt, linkOf, pipeKey, pipelineColor, pipelineOf, recordAt, shortHash, usedBy, type Kind, type Rec, type ReviewRecord } from "../data";
+import { ago, assetsOf, byId, fmtBytes, fmtDate, fmtDateTime, fmtInt, linkOf, pipeKey, pipelineColor, pipelineOf, recordAt, shortHash, usedBy, useNativePlot, type Kind, type Rec, type ReviewRecord } from "../data";
 import { Markdown } from "../components/Myst";
 import { tableDisplay } from "../components/Embeds";
 import { cellText, fmtNum, keyColumns, partHit, rowKey, shownColumns, valueRows } from "../claimValues";
@@ -197,9 +197,9 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
       </PageHeader>
 
       <Card className="mb-3 p-4 sm:p-6">
-        {r.file ? (
+        {r.file && !useNativePlot(r) ? (
           // the chart's own file, as the pipeline made it: its scripts apart from this page
-          <iframe src={r.file} title={r.name} sandbox="allow-scripts" className="h-[560px] w-full rounded-lg bg-white" />
+          <iframe src={r.file} title={r.name} sandbox="allow-scripts" className="cb-chart-frame h-[560px] w-full rounded-lg" />
         ) : r.figure ? (
           <Plot chartKey={r.key} height={480} />
         ) : (
@@ -209,7 +209,7 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
       <p className="mb-12 px-1 text-[12.5px] text-ink-3">
         {sources.length > 0 && <>Source: {sources.join(", ")}. </>}
         {r.units && <>Units: {r.units}. </>}
-        {!r.file && r.figure ? "Drawn from the figure the pipeline made, in this site's type and colours." : ""}
+        {(!r.file || useNativePlot(r)) && r.figure ? "Drawn from the figure the pipeline made, in this site's type and colours." : ""}
         {r.file && !r.from_store && (
           // a chart from the store is never opened as a page of this site: it is shown only in the sandboxed frame
           <>

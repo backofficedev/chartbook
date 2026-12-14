@@ -1256,6 +1256,7 @@ SITE_ENV_VARS = {
     "writer": "CHARTBOOK_SITE_WRITER",
     "theme": "CHARTBOOK_SITE_THEME",
     "accent_color": "CHARTBOOK_SITE_ACCENT_COLOR",
+    "catalog_url": "CHARTBOOK_SITE_CATALOG_URL",
 }
 
 #: The site tools ``[site] writer`` may name; each is a module of :mod:`chartbook.writers`.
@@ -1304,7 +1305,12 @@ def _site_table(settings: dict, origin: Path) -> dict:
     return found
 
 
-_SITE_EXAMPLES = {"writer": "react", "theme": "navy", "accent_color": "#1f6feb"}
+_SITE_EXAMPLES = {
+    "writer": "react",
+    "theme": "navy",
+    "accent_color": "#1f6feb",
+    "catalog_url": "https://catalog.example.com",
+}
 
 
 def _site_value_fault(key: str, value: str) -> str:
@@ -1315,6 +1321,12 @@ def _site_value_fault(key: str, value: str) -> str:
         return "is not a look ChartBook has."
     if key == "accent_color" and not ACCENT_COLOR.fullmatch(value):
         return 'is not a colour ChartBook reads. Write a CSS hex colour, #rgb or #rrggbb, e.g. "#1f6feb".'
+    if key == "catalog_url":
+        from urllib.parse import urlsplit
+
+        parsed = urlsplit(value)
+        if any(ch.isspace() for ch in value) or parsed.scheme.lower() not in ("http", "https") or not parsed.netloc:
+            return 'is not a web address ChartBook reads. Write an http:// or https:// URL, e.g. "https://catalog.example.com".'
     return ""
 
 
@@ -1418,6 +1430,43 @@ def get_site_look(where: Optional[dict] = None) -> dict:
     return {"writer": writer, "theme": theme, "accent_color": accent}
 
 
+def get_site_catalog_url() -> str:
+    """Optional catalog URL from ``CHARTBOOK_SITE_CATALOG_URL`` or ``[site] catalog_url``, or ``""``."""
+    var = SITE_ENV_VARS["catalog_url"]
+    if var in os.environ:
+        raw = os.environ[var].strip()
+        if not raw:
+            return ""
+        fault = _site_value_fault("catalog_url", raw)
+        if fault:
+            raise ValueError(f"{var}={raw} {fault}")
+        return raw.rstrip("/")
+    user = _site_table(read_global_settings(), get_global_settings_path())
+    if "catalog_url" in user:
+        raw, said = user["catalog_url"]
+        if not raw:
+            return ""
+        fault = _site_value_fault("catalog_url", raw)
+        if fault:
+            raise ValueError(f"{said} {fault}")
+        return raw.rstrip("/")
+    try:
+        system = _site_table(read_system_settings(), get_system_settings_path())
+    except ValueError as error:
+        warnings.warn(f"{error} It is ignored.", stacklevel=2)
+        system = {}
+    if "catalog_url" in system:
+        raw, said = system["catalog_url"]
+        if not raw:
+            return ""
+        fault = _site_value_fault("catalog_url", raw)
+        if fault:
+            warnings.warn(f"{said} {fault} It is ignored.", stacklevel=2)
+            return ""
+        return raw.rstrip("/")
+    return ""
+
+
 def describe_site_look() -> str:
     """One line for a build to say which look it uses and where that was set, or "" if the settings are faulty (the build says so)."""
     where: dict = {}
@@ -1454,7 +1503,7 @@ def site_look_of(manifest: dict) -> dict:
 def site_look_environment(look: Optional[dict] = None) -> dict:
     """The environment variables that give a ``chartbook`` this one starts the same look (:func:`get_site_look`)."""
     look = look if look is not None else get_site_look()
-    return {variable: look[key] for key, variable in SITE_ENV_VARS.items()}
+    return {SITE_ENV_VARS[key]: look[key] for key in ("writer", "theme", "accent_color")}
 
 
 def _is_folder(host: str) -> bool:

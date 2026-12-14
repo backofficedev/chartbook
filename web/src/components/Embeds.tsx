@@ -4,7 +4,7 @@
 // IR, a chart or HTML table only in a sandboxed frame.
 import { Link } from "@tanstack/react-router";
 import { createElement, type ReactNode } from "react";
-import { byId, site, type CbEmbed, type CbLink, type Rec, type TexRun, type TexTable as TexIR } from "../data";
+import { byId, site, useNativePlot, type CbEmbed, type CbLink, type Rec, type TexRun, type TexTable as TexIR } from "../data";
 import { pdfShown, tableDisplayKind, titleOf } from "../exhibit";
 import { useMyst } from "../mystLoader";
 import { cellText, columnHead, leaves as flatLeaves, shortText, shownColumns } from "../claimValues";
@@ -252,7 +252,7 @@ export function tableDisplay(r: Rec, height: number): ReactNode {
 /** What a record draws in an embed; null when it has nothing to draw, and the embed is its caption, a link. */
 function drawn(r: Rec): ReactNode {
   if (r.kind === "Chart") {
-    if (r.file) return <iframe src={r.file} title={r.name} sandbox="allow-scripts" className="h-[420px] w-full rounded-lg bg-white" />;
+    if (r.file && !useNativePlot(r)) return <iframe src={r.file} title={r.name} sandbox="allow-scripts" className="cb-chart-frame h-[420px] w-full rounded-lg" />;
     if (r.figure) return <Plot chartKey={r.key} height={380} />;
     return null;
   }

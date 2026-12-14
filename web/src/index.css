@@ -529,3 +529,15 @@ body {
 .js-plotly-plot .modebar-btn:hover path {
   fill: var(--ink) !important;
 }
+
+.cb-chart-frame {
+  background-color: #ffffff;
+}
+:root[data-theme="dark"] .cb-chart-frame {
+  filter: invert(0.9) hue-rotate(180deg);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .cb-chart-frame {
+    filter: invert(0.9) hue-rotate(180deg);
+  }
+}

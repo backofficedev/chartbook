@@ -532,3 +532,25 @@ def test_react_writer_imports_without_pyyaml():
     )
     result = subprocess.run([sys.executable, "-c", code], capture_output=True, text=True)
     assert result.returncode == 0, result.stderr
+
+
+def test_site_catalog_url_layers_and_pipeline_site_emission(pipeline_project, shell, no_environment, monkeypatch):
+    from chartbook.config import get_site_catalog_url
+
+    assert get_site_catalog_url() == ""
+    _settings(config.get_system_settings_path(), {"catalog_url": "https://org.example.com/catalog/"})
+    assert get_site_catalog_url() == "https://org.example.com/catalog"
+    _settings(config.get_global_settings_path(), {"catalog_url": ""})
+    assert get_site_catalog_url() == ""
+    monkeypatch.setenv("CHARTBOOK_SITE_CATALOG_URL", "https://catalog.example.com/team/")
+    assert get_site_catalog_url() == "https://catalog.example.com/team"
+
+    monkeypatch.chdir(pipeline_project)
+    result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f"])
+    assert result.exit_code == 0, result.output
+    site_js = (pipeline_project / "docs" / "site.js").read_text(encoding="utf-8")
+    assert '"catalog_url":"https://catalog.example.com/team"' in site_js
+
+    monkeypatch.setenv("CHARTBOOK_SITE_CATALOG_URL", "ftp://bad.example.com")
+    with pytest.raises(ValueError, match="CHARTBOOK_SITE_CATALOG_URL"):
+        get_site_catalog_url()
