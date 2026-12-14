@@ -68,6 +68,12 @@ release_timing = "When rate_forecast commits new results and this pipeline moves
 docs_path = "./docs_src/charts/rmse_by_horizon.md"
 tags = ["Forecast"]
 
+[notes.yield_outlook]
+name = "Yield outlook note"
+description = "A standalone Markdown note linking and embedding the paper's claims, Table 1, and Figure 1."
+path = "./notes/yield_outlook.md"
+tags = ["Forecast"]
+
 # What this pipeline holds itself to when it is checked by itself.
 # Every claim it cites, its own and the two it pins from other pipelines,
 # needs a current definition review by a person: `chartbook audit --check`
