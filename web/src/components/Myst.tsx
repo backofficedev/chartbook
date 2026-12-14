@@ -342,7 +342,13 @@ function Node({ n }: { n: MystNode }): ReactNode {
           : typeof n.urlSource === "string" && Object.prototype.hasOwnProperty.call(cbLinks, n.urlSource)
             ? cbLinks[n.urlSource]
             : undefined;
-        if (cbTarget)
+        if (cbTarget) {
+          if (cbTarget.href && /^https?:\/\//i.test(cbTarget.href))
+            return (
+              <a href={cbTarget.href} title={cbTarget.tooltip ?? n.title}>
+                <LinkText n={n} />
+              </a>
+            );
           return (
             <Link
               to={cbTarget.to as any}
@@ -353,6 +359,7 @@ function Node({ n }: { n: MystNode }): ReactNode {
               <LinkText n={n} />
             </Link>
           );
+        }
       }
       // an anchor on this page: the URL's hash is the router's, so it is scrolled to, not followed
       if (typeof n.url === "string" && n.url.startsWith("#"))
@@ -427,12 +434,19 @@ function Node({ n }: { n: MystNode }): ReactNode {
           // one the writer has no record to draw of: a link to it when the site has it, else its words
           const key = embedKey(n, cbLinks);
           const to = key !== undefined ? cbLinks![key] : undefined;
-          if (to)
+          if (to) {
+            if (to.href && /^https?:\/\//i.test(to.href))
+              return (
+                <a href={to.href} title={to.tooltip ?? n.title}>
+                  {n.alt || n.url}
+                </a>
+              );
             return (
               <Link to={to.to as any} params={to.params as any} search={to.search as any} title={to.tooltip ?? n.title}>
                 {n.alt || n.url}
               </Link>
             );
+          }
           return <em>{n.alt || n.url}</em>;
         }
         const to = linked(n.url, n, links);

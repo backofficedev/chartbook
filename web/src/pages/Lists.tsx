@@ -371,7 +371,7 @@ export function ClaimsPage() {
                 : c.values && Object.keys(c.values).length
                   ? `${Object.keys(c.values).length} values`
                   : "prose";
-            const preview = (c.description || c.body || "").replace(/\[([^\]]+)\]\([^)]+\)/g, "$1");
+            const preview = decodeReferences((c.description || c.body || "").replace(/\[([^\]]+)\]\([^)]+\)/g, "$1"));
             return (
               <RecLink key={c.id} r={c} className="group flex items-start gap-4 px-5 py-4 hover:bg-surface-2">
                 <span className="mt-0.5 grid size-9 shrink-0 place-items-center rounded-lg bg-surface-2">

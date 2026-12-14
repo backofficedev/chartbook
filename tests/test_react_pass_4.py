@@ -97,3 +97,33 @@ def test_version_back_link_has_dark_mode_and_catalog_home(tmp_path):
     assert "data-theme='dark'" in text
     assert "../../../index.html" in text
     assert "All pipelines" in text
+
+
+def test_dependency_route_links_to_catalog_url_when_configured(monkeypatch):
+    from chartbook import crosslinks
+    from chartbook.writers.react import ReactWriter
+
+    index = {
+        "schema": "chartbook/index/v1",
+        "generated_at": "2026-01-01T00:00:00Z",
+        "records": [
+            {
+                "kind": "Pipeline",
+                "id": "acme/paper",
+                "name": "Paper",
+                "location": {"kind": "path", "value": "/x"},
+                "dependencies": [{"id": "acme/upstream", "location": {"commit": "abc123456789"}}],
+            }
+        ],
+    }
+    writer = ReactWriter(index, theme="pipeline")
+    link = crosslinks.link_from_href("cb:upstream:claim/gdp#trend", require_kind=True)
+
+    monkeypatch.delenv("CHARTBOOK_SITE_CATALOG_URL", raising=False)
+    res_no_cat = writer._resolve_cb_route(link, "acme/paper")
+    assert res_no_cat is not None and "href" not in res_no_cat and res_no_cat["to"] == "/p/$pipe"
+
+    monkeypatch.setenv("CHARTBOOK_SITE_CATALOG_URL", "http://127.0.0.1:18766/catalog-site/")
+    res_cat = writer._resolve_cb_route(link, "acme/paper")
+    assert res_cat is not None
+    assert res_cat["href"] == "http://127.0.0.1:18766/catalog-site/#/p/acme--upstream/claim/gdp?part=trend"
