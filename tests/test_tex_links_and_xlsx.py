@@ -78,6 +78,14 @@ def test_catalog_asset_url_formats_and_validates():
         catalog_asset_url("http://localhost:8000", "acme/rates:fed", default_kind="dataframe")
         == "http://localhost:8000/#/p/acme--rates/data/fed"
     )
+    assert (
+        catalog_asset_url(
+            "https://cat.example",
+            "fin:claim/reserves#now",
+            deps={"fin": {"id": "fin", "pinned_from": "backofficedev/financial_system"}},
+        )
+        == "https://cat.example/#/p/backofficedev--financial_system/claim/reserves?part=now"
+    )
     for bad in ("javascript:alert(1)", "ftp://example.org", "https://bad.org/ space", ""):
         with pytest.raises(ValueError, match="Invalid catalog URL"):
             catalog_asset_url(bad, "acme/rates:claim/peak")
