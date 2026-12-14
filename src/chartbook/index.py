@@ -725,6 +725,8 @@ def _dependency_records(
             record["mode"] = entry["mode"]
         if in_lock.get(key, {}).get("snapshot"):
             record["snapshot"] = in_lock[key]["snapshot"]
+        if in_lock.get(key, {}).get("pinned_from"):
+            record["pinned_from"] = in_lock[key]["pinned_from"]
         if pinned.get(key):
             record["pinned_hash"] = pinned[key]
         records.append(record)

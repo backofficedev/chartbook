@@ -149,3 +149,29 @@ def test_dependency_route_links_to_catalog_url_when_configured(monkeypatch):
     assert res_alias is not None
     assert res_alias["href"] == "http://127.0.0.1:18766/catalog-site/#/p/org--upstream/claim/gdp?part=trend"
     assert "org/upstream" in res_alias["tooltip"]
+
+
+def test_index_dependency_records_preserve_pinned_from(tmp_path):
+    from types import SimpleNamespace
+    from chartbook.index import _dependency_records
+
+    up = tmp_path / "financial_system"
+    up.mkdir()
+    locked = SimpleNamespace(
+        dependencies=[
+            {
+                "id": "financial_system",
+                "pinned_from": "backofficedev/financial_system",
+                "pinned_hash": "sha256:0123456789abcdef",
+                "location": {"kind": "path", "path": "../financial_system", "commit": "a" * 40},
+            }
+        ]
+    )
+    recs = _dependency_records(
+        {"financial_system": {"path": "../financial_system", "_resolved_path": str(up), "mode": "results"}},
+        known_pipelines={},
+        locked=locked,
+    )
+    assert len(recs) == 1
+    assert recs[0]["id"] == "financial_system"
+    assert recs[0]["pinned_from"] == "backofficedev/financial_system"

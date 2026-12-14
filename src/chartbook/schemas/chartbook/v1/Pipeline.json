@@ -160,6 +160,10 @@
             "type": "string",
             "description": "For a directory: when the snapshot it is pinned from was made, in UTC. With `location.commit`, it names the snapshot."
           },
+          "pinned_from": {
+            "type": "string",
+            "description": "The pipeline's own ID that its pins came from, when different from its key in [dependencies]."
+          },
           "pinned_hash": {
             "type": "string",
             "pattern": "^[a-z0-9]+:[0-9a-f]+$"
