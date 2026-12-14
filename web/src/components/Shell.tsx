@@ -262,23 +262,23 @@ export function Shell({ children }: { children?: ReactNode }) {
         <Sidebar onSearch={() => setSearch(true)} />
       </aside>
 
-      <div className="sticky top-0 z-30 flex items-center justify-between border-b border-line bg-bg/85 px-4 py-2.5 backdrop-blur lg:hidden">
-        {/* a long name is cut short: it never pushes the menu button off a phone's screen */}
-        <Link to="/" className="flex min-w-0 items-center gap-2 font-semibold tracking-tight">
-          <span className="shrink-0"><Logo /></span> <span className="min-w-0 truncate text-[14px]">{siteName}</span>
-        </Link>
-        <div className="flex shrink-0 items-center gap-1">
-          <button aria-label="Search" onClick={() => setSearch(true)} className="rounded-lg p-2 text-ink-2">
-            <Search className="size-4" />
-          </button>
-          <button aria-label="Menu" onClick={() => setMenu(true)} className="rounded-lg p-2 text-ink-2">
+      <div className="sticky top-0 z-30 flex items-center justify-between gap-2 border-b border-line bg-bg/85 px-4 py-2.5 backdrop-blur lg:hidden">
+        {/* a long name is cut short: it never pushes the search button off a phone's screen */}
+        <div className="flex min-w-0 items-center gap-2">
+          <button aria-label="Menu" onClick={() => setMenu(true)} className="-ml-1.5 shrink-0 rounded-lg p-2 text-ink-2">
             <Menu className="size-4" />
           </button>
+          <Link to="/" className="flex min-w-0 items-center gap-2 font-semibold tracking-tight">
+            <span className="shrink-0"><Logo /></span> <span className="min-w-0 truncate text-[14px]">{siteName}</span>
+          </Link>
         </div>
+        <button aria-label="Search" onClick={() => setSearch(true)} className="shrink-0 rounded-lg p-2 text-ink-2">
+          <Search className="size-4" />
+        </button>
       </div>
       {menu && (
         <div className="fixed inset-0 z-40 bg-black/30 lg:hidden" onClick={() => setMenu(false)}>
-          <div data-sidebar="" className="animate-in h-full w-[280px] overflow-y-auto bg-bg px-3 py-5 scrollbar-thin" onClick={(e) => e.stopPropagation()}>
+          <div data-sidebar="" className="animate-in relative h-full w-[280px] overflow-y-auto bg-bg px-3 py-5 scrollbar-thin" onClick={(e) => e.stopPropagation()}>
             <button aria-label="Close" onClick={() => setMenu(false)} className="absolute right-3 top-3 rounded-lg p-2 text-ink-3">
               <X className="size-4" />
             </button>
