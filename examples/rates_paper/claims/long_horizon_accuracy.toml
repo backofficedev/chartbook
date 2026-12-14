@@ -1,0 +1,4 @@
+diff_bps = { value = -0.08, unit = "bps" }
+mae_20d = { value = 18.02, unit = "bps" }
+rmse_20d = { value = 23.8, unit = "bps" }
+rmse_rw_20d = { value = 23.88, unit = "bps" }

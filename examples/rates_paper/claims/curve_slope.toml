@@ -1,0 +1,4 @@
+as_of = 2025-12-31
+slope_10y_2y = { value = 0.7851, unit = "pct" }
+ten_year = { value = 4.26, unit = "pct" }
+two_year = { value = 3.47, unit = "pct" }

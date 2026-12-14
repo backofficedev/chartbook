@@ -1,0 +1,4 @@
+actual_growth = 4.35
+gap = 0.12
+independent_growth = 4.47
+pct_below_rw = { value = 2.7, unit = "pct" }
