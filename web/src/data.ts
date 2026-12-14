@@ -142,6 +142,8 @@ export interface Rec {
   links_out?: string[];
   /** Per-column series metadata (description, unit, bounds, range) */
   series_meta?: Record<string, { description?: string; unit?: string; units?: string; bounds?: string; range?: { min?: number; max?: number } }>;
+  /** Whether a Plotly HTML chart references an external script (e.g. CDN) blocked under store CSP */
+  external_script?: boolean;
   /** A dataframe's file, copied into the site (enable_data_download) */
   download?: { href: string; format: string; size_bytes: number };
   /** A notebook's markdown, for the search */
@@ -155,6 +157,8 @@ export interface Rec {
 export interface Site {
   mode: "catalog" | "pipeline";
   name: string;
+  /** Optional URL to the full catalog, configured via [site] catalog_url */
+  catalog_url?: string | null;
   /** A site laid out from a store (someone else's files): raw HTML is never inserted, only shown in a sandbox. */
   untrusted?: boolean;
   generated_at: string;
@@ -221,6 +225,10 @@ export const notes = ofKind("Note");
 export const fileAssets = ofKind("File");
 export const claims = ofKind("Claim");
 export const tables = ofKind("Table");
+
+export function useNativePlot(r: Rec): boolean {
+  return Boolean(r.figure && r.external_script && (site.untrusted || r.from_store));
+}
 
 export const siteName = site.name || (site.mode === "catalog" ? site.catalog?.name : pipelines[0]?.name) || "ChartBook";
 

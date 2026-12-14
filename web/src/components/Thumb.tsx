@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import type { Rec } from "../data";
+import { useNativePlot, type Rec } from "../data";
 
 /** How small a card draws a chart: its file is laid out at 1/SCALE the card's size, then shrunk to fit. */
 const SCALE = 0.3;
@@ -14,7 +14,7 @@ const SCALE = 0.3;
 export function ChartPreview({ r, height = 120 }: { r: Rec; height?: number }) {
   const box = useRef<HTMLDivElement>(null);
   const [near, setNear] = useState(false);
-  const framed = Boolean(r.file) && !r.too_large;
+  const framed = Boolean(r.file) && !r.too_large && !useNativePlot(r);
   useEffect(() => {
     if (!framed || !box.current) return;
     const io = new IntersectionObserver(([e]) => setNear(e.isIntersecting), { rootMargin: "300px 0px" });
@@ -23,7 +23,7 @@ export function ChartPreview({ r, height = 120 }: { r: Rec; height?: number }) {
   }, [framed]);
   if (!framed) return <Thumb r={r} height={height} />;
   return (
-    <div ref={box} className="relative overflow-hidden rounded-t-md bg-white" style={{ height }} aria-hidden inert>
+    <div ref={box} className="cb-chart-frame relative overflow-hidden rounded-t-md" style={{ height }} aria-hidden inert>
       {near && (
         <iframe
           src={r.file}

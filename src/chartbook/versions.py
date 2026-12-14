@@ -939,14 +939,28 @@ def _lead_back(site: Path, catalog_site: Path, pipeline_id: str, taken, newest: 
         # In a React site the sidebar is fixed at the left from the top, over the line, from the width the
         # shell shows it at (Tailwind's lg, 1024px): the line starts to its right there
         beside = (
-            f"<style>@media (min-width:1024px){{.{_LED_BACK}{{margin-left:260px}}}}</style>" if react else ""
+            f"@media (min-width:1024px){{.{_LED_BACK}{{margin-left:260px}}}}" if react else ""
+        )
+        dark_css = (
+            f":root[data-theme='dark'] .{_LED_BACK}{{background:#191918!important;color:#c3c2b7!important;border-color:#2b2a28!important}}"
+            f":root[data-theme='dark'] .{_LED_BACK} a{{color:#86b6ef!important}}"
+            f"@media (prefers-color-scheme:dark){{:root:not([data-theme='light']) .{_LED_BACK}{{background:#191918!important;color:#c3c2b7!important;border-color:#2b2a28!important}}"
+            f":root:not([data-theme='light']) .{_LED_BACK} a{{color:#86b6ef!important}}}}"
+            if react
+            else ""
+        )
+        style_tag = f"<style>{beside}{dark_css}</style>" if (beside or dark_css) else ""
+        catalog_home = (
+            f' · <a href="{up}index.html" style="color:#1f4f8f;">All pipelines</a>'
+            if react
+            else ""
         )
         line = (
-            f'{beside}<div class="{_LED_BACK}" style="padding:.5rem 1rem;border-bottom:1px solid #e3e6eb;'
+            f'{style_tag}<div class="{_LED_BACK}" style="padding:.5rem 1rem;border-bottom:1px solid #e3e6eb;'
             f'background:#f4f6f8;color:#1a1d21;font:14px/1.4 system-ui,sans-serif;">'
             f"This is {what} of <code>{html.escape(pipeline_id)}</code>: commit <code>{html.escape(taken.commit[:7])}</code>, "
             f'made {html.escape(made)}. <a href="{up}{same}" style="color:#1f4f8f;">Back to {where}</a>'
-            f"{'' if newest else ', which shows its newest snapshot'}.</div>"
+            f"{'' if newest else ', which shows its newest snapshot'}{catalog_home}.</div>"
         )
         try:
             written = page.stat()

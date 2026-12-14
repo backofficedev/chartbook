@@ -1,6 +1,6 @@
 import { safeDecode } from "../text";
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
-import { BookOpen, Boxes, ChartLine, ClipboardCheck, Cpu, Database, FolderOpen, Menu, Moon, Network, Quote, Search, Sun, Table2, Workflow, X } from "lucide-react";
+import { ArrowUpRight, BookOpen, Boxes, ChartLine, ClipboardCheck, Cpu, Database, FolderOpen, Menu, Moon, Network, Quote, Search, Sun, Table2, Workflow, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ago, charts, claims, dataframes, fileAssets, notes, tables, linkOf, models, newestSnapshot, notebooks, pipelineColor, pipelineOf, pipelines, records, site, siteName, type Rec } from "../data";
 import { search } from "../search";
@@ -72,6 +72,17 @@ function Sidebar({ onSearch }: { onSearch: () => void }) {
           <div className="text-[11.5px] text-ink-3">{catalog ? "Catalog" : "Pipeline"}</div>
         </div>
       </Link>
+
+      {!catalog && site.catalog_url && /^https?:\/\//i.test(site.catalog_url) && (
+        <a
+          href={site.catalog_url}
+          className="mx-1 mb-3 flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12px] font-medium text-ink-3 transition hover:bg-surface-2 hover:text-ink"
+        >
+          <Boxes className="size-3.5" strokeWidth={1.8} />
+          <span className="flex-1 truncate">Back to catalog</span>
+          <ArrowUpRight className="size-3 opacity-70" />
+        </a>
+      )}
 
       <button
         onClick={onSearch}

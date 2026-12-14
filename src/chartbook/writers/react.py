@@ -259,6 +259,8 @@ def _decode(values):
 #: A call that draws a figure: ``Plotly.newPlot(`` and the id of the element, in quotes. Plotly's own
 #: bundle, which ``write_html`` puts in the file by default, holds ``Plotly.newPlot(`` with no quote after it
 _NEW_PLOT = re.compile(r"Plotly\.newPlot\(\s*[\"']")
+#: A ``<script src="https://...">`` (or ``//...``) tag: blocked by store CSP, so Plotly charts fall back to native rendering
+_EXTERNAL_SCRIPT_RE = re.compile(r'<script\b[^>]*\bsrc\s*=\s*["\']?\s*(?:https?:|//)', re.IGNORECASE)
 
 
 def figure_from_html(html: str) -> Optional[dict]:
@@ -309,15 +311,25 @@ def _number(x) -> Optional[float]:
 def thumbnail(figure: dict, points: int = 90) -> Optional[list]:
     """A chart card's picture: its first lines, each as at most *points* bucket means, scaled to 0..1."""
     lines = []
+    categories: dict[str, int] = {}
     for trace in figure.get("data", [])[:4]:
         kind = trace.get("type", "scatter")
         if kind not in ("scatter", "scattergl", "bar"):
             continue
-        ys = _decode(trace.get("y"))
+        if kind == "bar" and trace.get("orientation") == "h":
+            ys = _decode(trace.get("x"))
+            xs = _decode(trace.get("y"))
+        else:
+            ys = _decode(trace.get("y"))
+            xs = _decode(trace.get("x"))
         if not ys:
             continue
-        xs = _decode(trace.get("x")) or list(range(len(ys)))
-        pairs = [(_number(x), _number(y)) for x, y in zip(xs, ys)]
+        if not xs:
+            xs = list(range(len(ys)))
+        num_xs = [_number(x) for x in xs]
+        if all(n is None for n in num_xs) and all(isinstance(x, str) for x in xs):
+            num_xs = [float(categories.setdefault(x, len(categories))) for x in xs]
+        pairs = [(x, _number(y)) for x, y in zip(num_xs, ys)]
         pairs = [(x, y) for x, y in pairs if x is not None and y is not None]
         if len(pairs) < 2:
             continue
@@ -1593,7 +1605,11 @@ class ReactWriter(SphinxWriter):
             views.append(view)
 
         catalog = next((r for r in self.records.values() if r.get("kind") == "Catalog"), None)
-        from chartbook.config import untrusted_source
+        from chartbook.config import get_site_catalog_url, stored_version_build, untrusted_source
+
+        catalog_url = None
+        if self.theme == "pipeline" and not stored_version_build():
+            catalog_url = get_site_catalog_url() or None
 
         site = {
             "mode": self.theme,
@@ -1601,6 +1617,7 @@ class ReactWriter(SphinxWriter):
             "generated_at": self.index.get("generated_at"),
             "generator": self.index.get("generator") or {},
             "catalog": {k: catalog[k] for k in ("name", "pipelines", "policy") if k in catalog} if catalog else None,
+            "catalog_url": catalog_url,
             "stores": self.index.get("stores") or [],
             "untrusted": untrusted_source(),
             "recent": self.recent,
@@ -1941,7 +1958,7 @@ class ReactWriter(SphinxWriter):
             return
         key = view["key"]
         data_file = html_dir / "data" / "charts" / f"{key}.js"
-        sources = [_stamp(path), key]
+        sources = [_stamp(path), key, 2]
         shown = self._memo("chart", sources, lambda: self._read_chart(path, data_file, key))
         if shown.get("figure") and _stamp(data_file) is None:  # the data file is gone since: read again
             shown = json.loads(json.dumps(self._read_chart(path, data_file, key), default=_jsonable))
@@ -2029,8 +2046,9 @@ class ReactWriter(SphinxWriter):
         """A chart's card and figure, read from its HTML; the figure written to its data file."""
         shown: dict = {}
         figure = None
+        html = path.read_text(encoding="utf-8", errors="replace")
         try:
-            figure = figure_from_html(path.read_text(encoding="utf-8", errors="replace"))
+            figure = figure_from_html(html)
             if figure is None:
                 return shown
             shown["thumb"] = thumbnail(figure)
@@ -2045,6 +2063,8 @@ class ReactWriter(SphinxWriter):
             shown["too_large"] = size
             return shown
         shown["figure"] = True
+        if _EXTERNAL_SCRIPT_RE.search(html):
+            shown["external_script"] = True
         shown["size"] = size
         return shown
 

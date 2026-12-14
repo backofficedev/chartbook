@@ -34,13 +34,24 @@ export function Home() {
         </p>
       </section>
 
-      <Card className={`mb-14 grid grid-cols-2 gap-6 p-6 sm:grid-cols-3 ${claims.length > 0 ? "md:grid-cols-6" : "md:grid-cols-5"}`}>
+      <Card className={`mb-14 grid grid-cols-2 gap-6 p-6 sm:grid-cols-3 ${claims.length > 0 ? "lg:grid-cols-6" : "lg:grid-cols-5"}`}>
         <Stat label="Pipelines" value={pipelines.length} />
         <Stat label="Charts" value={charts.length} />
         <Stat label="Datasets" value={dataframes.length} sub={`${dataframes.reduce((n, d) => n + (d.row_count ?? 0), 0).toLocaleString()} rows`} />
         {claims.length > 0 && <Stat label="Claims" value={claims.length} />}
         <Stat label="Models" value={models.length} />
-        <Stat label="Snapshots" value={allSnapshots.length} sub={site.stores.map((s) => `store “${s.name}”`).join(", ")} />
+        <Stat
+          label="Snapshots"
+          value={allSnapshots.length}
+          sub={
+            site.stores.length === 0
+              ? undefined
+              : site.stores.length === 1
+                ? `store “${site.stores[0].name}”`
+                : `${site.stores.length} stores`
+          }
+          subTitle={site.stores.length > 1 ? site.stores.map((s) => s.name).join(", ") : undefined}
+        />
       </Card>
 
       <RecentWork />

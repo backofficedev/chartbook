@@ -53,3 +53,47 @@ def test_only_a_site_from_a_store_has_the_policy(tmp_path, monkeypatch, pipeline
     result = CliRunner().invoke(main, ["docs", "build", "./docs", "-f"])
     assert result.exit_code == 0, result.output
     assert "Content-Security-Policy" in (project / "docs" / "index.html").read_text(encoding="utf-8")
+
+
+def test_read_chart_detects_external_script_and_categorical_thumbnails(tmp_path):
+    from chartbook.writers.react import ReactWriter, thumbnail
+
+    cdn_html = tmp_path / "cdn.html"
+    cdn_html.write_text(
+        '<html><body><script src="https://cdn.plot.ly/plotly-4.1.1.min.js"></script>'
+        '<script>Plotly.newPlot("g", [{"type": "bar", "x": ["A", "B", "C"], "y": [1, 2, 3]}], {});</script>'
+        "</body></html>",
+        encoding="utf-8",
+    )
+    inline_html = tmp_path / "inline.html"
+    inline_html.write_text(
+        '<html><body><script>Plotly.newPlot("g", [{"type": "scatter", "x": [1, 2], "y": [3, 4]}], {});</script>'
+        "</body></html>",
+        encoding="utf-8",
+    )
+    cdn_info = ReactWriter._read_chart(cdn_html, tmp_path / "cdn.js", "cdn")
+    inline_info = ReactWriter._read_chart(inline_html, tmp_path / "inline.js", "inline")
+    assert cdn_info["figure"] is True
+    assert cdn_info.get("external_script") is True
+    assert cdn_info.get("thumb") is not None
+    assert inline_info["figure"] is True
+    assert "external_script" not in inline_info
+
+    horiz = thumbnail({"data": [{"type": "bar", "orientation": "h", "x": [10, 20], "y": ["X", "Y"]}]})
+    assert horiz is not None and len(horiz) == 1 and horiz[0]["bar"] is True
+
+
+def test_version_back_link_has_dark_mode_and_catalog_home(tmp_path):
+    from types import SimpleNamespace
+    from chartbook.versions import _lead_back
+
+    site = tmp_path / "versions" / "acme--p" / "abc1234-20260101T000000Z"
+    site.mkdir(parents=True)
+    page = site / "index.html"
+    page.write_text("<html><head></head><body><h1>Hi</h1></body></html>", encoding="utf-8")
+    taken = SimpleNamespace(name="abc1234-20260101T000000Z", commit="abc1234", made_at="2026-01-01T00:00:00Z")
+    _lead_back(site, tmp_path, "acme/p", taken, True, react=True)
+    text = page.read_text(encoding="utf-8")
+    assert "data-theme='dark'" in text
+    assert "../../../index.html" in text
+    assert "All pipelines" in text
