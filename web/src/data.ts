@@ -7,8 +7,9 @@ import { localDate } from "./text";
 export type Kind = "Catalog" | "Pipeline" | "Dataframe" | "Chart" | "Model" | "Notebook" | "Note" | "File" | "Claim" | "Table";
 
 export interface CbLink {
-  to: string;
-  params: Record<string, string>;
+  to?: string;
+  params?: Record<string, string>;
+  href?: string;
   search?: Record<string, string>;
   part?: string;
   tooltip?: string;

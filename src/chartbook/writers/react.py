@@ -1166,6 +1166,18 @@ class ReactWriter(SphinxWriter):
         shown_pipe = dep_id if dep_id in pipeline_ids and dep_id in self.records else pipeline_id
         commit = ((deps.get(dep_id) or {}).get("location") or {}).get("commit")
         pinned = f" at {commit[:12]}" if isinstance(commit, str) and commit else ""
+        from chartbook import export_tex
+        from chartbook.config import get_site_catalog_url, stored_version_build
+
+        if self.theme == "pipeline" and not stored_version_build():
+            catalog_url = get_site_catalog_url()
+            if catalog_url:
+                href = export_tex.catalog_asset_url(catalog_url, str(qref), default_kind=qref.kind)
+                return {
+                    "href": href,
+                    "tooltip": f"Open {whole} in the catalog ({dep_id}{pinned})",
+                    "dependency": dep_id,
+                }
         return {
             "to": "/p/$pipe",
             "params": {"pipe": self.pipeline_key(shown_pipe)},
