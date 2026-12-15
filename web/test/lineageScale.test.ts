@@ -144,4 +144,21 @@ describe("boundedTraceCone", () => {
     assert.equal(expanded.keep.has("d4"), true);
     assert.equal(expanded.truncated, false);
   });
+
+  it("walks directionally so tracing a chart does not pull in unrelated siblings on a shared dataframe", () => {
+    const up = new Map<string, string[]>([
+      ["chart_a", ["df_shared"]],
+      ["chart_b", ["df_shared"]],
+      ["df_shared", ["src"]],
+    ]);
+    const down = new Map<string, string[]>([
+      ["src", ["df_shared"]],
+      ["df_shared", ["chart_a", "chart_b"]],
+      ["chart_a", ["claim_a"]],
+    ]);
+    const cone = boundedTraceCone("chart_a", up, down, new Set(), 2, 32);
+    assert.deepEqual([...cone.keep].sort(), ["chart_a", "claim_a", "df_shared", "src"].sort());
+    assert.equal(cone.keep.has("chart_b"), false);
+    assert.equal(cone.truncated, false);
+  });
 });

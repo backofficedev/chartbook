@@ -128,10 +128,11 @@ def _score_record(record: Mapping[str, Any], q: str, tokens: list[str]) -> tuple
             text_tok = next((t for t in tokens if t not in meta and t in words), None)
             return 6, text_tok
     compact = q.replace(" ", "")
-    if len(compact) >= 2:
+    if len(compact) >= 3:
         name = str(record.get("name") or "").lower()
         rid = str(record.get("id") or "").lower()
-        if _is_subsequence(compact, name) or _is_subsequence(compact, rid):
+        local_id = rid.rsplit("/", 1)[-1]
+        if _is_subsequence(compact, name) or _is_subsequence(compact, local_id):
             return 7, None
     return -1, None
 
@@ -297,6 +298,10 @@ def search_records(
             out["pipeline"] = str(rec["pipeline"])
         if rec.get("tags"):
             out["tags"] = list(rec["tags"])
+        if kind == "note_collection":
+            for extra in ("collection", "lead_id", "note_count"):
+                if rec.get(extra) is not None:
+                    out[extra] = rec[extra]
         snip = _snippet(rec, snip_tok) if snip_tok else None
         if snip:
             out["snippet"] = snip

@@ -138,8 +138,8 @@ export function buildPipelineGraph(
 }
 
 /**
- * Bounded BFS cone around focusId (both upstream and downstream) up to maxHops and maxNodes.
- * Explicitly expandedIds are always included even past maxNodes.
+ * Bounded directional BFS cone around focusId (upstream via fullUp, downstream via fullDown)
+ * up to maxHops and maxNodes. Explicitly expandedIds are always included even past maxNodes.
  */
 export function boundedTraceCone(
   focusId: string,
@@ -150,25 +150,34 @@ export function boundedTraceCone(
   maxNodes = TRACE_NODE_CAP,
 ): { keep: Set<string>; truncated: boolean } {
   const keep = new Set<string>([focusId]);
-  let frontier: string[] = [focusId];
+  const upSet = new Set<string>([focusId]);
+  const downSet = new Set<string>([focusId]);
+  let upFrontier: string[] = [focusId];
+  let downFrontier: string[] = [focusId];
 
-  for (let hop = 0; hop < maxHops && frontier.length > 0 && keep.size < maxNodes; hop++) {
-    const next: string[] = [];
-    for (const id of frontier) {
+  for (let hop = 0; hop < maxHops && (upFrontier.length > 0 || downFrontier.length > 0) && keep.size < maxNodes; hop++) {
+    const nextUp: string[] = [];
+    for (const id of upFrontier) {
       for (const nxt of fullUp.get(id) ?? []) {
-        if (!keep.has(nxt) && keep.size < maxNodes) {
+        if (!upSet.has(nxt) && (keep.has(nxt) || keep.size < maxNodes)) {
           keep.add(nxt);
-          next.push(nxt);
-        }
-      }
-      for (const nxt of fullDown.get(id) ?? []) {
-        if (!keep.has(nxt) && keep.size < maxNodes) {
-          keep.add(nxt);
-          next.push(nxt);
+          upSet.add(nxt);
+          nextUp.push(nxt);
         }
       }
     }
-    frontier = next;
+    const nextDown: string[] = [];
+    for (const id of downFrontier) {
+      for (const nxt of fullDown.get(id) ?? []) {
+        if (!downSet.has(nxt) && (keep.has(nxt) || keep.size < maxNodes)) {
+          keep.add(nxt);
+          downSet.add(nxt);
+          nextDown.push(nxt);
+        }
+      }
+    }
+    upFrontier = nextUp;
+    downFrontier = nextDown;
   }
 
   for (const eid of expandedIds) {
@@ -176,7 +185,7 @@ export function boundedTraceCone(
   }
 
   let truncated = false;
-  for (const id of keep) {
+  for (const id of upSet) {
     for (const u of fullUp.get(id) ?? []) {
       if (!keep.has(u)) {
         truncated = true;
@@ -184,13 +193,17 @@ export function boundedTraceCone(
       }
     }
     if (truncated) break;
-    for (const d of fullDown.get(id) ?? []) {
-      if (!keep.has(d)) {
-        truncated = true;
-        break;
+  }
+  if (!truncated) {
+    for (const id of downSet) {
+      for (const d of fullDown.get(id) ?? []) {
+        if (!keep.has(d)) {
+          truncated = true;
+          break;
+        }
       }
+      if (truncated) break;
     }
-    if (truncated) break;
   }
 
   return { keep, truncated };

@@ -63,10 +63,10 @@ chartbook run --check              # CI gate: missing metadata, broken paths, de
 # notebook, note, model and files asset, each with an ID (scope/pipeline:kind/name) and a content hash,
 # and docs/llms.txt: a line per pipeline, dataframe, chart, model and files asset with its ID and page link
 # (a catalog's also links each version's own llms.txt); read it first to find your way around a site
-chartbook path <name>        # Print the path chartbook.toml declares for a dataframe
-chartbook path chart/<name>  # ...for a chart (also notebook/<name>, note/<name>, model/<name>, file/<name>)
+chartbook path dataframe/<name>  # Print the path chartbook.toml declares for a dataframe
+chartbook path chart/<name>      # ...for a chart (also notebook/<name>, note/<name>, model/<name>, file/<name>)
 chartbook path file/<name> --files  # the asset's files, one per line, sorted: a folder's files, a glob's matches
-chartbook path <pipeline>:<name>  # another pipeline's asset: the pinned copy in the store (a first read pins it)
+chartbook path <pipeline>:dataframe/<name>  # another pipeline's asset: the pinned copy in the store (a first read pins it)
 chartbook path model/<name>@<version>  # a version of a model: by the start of its hash, or by a label from [models.<name>.aliases]
 chartbook path <dep>:model/<name>@champion  # another pipeline's labelled version, as pinned in chartbook.lock (pin reads labels from the snapshot; pin --update moves them)
 chartbook index diff BEFORE AFTER [--json] [--exit-code]  # what changed between two builds, from their index.json: data, pins, versions, labels, staleness
@@ -82,7 +82,7 @@ chartbook upgrade            # A chartbook.toml from an older ChartBook (v1 too)
 chartbook lineage            # Every snapshot upstream, walked through the pins and checked by hash; --check exits 1 on a gap, --rehash re-hashes the bytes, --json; `chartbook snapshot --deep` refuses on an upstream gap
 chartbook add acme/rates     # Declare a dependency by its ID ("acme/rates" = {}) and pin its newest snapshot from the store, no folder or clone; --as NAME, --commit C; a bare name (rates) writes the one stored ID ending in it, else nothing
 chartbook pin                # Freeze what [dependencies] have: each one's newest snapshot, into chartbook.lock
-chartbook pin --check        # Write nothing; exit 1 unless the lockfile is complete and every pin is met: its file is in the store, or a build of your own of the pinned commit holds the same rows up to the pin's last date (no shared store: `git checkout <commit>` in the upstream, `chartbook run --snapshot`) (CI, read-only shared store: a folder; a store in a bucket is not available in 0.6.0)
+chartbook pin --check        # Write nothing; exit 1 unless the lockfile is complete and every pin is met: its file is in the store, or a build of your own of the pinned commit holds the same rows up to the pin's last date (no shared store: `git checkout <commit>` in the upstream, `chartbook run --snapshot`) (CI, read-only shared store: a folder or bucket store)
 chartbook pin --update [dep...]    # Move pins forward to each dependency's newest snapshot; says of each dataframe whether it gained rows or its earlier rows changed
 chartbook run [script]       # Run a [scripts] entry here (default: build). For build: pin what has no pin, run it, exit 1 if it did not write something chartbook.toml declares with a path (or the file of a DuckDB source). It makes no snapshot, and its last lines say to commit and then `chartbook snapshot`. At a terminal, a build that reads a pipeline [dependencies] does not declare is offered `chartbook add` of it, and built again. Where pipelines it reads are not in the store, it builds nothing and lists them in the order to build, each with the commands to paste (`chartbook pin` prints the same list). Never builds in a folder it depends on, but --upstream builds and snapshots one with no snapshot
 chartbook run --frozen       # Pin nothing, fetch nothing, write nothing but the store's note for gc; build only if every pin is in the store

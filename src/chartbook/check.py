@@ -2337,10 +2337,14 @@ def check_crosslinks(manifest: dict, base_dir: Path) -> list[Problem]:
                 if section == "notes" and isinstance(entry.get("path"), str) and entry["path"].strip():
                     np_file = (pipeline_dir / entry["path"]).resolve()
                     if np_file.is_file():
-                        try:
-                            _check_text(np_file, f"notes.{name}", "path", _text_of(np_file, f"notes.{name}", "path"), pipeline_id, source_publish=src_pub)
-                        except OSError:
-                            pass
+                        if np_file.suffix.lower() == ".ipynb":
+                            for cell_idx, cell_text in crosslinks.extract_notebook_markdown(np_file):
+                                _check_text(np_file, f"notes.{name}", f"cell[{cell_idx}]", cell_text, pipeline_id, source_publish=src_pub)
+                        else:
+                            try:
+                                _check_text(np_file, f"notes.{name}", "path", _text_of(np_file, f"notes.{name}", "path"), pipeline_id, source_publish=src_pub)
+                            except OSError:
+                                pass
                 elif section == "notebooks" and isinstance(entry.get("path"), str) and entry["path"].strip():
                     nb_file = (pipeline_dir / entry["path"]).resolve()
                     if nb_file.is_file():

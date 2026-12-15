@@ -42,10 +42,13 @@ export function useFrame(onLeave?: () => void) {
  * sandboxed frame: its scripts run, but they cannot reach this page, its data,
  * or the viewer's storage. The frame reports its height so it fits its content.
  */
-export function ScriptedHtml({ html }: { html: string }) {
+export function ScriptedHtml({ html, untrusted = false }: { html: string; untrusted?: boolean }) {
   const { ref, id, h } = useFrame();
   const ink = getComputedStyle(document.documentElement).getPropertyValue("--ink-2");
-  const doc = `<!doctype html><html><head><meta charset="utf-8"><style>html,body{margin:0;background:transparent;color:${ink};font:13px/1.5 "Inter Variable",system-ui,sans-serif}</style></head><body><div id="cb-root" style="display:flow-root">${html}</div><script>(function(){var r=document.getElementById("cb-root");var p=function(){parent.postMessage({cbFrame:${JSON.stringify(id)},h:Math.ceil(r.getBoundingClientRect().height)+2},"*")};addEventListener("load",p);new ResizeObserver(p).observe(r);p()})()</script></body></html>`;
+  const csp = untrusted
+    ? `<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:;">`
+    : "";
+  const doc = `<!doctype html><html><head><meta charset="utf-8">${csp}<style>html,body{margin:0;background:transparent;color:${ink};font:13px/1.5 "Inter Variable",system-ui,sans-serif}</style></head><body><div id="cb-root" style="display:flow-root">${html}</div><script>(function(){var r=document.getElementById("cb-root");var p=function(){parent.postMessage({cbFrame:${JSON.stringify(id)},h:Math.ceil(r.getBoundingClientRect().height)+2},"*")};addEventListener("load",p);new ResizeObserver(p).observe(r);p()})()</script></body></html>`;
   return (
     <div>
       <iframe ref={ref} title="Interactive output" sandbox="allow-scripts allow-popups" srcDoc={doc} className="w-full rounded-lg border border-line bg-surface" style={{ height: h }} />

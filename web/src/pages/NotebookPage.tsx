@@ -134,6 +134,8 @@ function LatexOutput({ text }: { text: string }) {
 }
 
 function Output({ o }: { o: Out }) {
+  const { untrusted: ctxUntrusted } = useContext(LinksContext);
+  const isUntrusted = Boolean(site.untrusted || ctxUntrusted);
   switch (o.t) {
     case "stream":
       return (
@@ -169,8 +171,8 @@ function Output({ o }: { o: Out }) {
       return <SavedWidget o={o} />;
     case "html":
       // someone else's site (laid out from a store) inserts no HTML at all: every piece is drawn in a sandbox
-      return o.script || site.untrusted ? (
-        <ScriptedHtml html={o.v} />
+      return o.script || isUntrusted ? (
+        <ScriptedHtml html={o.v} untrusted={isUntrusted} />
       ) : (
         <div className="nb-html max-h-[28rem] overflow-auto text-ink-2 scrollbar-thin" dangerouslySetInnerHTML={{ __html: sanitizeHtml(o.v) }} />
       );
@@ -269,7 +271,7 @@ export function NotebookPage({ pipe, name, kind = "Notebook" }: { pipe: string; 
       )}
       <Widgets.Provider value={widgets}>
         {/* the pictures its markdown names by a relative path (../assets/a.png), copied into the site */}
-        <LinksContext.Provider value={{ links: r.docs_links, pipe: pipelineOf(r)?.key, glue, cbLinks: r.cb_links, cbEmbeds: r.cb_embeds }}>
+        <LinksContext.Provider value={{ links: r.docs_links, pipe: pipelineOf(r)?.key, glue, cbLinks: r.cb_links, cbEmbeds: r.cb_embeds, untrusted: Boolean(site.untrusted || r.from_store) }}>
           <EmbedsDrawnContext.Provider value={drawn}>
             <div className={r.collection ? "grid grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[minmax(0,1fr)_280px]" : ""}>
               <div className={cx("space-y-6", !r.collection && "mx-auto max-w-[860px]")}>

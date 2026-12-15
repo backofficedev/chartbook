@@ -850,7 +850,7 @@ def _typed(view: dict) -> dict:
             del view[key]
     if "lead" in view and not isinstance(view["lead"], bool):
         del view["lead"]
-    if "order" in view and (isinstance(view["order"], bool) or not isinstance(view["order"], (int, float))):
+    if "order" in view and (isinstance(view["order"], bool) or not isinstance(view["order"], (int, float)) or not math.isfinite(view["order"])):
         del view["order"]
     for key in ("values", "table", "bounds", "provenance"):
         if key in view and not isinstance(view[key], dict):

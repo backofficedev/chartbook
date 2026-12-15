@@ -2405,18 +2405,30 @@ def _search_records_from_manifest(manifest, base_dir=None):
         _enrich_declared(manifest["project"]["id"], manifest)
 
     if base_dir is not None:
+        from chartbook.refs import parse_asset_ref
+
         index_file = Path(base_dir) / "docs" / "index.json"
         if index_file.is_file():
             try:
                 idx = json.loads(index_file.read_text(encoding="utf-8"))
                 for entry in idx.get("records") or []:
                     eid = entry.get("id")
-                    if not eid or eid not in by_id:
+                    if not eid:
                         continue
-                    rec = by_id[eid]
-                    for field in ("docs_text", "body", "search_text", "pages"):
+                    rec = by_id.get(eid)
+                    if rec is None and entry.get("kind") != "Pipeline":
+                        try:
+                            rec = by_id.get(parse_asset_ref(eid).explicit_str())
+                        except ValueError:
+                            rec = None
+                    if rec is None:
+                        continue
+                    for field in ("docs_text", "body", "search_text", "pages", "collection", "lead", "order", "format", "location"):
                         if entry.get(field) and not rec.get(field):
                             rec[field] = entry[field]
+                    docs_obj = entry.get("docs")
+                    if isinstance(docs_obj, dict) and isinstance(docs_obj.get("text"), str) and docs_obj["text"] and not rec.get("docs_text"):
+                        rec["docs_text"] = docs_obj["text"]
                     if entry.get("tags") and not rec.get("tags"):
                         rec["tags"] = list(entry["tags"])
             except (OSError, ValueError):

@@ -144,12 +144,13 @@ function ReviewTimeline({ reviews }: { reviews?: ReviewRecord[] }) {
             <tbody className="divide-y divide-line">
               {reviews.map((rev) => {
                 const f = rev.fields ?? {};
-                const reviewer = typeof f.reviewer === "string" ? f.reviewer : undefined;
-                const role = typeof f.role === "string" ? f.role : undefined;
-                const verdict = typeof f.verdict === "string" ? f.verdict : undefined;
-                const reviewedAt = typeof f.reviewed_at === "string" ? f.reviewed_at : undefined;
-                const reviewerType = typeof f.reviewer_type === "string" ? f.reviewer_type : undefined;
-                const notes = typeof f.notes === "string" ? f.notes : undefined;
+                const reviewer = typeof f.reviewer === "string" ? f.reviewer : f.reviewer != null ? fmtReviewField(f.reviewer) : undefined;
+                const role = typeof f.role === "string" ? f.role : f.role != null ? fmtReviewField(f.role) : undefined;
+                const verdict = typeof f.verdict === "string" ? f.verdict : f.verdict != null ? fmtReviewField(f.verdict) : undefined;
+                const reviewedAt = typeof f.reviewed_at === "string" ? f.reviewed_at : f.reviewed_at != null ? fmtReviewField(f.reviewed_at) : undefined;
+                const reviewerType = typeof f.reviewer_type === "string" ? f.reviewer_type : f.reviewer_type != null ? fmtReviewField(f.reviewer_type) : undefined;
+                const notes = typeof f.notes === "string" ? f.notes : f.notes != null ? fmtReviewField(f.notes) : undefined;
+                const reviewedAtValid = reviewedAt ? !Number.isNaN(Date.parse(reviewedAt)) : false;
                 const extraEntries = Object.entries(f).filter(
                   ([k, v]) => !["reviewer", "role", "verdict", "reviewed_at", "reviewer_type", "notes"].includes(k) && v != null,
                 );
@@ -185,8 +186,8 @@ function ReviewTimeline({ reviews }: { reviews?: ReviewRecord[] }) {
                     </td>
                     <td className="whitespace-nowrap px-5 py-3.5 text-right">
                       {reviewedAt && (
-                        <div className="tnum text-ink-2" title={fmtDateTime(reviewedAt)}>
-                          {fmtDate(reviewedAt)}
+                        <div className="tnum text-ink-2" title={reviewedAtValid ? fmtDateTime(reviewedAt) : reviewedAt}>
+                          {reviewedAtValid ? fmtDate(reviewedAt) : reviewedAt}
                         </div>
                       )}
                       {rev.target_hash && (
@@ -912,10 +913,12 @@ export function NotePage({ pipe, name }: { pipe: string; name: string }) {
   const r = recordAt(pipe, name, "Note");
   if (!r) return <Empty>No note is called “{name}”.</Empty>;
   const rawMd = r.docs_text
-    ? decodeReferences(r.docs_text)
-        .replace(/<strong>([^<\n]+)<\/strong>/g, "**$1**")
-        .replace(/<em>([^<\n]+)<\/em>/g, "*$1*")
-        .replace(/<code>([^<\n]+)<\/code>/g, "`$1`")
+    ? r.from_store
+      ? decodeReferences(r.docs_text)
+          .replace(/<strong>([^<\n]+)<\/strong>/g, "**$1**")
+          .replace(/<em>([^<\n]+)<\/em>/g, "*$1*")
+          .replace(/<code>([^<\n]+)<\/code>/g, "`$1`")
+      : r.docs_text
     : "";
   return (
     <>

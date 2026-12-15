@@ -253,6 +253,10 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
                 if key in latest:
                     hub[key] = kept_for_a_page(latest[key]) if key in ("body", "values", "table", "bounds", "verified_by", "provenance") else latest[key]
             loc_path = (latest.get("location") or {}).get("path") if isinstance(latest.get("location"), dict) else None
+            if isinstance(loc_path, str):
+                safe_path = snapshot.safe_relative(loc_path)
+                if safe_path is not None:
+                    hub["location"]["path"] = safe_path
             is_nb = latest["kind"] == "Notebook" or (
                 latest["kind"] == "Note"
                 and (latest.get("format") == "notebook" or (isinstance(loc_path, str) and loc_path.lower().endswith(".ipynb")))

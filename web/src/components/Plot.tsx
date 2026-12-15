@@ -49,9 +49,21 @@ export function Plot({ chartKey, figure: given, height = 460, compact = false, t
   const theme = useTheme();
 
   useEffect(() => {
-    if (given || !chartKey) return;
+    setErr(null);
+    setRange("All");
+    if (given) {
+      setFig(given);
+      return;
+    }
+    if (!chartKey) {
+      setFig(null);
+      return;
+    }
     let live = true;
-    loadData<Figure>("chart", chartKey).then((f) => live && setFig(f), (e) => setErr(String(e)));
+    loadData<Figure>("chart", chartKey).then(
+      (f) => live && setFig(f),
+      (e) => live && setErr(String(e)),
+    );
     return () => {
       live = false;
     };

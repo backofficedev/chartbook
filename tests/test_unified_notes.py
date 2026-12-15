@@ -117,3 +117,73 @@ def test_unified_note_ipynb_catches_mismatched_claim_value(tmp_path: Path):
     manifest = load_manifest(base_dir=proj)
     problems = check_mod.run_checks(manifest, proj, skip_outputs=True, not_built=set(), allow_untracked=True)
     assert any(p.table == "notes.nb_note" and "9.99" in p.message for p in problems), problems
+
+
+def test_check_crosslinks_ignores_code_cells_in_ipynb_notes(tmp_path: Path):
+    proj = tmp_path / "proj"
+    (proj / "notes").mkdir(parents=True)
+    nb = {
+        "cells": [
+            {"cell_type": "code", "source": ['s = "cb:claim/does_not_exist"\n'], "outputs": []},
+            {"cell_type": "markdown", "source": ["# Clean note\n\nNo broken links here."]},
+        ],
+        "metadata": {},
+        "nbformat": 4,
+        "nbformat_minor": 5,
+    }
+    (proj / "notes" / "code_cb.ipynb").write_text(json.dumps(nb), encoding="utf-8")
+    (proj / "chartbook.toml").write_text(
+        """
+[project]
+id = "demo/nb_cross"
+name = "NB Crosslink"
+
+[notes.code_cb]
+name = "Code CB"
+path = "./notes/code_cb.ipynb"
+""".strip(),
+        encoding="utf-8",
+    )
+    manifest = load_manifest(base_dir=proj)
+    problems = check_mod.run_checks(manifest, proj, skip_outputs=True, not_built=set(), allow_untracked=True)
+    assert not any("does_not_exist" in (p.message or "") for p in problems), problems
+
+
+def test_non_finite_order_rejected_and_non_utf8_note_safe(tmp_path: Path):
+    import pytest
+
+    proj = tmp_path / "bad_order"
+    (proj / "notes").mkdir(parents=True)
+    (proj / "notes" / "n.md").write_bytes(b"# Note\n\nSmart quote \x93hello\x94\n")
+    (proj / "chartbook.toml").write_text(
+        """
+[project]
+id = "demo/bad"
+name = "Bad"
+
+[notes.n]
+name = "N"
+path = "./notes/n.md"
+order = nan
+""".strip(),
+        encoding="utf-8",
+    )
+    with pytest.raises(ValueError, match="finite number"):
+        load_manifest(base_dir=proj)
+
+    # Without order = nan, collect_record_prose must not crash on non-UTF-8 bytes
+    (proj / "chartbook.toml").write_text(
+        """
+[project]
+id = "demo/bad"
+name = "Bad"
+
+[notes.n]
+name = "N"
+path = "./notes/n.md"
+""".strip(),
+        encoding="utf-8",
+    )
+    rec = {"kind": "Note", "id": "demo/bad:note/n", "location": {"path": "./notes/n.md"}}
+    assert crosslinks.collect_record_prose(rec, base_dir=proj) == []
+

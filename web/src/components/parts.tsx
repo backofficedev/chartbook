@@ -214,6 +214,10 @@ function assignLayers(nodeIds: Iterable<string>, edges: [string, string][]): Map
     return best;
   };
   for (const id of ids) depth(id);
+  if (memo.size > 0) {
+    const minL = Math.min(...memo.values());
+    if (minL > 0) for (const [k, v] of memo) memo.set(k, v - minL);
+  }
   return memo;
 }
 
@@ -518,6 +522,27 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
     });
   };
 
+  const applyPipelineScope = (pid: string | null) => {
+    setPipelineFilter(pid);
+    setExpandedIds(new Set());
+    setHover(null);
+    if (!userAdjustedFilters) {
+      const scopeId = only ?? pid ?? undefined;
+      const nextInit = computeInitialLineageState({
+        dataCount: records.filter((r) => (!scopeId || r.pipeline === scopeId) && r.kind === "Dataframe").length,
+        tableCount: records.filter((r) => (!scopeId || r.pipeline === scopeId) && r.kind === "Table").length,
+        outputCount: records.filter((r) => (!scopeId || r.pipeline === scopeId) && (r.kind === "Chart" || r.kind === "Model")).length,
+        claimCount: records.filter((r) => (!scopeId || r.pipeline === scopeId) && r.kind === "Claim").length,
+        pipelineCount: pipelines.length,
+        isCatalog: BY_PIPELINE,
+        scopedToPipeline: Boolean(scopeId),
+      });
+      setShowClaims(nextInit.showClaims);
+      setShowTables(nextInit.showTables);
+      setShowOutputs(nextInit.showOutputs);
+    }
+  };
+
   const focusedNode = activeFocusId ? allNodes.get(activeFocusId) : undefined;
   const showFilters = !inPipelineView && !focus && !selectedId && (claimCount > 0 || tableCount > 0 || outputCount > 0);
   const legendPipelines = useMemo(() => {
@@ -571,7 +596,9 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
                     onMouseDown={(e) => {
                       e.preventDefault();
                       setSelectedId(n.id);
+                      setExpandedIds(new Set());
                       setExpandAllTrace(false);
+                      setHover(null);
                       setQuery("");
                       setSearchOpen(false);
                     }}
@@ -612,15 +639,11 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
           </div>
         )}
 
-        {!inPipelineView && !selectedId && !only && BY_PIPELINE && pipelines.length > 1 && (
+        {!inPipelineView && !focus && !selectedId && !only && BY_PIPELINE && pipelines.length > 1 && (
           <select
             aria-label="Filter by pipeline"
             value={pipelineFilter ?? ""}
-            onChange={(e) => {
-              setPipelineFilter(e.target.value || null);
-              setExpandedIds(new Set());
-              setHover(null);
-            }}
+            onChange={(e) => applyPipelineScope(e.target.value || null)}
             className="rounded-lg border border-line bg-surface-2 px-2.5 py-1 text-[12px] text-ink focus:border-line-strong focus:outline-none"
           >
             <option value="">All pipelines</option>
@@ -700,15 +723,6 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
                 Open <ArrowUpRight className="size-3" />
               </button>
             )}
-            {traceTruncated && !expandAllTrace && (
-              <button
-                type="button"
-                onClick={() => setExpandAllTrace(true)}
-                className="inline-flex items-center gap-1 rounded-md border border-line px-2 py-0.5 text-[12px] text-ink-2 hover:border-line-strong hover:text-ink"
-              >
-                Expand all
-              </button>
-            )}
             <button
               type="button"
               onClick={() => {
@@ -721,6 +735,16 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
               <X className="size-3" /> Clear
             </button>
           </div>
+        )}
+
+        {activeFocusId && traceTruncated && !expandAllTrace && (
+          <button
+            type="button"
+            onClick={() => setExpandAllTrace(true)}
+            className="inline-flex items-center gap-1 rounded-md border border-line px-2 py-0.5 text-[12px] text-ink-2 hover:border-line-strong hover:text-ink"
+          >
+            Expand all
+          </button>
         )}
 
         {expandedIds.size > 0 && (
@@ -782,7 +806,7 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
                 className={cx("absolute", isHovered ? "z-30" : "z-0")}
                 style={{ left: p.x, top: p.y, width: NODE_W, height: NODE_H, opacity: dim ? 0.32 : 1, transition: "opacity .15s" }}
               >
-                {n.hiddenUpIds.length > 0 && (
+                {n.hiddenUpIds.length > 0 && !isHovered && (
                   <button
                     type="button"
                     title={`Show ${n.hiddenUpIds.length} more upstream assets feeding ${n.label}`}
@@ -851,10 +875,8 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
                           title={`Inspect assets in ${n.label}`}
                           onClick={(e) => {
                             e.stopPropagation();
-                            setPipelineFilter(n.id);
+                            applyPipelineScope(n.id);
                             setViewMode("assets");
-                            setExpandedIds(new Set());
-                            setHover(null);
                           }}
                           className="rounded border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-ink-2 transition hover:border-line-strong hover:text-ink"
                         >
@@ -868,7 +890,9 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
                           onClick={(e) => {
                             e.stopPropagation();
                             setSelectedId(n.id);
+                            setExpandedIds(new Set());
                             setExpandAllTrace(false);
+                            setHover(null);
                           }}
                           className="rounded border border-line bg-surface-2 px-1.5 py-0.5 text-[11px] font-medium text-ink-2 transition hover:border-line-strong hover:text-ink"
                         >
@@ -886,7 +910,7 @@ export function Lineage({ focus, only }: { focus?: Rec; only?: string }) {
                     </span>
                   )}
                 </div>
-                {n.hiddenDownIds.length > 0 && (
+                {n.hiddenDownIds.length > 0 && !isHovered && (
                   <button
                     type="button"
                     title={`Show ${n.hiddenDownIds.length} more downstream assets derived from ${n.label}`}

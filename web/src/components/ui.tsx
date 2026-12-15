@@ -206,26 +206,30 @@ export function highlight(code: string, lang = "python"): ReactNode[] {
             [/\b\d+(?:\.\d+)?(?:e-?\d+)?\b/, "n"],
             [/\b[A-Za-z_]\w*(?=\()/, "f"],
           ];
+  const compiled = rules.map(
+    ([re, cls]) => [new RegExp(re.source, re.flags.includes("g") ? re.flags : `${re.flags}g`), cls] as const,
+  );
   const out: ReactNode[] = [];
-  let rest = code;
+  let pos = 0;
   let n = 0;
-  while (rest) {
+  while (pos < code.length) {
     let best: { i: number; len: number; cls: string } | null = null;
-    for (const [re, cls] of rules) {
-      const m = re.exec(rest);
+    for (const [re, cls] of compiled) {
+      re.lastIndex = pos;
+      const m = re.exec(code);
       if (m && m[0].length && (!best || m.index < best.i)) best = { i: m.index, len: m[0].length, cls };
     }
     if (!best) {
-      out.push(rest);
+      out.push(code.slice(pos));
       break;
     }
-    if (best.i) out.push(rest.slice(0, best.i));
+    if (best.i > pos) out.push(code.slice(pos, best.i));
     out.push(
       <span key={n++} className={`tok-${best.cls}`}>
-        {rest.slice(best.i, best.i + best.len)}
+        {code.slice(best.i, best.i + best.len)}
       </span>,
     );
-    rest = rest.slice(best.i + best.len);
+    pos = best.i + best.len;
   }
   return out;
 }
