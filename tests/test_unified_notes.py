@@ -5,6 +5,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
+from tests.test_writer_react import stand_in_shell
+
 from chartbook import check as check_mod
 from chartbook import crosslinks, index as index_mod
 from chartbook.manifest import load_manifest
@@ -72,7 +74,8 @@ collection = "outlook"
     return proj
 
 
-def test_unified_note_ipynb_manifest_index_prose_and_react(tmp_path: Path):
+def test_unified_note_ipynb_manifest_index_prose_and_react(tmp_path: Path, monkeypatch):
+    stand_in_shell(tmp_path, monkeypatch)
     proj = _write_pipeline(tmp_path, "5.15")
     manifest = load_manifest(base_dir=proj)
     assert manifest["notes"]["nb_note"]["name"] == "CapEx Notebook Note"

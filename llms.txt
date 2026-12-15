@@ -121,6 +121,7 @@ chartbook review add <asset> --scope value   # Append a hash-bound, free-form [[
 chartbook data get-path --pipeline <id> --dataframe <id>   # Get parquet path
 chartbook data get-docs --pipeline <id> --dataframe <id>   # Print docs content
 chartbook ls --json                       # Every pipeline and asset of every kind, as JSON
+chartbook search <query>                  # Fuzzy-search assets, write-ups, and pipelines (--type, --pipeline, --tag, --json)
 chartbook get-docs <pipeline>:chart/<name>  # Any asset's write-up, by its id; a bare <pipeline> is its README
 ```
 
