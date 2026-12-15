@@ -2370,6 +2370,176 @@ def ls_charts(ctx, as_json):
                 click.echo(f"{pipeline_id}:chart/{chart_id}: {chart_name}")
 
 
+def _search_records_from_manifest(manifest, base_dir=None):
+    """Collect searchable records from a catalog or pipeline manifest, enriched with tags and built full-text."""
+    import json
+    from pathlib import Path
+    from chartbook.refs import KIND_TABLES
+
+    records = _ls_records(manifest)
+    by_id = {r["id"]: r for r in records}
+
+    def _enrich_declared(pipeline_id, pipeline_manifest):
+        for kind, table in KIND_TABLES.items():
+            for name, entry in (pipeline_manifest.get(table) or {}).items():
+                if not isinstance(entry, dict):
+                    continue
+                rec = by_id.get(f"{pipeline_id}:{kind}/{name}")
+                if rec is not None:
+                    if not rec.get("tags"):
+                        tags = list(entry.get("tags") or entry.get("topic_tags") or [])
+                        if tags:
+                            rec["tags"] = tags
+                    if kind in ("note", "notebook"):
+                        if isinstance(entry.get("collection"), str) and entry["collection"].strip():
+                            rec["collection"] = entry["collection"].strip()
+                        if entry.get("lead") is True:
+                            rec["lead"] = True
+                        if isinstance(entry.get("path"), str) and entry["path"].strip():
+                            rec.setdefault("location", {"path": entry["path"].strip()})
+
+    if manifest["project"]["type"] == "catalog":
+        for pipeline_id, pipeline_manifest in (manifest.get("pipelines") or {}).items():
+            _enrich_declared(pipeline_id, pipeline_manifest)
+    else:
+        _enrich_declared(manifest["project"]["id"], manifest)
+
+    if base_dir is not None:
+        index_file = Path(base_dir) / "docs" / "index.json"
+        if index_file.is_file():
+            try:
+                idx = json.loads(index_file.read_text(encoding="utf-8"))
+                for entry in idx.get("records") or []:
+                    eid = entry.get("id")
+                    if not eid or eid not in by_id:
+                        continue
+                    rec = by_id[eid]
+                    for field in ("docs_text", "body", "search_text", "pages"):
+                        if entry.get(field) and not rec.get(field):
+                            rec[field] = entry[field]
+                    if entry.get("tags") and not rec.get("tags"):
+                        rec["tags"] = list(entry["tags"])
+            except (OSError, ValueError):
+                pass
+    return records
+
+
+@main.command("search")
+@click.argument("query", required=False, default="")
+@click.option(
+    "-t",
+    "--type",
+    "kinds",
+    multiple=True,
+    help="Filter by asset type (chart, data/dataframe, note, table, claim, model, notebook, file, pipeline). Repeatable.",
+)
+@click.option(
+    "-p",
+    "--pipeline",
+    "pipelines",
+    multiple=True,
+    help="Filter by pipeline ID or short name. Repeatable.",
+)
+@click.option("--tag", "tags", multiple=True, help="Filter by tag. Repeatable.")
+@click.option(
+    "--sort",
+    type=click.Choice(["relevance", "name"], case_sensitive=False),
+    default="relevance",
+    help="Sort results by relevance (default) or name.",
+)
+@click.option(
+    "-n",
+    "--limit",
+    type=int,
+    default=25,
+    show_default=True,
+    help="Maximum number of results to show (0 for all).",
+)
+@click.option("--catalog", type=click.Path(), default=None, help="Path to catalog.toml.")
+@click.option(
+    "--project-dir",
+    type=click.Path(),
+    default=None,
+    help="Search a single local pipeline directory instead of the catalog.",
+)
+@click.option("--json", "as_json", is_flag=True, help="Print results as JSON.")
+def search_cmd(query, kinds, pipelines, tags, sort, limit, catalog, project_dir, as_json):
+    """Fuzzy and full-text search across catalog or pipeline assets.
+
+    Supports multi-word queries, ordered-subsequence fuzzy matching, and
+    filtering by asset type, pipeline, and tag with parity to the web UI.
+
+    \b
+    Examples:
+        chartbook search "capex" --type claim
+        chartbook search --type data --pipeline edgar_fundamentals
+        chartbook search "cpi inflation" --tag macro --json
+    """
+    from pathlib import Path
+    from chartbook.manifest import load_manifest
+    from chartbook.search import search_records
+
+    if project_dir is not None:
+        base_dir = Path(resolve_project_dir(project_dir))
+        try:
+            manifest = load_manifest(base_dir=base_dir)
+        except (ValueError, OSError) as e:
+            click.echo(click.style("Error: ", fg="red", bold=True) + _said(e), err=True)
+            raise SystemExit(1)
+    else:
+        manifest, catalog_path = _load_catalog_for_cli(catalog)
+        base_dir = catalog_path.parent
+
+    records = _search_records_from_manifest(manifest, base_dir=base_dir)
+    res = search_records(
+        records,
+        query=query,
+        kinds=kinds,
+        pipelines=pipelines,
+        tags=tags,
+        sort=sort,
+    )
+    items = res["items"]
+    shown = items if limit <= 0 else items[:limit]
+
+    if as_json:
+        _echo_json(
+            {
+                "query": query,
+                "total": res["total"],
+                "shown": len(shown),
+                "results": shown,
+                "counts": {
+                    "by_type": res["by_type"],
+                    "by_pipeline": res["by_pipeline"],
+                },
+            }
+        )
+        return
+
+    if not shown:
+        click.echo("No matching assets found.")
+        return
+
+    header = f"Found {res['total']} result(s)"
+    if len(shown) < res["total"]:
+        header += f" (showing first {len(shown)})"
+    click.echo(header + "\n")
+
+    for rec in shown:
+        badge = click.style(f"[{rec['kind']}]", fg="cyan")
+        name = click.style(rec["name"] or rec["id"], bold=True)
+        rid = click.style(rec["id"], dim=True)
+        click.echo(f"  {badge} {name}  {rid}")
+        detail = rec.get("snippet") or rec.get("description") or ""
+        tag_str = " ".join(f"#{t}" for t in (rec.get("tags") or [])[:4])
+        if detail or tag_str:
+            line = detail[:140] + ("…" if len(detail) > 140 else "")
+            if tag_str:
+                line = f"{line}  {click.style(tag_str, dim=True)}" if line else click.style(tag_str, dim=True)
+            click.echo(f"    {line}")
+
+
 # =============================================================================
 # catalog command group - Manage the catalog
 # =============================================================================

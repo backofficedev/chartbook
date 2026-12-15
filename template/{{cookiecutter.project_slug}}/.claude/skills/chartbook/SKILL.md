@@ -106,6 +106,7 @@ chartbook ls dataframes     # List dataframes only
 chartbook ls charts         # List charts only
 chartbook ls claims         # List declared claims in this pipeline (--project-dir, --json)
 chartbook ls --json         # Every pipeline and asset of every kind, as JSON: kind, id, name, description, pipeline
+chartbook search <query>    # Fuzzy-search assets, write-ups, and pipelines (--type, --pipeline, --tag, --json)
 chartbook claims show <ref>                  # Show a claim's prose body, values, depends_on, and hashes (--json)
 chartbook claims get <ref>#<part> [--as U]   # Print a single #part value with optional dimensional unit conversion
 chartbook claims write <name> --set k=v      # Atomically write a claim's TOML data_path (--from-json PATH)

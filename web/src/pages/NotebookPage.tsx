@@ -14,7 +14,7 @@ import { drawnEmbeds } from "../embedBudget";
 import { Plot } from "../components/Plot";
 import { Card, CodeBlock, cx, Empty, PageHeader } from "../components/ui";
 import { ScriptedHtml, useFrame } from "../components/Frame";
-import { AssetCrumbs, Eyebrow, Freshness, useRecord } from "./AssetPages";
+import { AssetCrumbs, Eyebrow, Freshness, NoteCollectionPager, NoteCollectionSide, NoteCollectionToc, NotePage, useRecord } from "./AssetPages";
 
 type Out =
   | { t: "stream"; name: "stdout" | "stderr"; v: string }
@@ -228,8 +228,8 @@ function SavedWidget({ o }: { o: Extract<Out, { t: "widget" }> }) {
   return <WidgetOutput o={o} state={state as Record<string, unknown>} />;
 }
 
-export function NotebookPage({ pipe, name }: { pipe: string; name: string }) {
-  const r = useRecord(pipe, name, "Notebook");
+export function NotebookPage({ pipe, name, kind = "Notebook" }: { pipe: string; name: string; kind?: "Notebook" | "Note" }) {
+  const r = useRecord(pipe, name, kind);
   const [cells, setCells] = useState<Cell[] | null>(null);
   const [widgets, setWidgets] = useState<Record<string, unknown>[]>([]);
   const [glue, setGlue] = useState<Record<string, Glued> | undefined>(undefined);
@@ -257,7 +257,7 @@ export function NotebookPage({ pipe, name }: { pipe: string; name: string }) {
   }, [cells, myst]);
   // the cells are one page: the cb: pictures drawn in place are counted among all of theirs
   const drawn = useMemo(() => drawnEmbeds((blocks ?? []).map((tree) => ({ tree, embeds: r?.cb_embeds }))).drawn, [blocks, r?.cb_embeds]);
-  if (!r) return <Empty>No notebook is called “{name}”.</Empty>;
+  if (!r) return <Empty>No {kind === "Note" ? "note" : "notebook"} is called “{name}”.</Empty>;
   return (
     <>
       <AssetCrumbs r={r} />
@@ -271,12 +271,30 @@ export function NotebookPage({ pipe, name }: { pipe: string; name: string }) {
         {/* the pictures its markdown names by a relative path (../assets/a.png), copied into the site */}
         <LinksContext.Provider value={{ links: r.docs_links, pipe: pipelineOf(r)?.key, glue, cbLinks: r.cb_links, cbEmbeds: r.cb_embeds }}>
           <EmbedsDrawnContext.Provider value={drawn}>
-            <div className="mx-auto max-w-[860px] space-y-6">
-              {blocks && cells?.map((c, i) => (c.t === "md" ? <MystTree key={i} node={blocks[i]} className="text-[15.5px]" /> : <CodeCell key={i} c={c} />))}
+            <div className={r.collection ? "grid grid-cols-[minmax(0,1fr)] gap-10 lg:grid-cols-[minmax(0,1fr)_280px]" : ""}>
+              <div className={cx("space-y-6", !r.collection && "mx-auto max-w-[860px]")}>
+                <NoteCollectionToc r={r} />
+                {blocks && cells?.map((c, i) => (c.t === "md" ? <MystTree key={i} node={blocks[i]} className="text-[15.5px]" /> : <CodeCell key={i} c={c} />))}
+                <NoteCollectionPager r={r} />
+              </div>
+              {r.collection && (
+                <aside className="space-y-8">
+                  <NoteCollectionSide r={r} />
+                </aside>
+              )}
             </div>
           </EmbedsDrawnContext.Provider>
         </LinksContext.Provider>
       </Widgets.Provider>
     </>
   );
+}
+
+export function NoteOrNotebookPage({ pipe, name }: { pipe: string; name: string }) {
+  const r = useRecord(pipe, name, "Note");
+  if (!r) return <Empty>No note is called “{name}”.</Empty>;
+  if (r.format === "notebook" || r.cells || r.cell_count != null || r.unreadable) {
+    return <NotebookPage pipe={pipe} name={name} kind="Note" />;
+  }
+  return <NotePage pipe={pipe} name={name} />;
 }

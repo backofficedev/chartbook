@@ -1125,7 +1125,7 @@ def collect_record_prose(record: dict, base_dir: Optional[Path] = None) -> list[
                 except OSError:
                     pass
 
-    # Note file (when not already read via docs)
+    # Note file (markdown or notebook, when not already read via docs)
     if kind == "Note":
         loc = record.get("location") or {}
         rp = loc.get("resolved_path") or loc.get("path")
@@ -1134,10 +1134,14 @@ def collect_record_prose(record: dict, base_dir: Optional[Path] = None) -> list[
             if not p.is_absolute() and base_dir is not None:
                 p = base_dir / p
             if p.is_file() and not any(lbl == loc.get("path") for lbl, _, _ in entries):
-                try:
-                    entries.append((loc.get("path") or str(p), p.read_text(encoding="utf-8"), None))
-                except OSError:
-                    pass
+                if p.suffix.lower() == ".ipynb" or record.get("format") == "notebook":
+                    for cell_idx, cell_text in extract_notebook_markdown(p):
+                        entries.append((f"{loc.get('path') or p.name}#cell-{cell_idx}", cell_text, None))
+                else:
+                    try:
+                        entries.append((loc.get("path") or str(p), p.read_text(encoding="utf-8"), None))
+                    except OSError:
+                        pass
 
     # Notebook Markdown cells
     if kind == "Notebook":

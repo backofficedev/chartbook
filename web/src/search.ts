@@ -120,3 +120,107 @@ export function matchesFilter(r: { id: string; name?: string; description?: stri
   if (!q) return true;
   return decodeReferences(`${r.title ?? ""} ${r.name ?? ""} ${r.description ?? ""} ${r.id}`).toLowerCase().includes(q.toLowerCase());
 }
+
+function isSubsequence(needle: string, haystack: string): boolean {
+  if (!needle) return false;
+  let j = 0;
+  for (let i = 0; i < haystack.length && j < needle.length; i++) {
+    if (haystack[i] === needle[j]) j++;
+  }
+  return j === needle.length;
+}
+
+export type AdvancedSearchOpts = {
+  query?: string;
+  kinds?: Set<string>;
+  pipelines?: Set<string>;
+  tag?: string | null;
+  sort?: "relevance" | "name";
+};
+
+export type AdvancedSearchResult = {
+  items: (Rec & { _snippet?: ReturnType<typeof snippet> })[];
+  kindCounts: Map<string, number>;
+  pipelineCounts: Map<string, number>;
+  tags: [string, number][];
+};
+
+function fuzzyOrTokenScore(r: Rec, q: string, tokens: string[]): { rank: number; snippetToken?: string } {
+  if (!q) return { rank: 0 };
+  const exact = score(r, q);
+  if (exact >= 0) return { rank: exact };
+  if (tokens.length > 1) {
+    const name = r.name.toLowerCase();
+    const tags = (r.tags ?? []).join(" ").toLowerCase();
+    const desc = (r.description ?? "").toLowerCase();
+    const id = r.id.toLowerCase();
+    const words = wordsOf(r);
+    const meta = `${name} ${tags} ${desc} ${id}`;
+    if (tokens.every((t) => meta.includes(t) || words.includes(t))) {
+      const textTok = tokens.find((t) => !meta.includes(t) && words.includes(t));
+      return { rank: 6, snippetToken: textTok };
+    }
+  }
+  const compact = q.replace(/\s+/g, "");
+  if (compact.length >= 2 && (isSubsequence(compact, r.name.toLowerCase()) || isSubsequence(compact, r.id.toLowerCase()))) {
+    return { rank: 7 };
+  }
+  return { rank: -1 };
+}
+
+export function advancedSearch(records: Rec[], opts: AdvancedSearchOpts = {}): AdvancedSearchResult {
+  const q = (opts.query ?? "").trim().toLowerCase();
+  const tokens = q ? q.split(/\s+/).filter(Boolean) : [];
+  const kinds = opts.kinds;
+  const pipeSet = opts.pipelines;
+  const tag = opts.tag ?? null;
+  const sort = opts.sort ?? "relevance";
+
+  const textMatched: { r: Rec; rank: number; snippetToken?: string }[] = [];
+  for (const r of records) {
+    if (r.kind === "Catalog") continue;
+    const hit = fuzzyOrTokenScore(r, q, tokens);
+    if (hit.rank >= 0) textMatched.push({ r, rank: hit.rank, snippetToken: hit.snippetToken });
+  }
+
+  const kindCounts = new Map<string, number>();
+  const pipelineCounts = new Map<string, number>();
+  const tagCounts = new Map<string, number>();
+
+  for (const { r } of textMatched) {
+    const pid = r.pipeline ?? (r.kind === "Pipeline" ? r.id : undefined);
+    const matchKind = !kinds?.size || kinds.has(r.kind);
+    const matchPipe = !pipeSet?.size || (pid ? pipeSet.has(pid) : false);
+    const matchTag = !tag || (r.tags ?? []).includes(tag);
+
+    if (matchPipe && matchTag) kindCounts.set(r.kind, (kindCounts.get(r.kind) ?? 0) + 1);
+    if (matchKind && matchTag && pid) pipelineCounts.set(pid, (pipelineCounts.get(pid) ?? 0) + 1);
+    if (matchKind && matchPipe) {
+      for (const t of r.tags ?? []) tagCounts.set(t, (tagCounts.get(t) ?? 0) + 1);
+    }
+  }
+
+  const filtered = textMatched.filter(({ r }) => {
+    if (kinds?.size && !kinds.has(r.kind)) return false;
+    if (pipeSet?.size) {
+      const pid = r.pipeline ?? (r.kind === "Pipeline" ? r.id : undefined);
+      if (!pid || !pipeSet.has(pid)) return false;
+    }
+    if (tag && !(r.tags ?? []).includes(tag)) return false;
+    return true;
+  });
+
+  filtered.sort((a, b) => {
+    if (sort === "relevance" && a.rank !== b.rank) return a.rank - b.rank;
+    return a.r.name.localeCompare(b.r.name);
+  });
+
+  const items = filtered.map(({ r, rank, snippetToken }) => {
+    if (rank === 5) return { ...r, _snippet: snippet(r, q) };
+    if (rank === 6 && snippetToken) return { ...r, _snippet: snippet(r, snippetToken) };
+    return r;
+  });
+
+  const tags = [...tagCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  return { items, kindCounts, pipelineCounts, tags };
+}

@@ -178,6 +178,20 @@ export function highlight(code: string, lang = "python"): ReactNode[] {
           [/\b\d+(?:\.\d+)?\b|\btrue\b|\bfalse\b/, "n"],
           [/^[\w."-]+(?=\s*=)/m, "f"],
         ]
+      : lang === "markdown" || lang === "md"
+        ? [
+            [/```[\s\S]*?```/, "c"],
+            [/^#{1,6}[ \t]+[^\n]*/m, "k"],
+            [/^(?:---|\*\*\*|___)[ \t]*$/m, "c"],
+            [/^>[ \t]?[^\n]*/m, "c"],
+            [/`[^`\n]+`/, "f"],
+            [/!?\[[^\]\n]*\](?=\()/, "f"],
+            [/(?<=\])\(cb:[^)\n]+\)/, "s"],
+            [/(?<=\])\([^)\n]+\)/, "n"],
+            [/\*\*[^*\n]+\*\*/, "k"],
+            [/(?<!\*)\*[^*\n]+\*(?!\*)/, "s"],
+            [/^[ \t]*(?:[-*+]|\d+\.)[ \t]+/m, "n"],
+          ]
       : lang === "bash" || lang === "shell" || lang === "sh"
         ? [
             [/#[^\n]*/, "c"],
@@ -216,7 +230,7 @@ export function highlight(code: string, lang = "python"): ReactNode[] {
   return out;
 }
 
-export function CodeBlock({ code, lang = "python", title, className }: { code: string; lang?: string; title?: string; className?: string }) {
+export function CodeBlock({ code, lang = "python", title, wrap = false, className }: { code: string; lang?: string; title?: string; wrap?: boolean; className?: string }) {
   return (
     <div className={cx("group relative overflow-hidden rounded-lg border border-line bg-surface-2", className)}>
       {title && (
@@ -226,7 +240,7 @@ export function CodeBlock({ code, lang = "python", title, className }: { code: s
         </div>
       )}
       {!title && <CopyButton text={code} className="absolute right-1.5 top-1.5 opacity-0 group-hover:opacity-100 focus:opacity-100" />}
-      <pre className="overflow-x-auto px-4 py-3 font-mono text-[12.5px] leading-[1.65] text-ink scrollbar-thin">
+      <pre className={cx("overflow-x-auto px-4 py-3 font-mono text-[12.5px] leading-[1.65] text-ink scrollbar-thin", wrap && "whitespace-pre-wrap break-words")}>
         <code>{highlight(code.replace(/\n$/, ""), lang)}</code>
       </pre>
     </div>

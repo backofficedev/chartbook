@@ -1,7 +1,7 @@
-import { ArrowLeft, ArrowRight, BookOpen, Cpu, Database, ExternalLink, GitBranch, Quote, Table2, Terminal } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpen, Cpu, Database, ExternalLink, FileText, FolderOpen, GitBranch, Layers, Quote, Table2, Terminal } from "lucide-react";
 import { Link, useNavigate, useSearch } from "@tanstack/react-router";
 import { useEffect } from "react";
-import { ago, assetsOf, byId, byKey, fmtDate, fmtDateTime, fmtInt, pipelineColor, site, tableMeta, type Rec } from "../data";
+import { ago, assetsOf, byId, byKey, fmtBytes, fmtDate, fmtDateTime, fmtInt, pipelineColor, site, tableMeta, type Rec } from "../data";
 import { Markdown } from "../components/Myst";
 import { ChartCard, Lineage, Snapshots } from "../components/parts";
 import { navOf, SiteNav } from "../components/SiteNav";
@@ -93,15 +93,25 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
   const claimPages = usePaged(p ? assetsOf(p).filter((r) => r.kind === "Claim") : [], 10, pipe);
   if (!p) return <Empty>No pipeline is called “{pipe}”.</Empty>;
   const a = assetsOf(p);
-  const of = (k: string) => a.filter((r) => r.kind === k);
+  const byKind = new Map<string, Rec[]>();
+  for (const r of a) {
+    const k: string = r.kind === "Notebook" ? "Note" : r.kind;
+    if (k === "Series" || k === "Review") continue;
+    const list = byKind.get(k) ?? [];
+    list.push(r);
+    byKind.set(k, list);
+  }
+  const kindLabel = (k: string) =>
+    ({ Note: "Notes", Dataframe: "Data", Chart: "Charts", Claim: "Claims", File: "Files", Model: "Models", Notebook: "Notebooks", Table: "Tables" })[k] ?? k;
+  const pinnedOrder = new Map<string, number>([["Note", 0], ["Dataframe", 1]]);
+  const orderedKinds = [...byKind.keys()].sort((ka, kb) => {
+    const pa = pinnedOrder.get(ka);
+    const pb = pinnedOrder.get(kb);
+    if (pa != null || pb != null) return (pa ?? 999) - (pb ?? 999);
+    return kindLabel(ka).localeCompare(kindLabel(kb));
+  });
   // the newest snapshot whose own site the catalog built: its notebooks, write-ups and the pipeline's pages
   const fullSite = p.snapshots?.[0]?.href as string | undefined; // only the newest: an older one would be a different version
-  const charts = of("Chart");
-  const data = of("Dataframe");
-  const claims = of("Claim");
-  const tables = of("Table");
-  const models = of("Model");
-  const nbs = of("Notebook");
   const readers = site.records.filter((r) => r.kind === "Pipeline" && (r.dependencies ?? []).some((d: any) => d.id === p.id));
 
   return (
@@ -155,72 +165,65 @@ export function PipelinePage({ pipe, home = false }: { pipe: string; home?: bool
             <div className="space-y-12">
               {/* what index_toc.md says beside its toctrees: the front page's text, as on the Sphinx site */}
               {p.front_text && <Markdown text={p.front_text} links={p.front_links} cbLinks={p.front_cb_links} cbEmbeds={p.front_cb_embeds} pipe={p.key} page="index_toc.md" pages={p.pages} tocChildren={p.toc_children} notebooks={p.site_notebooks} />}
-              {charts.length > 0 && (
-                <section>
-                  <SectionTitle aside={`${charts.length}`}>Charts</SectionTitle>
-                  <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
-                    {charts.map((c) => (
-                      <ChartCard key={c.id} r={c} showPipeline={false} />
-                    ))}
-                  </div>
-                </section>
-              )}
-              {data.length > 0 && (
-                <section>
-                  <SectionTitle aside={`${data.length}`}>Data</SectionTitle>
-                  <Card className="divide-y divide-line overflow-hidden">
-                    {data.map((d) => (
-                      <AssetRow key={d.id} r={d} icon={Database} meta={d.row_count != null ? `${fmtInt(d.row_count)} rows × ${d.column_count ?? d.columns?.length}` : d.location?.kind} />
-                    ))}
-                  </Card>
-                </section>
-              )}
-              {tables.length > 0 && (
-                <section>
-                  <SectionTitle aside={`${tables.length}`}>Tables</SectionTitle>
-                  <Card className="divide-y divide-line overflow-hidden">
-                    {tables.map((t) => (
-                      <AssetRow key={t.id} r={t} icon={Table2} meta={tableMeta(t)} />
-                    ))}
-                  </Card>
-                </section>
-              )}
-              {claims.length > 0 && (
-                <section>
-                  <SectionTitle aside={`${claims.length}`}>Claims</SectionTitle>
-                  <Card className="divide-y divide-line overflow-hidden">
-                    {claimPages.shown.map((c) => {
-                      const meta = c.table
-                        ? `${fmtInt(c.table.row_count ?? c.table.rows.length)} rows`
-                        : c.values && Object.keys(c.values).length
-                          ? `${Object.keys(c.values).length} values`
-                          : "prose";
-                      return <AssetRow key={c.id} r={c} icon={Quote} meta={meta} />;
-                    })}
-                  </Card>
-                  {claimPages.pager}
-                </section>
-              )}
-              {models.length > 0 && (
-                <section>
-                  <SectionTitle aside={`${models.length}`}>Models</SectionTitle>
-                  <Card className="divide-y divide-line overflow-hidden">
-                    {models.map((m) => (
-                      <AssetRow key={m.id} r={m} icon={Cpu} meta={m.metrics?.rmse != null ? `RMSE ${m.metrics.rmse.toFixed(3)}` : undefined} />
-                    ))}
-                  </Card>
-                </section>
-              )}
-              {nbs.length > 0 && (
-                <section>
-                  <SectionTitle aside={`${nbs.length}`}>Notebooks</SectionTitle>
-                  <Card className="divide-y divide-line overflow-hidden">
-                    {nbs.map((n) => (
-                      <AssetRow key={n.id} r={n} icon={BookOpen} meta={n.cell_count ? `${n.cell_count} cells` : undefined} />
-                    ))}
-                  </Card>
-                </section>
-              )}
+              {orderedKinds.map((kind) => {
+                const list = byKind.get(kind) ?? [];
+                if (!list.length) return null;
+                if (kind === "Chart") {
+                  return (
+                    <section key={kind}>
+                      <SectionTitle aside={`${list.length}`}>{kindLabel(kind)}</SectionTitle>
+                      <div className="grid gap-4 sm:grid-cols-2 2xl:grid-cols-3">
+                        {list.map((c) => (
+                          <ChartCard key={c.id} r={c} showPipeline={false} />
+                        ))}
+                      </div>
+                    </section>
+                  );
+                }
+                if (kind === "Claim") {
+                  return (
+                    <section key={kind}>
+                      <SectionTitle aside={`${list.length}`}>{kindLabel(kind)}</SectionTitle>
+                      <Card className="divide-y divide-line overflow-hidden">
+                        {claimPages.shown.map((c) => {
+                          const meta = c.table
+                            ? `${fmtInt(c.table.row_count ?? c.table.rows.length)} rows`
+                            : c.values && Object.keys(c.values).length
+                              ? `${Object.keys(c.values).length} values`
+                              : "prose";
+                          return <AssetRow key={c.id} r={c} icon={Quote} meta={meta} />;
+                        })}
+                      </Card>
+                      {claimPages.pager}
+                    </section>
+                  );
+                }
+                const rowSpec = (r: Rec): [any, string | undefined] => {
+                  if (kind === "Note") {
+                    if (r.kind === "Notebook" || r.format === "notebook") {
+                      return [BookOpen, "Notebook"];
+                    }
+                    return [FileText, r.links_out?.length ? `${fmtInt(r.links_out.length)} links` : undefined];
+                  }
+                  if (kind === "Dataframe") return [Database, r.row_count != null ? `${fmtInt(r.row_count)} rows × ${r.column_count ?? r.columns?.length}` : r.location?.kind];
+                  if (kind === "Table") return [Table2, tableMeta(r)];
+                  if (kind === "File") return [FolderOpen, r.file_count != null ? `${fmtInt(r.file_count)} files` : r.size_bytes != null ? fmtBytes(r.size_bytes) : undefined];
+                  if (kind === "Model") return [Cpu, r.metrics?.rmse != null ? `RMSE ${r.metrics.rmse.toFixed(3)}` : undefined];
+                  if (kind === "Notebook") return [BookOpen, r.cell_count ? `${r.cell_count} cells` : undefined];
+                  return [Layers, r.location?.kind];
+                };
+                return (
+                  <section key={kind}>
+                    <SectionTitle aside={`${list.length}`}>{kindLabel(kind)}</SectionTitle>
+                    <Card className="divide-y divide-line overflow-hidden">
+                      {list.map((r) => {
+                        const [icon, meta] = rowSpec(r);
+                        return <AssetRow key={r.id} r={r} icon={icon} meta={meta} />;
+                      })}
+                    </Card>
+                  </section>
+                );
+              })}
               <section>
                 <SectionTitle>Lineage</SectionTitle>
                 <Card className="p-5">

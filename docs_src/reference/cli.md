@@ -39,6 +39,7 @@ Every command in the `chartbook` CLI, generated from the commands themselves.
 | `chartbook restore` | Restore `keep = true` or missing outputs on disk from this pipeline's snapshots. |
 | `chartbook review` | Record append-only, hash-bound reviews on any asset. |
 | `chartbook run` | Pin dependencies, run the build script, and verify declared outputs (add `--check` for strict checks). |
+| `chartbook search` | Fuzzy-search assets, write-ups, and pipelines across your stores with type, pipeline, and tag filters. |
 | `chartbook snapshot` | Freeze a committed build in your store for downstream pipelines and the catalog. |
 | `chartbook store` | Add, list, inspect, or garbage-collect stores (`store gc`). |
 | `chartbook tables` | Inspect, read, or write structured data for declared tables. |

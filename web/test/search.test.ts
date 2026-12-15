@@ -1,7 +1,7 @@
 // Run with `npm test`.
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { decodeReferences, search, snippet } from "../src/search.ts";
+import { advancedSearch, decodeReferences, search, snippet } from "../src/search.ts";
 
 const rec = (over: Record<string, any>) => ({ kind: "Dataframe", id: "p:data/x", key: "k", name: "X", ...over }) as any;
 
@@ -65,4 +65,33 @@ test("a query with İ has its snippet", () => {
   const r = rec({ docs_text: "Trips to İstanbul city." });
   const s = search([r], "İstanbul")[0]._snippet;
   assert.equal(s?.match, "İstanbul");
+});
+
+test("advancedSearch handles multi-word, fuzzy subsequence, type/pipeline/tag filters, and facet counts", () => {
+  const dataset = [
+    rec({ kind: "Catalog", id: "cat:root", name: "My Catalog" }),
+    rec({ kind: "Pipeline", id: "pipeA", name: "Real Economy", description: "GDP and CPI", tags: ["macro"] }),
+    rec({ kind: "Chart", id: "pipeA:chart/cpi", pipeline: "pipeA", name: "Headline CPI Trend", description: "Monthly inflation", tags: ["macro", "inflation"] }),
+    rec({ kind: "Claim", id: "pipeB:claim/capex", pipeline: "pipeB", name: "Hyperscaler CapEx Surge", description: "AI spending", docs_text: "SEC filings show strong growth.", tags: ["tech"] }),
+    rec({ kind: "Dataframe", id: "pipeB:data/edgar", pipeline: "pipeB", name: "SEC EDGAR 10-K Fundamentals", description: "Annual 10-K data", tags: ["tech"] }),
+  ];
+
+  // Multi-word query across name + description/tags
+  const multi = advancedSearch(dataset, { query: "cpi inflation" });
+  assert.deepEqual(multi.items.map((r) => r.id), ["pipeA:chart/cpi"]);
+
+  // Fuzzy subsequence query on name
+  const fuzzy = advancedSearch(dataset, { query: "hcs" });
+  assert.ok(fuzzy.items.some((r) => r.id === "pipeB:claim/capex"));
+
+  // Kind + pipeline + tag filtering and facet counts
+  const filtered = advancedSearch(dataset, {
+    kinds: new Set(["Chart", "Claim"]),
+    pipelines: new Set(["pipeA"]),
+    tag: "macro",
+  });
+  assert.deepEqual(filtered.items.map((r) => r.id), ["pipeA:chart/cpi"]);
+  assert.equal(filtered.kindCounts.get("Chart"), 1);
+  assert.equal(filtered.kindCounts.get("Pipeline"), 1);
+  assert.equal(filtered.pipelineCounts.get("pipeA"), 1);
 });

@@ -1079,9 +1079,19 @@ def _asset_records(
             if span:
                 record["date_range"] = span
                 record["last_dates"] = {"min": span["first"], "max": span["last"]}  # as a table's page shows them
-    elif kind == "note" and entry.get("path") and "docs" not in entry:
-        # A note is its own write-up
-        entry = {**entry, "docs_path": entry["path"]}
+    elif kind in ("note", "notebook"):
+        if isinstance(entry.get("collection"), str) and entry["collection"].strip():
+            record["collection"] = entry["collection"].strip()
+        if entry.get("lead") is True:
+            record["lead"] = True
+        if isinstance(entry.get("order"), (int, float)) and not isinstance(entry.get("order"), bool):
+            record["order"] = entry["order"]
+        if kind == "note" and entry.get("path") and "docs" not in entry:
+            if str(entry["path"]).lower().endswith(".ipynb"):
+                record["format"] = "notebook"
+            else:
+                # A note is its own write-up
+                entry = {**entry, "docs_path": entry["path"]}
     elif kind == "model":
         metrics = _model_metrics(base_dir, name, entry)
         if metrics is not None:
@@ -1947,6 +1957,7 @@ def published(index: dict) -> dict:
                     entry.pop("url", None)
         for linked in record.get("links", []):
             linked.pop("path", None)
+        record.pop("_notebook_text", None)
         location = record.get("location")
         if not isinstance(location, dict):
             continue

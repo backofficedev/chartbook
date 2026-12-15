@@ -1,0 +1,70 @@
+// Run with `npm test`.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { test } from "node:test";
+import { themeFigure } from "../src/plotTheme.ts";
+
+const PALETTE = {
+  ink: "#0a0a0a",
+  ink2: "#525252",
+  ink3: "#808080",
+  line: "#e5e5e5",
+  lineStrong: "#d4d4d4",
+  surface: "#ffffff",
+  series: ["#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd", "#8c564b", "#e377c2", "#7f7f7f"],
+};
+
+test("modebar background stays transparent when paper_bgcolor is transparent", () => {
+  const themedDefault = themeFigure(
+    { data: [{ x: ["2025-01-01"], y: [2.5], type: "scatter" }], layout: {} },
+    false,
+    PALETTE,
+  );
+  assert.equal(themedDefault.layout.paper_bgcolor, "rgba(0,0,0,0)");
+  assert.equal(themedDefault.layout.modebar.bgcolor, "rgba(0,0,0,0)");
+  assert.equal(themedDefault.layout.modebar.color, PALETTE.ink3);
+  assert.equal(themedDefault.layout.modebar.activecolor, PALETTE.ink);
+
+  const themedOverride = themeFigure(
+    {
+      data: [{ x: ["2025-01-01"], y: [2.5], type: "scatter" }],
+      layout: { modebar: { bgcolor: "rgba(0,0,0,0.5)", color: "#000" } },
+    },
+    false,
+    PALETTE,
+  );
+  assert.equal(themedOverride.layout.modebar.bgcolor, "rgba(0,0,0,0)");
+});
+
+test("index.css clears both .modebar and .modebar-group backgrounds", () => {
+  const cssPath = path.resolve(import.meta.dirname, "../src/index.css");
+  const css = fs.readFileSync(cssPath, "utf8");
+  assert.match(css, /\.js-plotly-plot\s+\.modebar[\s\S]*?\.js-plotly-plot\s+\.modebar-group[\s\S]*?\{[^}]*transparent\s*!important/);
+});
+
+test("annotations, shapes, hoverlabel, and integer year axes are cleanly themed", () => {
+  const themed = themeFigure(
+    {
+      data: [{ x: [2020, 2021, 2022], y: [1, 2, 3], type: "scatter" }],
+      layout: {
+        width: 800,
+        height: 500,
+        title: { text: "Old Title" },
+        template: { layout: {} },
+        annotations: [{ text: "2% target", x: 2022, y: 2 }],
+        shapes: [{ type: "line", x0: 2020, x1: 2022, y0: 2, y1: 2 }],
+      },
+    },
+    false,
+    PALETTE,
+  );
+  assert.equal(themed.layout.width, undefined);
+  assert.equal(themed.layout.height, undefined);
+  assert.equal(themed.layout.title, undefined);
+  assert.equal(themed.layout.template, undefined);
+  assert.equal(themed.layout.xaxis.tickformat, "d");
+  assert.equal(themed.layout.annotations[0].bgcolor, "rgba(0,0,0,0)");
+  assert.equal(themed.layout.hoverlabel.bgcolor, PALETTE.surface);
+  assert.equal(themed.layout.hoverlabel.font.color, PALETTE.ink);
+});

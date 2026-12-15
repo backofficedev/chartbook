@@ -1,14 +1,15 @@
 import { safeDecode } from "../text";
 import { Link, Outlet, useNavigate, useRouterState } from "@tanstack/react-router";
-import { ArrowUpRight, BookOpen, Boxes, ChartLine, ClipboardCheck, Cpu, Database, FolderOpen, Menu, Moon, Network, Quote, Search, Sun, Table2, Workflow, X } from "lucide-react";
+import { ArrowUpRight, BookOpen, Boxes, ChartLine, ClipboardCheck, Cpu, Database, FolderOpen, Layers, Menu, Moon, Network, Quote, Search, Sun, Table2, Workflow, X } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ago, charts, claims, dataframes, fileAssets, notes, tables, linkOf, models, newestSnapshot, notebooks, pipelineColor, pipelineOf, pipelines, records, site, siteName, type Rec } from "../data";
-import { search } from "../search";
+import { collectionSearchRecords } from "../noteCollections";
+import { advancedSearch } from "../search";
 import { setTheme, useTheme } from "../theme";
 import { navOf, SiteNav } from "./SiteNav";
 import { cx } from "./ui";
 
-const KIND_ICON: Record<string, any> = { Chart: ChartLine, Dataframe: Database, Model: Cpu, Notebook: BookOpen, Note: BookOpen, Pipeline: Boxes, File: FolderOpen, Claim: Quote, Table: Table2 };
+const KIND_ICON: Record<string, any> = { Chart: ChartLine, Dataframe: Database, Model: Cpu, Notebook: BookOpen, Note: BookOpen, NoteCollection: Layers, Pipeline: Boxes, File: FolderOpen, Claim: Quote, Table: Table2 };
 
 function NavItem({ to, icon: Icon, label, count, exact }: { to: string; icon: any; label: string; count?: number; exact?: boolean }) {
   return (
@@ -97,14 +98,14 @@ function Sidebar({ onSearch }: { onSearch: () => void }) {
         <NavItem to="/" icon={catalog ? Boxes : BookOpen} label={catalog ? "Overview" : only?.name ?? "Overview"} exact />
         <NavItem to="/charts" icon={ChartLine} label="Charts" count={charts.length} />
         <NavItem to="/data" icon={Database} label="Data" count={dataframes.length} />
-        {notes.length > 0 && <NavItem to="/notes" icon={BookOpen} label="Notes" count={notes.length} />}
+        {notes.length + notebooks.length > 0 && <NavItem to="/notes" icon={BookOpen} label="Notes" count={notes.length + notebooks.length} />}
         {tables.length > 0 && <NavItem to="/tables" icon={Table2} label="Tables" count={tables.length} />}
         {claims.length > 0 && <NavItem to="/claims" icon={Quote} label="Claims" count={claims.length} />}
         {models.length > 0 && <NavItem to="/models" icon={Cpu} label="Models" count={models.length} />}
-        {notebooks.length > 0 && <NavItem to="/notebooks" icon={BookOpen} label="Notebooks" count={notebooks.length} />}
         {fileAssets.length > 0 && <NavItem to="/files" icon={FolderOpen} label="Files" count={fileAssets.length} />}
         {catalog && <NavItem to="/pipelines" icon={Workflow} label="Pipelines" count={pipelines.length} />}
         <NavItem to="/lineage" icon={Network} label="Lineage" />
+        <NavItem to="/search" icon={Search} label="Advanced search" />
         {site.diagnostics && (
           <NavItem to="/diagnostics" icon={ClipboardCheck} label="Diagnostics" count={site.diagnostics.rows.filter((r) => r.missing.length).length || undefined} />
         )}
@@ -135,29 +136,56 @@ function Sidebar({ onSearch }: { onSearch: () => void }) {
 
 function Palette({ open, onClose }: { open: boolean; onClose: () => void }) {
   const [q, setQ] = useState("");
+  const [kind, setKind] = useState<string | null>(null);
   const [i, setI] = useState(0);
   const input = useRef<HTMLInputElement>(null);
   const navigate = useNavigate();
+  const searchable = useMemo(
+    () => [...records.filter((r) => r.kind !== "Catalog"), ...collectionSearchRecords([...notes, ...notebooks])],
+    [],
+  );
+  const kinds = useMemo(() => {
+    const order = ["Chart", "Dataframe", "NoteCollection", "Note", "Table", "Claim", "Model", "Notebook", "File", "Pipeline"];
+    const present = new Set(searchable.map((r) => r.kind));
+    return [...present].sort((a, b) => {
+      const ia = order.indexOf(a);
+      const ib = order.indexOf(b);
+      if (ia !== -1 && ib !== -1) return ia - ib;
+      if (ia !== -1) return -1;
+      if (ib !== -1) return 1;
+      return a.localeCompare(b);
+    });
+  }, [searchable]);
   const items = useMemo(() => {
-    const searchable = records.filter((r) => r.kind !== "Catalog");
-    const s = q.trim().toLowerCase();
-    if (!s) return searchable.filter((r) => r.kind === "Chart" || r.kind === "Pipeline").slice(0, 9);
-    return search(searchable, s);
-  }, [q]);
+    const s = q.trim();
+    if (!s && !kind) return searchable.filter((r) => r.kind === "Chart" || r.kind === "Pipeline").slice(0, 9);
+    return advancedSearch(searchable, {
+      query: s,
+      kinds: kind ? new Set([kind]) : undefined,
+    }).items.slice(0, 12);
+  }, [searchable, q, kind]);
 
   useEffect(() => {
     if (open) {
       setQ("");
+      setKind(null);
       setI(0);
       setTimeout(() => input.current?.focus(), 0);
     }
   }, [open]);
-  useEffect(() => setI(0), [q]);
+  useEffect(() => setI(0), [q, kind]);
 
   if (!open) return null;
   const go = (r: Rec) => {
     const l = linkOf(r);
     navigate({ to: l.to as any, params: l.params as any });
+    onClose();
+  };
+  const goAdvanced = () => {
+    navigate({
+      to: "/search" as any,
+      search: { q: q.trim() || undefined, kind: kind || undefined } as any,
+    });
     onClose();
   };
   return (
@@ -180,7 +208,26 @@ function Palette({ open, onClose }: { open: boolean; onClose: () => void }) {
           />
           <kbd className="rounded border border-line bg-surface-2 px-1.5 text-[10.5px] text-ink-3">esc</kbd>
         </div>
-        <ul className="max-h-[52vh] overflow-y-auto p-1.5 scrollbar-thin">
+        <div className="flex flex-wrap items-center gap-1 border-b border-line px-3 py-2 text-[11.5px]">
+          <button
+            type="button"
+            onClick={() => setKind(null)}
+            className={cx("rounded-full px-2.5 py-0.5 font-medium transition", !kind ? "bg-ink text-bg" : "text-ink-3 hover:bg-surface-2 hover:text-ink")}
+          >
+            All
+          </button>
+          {kinds.map((k) => (
+            <button
+              key={k}
+              type="button"
+              onClick={() => setKind((prev) => (prev === k ? null : k))}
+              className={cx("rounded-full px-2.5 py-0.5 font-medium transition", kind === k ? "bg-ink text-bg" : "text-ink-3 hover:bg-surface-2 hover:text-ink")}
+            >
+              {k === "Dataframe" ? "Data" : k === "NoteCollection" ? "Note Collection" : k}
+            </button>
+          ))}
+        </div>
+        <ul className="max-h-[48vh] overflow-y-auto p-1.5 scrollbar-thin">
           {!items.length && <li className="px-3 py-8 text-center text-[13.5px] text-ink-3">Nothing matches “{q}”.</li>}
           {items.map((r, n) => {
             const Icon = KIND_ICON[r.kind] ?? Boxes;
@@ -211,13 +258,23 @@ function Palette({ open, onClose }: { open: boolean; onClose: () => void }) {
                   </span>
                   <span className="hidden shrink-0 items-center gap-1.5 text-[12px] text-ink-3 sm:flex">
                     {p && r.kind !== "Pipeline" && <span className="size-1.5 rounded-full" style={{ background: pipelineColor(p.id) }} />}
-                    {r.kind === "Dataframe" ? "Data" : r.kind}
+                    {r.kind === "Dataframe" ? "Data" : r.kind === "NoteCollection" ? "Note Collection" : r.kind}
                   </span>
                 </button>
               </li>
             );
           })}
         </ul>
+        <div className="flex items-center justify-between border-t border-line bg-surface-2/50 px-3.5 py-2 text-[12px] text-ink-3">
+          <span>{items.length ? `${items.length} shown` : "No quick matches"}</span>
+          <button
+            type="button"
+            onClick={goAdvanced}
+            className="inline-flex items-center gap-1 font-medium text-ink hover:underline"
+          >
+            Advanced search <ArrowUpRight className="size-3.5" />
+          </button>
+        </div>
       </div>
     </div>
   );

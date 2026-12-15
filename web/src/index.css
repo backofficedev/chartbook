@@ -520,8 +520,10 @@ body {
 }
 
 /* plotly's modebar, in the site's ink */
-.js-plotly-plot .modebar {
+.js-plotly-plot .modebar,
+.js-plotly-plot .modebar-group {
   background: transparent !important;
+  background-color: transparent !important;
 }
 .js-plotly-plot .modebar-btn path {
   fill: var(--ink-3) !important;

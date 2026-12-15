@@ -76,5 +76,6 @@ chartbook
 ../apidocs/chartbook/chartbook.links
 ../apidocs/chartbook/chartbook.agents
 ../apidocs/chartbook/chartbook.hubs
+../apidocs/chartbook/chartbook.search
 ../apidocs/chartbook/chartbook.transfer
 ```

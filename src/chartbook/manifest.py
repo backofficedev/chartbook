@@ -2313,6 +2313,15 @@ def _check_entity_fields(manifest: dict, source: str) -> None:
                         f"another name, such as [notes.about_{str(key).casefold()}]. The names taken are: "
                         f"{', '.join(note_names_taken())}."
                     )
+            if table in ("notes", "notebooks"):
+                if "collection" in entry:
+                    if not isinstance(entry["collection"], str) or not entry["collection"].strip():
+                        raise ValueError(f"{where}: 'collection' must be a non-empty string.")
+                    entry["collection"] = entry["collection"].strip()
+                if "lead" in entry and not isinstance(entry["lead"], bool):
+                    raise ValueError(f"{where}: 'lead' must be a boolean (true or false).")
+                if "order" in entry and (isinstance(entry["order"], bool) or not isinstance(entry["order"], (int, float))):
+                    raise ValueError(f"{where}: 'order' must be a number.")
 
 
 def claim_table_key_said(bad: str, key: str) -> str:
@@ -2597,11 +2606,19 @@ def _load_pipeline_manifest(raw_manifest):
     )
     manifest["pipeline_base_dir"] = base_dir.resolve().as_posix()
 
-    # Process notes if they exist
+    # Process notes if they exist (both .md notes and .ipynb notebooks)
     if "notes" in manifest:
         for note_id in manifest["notes"]:
             note_manifest = manifest["notes"][note_id]
-            note_manifest["_resolved_path"] = Path(base_dir) / note_manifest["path"]
+            resolved = Path(base_dir) / note_manifest["path"]
+            note_manifest["_resolved_path"] = resolved
+            if str(note_manifest.get("path", "")).lower().endswith(".ipynb") and "name" not in note_manifest and resolved.is_file():
+                try:
+                    title = extract_notebook_title(resolved)
+                except (OSError, ValueError):
+                    title = None
+                if title:
+                    note_manifest["name"] = title
             if "tags" in note_manifest:
                 note_manifest["tags"] = normalize_tags(note_manifest["tags"])
 

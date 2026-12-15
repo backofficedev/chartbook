@@ -5,10 +5,11 @@ import { createRoot } from "react-dom/client";
 import { Shell } from "./components/Shell";
 import { site, siteName } from "./data";
 import { ChartPage, ClaimPage, DataPage, FilePage, ModelPage, NotePage, TablePage } from "./pages/AssetPages";
-import { NotebookPage } from "./pages/NotebookPage";
+import { NoteOrNotebookPage, NotebookPage } from "./pages/NotebookPage";
 import { Home } from "./pages/Home";
 import { ChartsPage, ClaimsPage, NotesPage, TablesPage, DataListPage, DiagnosticsPage, FilesPage, LineagePage, ModelsPage, NotebooksPage, PipelinesPage } from "./pages/Lists";
 import { PipelinePage } from "./pages/PipelinePage";
+import { SearchPage } from "./pages/SearchPage";
 import { relativeHashHistory } from "./hashHistory";
 
 document.title = siteName;
@@ -66,13 +67,14 @@ const tree = root.addChildren([
   r("/files", FilesPage),
   r("/pipelines", PipelinesPage),
   r("/lineage", LineagePage),
+  r("/search", SearchPage),
   r("/diagnostics", DiagnosticsPage),
   pipeRoute,
   asset("chart", ChartPage),
   asset("data", DataPage),
   asset("model", ModelPage),
   asset("notebook", NotebookPage),
-  asset("note", NotePage),
+  asset("note", NoteOrNotebookPage),
   asset("file", FilePage),
   asset("claim", ClaimPage),
   asset("table", TablePage),

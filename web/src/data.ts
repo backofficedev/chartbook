@@ -4,7 +4,7 @@
 // things the writer read from the files they name.
 import { localDate } from "./text";
 
-export type Kind = "Catalog" | "Pipeline" | "Dataframe" | "Chart" | "Model" | "Notebook" | "Note" | "File" | "Claim" | "Table";
+export type Kind = "Catalog" | "Pipeline" | "Dataframe" | "Chart" | "Model" | "Notebook" | "Note" | "NoteCollection" | "File" | "Claim" | "Table";
 
 export interface CbLink {
   to?: string;
@@ -249,6 +249,7 @@ const SEGMENT: Record<string, string> = { Chart: "chart", Dataframe: "data", Mod
 
 /** The route of a record's page. */
 export function linkOf(r: Rec): { to: string; params: Record<string, string> } {
+  if (r.kind === "NoteCollection" && r.lead) return linkOf(r.lead);
   if (r.kind === "Pipeline") return { to: "/p/$pipe", params: { pipe: r.key } };
   return {
     to: `/p/$pipe/${SEGMENT[r.kind]}/$name`,
