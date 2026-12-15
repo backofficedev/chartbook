@@ -1,7 +1,6 @@
 """Explicit, consumer-local working-copy overrides; never lockfile identity."""
 from __future__ import annotations
 import os
-import warnings
 from pathlib import Path
 import tomli
 import tomli_w
@@ -17,9 +16,7 @@ class LinkedDependencyWarning(UserWarning):
 
 
 def read(folder, *, active=True):
-    from chartbook.config import in_ci
-
-    if active and (in_ci() or os.environ.get("CHARTBOOK_FROZEN") == "1"):
+    if active and (os.environ.get("CI", "").lower() not in ("", "0", "false") or os.environ.get("CHARTBOOK_FROZEN") == "1"):
         return {}
     folder = Path(folder).resolve()
     path = folder / NAME
@@ -196,10 +193,11 @@ def resolve(asset, folder, key=None):
     if link is None:
         return None
     actual, target = link
-    from chartbook.resolve import _resolve_local
+    from chartbook.resolve import _resolve_local, _warn
     warned = (str(Path(folder).resolve()), actual)
     if warned not in _warned:
-        warnings.warn(f"{actual} reads working files at {target}; its pin is not in use ({NAME}).", LinkedDependencyWarning, stacklevel=_outside_chartbook())
+        # From the user's line that read, and not from ChartBook's own
+        _warn(LinkedDependencyWarning(f"{actual} reads working files at {target}; its pin is not in use ({NAME})."))
         _warned.add(warned)
     from chartbook.refs import AssetRef
     return _resolve_local(AssetRef(name=asset.name, kind=asset.kind, rev=asset.rev), target)
@@ -216,18 +214,3 @@ def provenance(folder):
             commit, dirty = None, None
         result.append({"pipeline": pipeline, "path": str(target), "commit": commit, "uncommitted": dirty})
     return result
-
-
-def _outside_chartbook() -> int:
-    """The stack level of the first caller outside ChartBook, for a warning that names the user's line.
-
-    ``data.load`` and ``data.path`` reach a link through calls of their own, more or fewer by the
-    reference, so a fixed level named a line of ChartBook's.
-    """
-    import sys
-
-    package = str(Path(__file__).resolve().parent) + os.sep  # chartbook/, and not chartbook_tools/
-    frame, level = sys._getframe(1), 1
-    while frame is not None and str(Path(frame.f_code.co_filename).resolve()).startswith(package):
-        frame, level = frame.f_back, level + 1
-    return level
