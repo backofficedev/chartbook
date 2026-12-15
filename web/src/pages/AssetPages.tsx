@@ -2,11 +2,13 @@ import { yearOf } from "../text";
 import { Link, useSearch } from "@tanstack/react-router";
 import { AlertTriangle, ArrowRight, BookOpen, CheckCircle2, Database, Download, ExternalLink, Quote, ShieldCheck } from "lucide-react";
 import { useState } from "react";
-import { ago, assetsOf, byId, fmtBytes, fmtDate, fmtDateTime, fmtInt, linkOf, pipeKey, pipelineColor, pipelineOf, recordAt, shortHash, usedBy, useNativePlot, type Kind, type Rec, type ReviewRecord } from "../data";
+import { ago, assetsOf, byId, fmtBytes, fmtDate, fmtDateTime, fmtInt, linkOf, notebooks, notes, pipeKey, pipelineColor, pipelineOf, recordAt, shortHash, usedBy, useNativePlot, type Kind, type Rec, type ReviewRecord } from "../data";
+import { buildNoteCollections, isNotebookNote } from "../noteCollections";
 import { Markdown } from "../components/Myst";
 import { tableDisplay } from "../components/Embeds";
 import { cellText, fmtNum, keyColumns, partHit, rowKey, shownColumns, valueRows } from "../claimValues";
 import { reviewStatusLabel } from "../snapshotWords";
+import { decodeReferences } from "../search";
 import { hasSourceTab, titleOf } from "../exhibit";
 import { ChartCard, Coverage, Lineage, Snapshots } from "../components/parts";
 import { Plot } from "../components/Plot";
@@ -126,56 +128,81 @@ function ReviewTimeline({ reviews }: { reviews?: ReviewRecord[] }) {
   if (!reviews || reviews.length === 0) return null;
   const freshCount = reviews.filter((rv) => rv.current).length;
   return (
-    <div>
-      <SectionTitle aside={`${freshCount}/${reviews.length} current`}>Reviews</SectionTitle>
-      <div className="space-y-2.5">
-        {reviews.map((rev) => {
-          const f = rev.fields ?? {};
-          const reviewer = typeof f.reviewer === "string" ? f.reviewer : undefined;
-          const role = typeof f.role === "string" ? f.role : undefined;
-          const verdict = typeof f.verdict === "string" ? f.verdict : undefined;
-          const reviewedAt = typeof f.reviewed_at === "string" ? f.reviewed_at : undefined;
-          const reviewerType = typeof f.reviewer_type === "string" ? f.reviewer_type : undefined;
-          const notes = typeof f.notes === "string" ? f.notes : undefined;
-          const extraEntries = Object.entries(f).filter(
-            ([k, v]) => !["reviewer", "role", "verdict", "reviewed_at", "reviewer_type", "notes"].includes(k) && v != null,
-          );
-          const statusTone = rev.current ? "good" : rev.status === "unbuilt" ? "neutral" : "warn";
-          const statusLabel = reviewStatusLabel(rev);
-          return (
-            <div key={rev.id} className="rounded-xl border border-line bg-surface p-3.5 shadow-card">
-              <div className="flex flex-wrap items-center gap-1.5">
-                <Badge tone={rev.scope === "definition" ? "accent" : "neutral"}>{rev.scope}</Badge>
-                <Badge tone={statusTone}>{statusLabel}</Badge>
-                {verdict && <Badge tone="neutral">{verdict}</Badge>}
-                {reviewerType && <Badge tone="neutral">{reviewerType}</Badge>}
-              </div>
-              {(reviewer || role) && (
-                <div className="mt-2 text-[13px] font-medium text-ink">
-                  {reviewer ?? "Reviewer"}
-                  {role && <span className="ml-1.5 font-normal text-ink-3">({role})</span>}
-                </div>
-              )}
-              {notes && <p className="mt-1 text-[12.5px] leading-snug text-ink-2">{notes}</p>}
-              {extraEntries.length > 0 && (
-                <dl className="mt-2 space-y-0.5 text-[12px] text-ink-2">
-                  {extraEntries.map(([k, v]) => (
-                    <div key={k} className="flex gap-1.5">
-                      <dt className="font-mono text-ink-3">{k}:</dt>
-                      <dd className="min-w-0 [overflow-wrap:anywhere]">{fmtReviewField(v)}</dd>
-                    </div>
-                  ))}
-                </dl>
-              )}
-              <div className="mt-2 flex items-center justify-between gap-2 font-mono text-[11px] text-ink-3">
-                <span title={rev.target_hash}>{shortHash(rev.target_hash)}</span>
-                {reviewedAt && <span title={fmtDateTime(reviewedAt)}>{fmtDate(reviewedAt)}</span>}
-              </div>
-            </div>
-          );
-        })}
-      </div>
-    </div>
+    <section>
+      <SectionTitle aside={`${freshCount} of ${reviews.length} current`}>Reviews</SectionTitle>
+      <Card className="overflow-hidden">
+        <div className="overflow-x-auto scrollbar-thin">
+          <table className="w-full text-[13.5px]">
+            <thead>
+              <tr className="border-b border-line text-left text-[12px] text-ink-3">
+                <th className="px-5 py-3 font-medium">Reviewer</th>
+                <th className="px-3 py-3 font-medium">Review</th>
+                <th className="px-3 py-3 font-medium">Status</th>
+                <th className="px-5 py-3 text-right font-medium">Reviewed</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-line">
+              {reviews.map((rev) => {
+                const f = rev.fields ?? {};
+                const reviewer = typeof f.reviewer === "string" ? f.reviewer : undefined;
+                const role = typeof f.role === "string" ? f.role : undefined;
+                const verdict = typeof f.verdict === "string" ? f.verdict : undefined;
+                const reviewedAt = typeof f.reviewed_at === "string" ? f.reviewed_at : undefined;
+                const reviewerType = typeof f.reviewer_type === "string" ? f.reviewer_type : undefined;
+                const notes = typeof f.notes === "string" ? f.notes : undefined;
+                const extraEntries = Object.entries(f).filter(
+                  ([k, v]) => !["reviewer", "role", "verdict", "reviewed_at", "reviewer_type", "notes"].includes(k) && v != null,
+                );
+                const statusTone = rev.current ? "good" : rev.status === "unbuilt" ? "neutral" : "warn";
+                const statusLabel = reviewStatusLabel(rev);
+                const verdictLabel = verdict ? verdict.charAt(0).toUpperCase() + verdict.slice(1) : "Reviewed";
+                const meta = [role, reviewerType].filter(Boolean).join(" · ");
+                return (
+                  <tr key={rev.id} className="align-top">
+                    <td className="px-5 py-3.5">
+                      <div className="font-medium text-ink">{reviewer ?? "Reviewer"}</div>
+                      {meta && <div className="mt-0.5 text-[12px] text-ink-3">{meta}</div>}
+                    </td>
+                    <td className="px-3 py-3.5">
+                      <div className="text-ink">
+                        <span className="font-medium">{verdictLabel}</span>
+                        {rev.scope && <span className="text-ink-3"> · {rev.scope}</span>}
+                      </div>
+                      {notes && <p className="mt-1 text-[12.5px] leading-snug text-ink-2">{notes}</p>}
+                      {extraEntries.length > 0 && (
+                        <dl className="mt-1.5 space-y-0.5 text-[12px] text-ink-2">
+                          {extraEntries.map(([k, v]) => (
+                            <div key={k} className="flex gap-1.5">
+                              <dt className="font-mono text-ink-3">{k}:</dt>
+                              <dd className="min-w-0 [overflow-wrap:anywhere]">{fmtReviewField(v)}</dd>
+                            </div>
+                          ))}
+                        </dl>
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-3.5">
+                      <Badge tone={statusTone}>{statusLabel}</Badge>
+                    </td>
+                    <td className="whitespace-nowrap px-5 py-3.5 text-right">
+                      {reviewedAt && (
+                        <div className="tnum text-ink-2" title={fmtDateTime(reviewedAt)}>
+                          {fmtDate(reviewedAt)}
+                        </div>
+                      )}
+                      {rev.target_hash && (
+                        <div className="mt-0.5 font-mono text-[11.5px] text-ink-3" title={rev.target_hash}>
+                          {shortHash(rev.target_hash)}
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+    </section>
   );
 }
 
@@ -232,6 +259,7 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
           ) : (
             <Empty>No write-up for this chart yet.</Empty>
           )}
+          <ReviewTimeline reviews={r.reviews} />
         </div>
         <aside className="space-y-10">
           <PipelineSide r={r} />
@@ -274,7 +302,6 @@ export function ChartPage({ pipe, name }: { pipe: string; name: string }) {
             <SectionTitle>File</SectionTitle>
             <Fingerprint r={r} />
           </div>
-          <ReviewTimeline reviews={r.reviews} />
           <CitedBy r={r} />
           <div>
             <SectionTitle>Snapshots</SectionTitle>
@@ -403,6 +430,7 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
                 </div>
               </section>
             )}
+            <ReviewTimeline reviews={r.reviews} />
           </div>
           <aside className="space-y-10">
             <PipelineSide r={r} />
@@ -444,7 +472,6 @@ export function DataPage({ pipe, name }: { pipe: string; name: string }) {
               {loc.kind === "query" && loc.sql && <CodeBlock code={loc.sql.replace(/ (from|order by|where|group by) /gi, "\n$1 ").replace(/, /g, ",\n       ")} lang="sql" className="mb-3" />}
               <Fingerprint r={r} />
             </div>
-            <ReviewTimeline reviews={r.reviews} />
             <CitedBy r={r} />
           </aside>
         </div>
@@ -619,6 +646,7 @@ export function ModelPage({ pipe, name }: { pipe: string; name: string }) {
               <CodeBlock code={r.model_file} lang="python" title={r.location?.path?.replace(/^\.\//, "")} />
             </section>
           )}
+          <ReviewTimeline reviews={r.reviews} />
         </div>
         <aside className="space-y-10">
           <PipelineSide r={r} />
@@ -649,7 +677,6 @@ export function ModelPage({ pipe, name }: { pipe: string; name: string }) {
             <SectionTitle>File</SectionTitle>
             <Fingerprint r={r} />
           </div>
-          <ReviewTimeline reviews={r.reviews} />
           <CitedBy r={r} />
           <div>
             <SectionTitle>Versions</SectionTitle>
@@ -714,6 +741,7 @@ export function FilePage({ pipe, name }: { pipe: string; name: string }) {
               </Card>
             </section>
           )}
+          <ReviewTimeline reviews={r.reviews} />
         </div>
         <aside className="space-y-10">
           <PipelineSide r={r} />
@@ -730,7 +758,6 @@ export function FilePage({ pipe, name }: { pipe: string; name: string }) {
             <SectionTitle>Where</SectionTitle>
             <Fingerprint r={r} />
           </div>
-          <ReviewTimeline reviews={r.reviews} />
           <CitedBy r={r} />
           <div>
             <SectionTitle>Snapshots</SectionTitle>
@@ -787,9 +814,109 @@ function CitedBy({ r }: { r: Rec }) {
   );
 }
 
+function collectionOf(r: Rec) {
+  if (!r.collection) return undefined;
+  return buildNoteCollections([...notes, ...notebooks]).find(
+    (c) => c.collection === r.collection && c.pipeline === (r.pipeline ?? ""),
+  );
+}
+
+export function NoteCollectionToc({ r }: { r: Rec }) {
+  const col = collectionOf(r);
+  if (!col || col.items.length <= 1 || col.lead.id !== r.id) return null;
+  return (
+    <Card className="p-5">
+      <div className="text-[11.5px] font-semibold uppercase tracking-wider text-ink-3">Table of Contents</div>
+      <ol className="mt-3 space-y-1.5">
+        {col.items.map((item, idx) => {
+          const active = item.id === r.id;
+          return (
+            <li key={item.id} className="flex items-baseline justify-between gap-3 text-[13.5px]">
+              <RecLink
+                r={item}
+                className={cx(
+                  "flex min-w-0 items-baseline gap-2.5 hover:underline",
+                  active ? "font-semibold text-ink" : "text-ink-2 hover:text-ink",
+                )}
+              >
+                <span className="tnum w-4 shrink-0 text-[12px] text-ink-3">{idx + 1}.</span>
+                <span className="truncate">{item.name}</span>
+              </RecLink>
+              {isNotebookNote(item) && <span className="shrink-0 font-mono text-[11px] text-ink-3">.ipynb</span>}
+            </li>
+          );
+        })}
+      </ol>
+    </Card>
+  );
+}
+
+export function NoteCollectionPager({ r }: { r: Rec }) {
+  const col = collectionOf(r);
+  if (!col || col.items.length <= 1) return null;
+  const idx = col.items.findIndex((item) => item.id === r.id);
+  if (idx < 0) return null;
+  const prev = idx > 0 ? col.items[idx - 1] : undefined;
+  const next = idx < col.items.length - 1 ? col.items[idx + 1] : undefined;
+  if (!prev && !next) return null;
+  return (
+    <nav aria-label="Collection pagination" className="flex items-center justify-between gap-4 border-t border-line pt-6 text-[13.5px]">
+      {prev ? (
+        <RecLink r={prev} className="min-w-0 truncate text-ink-2 hover:text-ink hover:underline">
+          ← {prev.name}
+        </RecLink>
+      ) : (
+        <span />
+      )}
+      {next ? (
+        <RecLink r={next} className="min-w-0 truncate text-right font-medium text-ink hover:underline">
+          {next.name} →
+        </RecLink>
+      ) : (
+        <span />
+      )}
+    </nav>
+  );
+}
+
+export function NoteCollectionSide({ r }: { r: Rec }) {
+  const col = collectionOf(r);
+  if (!col || col.items.length <= 1) return null;
+  return (
+    <section>
+      <SectionTitle aside={`${col.items.length}`}>Note Collection</SectionTitle>
+      <div className="space-y-1">
+        {col.items.map((item) => {
+          const active = item.id === r.id;
+          return (
+            <RecLink
+              key={item.id}
+              r={item}
+              className={cx(
+                "flex items-center justify-between gap-2 rounded-lg px-2.5 py-1.5 text-[13px] transition",
+                active ? "bg-surface-2 font-medium text-ink" : "text-ink-2 hover:bg-surface-2/60 hover:text-ink",
+              )}
+            >
+              <span className="min-w-0 truncate">{item.name}</span>
+              {isNotebookNote(item) && <span className="shrink-0 font-mono text-[10.5px] text-ink-3">.ipynb</span>}
+            </RecLink>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 export function NotePage({ pipe, name }: { pipe: string; name: string }) {
+  const [tab, setTab] = useState<"note" | "markdown">("note");
   const r = recordAt(pipe, name, "Note");
   if (!r) return <Empty>No note is called “{name}”.</Empty>;
+  const rawMd = r.docs_text
+    ? decodeReferences(r.docs_text)
+        .replace(/<strong>([^<\n]+)<\/strong>/g, "**$1**")
+        .replace(/<em>([^<\n]+)<\/em>/g, "*$1*")
+        .replace(/<code>([^<\n]+)<\/code>/g, "`$1`")
+    : "";
   return (
     <>
       <AssetCrumbs r={r} />
@@ -798,13 +925,33 @@ export function NotePage({ pipe, name }: { pipe: string; name: string }) {
           <Tag key={t}>{t}</Tag>
         ))}
       </PageHeader>
+      {r.docs_text && (
+        <Tabs
+          value={tab}
+          onChange={setTab}
+          tabs={[
+            { id: "note", label: "Note" },
+            { id: "markdown", label: "Markdown" },
+          ]}
+        />
+      )}
       <div className="grid grid-cols-[minmax(0,1fr)] gap-12 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0 space-y-10">
-          {r.docs_text && <Markdown text={r.docs_text} links={r.docs_links} cbLinks={r.cb_links} cbEmbeds={r.cb_embeds} pipe={pipelineOf(r)?.key} />}
+          {r.docs_text &&
+            (tab === "markdown" ? (
+              <CodeBlock code={rawMd} lang="markdown" title="Markdown source" wrap />
+            ) : (
+              <>
+                <NoteCollectionToc r={r} />
+                <Markdown text={r.docs_text} links={r.docs_links} cbLinks={r.cb_links} cbEmbeds={r.cb_embeds} pipe={pipelineOf(r)?.key} />
+                <NoteCollectionPager r={r} />
+              </>
+            ))}
+          <ReviewTimeline reviews={r.reviews} />
         </div>
         <aside className="space-y-10">
           <PipelineSide r={r} />
-          <ReviewTimeline reviews={r.reviews} />
+          <NoteCollectionSide r={r} />
           <CitedBy r={r} />
           <div>
             <SectionTitle>Where</SectionTitle>
@@ -813,6 +960,36 @@ export function NotePage({ pipe, name }: { pipe: string; name: string }) {
         </aside>
       </div>
     </>
+  );
+}
+
+function DerivedFrom({ inputs }: { inputs: { id: string; rec: any }[] }) {
+  if (!inputs.length) return null;
+  return (
+    <section>
+      <SectionTitle aside={`${inputs.length}`}>Derived from</SectionTitle>
+      <div className="space-y-2">
+        {inputs.map(({ id, rec }) =>
+          rec ? (
+            <RecLink
+              key={id}
+              r={rec}
+              className="group flex items-center gap-3 rounded-xl border border-line bg-surface p-3.5 shadow-card hover:border-line-strong"
+            >
+              <span className="min-w-0 flex-1">
+                <span className="block truncate text-[13.5px] font-medium text-ink">{rec.name}</span>
+                <span className="block truncate font-mono text-[11.5px] text-ink-3">{rec.kind} · {id}</span>
+              </span>
+              <ArrowRight className="size-4 shrink-0 text-ink-3 transition group-hover:translate-x-0.5" />
+            </RecLink>
+          ) : (
+            <div key={id} className="rounded-xl border border-line bg-surface p-3 font-mono text-[12px] text-ink-2 break-all">
+              {id}
+            </div>
+          ),
+        )}
+      </div>
+    </section>
   );
 }
 
@@ -996,6 +1173,10 @@ export function ClaimPage({ pipe, name }: { pipe: string; name: string }) {
             </section>
           )}
 
+          <DerivedFrom inputs={inputs} />
+
+          <ReviewTimeline reviews={r.reviews} />
+
           <section>
             <SectionTitle>Use in Python</SectionTitle>
             <CodeBlock
@@ -1007,33 +1188,6 @@ export function ClaimPage({ pipe, name }: { pipe: string; name: string }) {
 
         <aside className="space-y-10">
           <PipelineSide r={r} />
-
-          {inputs.length > 0 && (
-            <div>
-              <SectionTitle>Derived from</SectionTitle>
-              <div className="space-y-2">
-                {inputs.map(({ id, rec }) =>
-                  rec ? (
-                    <RecLink
-                      key={id}
-                      r={rec}
-                      className="group flex items-center gap-3 rounded-xl border border-line bg-surface p-3.5 shadow-card hover:border-line-strong"
-                    >
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[13.5px] font-medium text-ink">{rec.name}</span>
-                        <span className="block truncate font-mono text-[11.5px] text-ink-3">{rec.kind} · {id}</span>
-                      </span>
-                      <ArrowRight className="size-4 shrink-0 text-ink-3 transition group-hover:translate-x-0.5" />
-                    </RecLink>
-                  ) : (
-                    <div key={id} className="rounded-xl border border-line bg-surface p-3 font-mono text-[12px] text-ink-2">
-                      {id}
-                    </div>
-                  ),
-                )}
-              </div>
-            </div>
-          )}
 
           {verifiers.length > 0 && (
             <div>
@@ -1060,8 +1214,6 @@ export function ClaimPage({ pipe, name }: { pipe: string; name: string }) {
               </div>
             </div>
           )}
-
-          <ReviewTimeline reviews={r.reviews} />
 
           <div>
             <SectionTitle>Fingerprint</SectionTitle>
@@ -1148,9 +1300,9 @@ export function TablePage({ pipe, name }: { pipe: string; name: string }) {
           <div className="space-y-6">
             <KV
               rows={[
-                ["Display file", r.location?.path && <span className="font-mono text-[12.5px]">{r.location.path.replace(/^\.\//, "")}</span>],
-                ["Data file", typeof r.data_path === "string" && <span className="font-mono text-[12.5px]">{r.data_path.replace(/^\.\//, "")}</span>],
-                ["Preview", typeof r.preview_path === "string" && <span className="font-mono text-[12.5px]">{r.preview_path.replace(/^\.\//, "")}</span>],
+                ["Display file", r.location?.path ? <span className="font-mono text-[12.5px]">{r.location.path.replace(/^\.\//, "")}</span> : undefined],
+                ["Data file", typeof r.data_path === "string" ? <span className="font-mono text-[12.5px]">{r.data_path.replace(/^\.\//, "")}</span> : undefined],
+                ["Preview", typeof r.preview_path === "string" ? <span className="font-mono text-[12.5px]">{r.preview_path.replace(/^\.\//, "")}</span> : undefined],
                 ["Format", r.location?.data_format],
               ]}
             />
@@ -1172,35 +1324,15 @@ export function TablePage({ pipe, name }: { pipe: string; name: string }) {
               <SectionTitle>About this table</SectionTitle>
               <Markdown text={r.docs_text} links={r.docs_links} cbLinks={r.cb_links} cbEmbeds={r.cb_embeds} pipe={pipelineOf(r)?.key} />
             </section>
-          ) : (
+          ) : inputs.length === 0 ? (
             <Empty>No write-up for this table yet.</Empty>
-          )}
+          ) : null}
+          <DerivedFrom inputs={inputs} />
+          <ReviewTimeline reviews={r.reviews} />
         </div>
         <aside className="space-y-10">
           <PipelineSide r={r} />
-          {inputs.length > 0 && (
-            <div>
-              <SectionTitle>Derived from</SectionTitle>
-              <div className="space-y-2">
-                {inputs.map(({ id, rec }) =>
-                  rec ? (
-                    <RecLink key={id} r={rec} className="group flex items-center gap-3 rounded-xl border border-line bg-surface p-3.5 shadow-card hover:border-line-strong">
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-[13.5px] font-medium text-ink">{rec.name}</span>
-                        <span className="block truncate font-mono text-[11.5px] text-ink-3">{rec.kind} · {id}</span>
-                      </span>
-                      <ArrowRight className="size-4 shrink-0 text-ink-3 transition group-hover:translate-x-0.5" />
-                    </RecLink>
-                  ) : (
-                    <div key={id} className="rounded-xl border border-line bg-surface p-3 font-mono text-[12px] text-ink-2">
-                      {id}
-                    </div>
-                  ),
-                )}
-              </div>
-            </div>
-          )}
-          <ReviewTimeline reviews={r.reviews} />
+          <NoteCollectionSide r={r} />
           <div>
             <SectionTitle>File</SectionTitle>
             <Fingerprint r={r} />

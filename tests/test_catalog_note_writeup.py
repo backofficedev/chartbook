@@ -6,7 +6,7 @@ from chartbook import hubs
 def test_catalog_note_write_up_reads_stored_asset_text(tmp_path):
     note_file = tmp_path / "part1_real_economy.md"
     note_body = "# Part 01: The Real Economy\n\nTrend growth is [2.7%](cb:real_economy:claim/gdp_trend#trend_10y).\n"
-    note_file.write_text(note_body, encoding="utf-8")
+    note_file.write_text(note_body, encoding="utf-8", newline="\n")
 
     class _FakeFiles:
         def by_relative(self):

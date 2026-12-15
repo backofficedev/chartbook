@@ -2780,12 +2780,18 @@ def check_claims(
                 if section == "notes" and isinstance(entry.get("path"), str) and entry["path"].strip():
                     np_file = (pipeline_dir / entry["path"]).resolve()
                     if np_file.is_file():
-                        try:
-                            _check_prose_claim_values(
-                                np_file, f"notes.{name}", "path", np_file.read_text(encoding="utf-8"), pipeline_id, pipeline_dir
-                            )
-                        except (OSError, UnicodeDecodeError):
-                            pass
+                        if np_file.suffix.lower() == ".ipynb":
+                            for cell_idx, cell_text in crosslinks.extract_notebook_markdown(np_file):
+                                _check_prose_claim_values(
+                                    np_file, f"notes.{name}", f"cell[{cell_idx}]", cell_text, pipeline_id, pipeline_dir
+                                )
+                        else:
+                            try:
+                                _check_prose_claim_values(
+                                    np_file, f"notes.{name}", "path", np_file.read_text(encoding="utf-8"), pipeline_id, pipeline_dir
+                                )
+                            except (OSError, UnicodeDecodeError):
+                                pass
                 elif section == "notebooks" and isinstance(entry.get("path"), str) and entry["path"].strip():
                     nb_file = (pipeline_dir / entry["path"]).resolve()
                     if nb_file.is_file():

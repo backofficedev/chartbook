@@ -810,7 +810,7 @@ def notebook_cells(notebook: dict) -> list:
 
 #: The fields a page shows as text; a field that is not text is left out.
 _TEXT = ("name", "description", "frequency", "units", "observation_period", "release_lag", "release_timing",
-         "pull_method", "maintainer", "glimpse", "date_col", "code_changed_at", "repo_url", "site_url")
+         "pull_method", "maintainer", "glimpse", "date_col", "code_changed_at", "repo_url", "site_url", "collection", "format")
 #: The fields a page shows as a list of texts; what is not text in them is left out.
 _TEXTS = ("tags", "sources", "providers", "provider_links", "contributors", "os_compatibility", "inputs",
           "stale_inputs", "extensions", "links_out", "cited_by")
@@ -848,6 +848,10 @@ def _typed(view: dict) -> dict:
     for key in ("body", "spec_hash", "key_col"):
         if key in view and not _is_text(view[key]):
             del view[key]
+    if "lead" in view and not isinstance(view["lead"], bool):
+        del view["lead"]
+    if "order" in view and (isinstance(view["order"], bool) or not isinstance(view["order"], (int, float))):
+        del view["order"]
     for key in ("values", "table", "bounds", "provenance"):
         if key in view and not isinstance(view[key], dict):
             del view[key]
@@ -930,7 +934,7 @@ _STORED_FIELDS = (
     "frequency", "units", "observation_period", "release_lag", "release_timing", "sources", "providers",
     "provider_links", "pull_method", "date_col", "glimpse", "metrics", "file_count", "extensions",
     "body", "spec_hash", "values", "table", "key_col", "key_cols", "tier", "data_format", "bounds", "verified_by", "provenance",
-    "tex",
+    "tex", "format", "collection", "lead", "order",
 )
 #: The fields of any record the pages show.
 _SHOWN_FIELDS = (
@@ -941,13 +945,23 @@ _SHOWN_FIELDS = (
     "pinned_inputs", "maintainer", "contributors", "os_compatibility", "repo_url", "site_url", "code_changed_at",
     "scripts", "dependencies", "file_count", "extensions", "files", "series", "links_out", "cited_by",
     "body", "values", "table", "key_col", "key_cols", "tier", "data_format", "bounds", "verified_by", "provenance",
-    "tex",
+    "tex", "format", "collection", "lead", "order",
     "data_path", "preview_path",
 )
 
 #: A store pipeline's words that sphinx._from_the_store writes as Markdown text, and the shell shows as plain text.
 _STORE_WORDS = ("name", "description", "maintainer")
 _STORE_WORD_LISTS = ("contributors", "os_compatibility")
+
+
+def _is_notebook_note(record: dict) -> bool:
+    if record.get("kind") != "Note":
+        return False
+    if record.get("format") == "notebook":
+        return True
+    loc = record.get("location") or {}
+    path = loc.get("path") or loc.get("resolved_path") or ""
+    return isinstance(path, str) and path.lower().endswith(".ipynb")
 
 
 @dataclass
@@ -1207,6 +1221,8 @@ class ReactWriter(SphinxWriter):
             if record["kind"] == "Pipeline":
                 return "".join(self._readme_lines(record, base)) or None
             if record["kind"] == "Note":
+                if _is_notebook_note(record):
+                    return None
                 loc = record.get("location") or {}
                 rp = loc.get("resolved_path")
                 if isinstance(rp, str) and Path(rp).is_file():
@@ -1611,7 +1627,9 @@ class ReactWriter(SphinxWriter):
                     words = " ".join(texir.plain_text(cell["runs"]) for row in view["tex"].get("rows", []) for cell in row.get("cells", []))
                     if words.strip():
                         view["search_text"] = words[:20000]
-            elif kind == "Notebook":
+            elif kind == "Notebook" or _is_notebook_note(record):
+                if kind == "Note":
+                    view["format"] = "notebook"
                 self._notebook(record, view, html_dir, sizes)
             elif kind == "Model":
                 self._model(record, view)
@@ -2082,31 +2100,44 @@ class ReactWriter(SphinxWriter):
         return shown
 
     def _notebook(self, record: dict, view: dict, html_dir: Path, sizes: dict) -> None:
-        path = (record.get("location") or {}).get("resolved_path")
-        if not path or not Path(path).is_file():
-            return
-        key = view["key"]
-        data_file = html_dir / "data" / "notebooks" / f"{key}.js"
-        sources = [_stamp(path), key]
-        shown = self._memo("notebook", sources, lambda: self._read_notebook(Path(path), data_file, key))
-        if shown.get("cells") and _stamp(data_file) is None:  # the data file is gone since: read again
-            shown = json.loads(json.dumps(self._read_notebook(Path(path), data_file, key), default=_jsonable))
-            self._remembered[json.dumps(["notebook", sources], default=_jsonable)] = shown
-        view.update({k: v for k, v in shown.items() if k not in ("size", "links")})
-        if shown.get("cells"):
-            sizes[key] = shown["size"]
-        # The files its markdown links by a relative path (../assets/a.png), copied on every build: the sweep keeps what this one copied
-        links = self._linked_files("", Path(path).parent, record, html_dir, targets=shown["links"]) if shown.get("links") else {}
-        if links:
-            view["docs_links"] = {**(view.get("docs_links") or {}), **links}
-        # Its cb: links and embeds, resolved on every build against this one's records: outside the memo of its cells,
-        # which holds across builds while the notebook is unchanged and the records it names are not
         from chartbook import crosslinks
         from chartbook.config import stored_version_build
 
-        markdown = "\n\n".join(text for _, text in crosslinks.extract_notebook_markdown(Path(path)))
+        path = (record.get("location") or {}).get("resolved_path")
+        raw_text = record.get("_notebook_text")
+        key = view["key"]
+        data_file = html_dir / "data" / "notebooks" / f"{key}.js"
+
+        if path and Path(path).is_file():
+            nb_path = Path(path)
+            sources = [_stamp(nb_path), key]
+            shown = self._memo("notebook", sources, lambda: self._read_notebook(nb_path, data_file, key))
+            if shown.get("cells") and _stamp(data_file) is None:  # the data file is gone since: read again
+                shown = json.loads(json.dumps(self._read_notebook(nb_path, data_file, key), default=_jsonable))
+                self._remembered[json.dumps(["notebook", sources], default=_jsonable)] = shown
+            view.update({k: v for k, v in shown.items() if k not in ("size", "links")})
+            if shown.get("cells"):
+                sizes[key] = shown["size"]
+            links = self._linked_files("", nb_path.parent, record, html_dir, targets=shown["links"]) if shown.get("links") else {}
+            if links:
+                view["docs_links"] = {**(view.get("docs_links") or {}), **links}
+            markdown = "\n\n".join(text for _, text in crosslinks.extract_notebook_markdown(nb_path))
+        elif isinstance(raw_text, str) and raw_text:
+            shown = self._read_notebook_text(raw_text, data_file, key)
+            view.update({k: v for k, v in shown.items() if k not in ("size", "links")})
+            if shown.get("cells"):
+                sizes[key] = shown["size"]
+            try:
+                nb_obj = json.loads(raw_text)
+                cells_raw = notebook_page(nb_obj)["cells"]
+                markdown = "\n\n".join(c["src"] for c in cells_raw if c["t"] == "md")
+            except (ValueError, TypeError, AttributeError, RecursionError):
+                markdown = ""
+        else:
+            return
+
         if "cb:" in markdown:
-            req_kind = not stored_version_build()
+            req_kind = not (view.get("from_store") or stored_version_build())
             pipe_id = record.get("pipeline", "")
             cb_map = crosslinks.build_react_cb_links(markdown, lambda lnk: self._resolve_cb_route(lnk, pipe_id), require_kind=req_kind)
             if cb_map:
@@ -2115,12 +2146,20 @@ class ReactWriter(SphinxWriter):
             if embeds:
                 view["cb_embeds"] = {**(view.get("cb_embeds") or {}), **embeds}
 
+    @classmethod
+    def _read_notebook(cls, path: Path, data_file: Path, key: str) -> dict:
+        try:
+            raw_text = path.read_text(encoding="utf-8")
+        except (OSError, UnicodeDecodeError):
+            return {"unreadable": True}
+        return cls._read_notebook_text(raw_text, data_file, key)
+
     @staticmethod
-    def _read_notebook(path: Path, data_file: Path, key: str) -> dict:
-        """A notebook's cells, read from its file and written to its data file, and what its page and the search read of it."""
+    def _read_notebook_text(raw_text: str, data_file: Path, key: str) -> dict:
+        """A notebook's cells, read from its JSON text and written to its data file, and what its page and the search read of it."""
         view: dict = {}
         try:
-            page = notebook_page(json.loads(path.read_text(encoding="utf-8")))
+            page = notebook_page(json.loads(raw_text))
             cells = page["cells"]
         except (OSError, ValueError, TypeError, AttributeError, RecursionError):
             view["unreadable"] = True

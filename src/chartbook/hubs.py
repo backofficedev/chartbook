@@ -68,11 +68,13 @@ def _write_up(record: dict, taken, stores) -> str:
     if (not isinstance(text, str) or not text.strip()) and record.get("kind") == "Note":
         loc = record.get("location") if isinstance(record.get("location"), dict) else {}
         note_path = loc.get("path") if isinstance(loc.get("path"), str) else None
+        if record.get("format") == "notebook" or (isinstance(note_path, str) and note_path.lower().endswith(".ipynb")):
+            return ""
         if isinstance(note_path, str):
             text = snapshot.stored_document(taken, stores, note_path, WRITE_UP_LIMIT * 4)
         if not isinstance(text, str) or not text.strip():
             text = snapshot.stored_asset_text(taken, stores, record.get("content_hash"), WRITE_UP_LIMIT * 4)
-    return text[:WRITE_UP_LIMIT] if isinstance(text, str) else ""
+    return text.replace("\r\n", "\n")[:WRITE_UP_LIMIT] if isinstance(text, str) else ""
 
 
 def _facts(record: dict) -> dict:
@@ -98,6 +100,7 @@ _HUB_KINDS = {
     "File": "file",
     "Claim": "claim",
     "Note": "note",
+    "Notebook": "notebook",
 }
 
 
@@ -246,9 +249,22 @@ def enrich(records, stores, notes=None, *, unpublished_out=None):
             for key in ("license", "source", "sources", "tags", "columns", "row_count", "content_hash", "spec_hash", "size_bytes",
                         "inputs", "pinned_inputs", "trained_with", "trained_from", "inputs_now", "stale_inputs", "metrics", "date_range",
                         "frequency", "units", "category", "provider", "license_expiration", "maintainer", "links_out", "cited_by",
-                        "body", "values", "table", "key_col", "bounds", "verified_by", "provenance"):
+                        "body", "values", "table", "key_col", "bounds", "verified_by", "provenance", "format", "collection", "lead", "order"):
                 if key in latest:
                     hub[key] = kept_for_a_page(latest[key]) if key in ("body", "values", "table", "bounds", "verified_by", "provenance") else latest[key]
+            loc_path = (latest.get("location") or {}).get("path") if isinstance(latest.get("location"), dict) else None
+            is_nb = latest["kind"] == "Notebook" or (
+                latest["kind"] == "Note"
+                and (latest.get("format") == "notebook" or (isinstance(loc_path, str) and loc_path.lower().endswith(".ipynb")))
+            )
+            if is_nb:
+                if latest["kind"] == "Note":
+                    hub["format"] = "notebook"
+                nb_text = snapshot.stored_asset_text(history[0][0], stores, latest.get("content_hash"), 8_000_000)
+                if not nb_text and isinstance(loc_path, str):
+                    nb_text = snapshot.stored_document(history[0][0], stores, loc_path, 8_000_000)
+                if nb_text:
+                    hub["_notebook_text"] = nb_text
             # A page and a listing print these as numbers and as a hash: anything else a record says there is no fact
             for field in ("row_count", "size_bytes"):
                 if field in hub and (not isinstance(hub[field], int) or isinstance(hub[field], bool) or not 0 <= hub[field] < BIGGEST):

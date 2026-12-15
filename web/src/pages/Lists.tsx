@@ -1,4 +1,4 @@
-import { BookOpen, CheckCircle2, Cpu, FolderOpen, Quote, Search, Table2 } from "lucide-react";
+import { ArrowRight, BookOpen, CheckCircle2, Cpu, FolderOpen, Layers, Quote, Search, Table2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { byId, byKey, charts, claims, dataframes, fileAssets, fmtBytes, fmtDate, fmtInt, models, notebooks, notes, pipelineColor, pipelineOf, pipelines, site, tableMeta, tables, titleCase, type DiagnosticRow, type Rec } from "../data";
 import { ChartCard, Lineage } from "../components/parts";
@@ -6,6 +6,7 @@ import { Badge, Card, cx, Empty, PageHeader, RecLink, SectionTitle, Stat, usePag
 import { PipelineGrid } from "./Home";
 import { decodeReferences, matchesFilter } from "../search";
 import { titleOf } from "../exhibit";
+import { buildNoteCollections, isNotebookNote } from "../noteCollections";
 
 function Chip({ on, onClick, children, dot }: { on: boolean; onClick: () => void; children: React.ReactNode; dot?: string }) {
   return (
@@ -85,52 +86,77 @@ export function ChartsPage() {
 }
 
 export function DataListPage() {
+  const [pipe, setPipe] = useState<string | null>(null);
+  const [q, setQ] = useState("");
+  const shown = dataframes.filter((d) => (!pipe || d.pipeline === pipe) && matchesFilter(d, q));
   return (
     <>
       <PageHeader title="Data" description="Every dataset the pipelines publish: what it is, how far it reaches, and who uses it." />
-      <Card className="overflow-hidden">
-        <div className="overflow-x-auto scrollbar-thin">
-          <table className="w-full text-[13.5px]">
-            <thead>
-              <tr className="border-b border-line text-left text-[12px] text-ink-3">
-                <th className="px-5 py-3 font-medium">Dataset</th>
-                <th className="px-3 py-3 font-medium">Pipeline</th>
-                <th className="px-3 py-3 text-right font-medium">Rows</th>
-                <th className="px-3 py-3 text-right font-medium">Columns</th>
-                <th className="px-3 py-3 font-medium">Covers</th>
-                <th className="px-5 py-3 text-right font-medium">Size</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-line">
-              {dataframes.map((d) => (
-                <tr key={d.id} className="group hover:bg-surface-2/60">
-                  <td className="px-5 py-3.5">
-                    <RecLink r={d} className="font-medium text-ink group-hover:underline" />
-                    <div className="mt-0.5 line-clamp-1 max-w-md text-[12.5px] text-ink-3">{d.description}</div>
-                  </td>
-                  <td className="whitespace-nowrap px-3 py-3.5 text-ink-2">
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="size-1.5 rounded-full" style={{ background: pipelineColor(d.pipeline) }} />
-                      {pipelineOf(d)?.name}
-                    </span>
-                  </td>
-                  <td className="tnum px-3 py-3.5 text-right text-ink-2">{fmtInt(d.row_count)}</td>
-                  <td className="tnum px-3 py-3.5 text-right text-ink-2">{d.column_count ?? d.columns?.length}</td>
-                  <td className="tnum whitespace-nowrap px-3 py-3.5 text-ink-2">
-                    {d.date_range ? `${fmtDate(d.date_range.first, { year: "numeric", month: "short" })} – ${fmtDate(d.date_range.last, { year: "numeric", month: "short" })}` : ""}
-                    {d.location?.kind === "query" && (
-                      <span className="ml-2">
-                        <Badge>query</Badge>
-                      </span>
-                    )}
-                  </td>
-                  <td className="tnum px-5 py-3.5 text-right text-ink-3">{fmtBytes(d.size_bytes)}</td>
+      <div className="mb-6 flex flex-wrap items-center gap-2">
+        <label className="mr-2 flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-[13px] text-ink-3 focus-within:border-line-strong">
+          <Search className="size-3.5" />
+          <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter" className="w-36 bg-transparent text-ink outline-none placeholder:text-ink-3" />
+        </label>
+        {site.mode === "catalog" && (
+          <>
+            <Chip on={!pipe} onClick={() => setPipe(null)}>
+              All pipelines
+            </Chip>
+            {pipelines.map((p) => (
+              <Chip key={p.id} on={pipe === p.id} onClick={() => setPipe(pipe === p.id ? null : p.id)} dot={pipelineColor(p.id)}>
+                {p.name}
+              </Chip>
+            ))}
+          </>
+        )}
+      </div>
+      {shown.length ? (
+        <Card className="overflow-hidden">
+          <div className="overflow-x-auto scrollbar-thin">
+            <table className="w-full text-[13.5px]">
+              <thead>
+                <tr className="border-b border-line text-left text-[12px] text-ink-3">
+                  <th className="px-5 py-3 font-medium">Dataset</th>
+                  <th className="px-3 py-3 font-medium">Pipeline</th>
+                  <th className="px-3 py-3 text-right font-medium">Rows</th>
+                  <th className="px-3 py-3 text-right font-medium">Columns</th>
+                  <th className="px-3 py-3 font-medium">Covers</th>
+                  <th className="px-5 py-3 text-right font-medium">Size</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </Card>
+              </thead>
+              <tbody className="divide-y divide-line">
+                {shown.map((d) => (
+                  <tr key={d.id} className="group hover:bg-surface-2/60">
+                    <td className="px-5 py-3.5">
+                      <RecLink r={d} className="font-medium text-ink group-hover:underline" />
+                      <div className="mt-0.5 line-clamp-1 max-w-md text-[12.5px] text-ink-3">{d.description}</div>
+                    </td>
+                    <td className="whitespace-nowrap px-3 py-3.5 text-ink-2">
+                      <span className="inline-flex items-center gap-1.5">
+                        <span className="size-1.5 rounded-full" style={{ background: pipelineColor(d.pipeline) }} />
+                        {pipelineOf(d)?.name}
+                      </span>
+                    </td>
+                    <td className="tnum px-3 py-3.5 text-right text-ink-2">{fmtInt(d.row_count)}</td>
+                    <td className="tnum px-3 py-3.5 text-right text-ink-2">{d.column_count ?? d.columns?.length}</td>
+                    <td className="tnum whitespace-nowrap px-3 py-3.5 text-ink-2">
+                      {d.date_range ? `${fmtDate(d.date_range.first, { year: "numeric", month: "short" })} – ${fmtDate(d.date_range.last, { year: "numeric", month: "short" })}` : ""}
+                      {d.location?.kind === "query" && (
+                        <span className="ml-2">
+                          <Badge>query</Badge>
+                        </span>
+                      )}
+                    </td>
+                    <td className="tnum px-5 py-3.5 text-right text-ink-3">{fmtBytes(d.size_bytes)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      ) : (
+        <Empty>No dataset matches these filters.</Empty>
+      )}
     </>
   );
 }
@@ -227,26 +253,99 @@ export function FilesPage() {
 }
 
 /** A list page's filter box: what Claims, Charts, Tables and Notes filter by. */
-function FilterBox({ q, setQ }: { q: string; setQ: (q: string) => void }) {
+function FilterBox({ q, setQ, children }: { q: string; setQ: (q: string) => void; children?: React.ReactNode }) {
   return (
-    <div className="mb-8 flex flex-wrap items-center gap-2">
-      <label className="mr-2 flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-[13px] text-ink-3 focus-within:border-line-strong">
+    <div className="mb-8 flex flex-wrap items-center gap-3">
+      <label className="flex items-center gap-2 rounded-full border border-line bg-surface px-3 py-1 text-[13px] text-ink-3 focus-within:border-line-strong">
         <Search className="size-3.5" />
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Filter" className="w-36 bg-transparent text-ink outline-none placeholder:text-ink-3" />
       </label>
+      {children}
     </div>
   );
 }
 
 export function NotesPage() {
   const [q, setQ] = useState("");
-  // every note is filtered first, then paged (as Claims is)
-  const matching = notes.filter((n) => matchesFilter(n, q));
-  const { shown, pager } = usePaged(matching, 25, q);
+  const [fmt, setFmt] = useState<"all" | "markdown" | "notebook">("all");
+  const allNotes = useMemo(() => [...notes, ...notebooks], []);
+  const collections = useMemo(() => buildNoteCollections(allNotes), [allNotes]);
+  const hasMd = allNotes.some((n) => !isNotebookNote(n));
+  const hasNb = allNotes.some(isNotebookNote);
+  const matching = allNotes.filter(
+    (n) => (fmt === "all" || (fmt === "notebook" ? isNotebookNote(n) : !isNotebookNote(n))) && matchesFilter(n, q),
+  );
+  const { shown, pager } = usePaged(matching, 25, `${q}\0${fmt}`);
+  const showCollections = collections.length > 0 && !q.trim() && fmt === "all";
   return (
     <>
-      <PageHeader title="Notes" description={`${notes.length} note${notes.length === 1 ? "" : "s"}: write-ups that cite and embed the charts, tables and claims they discuss.`} />
-      {notes.length > 0 && <FilterBox q={q} setQ={setQ} />}
+      <PageHeader title="Notes" description={`${allNotes.length} note${allNotes.length === 1 ? "" : "s"}: markdown write-ups and notebooks that cite and embed the charts, tables and claims they discuss.`} />
+      {allNotes.length > 0 && (
+        <FilterBox q={q} setQ={setQ}>
+          {hasMd && hasNb && (
+            <div role="group" aria-label="Format" className="inline-flex rounded-lg border border-line bg-surface p-0.5 shadow-card">
+              {(["all", "markdown", "notebook"] as const).map((mode) => (
+                <button
+                  key={mode}
+                  type="button"
+                  onClick={() => setFmt(mode)}
+                  aria-pressed={fmt === mode}
+                  className={cx(
+                    "rounded-md px-2.5 py-1 text-[12.5px] font-medium transition",
+                    fmt === mode ? "bg-surface-2 text-ink" : "text-ink-3 hover:text-ink",
+                  )}
+                >
+                  {mode === "all" ? "All" : mode === "markdown" ? "Markdown" : "Notebooks"}
+                </button>
+              ))}
+            </div>
+          )}
+        </FilterBox>
+      )}
+      {showCollections && (
+        <section className="mb-10">
+          <SectionTitle aside={`${collections.length}`}>Note Collections</SectionTitle>
+          <div className="grid gap-4 md:grid-cols-2">
+            {collections.map((c) => {
+              const pipeRec = pipelineOf(c.lead);
+              return (
+                <RecLink key={c.id} r={c.lead} className="group block h-full min-w-0">
+                  <Card className="flex h-full flex-col p-5 transition group-hover:border-line-strong">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="flex min-w-0 items-start gap-3">
+                        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-surface-2">
+                          <Layers className="size-4 text-ink-2" />
+                        </span>
+                        <div className="min-w-0">
+                          <span className="block text-[15px] font-semibold tracking-tight text-ink group-hover:underline">
+                            {c.name}
+                          </span>
+                          {c.description && <p className="mt-1 line-clamp-2 text-[13px] text-ink-3">{c.description}</p>}
+                        </div>
+                      </div>
+                      <span className="shrink-0 whitespace-nowrap">
+                        <Badge>{c.items.length} notes</Badge>
+                      </span>
+                    </div>
+                    <div className="mt-auto flex items-center justify-between pt-4 text-[12px] text-ink-3">
+                      {site.mode === "catalog" && pipeRec ? (
+                        <span className="inline-flex items-center gap-1.5">
+                          <span className="size-1.5 rounded-full" style={{ background: pipelineColor(pipeRec.id) }} />
+                          <span>{pipeRec.name}</span>
+                        </span>
+                      ) : (
+                        <span />
+                      )}
+                      <ArrowRight className="size-4 text-ink-3 transition group-hover:translate-x-0.5 group-hover:text-ink" />
+                    </div>
+                  </Card>
+                </RecLink>
+              );
+            })}
+          </div>
+        </section>
+      )}
+      {showCollections && <SectionTitle aside={`${allNotes.length}`}>All Notes</SectionTitle>}
       {shown.length ? (
         <Card className="divide-y divide-line overflow-hidden">
           {shown.map((n) => (
@@ -255,7 +354,10 @@ export function NotesPage() {
                 <BookOpen className="size-4 text-ink-2" />
               </span>
               <span className="min-w-0 flex-1">
-                <span className="block truncate text-[14px] font-medium text-ink group-hover:underline">{n.name}</span>
+                <span className="flex items-center gap-2">
+                  <span className="truncate text-[14px] font-medium text-ink group-hover:underline">{n.name}</span>
+                  {isNotebookNote(n) && <Badge>Notebook</Badge>}
+                </span>
                 <span className="block truncate text-[12.5px] text-ink-3">{n.description}</span>
               </span>
               {site.mode === "catalog" && pipelineOf(n) && <span className="hidden truncate text-[12.5px] text-ink-3 md:block">{pipelineOf(n)!.name}</span>}
@@ -263,7 +365,7 @@ export function NotesPage() {
           ))}
         </Card>
       ) : (
-        <Empty>{notes.length ? "No note matches this filter." : "No notes yet."}</Empty>
+        <Empty>{allNotes.length ? "No note matches this filter." : "No notes yet."}</Empty>
       )}
       {pager}
     </>

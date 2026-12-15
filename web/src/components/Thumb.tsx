@@ -73,12 +73,17 @@ export function Thumb({ r, height = 120 }: { r: Rec; height?: number }) {
           );
         }
         const d = l.pts.map(([a, b], j) => `${j ? "L" : "M"}${x(a).toFixed(1)},${y(b).toFixed(1)}`).join("");
-        const area = `${d}L${x(l.pts[l.pts.length - 1][0]).toFixed(1)},${H}L${x(l.pts[0][0]).toFixed(1)},${H}Z`;
         return (
-          <g key={i}>
-            {i === 0 && <path d={area} fill={color} opacity={0.07} />}
-            <path d={d} fill="none" stroke={color} strokeWidth={1.75} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-          </g>
+          <path
+            key={i}
+            d={d}
+            fill="none"
+            stroke={color}
+            strokeWidth={1.75}
+            strokeLinejoin="round"
+            strokeLinecap="round"
+            vectorEffect="non-scaling-stroke"
+          />
         );
       })}
     </svg>
