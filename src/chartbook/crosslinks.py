@@ -1122,7 +1122,7 @@ def collect_record_prose(record: dict, base_dir: Optional[Path] = None) -> list[
             if p.is_file():
                 try:
                     entries.append((docs["path"], p.read_text(encoding="utf-8"), None))
-                except OSError:
+                except (OSError, UnicodeDecodeError):
                     pass
 
     # Note file (markdown or notebook, when not already read via docs)
@@ -1140,7 +1140,7 @@ def collect_record_prose(record: dict, base_dir: Optional[Path] = None) -> list[
                 else:
                     try:
                         entries.append((loc.get("path") or str(p), p.read_text(encoding="utf-8"), None))
-                    except OSError:
+                    except (OSError, UnicodeDecodeError):
                         pass
 
     # Notebook Markdown cells
@@ -1166,7 +1166,7 @@ def collect_record_prose(record: dict, base_dir: Optional[Path] = None) -> list[
                 if p.is_file():
                     try:
                         entries.append((f"site/{rel_page}", p.read_text(encoding="utf-8"), None))
-                    except OSError:
+                    except (OSError, UnicodeDecodeError):
                         pass
 
     return entries

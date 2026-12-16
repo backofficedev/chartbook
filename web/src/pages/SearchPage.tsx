@@ -43,8 +43,8 @@ export function SearchPage() {
   const [sort, setSort] = useState<"relevance" | "name">("relevance");
 
   useEffect(() => {
-    if (typeof routeSearch.q === "string") setQuery(routeSearch.q);
-    if (typeof routeSearch.kind === "string") setKinds(routeSearch.kind ? new Set([routeSearch.kind]) : new Set());
+    setQuery(typeof routeSearch.q === "string" ? routeSearch.q : "");
+    setKinds(typeof routeSearch.kind === "string" && routeSearch.kind ? new Set([routeSearch.kind]) : new Set());
   }, [routeSearch.q, routeSearch.kind]);
 
   const searchable = useMemo(

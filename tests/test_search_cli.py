@@ -108,3 +108,8 @@ tags = ["macro"]
     res3 = runner.invoke(main, ["search", "nonexistent_xyz", "--project-dir", str(proj)])
     assert res3.exit_code == 0
     assert "No matching assets found." in res3.output
+
+    # Subsequence does not false-match across pipeline prefix on short queries like "CPI"
+    res4 = runner.invoke(main, ["search", "CPI", "--project-dir", str(proj), "--json"])
+    assert res4.exit_code == 0, res4.output
+    assert json.loads(res4.output)["total"] == 0

@@ -68,3 +68,31 @@ test("annotations, shapes, hoverlabel, and integer year axes are cleanly themed"
   assert.equal(themed.layout.hoverlabel.bgcolor, PALETTE.surface);
   assert.equal(themed.layout.hoverlabel.font.color, PALETTE.ink);
 });
+
+test("preserves bubble marker size arrays, string axis titles, and heatmap/hbar hovermode", () => {
+  const bubble = themeFigure(
+    {
+      data: [{ x: [1, 2], y: [3, 4], type: "scatter", mode: "markers", marker: { size: [12, 24] } }],
+      layout: { xaxis: { title: "Year" } },
+    },
+    false,
+    PALETTE,
+  );
+  assert.deepEqual(bubble.data[0].marker.size, [12, 24]);
+  assert.equal(bubble.layout.xaxis.title.text, "Year");
+  assert.equal(bubble.layout.hovermode, "x unified");
+
+  const heatmap = themeFigure(
+    { data: [{ z: [[1, 2], [3, 4]], type: "heatmap" }], layout: {} },
+    false,
+    PALETTE,
+  );
+  assert.equal(heatmap.layout.hovermode, undefined);
+
+  const hbar = themeFigure(
+    { data: [{ x: [1, 2], y: ["A", "B"], type: "bar", orientation: "h" }], layout: {} },
+    false,
+    PALETTE,
+  );
+  assert.equal(hbar.layout.hovermode, undefined);
+});

@@ -1085,7 +1085,10 @@ def _asset_records(
         if entry.get("lead") is True:
             record["lead"] = True
         if isinstance(entry.get("order"), (int, float)) and not isinstance(entry.get("order"), bool):
-            record["order"] = entry["order"]
+            import math
+
+            if math.isfinite(entry["order"]):
+                record["order"] = entry["order"]
         if kind == "note" and entry.get("path") and "docs" not in entry:
             if str(entry["path"]).lower().endswith(".ipynb"):
                 record["format"] = "notebook"
@@ -1119,7 +1122,7 @@ def _asset_records(
             if bp.is_file():
                 try:
                     body_text = bp.read_text(encoding="utf-8")
-                except OSError:
+                except (OSError, UnicodeDecodeError):
                     body_text = ""
         elif was is not None and isinstance(was.get("body"), str):
             body_text = was["body"]

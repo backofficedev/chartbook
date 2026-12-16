@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added — Unified notes & Note Collections, catalog search, and scalable lineage
+
+- **Unified `[notes.*]` and Note Collections:** `[notes.*]` now accepts both `.md` and `.ipynb` notebooks (with `collection`, `lead`, and `order` fields to group multi-part reports and notebooks under one lead note with a collection TOC and prev/next navigation).
+- **Search parity (`chartbook search` & `/search`):** Added `chartbook search` CLI command (`--type`, `--pipeline`, `--tag`, `--json`) and an interactive `/search` Advanced Search page in the React site.
+- **Scalable Lineage:** Added a `Pipelines | Assets` view toggle, pipeline scope filter, progressive node-budget shedding, and bounded `Trace` cones with `Expand all`.
+- **Untrusted-store sandboxing & Markdown source view:** Store-backed `.ipynb` notes and notebooks inside trusted catalogs run in the same sandboxed HTML/CSP boundary as untrusted sites; `.md` notes include a syntax-highlighted `Markdown` source tab.
+
 ### Changed — the React site is the default, and Sphinx is the `[sphinx]` extra (breaking)
 
 `pip install chartbook` no longer brings Sphinx and its themes (about 30 fewer packages), and a site with no `[site] writer` set is the React site. To keep the Sphinx site, `pip install "chartbook[sphinx]"` and set `writer = "sphinx"` under `[site]` in `~/.chartbook/settings.toml`; a build that asks for Sphinx without the extra says what to install.

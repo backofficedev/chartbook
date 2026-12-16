@@ -53,6 +53,8 @@ export interface WriteUpLinks {
   cbLinks?: Record<string, CbLink>;
   /** Each `![caption](cb:...)` the writer resolved: drawn in place when it stands alone in its paragraph */
   cbEmbeds?: Record<string, CbEmbed>;
+  /** True when the record comes from a store, even inside a trusted catalog. */
+  untrusted?: boolean;
 }
 export const LinksContext = createContext<WriteUpLinks>({});
 
@@ -96,8 +98,8 @@ function PageLink({ page, pipe, title, children }: { page: string; pipe?: string
 }
 
 /** Raw HTML of a write-up, made safe, with each src and href it names that the writer copied pointed at the copy. */
-function htmlWithLinks(raw: string, links?: Record<string, string>) {
-  const clean = sanitizeHtml(raw, !!site.untrusted);
+function htmlWithLinks(raw: string, links?: Record<string, string>, untrusted?: boolean) {
+  const clean = sanitizeHtml(raw, Boolean(site.untrusted || untrusted));
   if (!links || !/\b(src|href)=/i.test(clean)) return clean;
   const doc = new DOMParser().parseFromString(`<body>${clean}</body>`, "text/html");
   for (const el of Array.from(doc.body.querySelectorAll("[src],[href]"))) {
@@ -203,13 +205,15 @@ function Unglued({ name }: { name: string }) {
 
 /** A glued output as it shows: a picture, HTML made safe, or its text. */
 function GluedOutput({ g, block }: { g: Glued; block?: boolean }) {
+  const { untrusted: ctxUntrusted } = useContext(LinksContext);
+  const isUntrusted = Boolean(site.untrusted || ctxUntrusted);
   const o = g.out;
   if (o?.t === "image" && typeof o.v === "string" && typeof o.mime === "string")
     return <img src={`data:${o.mime};base64,${o.v}`} alt="" className={block ? "my-2 max-w-full" : "inline max-h-[1.4em] align-middle"} />;
   // a site laid out from a store draws a glued block of HTML in a sandbox, as it does a cell's output
-  if (o?.t === "html" && typeof o.v === "string" && block && site.untrusted) return <ScriptedHtml html={o.v} />;
+  if (o?.t === "html" && typeof o.v === "string" && block && isUntrusted) return <ScriptedHtml html={o.v} untrusted={isUntrusted} />;
   if (o?.t === "html" && typeof o.v === "string" && !o.script)
-    return createElement(block ? "div" : "span", { dangerouslySetInnerHTML: { __html: sanitizeHtml(o.v, !!site.untrusted) } });
+    return createElement(block ? "div" : "span", { dangerouslySetInnerHTML: { __html: sanitizeHtml(o.v, isUntrusted) } });
   if (o?.t === "md" && typeof o.v === "string") return <Markdown text={o.v} numbered={false} className={block ? "" : "inline [&>*]:inline"} />;
   const text = plainText(g) ?? (typeof o?.v === "string" ? o.v : "");
   return block ? <pre className="my-2 whitespace-pre-wrap text-[13px]">{text}</pre> : <>{text}</>;
@@ -286,7 +290,8 @@ function Kids({ n }: { n: MystNode }) {
 }
 
 function Node({ n }: { n: MystNode }): ReactNode {
-  const { links, pipe, page, pages, glue, notebooks, cbLinks, cbEmbeds } = useContext(LinksContext);
+  const { links, pipe, page, pages, glue, notebooks, cbLinks, cbEmbeds, untrusted: ctxUntrusted } = useContext(LinksContext);
+  const isUntrusted = Boolean(site.untrusted || ctxUntrusted);
   const inline = useContext(InlineContext);
   const drawn = useContext(EmbedsDrawnContext);
   switch (n.type) {
@@ -452,7 +457,7 @@ function Node({ n }: { n: MystNode }): ReactNode {
         const to = linked(n.url, n, links);
         const src = to !== undefined && !to.startsWith("page:") ? to : safeUrl(n.url);
         // a site laid out from a store fetches nothing from elsewhere: a picture at a web address is said by its words
-        if (site.untrusted && isRemote(src)) return <em>(picture: {n.alt || n.title || "not shown"})</em>;
+        if (isUntrusted && isRemote(src)) return <em>(picture: {n.alt || n.title || "not shown"})</em>;
         return <img src={src} alt={n.alt ?? ""} title={n.title} style={{ width: n.width }} className="my-4 max-w-full rounded-lg" />;
       }
     case "inlineMath":
@@ -559,7 +564,7 @@ function Node({ n }: { n: MystNode }): ReactNode {
         </span>
       );
     case "html":
-      return <span dangerouslySetInnerHTML={{ __html: htmlWithLinks(n.value ?? "", links) }} />;
+      return <span dangerouslySetInnerHTML={{ __html: htmlWithLinks(n.value ?? "", links, isUntrusted) }} />;
     case "comment":
     case "mystTarget":
     case "mystComment":
@@ -577,7 +582,7 @@ function Node({ n }: { n: MystNode }): ReactNode {
         // HTML elements the html plugin lifted into the tree (div, span, b, …)
         const safe = ["div", "span", "b", "i", "em", "strong", "p", "center", "small", "mark", "u", "s", "sub", "sup", "section", "figure", "figcaption", "ul", "ol", "li"].includes(tag) ? tag : "div";
         // a site laid out from a store takes no class from its HTML: this page's own classes could place it over the page
-        return createElement(safe, { className: site.untrusted ? undefined : n.class }, <Kids n={n} />);
+        return createElement(safe, { className: isUntrusted ? undefined : n.class }, <Kids n={n} />);
       }
       return n.value ?? null;
   }

@@ -31,7 +31,10 @@ export function themeFigure(fig: PlotFigure, compact: boolean, palette: PlotPale
     } else if (type === "scatter" || type === "scattergl") {
       const mode = t.mode ?? "lines";
       if (mode.includes("lines")) out.line = { ...t.line, color: c, width: compact ? 1.5 : 2 };
-      if (mode.includes("markers")) out.marker = { ...t.marker, color: c, size: Math.max(t.marker?.size ?? 0, 7), line: { color: surface, width: 1 } };
+      if (mode.includes("markers")) {
+        const size = Array.isArray(t.marker?.size) ? t.marker.size : Math.max(Number(t.marker?.size) || 0, 7);
+        out.marker = { ...t.marker, color: c, size, line: { color: surface, width: 1 } };
+      }
       if (t.fill && t.fill !== "none") out.fillcolor = alpha(c, 0.12);
     }
     out.hoverlabel = { ...t.hoverlabel, bordercolor: lineStrong };
@@ -40,7 +43,12 @@ export function themeFigure(fig: PlotFigure, compact: boolean, palette: PlotPale
 
   const axis = (a: any = {}, isX: boolean) => ({
     ...a,
-    title: a.title ? { ...a.title, font: { size: 12, color: ink3 }, standoff: 8 } : a.title,
+    title:
+      typeof a.title === "string"
+        ? { text: a.title, font: { size: 12, color: ink3 }, standoff: 8 }
+        : a.title
+          ? { ...a.title, font: { size: 12, color: ink3 }, standoff: 8 }
+          : a.title,
     gridcolor: isX ? "rgba(0,0,0,0)" : line,
     zerolinecolor: lineStrong,
     linecolor: isX ? lineStrong : "rgba(0,0,0,0)",
@@ -80,7 +88,13 @@ export function themeFigure(fig: PlotFigure, compact: boolean, palette: PlotPale
   layout.modebar = { bgcolor: "rgba(0,0,0,0)", color: ink3, activecolor: ink };
   layout.font = { family: "Inter Variable, ui-sans-serif, system-ui", size: 12, color: ink2 };
   layout.margin = { l: 8, r: 8, t: 8, b: 8, pad: 0 };
-  layout.hovermode = "x unified";
+  const nonCartesian = new Set(["heatmap", "pie", "choropleth", "scattergeo", "surface", "contour", "treemap", "sunburst"]);
+  const verticalCartesian =
+    fig.data.length > 0 &&
+    fig.data.every((t) => !nonCartesian.has(t.type ?? "scatter") && t.orientation !== "h");
+  if (!layout.hovermode && verticalCartesian) {
+    layout.hovermode = "x unified";
+  }
   layout.hoverlabel = { bgcolor: surface, bordercolor: lineStrong, font: { family: "Inter Variable, ui-sans-serif", size: 12, color: ink } };
   layout.legend = { orientation: "h", x: 0, xanchor: "left", y: 1.02, yanchor: "bottom", bgcolor: "rgba(0,0,0,0)", font: { size: 12, color: ink2 }, itemclick: "toggle" };
   layout.showlegend = data.filter((t) => t.showlegend !== false).length > 1;

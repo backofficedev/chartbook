@@ -162,7 +162,8 @@ function fuzzyOrTokenScore(r: Rec, q: string, tokens: string[]): { rank: number;
     }
   }
   const compact = q.replace(/\s+/g, "");
-  if (compact.length >= 2 && (isSubsequence(compact, r.name.toLowerCase()) || isSubsequence(compact, r.id.toLowerCase()))) {
+  const localId = (r.id.split("/").pop() ?? r.id).toLowerCase();
+  if (compact.length >= 3 && (isSubsequence(compact, r.name.toLowerCase()) || isSubsequence(compact, localId))) {
     return { rank: 7 };
   }
   return { rank: -1 };

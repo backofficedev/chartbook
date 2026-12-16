@@ -2320,8 +2320,11 @@ def _check_entity_fields(manifest: dict, source: str) -> None:
                     entry["collection"] = entry["collection"].strip()
                 if "lead" in entry and not isinstance(entry["lead"], bool):
                     raise ValueError(f"{where}: 'lead' must be a boolean (true or false).")
-                if "order" in entry and (isinstance(entry["order"], bool) or not isinstance(entry["order"], (int, float))):
-                    raise ValueError(f"{where}: 'order' must be a number.")
+                if "order" in entry:
+                    import math
+
+                    if isinstance(entry["order"], bool) or not isinstance(entry["order"], (int, float)) or not math.isfinite(entry["order"]):
+                        raise ValueError(f"{where}: 'order' must be a finite number.")
 
 
 def claim_table_key_said(bad: str, key: str) -> str:
