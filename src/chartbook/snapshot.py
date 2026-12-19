@@ -1700,7 +1700,12 @@ def read(path: Union[str, Path]) -> Snapshot:
         _read_snapshots.move_to_end(key)
         return known[1]
     _read_snapshots.pop(key, None)  # gone, or no longer the file that was read
-    taken = _read(path, stamp=stamp)
+    from chartbook.store import record_summary
+
+    summary = record_summary(path, stamp)
+    taken = _from_summary(path, summary["snapshot"], stamp) if summary is not None and isinstance(summary.get("snapshot"), dict) else None
+    if taken is None:
+        taken = _read(path, stamp=stamp)
     if stamp is not None:
         _read_snapshots[key] = (stamp, taken, _how_many_listed(taken))
         # Counted afresh each time one is read from the disk, which costs far more: nothing else keeps the sum
@@ -1716,6 +1721,8 @@ def _how_many_listed(taken: Snapshot) -> int:
     What a snapshot read holds in memory goes by this: an entry for each
     file, with its path, its hash, its size and where it is kept.
     """
+    if isinstance(taken, _SummarizedSnapshot) and taken.__dict__.get("_stored_held") is None:
+        return taken.__dict__.get("_listed", 1)  # as its summary counted them, without reading them
     held = stored_parts(taken.stored if isinstance(taken.stored, dict) else {})
     return max(1, sum(len(one["files"]) for one in held if isinstance(one.get("files"), list)))
 
@@ -1739,7 +1746,7 @@ def forget(path: Union[str, Path]) -> None:
 
 def _read(path: Path, stamp: Optional[tuple] = None) -> Snapshot:
     """Open one snapshot record and read it (:func:`read`)."""
-    from chartbook.store import _any_length, _take_parsed_record, unreadable_detail
+    from chartbook.store import _PARSED_RECORD_MAX_BYTES, _any_length, _take_parsed_record, summarize_record, unreadable_detail
 
     document = _take_parsed_record(path, stamp)
     if document is None:
@@ -1756,6 +1763,17 @@ def _read(path: Path, stamp: Optional[tuple] = None) -> Snapshot:
                 f"unreadable, remove the file; it is the record of one snapshot, and the store then has that snapshot "
                 f"no more"
             ) from None
+    taken = _from_document(path, document)
+    if stamp is not None and stamp[1] > _PARSED_RECORD_MAX_BYTES:
+        summarize_record(path, stamp, document)  # the next read of a large record reads its summary
+    return taken
+
+
+def _from_document(path: Path, document: object) -> Snapshot:
+    """The snapshot a record's parsed document says (:func:`_read`).
+
+    :raises SnapshotError: If it is not a record this version reads.
+    """
     try:
         if document.get("schema") not in READS:
             raise ValueError(
@@ -1831,6 +1849,71 @@ def _read(path: Path, stamp: Optional[tuple] = None) -> Snapshot:
         )
     except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         raise SnapshotError(f"Cannot read the snapshot {path}: {error}") from None
+
+
+class _SummarizedSnapshot(Snapshot):
+    """A snapshot read from its record's summary in the cache (:func:`chartbook.store.record_summary`).
+
+    Everything but where the store keeps its files is in the summary: that
+    (:attr:`Snapshot.stored`, thousands of entries in a large record) is
+    read from the record itself the first time it is asked.
+    """
+
+    @property
+    def stored(self) -> dict:
+        held = self.__dict__.get("_stored_held")
+        if held is None:
+            from chartbook.store import _record_stamp
+
+            if _record_stamp(self.path) != self.__dict__.get("_stamp"):
+                # What it says it holds and where those files are must come from one record
+                raise SnapshotError(
+                    f"The snapshot record {self.path} changed or went after it was read: read it again"
+                )
+            held = _read(self.path).stored
+            object.__setattr__(self, "_stored_held", held)
+        return held
+
+    @stored.setter
+    def stored(self, value) -> None:
+        self.__dict__["_stored_held"] = value
+
+    def __eq__(self, other: object) -> bool:
+        # Equal to the snapshot read from the record itself, as two snapshots are: by the fields they are compared by
+        if not isinstance(other, Snapshot):
+            return NotImplemented
+        return all(getattr(self, f.name) == getattr(other, f.name) for f in dataclasses.fields(Snapshot) if f.compare)
+
+    __hash__ = None
+
+
+#: What a record's summary keeps of the snapshot it is (:func:`summary_of`): every field but its path and ``stored``
+_SUMMARIZED_FIELDS = (
+    "pipeline", "commit", "subdirectory", "made_at", "assets", "built_with", "inputs", "labels", "tags",
+    "repository", "first_commit", "index", "documents",
+)
+
+
+def summary_of(path: Union[str, Path], document: object) -> Optional[dict]:
+    """What the summary of a large record keeps of the snapshot it is, as plain data; None for one this version does not read."""
+    try:
+        taken = _from_document(Path(path), document)
+    except SnapshotError:
+        return None
+    summary = {name: getattr(taken, name) for name in _SUMMARIZED_FIELDS}
+    summary["listed"] = _how_many_listed(taken)
+    return summary
+
+
+def _from_summary(path: Path, summary: dict, stamp: Optional[tuple] = None) -> Optional[Snapshot]:
+    """The snapshot a record's summary says (:func:`summary_of`), whose ``stored`` is read when asked; None for a summary that says none."""
+    try:
+        taken = _SummarizedSnapshot(path=path, stored=None, **{name: summary[name] for name in _SUMMARIZED_FIELDS})
+    except (KeyError, TypeError):
+        return None
+    object.__setattr__(taken, "_listed", summary.get("listed") if isinstance(summary.get("listed"), int) else 1)
+    object.__setattr__(taken, "_stamp", stamp)
+    return taken
 
 
 def _first_commit_in(value: object) -> str:
