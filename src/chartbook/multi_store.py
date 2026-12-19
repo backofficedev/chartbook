@@ -427,7 +427,14 @@ class Stores:
 
     def name_of(self, path):
         path = Path(path)
+        norm_path = os.path.normcase(os.path.abspath(path))
         for entry in self._available():
+            root = getattr(entry.store, "root", None) or getattr(entry.store, "_root", None)
+            if isinstance(root, Path):
+                norm_root = os.path.normcase(os.path.abspath(root))
+                if norm_path == norm_root or norm_path.startswith(norm_root + os.sep):
+                    return entry.name
+                continue
             try:
                 if path in entry.store.all_snapshot_files():
                     return entry.name
@@ -478,17 +485,32 @@ class Stores:
                 seen.add(content)
         return found
 
+    def _collect_dedup(self, method, *args):
+        """Collect snapshot file paths across available stores, deduplicating only when >1 store contributed."""
+        found = []
+        sources = 0
+        for entry in self._available():
+            try:
+                items = getattr(entry.store, method)(*args)
+            except (StoreUnreachableError, OSError) as error:
+                self._unreachable(entry, error)
+                continue
+            if items:
+                found.extend(items)
+                sources += 1
+        return self._deduplicated(found) if sources > 1 else found
+
     def all_snapshot_files(self):
-        return self._deduplicated(self._collect("all_snapshot_files"))
+        return self._collect_dedup("all_snapshot_files")
 
     def snapshot_files(self, commit, name):
-        return self._deduplicated(self._collect("snapshot_files", commit, name))
+        return self._collect_dedup("snapshot_files", commit, name)
 
     def snapshot_commits(self):
         return set(self._collect("snapshot_commits"))
 
     def pinned_snapshot_files(self):
-        return self._deduplicated(self._collect("pinned_snapshot_files"))
+        return self._collect_dedup("pinned_snapshot_files")
 
     def has(self, content_hash, pipeline=None):
         return next(self._holding(content_hash, pipeline), None) is not None

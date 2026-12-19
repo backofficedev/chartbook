@@ -30,12 +30,39 @@ import os
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Mapping, Optional, Union
-
-import polars as pl
+from typing import Any, Mapping, Optional, Union
 
 from chartbook.errors import UnreadableTableError
 from chartbook.utils import is_glob_pattern
+
+
+class _LazyPolars:
+    """Defer importing polars until a read/scan function actually needs it."""
+
+    def __getattr__(self, name: str):
+        import polars
+
+        globals()["pl"] = polars
+        return getattr(polars, name)
+
+
+pl: Any = _LazyPolars()
+
+
+def _read_errors() -> tuple:
+    """What a read raises when the bytes are not what they are taken to be.
+
+    A panic in polars is a BaseException, which no caller's `except Exception` takes.
+    """
+    return (pl.exceptions.PolarsError, OSError, pl.exceptions.PanicException)
+
+
+def __getattr__(name: str):
+    if name == "READ_ERRORS":
+        value = _read_errors()
+        globals()["READ_ERRORS"] = value
+        return value
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 #: The formats a dataframe's file is read in, as ``format`` names them.
 FORMATS = ("parquet", "csv", "jsonl", "ipc")
@@ -823,7 +850,7 @@ def _key_values(key: str, values: list[str], scratch: Path) -> tuple:
             raise
     try:
         read = pl.scan_parquet(scratch, hive_partitioning=True).collect()
-    except READ_ERRORS:
+    except _read_errors():
         read = None
     if read is not None and key in read.columns and read.height == len(values) and read.schema[key] != pl.Time:
         return read.schema[key], dict(zip(read[_FILE], read[key]))
@@ -913,7 +940,7 @@ def _hive(scan, files: list[str], folder: Path, by_file: Optional[dict] = None):
         try:
             if not _a_key_is_a_time(frame.collect_schema(), files, folder, by_file):
                 return frame
-        except READ_ERRORS:
+        except _read_errors():
             pass
     return _by_file(scan, files, folder, by_file)
 
@@ -1015,7 +1042,7 @@ def _scan(read: Reading, sources, folder: Optional[Path], by_file: Optional[dict
                 # A key of times of day is text, which polars' own read of the folder does not give (_hive)
                 if not _a_key_is_a_time(frame.collect_schema(), tables, folder):
                     return frame
-            except READ_ERRORS:
+            except _read_errors():
                 pass
             return _by_file(pl.scan_parquet, tables(), folder)
         # A file. Its path gives no Hive column: DuckDB's default would take a key=value above it.
@@ -1097,7 +1124,9 @@ def _csv(read: Reading, sources, named=None) -> tuple:
 
 #: What a read raises when the bytes are not what they are taken to be. A
 #: panic in polars is a BaseException, which no caller's `except Exception` takes.
-READ_ERRORS = (pl.exceptions.PolarsError, OSError, pl.exceptions.PanicException)
+#: Built lazily via :func:`_read_errors` (and exposed on ``formats.READ_ERRORS``
+#: via ``__getattr__``) so importing ``chartbook.formats`` for manifest validation
+#: does not import polars.
 
 
 def scan(
@@ -1171,7 +1200,7 @@ def scan(
         schema = frame.collect_schema()
     except FileNotFoundError:
         raise
-    except READ_ERRORS as error:
+    except _read_errors() as error:
         said = _unreadable(shown, path, read, sources, _reason(error, path if public else None))
         raise UnreadableTableError(path, read.format, said) from error
     overrides = read.options.get("schema_overrides") or {}
@@ -1540,7 +1569,7 @@ def _folder_sql(tables: list[str], folder: Path, by_file: Optional[dict] = None)
                     hive = pl.scan_parquet(tables, hive_partitioning=True, glob=False).collect_schema()
                     # A key of times of day is text (_key_values): DuckDB told polars' type of it would read times
                     explicit = _a_key_is_a_time(hive, tables, folder, by_file)
-                except READ_ERRORS:
+                except _read_errors():
                     explicit = True
             if not explicit and not hive:
                 # Polars cannot read these files with their keys (a key that

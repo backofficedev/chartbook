@@ -115,7 +115,7 @@ def _pipeline(folder: Path, files: int, manifest: dict = None) -> Path:
 
 #: What a module of ChartBook remembers for as long as its process lives, by the name it keeps it under.
 REMEMBERED = (
-    "_read_records", "_found_whole", "_hashed_once", "_compared", "_raw_manifest_cache", "_lock_cache", "_snapshot_cache",
+    "_read_records", "_parsed_records", "_found_whole", "_hashed_once", "_compared", "_raw_manifest_cache", "_lock_cache", "_snapshot_cache",
     "_ids_cache", "_tried", "_git_remote_cache", "_git_top_cache", "_project_root_cache", "_read_snapshots",
 )
 
@@ -1101,10 +1101,9 @@ class TestARecordIsReadOnce:
     def test_each_record_is_opened_once_by_each_of_its_two_readers(self, asked):
         for found in asked.values():
             assert set(found.records.values()) == {1}, found.records
-            # By the store, for where its files are; and as a snapshot. Never to put snapshots in order
-            assert {reader for _, reader in found.records} == {"store.read_kept_record", "snapshot._read"}, found.records
-            # The complete snapshot's and the increment's: each by each
-            assert len(found.records) == 4 and len({record for record, _ in found.records}) == 2
+            # By the store, for where its files are; and snapshot._read reuses the handoff for small records (at most once each, never to put snapshots in order)
+            assert {reader for _, reader in found.records} <= {"store.read_kept_record", "snapshot._read"}, found.records
+            assert len({record for record, _ in found.records}) == 2 and len(found.records) <= 4
 
     @pytest.fixture
     def taken(self, tmp_path, store):

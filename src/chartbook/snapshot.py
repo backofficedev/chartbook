@@ -1700,7 +1700,7 @@ def read(path: Union[str, Path]) -> Snapshot:
         _read_snapshots.move_to_end(key)
         return known[1]
     _read_snapshots.pop(key, None)  # gone, or no longer the file that was read
-    taken = _read(path)
+    taken = _read(path, stamp=stamp)
     if stamp is not None:
         _read_snapshots[key] = (stamp, taken, _how_many_listed(taken))
         # Counted afresh each time one is read from the disk, which costs far more: nothing else keeps the sum
@@ -1737,23 +1737,25 @@ def forget(path: Union[str, Path]) -> None:
     _read_snapshots.pop(str(Path(path)), None)
 
 
-def _read(path: Path) -> Snapshot:
+def _read(path: Path, stamp: Optional[tuple] = None) -> Snapshot:
     """Open one snapshot record and read it (:func:`read`)."""
-    from chartbook.store import _any_length, unreadable_detail
+    from chartbook.store import _any_length, _take_parsed_record, unreadable_detail
 
-    try:
-        # In the form Windows takes whatever its length: a record another machine wrote may be past this one's limit
-        with open(_any_length(path), encoding="utf-8") as f:
-            document = json.load(f)
-    except (OSError, ValueError) as error:
-        # Not JSON, or not readable: in a store a sync service keeps, a file
-        # there before its bytes, most likely
-        raise SnapshotError(
-            f"Cannot read the snapshot {path}: {unreadable_detail(path, error)}. A sync that has not finished is the "
-            f"likeliest cause (a file there before its bytes): run this again once it has finished. If it stays "
-            f"unreadable, remove the file; it is the record of one snapshot, and the store then has that snapshot "
-            f"no more"
-        ) from None
+    document = _take_parsed_record(path, stamp)
+    if document is None:
+        try:
+            # In the form Windows takes whatever its length: a record another machine wrote may be past this one's limit
+            with open(_any_length(path), encoding="utf-8") as f:
+                document = json.load(f)
+        except (OSError, ValueError) as error:
+            # Not JSON, or not readable: in a store a sync service keeps, a file
+            # there before its bytes, most likely
+            raise SnapshotError(
+                f"Cannot read the snapshot {path}: {unreadable_detail(path, error)}. A sync that has not finished is the "
+                f"likeliest cause (a file there before its bytes): run this again once it has finished. If it stays "
+                f"unreadable, remove the file; it is the record of one snapshot, and the store then has that snapshot "
+                f"no more"
+            ) from None
     try:
         if document.get("schema") not in READS:
             raise ValueError(
@@ -6438,12 +6440,13 @@ def _stored_records(taken: Snapshot, store: Store) -> list:
     return stored_index(taken, store)[0]
 
 
-def stored_pipeline_record(taken: Snapshot, store: Store) -> dict:
+def stored_pipeline_record(taken: Snapshot, store: Store, *, index_records: Optional[list] = None) -> dict:
     """The snapshot's own Pipeline record, from the index it holds; empty when it has none or it cannot be read.
 
     Anything but a record of the pipeline's own ID is no record.
     """
-    for record in _stored_records(taken, store):
+    records = index_records if index_records is not None else _stored_records(taken, store)
+    for record in records:
         if isinstance(record, dict) and record.get("kind") == "Pipeline" and record.get("id") == taken.pipeline:
             return record
     return {}
@@ -6503,7 +6506,9 @@ _ASSET_KINDS = {
 }
 
 
-def stored_assets(taken: Snapshot, store: Store, *, published_only: bool = False) -> list[dict]:
+def stored_assets(
+    taken: Snapshot, store: Store, *, published_only: bool = False, index_records: Optional[tuple] = None
+) -> list[dict]:
     """The assets the index a snapshot holds lists, each as ``{"kind", "id", "name", "description"}``, by ID; empty when it has none.
 
     For a pipeline known from the store alone, whose folder is not here to
@@ -6522,8 +6527,8 @@ def stored_assets(taken: Snapshot, store: Store, *, published_only: bool = False
     from chartbook.refs import parse_asset_ref
 
     listed: dict[str, dict] = {}
-    records = _stored_records(taken, store)
-    if not records and stored_index(taken, store)[1]:
+    records, why = index_records if index_records is not None else stored_index(taken, store)
+    if not records and why:
         records = list(taken.assets.values())
     for record in records:
         if not isinstance(record, dict) or not isinstance(record.get("kind"), str) or record["kind"] not in _ASSET_KINDS:

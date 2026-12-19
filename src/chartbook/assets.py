@@ -579,6 +579,103 @@ WRITE_UP_KINDS = ("dataframe", "chart", "table", "model", "file", "claim")
 WRITE_UP_LIMIT = 8 * 1024 * 1024
 
 
+def _load_catalog_for_pipeline(catalog_path: Path, pipeline: str) -> Optional[dict]:
+    """Fast-path catalog load for a single named pipeline in folder stores.
+
+    Instead of reading every snapshot of every pipeline in the store, inspects
+    only the top-level pipeline folder names and reads snapshots for the single
+    matching folder. Returns None on any ambiguity, URL reference, non-folder
+    store, or validation edge case so the caller falls back to full
+    :func:`chartbook.manifest.load_manifest`.
+    """
+    import os
+
+    if not isinstance(pipeline, str) or not pipeline or "://" in pipeline or pipeline.startswith("git@"):
+        return None
+    try:
+        from chartbook import manifest as manifest_mod
+        from chartbook import snapshot
+        from chartbook.identity import resolve_pipeline_ref
+        from chartbook.multi_store import Stores
+        from chartbook.store import FolderStore, UNOWNED_DIR, pipeline_folder
+
+        base_dir = catalog_path.parent
+        raw = manifest_mod._read_manifest_file(base_dir)
+        if manifest_mod.resolve_project_type(raw, source=str(catalog_path)) != "catalog":
+            return None
+        if any(k in raw for k in ("auditors", "dependencies", "scripts", "sources")):
+            return None
+        notes = raw.get("pipelines", {})
+        if not isinstance(notes, dict):
+            return None
+        stores = Stores.configured(base_dir / "catalog.toml")
+        available = list(stores._available())
+        if not available or not all(isinstance(entry.store, FolderStore) for entry in available):
+            return None
+
+        # Discover only the top-level pipeline folder names (one listdir per tree)
+        folder_names: set[str] = set()
+        for entry in available:
+            entry.store._check_layout()
+            for tree in entry.store._trees():
+                try:
+                    folder_names.update(os.listdir(tree))
+                except (FileNotFoundError, NotADirectoryError):
+                    continue
+        folder_names.discard(UNOWNED_DIR)
+
+        exact = pipeline_folder(pipeline)
+        if exact in folder_names:
+            candidates = [exact]
+        elif "/" not in pipeline:
+            needle = pipeline.lower()
+            candidates = [
+                name for name in folder_names
+                if (base := name.split("~", 1)[0]) == needle or base.endswith("+" + needle)
+            ]
+        else:
+            candidates = []
+        if len(candidates) != 1:
+            return None
+
+        folder_name = candidates[0]
+        paths: list[Path] = []
+        sources = 0
+        for entry in available:
+            recs = entry.store.records_in(entry.store.pipelines_path() / folder_name)
+            mine = sorted(r.path for r in recs if not r.readable or r.made_by == "snapshot")
+            if mine:
+                paths.extend(mine)
+                sources += 1
+        if sources > 1:
+            paths = stores._deduplicated(paths)
+        if not paths:
+            return None
+
+        found, unreadable = [], []
+        for file in paths:
+            try:
+                found.append(snapshot.read(file))
+            except snapshot.SnapshotError as error:
+                unreadable.append((Path(file), str(error)))
+        found.sort(key=lambda taken: (taken.made_at, snapshot._count(taken.path, taken.made_at)))
+        store_pipelines = sorted({t.pipeline for t in found if not notes.get(t.pipeline, {}).get("disabled", False)})
+        if not store_pipelines:
+            return None
+        resolve_pipeline_ref(store_pipelines, pipeline)
+        return {
+            "project": {"type": "catalog"},
+            "stores": stores,
+            "pipeline_notes": notes,
+            "pipelines": {},
+            "store_pipelines": store_pipelines,
+            "_snapshots": (found, unreadable),
+            "_snapshots_for": stores,
+        }
+    except Exception:  # noqa: BLE001 - any edge case falls back to full load_manifest
+        return None
+
+
 def _newest_snapshot(manifest: dict, pipeline_key: str):
     """A cataloged pipeline's newest snapshot in the catalog's stores, with the stores.
 
@@ -588,7 +685,11 @@ def _newest_snapshot(manifest: dict, pipeline_key: str):
     from chartbook.hubs import said_which, selected_snapshots
 
     stores = manifest["stores"]
-    found, unreadable = snapshot.readable_snapshots(stores)
+    cached = manifest.get("_snapshots")
+    if cached is not None and manifest.get("_snapshots_for") is stores:
+        found, unreadable = cached
+    else:
+        found, unreadable = snapshot.readable_snapshots(stores)
     from chartbook.hubs import read_whole
 
     chosen = selected_snapshots(
@@ -634,7 +735,9 @@ def _docs_info(
         )
     shown = f"{ref.kind} {ref.name!r}" if ref is not None else "README"
 
-    manifest = manifest if manifest is not None else load_manifest(base_dir=catalog_path.parent)
+    manifest = manifest if manifest is not None else (
+        _load_catalog_for_pipeline(catalog_path, pipeline) or load_manifest(base_dir=catalog_path.parent)
+    )
     pipeline_key = locate_in_catalog(manifest, pipeline)
 
     if manifest.get("stores") is not None:
@@ -647,96 +750,97 @@ def _docs_info(
         stores, taken = newest if newest is not None else _newest_snapshot(manifest, pipeline_key)
         if not taken.documents:
             raise KeyError(f"The newest snapshot of {pipeline_key} has no stored documents")
-        kept = stores.files(taken.documents["content_hash"], taken.pipeline, snapshot=(taken.commit, taken.made_at)).by_relative()
-        manifest_file = kept.get("chartbook.toml")
-        if manifest_file is None:
-            raise KeyError(f"The newest snapshot of {pipeline_key} keeps no chartbook.toml among its documents")
-        try:
-            raw = tomlfile.loads(tomlfile.text_of(snapshot._read_regular_file(Path(manifest_file), WRITE_UP_LIMIT)))
-        except (OSError, tomlfile.NotUtf8Error, tomli.TOMLDecodeError) as error:
-            raise ValueError(f"The newest snapshot of {pipeline_key} keeps a chartbook.toml that cannot be read: {error}") from None
+        with stores.reading():
+            kept = stores.files(taken.documents["content_hash"], taken.pipeline, snapshot=(taken.commit, taken.made_at)).by_relative()
+            manifest_file = kept.get("chartbook.toml")
+            if manifest_file is None:
+                raise KeyError(f"The newest snapshot of {pipeline_key} keeps no chartbook.toml among its documents")
+            try:
+                raw = tomlfile.loads(tomlfile.text_of(snapshot._read_regular_file(Path(manifest_file), WRITE_UP_LIMIT)))
+            except (OSError, tomlfile.NotUtf8Error, tomli.TOMLDecodeError) as error:
+                raise ValueError(f"The newest snapshot of {pipeline_key} keeps a chartbook.toml that cannot be read: {error}") from None
 
-        # Merge [project] includes (or legacy [project] claims) from the snapshot's stored documents
-        proj_section = raw.get("project") if isinstance(raw.get("project"), dict) else {}
-        include_patterns = proj_section.get("includes") or proj_section.get("claims")
-        if isinstance(include_patterns, list) and include_patterns:
-            import fnmatch
-            from chartbook.manifest import ENTITY_SECTIONS
+            # Merge [project] includes (or legacy [project] claims) from the snapshot's stored documents
+            proj_section = raw.get("project") if isinstance(raw.get("project"), dict) else {}
+            include_patterns = proj_section.get("includes") or proj_section.get("claims")
+            if isinstance(include_patterns, list) and include_patterns:
+                import fnmatch
+                from chartbook.manifest import ENTITY_SECTIONS
 
-            merged_raw = dict(raw)
-            for section_name in ENTITY_SECTIONS:
-                if isinstance(merged_raw.get(section_name), dict):
-                    merged_raw[section_name] = dict(merged_raw[section_name])
-            seen_inc: set[str] = set()
-            for pat in include_patterns:
-                if not isinstance(pat, str) or not pat.strip():
-                    continue
-                norm_pat = pat.strip().removeprefix("./")
-                for rel_doc in sorted(kept):
-                    if rel_doc == "chartbook.toml" or rel_doc in seen_inc:
+                merged_raw = dict(raw)
+                for section_name in ENTITY_SECTIONS:
+                    if isinstance(merged_raw.get(section_name), dict):
+                        merged_raw[section_name] = dict(merged_raw[section_name])
+                seen_inc: set[str] = set()
+                for pat in include_patterns:
+                    if not isinstance(pat, str) or not pat.strip():
                         continue
-                    if rel_doc == norm_pat or fnmatch.fnmatch(rel_doc, norm_pat):
-                        seen_inc.add(rel_doc)
-                        try:
-                            inc_data = tomlfile.loads(
-                                tomlfile.text_of(snapshot._read_regular_file(Path(kept[rel_doc]), WRITE_UP_LIMIT))
-                            )
-                        except (OSError, tomlfile.NotUtf8Error, tomli.TOMLDecodeError):
+                    norm_pat = pat.strip().removeprefix("./")
+                    for rel_doc in sorted(kept):
+                        if rel_doc == "chartbook.toml" or rel_doc in seen_inc:
                             continue
-                        if not isinstance(inc_data, dict):
-                            continue
-                        for section_name in ENTITY_SECTIONS:
-                            sec = inc_data.get(section_name)
-                            if isinstance(sec, dict):
-                                target_sec = merged_raw.setdefault(section_name, {})
-                                if isinstance(target_sec, dict):
-                                    for k, v in sec.items():
-                                        if k not in target_sec:
-                                            target_sec[k] = v
-            raw = merged_raw
+                        if rel_doc == norm_pat or fnmatch.fnmatch(rel_doc, norm_pat):
+                            seen_inc.add(rel_doc)
+                            try:
+                                inc_data = tomlfile.loads(
+                                    tomlfile.text_of(snapshot._read_regular_file(Path(kept[rel_doc]), WRITE_UP_LIMIT))
+                                )
+                            except (OSError, tomlfile.NotUtf8Error, tomli.TOMLDecodeError):
+                                continue
+                            if not isinstance(inc_data, dict):
+                                continue
+                            for section_name in ENTITY_SECTIONS:
+                                sec = inc_data.get(section_name)
+                                if isinstance(sec, dict):
+                                    target_sec = merged_raw.setdefault(section_name, {})
+                                    if isinstance(target_sec, dict):
+                                        for k, v in sec.items():
+                                            if k not in target_sec:
+                                                target_sec[k] = v
+                raw = merged_raw
 
-        def table(key):
-            # A shared store's manifest was written by anyone who can write to it
-            value = raw.get(key)
-            if value is not None and not isinstance(value, dict):
-                raise ValueError(f"The newest snapshot of {pipeline_key} keeps a chartbook.toml whose [{key}] is not a table")
-            return value or {}
+            def table(key):
+                # A shared store's manifest was written by anyone who can write to it
+                value = raw.get(key)
+                if value is not None and not isinstance(value, dict):
+                    raise ValueError(f"The newest snapshot of {pipeline_key} keeps a chartbook.toml whose [{key}] is not a table")
+                return value or {}
 
-        if ref is None:
-            readme = table("project").get("readme")
-            declared = readme.strip() if isinstance(readme, str) and readme.strip() else "README.md"
-            plain = snapshot.safe_relative(declared)
-            if plain is None or plain not in kept:
-                raise KeyError(f"The newest snapshot of {pipeline_key} keeps no {declared}")
-            return "path", plain, Path(kept[plain])
-        entry = table(KIND_TABLES[ref.kind]).get(ref.name)
-        if not isinstance(entry, dict):
-            raise KeyError(f"{pipeline_key} declares no {shown} in its newest snapshot")
-        if ref.kind == "note":
-            # A note is an asset, and a page of the documents: by its own path there, as declared
-            declared = entry.get("path") if isinstance(entry.get("path"), str) else ""
-            plain = snapshot.safe_relative(declared) if declared else None
-            if plain is not None and plain in kept:
+            if ref is None:
+                readme = table("project").get("readme")
+                declared = readme.strip() if isinstance(readme, str) and readme.strip() else "README.md"
+                plain = snapshot.safe_relative(declared)
+                if plain is None or plain not in kept:
+                    raise KeyError(f"The newest snapshot of {pipeline_key} keeps no {declared}")
                 return "path", plain, Path(kept[plain])
-            # Else as the store keeps the asset, its one file
-            record = taken.assets.get(str(ref)) or {}
-            if not record.get("content_hash"):
-                raise KeyError(f"The newest snapshot of {pipeline_key} keeps no file of {shown}")
-            files = stores.files(record["content_hash"], taken.pipeline, snapshot=(taken.commit, taken.made_at)).files
-            if len(files) != 1:
-                raise KeyError(f"{pipeline_key}'s {shown} is {len(files)} files, not one page")
-            return "path", declared, Path(files[0].location)
-        for key in ("docs_path", "docs"):
-            if entry.get(key) and not isinstance(entry[key], str):
-                raise ValueError(f"{pipeline_key}'s {shown} has a {key} that is not text in its newest snapshot")
-        if entry.get("docs_path"):
-            plain = snapshot.safe_relative(entry["docs_path"])
-            if plain is None or plain not in kept:
-                raise ValueError("The documentation path is not inside the snapshot's documents")
-            return "path", plain, Path(kept[plain])
-        if not entry.get("docs"):
-            raise KeyError(f"{pipeline_key}'s {shown} has no write-up: neither docs nor docs_path")
-        return "str", entry["docs"], Path(manifest_file)
+            entry = table(KIND_TABLES[ref.kind]).get(ref.name)
+            if not isinstance(entry, dict):
+                raise KeyError(f"{pipeline_key} declares no {shown} in its newest snapshot")
+            if ref.kind == "note":
+                # A note is an asset, and a page of the documents: by its own path there, as declared
+                declared = entry.get("path") if isinstance(entry.get("path"), str) else ""
+                plain = snapshot.safe_relative(declared) if declared else None
+                if plain is not None and plain in kept:
+                    return "path", plain, Path(kept[plain])
+                # Else as the store keeps the asset, its one file
+                record = taken.assets.get(str(ref)) or {}
+                if not record.get("content_hash"):
+                    raise KeyError(f"The newest snapshot of {pipeline_key} keeps no file of {shown}")
+                files = stores.files(record["content_hash"], taken.pipeline, snapshot=(taken.commit, taken.made_at)).files
+                if len(files) != 1:
+                    raise KeyError(f"{pipeline_key}'s {shown} is {len(files)} files, not one page")
+                return "path", declared, Path(files[0].location)
+            for key in ("docs_path", "docs"):
+                if entry.get(key) and not isinstance(entry[key], str):
+                    raise ValueError(f"{pipeline_key}'s {shown} has a {key} that is not text in its newest snapshot")
+            if entry.get("docs_path"):
+                plain = snapshot.safe_relative(entry["docs_path"])
+                if plain is None or plain not in kept:
+                    raise ValueError("The documentation path is not inside the snapshot's documents")
+                return "path", plain, Path(kept[plain])
+            if not entry.get("docs"):
+                raise KeyError(f"{pipeline_key}'s {shown} has no write-up: neither docs nor docs_path")
+            return "str", entry["docs"], Path(manifest_file)
 
     pipeline_manifest = manifest["pipelines"][pipeline_key]
     pipeline_base_dir = Path(pipeline_manifest["base_dir"])
@@ -864,22 +968,23 @@ def get_docs_page(
     if ref is None or ref.kind != "dataframe" or ref.pipeline is not None or ref.part or ref.rev:
         return get_docs(pipeline, asset, catalog_path)
     resolved = resolve_catalog_path(catalog_path)
-    manifest = load_manifest(base_dir=resolved.parent)
+    manifest = _load_catalog_for_pipeline(resolved, pipeline) or load_manifest(base_dir=resolved.parent)
     if manifest.get("stores") is None:
         return _read_docs(*_docs_info(resolved, pipeline, ref, manifest))
     newest = _newest_snapshot(manifest, locate_in_catalog(manifest, pipeline))
     stores, taken = newest
     asset_id = f"{taken.pipeline}:{ref.name}"
-    record = next(
-        (r for r in _stored_records(taken, stores) if isinstance(r, dict) and r.get("kind") == "Dataframe" and r.get("id") == asset_id),
-        None,
-    )
-    try:
-        write_up = _read_docs(*_docs_info(resolved, pipeline, ref, manifest, newest))
-    except KeyError:
-        if record is None:
-            raise
-        write_up = None  # the page is still its facts and columns
+    with stores.reading():
+        record = next(
+            (r for r in _stored_records(taken, stores) if isinstance(r, dict) and r.get("kind") == "Dataframe" and r.get("id") == asset_id),
+            None,
+        )
+        try:
+            write_up = _read_docs(*_docs_info(resolved, pipeline, ref, manifest, newest))
+        except KeyError:
+            if record is None:
+                raise
+            write_up = None  # the page is still its facts and columns
     return write_up if record is None else _dataframe_page(record, taken, write_up)
 
 

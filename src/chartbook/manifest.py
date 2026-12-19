@@ -28,7 +28,7 @@ from typing import Mapping, Optional, Union
 
 import tomli
 
-from chartbook import formats, tomlfile
+from chartbook import tomlfile
 from chartbook.identity import (
     ID_COMPONENT_PATTERN,
     RESERVED_ON_WINDOWS,
@@ -2633,6 +2633,8 @@ def _load_pipeline_manifest(raw_manifest):
         del manifest["sources"]
 
     # Process dataframes
+    if manifest.get("dataframes"):
+        from chartbook import formats
     for dataframe_id in manifest.get("dataframes", {}):
         dataframe_manifest = manifest["dataframes"][dataframe_id]
         src = source_map.get(("dataframes", dataframe_id), base_dir / "chartbook.toml")
@@ -4178,12 +4180,14 @@ def _load_catalog_manifest(raw_manifest):
         if "disabled" in note and not isinstance(note["disabled"], bool):
             raise ValueError(f"[pipelines.{key}] disabled must be a boolean")
     stores = Stores.configured(Path(base_dir) / "catalog.toml")
-    found, _ = readable_snapshots(stores)
+    found, unreadable = readable_snapshots(stores)
     entries = {t.pipeline: {} for t in found if not notes.get(t.pipeline, {}).get("disabled", False)}
     manifest["stores"] = stores
     manifest["pipeline_notes"] = notes
     manifest["pipelines"] = {}
     manifest["store_pipelines"] = sorted(entries)
+    manifest["_snapshots"] = (found, unreadable)
+    manifest["_snapshots_for"] = stores
     return manifest
 
 

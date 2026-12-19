@@ -294,8 +294,28 @@ def _filters_to_empty(directory, environment: dict) -> tuple:
     return tuple(sorted({line.split(" ", 1)[0] for line in listed.stdout.splitlines() if line.strip()}))
 
 
+def _has_git_dir(directory: str) -> bool:
+    """Fast check whether *directory* is inside a git repository before spawning a ``git`` subprocess."""
+    import os
+
+    if os.environ.get("GIT_DIR"):
+        return True
+    try:
+        current = Path(directory).resolve()
+    except OSError:
+        return True  # let git report any error
+    if (current / "HEAD").is_file() and (current / "objects").is_dir():
+        return True  # bare repository
+    for parent in (current, *current.parents):
+        if (parent / ".git").exists():
+            return True
+    return False
+
+
 def _ask_git(directory: str, *arguments: str) -> Optional[str]:
     """What git prints for a question about a directory, stripped; None if it fails or there is no git."""
+    if not _has_git_dir(directory):
+        return None
     try:
         result = subprocess.run(
             ["git", "-C", directory, *arguments],

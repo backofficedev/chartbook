@@ -175,28 +175,29 @@ def walk(project_dir: Union[str, Path] = ".", store: Optional[Store] = None, reh
     pipeline = snapshot.pipeline_in(directory)
     root = Node(label=pipeline, pipeline=pipeline, kind="working")
     locked = None
-    try:
-        root.gaps = snapshot.lineage_gaps(directory, store)
-        locked = lock.read_lock(directory / lock.LOCK_FILE)
-    except StoreNotAvailableError:
-        raise  # a store this version does not open stops every command with its one line, this one too
-    except Exception as error:  # a lockfile written by hand: said, not raised
-        root.gaps = [f"its lockfile cannot be checked: {error}"]
-    found, unreadable = snapshot.readable_snapshots(store)
-    walker = _Walker(store, found, unreadable)
-    try:
-        # The folder of each dependency named by its path, which says whose snapshots its pins came from
-        folders = {key: declared.get("_resolved_path") for key, declared in lock._read_pipeline(directory)[1].items()}
-    except Exception:  # noqa: BLE001 - a manifest that cannot be read: said above, with its lockfile
-        folders = {}
-    for entry in locked.dependencies if locked is not None else []:
-        root.children.append(
-            walker.guarded(
-                lambda: walker.from_lockfile(entry, locked.assets_of(entry.get("id")), folders.get(entry.get("id"))), entry
+    with store.reading():
+        try:
+            root.gaps = snapshot.lineage_gaps(directory, store)
+            locked = lock.read_lock(directory / lock.LOCK_FILE)
+        except StoreNotAvailableError:
+            raise  # a store this version does not open stops every command with its one line, this one too
+        except Exception as error:  # a lockfile written by hand: said, not raised
+            root.gaps = [f"its lockfile cannot be checked: {error}"]
+        found, unreadable = snapshot.readable_snapshots(store)
+        walker = _Walker(store, found, unreadable)
+        try:
+            # The folder of each dependency named by its path, which says whose snapshots its pins came from
+            folders = {key: declared.get("_resolved_path") for key, declared in lock._read_pipeline(directory)[1].items()}
+        except Exception:  # noqa: BLE001 - a manifest that cannot be read: said above, with its lockfile
+            folders = {}
+        for entry in locked.dependencies if locked is not None else []:
+            root.children.append(
+                walker.guarded(
+                    lambda: walker.from_lockfile(entry, locked.assets_of(entry.get("id")), folders.get(entry.get("id"))), entry
+                )
             )
-        )
-    lineage = Lineage(root, snapshots=len(walker.visited))
-    walker.check_objects(lineage, rehash)
+        lineage = Lineage(root, snapshots=len(walker.visited))
+        walker.check_objects(lineage, rehash)
     return lineage
 
 

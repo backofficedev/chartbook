@@ -2291,14 +2291,30 @@ class KeptRecord:
 
 #: Each record read, by its file, with the time and size it had then: a record is never rewritten, so one read is enough.
 _read_records: dict = {}
+#: Parsed JSON documents from :func:`read_kept_record`, handed off once to :func:`chartbook.snapshot._read` so each small snapshot.json is opened and parsed once without holding huge multi-MB records in memory.
+_parsed_records: dict = {}
+_PARSED_RECORDS_MAX = 64
+_PARSED_RECORD_MAX_BYTES = 256 * 1024
 
 
 def _forget_record(path: Path) -> None:
     """Forget what each reader of records remembers of one that is removed: this module's, and the reader of snapshots if it is loaded (:func:`chartbook.snapshot.forget`)."""
-    _read_records.pop(str(path), None)
+    key = str(path)
+    _read_records.pop(key, None)
+    _parsed_records.pop(key, None)
     reader = sys.modules.get("chartbook.snapshot")
     if reader is not None:
         reader.forget(path)
+
+
+def _take_parsed_record(path: Path, stamp: Optional[tuple]) -> Optional[dict]:
+    """Return and remove a cached parsed snapshot document if its file stamp still matches."""
+    if stamp is None:
+        return None
+    cached = _parsed_records.pop(str(path), None)
+    if cached is not None and cached[0] == stamp:
+        return cached[1]
+    return None
 
 
 def _record_stamp(path: Path) -> Optional[tuple]:
@@ -2476,6 +2492,10 @@ def read_kept_record(path: Path) -> KeptRecord:
     try:
         with open(_any_length(path), encoding="utf-8") as f:
             document = json.load(f)
+        if stamp is not None and stamp[1] <= _PARSED_RECORD_MAX_BYTES and isinstance(document, dict):
+            _parsed_records[str(path)] = (stamp, document)
+            if len(_parsed_records) > _PARSED_RECORDS_MAX:
+                _parsed_records.pop(next(iter(_parsed_records)), None)
         if document.get("schema") not in SNAPSHOT_SCHEMAS:
             raise ValueError("a record of another version")  # its dictionary is not this version's to follow
         code = document["code"]
@@ -2544,6 +2564,7 @@ class FolderStore(Store):
         self._layout_checked = False
         self._layout: Optional[Layout] = None
         self._memo: Optional[tuple] = None
+        self._pipeline_memo: dict[str, dict[str, list[KeptAsset]]] = {}
         self._reading = 0
         #: The run of ``store gc`` whose folder in the trash what is removed goes to, while one is open (:meth:`trashing`)
         self._trash: Optional[TrashRun] = None
@@ -3110,6 +3131,7 @@ class FolderStore(Store):
     def _forget(self) -> None:
         """Read the records again next time: this process has just written or removed one."""
         self._memo = None
+        self._pipeline_memo.clear()
 
     @contextlib.contextmanager
     def reading(self):
@@ -3120,6 +3142,7 @@ class FolderStore(Store):
         """
         if not self._reading:
             self._memo = None  # what was read before the block may be old by now
+            self._pipeline_memo.clear()
         self._reading += 1
         try:
             yield self
@@ -3127,6 +3150,7 @@ class FolderStore(Store):
             self._reading -= 1
             if not self._reading:
                 self._memo = None
+                self._pipeline_memo.clear()
 
     def _held(self, content_hash: str, pipeline: Optional[str] = None) -> list[KeptAsset]:
         """Every record's hold of an asset, newest first; with *pipeline*, that pipeline's own records' alone.
@@ -3136,10 +3160,26 @@ class FolderStore(Store):
         is handed a copy ``store gc`` keeps for it, and gc keeps the copy a
         read is handed.
         """
-        self.records()
-        held = list(self._memo[2].get(content_hash, ())) if self._memo is not None else []
-        if pipeline is not None:
-            held = [asset for asset in held if asset.record.pipeline == pipeline]
+        if self._memo is not None and self._reading:
+            held = list(self._memo[2].get(content_hash, ()))
+            if pipeline is not None:
+                held = [asset for asset in held if asset.record.pipeline == pipeline]
+        elif pipeline is not None:
+            self._check_layout()
+            folder_name = pipeline_folder(pipeline)
+            index = self._pipeline_memo.get(folder_name) if self._reading else None
+            if index is None:
+                index = {}
+                for record in self.records_in(self.pipelines_path() / folder_name):
+                    if record.readable:
+                        for asset in record.assets:
+                            index.setdefault(asset.content_hash, []).append(asset)
+                if self._reading:
+                    self._pipeline_memo[folder_name] = index
+            held = [asset for asset in index.get(content_hash, ()) if asset.record.pipeline == pipeline]
+        else:
+            self.records()
+            held = list(self._memo[2].get(content_hash, ())) if self._memo is not None else []
         held.sort(key=lambda asset: (asset.record.made_at, asset.record.folder.name), reverse=True)
         return held
 

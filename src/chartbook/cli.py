@@ -2051,7 +2051,11 @@ def _newest_stored(manifest):
 
     try:
         store = manifest.get("stores") or default_store()
-        found, unreadable = snapshot.readable_snapshots(store)
+        cached = manifest.get("_snapshots")
+        if cached is not None and manifest.get("_snapshots_for") is store:
+            found, unreadable = cached
+        else:
+            found, unreadable = snapshot.readable_snapshots(store)
     except StoreNotAvailableError:
         raise
     except (StoreError, OSError, ValueError):
@@ -2066,7 +2070,7 @@ def _newest_stored(manifest):
     return store, newest
 
 
-def _say_no_index(pipeline_id, taken, store) -> None:
+def _say_no_index(pipeline_id, taken, store, *, why=None) -> None:
     """Say, on stderr, that a pipeline's newest snapshot has no index that can be read, and what the listing gives of it then.
 
     Its assets are listed all the same, from the snapshot's own record,
@@ -2077,7 +2081,8 @@ def _say_no_index(pipeline_id, taken, store) -> None:
 
     if taken is None:
         return
-    why = snapshot.stored_index(taken, store)[1]
+    if why is None:
+        why = snapshot.stored_index(taken, store)[1]
     if why:
         made = f"{taken.made_at[:10]} {taken.made_at[11:16]} UTC"
         click.echo(
@@ -2103,12 +2108,18 @@ def _from_the_store(manifest, kinds=("Dataframe", "Chart", "Table", "Claim")):
 
     store, newest = _newest_stored(manifest)
     listed = {}
-    for pipeline_id, taken in newest.items():
-        _say_no_index(pipeline_id, taken, store)
-        assets = snapshot.stored_assets(taken, store, published_only=True) if taken is not None else []
-        shown = sorted((a for a in assets if a["kind"] in kinds), key=lambda a: (kinds.index(a["kind"]), a["id"]))
-        rows = [(a["kind"], parse_asset_ref(a["id"]).explicit_str(), a["name"] or "") for a in shown]
-        listed[pipeline_id] = (rows[: snapshot.STORED_ASSETS_SHOWN], max(len(rows) - snapshot.STORED_ASSETS_SHOWN, 0))
+    reading = store.reading() if store is not None else contextlib.nullcontext()
+    with reading:
+        for pipeline_id, taken in newest.items():
+            if taken is not None:
+                idx = snapshot.stored_index(taken, store)
+                _say_no_index(pipeline_id, taken, store, why=idx[1])
+                assets = snapshot.stored_assets(taken, store, published_only=True, index_records=idx)
+            else:
+                assets = []
+            shown = sorted((a for a in assets if a["kind"] in kinds), key=lambda a: (kinds.index(a["kind"]), a["id"]))
+            rows = [(a["kind"], parse_asset_ref(a["id"]).explicit_str(), a["name"] or "") for a in shown]
+            listed[pipeline_id] = (rows[: snapshot.STORED_ASSETS_SHOWN], max(len(rows) - snapshot.STORED_ASSETS_SHOWN, 0))
     return listed
 
 
@@ -2150,26 +2161,33 @@ def _ls_records(manifest, kinds=None):
 
     if is_catalog:
         store, newest = _newest_stored(manifest)
-        for pipeline_id in sorted([*manifest["pipelines"], *newest]):
-            if pipeline_id in manifest["pipelines"]:
-                declared(pipeline_id, manifest["pipelines"][pipeline_id])
-                continue
-            taken = newest[pipeline_id]
-            _say_no_index(pipeline_id, taken, store)
-            own = snapshot.stored_pipeline_record(taken, store) if taken is not None else {}
-            records.append({
-                "kind": "pipeline", "id": pipeline_id,
-                "name": plain_line(own.get("name"), 200), "description": plain_line(own.get("description"), 2000),
-            })
-            for asset in snapshot.stored_assets(taken, store, published_only=True) if taken is not None else []:
-                # stored_assets lists only IDs that parse, of the kind the record says
-                parsed_ref = parse_asset_ref(asset["id"])
+        reading = store.reading() if store is not None else contextlib.nullcontext()
+        with reading:
+            for pipeline_id in sorted([*manifest["pipelines"], *newest]):
+                if pipeline_id in manifest["pipelines"]:
+                    declared(pipeline_id, manifest["pipelines"][pipeline_id])
+                    continue
+                taken = newest[pipeline_id]
+                if taken is not None:
+                    idx = snapshot.stored_index(taken, store)
+                    _say_no_index(pipeline_id, taken, store, why=idx[1])
+                    own = snapshot.stored_pipeline_record(taken, store, index_records=idx[0])
+                    stored = snapshot.stored_assets(taken, store, published_only=True, index_records=idx)
+                else:
+                    own, stored = {}, []
                 records.append({
-                    **asset,
-                    "id": parsed_ref.explicit_str(),
-                    "kind": parsed_ref.kind,
-                    "pipeline": pipeline_id,
+                    "kind": "pipeline", "id": pipeline_id,
+                    "name": plain_line(own.get("name"), 200), "description": plain_line(own.get("description"), 2000),
                 })
+                for asset in stored:
+                    # stored_assets lists only IDs that parse, of the kind the record says
+                    parsed_ref = parse_asset_ref(asset["id"])
+                    records.append({
+                        **asset,
+                        "id": parsed_ref.explicit_str(),
+                        "kind": parsed_ref.kind,
+                        "pipeline": pipeline_id,
+                    })
     else:
         declared(manifest["project"]["id"], manifest)
     return [record for record in records if kinds is None or record["kind"] in kinds]
@@ -3464,6 +3482,7 @@ def _claim_page(pipeline, asset, catalog):
     values, from the pipeline's newest snapshot in the catalog's stores, or
     from its folder where the catalog has no stores.
     """
+    from chartbook.assets import _load_catalog_for_pipeline
     from chartbook.manifest import load_manifest
     from chartbook.refs import AssetRef, parse_asset_ref
     from chartbook.resolve import locate_in_catalog, resolve_catalog_path
@@ -3472,7 +3491,7 @@ def _claim_page(pipeline, asset, catalog):
     if ref is None or ref.kind != "claim":
         return None
     resolved = resolve_catalog_path(catalog)
-    manifest = load_manifest(base_dir=resolved.parent)
+    manifest = _load_catalog_for_pipeline(resolved, pipeline) or load_manifest(base_dir=resolved.parent)
     pipeline_key = locate_in_catalog(manifest, pipeline)
     if manifest.get("stores") is not None:
         from chartbook.assets import _newest_snapshot
@@ -3480,10 +3499,11 @@ def _claim_page(pipeline, asset, catalog):
 
         stores, taken = _newest_snapshot(manifest, pipeline_key)
         wanted = f"{taken.pipeline}:claim/{ref.name}"
-        record = next(
-            (r for r in _stored_records(taken, stores) if isinstance(r, dict) and r.get("kind") == "Claim" and r.get("id") == wanted),
-            None,
-        )
+        with stores.reading():
+            record = next(
+                (r for r in _stored_records(taken, stores) if isinstance(r, dict) and r.get("kind") == "Claim" and r.get("id") == wanted),
+                None,
+            )
         if record is None:
             return None
         name, body, values = record.get("name"), record.get("body"), record.get("values")
@@ -8139,15 +8159,16 @@ def ls_versions(ctx, as_json):
         if not resolved.is_file():
             raise click.ClickException(f"Catalog file not found: {resolved}")
     stores = Stores.configured(resolved)
-    found, unreadable = readable_snapshots(stores)  # a store that is not read is said by the group (_Ls)
-    if as_json or ctx.obj.get("json"):
-        _echo_json([
-            {"pipeline": taken.pipeline, "commit": taken.commit, "made_at": taken.made_at, "store": stores.name_of(taken.path)}
-            for taken in reversed(found)
-        ])
-    else:
-        for taken in reversed(found):
-            click.echo(f"{taken.pipeline} {taken.commit[:12]} {taken.made_at} {stores.name_of(taken.path)}")
+    with stores.reading():
+        found, unreadable = readable_snapshots(stores)  # a store that is not read is said by the group (_Ls)
+        if as_json or ctx.obj.get("json"):
+            _echo_json([
+                {"pipeline": taken.pipeline, "commit": taken.commit, "made_at": taken.made_at, "store": stores.name_of(taken.path)}
+                for taken in reversed(found)
+            ])
+        else:
+            for taken in reversed(found):
+                click.echo(f"{taken.pipeline} {taken.commit[:12]} {taken.made_at} {stores.name_of(taken.path)}")
     for path, why in unreadable:
         click.echo(f"warning: {path}: {why}", err=True)
 

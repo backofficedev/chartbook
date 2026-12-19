@@ -25,20 +25,26 @@ For CLI (install via pipx):
 
 import importlib
 
-from . import assets, claims, data, env, files, models
 from .__about__ import __version__
 
-# Lazy import for plotting to avoid requiring plotting dependencies
-# when only using data loading features
-_plotting_module = None
+# Lazy-load all public submodules so CLI startup (`import chartbook.cli`)
+# does not pay to import data/plotting/polars machinery before a command needs it.
+_LAZY_SUBMODULES = frozenset({
+    "assets",
+    "claims",
+    "data",
+    "env",
+    "files",
+    "models",
+    "plotting",
+})
 
 
 def __getattr__(name: str):
-    global _plotting_module
-    if name == "plotting":
-        if _plotting_module is None:
-            _plotting_module = importlib.import_module("chartbook.plotting")
-        return _plotting_module
+    if name in _LAZY_SUBMODULES:
+        module = importlib.import_module(f"chartbook.{name}")
+        globals()[name] = module
+        return module
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 

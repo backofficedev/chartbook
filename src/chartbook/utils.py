@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import json
 import math
 import os
@@ -6,8 +8,10 @@ import shutil
 from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-import polars as pl
+if TYPE_CHECKING:
+    import polars as pl
 
 
 def is_glob_pattern(path_str) -> bool:
@@ -330,6 +334,8 @@ def get_dataframe_glimpse(filepath, format=None, read_options=None):
     :returns: The glimpse output as a string, or error message if file cannot be read.
     :rtype: str
     """
+    import polars as pl
+
     from chartbook import formats
 
     try:
@@ -386,6 +392,8 @@ def source_glimpse(record: dict, base_dir) -> str:
     index records it (:mod:`chartbook.index`) so that a version rendered
     from the store shows it without opening the engine.
     """
+    import polars as pl
+
     from chartbook.backends import MEMORY_URL, duckdb_path, open_backend, source_url
     from chartbook.resolve import QueryLocation, TableLocation
 
@@ -437,6 +445,8 @@ def most_recent_valid_datapoints(
     the file, so a version rendered from the store shows it without the
     data (:mod:`chartbook.index`).
     """
+    import polars as pl
+
     from chartbook import formats, hashing
 
     if date_col in ("", "NA", "N/A"):
@@ -476,6 +486,7 @@ def glimpse_text(sample: pl.DataFrame) -> str:
     if sample.width == 0:
         # Polars' own glimpse has no widest name to measure, and stops on that: a table of no columns is said as one
         return f"Rows: {sample.height}\nColumns: 0\n"
+    import polars as pl
     broken = any("\n" in name or "\r" in name for name in sample.columns)
     narrow = set() if broken else {name for name, dtype in sample.schema.items() if dtype == pl.Float32}
     shown = sample.with_columns(
