@@ -577,3 +577,33 @@ class TestLargeRecords:
         assert len(taken.stored["records"]["file/llm_cache"]["files"]) == LARGE_FILES
         assert taken == snap_mod._read(newest.path)
 
+
+
+class TestRecordSummaries:
+    """A record's summary in the cache is this version's alone, and one that cannot be read is no summary."""
+
+    def _large_record(self, large_catalog):
+        _, store_dir = large_catalog
+        store = FolderStore(store_dir)
+        _clear_caches()
+        return max(store.records_in(store.pipelines_path() / "acme+pipe_00"), key=lambda r: r.made_at).path
+
+    def test_another_versions_summary_is_not_read(self, large_catalog):
+        path = self._large_record(large_catalog)
+        stamp = store_mod._record_stamp(path)
+        assert store_mod.record_summary(path, stamp) is not None  # made by the reading above
+        file = store_mod._summary_file(path)
+        summary = json.loads(file.read_text(encoding="utf-8"))
+        for change in ({"chartbook": "99.0.0"}, {"schema": "chartbook/snapshot/v99"}):
+            file.write_text(json.dumps({**summary, **change}), encoding="utf-8", newline="\n")
+            assert store_mod.record_summary(path, stamp) is None, change
+
+    def test_a_broken_summary_is_read_past(self, large_catalog):
+        path = self._large_record(large_catalog)
+        file = store_mod._summary_file(path)
+        summary = json.loads(file.read_text(encoding="utf-8"))
+        del summary["kept"]["named"]
+        file.write_text(json.dumps(summary), encoding="utf-8", newline="\n")
+        _clear_caches()
+        kept = store_mod.read_kept_record(path)
+        assert kept.readable and kept.named and len(kept.assets) == 3

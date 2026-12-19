@@ -1703,7 +1703,7 @@ def read(path: Union[str, Path]) -> Snapshot:
     from chartbook.store import record_summary
 
     summary = record_summary(path, stamp)
-    taken = _from_summary(path, summary["snapshot"]) if summary is not None and isinstance(summary.get("snapshot"), dict) else None
+    taken = _from_summary(path, summary["snapshot"], stamp) if summary is not None and isinstance(summary.get("snapshot"), dict) else None
     if taken is None:
         taken = _read(path, stamp=stamp)
     if stamp is not None:
@@ -1863,6 +1863,13 @@ class _SummarizedSnapshot(Snapshot):
     def stored(self) -> dict:
         held = self.__dict__.get("_stored_held")
         if held is None:
+            from chartbook.store import _record_stamp
+
+            if _record_stamp(self.path) != self.__dict__.get("_stamp"):
+                # What it says it holds and where those files are must come from one record
+                raise SnapshotError(
+                    f"The snapshot record {self.path} changed or went after it was read: read it again"
+                )
             held = _read(self.path).stored
             object.__setattr__(self, "_stored_held", held)
         return held
@@ -1898,13 +1905,14 @@ def summary_of(path: Union[str, Path], document: object) -> Optional[dict]:
     return summary
 
 
-def _from_summary(path: Path, summary: dict) -> Optional[Snapshot]:
+def _from_summary(path: Path, summary: dict, stamp: Optional[tuple] = None) -> Optional[Snapshot]:
     """The snapshot a record's summary says (:func:`summary_of`), whose ``stored`` is read when asked; None for a summary that says none."""
     try:
         taken = _SummarizedSnapshot(path=path, stored=None, **{name: summary[name] for name in _SUMMARIZED_FIELDS})
     except (KeyError, TypeError):
         return None
     object.__setattr__(taken, "_listed", summary.get("listed") if isinstance(summary.get("listed"), int) else 1)
+    object.__setattr__(taken, "_stamp", stamp)
     return taken
 
 

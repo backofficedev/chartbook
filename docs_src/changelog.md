@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **Scalable Lineage:** Added a `Pipelines | Assets` view toggle, pipeline scope filter, progressive node-budget shedding, and bounded `Trace` cones with `Expand all`.
 - **Untrusted-store sandboxing & Markdown source view:** Store-backed `.ipynb` notes and notebooks inside trusted catalogs run in the same sandboxed HTML/CSP boundary as untrusted sites; `.md` notes include a syntax-highlighted `Markdown` source tab.
 
+### Changed — listing a large catalog takes a fraction of a second
+
+`chartbook ls`, `get-docs` and `search` no longer read where every file of every snapshot is kept: on a catalog of three synced stores, one record listing 124,000 files, `ls` went from 6.6 s to 0.18 s and `get-docs` from 5.4 s to 0.13 s. A record larger than 256 KB keeps a small summary in the cache (`~/.chartbook/cache/records/`, moved by `CHARTBOOK_CACHE`), made the first time it is read and read again while the record is unchanged; any of it can be removed.
+
 ### Changed — the React site is the default, and Sphinx is the `[sphinx]` extra (breaking)
 
 `pip install chartbook` no longer brings Sphinx and its themes (about 30 fewer packages), and a site with no `[site] writer` set is the React site. To keep the Sphinx site, `pip install "chartbook[sphinx]"` and set `writer = "sphinx"` under `[site]` in `~/.chartbook/settings.toml`; a build that asks for Sphinx without the extra says what to install.

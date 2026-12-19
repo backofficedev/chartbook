@@ -2275,6 +2275,8 @@ class KeptRecord:
         if held is None:
             held = self.detail(self) if self.readable and self.detail is not None else ((), True, frozenset())
             object.__setattr__(self, "_held_detail", held)
+            object.__setattr__(self, "_held_by_hash", None)
+            object.__setattr__(self, "detail", None)  # what it was read from is no longer needed
         return held
 
     @property
@@ -2555,6 +2557,8 @@ def _is_content_hash(content_hash: str) -> bool:
 #: A part of a record listing at most this many files is held from the record's first reading, by its hash; a
 #: larger one (a folder of thousands of files) is read again from the record when asked
 _HELD_PART_FILES = 256
+#: And all the parts held of one record list at most this many files: a summary stays small whatever the record
+_HELD_FILES = 4096
 
 
 def _record_detail(
@@ -2571,18 +2575,23 @@ def _record_detail(
     in its pipeline's folder.
     """
     path = record.path
+    whole = True
     if content_hash is not None and content_hash in held:
         parts = held[content_hash]
     elif parts is None:
         try:
-            if _record_stamp(path) != record.stamp:
-                raise ValueError("changed")
+            # A store never rewrites a record: one whose file changed since (a sync service's copy made again) is
+            # read as it is now, and is not whole, which keeps `store gc` from its pipeline's folder
+            whole = _record_stamp(path) == record.stamp
             with open(_any_length(path), encoding="utf-8") as f:
-                parts = snapshot_parts(json.load(f))
+                document = json.load(f)
+            if document.get("schema") not in SNAPSHOT_SCHEMAS:
+                raise ValueError("a record of another version")
+            parts = snapshot_parts(document)
         except (OSError, ValueError, TypeError, AttributeError):
             return () if content_hash is not None else ((), False, frozenset())
     folder = path.parent.parent
-    assets, mentioned, whole = [], set(), True
+    assets, mentioned = [], set()
     for part in parts:
         part_hash = part.get("content_hash")
         if not isinstance(part_hash, str) or (content_hash is not None and part_hash != content_hash):
@@ -2618,9 +2627,13 @@ def read_kept_record(path: Path) -> KeptRecord:
         return known
     summary = record_summary(path, stamp)
     if summary is not None:
-        found = _kept_from_fields(path, stamp, summary["kept"], None)
-        _read_records[str(path)] = found
-        return found
+        try:
+            found = _kept_from_fields(path, stamp, summary["kept"], None)
+        except (KeyError, TypeError, IndexError, ValueError):
+            found = None  # a summary that is not whole is no summary: the record is read
+        if found is not None:
+            _read_records[str(path)] = found
+            return found
     try:
         with open(_any_length(path), encoding="utf-8") as f:
             document = json.load(f)
@@ -2663,16 +2676,18 @@ def _kept_fields(path: Path, document: object) -> Optional[dict]:
     # An increment, by the folder it is in: each of its files is in its own folder or in the one complete
     # snapshot of its pipeline that its record's own `stored` names, under snapshots/
     increment = _increment_of(path.parent.parent, document)
-    named, held, large = [], {}, set()
+    named, held, large, listed = [], {}, set(), 0
     for part in parts:
         content_hash = part.get("content_hash")
         if isinstance(content_hash, str) and _is_content_hash(content_hash):
             named.append(content_hash)
             stored = part.get("stored")
             files = stored.get("files") if isinstance(stored, dict) else None
-            if isinstance(files, list) and len(files) > _HELD_PART_FILES:
+            count = len(files) if isinstance(files, list) else 0
+            if count > _HELD_PART_FILES or listed + count > _HELD_FILES:
                 large.add(content_hash)
             else:
+                listed += count
                 held.setdefault(content_hash, []).append(part)
     for content_hash in large:
         held.pop(content_hash, None)  # an asset is read whole or not at all: one large part of it reads the record again
@@ -2739,11 +2754,21 @@ def record_summary(path: Path, stamp: Optional[tuple]) -> Optional[dict]:
         return None
     if (
         not isinstance(summary, dict) or summary.get("version") != _SUMMARY_VERSION
+        or summary.get("chartbook") != _chartbook_version()
+        or summary.get("schema") not in SNAPSHOT_SCHEMAS
         or summary.get("path") != str(path) or summary.get("stamp") != list(stamp)
         or not isinstance(summary.get("kept"), dict)
     ):
+        # Another version's summary is that version's: a record of a schema this one does not read is
+        # unreadable here, and keeps `store gc` from its pipeline, whatever another version made of it
         return None
     return summary
+
+
+def _chartbook_version() -> str:
+    from chartbook.__about__ import __version__
+
+    return __version__
 
 
 def _write_summary(path: Path, stamp: Optional[tuple], fields: dict, document: dict) -> None:
@@ -2755,7 +2780,10 @@ def _write_summary(path: Path, stamp: Optional[tuple], fields: dict, document: d
         return
     from chartbook.snapshot import summary_of
 
-    summary = {"version": _SUMMARY_VERSION, "path": str(path), "stamp": list(stamp), "kept": fields, "snapshot": summary_of(path, document)}
+    summary = {
+        "version": _SUMMARY_VERSION, "chartbook": _chartbook_version(), "schema": document.get("schema"),
+        "path": str(path), "stamp": list(stamp), "kept": fields, "snapshot": summary_of(path, document),
+    }
     try:
         file.parent.mkdir(parents=True, exist_ok=True)
         partial = file.with_name(f"{file.stem}.{uuid.uuid4().hex}.part")
