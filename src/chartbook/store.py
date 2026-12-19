@@ -120,7 +120,7 @@ import unicodedata
 import uuid
 from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
-from typing import Iterable, Iterator, Optional, Union
+from typing import Callable, Iterable, Iterator, Optional, Union
 
 from chartbook import hashing
 from chartbook.replacing import rename_when_let, replace_when_free, replace_when_let
@@ -2250,12 +2250,9 @@ class KeptRecord:
     subdirectory: str = ""
     made_at: str = ""
     made_by: str = "snapshot"
-    assets: tuple[KeptAsset, ...] = ()
     named: frozenset = frozenset()
     readable: bool = True
     stamp: tuple = ()
-    whole: bool = True
-    mentioned: frozenset = frozenset()
     #: For an increment (a snapshot under ``increments/``), the folder name of the one complete snapshot of
     #: its pipeline that keeps the rest of its files, as its record's ``stored`` says; empty for a complete one
     builds_on: str = ""
@@ -2269,6 +2266,46 @@ class KeptRecord:
     #: repositories apart asks the store nothing more (:func:`chartbook.snapshot.repositories_under`)
     repository: str = ""
     first_commit: str = ""
+    #: How to read what it holds where (``assets``, ``whole``, ``mentioned``), the first time one of them is
+    #: asked: listing a store asks only who made each snapshot, and a record may list a million files
+    detail: Optional[Callable[..., tuple]] = field(default=None, compare=False, repr=False)
+
+    def _detail(self) -> tuple:
+        held = self.__dict__.get("_held_detail")
+        if held is None:
+            held = self.detail(self) if self.readable and self.detail is not None else ((), True, frozenset())
+            object.__setattr__(self, "_held_detail", held)
+        return held
+
+    @property
+    def assets(self) -> tuple[KeptAsset, ...]:
+        """What it holds, each asset with where its files are."""
+        return self._detail()[0]
+
+    def assets_of(self, content_hash: str) -> tuple[KeptAsset, ...]:
+        """Its holds of one asset (those of :attr:`assets` with this hash), reading where only that asset's files are."""
+        held = self.__dict__.get("_held_detail")
+        if held is not None:
+            return tuple(asset for asset in held[0] if asset.content_hash == content_hash)
+        if not self.readable or self.detail is None or content_hash not in self.named:
+            return ()
+        by_hash = self.__dict__.get("_held_by_hash")
+        if by_hash is None:
+            by_hash = {}
+            object.__setattr__(self, "_held_by_hash", by_hash)
+        if content_hash not in by_hash:
+            by_hash[content_hash] = self.detail(self, content_hash)
+        return by_hash[content_hash]
+
+    @property
+    def whole(self) -> bool:
+        """Whether every part with a dictionary is one this machine follows (see the class)."""
+        return self._detail()[1]
+
+    @property
+    def mentioned(self) -> frozenset:
+        """Every file its dictionary names, followed or not, by its path (see the class)."""
+        return self._detail()[2]
 
     @property
     def folder(self) -> Path:
@@ -2302,9 +2339,24 @@ def _forget_record(path: Path) -> None:
     key = str(path)
     _read_records.pop(key, None)
     _parsed_records.pop(key, None)
+    known = _read_records_summary_file(path)
+    if known is not None:
+        with contextlib.suppress(OSError):
+            os.remove(known)  # its summary in the cache (:func:`record_summary`), if it had one
     reader = sys.modules.get("chartbook.snapshot")
     if reader is not None:
         reader.forget(path)
+
+
+def _read_records_summary_file(path: Path) -> Optional[Path]:
+    """The summary in the cache of a record that has one, else None; asked only of a record being removed."""
+    try:
+        if os.stat(_any_length(path)).st_size <= _PARSED_RECORD_MAX_BYTES:
+            return None
+    except OSError:
+        pass  # removed already: its summary may still be there
+    file = _summary_file(path)
+    return file if file is not None and file.is_file() else None
 
 
 def _take_parsed_record(path: Path, stamp: Optional[tuple]) -> Optional[dict]:
@@ -2482,20 +2534,117 @@ def snapshot_parts(document: dict) -> list[dict]:
     return parts
 
 
+def _by_named(records: Iterable[KeptRecord]) -> dict[str, list[KeptRecord]]:
+    """Each readable record by every hash it names, in the order given."""
+    index: dict[str, list[KeptRecord]] = {}
+    for record in records:
+        if record.readable:
+            for content_hash in record.named:
+                index.setdefault(content_hash, []).append(record)
+    return index
+
+
+def _is_content_hash(content_hash: str) -> bool:
+    try:
+        _split_hash(content_hash)
+    except ValueError:
+        return False
+    return True
+
+
+#: A part of a record listing at most this many files is held from the record's first reading, by its hash; a
+#: larger one (a folder of thousands of files) is read again from the record when asked
+_HELD_PART_FILES = 256
+
+
+def _record_detail(
+    parts: Optional[list], held: dict, increment: Optional[tuple], record: "KeptRecord", content_hash: Optional[str] = None,
+) -> tuple:
+    """What a record holds where: its assets with where each file is, whether it is whole, and every file it mentions.
+
+    With *content_hash*, only its holds of that asset (the assets alone).
+
+    *parts* are the record's parts as first read, or None to read the file
+    again; *held* the small parts by their hash, enough for an asset none
+    of whose parts is large. A record whose file is gone or has changed
+    since is not whole and holds nothing: ``store gc`` then removes nothing
+    in its pipeline's folder.
+    """
+    path = record.path
+    if content_hash is not None and content_hash in held:
+        parts = held[content_hash]
+    elif parts is None:
+        try:
+            if _record_stamp(path) != record.stamp:
+                raise ValueError("changed")
+            with open(_any_length(path), encoding="utf-8") as f:
+                parts = snapshot_parts(json.load(f))
+        except (OSError, ValueError, TypeError, AttributeError):
+            return () if content_hash is not None else ((), False, frozenset())
+    folder = path.parent.parent
+    assets, mentioned, whole = [], set(), True
+    for part in parts:
+        part_hash = part.get("content_hash")
+        if not isinstance(part_hash, str) or (content_hash is not None and part_hash != content_hash):
+            continue
+        if not _is_content_hash(part_hash) or part.get("stored") is None:
+            continue
+        if content_hash is None:
+            mentioned |= _mentioned(part.get("stored"), folder.parent, folder.name, increment)
+        kept = _kept_files(part.get("stored"), folder.parent, folder.name, increment)
+        if kept is not None and _makes(kept[1], kept[2]) == part_hash:
+            # Only files whose hashes make the asset's: a record may be anyone's, and a
+            # dictionary of other files under a hash would hand a reader other bytes
+            at, single, files = kept
+            assets.append(KeptAsset(part_hash, record, at, single, files))
+        else:
+            whole = False
+    if content_hash is not None:
+        return tuple(assets)
+    return tuple(assets), whole, frozenset(mentioned)
+
+
 def read_kept_record(path: Path) -> KeptRecord:
-    """What the store reads of one snapshot's record (:class:`KeptRecord`), once while it is unchanged."""
+    """What the store reads of one snapshot's record (:class:`KeptRecord`), once while it is unchanged.
+
+    A large record (past :data:`_PARSED_RECORD_MAX_BYTES`, one listing
+    thousands of files) is read from its summary in the cache while its file
+    is unchanged (:func:`record_summary`), and where it keeps each file is
+    read from the record itself only when asked.
+    """
     stamp = _record_stamp(path)
     known = _read_records.get(str(path))
     if known is not None and known.stamp == stamp:
         return known
-    folder = path.parent.parent
+    summary = record_summary(path, stamp)
+    if summary is not None:
+        found = _kept_from_fields(path, stamp, summary["kept"], None)
+        _read_records[str(path)] = found
+        return found
     try:
         with open(_any_length(path), encoding="utf-8") as f:
             document = json.load(f)
-        if stamp is not None and stamp[1] <= _PARSED_RECORD_MAX_BYTES and isinstance(document, dict):
-            _parsed_records[str(path)] = (stamp, document)
-            if len(_parsed_records) > _PARSED_RECORDS_MAX:
-                _parsed_records.pop(next(iter(_parsed_records)), None)
+    except (OSError, ValueError):
+        document = None
+    small = stamp is not None and stamp[1] <= _PARSED_RECORD_MAX_BYTES
+    if small and isinstance(document, dict):
+        _parsed_records[str(path)] = (stamp, document)
+        if len(_parsed_records) > _PARSED_RECORDS_MAX:
+            _parsed_records.pop(next(iter(_parsed_records)), None)
+    fields = _kept_fields(path, document)
+    if fields is None:
+        found = KeptRecord(path, readable=False, stamp=stamp or ())
+    else:
+        found = _kept_from_fields(path, stamp, fields, snapshot_parts(document) if small else None)
+        if not small:
+            _write_summary(path, stamp, fields, document)
+    _read_records[str(path)] = found
+    return found
+
+
+def _kept_fields(path: Path, document: object) -> Optional[dict]:
+    """What a record says of itself that :class:`KeptRecord` keeps, as plain data; None for one that cannot be read."""
+    try:
         if document.get("schema") not in SNAPSHOT_SCHEMAS:
             raise ValueError("a record of another version")  # its dictionary is not this version's to follow
         code = document["code"]
@@ -2509,47 +2658,122 @@ def read_kept_record(path: Path) -> KeptRecord:
             raise ValueError("not a record")
         made_by = document.get("made_by", "snapshot")
         parts = snapshot_parts(document)
-    except (OSError, ValueError, KeyError, TypeError, AttributeError):
-        found = KeptRecord(path, readable=False, stamp=stamp or ())
-        _read_records[str(path)] = found
-        return found
+    except (ValueError, KeyError, TypeError, AttributeError):
+        return None
     # An increment, by the folder it is in: each of its files is in its own folder or in the one complete
     # snapshot of its pipeline that its record's own `stored` names, under snapshots/
-    increment = _increment_of(folder, document)
-    assets, named, mentioned, whole = [], set(), set(), True
+    increment = _increment_of(path.parent.parent, document)
+    named, held, large = [], {}, set()
     for part in parts:
         content_hash = part.get("content_hash")
-        if not isinstance(content_hash, str):
-            continue
-        try:
-            _split_hash(content_hash)
-        except ValueError:
-            continue
-        named.add(content_hash)
-        if part.get("stored") is None:
-            continue
-        mentioned |= _mentioned(part.get("stored"), folder.parent, folder.name, increment)
-        kept = _kept_files(part.get("stored"), folder.parent, folder.name, increment)
-        if kept is not None and _makes(kept[1], kept[2]) == content_hash:
-            # Only files whose hashes make the asset's: a record may be anyone's, and a
-            # dictionary of other files under a hash would hand a reader other bytes
-            at, single, files = kept
-            assets.append((content_hash, at, single, files))
-        else:
-            whole = False
-    found = KeptRecord(
-        path, pipeline, commit, subdirectory, made_at, made_by if made_by in ("snapshot", "pin") else "snapshot",
-        named=frozenset(named), stamp=stamp or (), whole=whole, mentioned=frozenset(mentioned),
+        if isinstance(content_hash, str) and _is_content_hash(content_hash):
+            named.append(content_hash)
+            stored = part.get("stored")
+            files = stored.get("files") if isinstance(stored, dict) else None
+            if isinstance(files, list) and len(files) > _HELD_PART_FILES:
+                large.add(content_hash)
+            else:
+                held.setdefault(content_hash, []).append(part)
+    for content_hash in large:
+        held.pop(content_hash, None)  # an asset is read whole or not at all: one large part of it reads the record again
+    return {
+        "pipeline": pipeline, "commit": commit, "subdirectory": subdirectory, "made_at": made_at,
+        "made_by": made_by if made_by in ("snapshot", "pin") else "snapshot",
+        "named": sorted(set(named)), "held": held,
+        "increment": [increment[0], str(increment[1])] if increment else None,
+        "increments_bytes": _increments_bytes_of(document) if increment else 0,
+        "repository": document.get("repository") if isinstance(document.get("repository"), str) else "",
+        "first_commit": document.get("first_commit") if isinstance(document.get("first_commit"), str) else "",
+    }
+
+
+def _kept_from_fields(path: Path, stamp: Optional[tuple], fields: dict, parts: Optional[list]) -> KeptRecord:
+    """The :class:`KeptRecord` of a record from what :func:`_kept_fields` gave; *parts* are its parts, or None to read them again when asked."""
+    increment = (fields["increment"][0], Path(fields["increment"][1])) if fields["increment"] else None
+    return KeptRecord(
+        path, fields["pipeline"], fields["commit"], fields["subdirectory"], fields["made_at"], fields["made_by"],
+        named=frozenset(fields["named"]), stamp=stamp or (),
         builds_on=increment[0] if increment else "", increment=increment is not None,
-        increments_bytes=_increments_bytes_of(document) if increment else 0,
-        repository=document.get("repository") if isinstance(document.get("repository"), str) else "",
-        first_commit=document.get("first_commit") if isinstance(document.get("first_commit"), str) else "",
+        increments_bytes=fields["increments_bytes"], repository=fields["repository"], first_commit=fields["first_commit"],
+        # Where each file is kept is read when first asked: a small record's parts are held for it, a large
+        # one is read again then (a store never rewrites a record, and one that changed is not followed)
+        detail=functools.partial(_record_detail, parts, fields["held"], increment),
     )
-    found = dataclasses.replace(
-        found, assets=tuple(KeptAsset(content_hash, found, at, single, files) for content_hash, at, single, files in assets)
-    )
-    _read_records[str(path)] = found
-    return found
+
+
+#: The form of a record's summary in the cache (:func:`record_summary`); a summary of another form is not read
+_SUMMARY_VERSION = 1
+
+
+def _summary_file(path: Path) -> Optional[Path]:
+    """Where the cache keeps the summary of a record, by its absolute path: ``<cache>/records/<hash>.json``."""
+    try:
+        from chartbook.config import get_cache_path
+
+        root = get_cache_path()
+    except (OSError, ValueError, KeyError, TypeError):
+        return None
+    key = hashlib.sha256(os.path.abspath(path).encode("utf-8", "surrogatepass")).hexdigest()[:40]
+    return root / "records" / f"{key}.json"
+
+
+def record_summary(path: Path, stamp: Optional[tuple]) -> Optional[dict]:
+    """The summary of a large record kept in the cache, if it is of the record's file as it is now; else None.
+
+    A record that lists thousands of files takes most of a second to parse,
+    and a listing of a store needs none of them: what the store keeps of the
+    record (:class:`KeptRecord`) and what a snapshot read holds beside where
+    its files are (:func:`chartbook.snapshot.read`) are kept apart in the
+    cache, by the record's path, with its file's time, size and inode. A
+    store never rewrites a record; one whose file changed is read again.
+    Everything in it can be removed: it is made again from the record.
+    """
+    if stamp is None or stamp[1] <= _PARSED_RECORD_MAX_BYTES:
+        return None
+    file = _summary_file(path)
+    if file is None:
+        return None
+    try:
+        summary = json.loads(file.read_bytes())
+    except (OSError, ValueError):
+        return None
+    if (
+        not isinstance(summary, dict) or summary.get("version") != _SUMMARY_VERSION
+        or summary.get("path") != str(path) or summary.get("stamp") != list(stamp)
+        or not isinstance(summary.get("kept"), dict)
+    ):
+        return None
+    return summary
+
+
+def _write_summary(path: Path, stamp: Optional[tuple], fields: dict, document: dict) -> None:
+    """Keep the summary of a large record in the cache (:func:`record_summary`); a cache that cannot be written is left alone."""
+    if stamp is None or stamp[1] <= _PARSED_RECORD_MAX_BYTES:
+        return
+    file = _summary_file(path)
+    if file is None:
+        return
+    from chartbook.snapshot import summary_of
+
+    summary = {"version": _SUMMARY_VERSION, "path": str(path), "stamp": list(stamp), "kept": fields, "snapshot": summary_of(path, document)}
+    try:
+        file.parent.mkdir(parents=True, exist_ok=True)
+        partial = file.with_name(f"{file.stem}.{uuid.uuid4().hex}.part")
+        with open(partial, "w", encoding="utf-8", newline="\n") as f:
+            json.dump(summary, f)
+        os.replace(partial, file)
+    except (OSError, TypeError, ValueError):
+        with contextlib.suppress(OSError, UnboundLocalError):
+            os.remove(partial)
+
+
+def summarize_record(path: Path, stamp: Optional[tuple], document: object) -> None:
+    """Keep the summary of a large record just parsed elsewhere (:func:`chartbook.snapshot.read`), if it is one the store reads."""
+    if stamp is None or stamp[1] <= _PARSED_RECORD_MAX_BYTES:
+        return
+    fields = _kept_fields(path, document)
+    if fields is not None:
+        _write_summary(path, stamp, fields, document)
 
 
 class FolderStore(Store):
@@ -2564,7 +2788,7 @@ class FolderStore(Store):
         self._layout_checked = False
         self._layout: Optional[Layout] = None
         self._memo: Optional[tuple] = None
-        self._pipeline_memo: dict[str, dict[str, list[KeptAsset]]] = {}
+        self._pipeline_memo: dict[str, dict[str, list[KeptRecord]]] = {}
         self._reading = 0
         #: The run of ``store gc`` whose folder in the trash what is removed goes to, while one is open (:meth:`trashing`)
         self._trash: Optional[TrashRun] = None
@@ -3071,13 +3295,21 @@ class FolderStore(Store):
         found = []
         for name in sorted(names - {UNOWNED_DIR}):
             found.extend(self.records_in(self.pipelines_path() / name))
-        index: dict = {}
-        for record in found:
-            if record.readable:
-                for asset in record.assets:
-                    index.setdefault(asset.content_hash, []).append(asset)
-        self._memo = (time.monotonic(), found, index)
+        # The index of what each record holds is made when first asked (:meth:`_memo_index`): listing asks none of it
+        self._memo = (time.monotonic(), found, None)
         return list(found)
+
+    def _memo_index(self) -> dict:
+        """Every remembered record by each hash it names (:attr:`KeptRecord.named`), made once from :meth:`records`' memo.
+
+        By what each names, which its first reading gives: where a record
+        keeps each file is read only for the records that name the asset asked.
+        """
+        when, found, index = self._memo
+        if index is None:
+            index = _by_named(found)
+            self._memo = (when, found, index)
+        return index
 
     def records_in(self, pipeline_path: Path) -> list[KeptRecord]:
         """The records of one pipeline, by its folder under ``snapshots/``, read as they are now: its complete snapshots and its increments, in the order of their folders' names.
@@ -3161,25 +3393,23 @@ class FolderStore(Store):
         read is handed.
         """
         if self._memo is not None and self._reading:
-            held = list(self._memo[2].get(content_hash, ()))
-            if pipeline is not None:
-                held = [asset for asset in held if asset.record.pipeline == pipeline]
+            naming = self._memo_index().get(content_hash, ())
         elif pipeline is not None:
             self._check_layout()
             folder_name = pipeline_folder(pipeline)
             index = self._pipeline_memo.get(folder_name) if self._reading else None
             if index is None:
-                index = {}
-                for record in self.records_in(self.pipelines_path() / folder_name):
-                    if record.readable:
-                        for asset in record.assets:
-                            index.setdefault(asset.content_hash, []).append(asset)
+                index = _by_named(self.records_in(self.pipelines_path() / folder_name))
                 if self._reading:
                     self._pipeline_memo[folder_name] = index
-            held = [asset for asset in index.get(content_hash, ()) if asset.record.pipeline == pipeline]
+            naming = index.get(content_hash, ())
         else:
             self.records()
-            held = list(self._memo[2].get(content_hash, ())) if self._memo is not None else []
+            naming = self._memo_index().get(content_hash, ()) if self._memo is not None else ()
+        held = [
+            asset for record in naming if pipeline is None or record.pipeline == pipeline
+            for asset in record.assets_of(content_hash)
+        ]
         held.sort(key=lambda asset: (asset.record.made_at, asset.record.folder.name), reverse=True)
         return held
 

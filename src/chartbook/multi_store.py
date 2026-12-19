@@ -463,8 +463,18 @@ class Stores:
         # logical record and hashes, never a path to bytes in another store.
         import json
         from chartbook.store import _any_length
+        # The same record names the same pipeline and commit, and so is in a folder of the same pipeline whose
+        # name ends in the same commit: only records that share both are read and compared
+        paths = list(paths)
+        groups: dict = {}
+        for path in paths:
+            groups.setdefault(Stores._dedup_group(Path(path)), []).append(path)
+        alone = {id(group[0]) for key, group in groups.items() if key is not None and len(group) == 1}
         found, seen = [], set()
         for path in paths:
+            if id(path) in alone:
+                found.append(path)
+                continue
             try:
                 content = Path(_any_length(path)).read_bytes()
                 try:
@@ -484,6 +494,14 @@ class Stores:
                 found.append(path)
                 seen.add(content)
         return found
+
+    @staticmethod
+    def _dedup_group(path: Path):
+        """Records that may be one: a ``snapshot.json`` by its pipeline's folder and its commit's start; None for any other file."""
+        if path.name != "snapshot.json":
+            return None
+        folder = path.parent.parent
+        return folder.parent.name, folder.name.rpartition("_")[2]
 
     def _collect_dedup(self, method, *args):
         """Collect snapshot file paths across available stores, deduplicating only when >1 store contributed."""

@@ -21,6 +21,8 @@ Three layers guard against regressions without CI flakiness:
 from __future__ import annotations
 
 import builtins
+import dataclasses
+import hashlib
 import json
 import os
 import subprocess
@@ -33,7 +35,9 @@ import pytest
 import tomli_w
 from click.testing import CliRunner
 
+from chartbook import hashing
 from chartbook import snapshot as snap_mod
+from chartbook import store as store_mod
 from chartbook.cli import main
 from chartbook.store import FolderStore, _parsed_records, _read_records
 
@@ -55,9 +59,61 @@ N_PIPELINES = 10
 N_SNAPSHOTS_PER_PIPELINE = 5
 TOTAL_SNAPSHOTS = N_PIPELINES * N_SNAPSHOTS_PER_PIPELINE
 
+#: A catalog shaped like a real one that was slow (6.6 s for `ls`, 2026-12-19): a few pipelines whose every
+#: snapshot holds an asset of tens of thousands of files, so that each record is megabytes of JSON
+LARGE_CATALOG_PIPELINES = 6
+LARGE_CATALOG_SNAPSHOTS = 3
+LARGE_PIPELINES = 2
+LARGE_FILES = 25_000
 
-def _build_catalog(root: Path, n_pipelines: int = N_PIPELINES, n_snaps: int = N_SNAPSHOTS_PER_PIPELINE) -> tuple[Path, Path]:
-    """Build a realistic store-backed catalog with *n_pipelines* x *n_snaps* snapshots."""
+#: Wall-clock ceilings, best of 3 subprocess runs, Python's own start included. About 0.1 s on a laptop
+#: (2026-12-19): these leave a slow CI runner 3x to 5x, and fail any return of a per-file or per-record cost
+STARTUP_CEILING = 0.8 if sys.platform == "win32" else 0.25
+COMMAND_CEILING = 1.2 if sys.platform == "win32" else 0.45
+
+
+def _large_part(pid: str, n_files: int, seed: str) -> dict:
+    """An asset record whose ``stored`` lists *n_files* files under a glob, as a cache of LLM replies does (124,127 files in one real record).
+
+    The files are not written: a listing never reads them, and a test that
+    did would be one that fails here. The asset's hash is the one its listing
+    makes, so the store follows the record as it follows a real one.
+    """
+    at = "_data/cache"
+    entries = [
+        hashing.FileEntry(f"part_{i // 1000:03d}/{seed}_{i:06d}.json", 100 + i % 7, "sha256:" + hashlib.sha256(f"{seed}{i}".encode()).hexdigest())
+        for i in range(n_files)
+    ]
+    entries.sort(key=lambda e: e.path)
+    return {
+        "kind": "File",
+        "version": "chartbook/v1",
+        "id": f"{pid}:file/llm_cache",
+        "ref": {"scope": pid.split("/")[0], "pipeline": pid.split("/")[1], "kind": "file", "name": "llm_cache"},
+        "pipeline": pid,
+        "location": {"kind": "file", "path": f"{at}/**/*"},
+        "content_hash": hashing.hash_listing(entries).content_hash,
+        "size_bytes": sum(e.size_bytes for e in entries),
+        "stored": {
+            "at": at,
+            "files": [{"path": f"{at}/{e.path}", "content_hash": e.content_hash, "size_bytes": e.size_bytes} for e in entries],
+        },
+    }
+
+
+def _build_catalog(
+    root: Path,
+    n_pipelines: int = N_PIPELINES,
+    n_snaps: int = N_SNAPSHOTS_PER_PIPELINE,
+    large_files: int = 0,
+    large_pipelines: int = 0,
+) -> tuple[Path, Path]:
+    """Build a realistic store-backed catalog with *n_pipelines* x *n_snaps* snapshots.
+
+    With *large_files*, each snapshot of the first *large_pipelines*
+    pipelines also holds an asset of that many files: its record is
+    megabytes of JSON, as a real store's largest are (44 MB, 124k files).
+    """
     store_dir = root / "store"
     cat_dir = root / "catalog"
     cat_dir.mkdir(parents=True)
@@ -94,6 +150,10 @@ def _build_catalog(root: Path, n_pipelines: int = N_PIPELINES, n_snaps: int = N_
                         "charts": {
                             "ch1": {"path": "./_output/ch1.html", "docs": f"Chart 1 of {pid}."},
                         },
+                        **(
+                            {"files": {"llm_cache": {"path": "./_data/cache/**/*", "docs": f"LLM replies cached by {pid}."}}}
+                            if p < large_pipelines and large_files else {}
+                        ),
                     }
                 ),
                 encoding="utf-8",
@@ -133,7 +193,7 @@ def _build_catalog(root: Path, n_pipelines: int = N_PIPELINES, n_snaps: int = N_
                 "made_at": made_at,
                 "repository": f"https://example.com/{pid}",
                 "code": {"commit": commit},
-                "records": [],
+                "records": [_large_part(pid, large_files, f"{p}_{s}")] if p < large_pipelines and large_files else [],
                 "index": {
                     "content_hash": idx_put.content_hash,
                     "size_bytes": idx_put.size_bytes,
@@ -181,11 +241,19 @@ def _count_cli_io(store_dir: Path, args: list[str]) -> tuple[int, str, Counter]:
             return False
         return norm == store_prefix or norm.startswith(store_prefix + os.sep)
 
+    def _large(path_obj) -> bool:
+        try:
+            return os.stat(path_obj).st_size > store_mod._PARSED_RECORD_MAX_BYTES
+        except (OSError, TypeError, ValueError):
+            return False
+
     def wrap_open(file, *a, **kw):
         if _in_store(file):
             name = os.path.basename(os.fspath(file))
             if name == "snapshot.json":
                 counts["open_snapshot"] += 1
+                if _large(file):
+                    counts["open_large_snapshot"] += 1
             elif name == "index.json":
                 counts["open_index"] += 1
             else:
@@ -197,6 +265,8 @@ def _count_cli_io(store_dir: Path, args: list[str]) -> tuple[int, str, Counter]:
             name = os.path.basename(os.fspath(path))
             if name == "snapshot.json":
                 counts["open_snapshot"] += 1
+                if _large(file):
+                    counts["open_large_snapshot"] += 1
             elif name == "index.json":
                 counts["open_index"] += 1
             else:
@@ -227,6 +297,15 @@ def _count_cli_io(store_dir: Path, args: list[str]) -> tuple[int, str, Counter]:
         if saved_store_env is not None:
             os.environ["CHARTBOOK_STORE"] = saved_store_env
     return result.exit_code, result.output, counts
+
+
+@pytest.fixture(scope="module")
+def large_catalog(tmp_path_factory) -> tuple[Path, Path]:
+    """A catalog whose first pipelines' records each list :data:`LARGE_FILES` files: megabytes of JSON per record."""
+    return _build_catalog(
+        tmp_path_factory.mktemp("cli_speed_large"), n_pipelines=LARGE_CATALOG_PIPELINES, n_snaps=LARGE_CATALOG_SNAPSHOTS,
+        large_files=LARGE_FILES, large_pipelines=LARGE_PIPELINES,
+    )
 
 
 def _cli_env(tmp_dir: Path) -> dict[str, str]:
@@ -368,19 +447,133 @@ class TestCliWallClockBudgets:
     def test_cli_command_is_fast(self, speed_catalog, tmp_path, args_template):
         cat_path, _ = speed_catalog
         args = [a.replace("{CAT}", str(cat_path)) for a in args_template]
-        env = _cli_env(tmp_path)
-        ceiling = 2.5 if sys.platform == "win32" else 1.0
+        ceiling = STARTUP_CEILING if args[0].startswith("--") else COMMAND_CEILING
+        _assert_fast(args, _cli_env(tmp_path), ceiling)
+
+    @pytest.mark.parametrize(
+        "args_template",
+        [
+            ["ls", "--catalog", "{CAT}"],
+            ["ls", "--catalog", "{CAT}", "--json"],
+            ["ls", "--catalog", "{CAT}", "versions"],
+            ["search", "Chart", "--catalog", "{CAT}"],
+            ["get-docs", "acme/pipe_00", "--catalog", "{CAT}"],
+            ["get-docs", "acme/pipe_00:dataframe/df1", "--catalog", "{CAT}"],
+            ["get-docs", "acme/pipe_00:file/llm_cache", "--catalog", "{CAT}"],
+        ],
+    )
+    def test_command_is_fast_on_large_records(self, large_catalog, tmp_path, args_template):
+        """As fast with records of tens of thousands of files as with small ones: a listing reads none of those files' entries."""
+        cat_path, _ = large_catalog
+        args = [a.replace("{CAT}", str(cat_path)) for a in args_template]
+        _assert_fast(args, _cli_env(tmp_path), COMMAND_CEILING)
+
+
+def _assert_fast(args: list[str], env: dict, ceiling: float) -> None:
+    """Best of 3 runs of a command in a process of its own under *ceiling* seconds; the first also fills the cache."""
+    best = float("inf")
+    for _ in range(3):
+        t0 = time.perf_counter()
+        proc = subprocess.run(
+            [sys.executable, "-c", "from chartbook.cli import main; main()", *args],
+            capture_output=True,
+            text=True,
+            env=env,
+        )
+        dt = time.perf_counter() - t0
+        assert proc.returncode == 0, proc.stderr
+        best = min(best, dt)
+    assert best < ceiling, f"chartbook {' '.join(args)} took {best:.3f}s (budget < {ceiling:.2f}s)"
+
+
+#: What reads a catalog and says what is in it: none of these needs to know where any one file of an asset is kept
+LISTING_COMMANDS = [
+    ["ls", "--catalog", "{CAT}"],
+    ["ls", "--catalog", "{CAT}", "--json"],
+    ["ls", "--catalog", "{CAT}", "pipelines"],
+    ["ls", "--catalog", "{CAT}", "versions"],
+    ["search", "llm", "--catalog", "{CAT}"],
+    ["get-docs", "acme/pipe_00", "--catalog", "{CAT}"],
+    ["get-docs", "acme/pipe_00:dataframe/df1", "--catalog", "{CAT}"],
+    ["get-docs", "acme/pipe_00:chart/ch1", "--catalog", "{CAT}"],
+    ["get-docs", "acme/pipe_00:file/llm_cache", "--catalog", "{CAT}"],
+]
+
+
+class TestLargeRecords:
+    """A record listing tens of thousands of files costs a listing nothing it does not ask for.
+
+    Found on a real catalog on 2026-12-19: `chartbook ls` took 6.6 s, of
+    which 6 s went to turning every file entry of every record (650,000 of
+    them, one record 44 MB) into paths, for a listing that showed none.
+    These counts are deterministic, so they hold on every runner.
+    """
+
+    @pytest.mark.parametrize("args_template", LISTING_COMMANDS)
+    def test_listing_decodes_no_large_file_list(self, large_catalog, monkeypatch, args_template):
+        cat_path, store_dir = large_catalog
+        args = [a.replace("{CAT}", str(cat_path)) for a in args_template]
+        decoded: list[int] = []
+        real_kept_files, real_mentioned = store_mod._kept_files, store_mod._mentioned
+
+        def counting_kept_files(stored, *a, **kw):
+            decoded.append(len(stored.get("files") or []) if isinstance(stored, dict) else 0)
+            return real_kept_files(stored, *a, **kw)
+
+        def counting_mentioned(stored, *a, **kw):
+            decoded.append(len(stored.get("files") or []) if isinstance(stored, dict) else 0)
+            return real_mentioned(stored, *a, **kw)
+
+        monkeypatch.setattr(store_mod, "_kept_files", counting_kept_files)
+        monkeypatch.setattr(store_mod, "_mentioned", counting_mentioned)
+        rc, output, counts = _count_cli_io(store_dir, args)
+        assert rc == 0, output
+        large = [n for n in decoded if n > store_mod._HELD_PART_FILES]
+        assert not large, f"chartbook {' '.join(args)} read where each of {large} files is kept, and shows none of them"
+        # At most the index and the documents of each record that holds them (one pipeline's snapshots share an index)
+        assert len(decoded) <= 2 * LARGE_CATALOG_PIPELINES * LARGE_CATALOG_SNAPSHOTS, f"read {len(decoded)} parts' files: {decoded}"
+
+    @pytest.mark.parametrize("args_template", LISTING_COMMANDS)
+    def test_listing_reads_no_large_record_twice(self, large_catalog, args_template):
+        """Cold, each large record is opened once; once its summary is in the cache, a listing opens none."""
+        cat_path, store_dir = large_catalog
+        args = [a.replace("{CAT}", str(cat_path)) for a in args_template]
+        rc, output, cold = _count_cli_io(store_dir, args)
+        assert rc == 0, output
+        assert cold["open_large_snapshot"] <= LARGE_PIPELINES * LARGE_CATALOG_SNAPSHOTS, cold
+        rc, output, warm = _count_cli_io(store_dir, args)
+        assert rc == 0, output
+        assert warm["open_large_snapshot"] == 0, f"chartbook {' '.join(args)} parsed a large record again: {warm}"
+
+    def test_warm_listing_is_as_cheap_as_a_small_catalog(self, large_catalog):
+        """In one process, a warm `ls` of the large catalog takes under 50 ms: what it reads is the same whatever the records list."""
+        cat_path, store_dir = large_catalog
+        args = ["ls", "--catalog", str(cat_path)]
+        _count_cli_io(store_dir, args)  # fills the cache of summaries
         best = float("inf")
-        for _ in range(3):
+        for _ in range(5):
+            _clear_caches()
             t0 = time.perf_counter()
-            proc = subprocess.run(
-                [sys.executable, "-c", "from chartbook.cli import main; main()", *args],
-                capture_output=True,
-                text=True,
-                env=env,
-            )
-            dt = time.perf_counter() - t0
-            assert proc.returncode == 0, proc.stderr
-            if dt < best:
-                best = dt
-        assert best < ceiling, f"chartbook {' '.join(args)} took {best:.3f}s (budget < {ceiling:.1f}s)"
+            result = CliRunner().invoke(main, args)
+            best = min(best, time.perf_counter() - t0)
+            assert result.exit_code == 0, result.output
+        ceiling = 0.15 if sys.platform == "win32" else 0.05
+        assert best < ceiling, f"a warm `ls` of the large catalog took {best:.3f}s in-process (budget < {ceiling:.2f}s)"
+
+    def test_a_read_still_finds_every_file(self, large_catalog):
+        """What a listing leaves unread is read when asked: every file of the large asset, from a summarized record."""
+        cat_path, store_dir = large_catalog
+        _clear_caches()
+        store = FolderStore(store_dir)
+        newest = max(store.records_in(store.pipelines_path() / "acme+pipe_00"), key=lambda r: r.made_at)
+        held = [asset for asset in newest.assets if len(asset.files) == LARGE_FILES]
+        assert len(held) == 1
+        _clear_caches()
+        again = store_mod.read_kept_record(newest.path)
+        assert again.assets_of(held[0].content_hash) == tuple(
+            dataclasses.replace(asset, record=again) for asset in held
+        )
+        taken = snap_mod.read(newest.path)
+        assert len(taken.stored["records"]["file/llm_cache"]["files"]) == LARGE_FILES
+        assert taken == snap_mod._read(newest.path)
+
