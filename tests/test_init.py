@@ -95,6 +95,8 @@ class FakeTools:
             (project / "chartbook.toml").write_text(
                 '[project]\nname = "My Data Science Project"\n', encoding="utf-8", newline="\n"
             )
+        if command[:2] == ["git", "init"]:
+            (cwd / ".git").mkdir(exist_ok=True)
         if command[:3] == ["gh", "repo", "create"]:
             self.remote_url = f"https://github.com/octo/{command[3]}.git"
             # As the real gh prints: the URL, then git's note about the push
