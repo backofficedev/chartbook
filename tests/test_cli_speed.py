@@ -791,7 +791,8 @@ class TestSnapshotPathWork:
     def test_a_file_more_asks_nothing_more_of_the_path_library(self, tmp_path):
         small, large = (self._count_second_snapshot(tmp_path, files) for files in self.SIZES)
         more = self.SIZES[1] - self.SIZES[0]
-        for what in ("relative_to", "realpath"):
+        # On Windows each file is asked its real path (hashing.real_path): a real path there also says each name's case
+        for what in ("relative_to",) if os.name == "nt" else ("relative_to", "realpath"):
             # Before, 14 more calls of relative_to for every file (617, then 2,297)
             # (a folder of files more is one realpath more: these days are in folders by month)
             assert large[what] - small[what] <= more * 0.1, f"{what}: {small[what]} then {large[what]}"
