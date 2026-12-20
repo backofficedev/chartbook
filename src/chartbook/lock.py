@@ -7281,6 +7281,9 @@ def _plan_gc(
     # a record names it
     going = [taken.path for taken, _ in plan.snapshots_delete + plan.pinned_delete]
     says_what_is_left = getattr(type(store), "files_left", Store.files_left) is not Store.files_left
+    if not looks and says_what_is_left:
+        _plan_by_folders(store, plan, keep, going, recent_seconds)
+        return plan
 
     def files_left(content_hash: str) -> list:
         return store.files_left(content_hash, going) if says_what_is_left else store.files_of(content_hash)
@@ -7346,6 +7349,49 @@ def _plan_gc(
     named = {name for names in plan.files.values() for name in names}
     plan.unused = [(name, size) for name, size in store.tidy(dry_run=True, keep=recent_files) if name not in named]
     return plan
+
+
+def _plan_by_folders(store: Store, plan: "GcPlan", keep: set, going: list, recent_seconds: float) -> None:
+    """What a plan that looks at no file frees, in a store whose snapshots each keep their own copy of every file: by whole folders.
+
+    Each removed snapshot's folder goes with every file in it, and no file
+    in it is one a snapshot that stays names: an increment's files are in
+    its own folder or in the complete snapshot it builds on, which stays
+    while it does (:func:`_keep_what_an_increment_builds_on`). So what goes
+    is each removed snapshot's own bytes (:attr:`KeptRecord.own_bytes`),
+    the same sum the plan of each file makes, told without reading where
+    each of a million files is. Each is under its folder in
+    :attr:`GcPlan.copies`; :attr:`GcPlan.files` is left empty.
+    """
+    from chartbook.store import read_kept_record
+
+    plan.files = {}
+    plan.recent_files = set()
+    root = store.root
+    for path in going:
+        record = read_kept_record(Path(path))
+        folder = Path(path).parent.parent
+        plan.copies[folder.relative_to(root).as_posix() + "/"] = record.own_bytes
+        if record.increment:
+            # The one line an increment that goes has for a person, which is ChartBook's own and goes with its folder
+            on = store.builds_on(Path(path))
+            if on is not None:
+                said = increment_note(on.parent.parent.parent.name, on.parent.parent.name)
+                plan.copies[(Path(path).parent / "INCREMENT.txt").relative_to(root).as_posix()] = len(said.encode("utf-8"))
+    # And the objects no pipeline owns, kept by their own folders in the store
+    for content_hash in store.unowned_hashes():
+        if content_hash in keep:
+            plan.kept += 1
+            continue
+        try:
+            age = store.age_of(content_hash)
+        except ObjectNotFoundError:
+            continue
+        if age < recent_seconds:
+            plan.recent.append(content_hash)
+            continue
+        plan.delete.append((content_hash, store.size_of(content_hash)))
+    store.check_tidy()
 
 
 def _keep_what_only_they_hold(plan: "GcPlan", keep: set) -> None:

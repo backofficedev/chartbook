@@ -234,12 +234,16 @@ def test_narrow_to_pipeline_counts_pipeline_owned_deleted_objects(tmp_path):
     plan_beta = lock.plan_gc(store, keep_days=0, recent_seconds=0, looks=False, pipeline="acme/beta")
     plan_all = lock.plan_gc(store, keep_days=0, recent_seconds=0, looks=False)
 
+    # What the line says is freed (by whole folders in a plan that looks at no file: lock._plan_by_folders)
     assert len(plan_alpha.snapshots_delete) == 1
-    assert plan_alpha.size_bytes >= 50_000
-    assert plan_alpha.size_bytes < plan_all.size_bytes
+    assert plan_alpha.freed_bytes >= 50_000
+    assert plan_alpha.freed_bytes < plan_all.freed_bytes
     assert len(plan_beta.snapshots_delete) == 1
-    assert plan_beta.size_bytes >= 30_000
-    assert plan_alpha.size_bytes + plan_beta.size_bytes == plan_all.size_bytes
+    assert plan_beta.freed_bytes >= 30_000
+    assert plan_alpha.freed_bytes + plan_beta.freed_bytes == plan_all.freed_bytes
+    # As a plan that looks at every file says, but for what no snapshot uses
+    looked = lock.plan_gc(store, keep_days=0, recent_seconds=0)
+    assert plan_all.freed_bytes == looked.freed_bytes - looked.unused_bytes
 
     # A pipeline with nothing removable reports 0 bytes and empty delete
     gamma = _make_pipeline(tmp_path, pid="acme/gamma", files={"data.bin": b"G" * 10_000})
@@ -247,7 +251,7 @@ def test_narrow_to_pipeline_counts_pipeline_owned_deleted_objects(tmp_path):
     plan_gamma = lock.plan_gc(store, keep_days=0, recent_seconds=0, looks=False, pipeline="acme/gamma")
     assert plan_gamma.snapshots_delete == []
     assert plan_gamma.delete == []
-    assert plan_gamma.size_bytes == 0
+    assert plan_gamma.freed_bytes == 0
 
 
 # ---------------------------------------------------------------------------
