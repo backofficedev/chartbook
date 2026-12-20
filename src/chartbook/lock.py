@@ -7378,8 +7378,12 @@ def _plan_by_folders(store: Store, plan: "GcPlan", keep: set, going: list, recen
             if on is not None:
                 said = increment_note(on.parent.parent.parent.name, on.parent.parent.name)
                 plan.copies[(Path(path).parent / "INCREMENT.txt").relative_to(root).as_posix()] = len(said.encode("utf-8"))
-    # And the objects no pipeline owns, kept by their own folders in the store
+    # And the objects no pipeline owns, kept by their own folders in the store. One of the same hash as an asset a
+    # record holds is that asset's, as the plan of every file takes it: counted with the snapshots, and not again
+    named = set().union(*(record.named for record in store.records() if record.readable))
     for content_hash in store.unowned_hashes():
+        if content_hash in named:
+            continue
         if content_hash in keep:
             plan.kept += 1
             continue

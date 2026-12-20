@@ -2704,38 +2704,68 @@ def _kept_fields(path: Path, document: object) -> Optional[dict]:
         "increments_bytes": _increments_bytes_of(document) if increment else 0,
         "repository": document.get("repository") if isinstance(document.get("repository"), str) else "",
         "first_commit": document.get("first_commit") if isinstance(document.get("first_commit"), str) else "",
-        "own_bytes": _own_bytes(parts, path.parent.parent.name),
+        "own_bytes": _own_bytes(parts, path.parent.parent.name, increment),
     }
 
 
-def _own_bytes(parts: list, own: str) -> int:
+def _own_bytes(parts: list, own: str, increment: Optional[tuple] = None) -> int:
     """The bytes of the files the parts of a record say are kept in its own folder (*own*), each counted once.
 
-    By what the record says, as plain strings: a file kept in the
-    complete snapshot an increment builds on is that one's. A part that
-    says nothing a store could follow counts as nothing, as
-    :func:`_kept_files` follows none of it.
+    Of the parts the store follows, as :func:`_record_detail` follows them
+    (:func:`_kept_files`, and files that make the part's hash), told by
+    plain strings: no path is made of any file. A file kept in the
+    complete snapshot an increment builds on is that one's.
     """
     sizes: dict = {}
     for part in parts:
-        stored = part.get("stored")
-        files = stored.get("files") if isinstance(stored, dict) else None
-        if not isinstance(files, list):
+        part_hash = part.get("content_hash")
+        if not isinstance(part_hash, str) or not _is_content_hash(part_hash):
             continue
-        found = {}
-        for entry in files:
-            if not isinstance(entry, dict):
-                found = None
-                break
-            size, kept_as = entry.get("size_bytes"), entry.get("kept_as", entry.get("path"))
-            if not isinstance(size, int) or isinstance(size, bool) or not isinstance(kept_as, str):
-                found = None
-                break
-            if entry.get("kept_in", own) == own:
-                found[kept_as] = size
+        found = _own_files_of(part.get("stored"), own, increment, part_hash)
         if found:
             sizes.update(found)
     return sum(sizes.values())
+
+
+def _own_files_of(stored: object, own: str, increment: Optional[tuple], part_hash: str) -> Optional[dict]:
+    """Of one part the store follows, each file kept in its own folder by where it is there, with its size; None for a part it does not follow.
+
+    The checks :func:`_kept_files` makes, in the same order, and the hash
+    :func:`_makes`: a part one of them refuses is no part of the record's.
+    """
+    if not isinstance(stored, dict) or not isinstance(stored.get("files"), list):
+        return None
+    at = stored.get("at", "")
+    if not isinstance(at, str) or (at and plain_parts(at) is None):
+        return None
+    single = stored.get("single") is True
+    listed, mine = [], {}
+    for entry in stored["files"]:
+        if not isinstance(entry, dict):
+            return None
+        path, size, content_hash = entry.get("path"), entry.get("size_bytes"), entry.get("content_hash")
+        kept_in, kept_as = entry.get("kept_in", own), entry.get("kept_as", path)
+        if not all(isinstance(value, str) for value in (path, content_hash, kept_in, kept_as)):
+            return None
+        if not isinstance(size, int) or isinstance(size, bool) or not is_snapshot_folder(kept_in):
+            return None
+        if plain_parts(path) is None or plain_parts(kept_as) is None:
+            return None
+        if at and not path.startswith(at + "/"):
+            return None
+        try:
+            _split_hash(content_hash)
+        except ValueError:
+            return None
+        if increment is not None and kept_in != own and not (increment[0] and kept_in == increment[0]):
+            return None  # an increment's file is in its own folder or in the one it builds on (_folder_kept_in)
+        listed.append(hashing.FileEntry(path[len(at) + 1:] if at else path, size, content_hash))
+        if kept_in == own:
+            mine[kept_as] = size
+    if not listed or (single and len(listed) != 1):
+        return None
+    made = listed[0].content_hash if single else hashing.hash_listing(listed).content_hash
+    return mine if made == part_hash else None
 
 
 def _kept_from_fields(path: Path, stamp: Optional[tuple], fields: dict, parts: Optional[list]) -> KeptRecord:

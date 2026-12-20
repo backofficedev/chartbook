@@ -844,3 +844,52 @@ class TestTheGcLineByFolders:
                 if hashing.parts_below(file.location, record.folder) is not None
             }
             assert record.own_bytes == sum(own.values()) > 0, record.path
+
+    def _two_versions(self, tmp_path):
+        from chartbook import snapshot
+        from tests.test_spotcheck_0_6_fixes import _git, _make_pipeline
+
+        store = FolderStore(tmp_path / "store")
+        alpha = _make_pipeline(tmp_path, pid="acme/alpha", files={"data.bin": b"A" * 50_000, "other.bin": b"O" * 7000})
+        (alpha / "chartbook.toml").write_text(
+            '[project]\nid = "acme/alpha"\n\n[files.data]\npath = "data.bin"\n\n[files.other]\npath = "other.bin"\n',
+            encoding="utf-8", newline="\n",
+        )
+        _git(alpha, "add", ".")
+        _git(alpha, "commit", "-m", "m")
+        assert snapshot.make(alpha, store=store, complete=True, made_at="2026-01-01T00:00:00Z").made
+        (alpha / "data.bin").write_bytes(b"A2" * 25_000)
+        _git(alpha, "add", ".")
+        _git(alpha, "commit", "-m", "v2")
+        assert snapshot.make(alpha, store=store, complete=True, made_at="2026-02-01T00:00:00Z").made
+        return store, tmp_path
+
+    def test_an_object_of_a_snapshots_bytes_is_counted_once(self, tmp_path):
+        """An object no pipeline owns, of the bytes an asset of a snapshot that goes holds, is that asset's: counted once, as the plan of every file counts it (found by review)."""
+        from chartbook import lock
+
+        store, scratch = self._two_versions(tmp_path)
+        (scratch / "v1.bin").write_bytes(b"A" * 50_000)
+        store.put(scratch / "v1.bin")
+        _clear_caches()
+        plain = lock.plan_gc(FolderStore(store.root), keep_days=0, recent_seconds=0, looks=False)
+        _clear_caches()
+        looked = lock.plan_gc(FolderStore(store.root), keep_days=0, recent_seconds=0)
+        assert len(plain.snapshots_delete) == 1
+        assert plain.freed_bytes == looked.freed_bytes - looked.unused_bytes
+
+    def test_a_part_the_store_does_not_follow_counts_nothing(self, tmp_path):
+        """A part whose files do not make its hash is no part of the record's (`_kept_files`, `_makes`): its files are not counted (found by review)."""
+        from chartbook import lock
+
+        store, _ = self._two_versions(tmp_path)
+        _clear_caches()
+        before = lock.plan_gc(FolderStore(store.root), keep_days=0, recent_seconds=0, looks=False).freed_bytes
+        going = min((r for r in FolderStore(store.root).records() if r.readable), key=lambda r: r.made_at)
+        document = json.loads(going.path.read_text(encoding="utf-8"))
+        (other,) = [record for record in document["records"] if record.get("stored", {}).get("files", [{}])[0].get("path") == "other.bin"]
+        other["stored"]["files"][0]["content_hash"] = "sha256:" + "0" * 64
+        going.path.write_text(json.dumps(document), encoding="utf-8", newline="\n")
+        _clear_caches()
+        after = lock.plan_gc(FolderStore(store.root), keep_days=0, recent_seconds=0, looks=False).freed_bytes
+        assert before - after == 7000

@@ -142,6 +142,12 @@ def parts_below(path: Union[str, PurePath], folder: Union[str, PurePath]) -> Opt
     if text == base:
         return ()
     windows = isinstance(path, PureWindowsPath)
+    if windows and not (path.root and folder.root):
+        # A drive and no root (``C:`` or ``C:foo``) is a place of its own on Windows: relative_to says
+        try:
+            return path.relative_to(folder).parts
+        except ValueError:
+            return None
     sep = "\\" if windows else "/"
     prefix = base if base.endswith(sep) else base + sep
     if len(text) > len(prefix) and text.startswith(prefix):
