@@ -18,6 +18,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 `chartbook ls`, `get-docs` and `search` no longer read where every file of every snapshot is kept: on a catalog of three synced stores, one record listing 124,000 files, `ls` went from 6.6 s to 0.18 s and `get-docs` from 5.4 s to 0.13 s. A record larger than 256 KB keeps a small summary in the cache (`~/.chartbook/cache/records/`, moved by `CHARTBOOK_CACHE`), made when `chartbook snapshot` writes the record (so the first listing after a snapshot is as quick as the next) or the first time it is read, and read again while the record is unchanged; any of it can be removed. A listing reads only the summary's first line, a few kilobytes. `store gc`, and once a day any command that writes a summary, removes the summaries of records gone from a store that is there; a store that is not there (a drive not mounted, a sync paused) keeps them.
 
+### Changed — catalog builds and snapshots spend less time on bookkeeping
+
+On a catalog of three synced stores, `chartbook catalog build` with nothing changed went from 23 s to 5.6 s, and the line after `chartbook snapshot` that says what `chartbook store gc` would clear went from 12.7 s to 0.14 s in a store of 124,000-file records. That line now adds up each snapshot it would clear by the bytes its record says are in its own folder, where it read where every file of the store is kept; it says the same. A snapshot that stores nothing new no longer does path arithmetic for each file: 18,000 files went from 9.5 s to 4.6 s.
+
 ### Changed — the React site is the default, and Sphinx is the `[sphinx]` extra (breaking)
 
 `pip install chartbook` no longer brings Sphinx and its themes (about 30 fewer packages), and a site with no `[site] writer` set is the React site. To keep the Sphinx site, `pip install "chartbook[sphinx]"` and set `writer = "sphinx"` under `[site]` in `~/.chartbook/settings.toml`; a build that asks for Sphinx without the extra says what to install.

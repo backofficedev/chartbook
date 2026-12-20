@@ -739,3 +739,158 @@ def test_the_skill_check_names_the_runs_variable():
     from chartbook import cli, run
 
     assert cli._RUN_DIR_ENV_VAR == run.RUN_DIR_ENV_VAR
+
+
+class TestSnapshotPathWork:
+    """A snapshot asks the path library nothing for each file: the cost of a file is its few questions of the disk.
+
+    Found on a real pipeline on 2026-12-20: a snapshot of 18,000 files that
+    changed nothing took 9.5 s, most of it ``Path.relative_to`` (which makes
+    a path for each parent of a path to look for the folder among them) and
+    ``os.path.realpath`` (which asks the disk about each part of a path),
+    each a few times for every file. These counts are deterministic.
+    """
+
+    SIZES = (40, 160)
+
+    def _count_second_snapshot(self, tmp_path: Path, files: int) -> Counter:
+        import pathlib
+
+        from chartbook import snapshot
+        from tests.test_snapshot_asks_the_disk_little import _git, _pipeline
+
+        store_dir = tmp_path / f"store_{files}"
+        project = _pipeline(tmp_path / f"project_{files}", files)
+        assert snapshot.make(project, store=FolderStore(store_dir)).made
+        _git(project, "commit", "--quiet", "--allow-empty", "-m", "Again")
+        _clear_caches()
+        counts: Counter = Counter()
+        real_relative_to, real_realpath = pathlib.PurePath.relative_to, os.path.realpath
+
+        def relative_to(self, *a, **kw):
+            counts["relative_to"] += 1
+            return real_relative_to(self, *a, **kw)
+
+        data = os.path.join(os.path.realpath(project), "_data")
+
+        def realpath(path, *a, **kw):
+            # Of the table's files: what else of the command asks (its settings, the store) is no part of it
+            if os.fspath(path).startswith(data) or os.fspath(path).startswith(str(project / "_data")):
+                counts["realpath"] += 1
+            return real_realpath(path, *a, **kw)
+
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setenv("CHARTBOOK_STORE", str(store_dir))
+            patch.setattr(pathlib.PurePath, "relative_to", relative_to)
+            patch.setattr(os.path, "realpath", realpath)
+            result = CliRunner().invoke(main, ["snapshot", "--as-is", "--project-dir", str(project)])
+        assert result.exit_code == 0, result.output
+        assert "Snapshot made, kept as an increment: " in result.output, result.output
+        return counts
+
+    def test_a_file_more_asks_nothing_more_of_the_path_library(self, tmp_path):
+        small, large = (self._count_second_snapshot(tmp_path, files) for files in self.SIZES)
+        more = self.SIZES[1] - self.SIZES[0]
+        # On Windows each file is asked its real path (hashing.real_path): a real path there also says each name's case
+        for what in ("relative_to",) if os.name == "nt" else ("relative_to", "realpath"):
+            # Before, 14 more calls of relative_to for every file (617, then 2,297)
+            # (a folder of files more is one realpath more: these days are in folders by month)
+            assert large[what] - small[what] <= more * 0.1, f"{what}: {small[what]} then {large[what]}"
+
+
+class TestTheGcLineByFolders:
+    """The line `chartbook catalog build` and `chartbook snapshot` end with reads where no file is kept.
+
+    Found on a real catalog on 2026-12-20: a catalog build that changed
+    nothing took 23 s, 20 of them the line that says what `store gc` would
+    clear, whose plan read where each of 650,000 files is kept to add up
+    what removing a few snapshots frees. It adds up each removed snapshot's
+    own bytes instead (lock._plan_by_folders), told by its record.
+    """
+
+    def test_the_plan_reads_no_file_list(self, large_catalog, monkeypatch):
+        from chartbook import lock
+
+        _, store_dir = large_catalog
+        decoded: list[int] = []
+        real_kept_files, real_mentioned = store_mod._kept_files, store_mod._mentioned
+
+        def counting(real):
+            def wrapped(stored, *a, **kw):
+                decoded.append(len(stored.get("files") or []) if isinstance(stored, dict) else 0)
+                return real(stored, *a, **kw)
+            return wrapped
+
+        _clear_caches()
+        monkeypatch.setattr(store_mod, "_kept_files", counting(real_kept_files))
+        monkeypatch.setattr(store_mod, "_mentioned", counting(real_mentioned))
+        plain = lock.plan_gc(FolderStore(store_dir), keep_days=0, recent_seconds=0, looks=False)
+        assert len(plain.snapshots_delete) == LARGE_CATALOG_PIPELINES * (LARGE_CATALOG_SNAPSHOTS - 1)
+        assert decoded == [], f"the line's plan read where the files of {len(decoded)} parts are kept"
+        monkeypatch.undo()
+        # Each removed snapshot's own bytes. (They are held against the plan of every file in stores whose files are
+        # there: tests/test_snapshot_asks_the_disk_little.py. These records list files that were never written, which
+        # that plan, looking, holds back)
+        assert plain.freed_bytes == sum(store_mod.read_kept_record(taken.path).own_bytes for taken, _ in plain.snapshots_delete) > 0
+
+    def test_a_records_own_bytes_are_its_own_folders_files(self, large_catalog):
+        _, store_dir = large_catalog
+        _clear_caches()
+        records = [record for record in FolderStore(store_dir).records() if record.readable]
+        assert records
+        for record in records:
+            own = {
+                file.location: file.size_bytes
+                for asset in record.assets for file in asset.files
+                if hashing.parts_below(file.location, record.folder) is not None
+            }
+            assert record.own_bytes == sum(own.values()) > 0, record.path
+
+    def _two_versions(self, tmp_path):
+        from chartbook import snapshot
+        from tests.test_spotcheck_0_6_fixes import _git, _make_pipeline
+
+        store = FolderStore(tmp_path / "store")
+        alpha = _make_pipeline(tmp_path, pid="acme/alpha", files={"data.bin": b"A" * 50_000, "other.bin": b"O" * 7000})
+        (alpha / "chartbook.toml").write_text(
+            '[project]\nid = "acme/alpha"\n\n[files.data]\npath = "data.bin"\n\n[files.other]\npath = "other.bin"\n',
+            encoding="utf-8", newline="\n",
+        )
+        _git(alpha, "add", ".")
+        _git(alpha, "commit", "-m", "m")
+        assert snapshot.make(alpha, store=store, complete=True, made_at="2026-01-01T00:00:00Z").made
+        (alpha / "data.bin").write_bytes(b"A2" * 25_000)
+        _git(alpha, "add", ".")
+        _git(alpha, "commit", "-m", "v2")
+        assert snapshot.make(alpha, store=store, complete=True, made_at="2026-02-01T00:00:00Z").made
+        return store, tmp_path
+
+    def test_an_object_of_a_snapshots_bytes_is_counted_once(self, tmp_path):
+        """An object no pipeline owns, of the bytes an asset of a snapshot that goes holds, is that asset's: counted once, as the plan of every file counts it (found by review)."""
+        from chartbook import lock
+
+        store, scratch = self._two_versions(tmp_path)
+        (scratch / "v1.bin").write_bytes(b"A" * 50_000)
+        store.put(scratch / "v1.bin")
+        _clear_caches()
+        plain = lock.plan_gc(FolderStore(store.root), keep_days=0, recent_seconds=0, looks=False)
+        _clear_caches()
+        looked = lock.plan_gc(FolderStore(store.root), keep_days=0, recent_seconds=0)
+        assert len(plain.snapshots_delete) == 1
+        assert plain.freed_bytes == looked.freed_bytes - looked.unused_bytes
+
+    def test_a_part_the_store_does_not_follow_counts_nothing(self, tmp_path):
+        """A part whose files do not make its hash is no part of the record's (`_kept_files`, `_makes`): its files are not counted (found by review)."""
+        from chartbook import lock
+
+        store, _ = self._two_versions(tmp_path)
+        _clear_caches()
+        before = lock.plan_gc(FolderStore(store.root), keep_days=0, recent_seconds=0, looks=False).freed_bytes
+        going = min((r for r in FolderStore(store.root).records() if r.readable), key=lambda r: r.made_at)
+        document = json.loads(going.path.read_text(encoding="utf-8"))
+        (other,) = [record for record in document["records"] if record.get("stored", {}).get("files", [{}])[0].get("path") == "other.bin"]
+        other["stored"]["files"][0]["content_hash"] = "sha256:" + "0" * 64
+        going.path.write_text(json.dumps(document), encoding="utf-8", newline="\n")
+        _clear_caches()
+        after = lock.plan_gc(FolderStore(store.root), keep_days=0, recent_seconds=0, looks=False).freed_bytes
+        assert before - after == 7000

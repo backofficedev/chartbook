@@ -1842,10 +1842,11 @@ class TestTheLineIsAsItWas:
         assert plain.unused == []
         for plan in (swept, plain):
             assert len(plan.snapshots_delete) == 1 and not plan.pinned_delete
-        # The sweep's freed_bytes also count unused files; the reminder's plan (looks=False) does not
-        assert (plain.freed_bytes, plain.delete, plain.copies) == (
-            swept.freed_bytes - swept.unused_bytes, swept.delete, swept.copies
-        )
+        # The sweep's freed_bytes also count unused files; the reminder's plan (looks=False) does not. It tells
+        # them by whole folders, each removed snapshot's own bytes, and not object by object
+        # (lock._plan_by_folders): the sum is the same
+        assert plain.freed_bytes == swept.freed_bytes - swept.unused_bytes
+        assert plain.delete == [] and set(plain.copies) == {f"{taken.path.parent.parent.relative_to(store.root).as_posix()}/" for taken, _ in plain.snapshots_delete}
         assert _what_gc_would_clear(FolderStore(store.root)) == (
             f"`chartbook store gc` would move 1 snapshot(s) to the store's trash, {_format_bytes(plain.freed_bytes)} freed in 30 days: older than "
             f"{swept.keep_days:g} days, and neither pinned nor the newest of their pipeline."
@@ -1973,10 +1974,14 @@ class TestWhatTheReminderSaysByTheRecords:
         assert looked.held_back == {} and plain.held_back == {} and plain.unused == []
         for name in ("snapshots_delete", "snapshots_kept", "pinned_delete", "pinned_kept"):
             assert [(taken.path, why) for taken, why in getattr(plain, name)] == [(taken.path, why) for taken, why in getattr(looked, name)], name
-        for name in ("delete", "files", "copies", "freed_bytes", "size_bytes", "kept", "recent", "recent_files"):
+        # What is freed is the same sum, told by whole folders (lock._plan_by_folders) rather than object by object
+        for name in ("freed_bytes", "recent"):
             assert getattr(plain, name) == getattr(looked, name), name
         going = len(looked.snapshots_delete)
         assert going > 1 and [name for name in plain.copies if name.endswith("/_chartbook/INCREMENT.txt")]
+        assert sorted(name for name in plain.copies if name.endswith("INCREMENT.txt")) == sorted(
+            name for name in looked.copies if name.endswith("INCREMENT.txt")
+        )
         assert _what_gc_would_clear(FolderStore(store.root)) == (
             f"`chartbook store gc` would move {going} snapshot(s) to the store's trash, {_format_bytes(looked.freed_bytes)} freed in 30 days: older than "
             f"{looked.keep_days:g} days, and neither pinned nor the newest of their pipeline."

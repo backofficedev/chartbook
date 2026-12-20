@@ -44,7 +44,7 @@ import re
 import stat
 import uuid
 from dataclasses import dataclass, field
-from pathlib import Path
+from pathlib import Path, PurePath, PureWindowsPath
 from typing import Iterable, Optional, Union
 
 from chartbook.replacing import replace_when_let
@@ -127,13 +127,70 @@ def is_arriving(name: Union[str, Path]) -> bool:
     return arriving_parts(name) is not None
 
 
+def parts_below(path: Union[str, PurePath], folder: Union[str, PurePath]) -> Optional[tuple[str, ...]]:
+    """The parts of *path* below *folder*, as ``path.relative_to(folder).parts`` gives them; None where it is not below it.
+
+    Asked once a file, for every file of a snapshot: ``relative_to`` makes
+    a path for each of a path's parents to find the folder among them, and
+    this compares two strings where the folder is a plain prefix, which is
+    where it is below it as written. Anything else (another case on
+    Windows, a folder of ``.``) is left to ``relative_to``, which is exact.
+    """
+    path = path if isinstance(path, PurePath) else Path(path)
+    folder = folder if isinstance(folder, PurePath) else type(path)(folder)  # written as a path writes it
+    text, base = str(path), str(folder)
+    if text == base:
+        return ()
+    windows = isinstance(path, PureWindowsPath)
+    if windows and not (path.root and folder.root):
+        # A drive and no root (``C:`` or ``C:foo``) is a place of its own on Windows: relative_to says
+        try:
+            return path.relative_to(folder).parts
+        except ValueError:
+            return None
+    sep = "\\" if windows else "/"
+    prefix = base if base.endswith(sep) else base + sep
+    if len(text) > len(prefix) and text.startswith(prefix):
+        parts = tuple(text[len(prefix):].split(sep))
+        if "" not in parts:
+            return parts
+        # A part that is empty is another anchor (``//`` on POSIX is not ``/``): relative_to says
+    elif base != "." and not windows:
+        return None  # parts are compared as written, and the folder's are not the first of the path's
+    if base != "." and windows and not text.lower().startswith(prefix.lower()) and text.lower() != base.lower():
+        return None  # nor in another case, which is how Windows compares them
+    try:
+        return path.relative_to(folder).parts
+    except ValueError:
+        return None
+
+
+def real_path(path: Union[str, Path], folders: dict) -> str:
+    """``os.path.realpath(path)``, asking the disk about each folder once for many files in a few folders.
+
+    A path whose last part is not a link is where its folder really is,
+    under the same name: the folder's real path is kept in *folders* (a
+    dictionary the caller hands to each call) and only the file is asked
+    about. A link, ``.`` or ``..`` is followed by ``realpath`` itself, as is
+    every path on Windows, whose real path also says each name's case.
+    """
+    text = os.fspath(path)
+    if os.name == "nt":
+        return os.path.realpath(text)
+    head, tail = os.path.split(text)
+    if not head or tail in ("", ".", "..") or os.path.islink(text):
+        return os.path.realpath(text)
+    real_head = folders.get(head)
+    if real_head is None:
+        real_head = folders[head] = os.path.realpath(head)
+    return os.path.join(real_head, tail)
+
+
 def under_arriving(path: Union[str, Path], root: Union[str, Path, None] = None) -> bool:
     """Whether a path is such a file or folder, or is inside such a folder: any of its parts, below *root* where one is given."""
     path = Path(path)
-    if root is not None:
-        with contextlib.suppress(ValueError):
-            path = path.relative_to(root)
-    return any(is_arriving(part) for part in path.parts)
+    parts = parts_below(path, root) if root is not None else None
+    return any(is_arriving(part) for part in (path.parts if parts is None else parts))
 
 
 def format_hash(hex_digest: str) -> str:
@@ -559,10 +616,11 @@ def escapes(path: Union[str, Path], root: Union[str, Path]) -> Optional[Path]:
         return Path(p)
 
     inside = _plain(os.path.realpath(root))
+    folders: dict = {}
 
     def outside(candidate) -> Optional[Path]:
-        real = _plain(os.path.realpath(candidate))
-        if real.is_relative_to(inside):
+        real = _plain(real_path(candidate, folders))
+        if parts_below(real, inside) is not None:
             return None
         return real
 

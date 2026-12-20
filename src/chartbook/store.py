@@ -2267,6 +2267,10 @@ class KeptRecord:
     #: repositories apart asks the store nothing more (:func:`chartbook.snapshot.repositories_under`)
     repository: str = ""
     first_commit: str = ""
+    #: The bytes of the files its record says are kept in its own folder, each once: what removing the
+    #: snapshot frees in a store whose snapshots each keep their own copy (:func:`_own_bytes`), told without
+    #: reading where each file is
+    own_bytes: int = 0
     #: How to read what it holds where (``assets``, ``whole``, ``mentioned``), the first time one of them is
     #: asked: listing a store asks only who made each snapshot, and a record may list a million files
     detail: Optional[Callable[..., tuple]] = field(default=None, compare=False, repr=False)
@@ -2325,7 +2329,7 @@ class KeptRecord:
         earlier snapshots' folders: it is read, and nothing builds on it.
         """
         return self.readable and not self.increment and all(
-            file.location.is_relative_to(self.folder) for asset in self.assets for file in asset.files
+            hashing.parts_below(file.location, self.folder) is not None for asset in self.assets for file in asset.files
         )
 
 
@@ -2700,7 +2704,68 @@ def _kept_fields(path: Path, document: object) -> Optional[dict]:
         "increments_bytes": _increments_bytes_of(document) if increment else 0,
         "repository": document.get("repository") if isinstance(document.get("repository"), str) else "",
         "first_commit": document.get("first_commit") if isinstance(document.get("first_commit"), str) else "",
+        "own_bytes": _own_bytes(parts, path.parent.parent.name, increment),
     }
+
+
+def _own_bytes(parts: list, own: str, increment: Optional[tuple] = None) -> int:
+    """The bytes of the files the parts of a record say are kept in its own folder (*own*), each counted once.
+
+    Of the parts the store follows, as :func:`_record_detail` follows them
+    (:func:`_kept_files`, and files that make the part's hash), told by
+    plain strings: no path is made of any file. A file kept in the
+    complete snapshot an increment builds on is that one's.
+    """
+    sizes: dict = {}
+    for part in parts:
+        part_hash = part.get("content_hash")
+        if not isinstance(part_hash, str) or not _is_content_hash(part_hash):
+            continue
+        found = _own_files_of(part.get("stored"), own, increment, part_hash)
+        if found:
+            sizes.update(found)
+    return sum(sizes.values())
+
+
+def _own_files_of(stored: object, own: str, increment: Optional[tuple], part_hash: str) -> Optional[dict]:
+    """Of one part the store follows, each file kept in its own folder by where it is there, with its size; None for a part it does not follow.
+
+    The checks :func:`_kept_files` makes, in the same order, and the hash
+    :func:`_makes`: a part one of them refuses is no part of the record's.
+    """
+    if not isinstance(stored, dict) or not isinstance(stored.get("files"), list):
+        return None
+    at = stored.get("at", "")
+    if not isinstance(at, str) or (at and plain_parts(at) is None):
+        return None
+    single = stored.get("single") is True
+    listed, mine = [], {}
+    for entry in stored["files"]:
+        if not isinstance(entry, dict):
+            return None
+        path, size, content_hash = entry.get("path"), entry.get("size_bytes"), entry.get("content_hash")
+        kept_in, kept_as = entry.get("kept_in", own), entry.get("kept_as", path)
+        if not all(isinstance(value, str) for value in (path, content_hash, kept_in, kept_as)):
+            return None
+        if not isinstance(size, int) or isinstance(size, bool) or not is_snapshot_folder(kept_in):
+            return None
+        if plain_parts(path) is None or plain_parts(kept_as) is None:
+            return None
+        if at and not path.startswith(at + "/"):
+            return None
+        try:
+            _split_hash(content_hash)
+        except ValueError:
+            return None
+        if increment is not None and kept_in != own and not (increment[0] and kept_in == increment[0]):
+            return None  # an increment's file is in its own folder or in the one it builds on (_folder_kept_in)
+        listed.append(hashing.FileEntry(path[len(at) + 1:] if at else path, size, content_hash))
+        if kept_in == own:
+            mine[kept_as] = size
+    if not listed or (single and len(listed) != 1):
+        return None
+    made = listed[0].content_hash if single else hashing.hash_listing(listed).content_hash
+    return mine if made == part_hash else None
 
 
 def _kept_from_fields(path: Path, stamp: Optional[tuple], fields: dict, parts: Optional[list]) -> KeptRecord:
@@ -2711,6 +2776,7 @@ def _kept_from_fields(path: Path, stamp: Optional[tuple], fields: dict, parts: O
         named=frozenset(fields["named"]), stamp=stamp or (),
         builds_on=increment[0] if increment else "", increment=increment is not None,
         increments_bytes=fields["increments_bytes"], repository=fields["repository"], first_commit=fields["first_commit"],
+        own_bytes=fields["own_bytes"],
         # Where each file is kept is read when first asked: a small record's parts are held for it, a large
         # one is read again then (a store never rewrites a record, and one that changed is not followed)
         detail=functools.partial(_record_detail, parts, fields["held"], increment),
@@ -2720,7 +2786,7 @@ def _kept_from_fields(path: Path, stamp: Optional[tuple], fields: dict, parts: O
 #: The form of a record's summary in the cache (:func:`record_summary`); a summary of another form is not read.
 #: Two lines: what the store keeps of the record (:class:`KeptRecord`), then what a snapshot read holds, so that a
 #: listing of a store reads the first, a few kilobytes, and not the second, which lists each asset's files
-_SUMMARY_VERSION = 2
+_SUMMARY_VERSION = 3
 
 #: How often a command that writes a summary also clears the summaries of records gone from their stores
 #: (:func:`prune_summaries`); ``store gc`` clears them every time
@@ -5139,10 +5205,9 @@ def _on_disk_where_kept(file: KeptFile, pipeline_folder: Path) -> Path:
     """
     beside = [tree / pipeline_folder.name for tree in _trees_beside(pipeline_folder.parent)]
     for folder in (pipeline_folder, pipeline_folder.parent.parent / V3_LAYOUT.pipelines / pipeline_folder.name, *beside):
-        try:
-            return on_disk(folder, list(file.location.relative_to(folder).parts))
-        except ValueError:
-            continue
+        parts = hashing.parts_below(file.location, folder)
+        if parts is not None:
+            return on_disk(folder, list(parts))
     return file.location
 
 
@@ -5606,7 +5671,7 @@ class _FolderPending(PendingSnapshot):
                         for file in asset.files:
                             # An increment's file is in its own folder or in that one's own: a file that one
                             # keeps elsewhere (a record of 0.5's kind, copied in by hand) is not named there
-                            if self.builds_on is None or file.location.is_relative_to(record.folder):
+                            if self.builds_on is None or hashing.parts_below(file.location, record.folder) is not None:
                                 self._kept.setdefault(file.content_hash, []).append(file)
         return self._kept
 
@@ -5644,12 +5709,12 @@ class _FolderPending(PendingSnapshot):
         if self._trees is None:
             self._trees = [Path(tree) for tree in self.store._trees()]
         for tree in self._trees:
-            try:
-                parts = location.relative_to(tree).parts
-            except ValueError:
+            parts = hashing.parts_below(location, tree)
+            if parts is None:
                 continue
             if len(parts) > 2 and is_snapshot_folder(parts[1]):
-                folder = (tree / parts[0] / parts[1]).relative_to(self.store.root).as_posix()
+                below = hashing.parts_below(tree, self.store.root)
+                folder = "/".join((*(tree.relative_to(self.store.root).parts if below is None else below), parts[0], parts[1]))
                 if folder not in self._noted:
                     self._noted.add(folder)
                     self._note_line(FOLDER_MARK + folder)
@@ -5819,7 +5884,7 @@ class _FolderPending(PendingSnapshot):
         for entry in [*(entry for entry, _ in self._held), *(entry for entry, _, _ in self._later)]:
             kept = self._held_whole(entry["content_hash"], entry["size_bytes"])
             if kept is not None:
-                self._there[id(entry)] = kept.relative_to(on).as_posix()
+                self._there[id(entry)] = "/".join(hashing.parts_below(kept, on) or kept.relative_to(on).parts)
             elif any(file.size_bytes == entry["size_bytes"] for file in self._kept_files().get(entry["content_hash"], [])):
                 raise BuiltOnGoneError(
                     f"The snapshot {self.store._shown(on)}, which this one builds on, has lost a file of the bytes of {entry['path']}."
@@ -5991,8 +6056,7 @@ class _FolderPending(PendingSnapshot):
         if self._here.get(path) == content_hash:
             # The same file given twice, as one that is of two assets: it is in the folder once
             entry = {"path": path, "content_hash": content_hash, "size_bytes": size}
-            waiting = [*(first for first, _ in self._held), *(first for first, _, _ in self._later)]
-            self._again.append((entry, next(first for first in waiting if first["path"] == path)))
+            self._again.append((entry, self._here_entries[path]))
             return entry
         if path in self._here:
             raise StoreError(f"{path} is in this snapshot already, with other bytes than {source}.")
@@ -6003,10 +6067,12 @@ class _FolderPending(PendingSnapshot):
             self.placed = True
             entry = {"path": path, "content_hash": written, "size_bytes": os.stat(aside).st_size}
             self._here[path] = written
+            self._here_entries[path] = entry
             self._held.append((entry, aside))
             return entry
         entry = {"path": path, "content_hash": content_hash, "size_bytes": size}
         self._here[path] = content_hash
+        self._here_entries[path] = entry
         self._later.append((entry, kept, source))
         return entry
 
@@ -6073,8 +6139,9 @@ class _FolderPending(PendingSnapshot):
         if found.single:
             listed = [(declared_name(place.rpartition("/")[2]) or place.rpartition("/")[2], os.path.realpath(found.files[0]))]
         else:
+            folders: dict = {}
             listed = [
-                (relative, os.path.realpath(file))
+                (relative, hashing.real_path(file, folders))
                 for file in sorted(found.files)
                 for relative in [Path(os.path.relpath(os.path.abspath(file), root)).as_posix()]
                 if not hashing.is_ignored(relative)
