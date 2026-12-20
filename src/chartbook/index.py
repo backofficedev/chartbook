@@ -1941,6 +1941,92 @@ def published(index: dict) -> dict:
     when it is a local directory, which goes for each of its dependencies too.
     Everything else, hashes included, is unchanged.
     """
+    # A whole copy first: an index built in memory may hold one object in two places, and a part taken from one is
+    # taken from both, as it always was. A comparison of indexes read from files uses :func:`published_view`
+    return _published_by_copy(index)
+
+
+class _UnusualShape(Exception):
+    """An index :func:`published_view` leaves to :func:`_published_by_copy`, which says what it always said of it."""
+
+
+def _without(mapping, *names) -> dict:
+    if not isinstance(mapping, dict):
+        raise _UnusualShape
+    return {name: value for name, value in mapping.items() if name not in names}
+
+
+def _public_store_entries(entries) -> list:
+    from chartbook.config import store_kind
+
+    if not isinstance(entries, list):
+        raise _UnusualShape
+    return [_without(e, "url") if store_kind(_without(e).get("url", "")) == "folder" else e for e in entries]
+
+
+def published_view(index: dict) -> dict:
+    """What :func:`published` gives, made of new containers only where it differs from *index*: the rest is shared.
+
+    For reading only, such as a comparison: a change to it may change *index*.
+    Of an index read from a file it is :func:`published`; of one built in
+    memory that holds one object in two places, a part taken away is taken
+    from where it is published, and not through the other place too.
+
+    :raises _UnusualShape: For an index whose shape is not a plain one (a
+        record that is not a mapping, a list that is not one), which a
+        comparison copies whole instead (:func:`published`), and says of as
+        it always did.
+    """
+    public = _without(index, "unpublished_ids")
+    if "stores" in public:
+        public["stores"] = _public_store_entries(public["stores"])
+    if "records" not in public:
+        return public
+    if not isinstance(public["records"], list):
+        raise _UnusualShape
+    records = []
+    for record in public["records"]:
+        # What a catalog's page of an asset is made of, the stored record and its write-up's text:
+        # the published index says of an asset what its own record says, and the snapshot's index has the rest
+        record = _without(record, "stored", "write_up", "_notebook_text")
+        records.append(record)
+        if "stores" in record:
+            record["stores"] = _public_store_entries(record["stores"])
+        if "links" in record:
+            if not isinstance(record["links"], list):
+                raise _UnusualShape
+            record["links"] = [_without(linked, "path") for linked in record["links"]]
+        location = record.get("location")
+        if not isinstance(location, dict):
+            continue
+        location = record["location"] = _without(location, "resolved_path")
+        if record.get("kind") == "Pipeline" and str(record.get("site_url", "")).startswith("file://"):
+            record.pop("site_url")  # a local path, not a site
+        if record.get("kind") == "Catalog" and location.get("kind") == "path":
+            # A catalog is only ever a folder: with the folder gone, the
+            # location says nothing, so it goes too
+            record.pop("location", None)
+        if record.get("kind") == "Pipeline":
+            if location.get("kind") == "path":
+                record["location"] = _without(location, "value")
+            if "dependencies" in record:
+                if not isinstance(record["dependencies"], list):
+                    raise _UnusualShape
+                dependencies = []
+                for dependency in record["dependencies"]:
+                    place = _without(dependency).get("location")
+                    if isinstance(place, dict) and place.get("kind") == "path":
+                        dependency = {**dependency, "location": _without(place, "value")}
+                    dependencies.append(dependency)
+                record["dependencies"] = dependencies
+            if isinstance(record.get("site_dir"), dict):
+                record["site_dir"] = _without(record["site_dir"], "resolved_path")
+    public["records"] = records
+    return public
+
+
+def _published_by_copy(index: dict) -> dict:
+    """:func:`published` of an index of any shape, as it was always made: a copy of the whole, then each part taken away."""
     public = copy.deepcopy(index)
     public.pop("unpublished_ids", None)
     for record in public.get("records", []):

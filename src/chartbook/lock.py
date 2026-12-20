@@ -7019,8 +7019,8 @@ def plan_gc(
         is removed from a store when what it must keep is in doubt.
     """
     store = store if store is not None else default_store()
-    # Asked many times over: the records are read once for the whole plan
-    with store.reading():
+    # Asked many times over: the records are read once for the whole plan, and git once a folder
+    with store.reading(), snapshot.code_remembered():
         plan = _plan_gc(
             store, forget_missing, recent_seconds, keep_days, keep_lineage, aggressive, hashed, looks,
             without_notes=tuple(without_notes or ()),

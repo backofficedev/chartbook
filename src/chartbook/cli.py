@@ -5726,8 +5726,12 @@ def _remind_of_gc(silenced: bool, pipeline: "str | None" = None) -> None:
         else:
             named = [(None, the_store)]
         said = []
-        for name, one in named:
-            clearable = _what_gc_would_clear(one, pipeline=pipeline)
+        from chartbook.snapshot import code_remembered
+
+        # The stores' lockfiles are often the same folders: git is asked of each once for all of them
+        with code_remembered():
+            clearable_of = [(name, one, _what_gc_would_clear(one, pipeline=pipeline)) for name, one in named]
+        for name, one, clearable in clearable_of:
             if clearable and name is not None:
                 clearable = f"Store {name}: " + clearable.replace("`chartbook store gc`", f"`chartbook store gc --store {name}`", 1)
             if clearable:
