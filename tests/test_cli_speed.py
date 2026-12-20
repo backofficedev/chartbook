@@ -635,9 +635,13 @@ class TestRecordSummaries:
 
     def test_a_snapshot_writes_its_summary(self, tmp_path):
         """A large record's summary is made as it is written: the first listing after a snapshot parses no large record."""
-        cat_path, store_dir = _build_catalog(tmp_path, n_pipelines=2, n_snaps=1, large_files=3_000, large_pipelines=1)
-        store = FolderStore(store_dir)
-        (record,) = [path for path in store.all_snapshot_files() if os.path.getsize(path) > store_mod._PARSED_RECORD_MAX_BYTES]
+        cat_path, store_dir = _build_catalog(tmp_path, n_pipelines=1, n_snaps=1, large_files=3_000, large_pipelines=1)
+        # Found without reading it: a read would make the summary itself
+        (record,) = [
+            path for path in Path(store_dir).glob("snapshots/*/*/_chartbook/snapshot.json")
+            if os.path.getsize(path) > store_mod._PARSED_RECORD_MAX_BYTES
+        ]
+        assert store_mod._summary_file(record).is_file()
         assert store_mod.record_summary(record, store_mod._record_stamp(record), snapshot=True) is not None
         rc, output, counts = _count_cli_io(store_dir, ["ls", "--catalog", str(cat_path)])
         assert rc == 0, output
@@ -689,14 +693,14 @@ class TestPruneSummaries:
         note = files[0].parent / store_mod._PRUNED_NOTE
         assert note.is_file()
         calls = []
-        monkeypatch.setattr(store_mod, "prune_summaries", lambda: calls.append(1) or 0)
+        monkeypatch.setattr(store_mod, "prune_summaries", lambda root=None: calls.append(root) or 0)
         document = json.loads(records[0].read_text(encoding="utf-8"))
         store_mod.summarize_record(records[0], store_mod._record_stamp(records[0]), document)
         assert calls == []  # pruned less than a day ago
         old = time.time() - store_mod._PRUNE_EVERY_SECONDS - 60
         os.utime(note, (old, old))
         store_mod.summarize_record(records[0], store_mod._record_stamp(records[0]), document)
-        assert calls == [1]
+        assert calls == [records[0].parents[4]]  # the store just read, and no other
 
     def test_store_gc_prunes(self, tmp_path, monkeypatch):
         _, records, files = self._summarized(tmp_path)
@@ -710,8 +714,24 @@ class TestPruneSummaries:
         _, records, files = self._summarized(tmp_path)
         os.remove(records[0])
         monkeypatch.setenv("CHARTBOOK_STORE", str(records[1].parents[4]))
-        CliRunner().invoke(main, ["store", "gc", "--dry-run"])
+        result = CliRunner().invoke(main, ["store", "gc", "--dry-run"])
+        assert result.exit_code == 0, result.output
         assert files[0].is_file()
+
+    def test_another_stores_records_are_not_looked_for(self, tmp_path, monkeypatch):
+        """Pruning for one store asks nothing of another's records: that one may be a share that has dropped, where each look waits."""
+        here = tmp_path / "here"
+        there = tmp_path / "there"
+        _, records, files = self._summarized(here)
+        _, other_records, other_files = self._summarized(there)
+        os.remove(records[0])
+        os.remove(other_records[0])
+        asked = []
+        real = store_mod._record_gone
+        monkeypatch.setattr(store_mod, "_record_gone", lambda record: asked.append(record) or real(record))
+        assert store_mod.prune_summaries(records[1].parents[4]) == 1
+        assert not files[0].exists() and other_files[0].is_file()
+        assert all(str(record).startswith(str(records[1].parents[4])) for record in asked), asked
 
 
 def test_the_skill_check_names_the_runs_variable():

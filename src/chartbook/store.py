@@ -2824,7 +2824,9 @@ def _write_summary(path: Path, stamp: Optional[tuple], fields: dict, document: d
         with contextlib.suppress(OSError, UnboundLocalError):
             os.remove(partial)
         return
-    _prune_now_and_then(file.parent)
+    parents = Path(os.path.abspath(path)).parents
+    if len(parents) >= 5:
+        _prune_now_and_then(file.parent, parents[4])
 
 
 def summarize_record(path: Path, stamp: Optional[tuple], document: object) -> None:
@@ -2836,8 +2838,13 @@ def summarize_record(path: Path, stamp: Optional[tuple], document: object) -> No
         _write_summary(path, stamp, fields, document)
 
 
-def _prune_now_and_then(folder: Path) -> None:
-    """Clear the summaries of records gone from their stores (:func:`prune_summaries`), once a day at most."""
+def _prune_now_and_then(folder: Path, store_root: Path) -> None:
+    """Clear the summaries of records gone from the store just read (:func:`prune_summaries`), once a day at most.
+
+    Only that store's records are looked for: it is there, and another
+    store this machine once read may be a network share that has dropped,
+    where each look would wait for the network to give up.
+    """
     note = folder / _PRUNED_NOTE
     try:
         if time.time() - os.stat(note).st_mtime < _PRUNE_EVERY_SECONDS:
@@ -2848,11 +2855,15 @@ def _prune_now_and_then(folder: Path) -> None:
         note.touch()
     except OSError:
         return  # a cache that cannot be written is left alone
-    prune_summaries()
+    prune_summaries(store_root)
 
 
-def prune_summaries() -> int:
+def prune_summaries(store_root: Optional[Path] = None) -> int:
     """Remove the summaries in the cache that no record will be read from again; return how many went.
+
+    :param store_root: Look for the records of this store alone; a
+        summary of another store's record is left as it is. Every store's,
+        by default.
 
     A summary is kept by its record's path. One goes when its record is
     gone from a store whose folder is there: removed by `store gc` on
@@ -2871,6 +2882,7 @@ def prune_summaries() -> int:
         return 0
     gone = 0
     now = time.time()
+    within = None if store_root is None else os.path.join(os.path.abspath(store_root), "")
     for entry in entries:
         name = entry.name
         try:
@@ -2886,8 +2898,11 @@ def prune_summaries() -> int:
                     head = json.loads(f.readline())
                 except ValueError:
                     head = None
-            if _summary_is_this_versions(head) and isinstance(head.get("path"), str) and not _record_gone(Path(head["path"])):
-                continue
+            if _summary_is_this_versions(head) and isinstance(head.get("path"), str):
+                if within is not None and not os.path.abspath(head["path"]).startswith(within):
+                    continue  # another store's: not looked at
+                if not _record_gone(Path(head["path"])):
+                    continue
             os.remove(entry.path)
             gone += 1
         except OSError:
@@ -6197,7 +6212,7 @@ class _FolderPending(PendingSnapshot):
                 temporary.unlink()
         self._written = True
         self.store._forget()
-        if len(text) > _PARSED_RECORD_MAX_BYTES:
+        if len(text.encode("utf-8")) >= _PARSED_RECORD_MAX_BYTES:
             # A large record's summary is made now, from what was written, so that the first listing after a
             # snapshot is as quick as the next (:func:`record_summary`). The record is written: nothing of the
             # cache's undoes that, or fails the snapshot

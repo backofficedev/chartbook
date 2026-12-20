@@ -6886,11 +6886,6 @@ def store_gc(dry_run, yes, forget_missing, forget_note=None, keep_days=None, kee
             raise click.UsageError(f"--undo puts back the last run of gc, and takes --dry-run and --store alone, not {', '.join(given)}.")
         _undo_gc(dry_run)
         return
-    if not dry_run:
-        from chartbook.store import prune_summaries
-
-        # The cache's summaries of records gone from their stores (another machine's gc, say): made again when asked
-        prune_summaries()
     days = keep_days if keep_days is not None else snapshots.KEEP_DAYS
     # What the trash's record says ran: the command as typed, but for the store it ran in
     command = " ".join(
@@ -6905,6 +6900,11 @@ def store_gc(dry_run, yes, forget_missing, forget_note=None, keep_days=None, kee
     forgotten = False
     try:
         the_store = default_store()
+        if not dry_run and getattr(the_store, "root", None) is not None:
+            from chartbook.store import prune_summaries
+
+            # The cache's summaries of this store's records that are gone from it (another machine's gc, say)
+            prune_summaries(the_store.root)
         if forget_note:
             pending = _note_to_forget(the_store, forget_note)
             if dry_run:
