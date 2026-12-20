@@ -2406,6 +2406,7 @@ def _kept_files(
         return None
     single = stored.get("single") is True
     files = []
+    folder_strs: dict[str, Optional[str]] = {}
     for entry in stored["files"]:
         if not isinstance(entry, dict):
             return None
@@ -2425,10 +2426,13 @@ def _kept_files(
             _split_hash(content_hash)
         except ValueError:
             return None
-        folder = _folder_kept_in(kept_in, pipeline_folder, own, increment)
-        if folder is None:
+        if kept_in not in folder_strs:
+            folder = _folder_kept_in(kept_in, pipeline_folder, own, increment)
+            folder_strs[kept_in] = os.fspath(folder) if folder is not None else None
+        folder_str = folder_strs[kept_in]
+        if folder_str is None:
             return None
-        files.append(KeptFile(relative, path, size, content_hash, folder.joinpath(*kept_parts)))
+        files.append(KeptFile(relative, path, size, content_hash, Path(os.path.join(folder_str, *kept_parts))))
     if not files or (single and len(files) != 1):
         return None
     return at, single, tuple(files)
@@ -2465,6 +2469,7 @@ def _mentioned(stored: object, pipeline_folder: Path, own: str, increment: Optio
     found: set[str] = set()
     if not isinstance(stored, dict) or not isinstance(stored.get("files"), list):
         return found
+    folder_strs: dict[str, Optional[str]] = {}
     for entry in stored["files"]:
         if not isinstance(entry, dict):
             continue
@@ -2474,9 +2479,12 @@ def _mentioned(stored: object, pipeline_folder: Path, own: str, increment: Optio
         parts = kept_as.split("/")
         if any(part in ("", ".", "..") or "\0" in part for part in parts):
             continue
-        folder = _folder_kept_in(kept_in, pipeline_folder, own, increment)
-        if folder is not None:
-            found.add(str(folder.joinpath(*parts)))
+        if kept_in not in folder_strs:
+            folder = _folder_kept_in(kept_in, pipeline_folder, own, increment)
+            folder_strs[kept_in] = os.fspath(folder) if folder is not None else None
+        folder_str = folder_strs[kept_in]
+        if folder_str is not None:
+            found.add(os.path.join(folder_str, *parts))
     return found
 
 
@@ -5219,9 +5227,18 @@ def _is_whole(file: KeptFile, pipeline_folder: Path) -> bool:
     brought part of it) and one that cannot be asked about are not it.
     """
     try:
-        location = _on_disk_where_kept(file, pipeline_folder)
-        disk_path = _any_length(location)
-        return not os.path.islink(disk_path) and os.stat(disk_path).st_size == file.size_bytes
+        disk_path = _any_length(file.location)
+        try:
+            st = os.lstat(disk_path)
+        except FileNotFoundError:
+            # A name with non-ASCII characters may sit on disk in the other Unicode normalization form
+            if str(file.location).isascii():
+                return False
+            location = _on_disk_where_kept(file, pipeline_folder)
+            if location == file.location:
+                return False
+            st = os.lstat(_any_length(location))
+        return not stat.S_ISLNK(st.st_mode) and st.st_size == file.size_bytes
     except (OSError, ValueError):
         return False
 
@@ -5247,7 +5264,7 @@ def _holes(record: KeptRecord, own: bool = False, asked: Optional[dict] = None) 
     """
     whole = {
         file.location: file for asset in record.assets for file in asset.files
-        if not own or file.location.is_relative_to(record.folder)
+        if not own or hashing.parts_below(file.location, record.folder) is not None
     }
 
     def is_whole(file: KeptFile) -> bool:

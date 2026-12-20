@@ -1012,3 +1012,112 @@ class TestComparingIndexesCopiesNothing:
         found.changed[0].fields["columns"][1][0]["big"] = "changed"
         assert after["records"][2]["tags"] == ["t"]
         assert after["records"][0]["columns"][0]["big"] == "v2"
+
+
+class TestStoreInfoAndLsSpeed:
+    """`chartbook store info` and `chartbook store ls` stay fast and frugal with disk/trust reads."""
+
+    def test_store_info_and_ls_import_no_heavy_modules(self, speed_catalog, tmp_path):
+        _, store_dir = speed_catalog
+        env = _cli_env(tmp_path)
+        env["CHARTBOOK_STORE"] = str(store_dir)
+        for args in (["store", "info"], ["store", "ls"]):
+            probe = (
+                "import json, sys\n"
+                "from chartbook.cli import main\n"
+                f"try:\n"
+                f"    main.main(args={args!r}, standalone_mode=False)\n"
+                f"except SystemExit as e:\n"
+                f"    assert e.code in (None, 0), f'exit {{e.code}}'\n"
+                f"loaded = [m for m in {list(HEAVY_MODULES)!r} if m in sys.modules]\n"
+                "print('__HEAVY__=' + json.dumps(loaded))\n"
+            )
+            proc = subprocess.run([sys.executable, "-c", probe], capture_output=True, text=True, env=env, check=True)
+            marker = [line for line in proc.stdout.splitlines() if line.startswith("__HEAVY__=")]
+            assert marker and json.loads(marker[-1].split("=", 1)[1]) == [], f"{args} imported heavy modules: {marker}"
+
+    def test_is_whole_asks_disk_once_per_file(self, tmp_path, monkeypatch):
+        from chartbook.store import KeptFile, _is_whole
+
+        snap_dir = tmp_path / "snapshots" / "acme+p" / "2026-01-01T120000Z_0123456789ab"
+        snap_dir.mkdir(parents=True)
+        target = snap_dir / "data.parquet"
+        target.write_bytes(b"hello world")
+        kf = KeptFile("data.parquet", "data.parquet", 11, "sha256:" + "0" * 64, target)
+
+        calls = Counter()
+        real_lstat, real_stat, real_listdir = os.lstat, os.stat, os.listdir
+
+        def count_lstat(p, *a, **kw):
+            if str(tmp_path) in os.fspath(p):
+                calls["lstat"] += 1
+            return real_lstat(p, *a, **kw)
+
+        def count_stat(p, *a, **kw):
+            if str(tmp_path) in os.fspath(p):
+                calls["stat"] += 1
+            return real_stat(p, *a, **kw)
+
+        def count_listdir(p="."):
+            if str(tmp_path) in os.fspath(p):
+                calls["listdir"] += 1
+            return real_listdir(p)
+
+        monkeypatch.setattr(os, "lstat", count_lstat)
+        monkeypatch.setattr(os, "stat", count_stat)
+        monkeypatch.setattr(os, "listdir", count_listdir)
+        assert _is_whole(kf, snap_dir.parent) is True
+        assert calls["lstat"] == 1 and calls["stat"] == 0 and calls["listdir"] == 0, calls
+
+    def test_read_trust_caches_unchanged_file(self, tmp_path, monkeypatch):
+        from chartbook import config
+
+        trust_file = tmp_path / "trust.toml"
+        trust_file.write_text('[[repository]]\nurl = "https://github.com/acme/repo"\nlevel = "run"\n', encoding="utf-8")
+        monkeypatch.setattr(config, "get_trust_path", lambda: trust_file)
+        config._trust_cache.clear()
+
+        opens = 0
+        real_open = builtins.open
+
+        def count_open(file, *a, **kw):
+            nonlocal opens
+            if os.fspath(file) == str(trust_file):
+                opens += 1
+            return real_open(file, *a, **kw)
+
+        monkeypatch.setattr(builtins, "open", count_open)
+        for _ in range(10):
+            entries = config.read_trust()
+            assert len(entries) == 1 and entries[0]["level"] == "run"
+        assert opens == 1, f"Expected trust.toml to be opened once, got {opens}"
+
+        # Modifying trust.toml invalidates the cache immediately
+        trust_file.write_text(
+            '[[repository]]\nurl = "https://github.com/acme/repo"\nlevel = "render"\n'
+            '[[repository]]\nurl = "https://github.com/acme/other"\nlevel = "run"\n',
+            encoding="utf-8",
+        )
+        entries = config.read_trust()
+        assert len(entries) == 2 and opens == 2
+
+    @pytest.mark.parametrize("args", [["store", "info"], ["store", "ls"]])
+    def test_store_commands_meet_wall_clock_budget(self, speed_catalog, tmp_path, args):
+        _, store_dir = speed_catalog
+        env = _cli_env(tmp_path)
+        env["CHARTBOOK_STORE"] = str(store_dir)
+        ceiling = 2.5 if sys.platform == "win32" else 1.0
+        best = float("inf")
+        for _ in range(3):
+            t0 = time.perf_counter()
+            proc = subprocess.run(
+                [sys.executable, "-c", "from chartbook.cli import main; main()", *args],
+                capture_output=True,
+                text=True,
+                env=env,
+            )
+            dt = time.perf_counter() - t0
+            assert proc.returncode == 0, proc.stderr
+            if dt < best:
+                best = dt
+        assert best < ceiling, f"chartbook {' '.join(args)} took {best:.3f}s (budget < {ceiling:.1f}s)"

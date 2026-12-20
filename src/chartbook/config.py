@@ -815,6 +815,9 @@ def get_trust_path() -> Path:
     return get_global_config_dir() / TRUST_FILE
 
 
+_trust_cache: dict[str, tuple[tuple, list]] = {}
+
+
 def read_trust() -> list:
     """The entries of the trust record (``docs_src/design/trust.md``), each a dict.
 
@@ -835,26 +838,43 @@ def read_trust() -> list:
     from chartbook.identity import repository_key
 
     path = get_trust_path()
+    key = str(path)
+    stamp = None
+    try:
+        st = os.stat(path)
+        stamp = (st.st_mtime_ns, st.st_size, st.st_ino)
+        cached = _trust_cache.get(key)
+        if cached is not None and cached[0] == stamp:
+            return [dict(e) for e in cached[1]]
+    except FileNotFoundError:
+        if not path.is_symlink():
+            _trust_cache.pop(key, None)
+            return []
+    except OSError:
+        pass
     raw = _read_toml(path, "the trust record")
     entries: list = []
-    for kind, key in (("pipeline", "path"), ("repository", "url")):
+    warned = False
+    for kind, field_key in (("pipeline", "path"), ("repository", "url")):
         if kind not in raw:
             continue
         listed = raw[kind]
         if not isinstance(listed, list):
+            warned = True
             warnings.warn(
                 f"{path}: [[{kind}]] is not an array of tables, and is passed over. Each entry is written "
-                f'as [[{kind}]] on a line of its own, then {key} = "…" and level = "run" or "render".',
+                f'as [[{kind}]] on a line of its own, then {field_key} = "…" and level = "run" or "render".',
                 stacklevel=2,
             )
             continue
         for position, entry in enumerate(listed, 1):
-            value = entry.get(key) if isinstance(entry, dict) else None
+            value = entry.get(field_key) if isinstance(entry, dict) else None
             level = entry.get("level") if isinstance(entry, dict) else None
             if not (isinstance(value, str) and value.strip()) or level not in TRUST_LEVELS:
+                warned = True
                 warnings.warn(
                     f"{path}: [[{kind}]] entry {position} ({_shown_entry(entry)}) is passed over: an entry has "
-                    f'{key} = "…" and level = "run" or "render".',
+                    f'{field_key} = "…" and level = "run" or "render".',
                     stacklevel=2,
                 )
                 continue
@@ -864,6 +884,7 @@ def read_trust() -> list:
                         raise ValueError("a NUL character")
                     expanded = Path(value.strip()).expanduser()
                 except (RuntimeError, OSError, ValueError):
+                    warned = True
                     warnings.warn(
                         f"{path}: [[pipeline]] entry {position} ({_shown_entry(entry)}) names a folder this "
                         f"machine cannot resolve, and is passed over.",
@@ -873,6 +894,7 @@ def read_trust() -> list:
                 if not expanded.is_absolute():
                     # Resolved against the working directory, it would name a
                     # different folder from each folder a command is run in
+                    warned = True
                     warnings.warn(
                         f"{path}: [[pipeline]] entry {position} ({_shown_entry(entry)}) has a relative path, "
                         f"which would name another folder from each folder a command is run in, and is passed "
@@ -894,6 +916,7 @@ def read_trust() -> list:
             else:
                 url = repository_key(value)
                 if not url:
+                    warned = True
                     warnings.warn(
                         f"{path}: [[repository]] entry {position} ({_shown_entry(entry)}) names no repository "
                         f"(a url is https://host/owner/name or git@host:owner/name), and is passed over.",
@@ -901,6 +924,8 @@ def read_trust() -> list:
                     )
                     continue
                 entries.append({"kind": "repository", "url": url, "level": level, "since": _since_text(entry.get("since"))})
+    if stamp is not None and not warned:
+        _trust_cache[key] = (stamp, [dict(e) for e in entries])
     return entries
 
 

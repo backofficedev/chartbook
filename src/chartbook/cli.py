@@ -5616,12 +5616,15 @@ def _held_here_and_elsewhere(record) -> tuple:
     names kept elsewhere, each once, as the snapshot's closing line counts
     files (:func:`chartbook.snapshot._files_listed`).
     """
+    from chartbook.hashing import parts_below
+
     here = 0
     places: set = set()
     elsewhere: set = set()
+    folder = record.folder
     for asset in record.assets:
         for file in asset.files:
-            if not file.location.is_relative_to(record.folder):
+            if parts_below(file.location, folder) is None:
                 elsewhere.add(file.path)
             elif file.location not in places:
                 places.add(file.location)
@@ -5764,47 +5767,49 @@ def store_info(store_name):
         if configured is not None:
             configured.refuse_a_missing_catalog()
         if configured is not None and (configured.catalog is not None or store_name is not None):
-            from chartbook.snapshot import readable_snapshots
+            from chartbook.snapshot import code_remembered, readable_snapshots
             entries = [configured.named(store_name)] if store_name else configured.entries
             refused = False
-            for entry in entries:
-                status = "read-only" if entry.read_only else "writable"
-                if not entry.reachable:
-                    status += ", unreachable"
-                click.echo(f"Store {entry.name}: {entry.store} ({status})")
-                if entry.reachable:
-                    from chartbook.store import FolderStore, StoreError, StoreUnreachableError
+            with code_remembered():
+                for entry in entries:
+                    status = "read-only" if entry.read_only else "writable"
+                    if not entry.reachable:
+                        status += ", unreachable"
+                    click.echo(f"Store {entry.name}: {entry.store} ({status})")
+                    if entry.reachable:
+                        from chartbook.store import FolderStore, StoreError, StoreUnreachableError
 
-                    if isinstance(entry.store, FolderStore):
-                        _say_how_long_paths_are(entry.store.root)
-                    try:
-                        found, unreadable = readable_snapshots(entry.store)
-                    except (StoreUnreachableError, OSError) as error:
-                        click.echo(f"  Unreachable: {error}")
-                        continue
-                    except StoreError as error:  # a layout this version does not read, or two in one folder
-                        click.echo(f"  Not read: {_said(error)}")
-                        refused = True
-                        continue
-                    counts = {}
-                    for taken in found:
-                        counts[taken.pipeline] = counts.get(taken.pipeline, 0) + 1
-                    for pipeline, count in sorted(counts.items()):
-                        click.echo(f"  {pipeline}: {count} snapshot(s)")
-                    if found:
-                        click.echo(f"  Newest: {found[-1].made_at}")
-                    if unreadable:
-                        click.echo(f"  {len(unreadable)} unreadable record(s)")
-                    clearable = _what_gc_would_clear(entry.store)
-                    if clearable:
-                        if len(configured.entries) > 1:
-                            clearable = clearable.replace("`chartbook store gc`", f"`chartbook store gc --store {entry.name}`", 1)
-                        click.echo(f"  {clearable}")
-                    in_trash = _trash_said(entry.store)
-                    if in_trash:
-                        click.echo(f"  {in_trash}")
-                if entry.pipelines:
-                    click.echo("  Routed: " + ", ".join(entry.pipelines))
+                        if isinstance(entry.store, FolderStore):
+                            _say_how_long_paths_are(entry.store.root)
+                        with entry.store.reading():
+                            try:
+                                found, unreadable = readable_snapshots(entry.store)
+                            except (StoreUnreachableError, OSError) as error:
+                                click.echo(f"  Unreachable: {error}")
+                                continue
+                            except StoreError as error:  # a layout this version does not read, or two in one folder
+                                click.echo(f"  Not read: {_said(error)}")
+                                refused = True
+                                continue
+                            counts = {}
+                            for taken in found:
+                                counts[taken.pipeline] = counts.get(taken.pipeline, 0) + 1
+                            for pipeline, count in sorted(counts.items()):
+                                click.echo(f"  {pipeline}: {count} snapshot(s)")
+                            if found:
+                                click.echo(f"  Newest: {found[-1].made_at}")
+                            if unreadable:
+                                click.echo(f"  {len(unreadable)} unreadable record(s)")
+                            clearable = _what_gc_would_clear(entry.store)
+                            if clearable:
+                                if len(configured.entries) > 1:
+                                    clearable = clearable.replace("`chartbook store gc`", f"`chartbook store gc --store {entry.name}`", 1)
+                                click.echo(f"  {clearable}")
+                            in_trash = _trash_said(entry.store)
+                            if in_trash:
+                                click.echo(f"  {in_trash}")
+                    if entry.pipelines:
+                        click.echo("  Routed: " + ", ".join(entry.pipelines))
             if refused:
                 raise SystemExit(1)  # one of them is a store this version does not read, or has two layouts in it
             return
