@@ -894,3 +894,121 @@ class TestTheGcLineByFolders:
         _clear_caches()
         after = lock.plan_gc(FolderStore(store.root), keep_days=0, recent_seconds=0, looks=False).freed_bytes
         assert before - after == 7000
+
+
+class TestGitIsAskedOnceAFolder:
+    """A gc plan asks git of a folder once, however many gone lockfiles lead to it.
+
+    A lockfile that is gone is looked for in the repository of the nearest
+    folder above it that is there: many gone clones under one folder all
+    lead to it, and the catalog's build asked git about it again for each
+    (and again for each store), about 113 times on a real catalog.
+    """
+
+    @staticmethod
+    def _gone_lockfiles(tmp_path: Path, store: FolderStore, count: int) -> None:
+        from chartbook import lock
+        from tests.test_gc_notes_branches import _pin_lockfile
+        from tests.test_pre_release_0_6_0_audit_26 import _rates_twice
+
+        first, _ = _rates_twice(tmp_path, store)
+        for number in range(count):
+            folder = tmp_path / "gone" / f"forecast_{number}"
+            folder.mkdir(parents=True)
+            _pin_lockfile(folder, "acme/rates", first)
+            assert lock.note_this_machine(folder / lock.LOCK_FILE, lock.read_lock(folder), store)[0]
+            import shutil
+
+            shutil.rmtree(folder)
+
+    @staticmethod
+    def _tops_asked(store: FolderStore, monkeypatch) -> int:
+        from chartbook import lock
+
+        asked = Counter()
+        real_run = subprocess.run
+
+        def counting(command, *a, **kw):
+            if command and command[0] == "git" and "--show-toplevel" in command:
+                asked[command[2]] += 1
+            return real_run(command, *a, **kw)
+
+        monkeypatch.setattr(subprocess, "run", counting)
+        try:
+            lock.plan_gc(store, looks=False)
+        finally:
+            monkeypatch.setattr(subprocess, "run", real_run)
+        return sum(asked.values())
+
+    @pytest.mark.parametrize("count", [2, 6])
+    def test_gone_lockfiles_under_one_folder_ask_git_once(self, tmp_path, monkeypatch, count):
+        root = tmp_path.resolve()
+        store = FolderStore(root / "store")
+        monkeypatch.setenv("CHARTBOOK_STORE", str(store.root))
+        self._gone_lockfiles(root, store, count)
+        assert self._tops_asked(store, monkeypatch) <= 1
+
+    def test_what_is_remembered_is_forgotten_after(self, tmp_path):
+        folder = tmp_path.resolve() / "plain"
+        folder.mkdir()
+        with snap_mod.code_remembered():
+            with pytest.raises(snap_mod.NotInARepository):
+                snap_mod.code_of(folder)
+            subprocess.run(["git", "init", "--quiet", "-b", "main"], cwd=folder, check=True)
+            with pytest.raises(snap_mod.NotInARepository):
+                snap_mod.code_of(folder)  # the answer of this plan
+        (folder / "a.txt").write_text("a\n", encoding="utf-8", newline="\n")
+        subprocess.run(["git", "add", "a.txt"], cwd=folder, check=True)
+        subprocess.run(
+            ["git", "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "--quiet", "-m", "a"],
+            cwd=folder, check=True,
+        )
+        assert snap_mod.code_of(folder).top == folder  # asked anew once it is closed
+
+
+class TestComparingIndexesCopiesNothing:
+    """`indexdiff.diff` reads two indexes as published without copying them: only what differs is copied.
+
+    A catalog build compares each snapshot's index with the one before
+    (620 times on a real catalog), and copying both whole each time was
+    about half a second of a build that changes nothing.
+    """
+
+    class _NotToCopy:
+        def __deepcopy__(self, memo):
+            raise AssertionError("an index was copied to be compared")
+
+        def __eq__(self, other):
+            return isinstance(other, type(self))
+
+        __hash__ = object.__hash__
+
+    def _index(self, value, extra=None) -> dict:
+        records = [
+            {"kind": "Dataframe", "id": "acme/x:df", "columns": [{"name": "a", "big": value}],
+             "location": {"kind": "path", "resolved_path": "/tmp/x", "value": "x"}, "links": [{"path": "/p", "to": "y"}]},
+            {"kind": "Pipeline", "id": "acme/x", "big": value, "site_url": "file:///tmp/site",
+             "location": {"kind": "path", "value": "/tmp/x"}, "dependencies": [{"location": {"kind": "path", "value": "/d"}}],
+             "site_dir": {"resolved_path": "/s"}},
+        ]
+        return {"records": records + (extra or [])}
+
+    def test_what_is_the_same_is_not_copied(self):
+        from chartbook import indexdiff
+
+        same = self._NotToCopy()
+        found = indexdiff.diff(self._index(same), self._index(same, [{"kind": "Chart", "id": "acme/x:c"}]))
+        assert [r["id"] for r in found.added] == ["acme/x:c"]
+        assert not found.changed and not found.removed
+
+    def test_what_it_gives_is_its_own(self):
+        from chartbook import indexdiff
+
+        before = self._index("v1")
+        after = self._index("v1", [{"kind": "Chart", "id": "acme/x:c", "tags": ["t"]}])
+        after["records"][0]["columns"][0]["big"] = "v2"
+        found = indexdiff.diff(before, after)
+        found.added[0]["tags"].append("changed")
+        found.changed[0].fields["columns"][1][0]["big"] = "changed"
+        assert after["records"][2]["tags"] == ["t"]
+        assert after["records"][0]["columns"][0]["big"] == "v2"

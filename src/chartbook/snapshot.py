@@ -1460,7 +1460,47 @@ def _not_trusted_by_git(directory: Path, said: str) -> Optional[RepositoryNotTru
     )
 
 
+#: While :func:`code_remembered` is open: what :func:`code_of` said of each folder, an answer or an error
+_remembered_code: Optional[dict] = None
+
+
+@contextlib.contextmanager
+def code_remembered():
+    """While open, :func:`code_of` asks git of each folder once and gives the same answer after.
+
+    For a command that only reads, such as a gc plan, where many lockfiles
+    that are gone lead to the one folder above them. Nested, the outermost
+    one holds what is remembered.
+    """
+    global _remembered_code
+    if _remembered_code is not None:
+        yield
+        return
+    _remembered_code = {}
+    try:
+        yield
+    finally:
+        _remembered_code = None
+
+
 def code_of(directory: Union[str, Path]) -> Code:
+    """Say where a pipeline's folder is in git, and at which commit (:func:`_code_of`); once a folder while :func:`code_remembered` is open."""
+    remembered = _remembered_code
+    if remembered is None:
+        return _code_of(directory)
+    key = Path(directory).resolve()
+    if key not in remembered:
+        try:
+            remembered[key] = _code_of(key)
+        except SnapshotError as error:
+            remembered[key] = error
+    answer = remembered[key]
+    if isinstance(answer, SnapshotError):
+        raise answer.with_traceback(None)
+    return answer
+
+
+def _code_of(directory: Union[str, Path]) -> Code:
     """Say where a pipeline's folder is in git, and at which commit.
 
     The folder is placed in its repository by the name the disk has for

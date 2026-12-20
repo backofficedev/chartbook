@@ -27,12 +27,13 @@ store of the machine that built the index.
 
 from __future__ import annotations
 
+import copy
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Union
 
-from chartbook.index import INDEX_FILE, published
+from chartbook.index import INDEX_FILE, published, published_view
 
 #: Fields whose change means the asset's data moved; the glimpse, dates and preview a page shows count for a record with no content hash (:func:`_timeless`).
 DATA_FIELDS = (
@@ -265,23 +266,32 @@ def diff(before: dict, after: dict) -> IndexDiff:
     for name in ENVELOPE_FIELDS:
         if before.get(name) != after.get(name):
             result.envelope[name] = (before.get(name), after.get(name))
-    first = {_key(r): _timeless(r) for r in published(before).get("records", [])}
-    second = {_key(r): _timeless(r) for r in published(after).get("records", [])}
+    # Read, not copied: an index is compared as published without a copy of it, and only what differs is copied
+    first = {_key(r): _timeless(r) for r in _as_published(before).get("records", [])}
+    second = {_key(r): _timeless(r) for r in _as_published(after).get("records", [])}
     for key in sorted(set(second) - set(first)):
-        result.added.append(second[key])
+        result.added.append(copy.deepcopy(second[key]))
     for key in sorted(set(first) - set(second)):
-        result.removed.append(first[key])
+        result.removed.append(copy.deepcopy(first[key]))
     for key in sorted(set(first) & set(second)):
         a, b = first[key], second[key]
         if a == b:
             continue
         fields = {
-            name: (a.get(name), b.get(name))
+            name: copy.deepcopy((a.get(name), b.get(name)))
             for name in sorted(set(a) | set(b))
             if a.get(name) != b.get(name)
         }
         result.changed.append(Change(key[0], key[1], fields))
     return result
+
+
+def _as_published(index: dict) -> dict:
+    """An index as :func:`chartbook.index.published` gives it, sharing what it does not change where its shape allows."""
+    try:
+        return published_view(index)
+    except Exception:  # noqa: BLE001 - an index of another shape: compared as published says it, error and all
+        return published(index)
 
 
 #: What a page shows of a file's data, worked out from its bytes: a file's content hash says whether they moved.
