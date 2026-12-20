@@ -16,7 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed — listing a large catalog takes a fraction of a second
 
-`chartbook ls`, `get-docs` and `search` no longer read where every file of every snapshot is kept: on a catalog of three synced stores, one record listing 124,000 files, `ls` went from 6.6 s to 0.18 s and `get-docs` from 5.4 s to 0.13 s. A record larger than 256 KB keeps a small summary in the cache (`~/.chartbook/cache/records/`, moved by `CHARTBOOK_CACHE`), made the first time it is read and read again while the record is unchanged; any of it can be removed.
+`chartbook ls`, `get-docs` and `search` no longer read where every file of every snapshot is kept: on a catalog of three synced stores, one record listing 124,000 files, `ls` went from 6.6 s to 0.18 s and `get-docs` from 5.4 s to 0.13 s. A record larger than 256 KB keeps a small summary in the cache (`~/.chartbook/cache/records/`, moved by `CHARTBOOK_CACHE`), made when `chartbook snapshot` writes the record (so the first listing after a snapshot is as quick as the next) or the first time it is read, and read again while the record is unchanged; any of it can be removed. A listing reads only the summary's first line, a few kilobytes. `store gc`, and once a day any command that writes a summary, removes the summaries of records gone from a store that is there; a store that is not there (a drive not mounted, a sync paused) keeps them.
 
 ### Changed — the React site is the default, and Sphinx is the `[sphinx]` extra (breaking)
 

@@ -101,8 +101,6 @@ to what is kept.
 from __future__ import annotations
 
 import contextlib
-import ctypes
-import ctypes.util
 import dataclasses
 import errno
 import abc
@@ -1042,6 +1040,9 @@ def _reflink(source: str, destination: str) -> None:
         one this function does not know how to ask.
     """
     if sys.platform == "darwin":
+        import ctypes
+        import ctypes.util
+
         libc = ctypes.CDLL(ctypes.util.find_library("c"), use_errno=True)
         libc.clonefile.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint32]
         libc.clonefile.restype = ctypes.c_int
@@ -2716,23 +2717,37 @@ def _kept_from_fields(path: Path, stamp: Optional[tuple], fields: dict, parts: O
     )
 
 
-#: The form of a record's summary in the cache (:func:`record_summary`); a summary of another form is not read
-_SUMMARY_VERSION = 1
+#: The form of a record's summary in the cache (:func:`record_summary`); a summary of another form is not read.
+#: Two lines: what the store keeps of the record (:class:`KeptRecord`), then what a snapshot read holds, so that a
+#: listing of a store reads the first, a few kilobytes, and not the second, which lists each asset's files
+_SUMMARY_VERSION = 2
+
+#: How often a command that writes a summary also clears the summaries of records gone from their stores
+#: (:func:`prune_summaries`); ``store gc`` clears them every time
+_PRUNE_EVERY_SECONDS = 24 * 60 * 60
+_PRUNED_NOTE = ".pruned"
 
 
 def _summary_file(path: Path) -> Optional[Path]:
     """Where the cache keeps the summary of a record, by its absolute path: ``<cache>/records/<hash>.json``."""
+    root = _summaries_dir()
+    if root is None:
+        return None
+    key = hashlib.sha256(os.path.abspath(path).encode("utf-8", "surrogatepass")).hexdigest()[:40]
+    return root / f"{key}.json"
+
+
+def _summaries_dir() -> Optional[Path]:
+    """The folder of the cache that keeps records' summaries; None where there is no cache to be had."""
     try:
         from chartbook.config import get_cache_path
 
-        root = get_cache_path()
+        return get_cache_path() / "records"
     except (OSError, ValueError, KeyError, TypeError):
         return None
-    key = hashlib.sha256(os.path.abspath(path).encode("utf-8", "surrogatepass")).hexdigest()[:40]
-    return root / "records" / f"{key}.json"
 
 
-def record_summary(path: Path, stamp: Optional[tuple]) -> Optional[dict]:
+def record_summary(path: Path, stamp: Optional[tuple], snapshot: bool = False) -> Optional[dict]:
     """The summary of a large record kept in the cache, if it is of the record's file as it is now; else None.
 
     A record that lists thousands of files takes most of a second to parse,
@@ -2742,6 +2757,10 @@ def record_summary(path: Path, stamp: Optional[tuple]) -> Optional[dict]:
     cache, by the record's path, with its file's time, size and inode. A
     store never rewrites a record; one whose file changed is read again.
     Everything in it can be removed: it is made again from the record.
+
+    :param snapshot: Read what a snapshot read holds too, under
+        ``"snapshot"``: by default only the first line, what the store
+        keeps, is read.
     """
     if stamp is None or stamp[1] <= _PARSED_RECORD_MAX_BYTES:
         return None
@@ -2749,20 +2768,27 @@ def record_summary(path: Path, stamp: Optional[tuple]) -> Optional[dict]:
     if file is None:
         return None
     try:
-        summary = json.loads(file.read_bytes())
-    except (OSError, ValueError):
+        with open(file, "rb") as f:
+            summary = json.loads(f.readline())
+            if snapshot and isinstance(summary, dict):
+                summary["snapshot"] = json.loads(f.readline()).get("snapshot")
+    except (OSError, ValueError, AttributeError):
         return None
-    if (
-        not isinstance(summary, dict) or summary.get("version") != _SUMMARY_VERSION
-        or summary.get("chartbook") != _chartbook_version()
-        or summary.get("schema") not in SNAPSHOT_SCHEMAS
-        or summary.get("path") != str(path) or summary.get("stamp") != list(stamp)
-        or not isinstance(summary.get("kept"), dict)
-    ):
+    if not _summary_is_this_versions(summary) or summary.get("path") != str(path) or summary.get("stamp") != list(stamp):
         # Another version's summary is that version's: a record of a schema this one does not read is
         # unreadable here, and keeps `store gc` from its pipeline, whatever another version made of it
         return None
     return summary
+
+
+def _summary_is_this_versions(summary: object) -> bool:
+    """Whether a summary's first line is of the form, the ChartBook and a schema this version reads."""
+    return (
+        isinstance(summary, dict) and summary.get("version") == _SUMMARY_VERSION
+        and summary.get("chartbook") == _chartbook_version()
+        and summary.get("schema") in SNAPSHOT_SCHEMAS
+        and isinstance(summary.get("kept"), dict)
+    )
 
 
 def _chartbook_version() -> str:
@@ -2780,28 +2806,118 @@ def _write_summary(path: Path, stamp: Optional[tuple], fields: dict, document: d
         return
     from chartbook.snapshot import summary_of
 
-    summary = {
+    head = {
         "version": _SUMMARY_VERSION, "chartbook": _chartbook_version(), "schema": document.get("schema"),
-        "path": str(path), "stamp": list(stamp), "kept": fields, "snapshot": summary_of(path, document),
+        "path": str(path), "stamp": list(stamp), "kept": fields,
     }
     try:
         file.parent.mkdir(parents=True, exist_ok=True)
         partial = file.with_name(f"{file.stem}.{uuid.uuid4().hex}.part")
         with open(partial, "w", encoding="utf-8", newline="\n") as f:
-            json.dump(summary, f)
+            # JSON written without indent is one line: a newline in a string is written as \n
+            json.dump(head, f)
+            f.write("\n")
+            json.dump({"snapshot": summary_of(path, document)}, f)
+            f.write("\n")
         os.replace(partial, file)
     except (OSError, TypeError, ValueError):
         with contextlib.suppress(OSError, UnboundLocalError):
             os.remove(partial)
+        return
+    parents = Path(os.path.abspath(path)).parents
+    if len(parents) >= 5:
+        _prune_now_and_then(file.parent, parents[4])
 
 
 def summarize_record(path: Path, stamp: Optional[tuple], document: object) -> None:
-    """Keep the summary of a large record just parsed elsewhere (:func:`chartbook.snapshot.read`), if it is one the store reads."""
+    """Keep the summary of a large record just parsed or written elsewhere (:func:`chartbook.snapshot.read`, a snapshot's writing), if it is one the store reads."""
     if stamp is None or stamp[1] <= _PARSED_RECORD_MAX_BYTES:
         return
     fields = _kept_fields(path, document)
     if fields is not None:
         _write_summary(path, stamp, fields, document)
+
+
+def _prune_now_and_then(folder: Path, store_root: Path) -> None:
+    """Clear the summaries of records gone from the store just read (:func:`prune_summaries`), once a day at most.
+
+    Only that store's records are looked for: it is there, and another
+    store this machine once read may be a network share that has dropped,
+    where each look would wait for the network to give up.
+    """
+    note = folder / _PRUNED_NOTE
+    try:
+        if time.time() - os.stat(note).st_mtime < _PRUNE_EVERY_SECONDS:
+            return
+    except OSError:
+        pass  # never pruned here: now
+    try:
+        note.touch()
+    except OSError:
+        return  # a cache that cannot be written is left alone
+    prune_summaries(store_root)
+
+
+def prune_summaries(store_root: Optional[Path] = None) -> int:
+    """Remove the summaries in the cache that no record will be read from again; return how many went.
+
+    :param store_root: Look for the records of this store alone; a
+        summary of another store's record is left as it is. Every store's,
+        by default.
+
+    A summary is kept by its record's path. One goes when its record is
+    gone from a store whose folder is there: removed by `store gc` on
+    another machine sharing a synced store, say. A store that is not there
+    at all (a drive not mounted, a sync paused) keeps its summaries: its
+    records may well come back. One of another form or another ChartBook,
+    which this version never reads, goes too, and what a writer cut short
+    left (a ``.part`` file an hour old).
+    """
+    folder = _summaries_dir()
+    if folder is None:
+        return 0
+    try:
+        entries = list(os.scandir(folder))
+    except OSError:
+        return 0
+    gone = 0
+    now = time.time()
+    within = None if store_root is None else os.path.join(os.path.abspath(store_root), "")
+    for entry in entries:
+        name = entry.name
+        try:
+            if name.endswith(".part"):
+                if now - entry.stat().st_mtime > 3600:
+                    os.remove(entry.path)
+                    gone += 1
+                continue
+            if not name.endswith(".json"):
+                continue
+            with open(entry.path, "rb") as f:
+                try:
+                    head = json.loads(f.readline())
+                except ValueError:
+                    head = None
+            if _summary_is_this_versions(head) and isinstance(head.get("path"), str):
+                if within is not None and not os.path.abspath(head["path"]).startswith(within):
+                    continue  # another store's: not looked at
+                if not _record_gone(Path(head["path"])):
+                    continue
+            os.remove(entry.path)
+            gone += 1
+        except OSError:
+            continue  # a summary that cannot be read or removed now is looked at next time
+    return gone
+
+
+def _record_gone(record: Path) -> bool:
+    """Whether a record is gone from a store that is there: ``<store>/<snapshots|increments>/<pipeline>/<name>/_chartbook/snapshot.json``."""
+    if os.path.exists(_any_length(record)):
+        return False
+    parents = record.parents
+    if len(parents) < 5:
+        return True  # no record of a store's
+    return os.path.isdir(_any_length(parents[4]))
 
 
 class FolderStore(Store):
@@ -6096,6 +6212,12 @@ class _FolderPending(PendingSnapshot):
                 temporary.unlink()
         self._written = True
         self.store._forget()
+        if len(text.encode("utf-8")) >= _PARSED_RECORD_MAX_BYTES:
+            # A large record's summary is made now, from what was written, so that the first listing after a
+            # snapshot is as quick as the next (:func:`record_summary`). The record is written: nothing of the
+            # cache's undoes that, or fails the snapshot
+            with contextlib.suppress(Exception):
+                summarize_record(record, _record_stamp(record), json.loads(text))
         self._after_record()
         self._drop_note()
         write_readme(self.pipeline_path, INCREMENTS_README if self.builds_on is not None else self.store._places().readme)

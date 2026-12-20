@@ -392,6 +392,10 @@ def _stderr_is_a_terminal() -> bool:
         return False
 
 
+#: chartbook.run.RUN_DIR_ENV_VAR (a test holds the two together)
+_RUN_DIR_ENV_VAR = "CHARTBOOK_RUN_DIR"
+
+
 def _say_if_the_skill_is_stale():
     """One line on stderr for each installed copy of the Claude Code skill written for another ChartBook.
 
@@ -402,10 +406,9 @@ def _say_if_the_skill_is_stale():
     try:
         import os
 
-        from chartbook.run import RUN_DIR_ENV_VAR
-
-        # Not inside a script `chartbook run` is running: its own run said it
-        if not _stderr_is_a_terminal() or os.environ.get(RUN_DIR_ENV_VAR):
+        # Not inside a script `chartbook run` is running: its own run said it. The variable is
+        # chartbook.run.RUN_DIR_ENV_VAR, named here so that every command does not import the runner
+        if not _stderr_is_a_terminal() or os.environ.get(_RUN_DIR_ENV_VAR):
             return
         from chartbook import claude_skill
 
@@ -6897,6 +6900,11 @@ def store_gc(dry_run, yes, forget_missing, forget_note=None, keep_days=None, kee
     forgotten = False
     try:
         the_store = default_store()
+        if not dry_run and getattr(the_store, "root", None) is not None:
+            from chartbook.store import prune_summaries
+
+            # The cache's summaries of this store's records that are gone from it (another machine's gc, say)
+            prune_summaries(the_store.root)
         if forget_note:
             pending = _note_to_forget(the_store, forget_note)
             if dry_run:

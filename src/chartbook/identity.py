@@ -561,10 +561,14 @@ def plain_line(value: object, longest: int = 10_000) -> str:
 
     :param longest: Cut to this many characters.
     """
-    import unicodedata
-
     if not isinstance(value, str):
         return ""
+    if len(value) < longest and value.isascii() and value.isprintable():
+        # The common case, said at once: no character to drop but spaces (the only ASCII space that
+        # prints), and every other ASCII character that prints shows
+        return " ".join(value.split())
+    import unicodedata
+
     kept: list[str] = []
     space = False
     for c in value:
