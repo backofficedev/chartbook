@@ -1702,7 +1702,7 @@ def read(path: Union[str, Path]) -> Snapshot:
     _read_snapshots.pop(key, None)  # gone, or no longer the file that was read
     from chartbook.store import record_summary
 
-    summary = record_summary(path, stamp)
+    summary = record_summary(path, stamp, snapshot=True)
     taken = _from_summary(path, summary["snapshot"], stamp) if summary is not None and isinstance(summary.get("snapshot"), dict) else None
     if taken is None:
         taken = _read(path, stamp=stamp)

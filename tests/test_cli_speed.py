@@ -579,6 +579,16 @@ class TestLargeRecords:
 
 
 
+def _summary_lines(file: Path) -> tuple[dict, dict]:
+    """A summary's two lines: what the store keeps of the record, then what a snapshot read holds."""
+    head, rest = file.read_text(encoding="utf-8").splitlines()
+    return json.loads(head), json.loads(rest)
+
+
+def _write_summary_lines(file: Path, head: object, rest: object) -> None:
+    file.write_text(json.dumps(head) + "\n" + json.dumps(rest) + "\n", encoding="utf-8", newline="\n")
+
+
 class TestRecordSummaries:
     """A record's summary in the cache is this version's alone, and one that cannot be read is no summary."""
 
@@ -593,17 +603,119 @@ class TestRecordSummaries:
         stamp = store_mod._record_stamp(path)
         assert store_mod.record_summary(path, stamp) is not None  # made by the reading above
         file = store_mod._summary_file(path)
-        summary = json.loads(file.read_text(encoding="utf-8"))
-        for change in ({"chartbook": "99.0.0"}, {"schema": "chartbook/snapshot/v99"}):
-            file.write_text(json.dumps({**summary, **change}), encoding="utf-8", newline="\n")
+        head, rest = _summary_lines(file)
+        for change in ({"chartbook": "99.0.0"}, {"schema": "chartbook/snapshot/v99"}, {"version": 1}):
+            _write_summary_lines(file, {**head, **change}, rest)
             assert store_mod.record_summary(path, stamp) is None, change
+            assert store_mod.record_summary(path, stamp, snapshot=True) is None, change
 
     def test_a_broken_summary_is_read_past(self, large_catalog):
         path = self._large_record(large_catalog)
         file = store_mod._summary_file(path)
-        summary = json.loads(file.read_text(encoding="utf-8"))
-        del summary["kept"]["named"]
-        file.write_text(json.dumps(summary), encoding="utf-8", newline="\n")
+        head, rest = _summary_lines(file)
+        del head["kept"]["named"]
+        _write_summary_lines(file, head, rest)
         _clear_caches()
         kept = store_mod.read_kept_record(path)
         assert kept.readable and kept.named and len(kept.assets) == 3
+
+    def test_a_listing_reads_the_first_line_alone(self, large_catalog):
+        """What the store keeps is on the first line: a listing never parses the second, which lists each asset's files."""
+        path = self._large_record(large_catalog)
+        file = store_mod._summary_file(path)
+        head, _ = _summary_lines(file)
+        file.write_text(json.dumps(head) + "\n{not json\n", encoding="utf-8", newline="\n")
+        _clear_caches()
+        kept = store_mod.read_kept_record(path)
+        assert kept.readable and kept.named
+        assert store_mod.record_summary(path, store_mod._record_stamp(path)) is not None
+        # A snapshot read cannot use it, and reads the record itself
+        assert store_mod.record_summary(path, store_mod._record_stamp(path), snapshot=True) is None
+        assert snap_mod.read(path) == snap_mod._read(path)
+
+    def test_a_snapshot_writes_its_summary(self, tmp_path):
+        """A large record's summary is made as it is written: the first listing after a snapshot parses no large record."""
+        cat_path, store_dir = _build_catalog(tmp_path, n_pipelines=2, n_snaps=1, large_files=3_000, large_pipelines=1)
+        store = FolderStore(store_dir)
+        (record,) = [path for path in store.all_snapshot_files() if os.path.getsize(path) > store_mod._PARSED_RECORD_MAX_BYTES]
+        assert store_mod.record_summary(record, store_mod._record_stamp(record), snapshot=True) is not None
+        rc, output, counts = _count_cli_io(store_dir, ["ls", "--catalog", str(cat_path)])
+        assert rc == 0, output
+        assert counts["open_large_snapshot"] == 0, counts
+
+
+class TestPruneSummaries:
+    """The cache keeps no summary of a record gone from a store that is there, and keeps those of a store that is not."""
+
+    def _summarized(self, tmp_path):
+        cat_path, store_dir = _build_catalog(tmp_path, n_pipelines=1, n_snaps=2, large_files=3_000, large_pipelines=1)
+        records = sorted(FolderStore(store_dir).all_snapshot_files())
+        assert len(records) == 2
+        files = [store_mod._summary_file(record) for record in records]
+        assert all(file.is_file() for file in files)
+        return store_dir, records, files
+
+    def test_a_record_gone_from_its_store_loses_its_summary(self, tmp_path):
+        _, records, files = self._summarized(tmp_path)
+        os.remove(records[0])  # as another machine's gc removes it from a synced store
+        assert store_mod.prune_summaries() == 1
+        assert not files[0].exists() and files[1].is_file()
+
+    def test_a_store_that_is_not_there_keeps_its_summaries(self, tmp_path):
+        """A drive not mounted or a sync paused takes every record with it: they may come back, and their summaries stay."""
+        store_dir, _, files = self._summarized(tmp_path)
+        store_dir.rename(store_dir.with_name("unmounted"))
+        assert store_mod.prune_summaries() == 0
+        assert all(file.is_file() for file in files)
+
+    def test_what_this_version_never_reads_goes(self, tmp_path):
+        _, _, files = self._summarized(tmp_path)
+        head, rest = _summary_lines(files[0])
+        _write_summary_lines(files[0], {**head, "chartbook": "0.0.1"}, rest)
+        partial = files[1].with_name("abc.0123.part")
+        partial.write_text("{", encoding="utf-8")
+        old = time.time() - 2 * 3600
+        os.utime(partial, (old, old))
+        fresh = files[1].with_name("def.4567.part")
+        fresh.write_text("{", encoding="utf-8")  # a writer may be writing it now
+        broken = files[1].with_name("0" * 40 + ".json")
+        broken.write_text("not json\n", encoding="utf-8")
+        assert store_mod.prune_summaries() == 3
+        assert not files[0].exists() and not partial.exists() and not broken.exists()
+        assert files[1].is_file() and fresh.is_file()
+
+    def test_writing_a_summary_prunes_once_a_day(self, tmp_path, monkeypatch):
+        store_dir, records, files = self._summarized(tmp_path)  # writing these pruned, and left the note
+        note = files[0].parent / store_mod._PRUNED_NOTE
+        assert note.is_file()
+        calls = []
+        monkeypatch.setattr(store_mod, "prune_summaries", lambda: calls.append(1) or 0)
+        document = json.loads(records[0].read_text(encoding="utf-8"))
+        store_mod.summarize_record(records[0], store_mod._record_stamp(records[0]), document)
+        assert calls == []  # pruned less than a day ago
+        old = time.time() - store_mod._PRUNE_EVERY_SECONDS - 60
+        os.utime(note, (old, old))
+        store_mod.summarize_record(records[0], store_mod._record_stamp(records[0]), document)
+        assert calls == [1]
+
+    def test_store_gc_prunes(self, tmp_path, monkeypatch):
+        _, records, files = self._summarized(tmp_path)
+        os.remove(records[0])
+        monkeypatch.setenv("CHARTBOOK_STORE", str(records[1].parents[4]))
+        result = CliRunner().invoke(main, ["store", "gc", "--yes"])
+        assert not files[0].exists(), result.output
+        assert files[1].is_file()
+
+    def test_store_gc_dry_run_prunes_nothing(self, tmp_path, monkeypatch):
+        _, records, files = self._summarized(tmp_path)
+        os.remove(records[0])
+        monkeypatch.setenv("CHARTBOOK_STORE", str(records[1].parents[4]))
+        CliRunner().invoke(main, ["store", "gc", "--dry-run"])
+        assert files[0].is_file()
+
+
+def test_the_skill_check_names_the_runs_variable():
+    """The CLI names `chartbook run`'s variable itself, so that every command does not import the runner for it."""
+    from chartbook import cli, run
+
+    assert cli._RUN_DIR_ENV_VAR == run.RUN_DIR_ENV_VAR

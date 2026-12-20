@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import csv
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
@@ -465,9 +464,13 @@ def write_diagnostics_csv(diagnostics: list[DiagnosticRow], output_path: Path) -
             "Page Link",
         ]
         with open(output_path, "w", newline="", encoding="utf-8") as f:
+            import csv
+
             writer = csv.DictWriter(f, fieldnames=fieldnames)
             writer.writeheader()
         return
+
+    import csv
 
     rows = [row.to_dict() for row in diagnostics]
     fieldnames = list(rows[0].keys())

@@ -392,6 +392,10 @@ def _stderr_is_a_terminal() -> bool:
         return False
 
 
+#: chartbook.run.RUN_DIR_ENV_VAR (a test holds the two together)
+_RUN_DIR_ENV_VAR = "CHARTBOOK_RUN_DIR"
+
+
 def _say_if_the_skill_is_stale():
     """One line on stderr for each installed copy of the Claude Code skill written for another ChartBook.
 
@@ -402,10 +406,9 @@ def _say_if_the_skill_is_stale():
     try:
         import os
 
-        from chartbook.run import RUN_DIR_ENV_VAR
-
-        # Not inside a script `chartbook run` is running: its own run said it
-        if not _stderr_is_a_terminal() or os.environ.get(RUN_DIR_ENV_VAR):
+        # Not inside a script `chartbook run` is running: its own run said it. The variable is
+        # chartbook.run.RUN_DIR_ENV_VAR, named here so that every command does not import the runner
+        if not _stderr_is_a_terminal() or os.environ.get(_RUN_DIR_ENV_VAR):
             return
         from chartbook import claude_skill
 
@@ -6883,6 +6886,11 @@ def store_gc(dry_run, yes, forget_missing, forget_note=None, keep_days=None, kee
             raise click.UsageError(f"--undo puts back the last run of gc, and takes --dry-run and --store alone, not {', '.join(given)}.")
         _undo_gc(dry_run)
         return
+    if not dry_run:
+        from chartbook.store import prune_summaries
+
+        # The cache's summaries of records gone from their stores (another machine's gc, say): made again when asked
+        prune_summaries()
     days = keep_days if keep_days is not None else snapshots.KEEP_DAYS
     # What the trash's record says ran: the command as typed, but for the store it ran in
     command = " ".join(
