@@ -1,4 +1,4 @@
-"""`index.published_view` says what `index.published` always said, of any index, without copying it."""
+"""`index.published_view`, which a comparison of indexes reads, says what `index.published` says, without copying the index."""
 
 from __future__ import annotations
 
@@ -20,6 +20,11 @@ def _old_published(index):
 
 
 def _new_published(index):
+    """What a comparison reads: the view, or the copy where the view leaves the index to it."""
+    try:
+        return copy.deepcopy(ix.published_view(index))
+    except Exception:  # noqa: BLE001
+        pass
     try:
         return ix.published(index)
     except Exception as error:  # noqa: BLE001

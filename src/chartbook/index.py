@@ -1941,11 +1941,9 @@ def published(index: dict) -> dict:
     when it is a local directory, which goes for each of its dependencies too.
     Everything else, hashes included, is unchanged.
     """
-    try:
-        view = published_view(index)
-    except Exception:  # noqa: BLE001 - an index of another shape: said of as it always was, error and all
-        return _published_by_copy(index)
-    return copy.deepcopy(view)
+    # A whole copy first: an index built in memory may hold one object in two places, and a part taken from one is
+    # taken from both, as it always was. A comparison of indexes read from files uses :func:`published_view`
+    return _published_by_copy(index)
 
 
 class _UnusualShape(Exception):
@@ -1970,11 +1968,14 @@ def published_view(index: dict) -> dict:
     """What :func:`published` gives, made of new containers only where it differs from *index*: the rest is shared.
 
     For reading only, such as a comparison: a change to it may change *index*.
+    Of an index read from a file it is :func:`published`; of one built in
+    memory that holds one object in two places, a part taken away is taken
+    from where it is published, and not through the other place too.
 
     :raises _UnusualShape: For an index whose shape is not a plain one (a
-        record that is not a mapping, a list that is not one), which
-        :func:`published` copies whole instead, and says of as it always
-        did. Any other error is left to that copy too.
+        record that is not a mapping, a list that is not one), which a
+        comparison copies whole instead (:func:`published`), and says of as
+        it always did.
     """
     public = _without(index, "unpublished_ids")
     if "stores" in public:
